@@ -120,8 +120,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         window.titleVisibility = .hidden
         window.isReleasedWhenClosed = false
         window.backgroundColor = .black
-        window.minSize = NSSize(width: 540, height: 700)
-        window.setContentSize(NSSize(width: 540, height: 700))
+        window.minSize = NSSize(width: 540, height: 720)
+        window.setContentSize(NSSize(width: 540, height: 720))
         window.center()
 
         // 1. Activate the app FIRST (LSUIElement apps don't auto-activate)

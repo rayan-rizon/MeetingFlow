@@ -16,38 +16,53 @@ struct AuthGateView: View {
     @State private var errorMessage: String?
     @State private var successMessage: String?
     @State private var isSubmitting = false
+    @State private var isGoogleSubmitting = false
     @State private var showForgotPassword = false
+    @State private var isVisible = false
 
     var body: some View {
         ZStack {
             // New premium background effects
-            Color(red: 0.05, green: 0.05, blue: 0.08).ignoresSafeArea()
+            LinearGradient(
+                colors: [
+                    Color(red: 0.05, green: 0.06, blue: 0.1), // Deep navy
+                    Color(red: 0.01, green: 0.01, blue: 0.02)  // Near-black
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            ).ignoresSafeArea()
             
             AuthGlowView()
-            AuthWaveView()
 
             VStack(spacing: 0) {
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 0) {
-                        Spacer(minLength: 60)
+                        Spacer(minLength: 5)
 
                         // Logo & Title
                         VStack(spacing: 16) {
                             AuthLogoView()
                                 .shadow(color: Color(red: 1.0, green: 0.75, blue: 0.0).opacity(0.3), radius: 20)
+                                .scaleEffect(isVisible ? 1 : 0.8)
+                                .opacity(isVisible ? 1 : 0)
 
                             Text("Meeting Flow")
                                 .font(.system(size: 24, weight: .semibold))
                                 .foregroundColor(.white)
+                                .offset(y: isVisible ? 0 : 10)
+                                .opacity(isVisible ? 1 : 0)
 
                             Text("Elevate your workspace synchronization")
                                 .font(.system(size: 13))
                                 .foregroundColor(.secondary)
+                                .offset(y: isVisible ? 0 : 10)
+                                .opacity(isVisible ? 1 : 0)
                         }
-                        .padding(.bottom, 40)
+                        .padding(.bottom, 12)
+                        .animation(.spring(response: 0.6, dampingFraction: 0.8).delay(0.1), value: isVisible)
 
                         // Auth Card
-                        VStack(spacing: 24) {
+                        VStack(spacing: 20) {
                             // Tabs
                             HStack(spacing: 0) {
                                 authTabButton("Sign In", isSelected: !isSignUp) { isSignUp = false }
@@ -56,7 +71,7 @@ struct AuthGateView: View {
                             .padding(4)
                             .background(Color(white: 0.12))
                             .clipShape(RoundedRectangle(cornerRadius: 12))
-                            .padding(.bottom, 8)
+                            .padding(.bottom, 4)
 
                             // Form fields
                             VStack(spacing: 16) {
@@ -111,13 +126,13 @@ struct AuthGateView: View {
                                         .font(.system(size: 15, weight: .semibold))
                                 }
                                 .frame(maxWidth: .infinity)
-                                .padding(.vertical, 16)
+                                .padding(.vertical, 14)
                                 .background(Color(red: 1.0, green: 0.62, blue: 0.04))
                                 .foregroundColor(.white)
                                 .clipShape(RoundedRectangle(cornerRadius: 12))
                             }
-                            .buttonStyle(.plain)
-                            .disabled(isSubmitting)
+                            .buttonStyle(AuthButtonStyle())
+                            .disabled(isSubmitting || isGoogleSubmitting)
 
                             // Divider
                             HStack {
@@ -129,25 +144,30 @@ struct AuthGateView: View {
                             }
                             .padding(.vertical, 8)
 
-                            // Google OAuth
+                             // Google OAuth
                             Button(action: signInWithGoogle) {
                                 HStack(spacing: 12) {
-                                    Image(systemName: "globe")
-                                        .font(.system(size: 15, weight: .medium))
+                                    if isGoogleSubmitting {
+                                        ProgressView().scaleEffect(0.8).tint(.white)
+                                    } else {
+                                        GoogleLogoView(size: 18)
+                                    }
                                     
                                     Text("Continue with Google")
                                         .font(.system(size: 15, weight: .medium))
                                 }
                                 .frame(maxWidth: .infinity)
-                                .padding(.vertical, 16)
+                                .padding(.vertical, 14)
                                 .background(Color(white: 0.12))
                                 .foregroundColor(.white)
                                 .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.05), lineWidth: 1))
                                 .clipShape(RoundedRectangle(cornerRadius: 12))
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(AuthButtonStyle(useScale: true))
+                            .disabled(isSubmitting || isGoogleSubmitting)
                         }
-                        .padding(32)
+                        .padding(.horizontal, 32)
+                        .padding(.vertical, 28)
                         .background(
                             RoundedRectangle(cornerRadius: 24, style: .continuous)
                                 .fill(Color(white: 0.08)) // Solid dark gray
@@ -157,6 +177,10 @@ struct AuthGateView: View {
                             RoundedRectangle(cornerRadius: 24, style: .continuous)
                                 .stroke(Color.white.opacity(0.05), lineWidth: 1)
                         )
+                        .scaleEffect(isVisible ? 1 : 0.95)
+                        .opacity(isVisible ? 1 : 0)
+                        .offset(y: isVisible ? 0 : 20)
+                        .animation(.spring(response: 0.6, dampingFraction: 0.75).delay(0.2), value: isVisible)
                         .frame(maxWidth: 380)
 
                         // Footer
@@ -170,21 +194,41 @@ struct AuthGateView: View {
                         }
                         .font(.system(size: 10))
                         .foregroundColor(.secondary)
-                        .padding(.top, 32)
+                        .padding(.top, 24)
 
-                        Spacer(minLength: 60)
+                        Spacer(minLength: 40)
                     }
                     .padding()
                 }
             }
         }
         .animation(.spring(response: 0.35, dampingFraction: 0.8), value: isSignUp)
+        .onAppear {
+            isVisible = true
+        }
         .sheet(isPresented: $showForgotPassword) {
             forgotPasswordSheet
         }
     }
 
-    // MARK: - Components
+    // MARK: - Animation Helpers
+
+    struct AuthButtonStyle: ButtonStyle {
+        var useScale: Bool = true
+        @State private var isHovering = false
+
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label
+                .onHover { hovering in
+                    withAnimation(.easeOut(duration: 0.15)) {
+                        isHovering = hovering
+                    }
+                }
+                .scaleEffect(configuration.isPressed ? 0.98 : (isHovering ? 1.01 : 1.0))
+                .brightness(isHovering ? 0.05 : 0)
+                .animation(.spring(response: 0.3, dampingFraction: 0.6), value: configuration.isPressed)
+        }
+    }
 
     private func authTabButton(_ title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: {
@@ -203,29 +247,62 @@ struct AuthGateView: View {
 
 
     private var forgotPasswordSheet: some View {
-        VStack(spacing: 20) {
-            Text("Reset Password")
-                .font(.system(size: 18, weight: .bold))
-
-            TextField("Email", text: $email)
-                .textFieldStyle(.roundedBorder)
-                .frame(maxWidth: 300)
-
-            Button("Send Reset Link") {
-                Task {
-                    do {
-                        try await SupabaseService.shared.resetPassword(email: email)
-                        successMessage = "Check your email for the reset link."
-                        showForgotPassword = false
-                    } catch {
-                        errorMessage = error.localizedDescription
-                    }
+        VStack(spacing: 24) {
+            HStack {
+                Text("Reset Password")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundColor(.white)
+                Spacer()
+                Button(action: { showForgotPassword = false }) {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 20))
+                        .foregroundColor(.secondary)
                 }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.borderedProminent)
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Email Address")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(.secondary)
+                
+                AuthTextField(placeholder: "name@company.com", text: $email, icon: "envelope.fill")
+            }
+
+            VStack(spacing: 12) {
+                Button(action: {
+                    Task {
+                        do {
+                            try await SupabaseService.shared.resetPassword(email: email)
+                            successMessage = "Check your email for the reset link."
+                            showForgotPassword = false
+                        } catch {
+                            errorMessage = error.localizedDescription
+                        }
+                    }
+                }) {
+                    Text("Send Reset Link")
+                        .font(.system(size: 15, weight: .semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .background(Color(red: 1.0, green: 0.62, blue: 0.04))
+                        .foregroundColor(.white)
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                }
+                .buttonStyle(.plain)
+
+                Button("Cancel") {
+                    showForgotPassword = false
+                }
+                .font(.system(size: 14))
+                .foregroundColor(.secondary)
+                .buttonStyle(.plain)
+            }
         }
-        .padding(40)
-        .frame(width: 400, height: 200)
+        .padding(32)
+        .background(Color(white: 0.1))
+        .frame(width: 400)
+        .preferredColorScheme(.dark)
     }
 
     // MARK: - Actions
@@ -278,17 +355,21 @@ struct AuthGateView: View {
     }
 
     private func signInWithGoogle() {
-        isSubmitting = true
+        isGoogleSubmitting = true
         errorMessage = nil
 
         Task {
             do {
                 try await SupabaseService.shared.signInWithGoogle()
-                await MainActor.run { isSubmitting = false }
+                // On macOS, this opens a browser. We should reset the loading state 
+                // shortly after or keep it if we expect a quick return.
+                // Usually better to reset after a delay or once the browser is opened.
+                try? await Task.sleep(nanoseconds: 2 * 1_000_000_000)
+                await MainActor.run { isGoogleSubmitting = false }
             } catch {
                 await MainActor.run {
                     errorMessage = error.localizedDescription
-                    isSubmitting = false
+                    isGoogleSubmitting = false
                 }
             }
         }
