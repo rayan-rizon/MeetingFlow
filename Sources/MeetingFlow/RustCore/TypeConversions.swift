@@ -1,0 +1,163 @@
+import Foundation
+
+// MARK: - Swift ↔ Rust Type Conversion Extensions
+//
+// Phase 2: Bridging helpers that convert between the macOS Swift types
+// (AppModels.swift) and the Rust UniFFI-generated types (MeetingFlowCore).
+//
+// These extensions allow ContextManagerBridge and GeminiClientBridge to
+// cleanly convert types without cluttering the bridge files.
+
+#if canImport(MeetingFlowCore)
+import MeetingFlowCore
+
+// MARK: - ConversationTurn: Swift → Rust
+
+extension ConversationTurn {
+    /// Convert macOS Swift ConversationTurn to the Rust UniFFI equivalent.
+    func toRust() -> MeetingFlowCore.ConversationTurn {
+        return MeetingFlowCore.ConversationTurn(
+            id: id.uuidString,
+            speaker: speaker.toRust(),
+            text: text,
+            timestampMs: Int64(Date().timeIntervalSince1970 * 1000),
+            confidence: confidence,
+            detectedLanguage: detectedLanguage,
+            questionCategory: .unknown
+        )
+    }
+}
+
+extension MeetingFlowCore.ConversationTurn {
+    /// Convert Rust UniFFI ConversationTurn back to the macOS Swift type.
+    func toSwift() -> ConversationTurn {
+        return ConversationTurn(
+            id: UUID(uuidString: id) ?? UUID(),
+            speaker: speaker.toSwift(),
+            text: text,
+            confidence: confidence,
+            detectedLanguage: detectedLanguage
+        )
+    }
+}
+
+// MARK: - SpeakerLabel: Swift ↔ Rust
+
+extension SpeakerLabel {
+    func toRust() -> MeetingFlowCore.SpeakerLabel {
+        switch self {
+        case .interviewer: return .interviewer
+        case .candidate:   return .candidate
+        case .ai:          return .ai
+        case .unknown:     return .unknown
+        }
+    }
+}
+
+extension MeetingFlowCore.SpeakerLabel {
+    func toSwift() -> SpeakerLabel {
+        switch self {
+        case .interviewer: return .interviewer
+        case .candidate:   return .candidate
+        case .ai:          return .ai
+        case .unknown:     return .unknown
+        }
+    }
+}
+
+// MARK: - QuestionCategory: Rust → Swift
+
+extension MeetingFlowCore.QuestionCategory {
+    func toSwift() -> QuestionCategory {
+        switch self {
+        case .behavioral:  return .behavioral
+        case .technical:   return .technical
+        case .situational: return .situational
+        case .competency:  return .competency
+        case .roleplay:    return .roleplay
+        case .smallTalk:   return .smallTalk
+        case .unknown:     return .unknown
+        }
+    }
+}
+
+// MARK: - GeminiModel: Swift → Rust
+
+extension GeminiModel {
+    func toRust() -> MeetingFlowCore.GeminiModel {
+        switch self {
+        case .gemini25Flash:     return .gemini25Flash
+        case .gemini25Pro:       return .gemini25Pro
+        case .gemini2Flash:      return .gemini2Flash
+        case .gemini25FlashLite: return .gemini25FlashLite
+        case .gemini3Flash:      return .gemini3Flash
+        case .gemini3Pro:        return .gemini3Pro
+        }
+    }
+}
+
+// MARK: - UserProfile: Swift → Rust
+
+extension UserProfile {
+    func toRust() -> MeetingFlowCore.UserProfile {
+        return MeetingFlowCore.UserProfile(
+            id: id.uuidString,
+            profileName: profileName,
+            industry: industry,
+            role: role,
+            experienceLevel: experienceLevel,
+            meetingType: meetingType.toRust(),
+            tone: tone.toRust(),
+            length: length.toRust(),
+            useBulletPoints: useBulletPoints,
+            simpleLanguage: simpleLanguage,
+            extraContext: extraContext,
+            companyName: companyName,
+            jobDescription: jobDescription,
+            jobPostUrl: jobPostURL
+        )
+    }
+}
+
+extension MeetingType {
+    func toRust() -> MeetingFlowCore.MeetingType {
+        switch self {
+        case .interview:       return .interview
+        case .businessMeeting: return .businessMeeting
+        case .casual:          return .casual
+        case .presentation:    return .presentation
+        case .networking:      return .networking
+        case .salesCall:       return .salesCall
+        case .teamSync:        return .teamSync
+        case .oneOnOne:        return .oneOnOne
+        case .brainstorming:   return .brainstorming
+        case .projectPlanning: return .projectPlanning
+        case .training:        return .training
+        case .customerSupport: return .customerSupport
+        case .unknown:         return .unknown
+        }
+    }
+}
+
+extension ResponseTone {
+    func toRust() -> MeetingFlowCore.ResponseTone {
+        switch self {
+        case .formal:    return .formal
+        case .casual:    return .casual
+        case .technical: return .technical
+        case .executive: return .executive
+        case .balanced:  return .balanced
+        }
+    }
+}
+
+extension ResponseLength {
+    func toRust() -> MeetingFlowCore.ResponseLength {
+        switch self {
+        case .concise:       return .concise
+        case .detailed:      return .detailed
+        case .comprehensive: return .comprehensive
+        }
+    }
+}
+#endif

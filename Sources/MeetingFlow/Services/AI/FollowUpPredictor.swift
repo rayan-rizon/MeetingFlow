@@ -1,0 +1,545 @@
+import Foundation
+
+// MARK: - FollowUpPredictor
+
+/// Predicts contextually relevant follow-up questions **from the candidate's perspective**.
+///
+/// The candidate is the person being interviewed. Suggestions are phrased as questions
+/// a candidate would naturally ask the interviewer — short, conversational, and
+/// grounded in the current discussion topic + the candidate's role.
+///
+/// **Priority order:**
+/// 1. Context-aware questions derived from the actual conversation content + role
+/// 2. Role-specific fallbacks when context is thin
+/// 3. Generic candidate questions as a last resort
+public final class FollowUpPredictor: Sendable {
+    private enum RoleFocus {
+        case engineering
+        case product
+        case design
+        case data
+        case infrastructure
+        case security
+        case business
+        case general
+    }
+
+    // MARK: - Singleton
+
+    public static let shared = FollowUpPredictor()
+    private init() {}
+
+    // MARK: - Public API
+
+    /// Predict the top follow-up questions a candidate might ask.
+    ///
+    /// - Parameters:
+    ///   - category: The classified category of the current/last question.
+    ///   - history: Recent conversation turns (used for context extraction).
+    ///   - maxResults: Maximum number of suggestions to return.
+    /// - Returns: Array of short, candidate-perspective question strings.
+    public func predict(
+        category: QuestionCategory,
+        history: [ConversationTurn] = [],
+        role: String = "Software Engineer",
+        maxResults: Int = AppConfig.prefetchMaxConcurrent
+    ) -> [String] {
+        let role = role.lowercased()
+        let displayRole = role.split(separator: " ").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
+        let history = history.filter(Self.isUsefulContextTurn)
+        var candidates: [String] = []
+
+        // 1. Context-aware questions (highest priority — from what's being discussed)
+        let contextual = generateContextualQuestions(from: history, role: role, displayRole: displayRole)
+        candidates.append(contentsOf: contextual)
+
+        // 2. Conversation depth heuristic — after 6+ turns, shift to deeper questions
+        if history.count >= 6 {
+            candidates.append(contentsOf: generateDepthQuestions(displayRole: displayRole))
+        }
+
+        // 3. Role-specific questions based on the candidate's job role
+        let roleBased = generateRoleBasedQuestions(role: role, category: category)
+        candidates.append(contentsOf: roleBased)
+
+        // 4. Category fallbacks (generic candidate questions)
+        let categoryBased = Self.candidateCategoryQuestions[category] ?? Self.candidateCategoryQuestions[.unknown]!
+        candidates.append(contentsOf: categoryBased)
+
+        // Remove duplicates while preserving priority order
+        var seen = Set<String>()
+        let unique = candidates.filter { seen.insert($0).inserted }
+
+        return Array(unique.prefix(maxResults))
+    }
+
+    // MARK: - Context-Aware Generation
+
+    /// Generate questions by analyzing what was just discussed.
+    private func generateContextualQuestions(from history: [ConversationTurn], role: String, displayRole: String) -> [String] {
+        guard !history.isEmpty else { return [] }
+
+        let recentTurns = Array(history.suffix(6))
+        var questions: [String] = []
+
+        // Extract the last interviewer question and candidate answer
+        let lastQuestion = recentTurns.last(where: { $0.speaker == .interviewer })?.text ?? ""
+        let lastAnswer   = recentTurns.last(where: { $0.speaker == .candidate })?.text ?? ""
+
+        // Generate based on the conversation flow
+        if !lastQuestion.isEmpty {
+            questions.append(contentsOf: generateConversationQuestions(
+                interviewerQuestion: lastQuestion,
+                candidateAnswer: lastAnswer,
+                role: role,
+                displayRole: displayRole
+            ))
+        }
+
+        // Generate based on extracted topics
+        let topics = extractTopics(from: recentTurns)
+        questions.append(contentsOf: generateTopicQuestions(from: topics, role: role))
+
+        return questions
+    }
+
+    /// Generate candidate questions based on the last Q&A exchange.
+    private func generateConversationQuestions(interviewerQuestion: String, candidateAnswer: String, role: String, displayRole: String) -> [String] {
+        guard Self.isUsefulText(interviewerQuestion) else { return [] }
+
+        let q = interviewerQuestion.lowercased()
+        let a = candidateAnswer.lowercased()
+        var questions: [String] = []
+
+        // ── When interviewer asks about challenges/difficulties ──────────
+        if q.contains("challenge") || q.contains("difficult") || q.contains("struggle") || q.contains("hard time") {
+            questions.append("What's the biggest challenge the \(displayRole) team is facing right now?")
+            questions.append("How does the team typically handle unexpected setbacks?")
+        }
+
+        // ── When interviewer asks about team/collaboration ───────────────
+        if q.contains("team") || q.contains("collaborat") || q.contains("work with") || q.contains("cross-functional") {
+            questions.append("How big is the \(displayRole) team I'd be joining?")
+            questions.append("What does collaboration look like day to day here?")
+        }
+
+        // ── When interviewer asks about leadership/management ────────────
+        if q.contains("lead") || q.contains("manag") || q.contains("direct") || q.contains("oversee") {
+            questions.append("What's the management style like on the \(displayRole) team?")
+            questions.append("How much autonomy would I have as a \(displayRole)?")
+        }
+
+        // ── When interviewer asks about failures/mistakes ────────────────
+        if q.contains("fail") || q.contains("mistake") || q.contains("went wrong") || q.contains("regret") {
+            questions.append("How does the team handle mistakes — is there a blameless culture?")
+            questions.append("What's the process when something goes wrong in production?")
+        }
+
+        // ── When interviewer asks about success/achievements ─────────────
+        if q.contains("success") || q.contains("proud") || q.contains("achievement") || q.contains("accomplish") {
+            questions.append("What does success look like for a \(displayRole) after 6 months?")
+            questions.append("How are achievements recognized on the team?")
+        }
+
+        // ── When interviewer asks about technical design/architecture ────
+        if q.contains("design") || q.contains("architect") || q.contains("build") || q.contains("implement") || q.contains("system") {
+            questions.append("What's the current tech stack I'd be working with?")
+            questions.append("Is there room to propose new tools or approaches?")
+        }
+
+        // ── When interviewer asks about conflict/disagreement ────────────
+        if q.contains("conflict") || q.contains("disagree") || q.contains("pushback") || q.contains("tension") {
+            questions.append("How does the \(displayRole) team usually resolve disagreements?")
+            questions.append("Is there a culture of open feedback here?")
+        }
+
+        // ── When interviewer asks about motivation/career ────────────────
+        if q.contains("why") && (q.contains("role") || q.contains("company") || q.contains("position") || q.contains("leaving")) {
+            questions.append("What do people enjoy most about working here?")
+            questions.append("What's the growth path for a \(displayRole)?")
+        }
+
+        // ── When interviewer asks about experience/background ────────────
+        if q.contains("experience") || q.contains("background") || q.contains("tell me about yourself") || q.contains("walk me through") {
+            questions.append("What kind of experience matters most for this \(displayRole) role?")
+            questions.append("What does the onboarding process look like for a \(displayRole)?")
+        }
+
+        // ── When interviewer asks about problem-solving/approach ─────────
+        if q.contains("approach") || q.contains("how would you") || q.contains("solve") || q.contains("process") {
+            questions.append("What tools does the \(displayRole) team use for this kind of work?")
+            questions.append("Is there a preferred methodology the team follows?")
+        }
+
+        // ── Direct conversation reference ─────────────────────────────
+        // Extract key entities from the interviewer's question and build follow-ups
+        let keyEntities = extractKeyEntities(from: interviewerQuestion)
+        for entity in keyEntities.prefix(2) {
+            questions.append("How relevant is \(entity) to this \(displayRole) role day to day?")
+        }
+
+        // ── Answer-content awareness ───────────────────────────────
+
+        // Candidate mentioned a project
+        if a.contains("project") || a.contains("built") || a.contains("developed") || a.contains("launched") {
+            questions.append("Are there similar projects planned that I'd get to work on as a \(displayRole)?")
+        }
+
+        // Candidate mentioned learning
+        if a.contains("learn") || a.contains("improve") || a.contains("grow") || a.contains("training") {
+            questions.append("Does the company offer learning resources or training budgets?")
+        }
+
+        // Candidate mentioned metrics/results
+        if a.contains("%") || a.contains("percent") || a.contains("reduced") || a.contains("increased") || a.contains("improved") {
+            questions.append("What metrics does the \(displayRole) team track most closely?")
+        }
+
+        return questions
+    }
+
+    // MARK: - Key Entity Extraction
+    
+    /// Extract key noun phrases/entities from text for direct follow-up generation.
+    private func extractKeyEntities(from text: String) -> [String] {
+        guard Self.isUsefulText(text) else { return [] }
+
+        var entities: [String] = []
+        let lowered = text.lowercased()
+
+        let matchedTopics = Self.topicCandidateQuestions.keys
+            .filter { lowered.contains($0) }
+            .sorted { $0.count > $1.count }
+        entities.append(contentsOf: matchedTopics.prefix(2).map { Self.topicDisplayName(for: $0) })
+
+        let rawTokens = text
+            .split(whereSeparator: { $0.isWhitespace })
+            .map(String.init)
+            .map { $0.trimmingCharacters(in: .punctuationCharacters) }
+
+        let structuredTokens = rawTokens.filter { token in
+            guard token.count >= 3 else { return false }
+            return token.contains("/") ||
+                token.contains("-") ||
+                token.contains(where: \.isUppercase)
+        }
+        entities.append(contentsOf: structuredTokens.prefix(2))
+
+        var seen = Set<String>()
+        return entities.filter { seen.insert($0.lowercased()).inserted }
+    }
+
+    // MARK: - Conversation Depth Questions
+    
+    /// Deeper follow-up questions for longer conversations (6+ turns).
+    private func generateDepthQuestions(displayRole: String) -> [String] {
+        let all = [
+            "What does a typical day look like for a \(displayRole) here?",
+            "What are the biggest growth opportunities for someone in the \(displayRole) role?",
+            "What's the most important thing I should accomplish in my first 90 days?",
+        ].shuffled()
+        return Array(all.prefix(2))
+    }
+
+    // MARK: - Role-Specific Questions
+
+    /// Generate questions tailored to the candidate's actual job role.
+    private func generateRoleBasedQuestions(role: String, category: QuestionCategory) -> [String] {
+        // Check each role domain and return matching questions
+        for (keywords, questions) in Self.roleDomainQuestions {
+            if keywords.contains(where: { role.contains($0) }) {
+                return Array(questions.shuffled().prefix(2))
+            }
+        }
+        return []
+    }
+
+    /// Role domain keywords → candidate-perspective questions.
+    /// Each entry: ([keywords to match in role], [questions the candidate would ask])
+    private static let roleDomainQuestions: [([String], [String])] = [
+        // Software Engineering
+        (["software", "developer", "engineer", "frontend", "backend", "fullstack", "full-stack", "full stack", "ios", "android", "mobile", "web dev"], [
+            "What does the code review process look like?",
+            "How often does the team ship to production?",
+            "Do you do pair programming or mob sessions?",
+            "What's the testing culture like here?",
+            "How do you handle tech debt?",
+            "What's the on-call rotation like?",
+            "Are engineers involved in product decisions?",
+            "What's the CI/CD pipeline like?",
+        ]),
+
+        // Digital Marketing
+        (["digital marketing", "marketing", "growth", "seo", "sem", "content", "social media", "brand", "performance marketing"], [
+            "What marketing channels are performing best right now?",
+            "What's the monthly ad budget I'd be managing?",
+            "Which analytics tools does the team use?",
+            "How do you measure campaign success here?",
+            "Is there a content strategy I'd be building on?",
+            "How closely does marketing work with the product team?",
+            "What's the team's approach to A/B testing?",
+            "Are there any upcoming product launches I'd support?",
+        ]),
+
+        // Cybersecurity
+        (["cybersecurity", "security", "infosec", "information security", "penetration", "pentest", "soc", "threat", "compliance"], [
+            "What's the current security posture of the organization?",
+            "Which security frameworks do you follow?",
+            "How does the team handle incident response?",
+            "What security tools and platforms are in place?",
+            "Is there a bug bounty or vulnerability disclosure program?",
+            "How often do you run security audits?",
+            "What's the biggest security challenge you're facing?",
+            "How does security collaborate with the dev team?",
+        ]),
+
+        // Data Science / ML / AI
+        (["data scientist", "data science", "machine learning", "ml engineer", "ai engineer", "data analyst", "analytics"], [
+            "What data infrastructure does the team use?",
+            "How are models deployed to production?",
+            "What kinds of datasets would I be working with?",
+            "How does the team evaluate model performance?",
+            "Is there a preference for specific ML frameworks?",
+            "How closely does data science work with engineering?",
+        ]),
+
+        // Product / Project Management
+        (["product manager", "project manager", "program manager", "scrum master", "agile coach", "pm"], [
+            "How are product priorities decided here?",
+            "What does the sprint cadence look like?",
+            "How much customer interaction would I have?",
+            "What tools does the team use for roadmapping?",
+            "How do you balance stakeholder requests with tech debt?",
+            "What's the team's approach to user research?",
+        ]),
+
+        // Design / UX
+        (["designer", "ux", "ui", "product design", "graphic design", "visual design", "interaction design"], [
+            "What does the design process look like here?",
+            "Which design tools does the team use?",
+            "How closely do designers work with developers?",
+            "Is there an existing design system?",
+            "How do you gather user feedback on designs?",
+            "What's the handoff process like?",
+        ]),
+
+        // DevOps / Cloud / Infrastructure
+        (["devops", "sre", "site reliability", "infrastructure", "cloud", "platform engineer"], [
+            "What cloud providers are you using?",
+            "How is infrastructure managed — IaC or manual?",
+            "What does the monitoring and alerting setup look like?",
+            "How do you handle deployments and rollbacks?",
+            "What's the uptime target for the platform?",
+            "Is there a dedicated on-call rotation?",
+        ]),
+
+        // QA / Testing
+        (["qa", "quality", "test engineer", "tester", "automation"], [
+            "What's the current test coverage like?",
+            "Which testing frameworks does the team use?",
+            "Is there a dedicated QA process or is it shared with devs?",
+            "How do you handle regression testing?",
+            "What's the release testing process?",
+        ]),
+
+        // Sales / Business Development
+        (["sales", "business development", "account executive", "bdr", "sdr"], [
+            "What does the sales cycle look like?",
+            "What CRM tools does the team use?",
+            "How are leads generated and qualified?",
+            "What's the average deal size?",
+            "How is quota structured here?",
+        ]),
+
+        // HR / People Operations
+        (["hr", "human resources", "people ops", "recruiter", "talent"], [
+            "What's the company culture like?",
+            "How does the team handle employee engagement?",
+            "What HRIS system do you use?",
+            "How is performance evaluated?",
+            "What's the hiring volume like right now?",
+        ]),
+    ]
+
+    // MARK: - Category Fallbacks (Candidate Perspective)
+
+    /// Generic candidate questions organized by interview question category.
+    /// Used as fallback when context and role don't provide enough signal.
+    private static let candidateCategoryQuestions: [QuestionCategory: [String]] = [
+        .behavioral: [
+            "How does the team handle high-pressure situations?",
+            "What's an example of a recent team win?",
+            "How do you support work-life balance here?",
+        ],
+        .technical: [
+            "What's the tech stack I'd be working with?",
+            "How does the team approach code quality?",
+            "Are there any major tech migrations planned?",
+        ],
+        .situational: [
+            "How does the team prioritize when everything feels urgent?",
+            "What happens when a project doesn't go as planned?",
+            "How are decisions made when there's disagreement?",
+        ],
+        .competency: [
+            "What skills matter most for this role?",
+            "What does growth look like here?",
+            "How do top performers stand out on the team?",
+        ],
+        .smallTalk: [
+            "What do you enjoy most about working here?",
+            "How long have you been with the company?",
+            "What's the team vibe like?",
+        ],
+        .roleplay: [
+            "How would this kind of scenario play out in real life here?",
+            "Does the team run through these situations regularly?",
+        ],
+        .unknown: [
+            "What should I know about the team that's not in the job description?",
+            "What's the next step in the interview process?",
+            "Is there anything else you'd like me to elaborate on?",
+        ],
+    ]
+
+    // MARK: - Topic Extraction
+
+    /// Extract key topics from recent conversation turns.
+    private func extractTopics(from turns: [ConversationTurn]) -> [String] {
+        let interviewerTurns = turns
+            .filter { $0.speaker == .interviewer }
+            .filter(Self.isUsefulContextTurn)
+        let combinedText = interviewerTurns.map { $0.text.lowercased() }.joined(separator: " ")
+        var found: [String] = []
+
+        for keyword in Self.topicCandidateQuestions.keys {
+            if combinedText.contains(keyword) { found.append(keyword) }
+        }
+
+        return found
+    }
+
+    /// Generate candidate questions for extracted conversation topics.
+    private func generateTopicQuestions(from topics: [String], role: String) -> [String] {
+        var questions: [String] = []
+        let displayRole = role.split(separator: " ").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
+        let roleFocus = roleFocus(for: role)
+
+        for topic in topics.prefix(3) {
+            if let q = Self.topicCandidateQuestions[topic] {
+                questions.append(q)
+            }
+            if let focused = focusedQuestion(for: topic, roleFocus: roleFocus, displayRole: displayRole) {
+                questions.append(focused)
+            }
+        }
+        return questions
+    }
+
+    private func focusedQuestion(for topic: String, roleFocus: RoleFocus, displayRole: String) -> String? {
+        switch (roleFocus, topic) {
+        case (.engineering, "architecture"), (.engineering, "microservices"), (.engineering, "api"), (.engineering, "database"):
+            return "How much ownership would a \(displayRole) have over \(Self.topicDisplayName(for: topic)) decisions?"
+        case (.engineering, "aws"), (.engineering, "docker"), (.engineering, "kubernetes"), (.engineering, "ci/cd"), (.infrastructure, "aws"), (.infrastructure, "docker"), (.infrastructure, "kubernetes"), (.infrastructure, "ci/cd"):
+            return "How hands-on is this \(displayRole) role with the team's \(Self.topicDisplayName(for: topic)) work?"
+        case (.engineering, "performance"), (.data, "performance"):
+            return "What performance goals or constraints matter most for this \(displayRole) role?"
+        case (.security, "security"):
+            return "How involved would I be in security reviews and secure development practices in this role?"
+        case (.product, "stakeholder"), (.product, "agile"), (.product, "scrum"):
+            return "How much cross-functional ownership would this \(displayRole) role have around \(Self.topicDisplayName(for: topic))?"
+        default:
+            return nil
+        }
+    }
+
+    private func roleFocus(for role: String) -> RoleFocus {
+        if role.contains("security") || role.contains("infosec") || role.contains("pentest") {
+            return .security
+        }
+        if role.contains("devops") || role.contains("sre") || role.contains("platform") || role.contains("cloud") || role.contains("infrastructure") {
+            return .infrastructure
+        }
+        if role.contains("engineer") || role.contains("developer") || role.contains("ios") || role.contains("android") || role.contains("frontend") || role.contains("backend") {
+            return .engineering
+        }
+        if role.contains("product") || role.contains("project") || role.contains("program manager") {
+            return .product
+        }
+        if role.contains("designer") || role.contains("ux") || role.contains("ui") {
+            return .design
+        }
+        if role.contains("data") || role.contains("machine learning") || role.contains("ml") || role.contains("ai engineer") {
+            return .data
+        }
+        if role.contains("sales") || role.contains("marketing") || role.contains("business") {
+            return .business
+        }
+        return .general
+    }
+
+    private static func isUsefulContextTurn(_ turn: ConversationTurn) -> Bool {
+        isUsefulText(turn.text)
+    }
+
+    private static func isUsefulText(_ text: String) -> Bool {
+        let normalized = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard normalized.count >= 12 else { return false }
+
+        let words = normalized
+            .lowercased()
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .filter { !$0.isEmpty }
+
+        if words.count >= 4 {
+            return true
+        }
+
+        return topicCandidateQuestions.keys.contains { normalized.lowercased().contains($0) }
+    }
+
+    private static func topicDisplayName(for topic: String) -> String {
+        switch topic {
+        case "ci/cd": return "CI/CD"
+        case "aws": return "AWS"
+        case "gcp": return "GCP"
+        case "api": return "API"
+        case "sql": return "SQL"
+        default:
+            return topic.split(separator: " ").map { $0.capitalized }.joined(separator: " ")
+        }
+    }
+
+    /// Topic keywords → candidate-perspective questions.
+    private static let topicCandidateQuestions: [String: String] = [
+        // Tech topics
+        "react":            "Is the frontend primarily React, or are there other frameworks too?",
+        "swift":            "Are there plans to adopt newer Swift features like async/await?",
+        "python":           "What does the team use Python for — data, backend, or automation?",
+        "java":             "What version of Java is the codebase on?",
+        "kubernetes":       "How mature is the Kubernetes setup here?",
+        "docker":           "Is everything containerized, or just specific services?",
+        "aws":              "Which AWS services does the team rely on most?",
+        "gcp":              "How deep is the team's investment in Google Cloud?",
+        "azure":            "Is there a multi-cloud strategy, or all Azure?",
+        "machine learning": "How are ML models deployed and monitored in production?",
+        "ai":               "How is the team thinking about AI adoption?",
+        "database":         "What databases does the team use?",
+        "sql":              "Are there any plans to migrate or optimize the database layer?",
+        "api":              "Is the API RESTful, GraphQL, or something else?",
+        "microservices":    "How many microservices is the team managing?",
+        "architecture":     "Is there a push toward any specific architecture pattern?",
+        "performance":      "What performance benchmarks does the team aim for?",
+        "security":         "How is security handled during development?",
+        "ci/cd":            "What does the CI/CD pipeline look like?",
+        "agile":            "How strictly does the team follow Agile?",
+        "scrum":            "How long are your sprint cycles?",
+        // Role/situation topics
+        "remote":           "Is the team fully remote or hybrid?",
+        "deadline":         "How does the team handle tight deadlines?",
+        "stakeholder":      "How much stakeholder interaction would I have?",
+        "budget":           "What kind of budget does the team work with?",
+        "mentor":           "Is there a mentorship program or culture here?",
+        "startup":          "What stage is the company at right now?",
+    ]
+}

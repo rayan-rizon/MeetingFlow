@@ -1,0 +1,169 @@
+import Foundation
+
+// MARK: - AppConfig
+
+/// Centralized application configuration.
+/// Non-sensitive values only — secrets live in Keychain.
+public enum AppConfig {
+    // MARK: Audio
+    /// Microphone sample rate for STT pipeline.
+    public static let audioSampleRate: Double = 16_000
+    /// Audio chunk duration sent to VAD/STT (seconds).
+    public static let audioChunkDuration: Double = 0.3
+    /// Minimum silence duration to consider speech ended (seconds).
+    public static let silenceDuration: Double = 2.5
+    /// VAD energy threshold (0.0–1.0). Measured as signal standard deviation.
+    /// 0.015 catches quiet-to-normal Mac mic speech (typical RMS 0.01–0.03)
+    /// while staying 3× above the noise floor (fan/AC ≈ 0.001–0.005).
+    /// Raise to 0.025 if you get spurious triggers; lower to 0.010 for very quiet environments.
+    public static let vadThreshold: Float = 0.015
+    /// VAD silence hangover in milliseconds — how long silence must persist before ending a speech segment.
+    /// 1200ms covers natural breathing pauses while staying responsive for live interview pacing.
+    public static let vadSilenceHangoverMs: Int = 1200
+    /// VAD speech onset in milliseconds — consecutive energetic chunks before starting a segment.
+    /// 100ms = ~1 chunk at 0.3s chunk rate. Detects speech quickly without spurious triggers.
+    public static let vadSpeechOnsetMs: Int = 100
+    /// How long to wait after last speech before committing the accumulated turn (seconds).
+    /// Used for local engines (Whisper, Apple Speech). Cloud engines use cloudTurnCommitDelay.
+    public static let turnCommitDelay: TimeInterval = 1.5
+    /// Extended commit delay for cloud STT engines to cover API round-trip latency.
+    /// Covers P95 OpenAI latency (~5s) with margin. Post-final acceleration ensures fast commits.
+    public static let cloudTurnCommitDelay: TimeInterval = 8.0
+    /// Shorter commit window applied after a confirmed final transcription returns.
+    /// Replaces the full turnCommitDelay once text is confirmed — allows quick commit
+    /// while still catching sentence continuations (e.g. "I have... five years of experience").
+    public static let postTranscriptionCommitDelay: TimeInterval = 0.8
+    /// Maximum audio window for streaming partial transcriptions (seconds).
+    public static let maxPartialAudioSeconds: Double = 15.0
+    /// Minimum accumulated audio before firing the first streaming partial (seconds).
+    /// Set equal to streamingInterval so the first partial fires on the very first
+    /// eligible chunk — ensures words appear during speech, not after.
+    /// noSpeechThreshold=0.3 handles silence/noise rejection for short segments.
+    public static let minPartialAudioSeconds: Double = 0.3
+
+    // MARK: STT
+    /// Default Whisper model to use.
+    public static let defaultWhisperModel: WhisperModelSize = .baseEn
+    /// Maximum audio window fed to Whisper (seconds).
+    public static let maxWhisperContextSeconds: Double = 30.0
+    /// Interval for triggering partial transcriptions (seconds).
+    /// 0.3s = fires on every audio chunk after speech detected — maximally responsive.
+    /// "Latest wins" cancellation in STTService prevents Whisper queue buildup.
+    public static let streamingInterval: Double = 0.3
+
+    // MARK: AI / Gemini
+    /// Primary model for response generation.
+    public static let primaryGeminiModel: GeminiModel = .gemini25Flash
+    /// Fallback model when primary fails or is slow.
+    public static let fallbackGeminiModel: GeminiModel = .gemini25Flash
+    /// Max output tokens per response.
+    /// 1024 is sufficient for interview answers and halves Gemini's generation time
+    /// vs 2048. Increase only if responses are being cut off.
+    public static let maxOutputTokens: Int = 1024
+    /// Default generation temperature.
+    public static let generationTemperature: Double = 0.4
+    /// Maximum conversation history tokens sent to Gemini.
+    public static let maxContextTokens: Int = 6_000
+    /// Number of conversation turns to keep before summarizing.
+    public static let maxHistoryTurns: Int = 20
+    /// Request timeout in seconds.
+    public static let apiTimeoutSeconds: Double = 12.0
+
+    // MARK: Rate Limiting
+    /// Requests per minute ceiling (free tier safe default).
+    public static let maxRequestsPerMinute: Int = 14
+    /// Initial backoff delay in seconds.
+    public static let initialBackoffSeconds: Double = 1.0
+    /// Maximum backoff ceiling.
+    public static let maxBackoffSeconds: Double = 30.0
+
+    // MARK: Cache
+    /// Cache maximum size in bytes (256 MB).
+    public static let cacheMaxBytes: Int = 256 * 1024 * 1024
+    /// Cache entry time-to-live in seconds (7 days).
+    public static let cacheExpirySeconds: TimeInterval = 7 * 24 * 3600
+    /// Maximum in-memory cache item count.
+    public static let cacheMaxItems: Int = 500
+
+    // MARK: UI
+    /// Default global hotkey: Option + Space.
+    public static let defaultHotkeyModifiers: UInt32 = 0x0800 // NSEventModifierFlags.option
+    public static let defaultHotkeyKeyCode: UInt32 = 49       // kVK_Space
+    /// Overlay auto-dismiss delay in seconds.
+    public static let overlayAutoDismissSeconds: Double = 12.0
+    /// Overlay window opacity (0.0–1.0).
+    public static let overlayAlpha: CGFloat = 0.94
+
+    // MARK: Response Timing
+    /// Minimum response delivery delay (human-like reading time).
+    public static let responseDelayMin: Double = 0.2
+    /// Maximum response delivery delay.
+    public static let responseDelayMax: Double = 0.7
+
+    // MARK: Performance
+    /// Target memory budget in bytes (512 MB active working set).
+    public static let targetMemoryBudgetBytes: Int = 512 * 1024 * 1024
+    /// Reduced memory budget under pressure (128 MB).
+    public static let reducedMemoryBudgetBytes: Int = 128 * 1024 * 1024
+    /// Maximum concurrent background prefetch requests.
+    public static let prefetchMaxConcurrent: Int = 3
+    /// Network latency threshold (ms) before warning the user.
+    public static let networkLatencyWarningMs: Int = 200
+    /// API latency threshold (ms) beyond which we auto-downgrade the model.
+    public static let adaptiveModelLatencyThresholdMs: Int = 300
+    /// Dead letter queue entry expiry in seconds.
+    public static let deadLetterExpirySeconds: TimeInterval = 60
+    /// Maximum retry attempts for dead letter queue items.
+    public static let deadLetterMaxRetries: Int = 3
+
+    // MARK: Identifiers
+    public static let bundleIdentifier = "com.meetingflow.app"
+    public static let keychainService   = "com.meetingflow.app.keys"
+    public static let appGroupIdentifier = "group.com.meetingflow"
+
+    // MARK: Gemini Endpoints
+    public static func geminiEndpoint(model: GeminiModel, streaming: Bool) -> URL {
+        let base = "https://generativelanguage.googleapis.com/v1beta/models"
+        let method = streaming ? "streamGenerateContent" : "generateContent"
+        return URL(string: "\(base)/\(model.rawValue):\(method)?alt=sse")!
+    }
+    
+    // MARK: OpenAI Transcription
+    /// OpenAI transcription API endpoint.
+    public static let openAITranscriptionEndpoint = URL(string: "https://api.openai.com/v1/audio/transcriptions")!
+    /// Timeout for OpenAI transcription requests (seconds).
+    public static let openAITranscriptionTimeout: Double = 10.0
+
+    // MARK: System Audio / Speaker Suppression
+    /// RMS energy threshold to consider system audio "active" (interviewer speaking).
+    /// Set above typical fan/AC noise floor (~0.001) but below normal speech (~0.01–0.05).
+    /// Raise this if mic is incorrectly suppressed; lower if quiet interviewers are missed.
+    public static let systemAudioEnergyThreshold: Float = 0.004
+    /// Consecutive system audio chunks above threshold before the mic pipeline is flushed.
+    /// Each chunk ≈ 0.3s. Default 2 = ~0.6s grace period.
+    /// Prevents a single cough, breath, or UI keystroke from wiping the candidate's partial mid-sentence.
+    public static let systemAudioFlushGraceChunks: Int = 2
+
+    // MARK: Cloud STT Pre-screening (cost + quality gate)
+    /// Minimum audio duration before sending a segment to the cloud STT API.
+    /// Filters noise bursts and ultra-short utterances that waste API budget.
+    public static let cloudMinAudioDurationSeconds: Double = 1.0
+    /// Minimum RMS energy required to send audio to cloud STT.
+    /// Prevents API calls on near-silent or ambient-noise-only segments.
+    public static let cloudMinRMSThreshold: Float = 0.005
+
+    // MARK: - Metronome (Pacing & Tone)
+    /// Target Words Per Minute (WPM) threshold. Above this, the indicator turns red.
+    public static let metronomeMaxWPM: Double = 160.0
+    /// Minimum WPM to consider pacing "active".
+    public static let metronomeMinWPM: Double = 80.0
+    /// Threshold for pitch standard deviation to detect monotone voice.
+    /// Normalized 0.0-1.0. Lower means more monotone.
+    public static let metronomeMonotoneThreshold: Float = 0.02
+    /// Window size for calculating rolling WPM and pitch variance (seconds).
+    public static let metronomeAnalysisWindow: TimeInterval = 4.0
+
+    // MARK: - Teleprompter
+    /// Default scrolling speed in pixels per second.
+    public static let teleprompterScrollSpeed: Double = 18.0
+}

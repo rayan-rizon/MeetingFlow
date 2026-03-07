@@ -1,0 +1,191 @@
+import Foundation
+import NaturalLanguage
+
+// MARK: - QuestionClassifier
+
+/// Classifies interview questions by type using a pattern-matching approach
+/// augmented by NaturalLanguage framework for linguistic analysis.
+public final class QuestionClassifier: Sendable {
+
+    // MARK: - Pattern Definitions
+
+    private static let patterns: [(category: QuestionCategory, patterns: [String])] = [
+        (.behavioral, [
+            #"tell me about a time"#,
+            #"give me an example"#,
+            #"describe a situation"#,
+            #"have you ever"#,
+            #"walk me through a (time|situation|scenario)"#,
+            #"can you share an example"#,
+            #"what did you do when"#,
+            #"how did you handle"#,
+            #"talk about a time"#,
+            #"tell me about your experience with"#,
+        ]),
+        (.technical, [
+            #"how does .* work"#,
+            #"explain .*(algorithm|pattern|concept|protocol|data structure|difference)"#,
+            #"explain (the )?(difference|how|what|big)"#,
+            #"what is (the difference between|a|an)"#,
+            #"implement"#,
+            #"write (a|an|the) (function|class|method|algorithm)"#,
+            #"what (is|are) .*(complexity|big.?o)"#,
+            #"debug"#,
+            #"optimize"#,
+            #"what (happens|would happen) (when|if)"#,
+            #"time complexity"#,
+            #"(code|coding) (challenge|problem|question)"#,
+            #"(unit|integration) test"#,
+        ]),
+        // P2: System Design — separated from technical for targeted prompting
+        (.systemDesign, [
+            #"design a (system|service|api|database|platform|architecture)"#,
+            #"how would you (design|architect|build|scale)"#,
+            #"(system|software|high.?level) design"#,
+            #"(scalab|distribut|microservice|load balanc)"#,
+            #"design (an|a) .*(that handles|for|to support)"#,
+            #"draw (a|the) (architecture|diagram|flow)"#,
+        ]),
+        (.situational, [
+            #"what would you do if"#,
+            #"how would you handle"#,
+            #"if you (were|had to)"#,
+            #"imagine you"#,
+            #"suppose"#,
+            #"hypothetically"#,
+            #"what would you do in"#,
+            #"how would you approach"#,
+        ]),
+        // P2: Case Study — real-world problem-solving scenarios
+        (.caseStudy, [
+            #"(case study|business case|scenario analysis)"#,
+            #"let'?s (work|walk) through (a|this) (scenario|problem|case)"#,
+            #"(consider|analyze) (this|the following) (situation|scenario|case)"#,
+            #"(estimate|calculate|figure out) (how many|how much|the number)"#,
+            #"(market sizing|fermi|estimation) (question|problem)"#,
+            #"break down (this|the) problem"#,
+        ]),
+        (.competency, [
+            #"what (are|is) your (greatest|biggest|main) (strength|weakness|challenge)"#,
+            #"how do you (handle|deal with|manage) (stress|pressure|conflict|failure)"#,
+            #"what motivates you"#,
+            #"where do you see yourself"#,
+            #"why (do you want|are you interested|should we hire)"#,
+            #"what (are|is) your (goal|plan|vision)"#,
+            #"tell me about yourself"#,
+            #"why (this company|us|here|are you leaving)"#,
+            #"(salary|compensation|pay) expectation"#,
+        ]),
+        // P2: Culture Fit — team dynamics, values, work style
+        (.cultureFit, [
+            #"how would your (coworkers|colleagues|team|manager|boss) describe you"#,
+            #"what (kind|type) of (work environment|culture|team) (do you|would you)"#,
+            #"what (are|is) your (work style|leadership style|management style)"#,
+            #"how do you (collaborate|communicate|work with)"#,
+            #"what do you value (most|in a)"#,
+            #"(culture|values|mission) (fit|alignment|matter)"#,
+            #"describe your (ideal|perfect) (workplace|team|role)"#,
+            #"what's important to you in a (job|role|company|workplace)"#,
+        ]),
+        (.smallTalk, [
+            #"how are you"#,
+            #"nice to meet"#,
+            #"how was your"#,
+            #"good (morning|afternoon|evening)"#,
+            #"thank(s| you)"#,
+            #"any questions for (us|me)"#,
+            #"that('s| is) all"#,
+        ]),
+        (.roleplay, [
+            #"pretend"#,
+            #"role.?play"#,
+            #"act as"#,
+            #"you are now"#,
+        ]),
+    ]
+
+    private let compiledPatterns: [(category: QuestionCategory, regex: [NSRegularExpression])]
+
+    // MARK: - Singleton (avoid recompiling 40+ regex on every call)
+
+    public static let shared = QuestionClassifier()
+
+    // MARK: - Init
+
+    public init() {
+        compiledPatterns = Self.patterns.map { entry in
+            let regexes = entry.patterns.compactMap { pattern in
+                try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive])
+            }
+            return (entry.category, regexes)
+        }
+    }
+
+    // MARK: - Classification
+
+    /// Classify the given text into a `QuestionCategory`.
+    /// Uses regex matching first, with NaturalLanguage as a tiebreaker.
+    public func classify(_ text: String) -> QuestionCategory {
+        let normalized = text.lowercased()
+        let range = NSRange(normalized.startIndex..., in: normalized)
+
+        for (category, regexes) in compiledPatterns {
+            for regex in regexes {
+                if regex.firstMatch(in: normalized, range: range) != nil {
+                    return category
+                }
+            }
+        }
+
+        // NaturalLanguage fallback: look for dominating term types
+        return fallbackClassify(normalized)
+    }
+
+    // MARK: - Fallback
+
+    private func fallbackClassify(_ text: String) -> QuestionCategory {
+        let tagger = NLTagger(tagSchemes: [.lexicalClass])
+        tagger.string = text
+
+        var verbs: [String] = []
+        var nouns: [String] = []
+
+        tagger.enumerateTags(in: text.startIndex..<text.endIndex,
+                             unit: .word,
+                             scheme: .lexicalClass,
+                             options: [.omitWhitespace]) { tag, range in
+            guard let tag else { return true }
+            let word = String(text[range]).lowercased()
+            switch tag {
+            case .verb:  verbs.append(word)
+            case .noun:  nouns.append(word)
+            default: break
+            }
+            return true
+        }
+
+        // Technical signals
+        let technicalNouns = Set(["api", "database", "algorithm", "function", "class",
+                                   "method", "server", "network", "system", "code",
+                                   "data", "performance", "complexity", "memory"])
+        if nouns.contains(where: { technicalNouns.contains($0) }) {
+            return .technical
+        }
+
+        // P2: System design signals
+        let designNouns = Set(["architecture", "scalability", "microservice", "infrastructure",
+                                "throughput", "latency", "distributed", "load"])
+        if nouns.contains(where: { designNouns.contains($0) }) {
+            return .systemDesign
+        }
+
+        // P2: Culture fit signals
+        let cultureNouns = Set(["culture", "values", "teamwork", "collaboration",
+                                 "environment", "workplace", "coworkers", "colleagues"])
+        if nouns.contains(where: { cultureNouns.contains($0) }) {
+            return .cultureFit
+        }
+
+        return .unknown
+    }
+}

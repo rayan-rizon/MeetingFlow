@@ -1,0 +1,490 @@
+import SwiftUI
+#if canImport(AppKit)
+import AppKit
+#endif
+
+// MARK: - SubscriptionView
+
+/// Beautiful settings tab showing current plan, usage meters, plan comparison, promo codes, and billing management.
+struct SubscriptionView: View {
+
+    @ObservedObject var subscriptionService = SubscriptionService.shared
+    @State private var promoCode = ""
+    @State private var promoMessage: String?
+    @State private var promoIsValid: Bool?
+    @State private var isCheckingPromo = false
+    @State private var upgradingPlanId: String? = nil
+
+    var body: some View {
+        VStack(spacing: 24) {
+            // Current Plan Card
+            currentPlanCard
+
+            // Usage Meters
+            usageSection
+
+            // Plan Comparison
+            planComparisonSection
+
+            // Promo Code
+            promoCodeSection
+
+            // Billing Management
+            billingSection
+        }
+        .task {
+            await subscriptionService.refresh()
+        }
+    }
+
+    // MARK: - Current Plan Card
+
+    private var currentPlanCard: some View {
+        VStack(spacing: 12) {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Current Plan")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+
+                    HStack(spacing: 8) {
+                        Text(subscriptionService.currentPlan?.name ?? "Free")
+                            .font(.system(size: 22, weight: .bold))
+
+                        planBadge
+                    }
+                }
+
+                Spacer()
+
+                VStack(alignment: .trailing, spacing: 4) {
+                    if !subscriptionService.isFreePlan {
+                        Text(subscriptionService.formatPrice(
+                            usdCents: subscriptionService.currentPlan?.price_usd_cents ?? 0,
+                            bdtCents: subscriptionService.currentPlan?.price_bdt_cents ?? 0
+                        ))
+                        .font(.system(size: 20, weight: .bold))
+                        .foregroundStyle(Color(red: 1.0, green: 0.62, blue: 0.04))
+
+                        Text("/month")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text("Free")
+                            .font(.system(size: 20, weight: .bold))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+
+            if let sub = subscriptionService.subscription,
+               let periodEnd = sub.current_period_end {
+                HStack {
+                    Image(systemName: "calendar")
+                        .font(.system(size: 11))
+                    Text("Renews: \(formattedDate(periodEnd))")
+                        .font(.system(size: 11, weight: .medium))
+                    Spacer()
+                    if sub.cancel_at_period_end == true {
+                        Text("Cancels at period end")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(.orange)
+                    }
+                }
+                .foregroundStyle(.secondary)
+            }
+        }
+        .padding(16)
+        .background(
+            RoundedRectangle(cornerRadius: 14)
+                .fill(.ultraThinMaterial.opacity(0.3))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14)
+                        .stroke(Color.white.opacity(0.08), lineWidth: 1)
+                )
+        )
+    }
+
+    private var planBadge: some View {
+        Group {
+            switch subscriptionService.planId {
+            case "starter":
+                Text("STARTER")
+                    .font(.system(size: 9, weight: .bold))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Color.blue.opacity(0.2))
+                    .foregroundColor(.blue)
+                    .clipShape(Capsule())
+            case "pro":
+                Text("PRO")
+                    .font(.system(size: 9, weight: .bold))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Color.purple)
+                    .foregroundColor(.white)
+                    .clipShape(Capsule())
+            case "unlimited":
+                Text("PREMIUM")
+                    .font(.system(size: 9, weight: .bold))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Color.purple)
+                    .foregroundColor(.white)
+                    .clipShape(Capsule())
+            default:
+                Text("FREE")
+                    .font(.system(size: 9, weight: .bold))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Color.gray.opacity(0.2))
+                    .foregroundColor(.secondary)
+                    .clipShape(Capsule())
+            }
+        }
+    }
+
+    // MARK: - Usage Section
+
+    private var usageSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Usage This Period")
+                .font(.system(size: 13, weight: .semibold))
+
+            // Minutes usage bar
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("Minutes Used")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text("\(String(format: "%.1f", subscriptionService.minutesUsed)) / \(subscriptionService.minutesLimit == -1 ? "∞" : "\(subscriptionService.minutesLimit)") min")
+                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                }
+
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        RoundedRectangle(cornerRadius: 4)
+                            .fill(Color.white.opacity(0.08))
+                            .frame(height: 8)
+
+                        RoundedRectangle(cornerRadius: 4)
+                            .fill(usageColor)
+                            .frame(width: max(4, geo.size.width * subscriptionService.usagePercent), height: 8)
+                            .animation(.easeInOut(duration: 0.5), value: subscriptionService.usagePercent)
+                    }
+                }
+                .frame(height: 8)
+            }
+
+            // Request count
+            HStack {
+                Image(systemName: "bolt.fill")
+                    .font(.system(size: 10))
+                    .foregroundColor(.yellow)
+                Text("\(subscriptionService.usageSummary?.total_requests ?? 0) requests this period")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(14)
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(.ultraThinMaterial.opacity(0.2))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12)
+                        .stroke(Color.white.opacity(0.06), lineWidth: 1)
+                )
+        )
+    }
+
+    private var usageColor: Color {
+        if subscriptionService.usagePercent > 0.9 {
+            return .red
+        } else if subscriptionService.usagePercent > 0.7 {
+            return Color(red: 1.0, green: 0.62, blue: 0.04)
+        } else {
+            return .green
+        }
+    }
+
+    // MARK: - Plan Comparison
+
+    private var planComparisonSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Available Plans")
+                .font(.system(size: 13, weight: .semibold))
+
+            ForEach(subscriptionService.allPlans, id: \.id) { plan in
+                planCard(plan)
+            }
+        }
+    }
+
+    private func planCard(_ plan: PlanRow) -> some View {
+        let isCurrent = plan.id == subscriptionService.planId
+        let canUpgrade = plan.sort_order > (subscriptionService.currentPlan?.sort_order ?? 0)
+
+        return HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Text(plan.name)
+                        .font(.system(size: 14, weight: .semibold))
+
+                    if isCurrent {
+                        Text("CURRENT")
+                            .font(.system(size: 8, weight: .bold))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.green.opacity(0.2))
+                            .foregroundColor(.green)
+                            .clipShape(Capsule())
+                    }
+
+                    if plan.id == "pro" {
+                        Text("POPULAR")
+                            .font(.system(size: 8, weight: .bold))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.purple)
+                            .foregroundColor(.white)
+                            .clipShape(Capsule())
+                    }
+                }
+
+                Text(planDescription(plan))
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+
+            Spacer()
+
+            VStack(alignment: .trailing, spacing: 4) {
+                Text(subscriptionService.formatPrice(usdCents: plan.price_usd_cents, bdtCents: plan.price_bdt_cents))
+                    .font(.system(size: 16, weight: .bold))
+
+                if plan.price_usd_cents > 0 {
+                    Text("/month")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                }
+
+                if canUpgrade && !isCurrent {
+                    Button(action: { upgradeAction(plan) }) {
+                        Text(upgradingPlanId == plan.id ? "..." : "Upgrade")
+                            .font(.system(size: 11, weight: .semibold))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 5)
+                            .background(Color(red: 1.0, green: 0.62, blue: 0.04))
+                            .foregroundColor(.black)
+                            .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(upgradingPlanId != nil)
+                }
+            }
+        }
+        .padding(12)
+        .background(
+            RoundedRectangle(cornerRadius: 10)
+                .fill(isCurrent ? Color.white.opacity(0.06) : Color.clear)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10)
+                        .stroke(isCurrent ? Color.purple.opacity(0.3) : Color.white.opacity(0.06), lineWidth: 1)
+                )
+        )
+    }
+
+    private func planDescription(_ plan: PlanRow) -> String {
+        let usage = plan.usage_limit_minutes == -1 ? "Unlimited" : "\(plan.usage_limit_minutes) min/mo"
+        let models = plan.allowed_models.count > 4 ? "All models" : "\(plan.allowed_models.count) models"
+        return "\(usage) • \(models)"
+    }
+
+    // MARK: - Promo Code
+
+    private var promoCodeSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Promo Code")
+                .font(.system(size: 13, weight: .semibold))
+
+            HStack(spacing: 8) {
+                TextField("Enter promo code", text: $promoCode)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 13))
+                    .padding(8)
+                    .background(Color.white.opacity(0.06))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+
+                Button(action: checkPromo) {
+                    Text(isCheckingPromo ? "..." : "Apply")
+                        .font(.system(size: 12, weight: .semibold))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(Color(red: 1.0, green: 0.62, blue: 0.04))
+                        .foregroundColor(.black)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+                .buttonStyle(.plain)
+                .disabled(promoCode.isEmpty || isCheckingPromo)
+            }
+
+            if let message = promoMessage {
+                Text(message)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundColor(promoIsValid == true ? .green : .red)
+            }
+        }
+        .padding(14)
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(.ultraThinMaterial.opacity(0.2))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12)
+                        .stroke(Color.white.opacity(0.06), lineWidth: 1)
+                )
+        )
+    }
+
+    // MARK: - Billing
+
+    private var billingSection: some View {
+        VStack(spacing: 10) {
+            if !subscriptionService.isFreePlan {
+                Button(action: openPortal) {
+                    HStack {
+                        Image(systemName: "creditcard.fill")
+                        Text("Manage Billing")
+                        Spacer()
+                        Image(systemName: "arrow.up.right")
+                    }
+                    .font(.system(size: 13, weight: .medium))
+                    .padding(12)
+                    .background(Color.white.opacity(0.06))
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                }
+                .buttonStyle(.plain)
+            }
+
+            Button(action: { Task { await subscriptionService.refresh() } }) {
+                HStack {
+                    Image(systemName: "arrow.clockwise")
+                    Text("Refresh Subscription Status")
+                    Spacer()
+                }
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(.secondary)
+                .padding(12)
+                .background(Color.white.opacity(0.03))
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+            }
+            .buttonStyle(.plain)
+
+            // Account section — only show when signed in
+            if SupabaseService.shared.isAuthenticated {
+                Divider().opacity(0.3).padding(.vertical, 4)
+
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Signed in as")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.secondary)
+                        Text(SupabaseService.shared.currentUser?.email ?? "—")
+                            .font(.system(size: 13, weight: .semibold))
+                            .lineLimit(1)
+                    }
+                    Spacer()
+                    Button(action: {
+                        Task { await SupabaseService.shared.signOut() }
+                    }) {
+                        HStack(spacing: 4) {
+                            Image(systemName: "rectangle.portrait.and.arrow.right")
+                            Text("Sign Out")
+                        }
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(.red)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Color.red.opacity(0.1))
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(12)
+                .background(Color.white.opacity(0.03))
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+            }
+        }
+    }
+
+    // MARK: - Actions
+
+    private func upgradeAction(_ plan: PlanRow) {
+        upgradingPlanId = plan.id
+        Task {
+            do {
+                let url = try await subscriptionService.createCheckout(
+                    planId: plan.id,
+                    promoCode: promoIsValid == true ? promoCode : nil
+                )
+                #if canImport(AppKit)
+                NSWorkspace.shared.open(url)
+                #endif
+            } catch {
+                AppLogger.network.error("Checkout failed: \(error.localizedDescription)")
+            }
+            upgradingPlanId = nil
+        }
+    }
+
+    private func checkPromo() {
+        isCheckingPromo = true
+        promoMessage = nil
+        Task {
+            do {
+                let result = try await subscriptionService.validatePromoCode(promoCode)
+                await MainActor.run {
+                    promoIsValid = result.is_valid
+                    if result.is_valid {
+                        promoMessage = "✓ \(result.discount_percent ?? 0)% discount applied!"
+                    } else {
+                        promoMessage = result.error_message ?? "Invalid code"
+                    }
+                    isCheckingPromo = false
+                }
+            } catch {
+                await MainActor.run {
+                    promoMessage = error.localizedDescription
+                    promoIsValid = false
+                    isCheckingPromo = false
+                }
+            }
+        }
+    }
+
+    private func openPortal() {
+        Task {
+            do {
+                let url = try await subscriptionService.createPortal()
+                #if canImport(AppKit)
+                NSWorkspace.shared.open(url)
+                #endif
+            } catch {
+                AppLogger.network.error("Portal failed: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    // MARK: - Helpers
+
+    private func formattedDate(_ isoString: String) -> String {
+        let formatter = ISO8601DateFormatter()
+        if let date = formatter.date(from: isoString) {
+            let df = DateFormatter()
+            df.dateStyle = .medium
+            return df.string(from: date)
+        }
+        return isoString
+    }
+}

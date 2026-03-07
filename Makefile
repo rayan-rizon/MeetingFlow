@@ -1,0 +1,185 @@
+# InterviewAI — Developer Makefile
+# MeetingFlow — Developer Makefile
+# Usage: make <target>
+
+SCHEME        := MeetingFlow
+BUILD_DIR     := .build
+DEBUG_DIR     := $(BUILD_DIR)/debug
+RELEASE_DIR   := $(BUILD_DIR)/release
+APP_NAME      := MeetingFlow.app
+BUNDLE_ID     := com.meetingflow.app
+APP_DEBUG     := $(BUILD_DIR)/$(APP_NAME)
+INFO_PLIST    := Sources/MeetingFlow/Info.plist
+ENTITLEMENTS  := Sources/MeetingFlow/Resources/MeetingFlow.entitlements
+MODEL_DIR     := Sources/MeetingFlow/Resources/Models
+WHISPER_MODEL := ggml-base.en.bin
+WHISPER_URL   := https://huggingface.co/ggerganov/whisper.cpp/resolve/main/$(WHISPER_MODEL)
+
+# Signing Identity Detection
+# Tries to find 'Apple Development' identity, falls back to ad-hoc '-'
+SIGN_ID := $(shell security find-identity -v -p codesigning | grep "Apple Development" | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
+ifeq ($(SIGN_ID),)
+    SIGN_ID := -
+endif
+
+.PHONY: all build bundle run run-bundle test clean lint format whisper-model download-model help reset-onboarding
+
+## Default target
+all: bundle
+
+## Build debug binary
+build:
+	@echo "→ Building (Debug)..."
+	@swift build 2>&1
+
+## Build release (optimized, stripped)
+build-release:
+	@echo "→ Building (Release)..."
+	@swift build -c release 2>&1
+
+## Bundle: compile + wrap in a proper .app bundle with Info.plist
+## REQUIRED for macOS permission dialogs (TCC) to work correctly.
+## INCREMENTAL: Skips re-bundling/re-signing if the binary hasn't changed,
+## preserving macOS TCC permissions (mic, screen recording) across runs.
+CHECKSUM_FILE := $(BUILD_DIR)/bundle_checksum
+
+bundle: build
+	@{ \
+	CURRENT_HASH=$$(shasum -a 256 "$(DEBUG_DIR)/MeetingFlow" 2>/dev/null | cut -d' ' -f1); \
+	LAST_HASH=$$(cat "$(CHECKSUM_FILE)" 2>/dev/null); \
+	if [ "$$CURRENT_HASH" = "$$LAST_HASH" ] && [ -d "$(APP_DEBUG)" ] && [ -f "$(APP_DEBUG)/Contents/MacOS/MeetingFlow" ]; then \
+		echo "✓ Binary unchanged — skipping re-bundle (TCC permissions preserved)"; \
+	else \
+		echo "→ Packaging MeetingFlow.app bundle..."; \
+		rm -rf "$(APP_DEBUG)"; \
+		mkdir -p "$(APP_DEBUG)/Contents/MacOS"; \
+		mkdir -p "$(APP_DEBUG)/Contents/Resources"; \
+		cp "$(DEBUG_DIR)/MeetingFlow" "$(APP_DEBUG)/Contents/MacOS/MeetingFlow"; \
+		cp "$(INFO_PLIST)" "$(APP_DEBUG)/Contents/Info.plist"; \
+		cp "Sources/MeetingFlow/Resources/AppIcon.icns" "$(APP_DEBUG)/Contents/Resources/AppIcon.icns" 2>/dev/null || true; \
+		if [ -d "$(DEBUG_DIR)/MeetingFlow_MeetingFlow.bundle" ]; then \
+			cp -r "$(DEBUG_DIR)/MeetingFlow_MeetingFlow.bundle" "$(APP_DEBUG)/Contents/Resources/"; \
+		fi; \
+		chmod +x "$(APP_DEBUG)/Contents/MacOS/MeetingFlow"; \
+		echo "→ Signing with identity: $(SIGN_ID)"; \
+		codesign --force --deep --sign "$(SIGN_ID)" \
+			-i com.meetingflow.app \
+			--entitlements "$(ENTITLEMENTS)" \
+			--options runtime \
+			"$(APP_DEBUG)" || \
+		codesign --force --deep --sign "$(SIGN_ID)" -i com.meetingflow.app "$(APP_DEBUG)" || true; \
+		echo "$$CURRENT_HASH" > "$(CHECKSUM_FILE)"; \
+		echo "✓ App bundle ready: $(APP_DEBUG)"; \
+	fi; \
+	}
+
+## Force a clean re-bundle (ignores checksum, will reset TCC permissions)
+bundle-fresh: build
+	@rm -f "$(CHECKSUM_FILE)"
+	@rm -rf "$(APP_DEBUG)"
+	@$(MAKE) bundle
+
+## Launch the properly bundled app (use this instead of 'make run')
+run: bundle
+	@echo "→ Launching $(APP_NAME)..."
+	@pkill -f "Contents/MacOS/MeetingFlow" 2>/dev/null || true
+	@sleep 0.3
+	@open "$(APP_DEBUG)"
+
+## Reset onboarding (for testing first-launch flow)
+reset-onboarding:
+	@defaults delete InterviewAI onboardingComplete 2>/dev/null || true
+	@defaults delete com.interviewai.app onboardingComplete 2>/dev/null || true
+	@echo "✓ Onboarding reset — next launch will show setup wizard"
+
+## Run with fresh onboarding
+run-fresh: bundle reset-onboarding
+	@echo "→ Launching with fresh onboarding..."
+	@pkill -f "Contents/MacOS/MeetingFlow" 2>/dev/null || true
+	@sleep 0.3
+	@open "$(APP_DEBUG)"
+
+## Run all tests
+test:
+	@echo "→ Running test suite..."
+	@swift test --parallel 2>&1
+
+## Run specific test filter
+test-filter:
+	@swift test --filter "$(FILTER)" 2>&1
+
+## Reset app permissions (e.g., microphone TCC permission if stuck in denied state)
+reset-permissions:
+	@echo "→ Resetting microphone permission for MeetingFlow..."
+	@tccutil reset Microphone com.meetingflow.app 2>/dev/null || \
+	tccutil reset Microphone MeetingFlow 2>/dev/null || true
+	@echo "✓ Permission reset — relaunch to trigger dialog again"
+
+## Lint with SwiftLint
+lint:
+	@if command -v swiftlint >/dev/null 2>&1; then \
+		swiftlint lint --config .swiftlint.yml; \
+	else \
+		echo "SwiftLint not installed. Run: brew install swiftlint"; \
+	fi
+
+## Auto-fix lint issues
+lint-fix:
+	@if command -v swiftlint >/dev/null 2>&1; then \
+		swiftlint lint --fix --config .swiftlint.yml; \
+	else \
+		echo "SwiftLint not installed. Run: brew install swiftlint"; \
+	fi
+
+## Format with swift-format
+format:
+	@if command -v swift-format >/dev/null 2>&1; then \
+		swift-format format -i -r Sources/ Tests/; \
+	else \
+		echo "swift-format not installed. Run: brew install swift-format"; \
+	fi
+
+## Download Whisper base.en model (required for STT)
+download-model: whisper-model
+whisper-model:
+	@mkdir -p $(MODEL_DIR)
+	@if [ -f "$(MODEL_DIR)/$(WHISPER_MODEL)" ]; then \
+		echo "✓ Whisper model already present at $(MODEL_DIR)/$(WHISPER_MODEL)"; \
+	else \
+		echo "→ Downloading $(WHISPER_MODEL) (~75MB)..."; \
+		curl -L --progress-bar "$(WHISPER_URL)" -o "$(MODEL_DIR)/$(WHISPER_MODEL)"; \
+		echo "✓ Model downloaded to $(MODEL_DIR)/$(WHISPER_MODEL)"; \
+	fi
+
+## Remove build artifacts and app bundle
+clean:
+	@echo "→ Cleaning build directory..."
+	@swift package clean
+	@rm -rf $(BUILD_DIR)
+	@echo "✓ Clean complete (next 'make run' will re-sign → TCC permissions reset)"
+
+## Resolve SPM dependencies
+resolve:
+	@swift package resolve
+
+## Show all available targets
+help:
+	@echo ""
+	@echo "MeetingFlow — Available Make targets:"
+	@echo ""
+	@echo "  make run              Build .app bundle and launch (RECOMMENDED)"
+	@echo "  make run-fresh        Same + reset onboarding to see setup wizard"
+	@echo "  make bundle           Build .app bundle (incremental — preserves permissions)"
+	@echo "  make bundle-fresh     Force clean re-bundle (resets TCC permissions)"
+	@echo "  make build            Build debug binary only (no bundle)"
+	@echo "  make build-release    Build release binary (optimized)"
+	@echo "  make test             Run all unit tests"
+	@echo "  make reset-onboarding Reset first-launch flag"
+	@echo "  make reset-mic-permission  Reset mic TCC permission"
+	@echo "  make whisper-model    Download Whisper base.en model"
+	@echo "  make lint             Run SwiftLint"
+	@echo "  make lint-fix         Auto-fix lint issues"
+	@echo "  make format           Format code with swift-format"
+	@echo "  make clean            Remove build artifacts"
+	@echo "  make resolve          Resolve SPM dependencies"
+	@echo ""

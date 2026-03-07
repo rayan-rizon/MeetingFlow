@@ -1,0 +1,347 @@
+import Foundation
+import Network
+import Combine
+import CryptoKit
+
+// MARK: - LocalWebServer
+//
+// A lightweight HTTP + WebSocket server that runs entirely on a random LAN port.
+// HTTP: Serves the bundled companion HTML page at GET /.
+// WebSocket: Upgrades at GET /ws and pushes real-time AI hint events to the phone.
+//
+// All connections are local-network only (no internet exposure).
+
+@MainActor
+public final class LocalWebServer: ObservableObject {
+
+    // MARK: - Singleton
+
+    public static let shared = LocalWebServer()
+    private init() {}
+
+    // MARK: - Published State
+
+    @Published public private(set) var isRunning: Bool = false
+    @Published public private(set) var localURL: URL? = nil
+    @Published public private(set) var connectedDevices: Int = 0
+
+    // MARK: - Private
+
+    private var listener: NWListener?
+    private var wsConnections: [NWConnection] = []
+    private var cancellables = Set<AnyCancellable>()
+    private var companionHTML: String?
+
+    // MARK: - Public API
+
+    /// Start the local server on a random port.
+    public func start() {
+        guard !isRunning else { return }
+
+        // Pre-load the companion HTML
+        loadCompanionHTML()
+
+        let params = NWParameters.tcp
+        params.allowLocalEndpointReuse = true
+        // Do NOT set requiredInterfaceType — leave nil to bind on ALL interfaces (LAN, loopback, etc.)
+        guard let listener = try? NWListener(using: params, on: 0) else {
+            AppLogger.app.error("LocalWebServer: Failed to create NWListener")
+            return
+        }
+
+        listener.newConnectionHandler = { [weak self] connection in
+            Task { @MainActor [weak self] in
+                self?.handleNewConnection(connection)
+            }
+        }
+
+        listener.stateUpdateHandler = { [weak self] state in
+            Task { @MainActor in
+                switch state {
+                case .ready:
+                    let port = listener.port?.rawValue ?? 0
+                    self?.isRunning = true
+                    self?.localURL = Self.buildLocalURL(port: port)
+                    AppLogger.app.info("LocalWebServer: Listening on port \(port, privacy: .public)")
+                    // Subscribe to AI events now that we are ready
+                    self?.subscribeToEvents()
+                case .failed(let error):
+                    AppLogger.app.error("LocalWebServer: Listener failed — \(error.localizedDescription)")
+                    self?.stop()
+                case .cancelled:
+                    self?.isRunning = false
+                    self?.localURL = nil
+                default:
+                    break
+                }
+            }
+        }
+
+        self.listener = listener
+        listener.start(queue: DispatchQueue.global(qos: .utility))
+    }
+
+    /// Stop the server and close all connections.
+    public func stop() {
+        wsConnections.forEach { $0.cancel() }
+        wsConnections.removeAll()
+        listener?.cancel()
+        listener = nil
+        isRunning = false
+        localURL = nil
+        connectedDevices = 0
+        cancellables.removeAll()
+        AppLogger.app.info("LocalWebServer: Stopped")
+    }
+
+    // MARK: - New Connection Handler
+
+    private func handleNewConnection(_ connection: NWConnection) {
+        connection.start(queue: DispatchQueue.global(qos: .utility))
+
+        // Read the HTTP request
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 4096) { [weak self] data, _, isComplete, error in
+            guard let self, let data, error == nil else {
+                connection.cancel()
+                return
+            }
+
+            let requestStr = String(data: data, encoding: .utf8) ?? ""
+
+            // Safari / mobile browsers send "GET / HTTP/1.1" or "GET /favicon.ico ..."
+            // WebSocket upgrades always contain the Upgrade header
+            if requestStr.contains("Upgrade: websocket") || requestStr.contains("upgrade: websocket") {
+                Task { @MainActor in self.upgradeToWebSocket(connection, requestStr: requestStr) }
+            } else if requestStr.hasPrefix("GET") {
+                // Serve companion HTML for ANY GET request (handles /, /favicon.ico, etc.)
+                Task { @MainActor in self.serveHTML(to: connection) }
+            } else {
+                // Non-GET, non-WS: close cleanly
+                connection.cancel()
+            }
+        }
+    }
+
+    // MARK: - HTTP: Serve Companion HTML
+
+    private func serveHTML(to connection: NWConnection) {
+        let html = companionHTML ?? "<h1>Companion not found.</h1>"
+        let body = html.data(using: .utf8) ?? Data()
+
+        let header = [
+            "HTTP/1.1 200 OK",
+            "Content-Type: text/html; charset=utf-8",
+            "Content-Length: \(body.count)",
+            "Connection: close",
+            "Cache-Control: no-store",
+            "Access-Control-Allow-Origin: *",
+            "X-Content-Type-Options: nosniff",
+            "",  // blank line = end of headers
+            ""
+        ].joined(separator: "\r\n")
+
+        let headerData = header.data(using: .utf8)!
+        var response = headerData
+        response.append(body)
+
+        connection.send(content: response, completion: .contentProcessed { _ in
+            connection.cancel()
+        })
+    }
+
+    // MARK: - WebSocket Upgrade
+
+    private func upgradeToWebSocket(_ connection: NWConnection, requestStr: String) {
+        guard let acceptKey = websocketAcceptKey(from: requestStr) else {
+            connection.cancel()
+            return
+        }
+
+        let response = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: \(acceptKey)\r\n\r\n"
+        if let data = response.data(using: .utf8) {
+            connection.send(content: data, completion: .contentProcessed { [weak self] error in
+                if error == nil {
+                    Task { @MainActor in
+                        self?.wsConnections.append(connection)
+                        self?.connectedDevices = self?.wsConnections.count ?? 0
+                        AppLogger.app.info("LocalWebServer: WebSocket connected. Total: \(self?.connectedDevices ?? 0, privacy: .public)")
+                        // Push initial state
+                        self?.pushJSON(["type": "connected", "message": "MeetingFlow Companion Connected"])
+                        self?.startReceivingWebSocket(connection)
+                    }
+                } else {
+                    connection.cancel()
+                }
+            })
+        }
+    }
+
+    private func startReceivingWebSocket(_ connection: NWConnection) {
+        connection.receive(minimumIncompleteLength: 2, maximumLength: 4096) { [weak self] data, _, isComplete, error in
+            guard let self else { return }
+            if let error = error {
+                AppLogger.app.debug("LocalWebServer: WS receive error — \(error.localizedDescription)")
+                Task { @MainActor in self.removeConnection(connection) }
+                return
+            }
+            if isComplete {
+                Task { @MainActor in self.removeConnection(connection) }
+                return
+            }
+            // Continue receiving
+            Task { @MainActor [weak self] in
+                self?.startReceivingWebSocket(connection)
+            }
+        }
+    }
+
+    private func removeConnection(_ connection: NWConnection) {
+        connection.cancel()
+        wsConnections.removeAll { $0 === connection }
+        connectedDevices = wsConnections.count
+        AppLogger.app.info("LocalWebServer: WebSocket disconnected. Total: \(self.connectedDevices, privacy: .public)")
+    }
+
+    // MARK: - Push Events to Clients
+
+    private func pushJSON(_ dict: [String: String]) {
+        guard !wsConnections.isEmpty else { return }
+        guard let data = try? JSONSerialization.data(withJSONObject: dict),
+              let json = String(data: data, encoding: .utf8) else { return }
+
+        let frame = encodeWebSocketFrame(text: json)
+        let deadConnections = wsConnections.filter { $0.state == .cancelled || $0.state == .failed(NWError.posix(.ENOTCONN)) }
+        deadConnections.forEach { removeConnection($0) }
+
+        wsConnections.forEach { conn in
+            conn.send(content: frame, completion: .contentProcessed { [weak self] error in
+                if let error = error {
+                    AppLogger.app.debug("LocalWebServer: Send error — \(error.localizedDescription)")
+                    Task { @MainActor in self?.removeConnection(conn) }
+                }
+            })
+        }
+    }
+
+    // MARK: - EventBus Subscriptions
+
+    private func subscribeToEvents() {
+        EventBus.shared.subscribeToResponseTokens { [weak self] token, _ in
+            Task { @MainActor in
+                self?.pushJSON(["type": "token", "text": token])
+            }
+        }
+        .store(in: &cancellables)
+
+        EventBus.shared.subscribe(filter: {
+            if case .responseComplete = $0 { return true }
+            if case .responseGenerationStarted = $0 { return true }
+            return false
+        }) { [weak self] event in
+            Task { @MainActor in
+                switch event {
+                case .responseComplete(let response):
+                    self?.pushJSON(["type": "complete", "text": response.text, "category": response.questionCategory.displayName])
+                case .responseGenerationStarted:
+                    self?.pushJSON(["type": "generating"])
+                default:
+                    break
+                }
+            }
+        }
+        .store(in: &cancellables)
+    }
+
+    // MARK: - WebSocket Helpers
+
+    /// Encode a text string into a WebSocket frame (RFC 6455).
+    private func encodeWebSocketFrame(text: String) -> Data {
+        let payload = Array(text.utf8)
+        var frame = [UInt8]()
+        frame.append(0x81) // FIN + text opcode
+        let length = payload.count
+        if length <= 125 {
+            frame.append(UInt8(length))
+        } else if length <= 65535 {
+            frame.append(126)
+            frame.append(UInt8((length >> 8) & 0xFF))
+            frame.append(UInt8(length & 0xFF))
+        } else {
+            frame.append(127)
+            for i in (0..<8).reversed() {
+                frame.append(UInt8((length >> (i * 8)) & 0xFF))
+            }
+        }
+        frame.append(contentsOf: payload)
+        return Data(frame)
+    }
+
+    /// Compute the RFC 6455 WebSocket accept key using CryptoKit SHA1.
+    private func websocketAcceptKey(from request: String) -> String? {
+        guard let keyRange = request.range(of: "Sec-WebSocket-Key: ",
+                                           options: .caseInsensitive) else { return nil }
+        let afterKey = request[keyRange.upperBound...]
+        guard let endRange = afterKey.range(of: "\r\n") else { return nil }
+        let key = String(afterKey[..<endRange.lowerBound]).trimmingCharacters(in: .whitespaces)
+        let magic = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+        let combined = (key + magic).data(using: .utf8)!
+        let digest = Insecure.SHA1.hash(data: combined)
+        return Data(digest).base64EncodedString()
+    }
+
+    // MARK: - Companion HTML Loading
+
+    private func loadCompanionHTML() {
+        // Load file on background thread without capturing self, then update on MainActor.
+        let loadTask = Task.detached(priority: .utility) { () -> String in
+            let urls = [
+                Bundle.safeModule.url(forResource: "companion", withExtension: "html"),
+                Bundle.main.url(forResource: "companion", withExtension: "html")
+            ]
+            if let url = urls.compactMap({ $0 }).first,
+               let content = try? String(contentsOf: url, encoding: .utf8) {
+                return content
+            }
+            AppLogger.app.warning("LocalWebServer: companion.html not found in bundle")
+            return "<html><body><h1>Companion UI not found.</h1></body></html>"
+        }
+        Task { @MainActor [weak self] in
+            self?.companionHTML = await loadTask.value
+        }
+    }
+
+    // MARK: - Hostname Resolution
+
+    private static func buildLocalURL(port: UInt16) -> URL? {
+        // Try to find a non-loopback IPv4 address on the local network
+        var ifaddr: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&ifaddr) == 0 else { return nil }
+        defer { freeifaddrs(ifaddr) }
+
+        var current = ifaddr
+        while let ptr = current {
+            let interface = ptr.pointee
+            let family = Int32(interface.ifa_addr.pointee.sa_family)
+            if family == AF_INET {
+                var hostname = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+                getnameinfo(interface.ifa_addr, socklen_t(interface.ifa_addr.pointee.sa_len),
+                            &hostname, socklen_t(hostname.count), nil, 0, NI_NUMERICHOST)
+                let ip = String(cString: hostname)
+                // Skip loopback
+                if ip != "127.0.0.1" {
+                    return URL(string: "http://\(ip):\(port)")
+                }
+            }
+            current = interface.ifa_next
+        }
+        return URL(string: "http://127.0.0.1:\(port)")
+    }
+}
+
+// MARK: - UInt32 Rotate Helper
+
+private extension UInt32 {
+    func rotateLeft(_ n: Int) -> UInt32 {
+        return (self << n) | (self >> (32 - n))
+    }
+}

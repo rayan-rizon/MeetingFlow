@@ -1,0 +1,327 @@
+import AppKit
+import SwiftUI
+
+// MARK: - StatusBarController
+
+/// Enhanced menu bar controller with session statistics and polished menu styling.
+@MainActor
+public final class StatusBarController {
+
+    // MARK: - Singleton
+
+    public static let shared = StatusBarController()
+    private init() {}
+
+    // MARK: - Properties
+
+    private var statusItem: NSStatusItem?
+    private var interviewMenuItem: NSMenuItem?
+    private var statsMenuItem: NSMenuItem?
+    private var authMenuItem: NSMenuItem?
+
+    // MARK: - Setup
+
+    public func setup() {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        item.button?.image = NSImage(systemSymbolName: "waveform.circle",
+                                     accessibilityDescription: "Meeting Flow")
+        item.button?.image?.isTemplate = true
+        item.button?.toolTip = "Meeting Flow — ⌥Space to toggle overlay"
+
+        let menu = buildMenu()
+        item.menu = menu
+        statusItem = item
+
+        AppLogger.ui.info("Status bar: initialized")
+    }
+
+    // MARK: - Menu Construction
+
+    private func buildMenu() -> NSMenu {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+
+        // App title header (disabled, just informational)
+        let title = NSMenuItem(title: "Meeting Flow", action: nil, keyEquivalent: "")
+        title.isEnabled = false
+        title.attributedTitle = NSAttributedString(
+            string: "Meeting Flow",
+            attributes: [
+                .font: NSFont.systemFont(ofSize: 13, weight: .semibold),
+                .foregroundColor: NSColor.labelColor
+            ]
+        )
+        menu.addItem(title)
+
+        // Live usage stats (Custom SwiftUI View for Premium look)
+        let statsItem = NSMenuItem()
+        statsItem.isEnabled = false
+        
+        let hostingView = NSHostingView(rootView: MenuUsageStatsView())
+        // Standard menu width is around 220-250. This fits well.
+        hostingView.frame = NSRect(x: 0, y: 0, width: 230, height: 52)
+        
+        statsItem.view = hostingView
+        self.statsMenuItem = statsItem
+        menu.addItem(statsItem)
+
+        menu.addItem(.separator())
+
+        // Toggle interview — directly calls STTService + AudioCaptureService
+        let listenItem = NSMenuItem(
+            title: "Start Interview",
+            action: #selector(toggleInterview),
+            keyEquivalent: "l"
+        )
+        listenItem.keyEquivalentModifierMask = [.command]
+        listenItem.target = self
+        menu.addItem(listenItem)
+        self.interviewMenuItem = listenItem
+
+
+
+        menu.addItem(.separator())
+
+        // New session — directly resets ResponseManager
+        let newSessionItem = NSMenuItem(
+            title: "New Session",
+            action: #selector(newSession),
+            keyEquivalent: "n"
+        )
+        newSessionItem.keyEquivalentModifierMask = [.command]
+        newSessionItem.target = self
+        menu.addItem(newSessionItem)
+
+        menu.addItem(.separator())
+
+        // Settings — open via AppDelegate
+        let settingsItem = NSMenuItem(
+            title: "Settings…",
+            action: #selector(openSettings),
+            keyEquivalent: ","
+        )
+        settingsItem.keyEquivalentModifierMask = [.command]
+        settingsItem.target = self
+        menu.addItem(settingsItem)
+
+        menu.addItem(.separator())
+        
+        // Profile Quick-Switch Menu
+        let profileMenuItem = NSMenuItem(title: "Active Profile", action: nil, keyEquivalent: "")
+        let profileMenu = NSMenu()
+        rebuildProfileMenu(profileMenu)
+        profileMenuItem.submenu = profileMenu
+        self.profileMenu = profileMenu
+        menu.addItem(profileMenuItem)
+        
+        menu.addItem(.separator())
+
+        // Sign-in / Sign-out (dynamically updated)
+        let authItem = NSMenuItem(
+            title: SupabaseService.shared.isAuthenticated ? "Sign Out" : "Sign In…",
+            action: #selector(toggleAuth),
+            keyEquivalent: ""
+        )
+        authItem.target = self
+        menu.addItem(authItem)
+        self.authMenuItem = authItem
+
+        menu.addItem(.separator())
+
+        // Quit
+        let quitItem = NSMenuItem(
+            title: "Quit Meeting Flow",
+            action: #selector(quit),
+            keyEquivalent: "q"
+        )
+        quitItem.keyEquivalentModifierMask = [.command]
+        quitItem.target = self
+        menu.addItem(quitItem)
+
+        return menu
+    }
+    
+    // MARK: - Profile Menu
+
+    private var profileMenu: NSMenu?
+    
+    public func updateProfileMenu() {
+        guard let pm = profileMenu else { return }
+        rebuildProfileMenu(pm)
+    }
+
+    private func rebuildProfileMenu(_ menu: NSMenu) {
+        menu.removeAllItems()
+        let manager = ProfileManager.shared
+        
+        for profile in manager.profiles {
+            let item = NSMenuItem(
+                title: profile.profileName,
+                action: #selector(selectProfile(_:)),
+                keyEquivalent: ""
+            )
+            item.target = self
+            item.representedObject = profile.id
+            if profile.id == manager.activeProfile.id {
+                item.state = .on
+            }
+            menu.addItem(item)
+        }
+    }
+    
+    @objc private func selectProfile(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? UUID else { return }
+        ProfileManager.shared.setActiveProfile(id: id)
+        updateProfileMenu()
+    }
+
+    // MARK: - Actions
+
+    /// Start/stop the full audio capture → STT pipeline.
+    @objc private func toggleInterview() {
+        // Auth check — don't allow starting interview without sign-in
+        guard SupabaseService.shared.isAuthenticated else {
+            if let appDelegate = NSApp.delegate as? AppDelegate {
+                appDelegate.showSettings()
+            }
+            return
+        }
+
+        let stt = STTService.shared
+        guard let appDelegate = NSApp.delegate as? AppDelegate else { return }
+
+        if stt.isListening {
+            // Stop both audio capture and STT
+            appDelegate.stopAudioPipeline()
+            updateInterviewState(false)
+        } else {
+            // Start: first ensure audio capture is running via AppDelegate
+            appDelegate.startAudioPipeline()
+            // Note: startAudioPipeline will call stt.startListening() once mic permission is granted
+            // Update icon optimistically — pipeline calls updateInterviewState on success
+        }
+    }
+
+    /// Toggle the floating AI overlay.
+    @objc private func toggleOverlay() {
+        EventBus.shared.publish(.overlayToggleRequested)
+    }
+
+    /// Start a new session (clears history + cost).
+    @objc private func newSession() {
+        ResponseManager.shared.startNewSession()
+        updateSessionStats()
+        // Brief visual confirmation via status bar tooltip
+        statusItem?.button?.toolTip = "New session started!"
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            self?.statusItem?.button?.toolTip = "Meeting Flow — ⌥Space to toggle overlay"
+        }
+    }
+
+    /// Open the Settings window.
+    @objc private func openSettings() {
+        guard let appDelegate = NSApp.delegate as? AppDelegate else { return }
+        appDelegate.showSettings()
+    }
+
+    @objc private func quit() {
+        NSApplication.shared.terminate(nil)
+    }
+
+    @objc private func toggleAuth() {
+        if SupabaseService.shared.isAuthenticated {
+            Task { await SupabaseService.shared.signOut() }
+        } else {
+            if let appDelegate = NSApp.delegate as? AppDelegate {
+                appDelegate.showAuthGate()
+            }
+        }
+    }
+
+    /// Call this to update auth menu item label based on current auth state.
+    public func updateAuthMenuItem() {
+        authMenuItem?.title = SupabaseService.shared.isAuthenticated ? "Sign Out" : "Sign In…"
+    }
+
+    // MARK: - State Updates
+
+    public func updateInterviewState(_ isListening: Bool) {
+        let title = isListening ? "Stop Interview" : "Start Interview"
+        interviewMenuItem?.title = title
+
+        let iconName = isListening ? "waveform.circle.fill" : "waveform.circle"
+        statusItem?.button?.image = NSImage(systemSymbolName: iconName,
+                                            accessibilityDescription: "Meeting Flow")
+        statusItem?.button?.image?.isTemplate = true
+    }
+
+    public func updateSessionStats() {
+        // The SwiftUI MenuUsageStatsView automatically updates via SubscriptionService (@ObservedObject)
+        // No manual attributed title update needed anymore.
+    }
+}
+
+// MARK: - Menu Components
+
+/// A premium, compact usage dashboard for the status bar menu.
+struct MenuUsageStatsView: View {
+    @ObservedObject var ss = SubscriptionService.shared
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("ACCOUNT USAGE")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(.secondary)
+                    .kerning(0.8)
+                
+                Spacer()
+                
+                Text(usageText)
+                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(.primary)
+            }
+            
+            // Premium Gradient Progress Bar
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(Color.primary.opacity(0.08))
+                        .frame(height: 5)
+                    
+                    Capsule()
+                        .fill(usageColor.gradient)
+                        .frame(width: max(2, geo.size.width * ss.usagePercent), height: 5)
+                        .animation(.spring(response: 0.6, dampingFraction: 0.8), value: ss.usagePercent)
+                }
+            }
+            .frame(height: 5)
+            
+            if ss.usagePercent > 0.85 && !ss.isPro {
+                Text("Near limit — tap Settings for Pro")
+                    .font(.system(size: 9, weight: .medium))
+                    .foregroundStyle(.orange)
+                    .transition(.opacity)
+            }
+        }
+        .padding(.horizontal, 22)
+        .padding(.vertical, 12)
+    }
+    
+    private var usageText: String {
+        let used = ss.minutesUsed
+        let limit = ss.minutesLimit
+        if limit == -1 {
+            return String(format: "%.1fm / ∞", used)
+        } else {
+            return String(format: "%.1f / %dm", used, limit)
+        }
+    }
+    
+    private var usageColor: Color {
+        let percent = ss.usagePercent
+        if percent > 0.9 { return .red }
+        if percent > 0.7 { return .orange }
+        return Color(red: 1.0, green: 0.62, blue: 0.04) // Amber standard
+    }
+}

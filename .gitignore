@@ -1,0 +1,50 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+Icon?
+._*
+.Spotlight-V100
+.Trashes
+*.swp
+*~
+.DS_Store?
+
+# Swift / SPM
+.build/
+Packages/
+Package.pins
+Package.resolved
+.swiftpm/
+DerivedData/
+*.xcodeproj/
+*.xcworkspace/
+
+# Rust / Cargo
+target/
+**/*.rs.bk
+Cargo.lock
+
+# Windows / C# / .NET
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+[Tt]est[Rr]esult*/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.patch
+*.diff
+build_output.txt
+
+# VS Code
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+
+# Tooling
+.agents/
+.gemini/

@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "skills": {
+    "marketing-ideas": {
+      "source": "smithery.ai",
+      "sourceType": "well-known",
+      "computedHash": "1dee790889e403e8fe1de691a35432f4c7ebd10b1fc3ef60f9c87e065763d697"
+    }
+  }
+}

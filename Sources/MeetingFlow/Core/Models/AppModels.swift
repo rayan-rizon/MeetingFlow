@@ -1,0 +1,346 @@
+import Foundation
+
+// MARK: - Speaker Label
+
+/// Identifies which participant in the conversation is speaking.
+public enum SpeakerLabel: String, Codable, Sendable, Hashable {
+    case interviewer
+    case candidate
+    case ai
+    case unknown
+}
+
+// MARK: - Question Category
+
+/// Categorization of interview question types for tailored prompt engineering.
+public enum QuestionCategory: String, Codable, Sendable, CaseIterable, Hashable {
+    case behavioral    = "behavioral"    // "Tell me about a time..."
+    case technical     = "technical"     // "How does X work?"
+    case situational   = "situational"   // "What would you do if..."
+    case competency    = "competency"    // "What are your strengths?"
+    case roleplay      = "roleplay"      // Scenario-based
+    case smallTalk     = "small_talk"    // Introductory / closing
+    case caseStudy     = "case_study"    // "Let's work through a scenario..."
+    case systemDesign  = "system_design" // "Design a system that..."
+    case cultureFit    = "culture_fit"   // "How would your coworkers describe you?"
+    case unknown       = "unknown"       // Fallback
+
+    /// Human-readable label for UI display.
+    public var displayName: String {
+        switch self {
+        case .behavioral:   return "Behavioral"
+        case .technical:    return "Technical"
+        case .situational:  return "Situational"
+        case .competency:   return "Competency"
+        case .roleplay:     return "Role-play"
+        case .smallTalk:    return "Small Talk"
+        case .caseStudy:    return "Case Study"
+        case .systemDesign: return "System Design"
+        case .cultureFit:   return "Culture Fit"
+        case .unknown:      return "General"
+        }
+    }
+}
+
+// MARK: - Transcription Engine
+
+/// Available Speech-to-Text engines.
+public enum TranscriptionEngine: String, CaseIterable, Sendable {
+    case whisper = "whisper"
+    case appleDictation = "apple_dictation"
+    case gpt4oMiniTranscribe = "gpt4o_mini_transcribe"
+    
+    public var displayName: String {
+        switch self {
+        case .whisper: return "Local Whisper Model"
+        case .appleDictation: return "Apple System Dictation"
+        case .gpt4oMiniTranscribe: return "GPT-4o-mini Transcribe (Cloud)"
+        }
+    }
+
+    public var description: String {
+        switch self {
+        case .whisper:
+            return "Local high-accuracy AI transcription. Runs entirely on your device."
+        case .appleDictation:
+            return "Zero-download built-in macOS dictation. Highly efficient, but may struggle with deep technical jargon."
+        case .gpt4oMiniTranscribe:
+            return "Cloud-based transcription via OpenAI. High accuracy, requires internet and OpenAI API key."
+        }
+    }
+}
+
+
+// MARK: - Whisper Model Selection
+
+/// Available Whisper model sizes, balancing speed vs. accuracy.
+public enum WhisperModelSize: String, CaseIterable, Sendable {
+    case tinyEn  = "tiny.en"
+    case baseEn  = "base.en"
+    case base    = "base"
+    case small   = "small"
+    case distilLargeV3 = "distil-large-v3"
+    case distilSmallEn = "distil-small.en"
+
+    public var displayName: String { rawValue }
+
+    /// Expected latency on Apple M-series chips (ms).
+    public var expectedLatencyMs: Int {
+        switch self {
+        case .tinyEn: return 60
+        case .baseEn: return 110
+        case .base:   return 130
+        case .small:  return 200
+        case .distilLargeV3: return 180
+        case .distilSmallEn: return 90
+        }
+    }
+
+    /// Approximate accuracy percentage.
+    public var accuracy: Double {
+        switch self {
+        case .tinyEn: return 0.85
+        case .baseEn: return 0.92
+        case .base:   return 0.89
+        case .small:  return 0.95
+        case .distilLargeV3: return 0.98
+        case .distilSmallEn: return 0.94
+        }
+    }
+}
+
+// MARK: - Gemini Model
+
+/// Gemini model variants for response generation.
+public enum GeminiModel: String, CaseIterable, Sendable {
+    case gemini25Flash = "gemini-2.5-flash"
+    case gemini25Pro = "gemini-2.5-pro"
+    case gemini2Flash = "gemini-2.0-flash"
+    case gemini25FlashLite = "gemini-2.5-flash-lite"
+    case gemini3Flash = "gemini-3.0-flash"
+    case gemini3Pro = "gemini-3.0-pro"
+
+    public var displayName: String {
+        switch self {
+        case .gemini25Flash: return "Gemini 2.5 Flash"
+        case .gemini25Pro:   return "Gemini 2.5 Pro"
+        case .gemini2Flash:  return "Gemini 2 Flash"
+        case .gemini25FlashLite: return "Gemini 2.5 Flash Lite"
+        case .gemini3Flash:  return "Gemini 3 Flash"
+        case .gemini3Pro:    return "Gemini 3 Pro"
+        }
+    }
+
+    /// Approximate cost per 1M input tokens in USD.
+    public var inputCostPerMillionTokens: Double {
+        switch self {
+        case .gemini25Flash: return 0.075
+        case .gemini25Pro:   return 1.25
+        case .gemini2Flash:  return 0.10
+        case .gemini25FlashLite: return 0.075
+        case .gemini3Flash:  return 0.10
+        case .gemini3Pro:    return 1.25
+        }
+    }
+
+    /// Approximate cost per 1M output tokens in USD.
+    public var outputCostPerMillionTokens: Double {
+        switch self {
+        case .gemini25Flash: return 0.30
+        case .gemini25Pro:   return 5.00
+        case .gemini2Flash:  return 0.40
+        case .gemini25FlashLite: return 0.30
+        case .gemini3Flash:  return 0.40
+        case .gemini3Pro:    return 5.00
+        }
+    }
+}
+
+// MARK: - App Error
+
+/// Typed error hierarchy for the entire application.
+public enum AppError: Error, LocalizedError, Sendable {
+    // API
+    case rateLimitExceeded(retryAfter: TimeInterval, message: String? = nil)
+    case invalidAPIKey
+    case modelOverloaded
+    case contextWindowExceeded
+    case safetyFiltered(reason: String)
+    case apiResponseMalformed
+
+    // Network
+    case networkUnavailable
+    case timeout(after: TimeInterval)
+    case requestFailed(statusCode: Int, body: String)
+
+    // STT
+    case audioInputUnavailable
+    case audioPermissionDenied
+    case transcriptionFailed(reason: String)
+    case modelNotFound(name: String)
+
+    // Storage
+    case keychainAccessFailed(status: OSStatus)
+    case databaseError(underlying: Error)
+    case cacheCorrupted
+
+    // UI
+    case hotkeyRegistrationFailed
+    case overlayCreationFailed
+
+    public var errorDescription: String? {
+        switch self {
+        case .rateLimitExceeded(let t, let message): return message ?? "Rate limit exceeded. Retry in \(Int(t))s."
+        case .invalidAPIKey:                 return "Invalid API key. Please update in Settings."
+        case .modelOverloaded:               return "AI model is busy. Falling back to template."
+        case .contextWindowExceeded:         return "Conversation too long. Summarizing history."
+        case .safetyFiltered(let r):         return "Response filtered: \(r)"
+        case .apiResponseMalformed:          return "Unexpected API response format."
+        case .networkUnavailable:            return "No internet connection. Using offline mode."
+        case .timeout(let t):               return "Request timed out after \(Int(t))s."
+        case .requestFailed(let c, _):       return "API request failed (HTTP \(c))."
+        case .audioInputUnavailable:         return "Microphone unavailable."
+        case .audioPermissionDenied:         return "Microphone access denied. Enable in System Settings."
+        case .transcriptionFailed(let r):   return "Transcription failed: \(r)"
+        case .modelNotFound(let n):          return "Whisper model not found: \(n). Run 'make whisper-model'."
+        case .keychainAccessFailed(let s):  return "Keychain error (OSStatus \(s))."
+        case .databaseError(let e):          return "Database error: \(e.localizedDescription)"
+        case .cacheCorrupted:                return "Response cache corrupted. Clearing and rebuilding."
+        case .hotkeyRegistrationFailed:      return "Could not register global hotkey. Check Accessibility permissions."
+        case .overlayCreationFailed:         return "Could not create overlay window."
+        }
+    }
+
+    /// Whether this error should trigger offline fallback mode.
+    public var requiresOfflineFallback: Bool {
+        switch self {
+        case .networkUnavailable, .timeout, .rateLimitExceeded, .modelOverloaded:
+            return true
+        default:
+            return false
+        }
+    }
+}
+
+// MARK: - Meeting Type
+
+public enum MeetingType: String, Codable, CaseIterable, Sendable {
+    case interview = "Interview"
+    case businessMeeting = "Business Meeting"
+    case casual = "Casual Conversation"
+    case presentation = "Presentation/Speech"
+    case networking = "Networking Event"
+    case salesCall = "Sales / Client Meeting"
+    case teamSync = "Team Sync / Standup"
+    case oneOnOne = "1:1 Meeting"
+    case brainstorming = "Brainstorming / Ideation"
+    case projectPlanning = "Project Planning"
+    case training = "Training / Workshop"
+    case customerSupport = "Customer Support / Success"
+    case unknown = "General"
+    
+    public var displayName: String { rawValue }
+}
+
+// MARK: - Tone & Length Preferences
+
+public enum ResponseTone: String, Codable, CaseIterable, Sendable {
+    case formal = "Formal & Professional"
+    case casual = "Friendly & Casual"
+    case technical = "Highly Technical"
+    case executive = "Executive/Strategic"
+    case balanced = "Balanced"
+    
+    public var displayName: String { rawValue }
+}
+
+public enum ResponseLength: String, Codable, CaseIterable, Sendable {
+    case concise = "Concise & Direct"
+    case detailed = "Detailed & Thorough"
+    case comprehensive = "Comprehensive"
+    
+    public var displayName: String { rawValue }
+
+    /// Adaptive max output tokens — avoids over-generating for short responses.
+    /// Concise: 256 tokens (~40-70 words), Detailed: 512 (~80-150 words),
+    /// Comprehensive: 1024 (~150-250 words + STAR format).
+    public var maxOutputTokens: Int {
+        switch self {
+        case .concise:       return 256
+        case .detailed:      return 512
+        case .comprehensive: return 1024
+        }
+    }
+}
+
+// MARK: - User Profile
+
+/// Defines a comprehensive user profile for tailoring AI responses.
+public struct UserProfile: Codable, Identifiable, Equatable, Hashable, Sendable {
+    public var id: UUID
+    public var profileName: String
+    
+    // Core details
+    public var industry: String
+    public var role: String
+    public var experienceLevel: String
+    
+    // Preferences
+    public var meetingType: MeetingType
+    public var tone: ResponseTone
+    public var length: ResponseLength
+    
+    public var useBulletPoints: Bool
+    public var simpleLanguage: Bool
+    
+    // Additional Context (Personalized instructions)
+    public var extraContext: String
+    
+    // Smart Profile Fill (Raw resume or parsed summary)
+    public var resumeText: String
+    
+    // Specific Job details
+    public var companyName: String
+    public var jobDescription: String
+    public var jobPostURL: String
+    
+    /// P2: Interview language code (e.g. "en", "ja", "es", "de").
+    /// Determines WhisperKit model variant and system prompt language.
+    public var interviewLanguage: String
+    
+    public init(
+        id: UUID = UUID(),
+        profileName: String = "Default Profile",
+        industry: String = "Tech",
+        role: String = "Software Engineer",
+        experienceLevel: String = "Mid-Level",
+        meetingType: MeetingType = .interview,
+        tone: ResponseTone = .balanced,
+        length: ResponseLength = .detailed,
+        useBulletPoints: Bool = true,
+        simpleLanguage: Bool = false,
+        extraContext: String = "",
+        resumeText: String = "",
+        companyName: String = "",
+        jobDescription: String = "",
+        jobPostURL: String = "",
+        interviewLanguage: String = "en"
+    ) {
+        self.id = id
+        self.profileName = profileName
+        self.industry = industry
+        self.role = role
+        self.experienceLevel = experienceLevel
+        self.meetingType = meetingType
+        self.tone = tone
+        self.length = length
+        self.useBulletPoints = useBulletPoints
+        self.simpleLanguage = simpleLanguage
+        self.extraContext = extraContext
+        self.resumeText = resumeText
+        self.companyName = companyName
+        self.jobDescription = jobDescription
+        self.jobPostURL = jobPostURL
+        self.interviewLanguage = interviewLanguage
+    }
+}

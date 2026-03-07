@@ -1,0 +1,336 @@
+import Foundation
+import SQLite
+import NaturalLanguage
+
+// MARK: - ResponseCache
+
+/// A two-tier LRU response cache:
+/// - **L1** in-memory `OrderedDictionary` for instant access
+/// - **L2** SQLite-backed persistence for cross-session recall
+///
+/// Thread-safe via Swift `actor` isolation.
+public actor ResponseCache {
+
+    // MARK: - Singleton
+
+    public static let shared = ResponseCache()
+
+    // MARK: - Properties
+
+    private var memoryCache: [String: CacheEntry] = [:]
+    private var accessOrder: [String] = []           // LRU tracking (tail = MRU)
+    private var database: Connection?
+
+    // SQLite table/columns
+    private let table        = Table("responses")
+    private let colKey       = Expression<String>("key")
+    private let colAnswer    = Expression<String>("answer")
+    private let colModel     = Expression<String>("model")
+    private let colConfidence = Expression<Double>("confidence")
+    private let colCategory  = Expression<String>("category")
+    private let colHitCount  = Expression<Int>("hit_count")
+    private let colCreatedAt = Expression<Date>("created_at")
+    private let colAccessedAt = Expression<Date>("last_accessed_at")
+
+    // MARK: - Init
+
+    private init() {
+        // Kick off async database setup detached from the actor
+        // (actor init cannot directly call async methods)
+        Task.detached(priority: .utility) { [weak self] in
+            await self?.setupDatabase()
+        }
+    }
+
+    // MARK: - Setup
+
+    private func setupDatabase() {
+        do {
+            let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent("MeetingFlow/cache", isDirectory: true)
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+
+            // Mark directory as excluded from backups (per security spec)
+            var resourceValues = URLResourceValues()
+            resourceValues.isExcludedFromBackup = true
+            var dirURL = dir
+            _ = try? dirURL.setResourceValues(resourceValues)
+
+            let dbPath = dir.appendingPathComponent("responses.db").path
+            let db = try Connection(dbPath)
+
+            // Create table if needed
+            try db.run(table.create(ifNotExists: true) { t in
+                t.column(colKey, primaryKey: true)
+                t.column(colAnswer)
+                t.column(colModel)
+                t.column(colConfidence)
+                t.column(colCategory)
+                t.column(colHitCount, defaultValue: 0)
+                t.column(colCreatedAt)
+                t.column(colAccessedAt)
+            })
+
+            // Create index for fast lookups
+            try db.run(table.createIndex(colKey, ifNotExists: true))
+
+            database = db
+            warmMemoryCache()
+            AppLogger.cache.info("ResponseCache: database ready")
+        } catch {
+            AppLogger.logError(error, context: "ResponseCache.setupDatabase", logger: AppLogger.cache)
+        }
+    }
+
+    // MARK: - Read
+
+    /// Look up a cached response for the given (normalized) question key.
+    /// P2: Falls back to NLEmbedding semantic similarity if exact key match fails.
+    public func get(key: String) -> CacheEntry? {
+        let start = Date()
+        let normalizedKey = normalize(key)
+
+        // L1: memory cache (exact match)
+        if let entry = memoryCache[normalizedKey] {
+            guard !entry.isExpired else {
+                evictFromMemory(normalizedKey)
+                return nil
+            }
+            touchLRU(normalizedKey)
+            let ms = Int(Date().timeIntervalSince(start) * 1000)
+            AppLogger.logCache(hit: true, keyHash: normalizedKey.hashValue, latencyMs: ms)
+            return entry
+        }
+
+        // L2: SQLite (exact match)
+        if let entry = fetchFromDatabase(normalizedKey) {
+            guard !entry.isExpired else {
+                Task { self.deleteFromDatabase(normalizedKey) }
+                return nil
+            }
+            insertToMemory(entry)
+            let ms = Int(Date().timeIntervalSince(start) * 1000)
+            AppLogger.logCache(hit: true, keyHash: normalizedKey.hashValue, latencyMs: ms)
+            return entry
+        }
+
+        // P2: Semantic similarity lookup (NLEmbedding)
+        if let entry = semanticLookup(key: key) {
+            guard !entry.isExpired else { return nil }
+            let ms = Int(Date().timeIntervalSince(start) * 1000)
+            AppLogger.cache.debug("ResponseCache: semantic HIT for '\(normalizedKey.prefix(30), privacy: .public)' in \(ms, privacy: .public)ms")
+            return entry
+        }
+
+        let ms = Int(Date().timeIntervalSince(start) * 1000)
+        AppLogger.logCache(hit: false, keyHash: normalizedKey.hashValue, latencyMs: ms)
+        return nil
+    }
+
+    // MARK: - Write
+
+    /// Store an AI response in the cache.
+    public func set(
+        key: String,
+        answer: String,
+        model: GeminiModel,
+        confidence: Float,
+        category: QuestionCategory
+    ) {
+        let normalizedKey = normalize(key)
+        let entry = CacheEntry(
+            key: normalizedKey,
+            answer: answer,
+            model: model.rawValue,
+            confidence: confidence,
+            questionCategory: category.rawValue,
+            hitCount: 0,
+            createdAt: Date(),
+            lastAccessedAt: Date(),
+            tokenCount: answer.count / 4
+        )
+        insertToMemory(entry)
+        Task { self.persistToDatabase(entry) }
+        evictIfOverCapacity()
+    }
+
+    // MARK: - Delete / Clear
+
+    /// Remove a single entry from both caches.
+    public func remove(key: String) {
+        let normalizedKey = normalize(key)
+        evictFromMemory(normalizedKey)
+        Task { self.deleteFromDatabase(normalizedKey) }
+    }
+
+    /// Wipe all cached responses (called on "Clear Data").
+    public func clearAll() {
+        memoryCache.removeAll()
+        accessOrder.removeAll()
+        Task {
+            _ = try? database?.run(table.delete())
+            AppLogger.cache.info("ResponseCache: all entries cleared")
+        }
+    }
+
+    // MARK: - Stats
+
+    public var memoryCount: Int { memoryCache.count }
+
+    /// Estimated memory used by in-memory cache entries (bytes).
+    public var estimatedMemoryBytes: Int {
+        memoryCache.values.reduce(0) { $0 + $1.answer.utf8.count + $1.key.utf8.count + 64 }
+    }
+
+    // MARK: - Memory Pressure
+
+    /// Evict LRU entries until estimated memory usage is below `targetBytes`.
+    /// Called by `MemoryPressureHandler` when the system reports memory pressure.
+    public func trimToSize(_ targetBytes: Int) {
+        while estimatedMemoryBytes > targetBytes {
+            guard let lruKey = accessOrder.first else { break }
+            evictFromMemory(lruKey)
+        }
+        AppLogger.cache.info("ResponseCache: trimmed to \(self.memoryCache.count, privacy: .public) entries (\(self.estimatedMemoryBytes, privacy: .public) bytes)")
+    }
+
+    // MARK: - Key Normalization
+
+    /// Normalize a question into a stable cache key.
+    /// Lowercased, punctuation stripped, words sorted for near-duplicate matching.
+    public func normalize(_ text: String) -> String {
+        text
+            .lowercased()
+            .replacingOccurrences(of: #"[^a-z0-9\s]"#, with: "", options: .regularExpression)
+            .components(separatedBy: .whitespaces)
+            .filter { !$0.isEmpty && $0.count > 1 }
+            .sorted()
+            .joined(separator: " ")
+    }
+
+    // MARK: - P2: Semantic Similarity Lookup
+
+    /// Minimum cosine distance for semantic match (0 = identical, 2 = opposite).
+    /// Lower threshold = more strict matching. 1.15 ≈ ~0.85 cosine similarity.
+    private static let semanticDistanceThreshold: Double = 1.15
+
+    /// Find a semantic match in the memory cache using NLEmbedding.
+    /// Only checks in-memory entries to keep lookup fast.
+    private func semanticLookup(key: String) -> CacheEntry? {
+        guard let embedding = NLEmbedding.sentenceEmbedding(for: .english) else {
+            return nil
+        }
+
+        let queryText = key.lowercased()
+        var bestMatch: (key: String, distance: Double)?
+
+        for cachedKey in memoryCache.keys {
+            // Reconstruct original-ish text from normalized key for embedding comparison
+            let distance = embedding.distance(between: queryText, and: cachedKey)
+            if distance < Self.semanticDistanceThreshold {
+                if bestMatch == nil || distance < bestMatch!.distance {
+                    bestMatch = (key: cachedKey, distance: distance)
+                }
+            }
+        }
+
+        guard let match = bestMatch, let entry = memoryCache[match.key] else {
+            return nil
+        }
+
+        touchLRU(match.key)
+        return entry
+    }
+
+    // MARK: - LRU Helpers
+
+    private func touchLRU(_ key: String) {
+        accessOrder.removeAll { $0 == key }
+        accessOrder.append(key)
+    }
+
+    private func insertToMemory(_ entry: CacheEntry) {
+        memoryCache[entry.key] = entry
+        touchLRU(entry.key)
+    }
+
+    private func evictFromMemory(_ key: String) {
+        memoryCache.removeValue(forKey: key)
+        accessOrder.removeAll { $0 == key }
+    }
+
+    private func evictIfOverCapacity() {
+        while memoryCache.count > AppConfig.cacheMaxItems {
+            guard let lruKey = accessOrder.first else { break }
+            evictFromMemory(lruKey)
+        }
+    }
+
+    // MARK: - Database Operations
+
+    private func fetchFromDatabase(_ key: String) -> CacheEntry? {
+        guard let db = database else { return nil }
+        let query = table.filter(colKey == key).limit(1)
+        guard let row = try? db.pluck(query) else { return nil }
+
+        return CacheEntry(
+            key: row[colKey],
+            answer: row[colAnswer],
+            model: row[colModel],
+            confidence: Float(row[colConfidence]),
+            questionCategory: row[colCategory],
+            hitCount: row[colHitCount],
+            createdAt: row[colCreatedAt],
+            lastAccessedAt: row[colAccessedAt],
+            tokenCount: row[colAnswer].count / 4
+        )
+    }
+
+    private func persistToDatabase(_ entry: CacheEntry) {
+        guard let db = database else { return }
+        do {
+            try db.run(table.insert(or: .replace,
+                colKey       <- entry.key,
+                colAnswer    <- entry.answer,
+                colModel     <- entry.model,
+                colConfidence <- Double(entry.confidence),
+                colCategory  <- entry.questionCategory,
+                colHitCount  <- entry.hitCount,
+                colCreatedAt <- entry.createdAt,
+                colAccessedAt <- entry.lastAccessedAt
+            ))
+        } catch {
+            AppLogger.logError(error, context: "ResponseCache.persist", logger: AppLogger.cache)
+        }
+    }
+
+    private func deleteFromDatabase(_ key: String) {
+        guard let db = database else { return }
+        _ = try? db.run(table.filter(colKey == key).delete())
+    }
+
+    private func warmMemoryCache() {
+        guard let db = database else { return }
+        let recent = table
+            .filter(colAccessedAt > Date().addingTimeInterval(-AppConfig.cacheExpirySeconds))
+            .order(colAccessedAt.desc)
+            .limit(100)
+
+        let rows = (try? db.prepare(recent)) ?? AnySequence([])
+        for row in rows {
+            let entry = CacheEntry(
+                key: row[colKey],
+                answer: row[colAnswer],
+                model: row[colModel],
+                confidence: Float(row[colConfidence]),
+                questionCategory: row[colCategory],
+                hitCount: row[colHitCount],
+                createdAt: row[colCreatedAt],
+                lastAccessedAt: row[colAccessedAt],
+                tokenCount: row[colAnswer].count / 4
+            )
+            if !entry.isExpired { insertToMemory(entry) }
+        }
+        AppLogger.cache.info("ResponseCache: warmed \(self.memoryCache.count, privacy: .public) entries from disk")
+    }
+}

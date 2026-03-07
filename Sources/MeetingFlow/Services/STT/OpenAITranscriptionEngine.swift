@@ -1,0 +1,274 @@
+import Foundation
+
+// MARK: - OpenAITranscriptionEngine
+
+/// Swift actor wrapping OpenAI's GPT-4o-mini Transcribe API.
+/// Provides cloud-based speech recognition with high accuracy.
+public actor OpenAITranscriptionEngine {
+    nonisolated static let transcriptionModel = "gpt-4o-mini-transcribe"
+
+    // MARK: - Singleton
+
+    public static let shared = OpenAITranscriptionEngine()
+    private init() {}
+
+    // MARK: - State
+
+    public private(set) var isLoaded: Bool = true
+    public private(set) var isTranscribing: Bool = false
+
+    // MARK: - URLSession
+
+    private lazy var session: URLSession = {
+        let config = URLSessionConfiguration.default
+        config.timeoutIntervalForRequest = AppConfig.openAITranscriptionTimeout
+        config.timeoutIntervalForResource = AppConfig.openAITranscriptionTimeout * 2
+        config.httpMaximumConnectionsPerHost = 3
+        config.waitsForConnectivity = true
+        config.tlsMinimumSupportedProtocolVersion = .TLSv13
+        return URLSession(configuration: config)
+    }()
+
+    // MARK: - Transcription
+
+    /// Transcribe a batch of 16kHz mono PCM float32 samples.
+    /// - Parameters:
+    ///   - samples: Raw audio samples (at least 0.3s recommended).
+    ///   - isFinal: Whether this is a final transcription (unused for API but kept for interface consistency).
+    /// - Returns: `TranscriptionResult` with text, confidence, and language.
+    /// - Throws: `AppError` for various failure conditions.
+    public func transcribe(_ samples: [Float], isFinal: Bool = true) async throws -> TranscriptionResult {
+        guard !samples.isEmpty else {
+            return TranscriptionResult(text: "", confidence: 0, isFinal: isFinal)
+        }
+        
+        // Direct call — the actor already serializes access.
+        // No need for Task wrapping; callers manage cancellation at the pipeline level.
+        return try await performTranscription(samples, isFinal: isFinal)
+    }
+    
+    private func performTranscription(_ samples: [Float], isFinal: Bool) async throws -> TranscriptionResult {
+        isTranscribing = true
+        defer { isTranscribing = false }
+        
+        let start = Date()
+        
+        // ── Bound Audio Length ──
+        // Cap at 15 seconds of audio to prevent massive payloads and slow inference.
+        // 15s * 16000Hz = 240,000 samples.
+        let maxSamples = 240_000
+        let cappedSamples = samples.count > maxSamples ? Array(samples.suffix(maxSamples)) : samples
+        let durationSec = Double(cappedSamples.count) / AppConfig.audioSampleRate
+        
+        // Route through Supabase Edge Function proxy (no API key needed — stored server-side)
+        let token: String
+        do {
+            token = try await SupabaseService.shared.getAccessToken()
+        } catch {
+            AppLogger.stt.error("❌ Not authenticated for OpenAI transcription")
+            throw AppError.invalidAPIKey
+        }
+        
+        let wavData = floatSamplesToWAVData(cappedSamples)
+        AppLogger.stt.info("📤 Sending \(wavData.count) bytes to OpenAI...")
+        
+        let request = try buildProxyRequest(
+            audioData: wavData,
+            token: token,
+            model: Self.transcriptionModel,
+            durationSec: durationSec
+        )
+        AppLogger.stt.info("🚀 POSTing to \(request.url?.absoluteString ?? "nil", privacy: .public)")
+        
+        do {
+            // Check cancellation before network call
+            try Task.checkCancellation()
+            
+            let (data, response) = try await session.data(for: request)
+            
+            guard let httpResponse = response as? HTTPURLResponse else {
+                AppLogger.stt.error("❌ Invalid response type from OpenAI")
+                print("❌ Invalid response type from OpenAI")
+                throw AppError.apiResponseMalformed
+            }
+            
+            AppLogger.stt.info("📥 OpenAI Response Status: \(httpResponse.statusCode, privacy: .public)")
+            
+            do {
+                try validateHTTPResponse(httpResponse, data: data)
+            } catch {
+                if let body = String(data: data, encoding: .utf8) {
+                    AppLogger.stt.error("❌ OpenAI Error Body: \(body, privacy: .private)")
+                }
+                throw error
+            }
+            
+            let result = try parseResponse(data, isFinal: isFinal, startTime: start)
+            
+            let elapsed = Int(Date().timeIntervalSince(start) * 1000)
+            AppLogger.stt.info("OpenAI transcription completed in \(elapsed)ms: \"\(result.text.prefix(50))…\"")
+            
+            await PerformanceProfiler.shared.record(.sttLatency, valueMs: Double(elapsed))
+            
+            return result
+            
+        } catch let appError as AppError {
+            throw appError
+        } catch is CancellationError {
+            // Re-throw cleanly so the caller's `catch is CancellationError` handles it
+            // without triggering the error display sleep.
+            throw CancellationError()
+        } catch {
+            // Check cooperative cancellation — URLSession throws NSURLErrorCancelled
+            // when the Task is cancelled, which is NOT a real network error.
+            try Task.checkCancellation()
+            
+            let nsError = error as NSError
+            if nsError.domain == NSURLErrorDomain {
+                if nsError.code == NSURLErrorTimedOut {
+                    throw AppError.timeout(after: AppConfig.openAITranscriptionTimeout)
+                }
+                // URLSession cancellation shows up as NSURLErrorCancelled
+                if nsError.code == NSURLErrorCancelled {
+                    throw CancellationError()
+                }
+                throw AppError.networkUnavailable
+            }
+            throw AppError.transcriptionFailed(reason: error.localizedDescription)
+        }
+    }
+
+    // MARK: - Audio Conversion
+
+    /// Convert Float32 samples (16kHz mono) to WAV Data.
+    /// WAV format: 44-byte header + PCM data
+    private func floatSamplesToWAVData(_ samples: [Float]) -> Data {
+        let sampleRate: UInt32 = 16000
+        let numChannels: UInt16 = 1
+        let bitsPerSample: UInt16 = 16
+
+        var pcmData = Data(capacity: samples.count * 2)
+        for sample in samples {
+            let clamped = max(-1.0, min(1.0, sample))
+            var int16 = Int16(clamped * Float(Int16.max))
+            pcmData.append(Data(bytes: &int16, count: 2))
+        }
+
+        let dataSize = UInt32(pcmData.count)
+        let fileSize = 36 + dataSize
+
+        var header = Data()
+        header.append(contentsOf: "RIFF".utf8)
+        header.append(uInt32LE(fileSize))
+        header.append(contentsOf: "WAVE".utf8)
+        header.append(contentsOf: "fmt ".utf8)
+        header.append(uInt32LE(16))                                     // Chunk size
+        header.append(uInt16LE(1))                                      // PCM
+        header.append(uInt16LE(numChannels))
+        header.append(uInt32LE(sampleRate))
+        header.append(uInt32LE(sampleRate * UInt32(numChannels) * UInt32(bitsPerSample / 8)))
+        header.append(uInt16LE(numChannels * (bitsPerSample / 8)))
+        header.append(uInt16LE(bitsPerSample))
+        header.append(contentsOf: "data".utf8)
+        header.append(uInt32LE(dataSize))
+
+        return header + pcmData
+    }
+
+    private func uInt32LE(_ value: UInt32) -> Data {
+        var val = value.littleEndian
+        return Data(bytes: &val, count: 4)
+    }
+    private func uInt16LE(_ value: UInt16) -> Data {
+        var val = value.littleEndian
+        return Data(bytes: &val, count: 2)
+    }
+
+    // MARK: - Request Builder (Proxy)
+
+    /// Build a request to the Supabase ai-proxy Edge Function for OpenAI STT.
+    /// The proxy handles the actual OpenAI API key and forwards the audio data.
+    private func buildProxyRequest(audioData: Data, token: String, model: String, durationSec: TimeInterval) throws -> URLRequest {
+        guard let url = URL(string: "https://rapewbvtyyscdjrmpqxc.supabase.co/functions/v1/ai-proxy") else {
+            throw AppError.transcriptionFailed(reason: "Invalid proxy URL")
+        }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue(SupabaseService.getAnonKey(), forHTTPHeaderField: "apikey")
+        request.setValue("openai_stt", forHTTPHeaderField: "x-request-type")
+        request.setValue(model, forHTTPHeaderField: "x-model")
+        request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        request.setValue(String(format: "%.3f", durationSec), forHTTPHeaderField: "x-audio-duration")
+        request.timeoutInterval = AppConfig.openAITranscriptionTimeout
+        request.httpBody = audioData
+        return request
+    }
+
+    nonisolated static func responseFormat(for model: String) -> String {
+        switch model {
+        case "gpt-4o-mini-transcribe", "gpt-4o-transcribe":
+            return "json"
+        default:
+            return "verbose_json"
+        }
+    }
+
+    // MARK: - Response Parser
+
+    private func parseResponse(_ data: Data, isFinal: Bool, startTime: Date) throws -> TranscriptionResult {
+        // Try structured response first
+        if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            // Check for error response
+            if let error = json["error"] as? [String: Any],
+               let message = error["message"] as? String {
+                AppLogger.stt.error("OpenAI API Error: \(message)")
+                throw AppError.transcriptionFailed(reason: message)
+            }
+
+            let text = json["text"] as? String ?? ""
+            let language = json["language"] as? String ?? "en"
+
+            // Try to extract word-level confidence from segments
+            var avgConfidence: Double = 0.95
+            if let segments = json["segments"] as? [[String: Any]] {
+                let confidences = segments.compactMap { $0["avg_logprob"] as? Double }
+                if !confidences.isEmpty {
+                    let avgLogprob = confidences.reduce(0, +) / Double(confidences.count)
+                    avgConfidence = min(1.0, max(0.0, exp(avgLogprob)))
+                }
+            }
+
+            return TranscriptionResult(
+                text: text,
+                confidence: Float(avgConfidence),
+                detectedLanguage: language,
+                isFinal: isFinal
+            )
+        }
+
+        // Fallback: try plain text
+        if let text = String(data: data, encoding: .utf8), !text.isEmpty {
+            return TranscriptionResult(text: text, confidence: 0.9, isFinal: isFinal)
+        }
+
+        throw AppError.apiResponseMalformed
+    }
+
+    // MARK: - HTTP Validation
+
+    private func validateHTTPResponse(_ response: HTTPURLResponse, data: Data) throws {
+        switch response.statusCode {
+        case 200..<300:
+            return
+        case 401:
+            throw AppError.invalidAPIKey
+        case 429:
+            throw AppError.rateLimitExceeded(retryAfter: 60)
+        default:
+            let body = String(data: data, encoding: .utf8) ?? "No body"
+            throw AppError.transcriptionFailed(reason: "HTTP \(response.statusCode): \(body.prefix(200))")
+        }
+    }
+}

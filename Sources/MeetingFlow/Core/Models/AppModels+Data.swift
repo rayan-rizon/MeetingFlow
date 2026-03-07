@@ -1,0 +1,210 @@
+import Foundation
+
+// MARK: - Conversation Turn
+
+/// A single speaker utterance in the interview conversation.
+public struct ConversationTurn: Codable, Identifiable, Sendable, Hashable {
+    public let id: UUID
+    public let speaker: SpeakerLabel
+    public let text: String
+    public let timestamp: Date
+    public let confidence: Float
+    public let detectedLanguage: String
+    public let questionCategory: QuestionCategory
+
+    public init(
+        id: UUID = UUID(),
+        speaker: SpeakerLabel,
+        text: String,
+        timestamp: Date = Date(),
+        confidence: Float,
+        detectedLanguage: String = "en",
+        questionCategory: QuestionCategory = .unknown
+    ) {
+        self.id = id
+        self.speaker = speaker
+        self.text = text
+        self.timestamp = timestamp
+        self.confidence = confidence
+        self.detectedLanguage = detectedLanguage
+        self.questionCategory = questionCategory
+    }
+
+    /// Formatted representation for inclusion in a Gemini prompt.
+    public var promptRepresentation: String {
+        let role: String
+        switch speaker {
+        case .interviewer: role = "Interviewer"
+        case .candidate:   role = "You"
+        case .ai:          role = "AI Assistant"
+        case .unknown:     role = "Unknown"
+        }
+        return "\(role): \(text)"
+    }
+
+    /// Rough token estimate (1 token ≈ 4 characters).
+    public var estimatedTokens: Int {
+        max(1, text.count / 4)
+    }
+
+    /// Whether the turn is worth processing (non-empty).
+    public var isUsable: Bool {
+        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+}
+
+// MARK: - AI Response
+
+/// An AI-generated interview response returned by Gemini.
+public struct AIResponse: Identifiable, Sendable {
+    public let id: UUID
+    public let text: String
+    public let questionText: String?
+    public let model: GeminiModel
+    public let confidence: Float
+    public let questionCategory: QuestionCategory
+    public let isTemplate: Bool
+    public let isStreaming: Bool
+    public let inputTokens: Int
+    public let outputTokens: Int
+    public let latencyMs: Int
+    public let timestamp: Date
+    public let alternativeTexts: [String]
+    public let reasoningHints: [String]
+
+    public init(
+        id: UUID = UUID(),
+        text: String,
+        questionText: String? = nil,
+        model: GeminiModel,
+        confidence: Float = 0.8,
+        questionCategory: QuestionCategory = .unknown,
+        isTemplate: Bool = false,
+        isStreaming: Bool = false,
+        inputTokens: Int = 0,
+        outputTokens: Int = 0,
+        latencyMs: Int = 0,
+        timestamp: Date = Date(),
+        alternativeTexts: [String] = [],
+        reasoningHints: [String] = []
+    ) {
+        self.id = id
+        self.text = text
+        self.questionText = questionText
+        self.model = model
+        self.confidence = confidence
+        self.questionCategory = questionCategory
+        self.isTemplate = isTemplate
+        self.isStreaming = isStreaming
+        self.inputTokens = inputTokens
+        self.outputTokens = outputTokens
+        self.latencyMs = latencyMs
+        self.timestamp = timestamp
+        self.alternativeTexts = alternativeTexts
+        self.reasoningHints = reasoningHints
+    }
+
+    /// Estimated API cost for this response in USD.
+    public var estimatedCost: Double {
+        let inputCost = Double(inputTokens) / 1_000_000 * model.inputCostPerMillionTokens
+        let outputCost = Double(outputTokens) / 1_000_000 * model.outputCostPerMillionTokens
+        return inputCost + outputCost
+    }
+
+    /// High-confidence threshold.
+    public var isHighConfidence: Bool { confidence >= 0.75 }
+}
+
+// MARK: - Transcription Result
+
+/// Result from the speech-to-text engine.
+public struct TranscriptionResult: Sendable {
+    public let text: String
+    public let confidence: Float
+    public let detectedLanguage: String
+    public let isFinal: Bool
+    public let latencyMs: Int
+    public let words: [WordTimestamp]
+
+    public init(
+        text: String,
+        confidence: Float,
+        detectedLanguage: String = "en",
+        isFinal: Bool = true,
+        latencyMs: Int = 0,
+        words: [WordTimestamp] = []
+    ) {
+        self.text = text
+        self.confidence = confidence
+        self.detectedLanguage = detectedLanguage
+        self.isFinal = isFinal
+        self.latencyMs = latencyMs
+        self.words = words
+    }
+
+    /// Normalized text with trimmed whitespace.
+    public var normalized: String {
+        var cleanText = text
+        let hallucinations = [
+            "[BLANK_AUDIO]", "[Silence]", "(silence)", "[No audio]", "[no audio]"
+        ]
+        for term in hallucinations {
+            cleanText = cleanText.replacingOccurrences(of: term, with: "", options: .caseInsensitive)
+        }
+        return cleanText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Whether the transcription is worth processing (non-empty).
+    public var isUsable: Bool {
+        !normalized.isEmpty
+    }
+}
+
+// MARK: - Word Timestamp
+
+/// Word-level timing from STT (used for advanced features).
+public struct WordTimestamp: Sendable {
+    public let word: String
+    public let startMs: Int
+    public let endMs: Int
+    public let confidence: Float
+}
+
+// MARK: - Audio Chunk
+
+/// A chunk of raw audio samples ready for STT processing.
+public struct AudioChunk: Sendable {
+    public let samples: [Float]     // PCM float32, 16kHz mono
+    public let sampleRate: Int
+    public let timestamp: Date
+
+    public init(samples: [Float], sampleRate: Int = 16_000, timestamp: Date = Date()) {
+        self.samples = samples
+        self.sampleRate = sampleRate
+        self.timestamp = timestamp
+    }
+
+    /// Duration of this chunk in seconds.
+    public var durationSeconds: Double {
+        Double(samples.count) / Double(sampleRate)
+    }
+}
+
+// MARK: - Cache Entry
+
+/// A cached AI response stored in the LRU response cache.
+public struct CacheEntry: Codable, Sendable {
+    public let key: String
+    public let answer: String
+    public let model: GeminiModel.RawValue
+    public let confidence: Float
+    public let questionCategory: QuestionCategory.RawValue
+    public let hitCount: Int
+    public let createdAt: Date
+    public let lastAccessedAt: Date
+    public let tokenCount: Int
+
+    public var isExpired: Bool {
+        Date().timeIntervalSince(createdAt) > AppConfig.cacheExpirySeconds
+    }
+}

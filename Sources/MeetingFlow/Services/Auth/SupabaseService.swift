@@ -1,0 +1,576 @@
+import Foundation
+#if canImport(AuthenticationServices)
+import AuthenticationServices
+#endif
+#if canImport(AppKit)
+import AppKit
+#endif
+
+// MARK: - SupabaseService
+
+/// Centralized Supabase authentication and API client.
+/// Handles sign-in, sign-up, Google OAuth, session management,
+/// and authenticated requests to Edge Functions.
+public final class SupabaseService: ObservableObject, @unchecked Sendable {
+
+    // MARK: - Singleton
+
+    public static let shared = SupabaseService()
+
+    // MARK: - Configuration
+
+    private static let projectURL = "https://rapewbvtyyscdjrmpqxc.supabase.co"
+    private static let anonKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJhcGV3YnZ0eXlzY2Rqcm1wcXhjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI4MDc0ODcsImV4cCI6MjA4ODM4MzQ4N30.Xgzchz_WJf7Wen6HSvtIutkgjx3uCMmNc_IRsNphsyY"
+    private static let redirectURL = "meetingflow://auth/callback"
+
+    // MARK: - Published State
+
+    @Published public var isAuthenticated: Bool = false
+    @Published public var currentUser: SupabaseUser? = nil
+    @Published public var isLoading: Bool = true
+
+    // MARK: - Private
+
+    private let session = URLSession.shared
+    private var accessToken: String? {
+        didSet {
+            if let token = accessToken {
+                try? KeychainService.store(key: "supabase_access_token", value: token)
+            } else {
+                KeychainService.delete(key: "supabase_access_token")
+            }
+        }
+    }
+    private var refreshToken: String? {
+        didSet {
+            if let token = refreshToken {
+                try? KeychainService.store(key: "supabase_refresh_token", value: token)
+            } else {
+                KeychainService.delete(key: "supabase_refresh_token")
+            }
+        }
+    }
+
+    // Retained references for OAuth session (prevent deallocation during flow)
+    private var activeAuthSession: Any?
+    private var activeAuthContextProvider: Any?
+
+    // MARK: - Init
+
+    private init() {
+        // Restore tokens from Keychain
+        accessToken = try? KeychainService.retrieve(key: "supabase_access_token")
+        refreshToken = try? KeychainService.retrieve(key: "supabase_refresh_token")
+
+        Task { await restoreSession() }
+    }
+
+    // MARK: - Auth: Email/Password Sign Up
+
+    public func signUp(email: String, password: String, fullName: String) async throws -> SupabaseUser {
+        let body: [String: Any] = [
+            "email": email,
+            "password": password,
+            "data": ["full_name": fullName]
+        ]
+        let result: AuthResponse = try await post(
+            path: "/auth/v1/signup",
+            body: body,
+            authenticated: false
+        )
+        if let session = result.session {
+            updateSession(session)
+        }
+        let user = SupabaseUser(from: result)
+        await MainActor.run {
+            currentUser = user
+            isAuthenticated = result.session != nil
+        }
+        return user
+    }
+
+    // MARK: - Auth: Email/Password Sign In
+
+    public func signIn(email: String, password: String) async throws -> SupabaseUser {
+        let body: [String: Any] = [
+            "email": email,
+            "password": password
+        ]
+        let result: AuthResponse = try await post(
+            path: "/auth/v1/token?grant_type=password",
+            body: body,
+            authenticated: false
+        )
+        guard let session = result.session else {
+            throw SupabaseError.authFailed("No session returned")
+        }
+        updateSession(session)
+        let user = SupabaseUser(from: result)
+        await MainActor.run {
+            currentUser = user
+            isAuthenticated = true
+        }
+        return user
+    }
+
+    // MARK: - Auth: Google OAuth
+
+    public func signInWithGoogle() async throws {
+        let authURL = "\(Self.projectURL)/auth/v1/authorize?provider=google&redirect_to=\(Self.redirectURL.addingPercentEncoding(withAllowedCharacters: .urlHostAllowed) ?? Self.redirectURL)"
+        guard let url = URL(string: authURL) else {
+            throw SupabaseError.invalidURL
+        }
+
+        #if canImport(AuthenticationServices) && os(macOS)
+        let callbackURL = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<URL, Error>) in
+            // Run on main actor since ASWebAuthenticationSession presents UI
+            DispatchQueue.main.async { [weak self] in
+                let session = ASWebAuthenticationSession(
+                    url: url,
+                    callbackURLScheme: "meetingflow"
+                ) { callbackURL, error in
+                    if let error = error {
+                        if (error as NSError).code == ASWebAuthenticationSessionError.canceledLogin.rawValue {
+                            continuation.resume(throwing: SupabaseError.authFailed("Sign-in cancelled"))
+                        } else {
+                            continuation.resume(throwing: error)
+                        }
+                    } else if let callbackURL = callbackURL {
+                        continuation.resume(returning: callbackURL)
+                    } else {
+                        continuation.resume(throwing: SupabaseError.authFailed("No callback URL"))
+                    }
+                }
+                session.prefersEphemeralWebBrowserSession = false
+
+                // Provide presentation context (required on macOS)
+                let contextProvider = AuthPresentationContext()
+                session.presentationContextProvider = contextProvider
+
+                // Retain to prevent deallocation
+                self?.activeAuthSession = session
+                self?.activeAuthContextProvider = contextProvider
+
+                session.start()
+            }
+        }
+
+        // Clean up
+        activeAuthSession = nil
+        activeAuthContextProvider = nil
+
+        // Extract tokens from callback URL
+        try await handleOAuthCallback(callbackURL)
+        #else
+        throw SupabaseError.authFailed("OAuth not available on this platform")
+        #endif
+    }
+
+    private func handleOAuthCallback(_ url: URL) async throws {
+        // Extract params from URL fragment (hash) or query string
+        let paramString: String
+        if let fragment = url.fragment, !fragment.isEmpty {
+            paramString = fragment
+        } else if let query = url.query, !query.isEmpty {
+            paramString = query
+        } else {
+            throw SupabaseError.authFailed("No tokens in callback")
+        }
+
+        let params = paramString.split(separator: "&").reduce(into: [String: String]()) { dict, pair in
+            let parts = pair.split(separator: "=", maxSplits: 1)
+            if parts.count == 2 {
+                dict[String(parts[0])] = String(parts[1])
+            }
+        }
+
+        guard let access = params["access_token"], let refresh = params["refresh_token"] else {
+            throw SupabaseError.authFailed("Missing tokens in callback")
+        }
+
+        accessToken = access
+        refreshToken = refresh
+
+        let user = try await getUser()
+        await MainActor.run {
+            currentUser = user
+            isAuthenticated = true
+        }
+    }
+
+    // MARK: - Auth: Sign Out
+
+    public func signOut() async {
+        let _ = try? await post(path: "/auth/v1/logout", body: [:] as [String: String], authenticated: true) as EmptyResponse
+        accessToken = nil
+        refreshToken = nil
+        await MainActor.run {
+            currentUser = nil
+            isAuthenticated = false
+        }
+    }
+
+    // MARK: - Auth: Password Reset
+
+    public func resetPassword(email: String) async throws {
+        let body = ["email": email]
+        let _: EmptyResponse = try await post(
+            path: "/auth/v1/recover",
+            body: body,
+            authenticated: false
+        )
+    }
+
+    // MARK: - Session Management
+
+    private func restoreSession() async {
+        guard accessToken != nil else {
+            await MainActor.run { isLoading = false }
+            return
+        }
+
+        do {
+            // Try to get user with existing token
+            let user = try await getUser()
+            await MainActor.run {
+                currentUser = user
+                isAuthenticated = true
+                isLoading = false
+            }
+        } catch {
+            // Token expired, try refresh
+            do {
+                try await refreshSession()
+                let user = try await getUser()
+                await MainActor.run {
+                    currentUser = user
+                    isAuthenticated = true
+                    isLoading = false
+                }
+            } catch {
+                // Refresh also failed — clear session
+                accessToken = nil
+                refreshToken = nil
+                await MainActor.run {
+                    currentUser = nil
+                    isAuthenticated = false
+                    isLoading = false
+                }
+            }
+        }
+    }
+
+    private func refreshSession() async throws {
+        guard let refresh = refreshToken else {
+            throw SupabaseError.noRefreshToken
+        }
+        let body = ["refresh_token": refresh]
+        let result: AuthResponse = try await post(
+            path: "/auth/v1/token?grant_type=refresh_token",
+            body: body,
+            authenticated: false
+        )
+        guard let session = result.session else {
+            throw SupabaseError.authFailed("Refresh failed")
+        }
+        updateSession(session)
+    }
+
+    private func updateSession(_ session: SessionData) {
+        accessToken = session.access_token
+        refreshToken = session.refresh_token
+    }
+
+    // MARK: - User
+
+    public func getUser() async throws -> SupabaseUser {
+        let result: UserResponse = try await get(path: "/auth/v1/user", authenticated: true)
+        return SupabaseUser(id: result.id, email: result.email, fullName: result.user_metadata?["full_name"] as? String, avatarURL: result.user_metadata?["avatar_url"] as? String)
+    }
+
+    // MARK: - Authenticated Edge Function Calls
+
+    /// Make an authenticated request to a Supabase Edge Function.
+    public func callEdgeFunction<T: Decodable>(
+        name: String,
+        body: [String: Any]? = nil,
+        headers: [String: String] = [:]
+    ) async throws -> T {
+        guard let token = accessToken else {
+            throw SupabaseError.notAuthenticated
+        }
+
+        var allHeaders = headers
+        allHeaders["Authorization"] = "Bearer \(token)"
+        allHeaders["apikey"] = Self.anonKey
+
+        if let body = body {
+            return try await post(
+                path: "/functions/v1/\(name)",
+                body: body,
+                authenticated: true,
+                extraHeaders: allHeaders
+            )
+        } else {
+            return try await get(path: "/functions/v1/\(name)", authenticated: true, extraHeaders: allHeaders)
+        }
+    }
+
+    /// Get current access token for direct API proxy calls.
+    public func getAccessToken() async throws -> String {
+        guard let token = accessToken else {
+            throw SupabaseError.notAuthenticated
+        }
+        return token
+    }
+
+    /// Get the anon key for API calls.
+    public static func getAnonKey() -> String { anonKey }
+
+    // MARK: - Database Queries
+
+    public func fetchSubscription() async throws -> UserSubscriptionResponse {
+        return try await get(
+            path: "/rest/v1/user_subscriptions?select=*,subscription_plans(*)&limit=1",
+            authenticated: true
+        )
+    }
+
+    public func fetchUsageSummary() async throws -> [UsageSummaryRow] {
+        let periodStart = ISO8601DateFormatter().string(from: Calendar.current.date(from: Calendar.current.dateComponents([.year, .month], from: Date()))!)
+        return try await get(
+            path: "/rest/v1/usage_summaries?user_id=eq.\(currentUser?.id ?? "")&period_start=gte.\(periodStart)&order=period_start.desc&limit=1",
+            authenticated: true
+        )
+    }
+
+    public func fetchPlans() async throws -> [PlanRow] {
+        return try await get(
+            path: "/rest/v1/subscription_plans?is_active=eq.true&order=sort_order",
+            authenticated: true
+        )
+    }
+
+    public func updateProfile(countryCode: String, currency: String) async throws {
+        guard let userId = currentUser?.id else { throw SupabaseError.notAuthenticated }
+        let _: EmptyResponse = try await patch(
+            path: "/rest/v1/profiles?id=eq.\(userId)",
+            body: ["country_code": countryCode, "currency": currency]
+        )
+    }
+
+    // MARK: - Networking Helpers
+
+    private func get<T: Decodable>(path: String, authenticated: Bool, extraHeaders: [String: String] = [:]) async throws -> T {
+        var request = URLRequest(url: URL(string: "\(Self.projectURL)\(path)")!)
+        request.httpMethod = "GET"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(Self.anonKey, forHTTPHeaderField: "apikey")
+        if authenticated, let token = accessToken {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        for (key, value) in extraHeaders {
+            request.setValue(value, forHTTPHeaderField: key)
+        }
+
+        let (data, response) = try await session.data(for: request)
+        try validateResponse(response, data: data)
+        return try JSONDecoder().decode(T.self, from: data)
+    }
+
+    private func post<T: Decodable>(path: String, body: Any, authenticated: Bool, extraHeaders: [String: String] = [:]) async throws -> T {
+        var request = URLRequest(url: URL(string: "\(Self.projectURL)\(path)")!)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(Self.anonKey, forHTTPHeaderField: "apikey")
+        if authenticated, let token = accessToken {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        for (key, value) in extraHeaders {
+            request.setValue(value, forHTTPHeaderField: key)
+        }
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+
+        let (data, response) = try await session.data(for: request)
+        try validateResponse(response, data: data)
+        return try JSONDecoder().decode(T.self, from: data)
+    }
+
+    private func patch<T: Decodable>(path: String, body: Any) async throws -> T {
+        var request = URLRequest(url: URL(string: "\(Self.projectURL)\(path)")!)
+        request.httpMethod = "PATCH"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(Self.anonKey, forHTTPHeaderField: "apikey")
+        request.setValue("return=minimal", forHTTPHeaderField: "Prefer")
+        if let token = accessToken {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+
+        let (data, response) = try await session.data(for: request)
+        try validateResponse(response, data: data)
+        if data.isEmpty { return EmptyResponse() as! T }
+        return try JSONDecoder().decode(T.self, from: data)
+    }
+
+    private func validateResponse(_ response: URLResponse, data: Data) throws {
+        guard let httpResponse = response as? HTTPURLResponse else {
+            throw SupabaseError.networkError("Invalid response")
+        }
+        guard (200...299).contains(httpResponse.statusCode) else {
+            let errorBody = String(data: data, encoding: .utf8) ?? "Unknown error"
+            if httpResponse.statusCode == 401 {
+                throw SupabaseError.notAuthenticated
+            }
+            throw SupabaseError.apiError(statusCode: httpResponse.statusCode, message: errorBody)
+        }
+    }
+}
+
+// MARK: - Models
+
+public struct SupabaseUser: Codable, Identifiable, Sendable {
+    public let id: String
+    public let email: String?
+    public let fullName: String?
+    public let avatarURL: String?
+}
+
+extension SupabaseUser {
+    init(from response: AuthResponse) {
+        self.id = response.user?.id ?? response.id ?? ""
+        self.email = response.user?.email ?? response.email
+        self.fullName = response.user?.user_metadata?["full_name"] as? String
+        self.avatarURL = response.user?.user_metadata?["avatar_url"] as? String
+    }
+}
+
+struct AuthResponse: Decodable {
+    let id: String?
+    let email: String?
+    let session: SessionData?
+    let user: UserResponse?
+
+    enum CodingKeys: String, CodingKey {
+        case id, email, session, user
+        case access_token, refresh_token
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decodeIfPresent(String.self, forKey: .id)
+        email = try container.decodeIfPresent(String.self, forKey: .email)
+        user = try container.decodeIfPresent(UserResponse.self, forKey: .user)
+        
+        // Handle both nested and flat structures
+        if let access = try container.decodeIfPresent(String.self, forKey: .access_token) {
+            let refresh = try container.decodeIfPresent(String.self, forKey: .refresh_token) ?? ""
+            session = SessionData(access_token: access, refresh_token: refresh)
+        } else {
+            session = try container.decodeIfPresent(SessionData.self, forKey: .session)
+        }
+    }
+}
+
+struct SessionData: Codable {
+    let access_token: String
+    let refresh_token: String
+}
+
+struct UserResponse: Codable {
+    let id: String
+    let email: String?
+    let user_metadata: [String: AnyCodable]?
+}
+
+struct EmptyResponse: Codable {}
+
+// Flexible JSON value wrapper
+struct AnyCodable: Codable {
+    let value: Any
+
+    init(_ value: Any) { self.value = value }
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let s = try? container.decode(String.self) { value = s }
+        else if let i = try? container.decode(Int.self) { value = i }
+        else if let d = try? container.decode(Double.self) { value = d }
+        else if let b = try? container.decode(Bool.self) { value = b }
+        else { value = "" }
+    }
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        if let s = value as? String { try container.encode(s) }
+        else if let i = value as? Int { try container.encode(i) }
+        else if let d = value as? Double { try container.encode(d) }
+        else if let b = value as? Bool { try container.encode(b) }
+    }
+}
+
+// MARK: - Database Row Types
+
+public struct UserSubscriptionResponse: Codable {
+    public let plan_id: String
+    public let status: String
+    public let current_period_end: String?
+    public let cancel_at_period_end: Bool?
+}
+
+public struct UsageSummaryRow: Codable {
+    public let total_minutes: Double
+    public let total_requests: Int
+    public let total_tokens_in: Int64?
+    public let total_tokens_out: Int64?
+    public let period_start: String
+}
+
+public struct PlanRow: Codable {
+    public let id: String
+    public let name: String
+    public let price_usd_cents: Int
+    public let price_bdt_cents: Int
+    public let usage_limit_minutes: Int
+    public let max_rpm: Int
+    public let allowed_models: [String]
+    public let max_languages: Int
+    public let max_history_sessions: Int
+    public let features: [String: Bool]?
+    public let stripe_price_id_usd: String?
+    public let stripe_price_id_bdt: String?
+    public let sort_order: Int
+}
+
+// MARK: - Errors
+
+public enum SupabaseError: Error, LocalizedError {
+    case authFailed(String)
+    case notAuthenticated
+    case noRefreshToken
+    case invalidURL
+    case networkError(String)
+    case apiError(statusCode: Int, message: String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .authFailed(let msg): return "Authentication failed: \(msg)"
+        case .notAuthenticated: return "Please sign in to continue."
+        case .noRefreshToken: return "Session expired. Please sign in again."
+        case .invalidURL: return "Invalid URL."
+        case .networkError(let msg): return "Network error: \(msg)"
+        case .apiError(let code, let msg): return "API error (\(code)): \(msg)"
+        }
+    }
+}
+
+// MARK: - AuthPresentationContext
+
+#if canImport(AuthenticationServices) && os(macOS)
+/// Provides the window for ASWebAuthenticationSession to present its OAuth sheet.
+@MainActor
+class AuthPresentationContext: NSObject, ASWebAuthenticationPresentationContextProviding {
+    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        // Return the key window, or create a fallback window
+        return NSApp.keyWindow ?? NSApp.windows.first ?? NSWindow()
+    }
+}
+#endif

@@ -1,0 +1,752 @@
+import AVFoundation
+import CoreGraphics
+import SwiftUI
+
+// MARK: - OnboardingView
+
+struct OnboardingView: View {
+
+    enum Step: Int, CaseIterable {
+        case permissions, tailor, details, hotkey, done
+    }
+
+    @State private var step: Step = .permissions
+    @State private var slideDirection: Int = 1   // 1 = forward, -1 = back
+
+    // Permissions
+    @State private var micGranted: Bool = false
+    @State private var screenGranted: Bool = false
+    @State private var isCheckingMic: Bool = false
+    @State private var isCheckingScreen: Bool = false
+
+    // AppStorage bindings for tailored settings
+    @AppStorage("onboardingOutputLanguage") private var outputLanguage: String = "English"
+    @AppStorage("onboardingMeetingAudioLanguage") private var meetingAudioLanguage: String = "English (recommended)"
+    @AppStorage("onboardingTargetRole") private var targetRole: String = ""
+    @AppStorage("onboardingYearsOfExperience") private var yearsOfExperience: String = ""
+    @AppStorage("onboardingCustomRole") private var customRole: String = ""
+
+    var body: some View {
+        ZStack {
+            // ─── Background ───────────────────────────────────────────
+            Color(hue: 0.63, saturation: 0.18, brightness: 0.09)   // near-black indigo
+                .ignoresSafeArea()
+
+            LiquidBackground(style: .onboarding)
+            DotGridOverlay(spacing: 26, dotSize: 1.0, opacity: 0.05)
+
+            // ─── Layout ───────────────────────────────────────────────
+            VStack(spacing: 0) {
+
+                // Step dots
+                stepDots
+                    .padding(.top, 30)
+
+                // Sliding step content
+                ZStack {
+                    stepView(for: step)
+                        .id(step.rawValue)
+                        .transition(.asymmetric(
+                            insertion: .offset(x: CGFloat(slideDirection) * 400).combined(with: .opacity),
+                            removal:   .offset(x: CGFloat(-slideDirection) * 400).combined(with: .opacity)
+                        ))
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .animation(.spring(response: 0.42, dampingFraction: 0.86), value: step)
+
+                // Nav buttons
+                navBar
+                    .padding(.horizontal, 36)
+                    .padding(.bottom, 32)
+            }
+        }
+        .frame(width: 540, height: 620)
+        .preferredColorScheme(.dark)
+        .onAppear {
+            checkPermissionsSilently()
+        }
+    }
+
+    // ─── Logic ────────────────────────────────────────────────────────
+
+    private func checkPermissionsSilently() {
+        micGranted = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
+        screenGranted = CGPreflightScreenCaptureAccess()
+    }
+
+    // ─── Step Dots ────────────────────────────────────────────────────
+
+    private var stepDots: some View {
+        HStack(spacing: 8) {
+            ForEach(Step.allCases.filter { $0 != .done }, id: \.rawValue) { s in
+                Capsule()
+                    .fill(s.rawValue <= step.rawValue ? Color.white : Color.white.opacity(0.18))
+                    .frame(width: s == step ? 24 : 8, height: 5)
+                    .animation(.spring(response: 0.35, dampingFraction: 0.8), value: step)
+            }
+        }
+    }
+
+    // ─── Step Views ────────────────────────────────────────────────────
+
+    @ViewBuilder
+    private func stepView(for s: Step) -> some View {
+        switch s {
+        case .permissions:
+            PermissionsStep(
+                micGranted: $micGranted,
+                screenGranted: $screenGranted,
+                isCheckingMic: $isCheckingMic,
+                isCheckingScreen: $isCheckingScreen
+            )
+        case .tailor:
+            TailorStep(
+                outputLang: $outputLanguage,
+                meetingAudioLang: $meetingAudioLanguage
+            )
+        case .details:
+            DetailsStep(
+                role: $targetRole,
+                experience: $yearsOfExperience,
+                customRole: $customRole
+            )
+        case .hotkey:     HotkeyStep()
+        case .done:       DoneStep()
+        }
+    }
+
+    // ─── Navigation Bar ────────────────────────────────────────────────
+
+    private var navBar: some View {
+        HStack {
+            if step != .permissions && step != .done {
+                Button { goBack() } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 11, weight: .semibold))
+                        Text("Back")
+                            .font(.system(size: 13, weight: .medium))
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .contentShape(Rectangle())
+                    .foregroundStyle(.white.opacity(0.45))
+                }
+                .buttonStyle(.plain)
+            }
+
+            Spacer()
+
+            Button { primaryAction() } label: {
+                Text(primaryLabel)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(canProceed ? .black : .white.opacity(0.3))
+                    .padding(.horizontal, 28)
+                    .padding(.vertical, 12)
+                    .background(
+                        Capsule().fill(canProceed ? Color.white : Color.white.opacity(0.1))
+                    )
+                    .scaleEffect(canProceed ? 1.0 : 0.98)
+            }
+            .buttonStyle(.plain)
+            .disabled(!canProceed)
+            .animation(.spring(response: 0.3, dampingFraction: 0.7), value: canProceed)
+        }
+    }
+
+    // ─── Actions ──────────────────────────────────────────────────────
+
+    private var primaryLabel: String {
+        switch step {
+        case .permissions: return (micGranted && screenGranted) ? "Continue →" : "Continue anyway →"
+        case .tailor:      return "Continue →"
+        case .details:     return "Continue →"
+        case .hotkey:      return "Finish Setup →"
+        case .done:        return "Start Using"
+        }
+    }
+
+    private var canProceed: Bool {
+        switch step {
+        case .permissions: return !isCheckingMic && !isCheckingScreen
+        case .details:     
+            let isRoleSelected = !targetRole.isEmpty
+            let isExperienceSelected = !yearsOfExperience.isEmpty
+            if targetRole == "Other" {
+                return !customRole.isEmpty && isExperienceSelected
+            }
+            return isRoleSelected && isExperienceSelected
+        default:           return true
+        }
+    }
+
+    private func advance() {
+        slideDirection = 1
+        withAnimation { step = Step(rawValue: step.rawValue + 1) ?? .done }
+    }
+
+    private func goBack() {
+        slideDirection = -1
+        withAnimation { step = Step(rawValue: step.rawValue - 1) ?? .permissions }
+    }
+
+    private func primaryAction() {
+        switch step {
+        case .permissions:
+            advance()
+        case .tailor, .details, .hotkey:
+            advance()
+        case .done:
+            UserDefaults.standard.set(true, forKey: "onboardingComplete")
+            NSApp.keyWindow?.close()
+        }
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// MARK: - Step Subviews
+// ─────────────────────────────────────────────────────────────────────
+
+// MARK: Permissions Step
+
+private struct PermissionsStep: View {
+    @Binding var micGranted: Bool
+    @Binding var screenGranted: Bool
+    @Binding var isCheckingMic: Bool
+    @Binding var isCheckingScreen: Bool
+
+    var body: some View {
+        VStack(spacing: 32) {
+            VStack(spacing: 12) {
+                Text("Let's get you set up.")
+                    .font(.system(size: 34, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                    .transition(.scale.combined(with: .opacity))
+
+                Text("We'll need permission to access your\nscreen and microphone to continue.")
+                    .font(.system(size: 15))
+                    .foregroundStyle(.white.opacity(0.6))
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(4)
+            }
+            .padding(.bottom, 10)
+
+            VStack(spacing: 20) {
+                PermissionRow(
+                    icon: "mic.fill",
+                    title: "Microphone",
+                    subtitle: "Allow Meeting Flow to access your microphone.",
+                    isGranted: micGranted,
+                    isChecking: isCheckingMic
+                ) {
+                    requestMic()
+                }
+
+                PermissionRow(
+                    icon: "display",
+                    title: "Screen",
+                    subtitle: "Allow Meeting Flow to view your screen.",
+                    isGranted: screenGranted,
+                    isChecking: isCheckingScreen
+                ) {
+                    requestScreen()
+                }
+            }
+        }
+        .padding(.horizontal, 48)
+    }
+
+    private func requestMic() {
+        isCheckingMic = true
+        Task {
+            if AVCaptureDevice.authorizationStatus(for: .audio) == .authorized {
+                withAnimation { micGranted = true }
+                isCheckingMic = false
+                return
+            }
+            let ok = await AVCaptureDevice.requestAccess(for: .audio)
+            withAnimation { micGranted = ok }
+            isCheckingMic = false
+        }
+    }
+
+    private func requestScreen() {
+        isCheckingScreen = true
+        Task {
+            let ok = CGRequestScreenCaptureAccess()
+            withAnimation { screenGranted = ok }
+            isCheckingScreen = false
+        }
+    }
+}
+
+private struct PermissionRow: View {
+    let icon: String
+    let title: String
+    let subtitle: String
+    let isGranted: Bool
+    let isChecking: Bool
+    let action: () -> Void
+
+    @State private var isHovering = false
+
+    var body: some View {
+        HStack(spacing: 20) {
+            ZStack {
+                Circle()
+                    .fill(isGranted ? Color.green.opacity(0.1) : Color.white.opacity(0.05))
+                    .frame(width: 48, height: 48)
+                Image(systemName: icon)
+                    .font(.system(size: 20))
+                    .foregroundStyle(isGranted ? .green : .white)
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                    .font(.system(size: 16, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                Text(subtitle)
+                    .font(.system(size: 13))
+                    .foregroundStyle(.white.opacity(0.5))
+            }
+
+            Spacer()
+
+            if isGranted {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 22))
+                    .foregroundStyle(.green)
+                    .transition(.scale.combined(with: .opacity))
+            } else if isChecking {
+                ProgressView()
+                    .scaleEffect(0.8)
+                    .tint(.white)
+            } else {
+                Button {
+                    action()
+                } label: {
+                    Text("Grant Access")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        .background(
+                            Capsule()
+                                .fill(isHovering ? .white.opacity(0.12) : .white.opacity(0.06))
+                                .overlay(
+                                    Capsule()
+                                        .stroke(.white.opacity(0.15), lineWidth: 1)
+                                )
+                        )
+                }
+                .buttonStyle(.plain)
+                .onHover { isHovering = $0 }
+            }
+        }
+        .padding(20)
+        .background(
+            RoundedRectangle(cornerRadius: 18)
+                .fill(.white.opacity(0.04))
+                .shadow(color: .black.opacity(0.2), radius: 10, x: 0, y: 5)
+        )
+        .animation(.spring(response: 0.35, dampingFraction: 0.75), value: isGranted)
+    }
+}
+
+// MARK: Tailor Step
+
+private struct TailorStep: View {
+    @Binding var outputLang: String
+    @Binding var meetingAudioLang: String
+
+    @State private var appear = false
+
+    let outputLangs = ["English", "Spanish", "French", "German", "Japanese", "Chinese", "Hindi", "Portuguese"]
+    let meetingLangs = ["English (recommended)", "Spanish", "French", "German", "Japanese", "Chinese"]
+
+    var body: some View {
+        VStack(spacing: 44) {
+            VStack(spacing: 16) {
+                Text("Personalize Your Assistant")
+                    .font(.system(size: 34, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                    .scaleEffect(appear ? 1 : 0.95)
+                    .opacity(appear ? 1 : 0)
+
+                Text("Configure how Meeting Flow communicates with you.")
+                    .font(.system(size: 16))
+                    .foregroundStyle(.white.opacity(0.55))
+                    .multilineTextAlignment(.center)
+                    .opacity(appear ? 1 : 0)
+            }
+
+            VStack(spacing: 24) {
+                DropdownField(
+                    title: "Output language",
+                    selection: $outputLang,
+                    options: outputLangs,
+                    icon: "bubble.left.and.exclamationmark.bubble.right.fill"
+                )
+                
+                DropdownField(
+                    title: "Meeting audio language",
+                    selection: $meetingAudioLang,
+                    options: meetingLangs,
+                    icon: "ear.and.waveform"
+                )
+            }
+            .padding(.horizontal, 24)
+            .offset(y: appear ? 0 : 20)
+            .opacity(appear ? 1 : 0)
+        }
+        .padding(.horizontal, 48)
+        .onAppear {
+            withAnimation(.spring(response: 0.6, dampingFraction: 0.8)) {
+                appear = true
+            }
+        }
+    }
+}
+
+private struct DropdownField: View {
+    let title: String
+    @Binding var selection: String
+    let options: [String]
+    let icon: String
+
+    @State private var isHovering = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title)
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(.white.opacity(0.4))
+                .padding(.leading, 4)
+
+            Menu {
+                ForEach(options, id: \.self) { opt in
+                    Button(opt) {
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                            selection = opt
+                        }
+                    }
+                }
+            } label: {
+                HStack(spacing: 14) {
+                    Image(systemName: icon)
+                        .font(.system(size: 18))
+                        .foregroundStyle(.white.opacity(0.5))
+                        .frame(width: 24)
+
+                    Text(selection.isEmpty ? "Select language..." : selection)
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(.white)
+                    
+                    Spacer()
+                    
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.3))
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 16)
+                .background(
+                    RoundedRectangle(cornerRadius: 16)
+                        .fill(isHovering ? .white.opacity(0.08) : .white.opacity(0.05))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 16)
+                                .stroke(.white.opacity(isHovering ? 0.2 : 0.1), lineWidth: 1.5)
+                        )
+                )
+                .scaleEffect(isHovering ? 1.01 : 1.0)
+            }
+            .menuStyle(.borderlessButton)
+            .onHover { isHovering = $0 }
+            .animation(.spring(response: 0.25, dampingFraction: 0.7), value: isHovering)
+        }
+    }
+}
+
+// MARK: Details Step (Role & Experience)
+
+private struct DetailsStep: View {
+    @Binding var role: String
+    @Binding var experience: String
+    @Binding var customRole: String
+
+    @FocusState private var isFieldFocused: Bool
+
+    let roles = [
+        "Software Engineer", "Product Manager",
+        "Data Scientist", "Data Analyst", "Product Designer",
+        "UX Designer", "Business Analyst", "Consultant",
+        "Finance / Investment Banking", "Marketing Manager",
+        "Sales / Account Executive", "Engineering Manager",
+        "Product Leader", "Digital Marketer", "Other"
+    ]
+
+    let experiences = [
+        "0-1 years", "1-3 years", "3-5 years", "5-8 years",
+        "8-12 years", "12+ years", "Other"
+    ]
+
+    var body: some View {
+        VStack(spacing: 28) {
+            VStack(spacing: 14) {
+                Text("Tell us more")
+                    .font(.system(size: 34, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+
+                Text("We'll tailor meeting guidance to your specific role and goals.")
+                    .font(.system(size: 16))
+                    .foregroundStyle(.white.opacity(0.55))
+                    .multilineTextAlignment(.center)
+            }
+            .padding(.bottom, 6)
+
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 32) {
+                    // Target Role
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text("What's your target role?")
+                            .font(.system(size: 17, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white)
+                        
+                        FlowLayout(spacing: 10) {
+                            ForEach(roles, id: \.self) { pt in
+                                PillButton(title: pt, isSelected: role == pt) {
+                                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                                        role = pt
+                                        // Reset special field if not Other
+                                        if pt != "Other" { customRole = "" }
+                                    }
+                                }
+                            }
+                        }
+
+                        if role == "Other" {
+                            TextField("Type your custom role...", text: $customRole)
+                                .textFieldStyle(.plain)
+                                .font(.system(size: 15))
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 12)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 10)
+                                        .fill(Color.white.opacity(0.06))
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 10)
+                                                .stroke(Color.white.opacity(0.2), lineWidth: 1)
+                                        )
+                                )
+                                .focused($isFieldFocused)
+                                .transition(.move(edge: .top).combined(with: .opacity))
+                                .onAppear { isFieldFocused = true }
+                        }
+                    }
+
+                    // Years of Experience (Conditional)
+                    if !role.isEmpty && (role != "Other" || !customRole.isEmpty) {
+                        VStack(alignment: .leading, spacing: 14) {
+                            Text("How many years of experience do you have?")
+                                .font(.system(size: 17, weight: .bold, design: .rounded))
+                                .foregroundStyle(.white)
+                            
+                            FlowLayout(spacing: 10) {
+                                ForEach(experiences, id: \.self) { exp in
+                                    PillButton(title: exp, isSelected: experience == exp) {
+                                        withAnimation {
+                                            experience = exp
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .animation(.spring(response: 0.45, dampingFraction: 0.8), value: role)
+                        .animation(.spring(response: 0.45, dampingFraction: 0.8), value: customRole)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+        }
+        .padding(.horizontal, 48)
+    }
+}
+
+private struct PillButton: View {
+    let title: String
+    let isSelected: Bool
+    let action: () -> Void
+
+    @State private var isHovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(isSelected ? .black : .white.opacity(0.85))
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .background(
+                    Capsule()
+                        .fill(isSelected ? Color.white : (isHovering ? Color.white.opacity(0.1) : Color.white.opacity(0.05)))
+                        .overlay(
+                            Capsule()
+                                .stroke(isSelected ? Color.clear : Color.white.opacity(0.15), lineWidth: 1)
+                        )
+                )
+                .scaleEffect(isHovering ? 1.03 : 1.0)
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovering = $0 }
+        .animation(.spring(response: 0.25, dampingFraction: 0.7), value: isSelected)
+        .animation(.spring(response: 0.2, dampingFraction: 0.75), value: isHovering)
+    }
+}
+
+// MARK: Hotkey Step
+
+private struct HotkeyStep: View {
+    @State private var appear = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Spacer()
+            
+            // Keycaps
+            HStack(spacing: 24) {
+                KeyCapView(label: "⌥", wide: false)
+                
+                Image(systemName: "plus")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(.white.opacity(0.2))
+                
+                KeyCapView(label: "Space", wide: true)
+            }
+            .scaleEffect(appear ? 1 : 0.8)
+            .opacity(appear ? 1 : 0)
+            .padding(.bottom, 60)
+
+            VStack(spacing: 20) {
+                Text("Toggle the Overlay")
+                    .font(.system(size: 34, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                
+                Text("Press ⌥Space anywhere — over Zoom, Google Meet, Teams, or any other app.")
+                    .font(.system(size: 17))
+                    .foregroundStyle(.white.opacity(0.5))
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(6)
+                    .padding(.horizontal, 40)
+            }
+            .offset(y: appear ? 0 : 20)
+            .opacity(appear ? 1 : 0)
+            .padding(.bottom, 60)
+
+            // Mini tips
+            VStack(spacing: 20) {
+                HStack(spacing: 16) {
+                    Image(systemName: "eye.slash.fill")
+                        .font(.system(size: 16))
+                        .foregroundStyle(.white.opacity(0.4))
+                    Text("Not visible in any screen recording")
+                        .font(.system(size: 15))
+                        .foregroundStyle(.white.opacity(0.45))
+                }
+                
+                HStack(spacing: 16) {
+                    Image(systemName: "command")
+                        .font(.system(size: 16))
+                        .foregroundStyle(.white.opacity(0.4))
+                    Text("⌘, opens Settings anytime")
+                        .font(.system(size: 15))
+                        .foregroundStyle(.white.opacity(0.45))
+                }
+            }
+            .opacity(appear ? 1 : 0)
+            .offset(y: appear ? 0 : 10)
+            
+            Spacer()
+        }
+        .padding(.horizontal, 48)
+        .onAppear {
+            withAnimation(.spring(response: 0.6, dampingFraction: 0.8).delay(0.1)) {
+                appear = true
+            }
+        }
+    }
+}
+
+// MARK: Done Step
+
+private struct DoneStep: View {
+    @State private var appear = false
+
+    var body: some View {
+        VStack(spacing: 32) {
+            ZStack {
+                Circle()
+                    .fill(Color.green.opacity(appear ? 0.08 : 0))
+                    .frame(width: 120, height: 120)
+                Circle()
+                    .fill(Color.green.opacity(appear ? 0.04 : 0))
+                    .frame(width: 160, height: 160)
+
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 64))
+                    .foregroundStyle(Color.green)
+                    .symbolRenderingMode(.hierarchical)
+                    .scaleEffect(appear ? 1 : 0.5)
+                    .opacity(appear ? 1 : 0)
+            }
+            .onAppear {
+                withAnimation(.spring(response: 0.6, dampingFraction: 0.7).delay(0.2)) {
+                    appear = true
+                }
+            }
+
+            VStack(spacing: 14) {
+                Text("You're all set!")
+                    .font(.system(size: 34, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                Text("Meeting Flow is in your menu bar.\nPress ⌥Space whenever you need help.")
+                    .font(.system(size: 16))
+                    .foregroundStyle(.white.opacity(0.55))
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(5)
+            }
+        }
+        .padding(.horizontal, 48)
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// MARK: - Small Reusable Sub-components
+// ─────────────────────────────────────────────────────────────────────
+
+private struct TipRow: View {
+    let icon: String
+    let text: String
+
+    var body: some View {
+        HStack(spacing: 14) {
+            ZStack {
+                Circle()
+                    .fill(.white.opacity(0.04))
+                    .frame(width: 32, height: 32)
+                Image(systemName: icon)
+                    .font(.system(size: 14))
+                    .foregroundStyle(.white.opacity(0.45))
+            }
+            Text(text)
+                .font(.system(size: 14))
+                .foregroundStyle(.white.opacity(0.5))
+            Spacer()
+        }
+        .frame(width: 280)
+    }
+}
+
+#Preview {
+    OnboardingView()
+}

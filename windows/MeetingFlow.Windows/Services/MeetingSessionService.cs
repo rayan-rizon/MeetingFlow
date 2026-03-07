@@ -1,0 +1,172 @@
+using System;
+using System.Threading.Tasks;
+
+namespace MeetingFlow.Windows.Services;
+
+/// <summary>
+/// Compatibility facade for the Windows runtime.
+/// Owns orchestration only; STT and response work live in dedicated services.
+/// </summary>
+public sealed class MeetingSessionService : IDisposable
+{
+    private readonly CredentialService _credentials;
+    private readonly NetworkMonitor _networkMonitor;
+    private readonly WhisperService _whisper;
+    private readonly WindowsSpeechPipeline _speechPipeline;
+    private readonly WindowsResponseManager _responseManager;
+
+    public event Action<string>? OnTranscription;
+    public event Action<string>? OnPartialTranscription;
+    public event Action<string>? OnResponseToken;
+    public event Action<string>? OnResponseComplete;
+    public event Action<string>? OnError;
+    public event Action<string>? OnStatusChange;
+
+    public MeetingSessionService()
+        : this(
+            new AudioCaptureService(),
+            new SystemAudioService(),
+            new WhisperService(),
+            new CredentialService(),
+            NetworkMonitor.Shared)
+    {
+    }
+
+    public MeetingSessionService(
+        AudioCaptureService microphone,
+        SystemAudioService systemAudio,
+        WhisperService whisper,
+        CredentialService credentials,
+        NetworkMonitor networkMonitor)
+    {
+        _credentials = credentials;
+        _networkMonitor = networkMonitor;
+        _whisper = whisper;
+        _speechPipeline = new WindowsSpeechPipeline(microphone, systemAudio, whisper);
+        _responseManager = new WindowsResponseManager(credentials, networkMonitor);
+
+        EventBus.Shared.OnTranscriptionComplete += HandleTranscription;
+        EventBus.Shared.OnPartialTranscription += HandlePartialTranscription;
+        EventBus.Shared.OnResponseToken += HandleResponseToken;
+        EventBus.Shared.OnResponseComplete += HandleResponseComplete;
+        EventBus.Shared.OnError += HandleError;
+        EventBus.Shared.OnSessionEvent += HandleSessionEvent;
+    }
+
+    public bool IsRunning => _speechPipeline.IsListening;
+    public bool IsListening => _speechPipeline.IsListening;
+    public bool IsSessionActive => IsRunning;
+    public int QuestionsAnswered => _responseManager.QuestionsAnswered;
+    public double SessionCost => _responseManager.SessionCost;
+
+    public bool HasApiKey() => _credentials.HasApiKey();
+
+    public void SetApiKey(string apiKey)
+    {
+        _credentials.SaveApiKey(apiKey);
+        _responseManager.UpdateApiKey(apiKey);
+    }
+
+    public async Task InitializeAsync(Action<double>? progress = null)
+    {
+        await _whisper.InitializeAsync(progress);
+    }
+
+    public async Task StartSessionAsync(bool enableSystemAudio = false)
+    {
+        if (IsRunning)
+        {
+            return;
+        }
+
+        if (!HasApiKey())
+        {
+            var message = "No Gemini API key configured.";
+            OnError?.Invoke(message);
+            EventBus.Shared.PublishError(new ErrorEvent("Session", message));
+            return;
+        }
+
+        await InitializeAsync();
+        _networkMonitor.CheckConnectivity();
+        await _speechPipeline.StartAsync(enableSystemAudio || AppPreferences.Shared.EnableSystemAudio);
+        EventBus.Shared.PublishSessionEvent(new SessionEvent(SessionEventType.Started));
+    }
+
+    public void StopSession()
+    {
+        if (!IsRunning)
+        {
+            return;
+        }
+
+        _speechPipeline.Stop();
+        EventBus.Shared.PublishSessionEvent(new SessionEvent(SessionEventType.Stopped));
+    }
+
+    public void ClearHistory()
+    {
+        var profile = ProfileManager.Shared.ActiveProfile;
+        _responseManager.SaveAndReset(profile.ProfileName, profile.Role, profile.Industry);
+        _speechPipeline.Reset();
+        EventBus.Shared.PublishSessionEvent(new SessionEvent(SessionEventType.Cleared));
+    }
+
+    public void Dispose()
+    {
+        EventBus.Shared.OnTranscriptionComplete -= HandleTranscription;
+        EventBus.Shared.OnPartialTranscription -= HandlePartialTranscription;
+        EventBus.Shared.OnResponseToken -= HandleResponseToken;
+        EventBus.Shared.OnResponseComplete -= HandleResponseComplete;
+        EventBus.Shared.OnError -= HandleError;
+        EventBus.Shared.OnSessionEvent -= HandleSessionEvent;
+
+        _speechPipeline.Dispose();
+        _responseManager.Dispose();
+        _whisper.Dispose();
+    }
+
+    private void HandleTranscription(TranscriptionEvent evt)
+    {
+        OnTranscription?.Invoke(evt.Text);
+        _ = _responseManager.HandleTurnAsync(evt);
+        OnStatusChange?.Invoke(evt.Speaker == SpeakerLabel.Interviewer ? "Generating response..." : "Listening...");
+    }
+
+    private void HandlePartialTranscription(PartialTranscriptionEvent evt)
+    {
+        OnPartialTranscription?.Invoke(evt.Text);
+    }
+
+    private void HandleResponseToken(string token)
+    {
+        OnResponseToken?.Invoke(token);
+    }
+
+    private void HandleResponseComplete(ResponseCompleteEvent evt)
+    {
+        OnResponseComplete?.Invoke(evt.FullText);
+        OnStatusChange?.Invoke("Listening...");
+    }
+
+    private void HandleError(ErrorEvent evt)
+    {
+        OnError?.Invoke(evt.Message);
+    }
+
+    private void HandleSessionEvent(SessionEvent evt)
+    {
+        switch (evt.Type)
+        {
+            case SessionEventType.Started:
+                OnStatusChange?.Invoke("Listening...");
+                break;
+            case SessionEventType.Stopped:
+                OnStatusChange?.Invoke("Stopped");
+                break;
+            case SessionEventType.Cleared:
+                OnStatusChange?.Invoke("New session");
+                break;
+        }
+    }
+}

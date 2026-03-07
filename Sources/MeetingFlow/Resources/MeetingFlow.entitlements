@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- App Sandbox -->
+    <key>com.apple.security.app-sandbox</key>
+    <true/>
+
+    <!-- Network: outbound calls to Gemini API, Hugging Face, Google STT -->
+    <key>com.apple.security.network.client</key>
+    <true/>
+
+    <!-- Network: accept incoming connections for local companion server -->
+    <key>com.apple.security.network.server</key>
+    <true/>
+
+    <!-- Microphone: real-time audio capture -->
+    <key>com.apple.security.device.microphone</key>
+    <true/>
+
+    <!-- Audio Hardware (AVAudioEngine input) -->
+    <key>com.apple.security.device.audio-input</key>
+    <true/>
+
+    <!-- Screen Recording: required for ScreenCaptureKit system audio capture -->
+    <key>com.apple.security.screencapture</key>
+    <true/>
+
+    <!-- User-selected files (read-only — for importing config / templates) -->
+    <key>com.apple.security.files.user-selected.read-only</key>
+    <true/>
+
+    <!-- Hardened Runtime: NO JIT, NO library validation bypass -->
+    <key>com.apple.security.cs.allow-jit</key>
+    <false/>
+    <key>com.apple.security.cs.disable-library-validation</key>
+    <false/>
+    <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+    <false/>
+</dict>
+</plist>

@@ -1,0 +1,144 @@
+name: Windows App — Build, Test & Package
+
+on:
+  push:
+    branches: [ main, develop ]
+    paths:
+      - 'windows/**'
+      - 'shared/**'     # Rebuild Windows app when Rust core changes
+      - '.github/workflows/windows-build.yml'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'windows/**'
+      - 'shared/**'
+
+env:
+  DOTNET_VERSION: '8.0.x'
+  DOTNET_NOLOGO: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+
+jobs:
+  # ── Build the Rust DLL for Windows ───────────────────────────────────────────
+  build-rust-dll:
+    name: Build Rust DLL (Windows)
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~\.cargo\registry
+            ~\.cargo\git
+            shared\target
+          key: windows-cargo-${{ hashFiles('shared/Cargo.lock') }}
+
+      - name: Build Rust release DLL
+        working-directory: shared
+        run: cargo build --release -p interview-ai-core
+
+      - name: Copy DLL to Windows project
+        run: |
+          Copy-Item "shared\target\release\interview_ai_core.dll" `
+            "windows\InterviewAI.Windows\Libraries\interview_ai_core.dll" -Force
+
+      - name: Upload DLL
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-dll-windows
+          path: windows/InterviewAI.Windows/Libraries/interview_ai_core.dll
+
+  # ── Build and test the .NET solution ─────────────────────────────────────────
+  build-dotnet:
+    name: Build & Test .NET 8
+    runs-on: windows-latest
+    needs: build-rust-dll
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Download Rust DLL
+        uses: actions/download-artifact@v4
+        with:
+          name: rust-dll-windows
+          path: windows/InterviewAI.Windows/Libraries/
+
+      - name: Restore NuGet packages
+        working-directory: windows
+        run: dotnet restore InterviewAI.sln
+
+      - name: Build solution
+        working-directory: windows
+        run: dotnet build InterviewAI.sln --no-restore --configuration Release
+
+      - name: Run unit tests
+        working-directory: windows
+        run: >
+          dotnet test InterviewAI.Tests/InterviewAI.Tests.csproj
+          --no-build
+          --configuration Release
+          --logger "trx;LogFileName=test-results.trx"
+          --collect:"XPlat Code Coverage"
+          -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover
+
+      - name: Upload test results
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results-windows
+          path: windows/**/test-results.trx
+
+  # ── Publish self-contained Windows executable ─────────────────────────────────
+  publish:
+    name: Publish Windows Executable
+    runs-on: windows-latest
+    needs: build-dotnet
+    if: github.ref == 'refs/heads/main'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Download Rust DLL
+        uses: actions/download-artifact@v4
+        with:
+          name: rust-dll-windows
+          path: windows/InterviewAI.Windows/Libraries/
+
+      - name: Restore
+        working-directory: windows
+        run: dotnet restore InterviewAI.sln
+
+      - name: Publish self-contained executable
+        working-directory: windows
+        run: >
+          dotnet publish InterviewAI.Windows/InterviewAI.Windows.csproj
+          --configuration Release
+          --runtime win-x64
+          --self-contained true
+          -p:PublishSingleFile=true
+          -p:EnableCompressionInSingleFile=true
+          --output publish/
+
+      - name: Upload Windows release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: InterviewAI-Windows-x64
+          path: windows/publish/
+          retention-days: 90

@@ -1,0 +1,488 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Runtime.CompilerServices;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Threading.Tasks;
+
+namespace MeetingFlow.Windows.Services;
+
+/// <summary>
+/// Centralized Supabase authentication and API client for Windows.
+/// Windows equivalent of SupabaseService.swift (macOS).
+/// Handles sign-in, sign-up, Google OAuth, session management,
+/// and authenticated requests to Edge Functions.
+/// </summary>
+public sealed class SupabaseService : INotifyPropertyChanged
+{
+    // ── Singleton ─────────────────────────────────────────
+    public static readonly SupabaseService Shared = new();
+
+    // ── Configuration ─────────────────────────────────────
+    private const string ProjectURL = "https://rapewbvtyyscdjrmpqxc.supabase.co";
+    private const string AnonKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJhcGV3YnZ0eXlzY2Rqcm1wcXhjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI4MDc0ODcsImV4cCI6MjA4ODM4MzQ4N30.Xgzchz_WJf7Wen6HSvtIutkgjx3uCMmNc_IRsNphsyY";
+    private const string RedirectURL = "meetingflow://auth/callback";
+
+    private const string AccessTokenKey = "SupabaseAccessToken";
+    private const string RefreshTokenKey = "SupabaseRefreshToken";
+
+    // ── State ─────────────────────────────────────────────
+    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(30) };
+    private string? _accessToken;
+    private string? _refreshToken;
+    private bool _isAuthenticated;
+    private bool _isLoading = true;
+    private SupabaseUser? _currentUser;
+
+    public bool IsAuthenticated
+    {
+        get => _isAuthenticated;
+        private set { _isAuthenticated = value; OnPropertyChanged(); }
+    }
+
+    public bool IsLoading
+    {
+        get => _isLoading;
+        private set { _isLoading = value; OnPropertyChanged(); }
+    }
+
+    public SupabaseUser? CurrentUser
+    {
+        get => _currentUser;
+        private set { _currentUser = value; OnPropertyChanged(); }
+    }
+
+    // ── Init ──────────────────────────────────────────────
+    private SupabaseService()
+    {
+        _accessToken = CredentialService.Read(AccessTokenKey);
+        _refreshToken = CredentialService.Read(RefreshTokenKey);
+
+        // Fire-and-forget session restore
+        _ = RestoreSessionAsync();
+    }
+
+    // ── Auth: Email/Password Sign Up ──────────────────────
+    public async Task<SupabaseUser> SignUpAsync(string email, string password, string fullName)
+    {
+        var body = new { email, password, data = new { full_name = fullName } };
+        var result = await PostAsync<AuthResponse>("/auth/v1/signup", body, authenticated: false);
+
+        if (result.AccessToken is not null)
+        {
+            SetSession(result.AccessToken, result.RefreshToken);
+        }
+
+        var user = result.ToUser();
+        CurrentUser = user;
+        IsAuthenticated = result.AccessToken is not null;
+        return user;
+    }
+
+    // ── Auth: Email/Password Sign In ──────────────────────
+    public async Task<SupabaseUser> SignInAsync(string email, string password)
+    {
+        var body = new { email, password };
+        var result = await PostAsync<AuthResponse>("/auth/v1/token?grant_type=password", body, authenticated: false);
+
+        if (result.AccessToken is null)
+            throw new SupabaseException("No session returned");
+
+        SetSession(result.AccessToken, result.RefreshToken);
+        var user = result.ToUser();
+        CurrentUser = user;
+        IsAuthenticated = true;
+        return user;
+    }
+
+    // ── Auth: Google OAuth ────────────────────────────────
+    public async Task SignInWithGoogleAsync()
+    {
+        var authURL = $"{ProjectURL}/auth/v1/authorize?provider=google&redirect_to={RedirectURL}";
+
+        // Open the URL in the default browser
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+        {
+            FileName = authURL,
+            UseShellExecute = true
+        });
+
+        // Note: The actual callback handling requires a custom URI protocol handler
+        // registered in the Windows registry. For now, the user can paste the callback URL.
+        await Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Handle the OAuth callback URL (called from custom URI handler).
+    /// </summary>
+    public async Task HandleOAuthCallbackAsync(string callbackUrl)
+    {
+        var uri = new Uri(callbackUrl);
+        var fragment = uri.Fragment?.TrimStart('#') ?? uri.Query?.TrimStart('?') ?? "";
+
+        var parameters = new Dictionary<string, string>();
+        foreach (var pair in fragment.Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var parts = pair.Split('=', 2);
+            if (parts.Length == 2)
+                parameters[parts[0]] = Uri.UnescapeDataString(parts[1]);
+        }
+
+        if (!parameters.TryGetValue("access_token", out var access) ||
+            !parameters.TryGetValue("refresh_token", out var refresh))
+        {
+            throw new SupabaseException("Missing tokens in callback");
+        }
+
+        SetSession(access, refresh);
+        var user = await GetUserAsync();
+        CurrentUser = user;
+        IsAuthenticated = true;
+    }
+
+    // ── Auth: Sign Out ────────────────────────────────────
+    public async Task SignOutAsync()
+    {
+        try
+        {
+            await PostAsync<object>("/auth/v1/logout", new { }, authenticated: true);
+        }
+        catch { /* ignore */ }
+
+        ClearSession();
+        CurrentUser = null;
+        IsAuthenticated = false;
+    }
+
+    // ── Auth: Password Reset ──────────────────────────────
+    public async Task ResetPasswordAsync(string email)
+    {
+        await PostAsync<object>("/auth/v1/recover", new { email }, authenticated: false);
+    }
+
+    // ── Session Management ────────────────────────────────
+    private async Task RestoreSessionAsync()
+    {
+        if (_accessToken is null)
+        {
+            IsLoading = false;
+            return;
+        }
+
+        try
+        {
+            var user = await GetUserAsync();
+            CurrentUser = user;
+            IsAuthenticated = true;
+        }
+        catch
+        {
+            try
+            {
+                await RefreshSessionAsync();
+                var user = await GetUserAsync();
+                CurrentUser = user;
+                IsAuthenticated = true;
+            }
+            catch
+            {
+                ClearSession();
+                CurrentUser = null;
+                IsAuthenticated = false;
+            }
+        }
+        finally
+        {
+            IsLoading = false;
+        }
+    }
+
+    private async Task RefreshSessionAsync()
+    {
+        if (_refreshToken is null)
+            throw new SupabaseException("No refresh token");
+
+        var body = new { refresh_token = _refreshToken };
+        var result = await PostAsync<AuthResponse>("/auth/v1/token?grant_type=refresh_token", body, authenticated: false);
+
+        if (result.AccessToken is null)
+            throw new SupabaseException("Refresh failed");
+
+        SetSession(result.AccessToken, result.RefreshToken);
+    }
+
+    private void SetSession(string? access, string? refresh)
+    {
+        _accessToken = access;
+        _refreshToken = refresh;
+
+        if (access is not null) CredentialService.Save(AccessTokenKey, access);
+        else CredentialService.Delete(AccessTokenKey);
+
+        if (refresh is not null) CredentialService.Save(RefreshTokenKey, refresh);
+        else CredentialService.Delete(RefreshTokenKey);
+    }
+
+    private void ClearSession()
+    {
+        _accessToken = null;
+        _refreshToken = null;
+        CredentialService.Delete(AccessTokenKey);
+        CredentialService.Delete(RefreshTokenKey);
+    }
+
+    // ── User ──────────────────────────────────────────────
+    private async Task<SupabaseUser> GetUserAsync()
+    {
+        var json = await GetJsonAsync("/auth/v1/user", authenticated: true);
+        var id = json.GetProperty("id").GetString() ?? "";
+        var email = json.TryGetProperty("email", out var e) ? e.GetString() : null;
+        string? fullName = null, avatarUrl = null;
+        if (json.TryGetProperty("user_metadata", out var meta))
+        {
+            fullName = meta.TryGetProperty("full_name", out var fn) ? fn.GetString() : null;
+            avatarUrl = meta.TryGetProperty("avatar_url", out var av) ? av.GetString() : null;
+        }
+        return new SupabaseUser(id, email, fullName, avatarUrl);
+    }
+
+    // ── Public Token Access ───────────────────────────────
+    public string GetAccessToken()
+    {
+        return _accessToken ?? throw new SupabaseException("Not authenticated");
+    }
+
+    public static string GetAnonKeyValue() => AnonKey;
+
+    // ── Database Queries ──────────────────────────────────
+    public async Task<List<PlanRow>> FetchPlansAsync()
+    {
+        var json = await GetJsonArrayAsync("/rest/v1/subscription_plans?is_active=eq.true&order=sort_order", authenticated: true);
+        var plans = new List<PlanRow>();
+        foreach (var item in json.EnumerateArray())
+        {
+            plans.Add(PlanRow.FromJson(item));
+        }
+        return plans;
+    }
+
+    public async Task<UserSubscriptionRow?> FetchSubscriptionAsync()
+    {
+        var json = await GetJsonArrayAsync("/rest/v1/user_subscriptions?select=plan_id,status,current_period_end,cancel_at_period_end&limit=1", authenticated: true);
+        foreach (var item in json.EnumerateArray())
+        {
+            return UserSubscriptionRow.FromJson(item);
+        }
+        return null;
+    }
+
+    public async Task<UsageSummaryRow?> FetchUsageSummaryAsync()
+    {
+        var now = DateTime.UtcNow;
+        var periodStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc).ToString("o");
+        var userId = CurrentUser?.Id ?? "";
+        var json = await GetJsonArrayAsync($"/rest/v1/usage_summaries?user_id=eq.{userId}&period_start=gte.{periodStart}&order=period_start.desc&limit=1", authenticated: true);
+        foreach (var item in json.EnumerateArray())
+        {
+            return UsageSummaryRow.FromJson(item);
+        }
+        return null;
+    }
+
+    // ── Edge Function Calls ───────────────────────────────
+    public async Task<JsonElement> CallEdgeFunctionAsync(string name, object? body = null)
+    {
+        if (_accessToken is null)
+            throw new SupabaseException("Not authenticated");
+
+        var json = body is not null
+            ? await PostJsonAsync($"/functions/v1/{name}", body, authenticated: true)
+            : await GetJsonAsync($"/functions/v1/{name}", authenticated: true);
+        return json;
+    }
+
+    // ── Networking Helpers ────────────────────────────────
+    private async Task<T> PostAsync<T>(string path, object body, bool authenticated)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, $"{ProjectURL}{path}");
+        request.Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
+        request.Headers.Add("apikey", AnonKey);
+        if (authenticated && _accessToken is not null)
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _accessToken);
+
+        var response = await _http.SendAsync(request);
+        var responseBody = await response.Content.ReadAsStringAsync();
+
+        if (!response.IsSuccessStatusCode)
+        {
+            if ((int)response.StatusCode == 401)
+                throw new SupabaseException("Not authenticated");
+            throw new SupabaseException($"API error ({(int)response.StatusCode}): {responseBody}");
+        }
+
+        if (string.IsNullOrWhiteSpace(responseBody) || responseBody == "{}")
+            return default!;
+
+        return JsonSerializer.Deserialize<T>(responseBody, JsonOpts)!;
+    }
+
+    private async Task<JsonElement> PostJsonAsync(string path, object body, bool authenticated)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, $"{ProjectURL}{path}");
+        request.Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
+        request.Headers.Add("apikey", AnonKey);
+        if (authenticated && _accessToken is not null)
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _accessToken);
+
+        var response = await _http.SendAsync(request);
+        var responseBody = await response.Content.ReadAsStringAsync();
+        if (!response.IsSuccessStatusCode)
+            throw new SupabaseException($"API error ({(int)response.StatusCode}): {responseBody}");
+
+        return JsonSerializer.Deserialize<JsonElement>(responseBody, JsonOpts);
+    }
+
+    private async Task<JsonElement> GetJsonAsync(string path, bool authenticated)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, $"{ProjectURL}{path}");
+        request.Headers.Add("apikey", AnonKey);
+        if (authenticated && _accessToken is not null)
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _accessToken);
+
+        var response = await _http.SendAsync(request);
+        var responseBody = await response.Content.ReadAsStringAsync();
+        if (!response.IsSuccessStatusCode)
+            throw new SupabaseException($"API error ({(int)response.StatusCode}): {responseBody}");
+
+        return JsonSerializer.Deserialize<JsonElement>(responseBody, JsonOpts);
+    }
+
+    private async Task<JsonElement> GetJsonArrayAsync(string path, bool authenticated)
+    {
+        return await GetJsonAsync(path, authenticated);
+    }
+
+    private static readonly JsonSerializerOptions JsonOpts = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
+
+    // ── INotifyPropertyChanged ────────────────────────────
+    public event PropertyChangedEventHandler? PropertyChanged;
+    private void OnPropertyChanged([CallerMemberName] string? name = null)
+        => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+}
+
+// ── Models ─────────────────────────────────────────────
+
+public record SupabaseUser(string Id, string? Email, string? FullName, string? AvatarUrl);
+
+public class AuthResponse
+{
+    [JsonPropertyName("access_token")]
+    public string? AccessToken { get; set; }
+
+    [JsonPropertyName("refresh_token")]
+    public string? RefreshToken { get; set; }
+
+    [JsonPropertyName("user")]
+    public AuthUserData? User { get; set; }
+
+    public SupabaseUser ToUser()
+    {
+        return new SupabaseUser(
+            User?.Id ?? "",
+            User?.Email,
+            User?.UserMetadata?.FullName,
+            User?.UserMetadata?.AvatarUrl
+        );
+    }
+}
+
+public class AuthUserData
+{
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = "";
+
+    [JsonPropertyName("email")]
+    public string? Email { get; set; }
+
+    [JsonPropertyName("user_metadata")]
+    public UserMetadata? UserMetadata { get; set; }
+}
+
+public class UserMetadata
+{
+    [JsonPropertyName("full_name")]
+    public string? FullName { get; set; }
+
+    [JsonPropertyName("avatar_url")]
+    public string? AvatarUrl { get; set; }
+}
+
+public record PlanRow(
+    string Id, string Name, int PriceUsdCents, int PriceBdtCents,
+    int UsageLimitMinutes, int MaxRpm, List<string> AllowedModels,
+    int MaxLanguages, int MaxHistorySessions, int SortOrder,
+    string? StripePriceIdUsd, string? StripePriceIdBdt)
+{
+    public static PlanRow FromJson(JsonElement json)
+    {
+        var models = new List<string>();
+        if (json.TryGetProperty("allowed_models", out var modelsArr) && modelsArr.ValueKind == JsonValueKind.Array)
+            foreach (var m in modelsArr.EnumerateArray())
+                models.Add(m.GetString() ?? "");
+
+        return new PlanRow(
+            json.GetProperty("id").GetString() ?? "",
+            json.GetProperty("name").GetString() ?? "",
+            json.TryGetProperty("price_usd_cents", out var usd) ? usd.GetInt32() : 0,
+            json.TryGetProperty("price_bdt_cents", out var bdt) ? bdt.GetInt32() : 0,
+            json.TryGetProperty("usage_limit_minutes", out var usage) ? usage.GetInt32() : 20,
+            json.TryGetProperty("max_rpm", out var rpm) ? rpm.GetInt32() : 8,
+            models,
+            json.TryGetProperty("max_languages", out var langs) ? langs.GetInt32() : 1,
+            json.TryGetProperty("max_history_sessions", out var hist) ? hist.GetInt32() : 3,
+            json.TryGetProperty("sort_order", out var sort) ? sort.GetInt32() : 0,
+            json.TryGetProperty("stripe_price_id_usd", out var spusd) ? spusd.GetString() : null,
+            json.TryGetProperty("stripe_price_id_bdt", out var spbdt) ? spbdt.GetString() : null
+        );
+    }
+}
+
+public record UserSubscriptionRow(string PlanId, string Status, string? CurrentPeriodEnd, bool CancelAtPeriodEnd)
+{
+    public static UserSubscriptionRow FromJson(JsonElement json)
+    {
+        return new UserSubscriptionRow(
+            json.GetProperty("plan_id").GetString() ?? "free",
+            json.GetProperty("status").GetString() ?? "active",
+            json.TryGetProperty("current_period_end", out var pe) ? pe.GetString() : null,
+            json.TryGetProperty("cancel_at_period_end", out var cap) && cap.GetBoolean()
+        );
+    }
+}
+
+public record UsageSummaryRow(double TotalMinutes, int TotalRequests, long TotalTokensIn, long TotalTokensOut, string PeriodStart)
+{
+    public static UsageSummaryRow FromJson(JsonElement json)
+    {
+        return new UsageSummaryRow(
+            json.TryGetProperty("total_minutes", out var tm) ? tm.GetDouble() : 0,
+            json.TryGetProperty("total_requests", out var tr) ? tr.GetInt32() : 0,
+            json.TryGetProperty("total_tokens_in", out var ti) ? ti.GetInt64() : 0,
+            json.TryGetProperty("total_tokens_out", out var to) ? to.GetInt64() : 0,
+            json.TryGetProperty("period_start", out var ps) ? ps.GetString() ?? "" : ""
+        );
+    }
+}
+
+public class SupabaseException : Exception
+{
+    public SupabaseException(string message) : base(message) { }
+}

@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- App Identity -->
+    <key>CFBundleIdentifier</key>
+    <string>com.meetingflow.app</string>
+    <key>CFBundleName</key>
+    <string>Meeting Flow</string>
+    <key>CFBundleDisplayName</key>
+    <string>Meeting Flow</string>
+    <key>CFBundleShortVersionString</key>
+    <string>1.0.0</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleExecutable</key>
+    <string>MeetingFlow</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+
+    <!-- macOS Deployment -->
+    <key>LSMinimumSystemVersion</key>
+    <string>13.0</string>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.productivity</string>
+
+    <!-- CRITICAL: Menu bar only — no Dock icon, no main window -->
+    <key>LSUIElement</key>
+    <true/>
+
+    <!-- Privacy Descriptions (required for permission prompts) -->
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Meeting Flow needs microphone access to transcribe speech in real-time during your interview sessions.</string>
+
+    <key>NSScreenCaptureUsageDescription</key>
+    <string>Meeting Flow uses Screen Recording to capture system audio from Zoom, Google Meet, or Teams so it can hear your interviewer's voice.</string>
+
+    <key>NSSpeechRecognitionUsageDescription</key>
+    <string>Meeting Flow needs Speech Recognition access to use Apple's built-in dictation engine for transcribing your speech.</string>
+
+<!-- High-resolution display support -->
+    <key>NSHighResolutionCapable</key>
+    <true/>
+
+    <!-- Local Network Access — required for iOS to connect to Mac on same Wi-Fi -->
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Meeting Flow starts a local server to send AI hints to your phone during interviews.</string>
+
+    <!-- Bonjour services for local discovery -->
+    <key>NSBonjourServices</key>
+    <array>
+        <string>_http._tcp</string>
+    </array>
+
+    <!-- App Transport Security — allow API calls -->
+    <key>NSAppTransportSecurity</key>
+    <dict>
+        <key>NSAllowsArbitraryLoads</key>
+        <false/>
+        <key>NSExceptionDomains</key>
+        <dict>
+            <key>generativelanguage.googleapis.com</key>
+            <dict>
+                <key>NSExceptionAllowsInsecureHTTPLoads</key>
+                <false/>
+                <key>NSIncludesSubdomains</key>
+                <true/>
+            </dict>
+            <key>speech.googleapis.com</key>
+            <dict>
+                <key>NSExceptionAllowsInsecureHTTPLoads</key>
+                <false/>
+                <key>NSIncludesSubdomains</key>
+                <true/>
+            </dict>
+            <key>huggingface.co</key>
+            <dict>
+                <key>NSExceptionAllowsInsecureHTTPLoads</key>
+                <false/>
+                <key>NSIncludesSubdomains</key>
+                <true/>
+            </dict>
+        </dict>
+    </dict>
+</dict>
+</plist>

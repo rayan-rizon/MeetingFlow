@@ -1,0 +1,154 @@
+using System;
+using System.Collections.Generic;
+using System.Windows;
+
+namespace MeetingFlow.Windows.Services;
+
+/// <summary>
+/// Typed pub/sub event bus for decoupled communication between services.
+/// Port of EventBus.swift (macOS).
+///
+/// All events are dispatched on the WPF Dispatcher thread to ensure
+/// UI-safe property updates.
+/// </summary>
+public sealed class EventBus
+{
+    // ── Singleton ─────────────────────────────────────────────
+    public static readonly EventBus Shared = new();
+    private EventBus() { }
+
+    // ── Events ────────────────────────────────────────────────
+
+    /// <summary>Fired when a complete transcription turn is ready.</summary>
+    public event Action<TranscriptionEvent>? OnTranscriptionComplete;
+
+    /// <summary>Partial/live transcription text updates.</summary>
+    public event Action<PartialTranscriptionEvent>? OnPartialTranscription;
+
+    /// <summary>AI response generation started.</summary>
+    public event Action<Guid>? OnResponseGenerationStarted;
+
+    /// <summary>AI streaming token received.</summary>
+    public event Action<string>? OnResponseToken;
+
+    /// <summary>AI response fully generated.</summary>
+    public event Action<ResponseCompleteEvent>? OnResponseComplete;
+
+    /// <summary>Error occurred in any service.</summary>
+    public event Action<ErrorEvent>? OnError;
+
+    /// <summary>Network status changed.</summary>
+    public event Action<bool>? OnNetworkStatusChanged;
+
+    /// <summary>Speech detection state changed (VAD).</summary>
+    public event Action<SpeechDetectionEvent>? OnSpeechDetection;
+
+    /// <summary>Session lifecycle events.</summary>
+    public event Action<SessionEvent>? OnSessionEvent;
+
+    // ── Publish Methods ───────────────────────────────────────
+
+    public void PublishTranscription(TranscriptionEvent evt)
+        => DispatchUI(() => OnTranscriptionComplete?.Invoke(evt));
+
+    public void PublishPartialTranscription(PartialTranscriptionEvent evt)
+        => DispatchUI(() => OnPartialTranscription?.Invoke(evt));
+
+    public void PublishResponseStarted(Guid responseId)
+        => DispatchUI(() => OnResponseGenerationStarted?.Invoke(responseId));
+
+    public void PublishResponseToken(string token)
+        => DispatchUI(() => OnResponseToken?.Invoke(token));
+
+    public void PublishResponseComplete(ResponseCompleteEvent evt)
+        => DispatchUI(() => OnResponseComplete?.Invoke(evt));
+
+    public void PublishError(ErrorEvent evt)
+        => DispatchUI(() => OnError?.Invoke(evt));
+
+    public void PublishNetworkStatus(bool isOnline)
+        => DispatchUI(() => OnNetworkStatusChanged?.Invoke(isOnline));
+
+    public void PublishSpeechDetection(SpeechDetectionEvent evt)
+        => DispatchUI(() => OnSpeechDetection?.Invoke(evt));
+
+    public void PublishSessionEvent(SessionEvent evt)
+        => DispatchUI(() => OnSessionEvent?.Invoke(evt));
+
+    // ── Dispatcher ────────────────────────────────────────────
+
+    private static void DispatchUI(Action action)
+    {
+        if (Application.Current?.Dispatcher is { } dispatcher)
+        {
+            if (dispatcher.CheckAccess())
+                action();
+            else
+                dispatcher.BeginInvoke(action);
+        }
+        else
+        {
+            // No dispatcher available (unit tests, console) — call directly
+            action();
+        }
+    }
+}
+
+// ── Event Types ───────────────────────────────────────────────
+
+/// <summary>A complete transcription turn ready for AI processing.</summary>
+public record TranscriptionEvent(
+    string Text,
+    SpeakerLabel Speaker,
+    float Confidence,
+    string DetectedLanguage = "en");
+
+/// <summary>Live partial transcription update.</summary>
+public record PartialTranscriptionEvent(
+    string Text,
+    SpeakerLabel Speaker,
+    bool IsInterimResult);
+
+/// <summary>AI response completed.</summary>
+public record ResponseCompleteEvent(
+    Guid ResponseId,
+    string FullText,
+    string QuestionCategory,
+    double LatencyMs,
+    int EstimatedInputTokens,
+    int EstimatedOutputTokens,
+    IReadOnlyList<string> AlternativeTexts);
+
+/// <summary>An error from any service layer.</summary>
+public record ErrorEvent(
+    string Source,
+    string Message,
+    Exception? Exception = null);
+
+/// <summary>VAD speech detection state change.</summary>
+public record SpeechDetectionEvent(
+    bool IsSpeechActive,
+    SpeakerLabel Speaker,
+    float Energy);
+
+/// <summary>Session lifecycle event.</summary>
+public record SessionEvent(SessionEventType Type);
+
+/// <summary>Speaker label for transcription attribution.</summary>
+public enum SpeakerLabel
+{
+    Interviewer,
+    Candidate,
+    Ai,
+    Unknown
+}
+
+/// <summary>Session lifecycle event types.</summary>
+public enum SessionEventType
+{
+    Started,
+    Stopped,
+    Paused,
+    Resumed,
+    Cleared
+}

@@ -1,0 +1,4 @@
+module meeting_flow_coreFFI {
+    header "meeting_flow_coreFFI.h"
+    export *
+}

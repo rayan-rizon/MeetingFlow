@@ -1,0 +1,85 @@
+import Foundation
+
+// MARK: - TurnFinalState
+
+enum TurnFinalState: Sendable {
+    case idle
+    case streaming
+    case transcribingFinal
+    case finalReady
+    case committed
+}
+
+// MARK: - TurnAssembly
+
+/// Per-source turn state used by STTService to assemble partials/finals safely.
+final class TurnAssembly {
+    let source: AudioSource
+
+    var confirmedText: String = ""
+    var detectedLanguage: String = "en"
+    var confidence: Float = 0
+    var speakerOverride: SpeakerLabel?
+    var segmentID: Int = 0
+    var requestID: Int = 0
+    var deferredCommitRequestID: Int?
+    var startedAt: Date?
+    var finalState: TurnFinalState = .idle
+    var cloudInFlightCount: Int = 0
+    var lastSegmentRMS: Float = 0
+
+    init(source: AudioSource) {
+        self.source = source
+    }
+
+    var hasConfirmedText: Bool {
+        !confirmedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    func reset() {
+        confirmedText = ""
+        detectedLanguage = "en"
+        confidence = 0
+        speakerOverride = nil
+        segmentID = 0
+        requestID = 0
+        deferredCommitRequestID = nil
+        startedAt = nil
+        finalState = .idle
+        cloudInFlightCount = 0
+        lastSegmentRMS = 0
+    }
+
+    func appendConfirmedText(_ text: String) {
+        let normalized = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalized.isEmpty else { return }
+
+        if confirmedText.isEmpty {
+            confirmedText = normalized
+        } else {
+            confirmedText += " " + normalized
+        }
+    }
+
+    func removeTrailingSegment(_ text: String) {
+        let normalized = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalized.isEmpty else { return }
+
+        if confirmedText == normalized {
+            confirmedText = ""
+            return
+        }
+
+        let suffix = " " + normalized
+        if confirmedText.hasSuffix(suffix) {
+            confirmedText.removeLast(suffix.count)
+            confirmedText = confirmedText.trimmingCharacters(in: .whitespacesAndNewlines)
+            return
+        }
+
+        confirmedText = confirmedText
+            .replacingOccurrences(of: normalized, with: "")
+            .replacingOccurrences(of: "  ", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}

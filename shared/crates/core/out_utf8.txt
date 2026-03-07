@@ -1,0 +1,15 @@
+﻿cargo :     Finished `dev` profile [unoptimized + 
+debuginfo] target(s) in 0.41s
+At line:1 char:77
++ ... $env:Path"; cargo run --bin uniffi-bindgen -- 
+generate --library ..\. ...
++                 
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (    Finished  
+   `d...get(s) in 0.41s:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+     Running `C:\Users\rayan\Desktop\Interview 
+Ai\shared\target\debug\uniffi-bindgen.exe generate 
+--library ..\..\target\debug\interview_ai_core.dll 
+--language swift --out-dir ..\bindings\swift --no-format`

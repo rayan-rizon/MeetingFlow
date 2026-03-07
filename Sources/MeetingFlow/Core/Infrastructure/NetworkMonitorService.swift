@@ -1,0 +1,130 @@
+import Foundation
+import Network
+
+/// Monitors network connectivity proactively and publishes state changes to the Event Bus.
+/// Phase 4: Enhanced with latency probing, quality tier classification, and connection type detection.
+public final class NetworkMonitorService: @unchecked Sendable {
+    
+    public static let shared = NetworkMonitorService()
+    
+    private let monitor = NWPathMonitor()
+    private let queue = DispatchQueue(label: "com.meetingflow.networkmonitor")
+    
+    // Check initial state
+    private(set) var isOnline: Bool = true
+    private(set) var qualityTier: NetworkQualityTier = .good
+    private(set) var connectionType: String = "unknown"
+    private(set) var lastLatencyMs: Int = 0
+
+    // Latency probing
+    private var latencyTimer: DispatchSourceTimer?
+    private let probeURL = URL(string: "https://generativelanguage.googleapis.com")!
+    private let probeInterval: TimeInterval = 30  // Probe every 30 seconds
+    
+    private init() {
+        monitor.pathUpdateHandler = { [weak self] path in
+            guard let self = self else { return }
+            let isConnected = path.status == .satisfied
+            
+            // Detect connection type
+            if path.usesInterfaceType(.wifi) {
+                self.connectionType = "WiFi"
+            } else if path.usesInterfaceType(.cellular) {
+                self.connectionType = "Cellular"
+            } else if path.usesInterfaceType(.wiredEthernet) {
+                self.connectionType = "Ethernet"
+            } else {
+                self.connectionType = "Other"
+            }
+            
+            // Only publish if state changed
+            if self.isOnline != isConnected {
+                self.isOnline = isConnected
+                AppLogger.network.info("Network status changed: \(isConnected ? "Online" : "Offline", privacy: .public) via \(self.connectionType, privacy: .public)")
+                EventBus.shared.publish(.networkStatusChanged(isOnline: isConnected))
+                
+                if isConnected {
+                    // Reconnected — update quality tier and retry dead letters
+                    self.measureLatency()
+                    Task {
+                        await DeadLetterQueue.shared.retryAll(using: GeminiAPIClient.shared)
+                    }
+                } else {
+                    self.qualityTier = .offline
+                    Task {
+                        await AdaptiveModelSelector.shared.updateNetworkQuality(.offline)
+                    }
+                    EventBus.shared.publish(.networkQualityChanged(tier: .offline))
+                }
+            } else if !isConnected {
+                 // Publish initially if starting offline 
+                 EventBus.shared.publish(.networkStatusChanged(isOnline: isConnected))
+            }
+        }
+    }
+    
+    public func start() {
+        monitor.start(queue: queue)
+        startLatencyProbing()
+        AppLogger.network.info("NetworkMonitorService started")
+    }
+    
+    public func stop() {
+        monitor.cancel()
+        stopLatencyProbing()
+        AppLogger.network.info("NetworkMonitorService stopped")
+    }
+
+    // MARK: - Latency Probing
+
+    private func startLatencyProbing() {
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now() + 5, repeating: probeInterval)
+        timer.setEventHandler { [weak self] in
+            self?.measureLatency()
+        }
+        timer.resume()
+        latencyTimer = timer
+    }
+
+    private func stopLatencyProbing() {
+        latencyTimer?.cancel()
+        latencyTimer = nil
+    }
+
+    /// Measure network latency with a lightweight HEAD request to the API host.
+    private func measureLatency() {
+        guard isOnline else { return }
+
+        var request = URLRequest(url: probeURL)
+        request.httpMethod = "HEAD"
+        request.timeoutInterval = 5
+
+        let start = Date()
+        URLSession.shared.dataTask(with: request) { [weak self] _, response, error in
+            guard let self = self else { return }
+
+            if error != nil {
+                self.qualityTier = .poor
+                self.lastLatencyMs = 999
+            } else {
+                let latencyMs = Int(Date().timeIntervalSince(start) * 1000)
+                self.lastLatencyMs = latencyMs
+                self.qualityTier = NetworkQualityTier.from(latencyMs: latencyMs)
+            }
+
+            // Update adaptive model selector
+            Task {
+                await AdaptiveModelSelector.shared.updateNetworkQuality(self.qualityTier)
+            }
+
+            // Publish quality change
+            EventBus.shared.publish(.networkQualityChanged(tier: self.qualityTier))
+
+            // Warn if latency exceeds threshold
+            if self.lastLatencyMs > AppConfig.networkLatencyWarningMs {
+                AppLogger.network.warning("Network latency high: \(self.lastLatencyMs, privacy: .public)ms (tier: \(self.qualityTier.rawValue, privacy: .public))")
+            }
+        }.resume()
+    }
+}
