@@ -20,160 +20,165 @@ struct AuthGateView: View {
 
     var body: some View {
         ZStack {
-            // Premium dynamic background
-            LiquidBackground(style: .onboarding)
-                .background(Color(red: 0.04, green: 0.03, blue: 0.08))
-                .ignoresSafeArea()
+            // New premium background effects
+            Color(red: 0.05, green: 0.05, blue: 0.08).ignoresSafeArea()
             
-            DotGridOverlay(spacing: 30, dotSize: 1.2, opacity: 0.08)
-                .ignoresSafeArea()
+            AuthGlowView()
+            AuthWaveView()
 
             VStack(spacing: 0) {
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 0) {
-                        Spacer(minLength: 40)
+                        Spacer(minLength: 60)
 
                         // Logo & Title
-                        VStack(spacing: 12) {
-                            Image(systemName: "waveform.circle.fill")
-                                .font(.system(size: 56, weight: .light))
-                                .foregroundStyle(
-                                    LinearGradient(
-                                        colors: [.purple, .blue],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    )
-                                )
+                        VStack(spacing: 16) {
+                            AuthLogoView()
+                                .shadow(color: Color(red: 1.0, green: 0.75, blue: 0.0).opacity(0.3), radius: 20)
 
                             Text("Meeting Flow")
-                                .font(.system(size: 28, weight: .bold, design: .rounded))
+                                .font(.system(size: 24, weight: .semibold))
                                 .foregroundColor(.white)
 
-                            Text("AI-Powered Interview Assistant")
-                                .font(.system(size: 14, weight: .medium))
-                                .foregroundStyle(.secondary)
+                            Text("Elevate your workspace synchronization")
+                                .font(.system(size: 13))
+                                .foregroundColor(.secondary)
                         }
                         .padding(.bottom, 40)
 
                         // Auth Card
-                        VStack(spacing: 20) {
-                            // Toggle Sign In / Sign Up
+                        VStack(spacing: 24) {
+                            // Tabs
                             HStack(spacing: 0) {
                                 authTabButton("Sign In", isSelected: !isSignUp) { isSignUp = false }
                                 authTabButton("Sign Up", isSelected: isSignUp) { isSignUp = true }
                             }
-                            .background(Color.white.opacity(0.05))
-                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                            .padding(4)
+                            .background(Color(white: 0.12))
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                            .padding(.bottom, 8)
 
                             // Form fields
                             VStack(spacing: 16) {
                                 if isSignUp {
                                     AuthTextField(placeholder: "Full Name", text: $fullName, icon: "person.fill")
+                                        .transition(.move(edge: .top).combined(with: .opacity))
                                 }
 
                                 AuthTextField(placeholder: "Email Address", text: $email, icon: "envelope.fill")
 
-                                AuthTextField(placeholder: "Password", text: $password, icon: "lock.fill", isSecure: true)
+                                VStack(alignment: .trailing, spacing: 12) {
+                                    AuthTextField(placeholder: "Password", text: $password, icon: "lock.fill", isSecure: true)
+                                    
+                                    if !isSignUp {
+                                        Button("Forgot password?") {
+                                            showForgotPassword = true
+                                        }
+                                        .font(.system(size: 13, weight: .medium))
+                                        .foregroundColor(Color(red: 1.0, green: 0.62, blue: 0.04))
+                                        .buttonStyle(.plain)
+                                    }
+                                }
 
                                 if isSignUp {
                                     AuthTextField(placeholder: "Confirm Password", text: $confirmPassword, icon: "lock.shield.fill", isSecure: true)
+                                        .transition(.move(edge: .top).combined(with: .opacity))
                                 }
                             }
 
-                            // Error / Success messages
+                            // Feedback messages
                             if let error = errorMessage {
                                 Text(error)
-                                    .font(.system(size: 12, weight: .medium))
-                                    .foregroundColor(.red)
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundColor(.red.opacity(0.9))
                                     .multilineTextAlignment(.center)
-                                    .transition(.opacity)
                             }
 
                             if let success = successMessage {
                                 Text(success)
-                                    .font(.system(size: 12, weight: .medium))
-                                    .foregroundColor(.green)
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundColor(.green.opacity(0.9))
                                     .multilineTextAlignment(.center)
-                                    .transition(.opacity)
                             }
 
                             // Submit Button
                             Button(action: submit) {
                                 HStack(spacing: 12) {
                                     if isSubmitting {
-                                        ProgressView()
-                                            .scaleEffect(0.6)
-                                            .tint(.white)
+                                        ProgressView().scaleEffect(0.8).tint(.white)
                                     }
-                                    Text(isSignUp ? "Create Account" : "Sign In")
-                                        .font(.system(size: 15, weight: .bold, design: .rounded))
+                                    Text(isSignUp ? "Sign Up" : "Sign In")
+                                        .font(.system(size: 15, weight: .semibold))
                                 }
                                 .frame(maxWidth: .infinity)
-                                .padding(.vertical, 14)
+                                .padding(.vertical, 16)
                                 .background(Color(red: 1.0, green: 0.62, blue: 0.04))
                                 .foregroundColor(.white)
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                .shadow(color: Color.orange.opacity(0.2), radius: 10, x: 0, y: 5)
+                                .clipShape(RoundedRectangle(cornerRadius: 12))
                             }
                             .buttonStyle(.plain)
                             .disabled(isSubmitting)
-                            .opacity(isSubmitting ? 0.7 : 1)
 
                             // Divider
                             HStack {
-                                Rectangle().fill(Color.white.opacity(0.15)).frame(height: 1)
-                                Text("or").font(.system(size: 12)).foregroundStyle(.secondary)
-                                Rectangle().fill(Color.white.opacity(0.15)).frame(height: 1)
+                                Rectangle().fill(Color.white.opacity(0.1)).frame(height: 1)
+                                Text("or")
+                                    .font(.system(size: 14, weight: .regular))
+                                    .foregroundColor(Color(white: 0.5))
+                                Rectangle().fill(Color.white.opacity(0.1)).frame(height: 1)
                             }
+                            .padding(.vertical, 8)
 
                             // Google OAuth
                             Button(action: signInWithGoogle) {
-                                HStack(spacing: 10) {
+                                HStack(spacing: 12) {
                                     Image(systemName: "globe")
-                                        .font(.system(size: 14, weight: .bold))
+                                        .font(.system(size: 15, weight: .medium))
+                                    
                                     Text("Continue with Google")
-                                        .font(.system(size: 14, weight: .bold, design: .rounded))
+                                        .font(.system(size: 15, weight: .medium))
                                 }
                                 .frame(maxWidth: .infinity)
-                                .padding(.vertical, 12)
-                                .background(Color.white.opacity(0.04))
-                                .foregroundColor(.primary)
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                        .stroke(Color.white.opacity(0.08), lineWidth: 1)
-                                )
+                                .padding(.vertical, 16)
+                                .background(Color(white: 0.12))
+                                .foregroundColor(.white)
+                                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.05), lineWidth: 1))
+                                .clipShape(RoundedRectangle(cornerRadius: 12))
                             }
                             .buttonStyle(.plain)
-
-                            // Forgot Password
-                            if !isSignUp {
-                                Button("Forgot Password?") {
-                                    showForgotPassword = true
-                                }
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundColor(.blue.opacity(0.8))
-                                .buttonStyle(.plain)
-                            }
                         }
                         .padding(32)
                         .background(
-                            GlassCard(cornerRadius: 24) {
-                                EmptyView()
-                            }
-                            .shadow(color: Color.black.opacity(0.3), radius: 30, x: 0, y: 20)
+                            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                                .fill(Color(white: 0.08)) // Solid dark gray
+                                .shadow(color: Color.black.opacity(0.5), radius: 40, x: 0, y: 20)
                         )
-                        .frame(maxWidth: 400)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                                .stroke(Color.white.opacity(0.05), lineWidth: 1)
+                        )
+                        .frame(maxWidth: 380)
 
-                        Spacer(minLength: 40)
+                        // Footer
+                        VStack(spacing: 4) {
+                            Text("By continuing, you agree to Meeting Flow's")
+                            HStack(spacing: 4) {
+                                Button("Terms of Service") {}.underline()
+                                Text("and")
+                                Button("Privacy Policy") {}.underline()
+                            }
+                        }
+                        .font(.system(size: 10))
+                        .foregroundColor(.secondary)
+                        .padding(.top, 32)
+
+                        Spacer(minLength: 60)
                     }
                     .padding()
                 }
             }
-            .padding()
         }
-        .animation(.easeInOut(duration: 0.2), value: isSignUp)
-        .animation(.easeInOut(duration: 0.2), value: errorMessage)
+        .animation(.spring(response: 0.35, dampingFraction: 0.8), value: isSignUp)
         .sheet(isPresented: $showForgotPassword) {
             forgotPasswordSheet
         }
@@ -183,15 +188,15 @@ struct AuthGateView: View {
 
     private func authTabButton(_ title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: {
-            withAnimation(.easeInOut(duration: 0.15)) { action() }
+            withAnimation(.easeInOut(duration: 0.2)) { action() }
         }) {
             Text(title)
-                .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
-                .foregroundColor(isSelected ? .white : .secondary)
+                .font(.system(size: 14, weight: isSelected ? .semibold : .medium))
+                .foregroundColor(isSelected ? .white : Color(white: 0.5))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 10)
-                .background(isSelected ? Color.white.opacity(0.1) : Color.clear)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .background(isSelected ? Color(white: 0.2) : Color.clear)
+                .clipShape(RoundedRectangle(cornerRadius: 10))
         }
         .buttonStyle(.plain)
     }
