@@ -89,13 +89,9 @@ internal static class CoreMappings
         "Casual Conversation" => CoreMeetingType.Casual,
         "Presentation/Speech" => CoreMeetingType.Presentation,
         "Networking Event" => CoreMeetingType.Networking,
-        "Sales / Client Meeting" => CoreMeetingType.SalesCall,
-        "Team Sync / Standup" => CoreMeetingType.TeamSync,
-        "1:1 Meeting" => CoreMeetingType.OneOnOne,
-        "Brainstorming / Ideation" => CoreMeetingType.Brainstorming,
-        "Project Planning" => CoreMeetingType.ProjectPlanning,
-        "Training / Workshop" => CoreMeetingType.Training,
-        "Customer Support / Success" => CoreMeetingType.CustomerSupport,
+        "Sales / Client Meeting" or "Team Sync / Standup" or "1:1 Meeting" or 
+        "Brainstorming / Ideation" or "Project Planning" or "Training / Workshop" or 
+        "Customer Support / Success" => CoreMeetingType.BusinessMeeting,
         "General" => CoreMeetingType.Unknown,
         _ => CoreMeetingType.Interview,
     };

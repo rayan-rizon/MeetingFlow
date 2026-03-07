@@ -8,19 +8,21 @@ namespace MeetingFlow.Windows.Services;
 
 /// <summary>
 /// Windows speech pipeline: mic/system-audio capture, VAD, partial transcripts,
-/// turn commit timing, and light cross-source dedupe.
+/// turn commit timing, and cross-source dedupe.
+/// Mirrors the macOS split between local Whisper and cloud GPT-4o-mini transcription.
 /// </summary>
 internal sealed class WindowsSpeechPipeline : IDisposable
 {
     private readonly AudioCaptureService _microphone;
     private readonly SystemAudioService _systemAudio;
     private readonly WhisperService _whisper;
+    private readonly OpenAITranscriptionService _cloudTranscription = OpenAITranscriptionService.Shared;
     private readonly VADProcessor _micVad = new();
     private readonly VADProcessor _systemVad = new();
     private readonly object _bufferLock = new();
 
-    private readonly List<float> _micBuffer = new();
-    private readonly List<float> _systemBuffer = new();
+    private readonly List<float> _micBuffer = [];
+    private readonly List<float> _systemBuffer = [];
 
     private CancellationTokenSource? _micCommitCts;
     private CancellationTokenSource? _systemCommitCts;
@@ -42,6 +44,9 @@ internal sealed class WindowsSpeechPipeline : IDisposable
     }
 
     public bool IsListening { get; private set; }
+
+    private static bool UsesCloudTranscription =>
+        string.Equals(AppPreferences.Shared.TranscriptionEngine, "gpt4o_mini_transcribe", StringComparison.OrdinalIgnoreCase);
 
     public async Task StartAsync(bool enableSystemAudio)
     {
@@ -76,9 +81,7 @@ internal sealed class WindowsSpeechPipeline : IDisposable
 
         _microphone.Stop();
         _systemAudio.Stop();
-
-        _micCommitCts?.Cancel();
-        _systemCommitCts?.Cancel();
+        CancelCommitTimers();
 
         lock (_bufferLock)
         {
@@ -89,11 +92,14 @@ internal sealed class WindowsSpeechPipeline : IDisposable
         _lastCandidatePartial = string.Empty;
         _lastInterviewerPartial = string.Empty;
         _lastCommittedTurn = null;
+        _lastSystemSpeechAt = DateTime.MinValue;
         IsListening = false;
     }
 
     public void Reset()
     {
+        CancelCommitTimers();
+
         lock (_bufferLock)
         {
             _micBuffer.Clear();
@@ -105,6 +111,7 @@ internal sealed class WindowsSpeechPipeline : IDisposable
         _lastCandidatePartial = string.Empty;
         _lastInterviewerPartial = string.Empty;
         _lastCommittedTurn = null;
+        _lastSystemSpeechAt = DateTime.MinValue;
     }
 
     private void HandleMicrophoneChunk(AudioChunk chunk)
@@ -170,23 +177,25 @@ internal sealed class WindowsSpeechPipeline : IDisposable
             return false;
         }
 
-        var activeRecently = DateTime.UtcNow - _lastSystemSpeechAt < TimeSpan.FromMilliseconds(450);
+        bool activeRecently = DateTime.UtcNow - _lastSystemSpeechAt < TimeSpan.FromMilliseconds(450);
         return activeRecently && micEnergy < AppConfig.SystemAudioEnergyThreshold * 5;
     }
 
     private void ScheduleCommit(SpeakerLabel speaker)
     {
         var cts = new CancellationTokenSource();
-        var delay = TimeSpan.FromSeconds(AppConfig.TurnCommitDelay);
+        var delay = TimeSpan.FromSeconds(UsesCloudTranscription ? AppConfig.CloudTurnCommitDelay : AppConfig.TurnCommitDelay);
 
         if (speaker == SpeakerLabel.Candidate)
         {
             _micCommitCts?.Cancel();
+            _micCommitCts?.Dispose();
             _micCommitCts = cts;
         }
         else
         {
             _systemCommitCts?.Cancel();
+            _systemCommitCts?.Dispose();
             _systemCommitCts = cts;
         }
 
@@ -205,7 +214,12 @@ internal sealed class WindowsSpeechPipeline : IDisposable
 
     private async Task PublishPartialAsync(SpeakerLabel speaker)
     {
-        var audio = SnapshotBuffer(speaker);
+        if (UsesCloudTranscription)
+        {
+            return;
+        }
+
+        float[] audio = SnapshotBuffer(speaker);
         if (audio.Length < AppConfig.MinPartialAudioSeconds * AppConfig.AudioSampleRate)
         {
             return;
@@ -246,7 +260,7 @@ internal sealed class WindowsSpeechPipeline : IDisposable
 
     private async Task CommitTurnAsync(SpeakerLabel speaker)
     {
-        var audio = TakeBuffer(speaker);
+        float[] audio = TakeBuffer(speaker);
         if (audio.Length == 0)
         {
             return;
@@ -254,7 +268,7 @@ internal sealed class WindowsSpeechPipeline : IDisposable
 
         try
         {
-            var (text, confidence) = await _whisper.TranscribeAsync(audio);
+            var (text, confidence, language) = await TranscribeFinalAsync(audio);
             if (string.IsNullOrWhiteSpace(text))
             {
                 return;
@@ -275,7 +289,7 @@ internal sealed class WindowsSpeechPipeline : IDisposable
                 _lastInterviewerPartial = string.Empty;
             }
 
-            var evt = new TranscriptionEvent(text, speaker, confidence, "en");
+            var evt = new TranscriptionEvent(text, speaker, confidence, language);
             _lastCommittedTurn = (text, speaker, DateTime.UtcNow);
             EventBus.Shared.PublishTranscription(evt);
         }
@@ -283,6 +297,31 @@ internal sealed class WindowsSpeechPipeline : IDisposable
         {
             EventBus.Shared.PublishError(new ErrorEvent("STT", ex.Message, ex));
         }
+    }
+
+    private async Task<(string Text, float Confidence, string Language)> TranscribeFinalAsync(float[] audio)
+    {
+        if (UsesCloudTranscription)
+        {
+            double durationSeconds = audio.Length / (double)AppConfig.AudioSampleRate;
+            if (durationSeconds < AppConfig.CloudMinAudioDurationSeconds)
+            {
+                AppLogger.STT.Debug($"Skipping cloud STT: audio too short ({durationSeconds:F2}s)");
+                return (string.Empty, 0f, "en");
+            }
+
+            float rms = ComputeRms(audio);
+            if (rms < AppConfig.CloudMinRmsThreshold)
+            {
+                AppLogger.STT.Debug($"Skipping cloud STT: low energy ({rms:F4})");
+                return (string.Empty, 0f, "en");
+            }
+
+            return await _cloudTranscription.TranscribeAsync(audio);
+        }
+
+        var (text, confidence) = await _whisper.TranscribeAsync(audio);
+        return (text, confidence, "en");
     }
 
     private bool IsDuplicateOfRecent(string text, SpeakerLabel speaker)
@@ -327,13 +366,40 @@ internal sealed class WindowsSpeechPipeline : IDisposable
         }
     }
 
+    private void CancelCommitTimers()
+    {
+        _micCommitCts?.Cancel();
+        _micCommitCts?.Dispose();
+        _micCommitCts = null;
+
+        _systemCommitCts?.Cancel();
+        _systemCommitCts?.Dispose();
+        _systemCommitCts = null;
+    }
+
     private static void TrimBuffer(List<float> buffer)
     {
-        var maxSamples = (int)(AppConfig.MaxWhisperContextSeconds * AppConfig.AudioSampleRate);
+        int maxSamples = (int)(AppConfig.MaxWhisperContextSeconds * AppConfig.AudioSampleRate);
         if (buffer.Count > maxSamples)
         {
             buffer.RemoveRange(0, buffer.Count - maxSamples);
         }
+    }
+
+    private static float ComputeRms(IReadOnlyList<float> samples)
+    {
+        if (samples.Count == 0)
+        {
+            return 0f;
+        }
+
+        double sumSquares = 0;
+        for (int i = 0; i < samples.Count; i++)
+        {
+            sumSquares += samples[i] * samples[i];
+        }
+
+        return (float)Math.Sqrt(sumSquares / samples.Count);
     }
 
     private static double JaccardSimilarity(string left, string right)
@@ -345,8 +411,8 @@ internal sealed class WindowsSpeechPipeline : IDisposable
             return 0;
         }
 
-        var intersection = a.Intersect(b).Count();
-        var union = a.Union(b).Count();
+        int intersection = a.Intersect(b).Count();
+        int union = a.Union(b).Count();
         return union == 0 ? 0 : (double)intersection / union;
     }
 
@@ -363,7 +429,5 @@ internal sealed class WindowsSpeechPipeline : IDisposable
     public void Dispose()
     {
         Stop();
-        _micCommitCts?.Dispose();
-        _systemCommitCts?.Dispose();
     }
 }

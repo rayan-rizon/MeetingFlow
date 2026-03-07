@@ -10,14 +10,8 @@ Meeting Flow is a powerful, real-time AI assistant designed specifically for int
 
 ## Key Capabilities
 
-| Feature | Details |
-|---|---|
-| Speech-to-Text | Whisper (local) or Google Speech-to-Text, <200ms latency |
-| AI Response Engine | Gemini 1.5 Pro with conversation context |
-| Overlay UI | Invisible, hotkey-activated floating panel |
-| Audio Pipeline | Core Audio APIs with noise cancellation |
-| Latency Target | <500ms end-to-end response |
-| Platforms Targeted | macOS 13+ (Ventura), x86_64 + Apple Silicon (Universal Binary) |
+| Platforms | macOS 13+ (Native Swift), Windows 10/11 (.NET 8 WPF) |
+| Core | Shared Rust Engine via UniFFI |
 
 ---
 
@@ -53,23 +47,27 @@ Meeting Flow is a powerful, real-time AI assistant designed specifically for int
 
 ## Quick Start (Development)
 
+This project features a shared Rust core with native UI implementations for both macOS and Windows.
+
+### 1. Shared Rust Core
+The engine logic is located in the `shared` directory.
 ```bash
-# Prerequisites
-xcode-select --install
-brew install cmake ffmpeg
+cd shared
+cargo build
+cargo test
+```
 
-# Clone & setup
-git clone <repo-url> MeetingFlow
-cd MeetingFlow
+### 2. macOS App (Native Swift)
+```bash
+# Prerequisites: Xcode Command Line Tools, Swift 5.9+
+make help    # See all available commands
+make run     # Build and launch .app bundle (Recommended)
+```
 
-# Install Swift Package dependencies
-swift package resolve
-
-# Build (Debug)
-swift build
-
-# Run
-./.build/debug/MeetingFlow
+### 3. Windows App (.NET 8 WPF)
+```powershell
+# Prerequisites: .NET 8 SDK, Visual Studio Build Tools
+./run.bat    # Build and launch the Windows app
 ```
 
 ---

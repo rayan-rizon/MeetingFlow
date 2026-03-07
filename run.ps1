@@ -1,10 +1,10 @@
-# Interview AI - Build and Run Script
+# MeetingFlow - Build and Run Script
 # Usage: .\run.ps1
 
-Write-Host "-> Starting Interview AI..." -ForegroundColor Cyan
+Write-Host "-> Starting MeetingFlow..." -ForegroundColor Cyan
 
 # 1. Kill any existing instances
-$process = Get-Process InterviewAI.Windows -ErrorAction SilentlyContinue
+$process = Get-Process MeetingFlow.Windows -ErrorAction SilentlyContinue
 if ($process) {
     Write-Host "!! Closing existing instance..." -ForegroundColor Yellow
     $process | Stop-Process -Force
@@ -12,7 +12,7 @@ if ($process) {
 }
 
 # 2. Build and Run
-$projectPath = ".\windows\InterviewAI.Windows\InterviewAI.Windows.csproj"
+$projectPath = ".\windows\MeetingFlow.Windows\MeetingFlow.Windows.csproj"
 Write-Host ">> Building and launching app..." -ForegroundColor Green
 
 dotnet run --project $projectPath

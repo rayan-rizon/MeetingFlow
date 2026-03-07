@@ -1,5 +1,9 @@
 using System;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Threading.Tasks;
 using System.Windows;
+using Microsoft.Win32;
 using Hardcodet.Wpf.TaskbarNotification;
 using MeetingFlow.Windows.Services;
 using MeetingFlow.Windows.ViewModels;
@@ -15,20 +19,25 @@ public partial class App : Application
     private TaskbarIcon? _trayIcon;
     private OverlayWindow? _overlayWindow;
     private SettingsWindow? _settingsWindow;
+    private AuthWindow? _authWindow;
     private HotkeyService? _hotkeys;
     private System.Windows.Controls.MenuItem? _statsItem;
     private System.Windows.Controls.MenuItem? _toggleInterviewItem;
+    private System.Windows.Controls.MenuItem? _authItem;
 
     private CredentialService? _credentials;
     private MeetingSessionService? _session;
     private OverlayViewModel? _overlayViewModel;
     private SettingsViewModel? _settingsViewModel;
+    private AuthViewModel? _authViewModel;
 
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
 
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        ThemeManager.ApplyCurrentTheme(Resources);
+        SystemEvents.UserPreferenceChanged += HandleUserPreferenceChanged;
         AppLogger.Initialize();
         ComposeRuntime();
 
@@ -58,22 +67,46 @@ public partial class App : Application
 
         ShowOverlay();
 
-        if (_session is not null && !_session.HasApiKey())
+        if (AppPreferences.Shared.CompanionModeEnabled || AppPreferences.Shared.MobileSyncEnabled)
         {
-            OpenSettingsWindow(OnboardingViewModel.AiTabIndex);
+            LocalWebServer.Shared.Start();
+        }
+
+        if (SupabaseService.Shared.IsAuthenticated)
+        {
+            _ = SubscriptionService.Shared.RefreshAsync();
+        }
+
+        if (e.Args.Length > 0)
+        {
+            _ = HandleProtocolActivationAsync(e.Args[0]);
         }
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
+        SystemEvents.UserPreferenceChanged -= HandleUserPreferenceChanged;
+        SupabaseService.Shared.PropertyChanged -= HandleSupabaseStateChanged;
         _settingsWindow?.Close();
+        _authWindow?.Close();
         _overlayWindow?.Close();
         _overlayViewModel?.Dispose();
         _session?.Dispose();
         _hotkeys?.Dispose();
         _trayIcon?.Dispose();
+        LocalWebServer.Shared.Dispose();
         AppLogger.Shutdown();
         base.OnExit(e);
+    }
+
+    private void HandleUserPreferenceChanged(object? sender, UserPreferenceChangedEventArgs e)
+    {
+        if (e.Category is not (UserPreferenceCategory.Color or UserPreferenceCategory.General))
+        {
+            return;
+        }
+
+        Dispatcher.Invoke(() => ThemeManager.ApplyCurrentTheme(Resources));
     }
 
     private void ComposeRuntime()
@@ -87,11 +120,14 @@ public partial class App : Application
             NetworkMonitor.Shared);
         _overlayViewModel = new OverlayViewModel(_session);
         _settingsViewModel = new SettingsViewModel(_credentials, _session);
+        _authViewModel = new AuthViewModel();
+        _authViewModel.CloseRequested += () => _authWindow?.Hide();
         _overlayWindow = new OverlayWindow(_overlayViewModel);
         _settingsWindow = new SettingsWindow(_settingsViewModel);
 
         EventBus.Shared.OnResponseComplete += _ => UpdateTrayStats();
         EventBus.Shared.OnSessionEvent += HandleSessionEvent;
+        SupabaseService.Shared.PropertyChanged += HandleSupabaseStateChanged;
     }
 
     private void ShowOverlay()
@@ -106,11 +142,30 @@ public partial class App : Application
         UpdateTrayStats();
     }
 
+    public void ShowAuthWindow()
+    {
+        if (_authViewModel is null || _overlayWindow is null)
+        {
+            return;
+        }
+
+        if (_authWindow is null)
+        {
+            _authWindow = new AuthWindow(_authViewModel)
+            {
+                Owner = _overlayWindow
+            };
+        }
+
+        _authWindow.Show();
+        _authWindow.Activate();
+    }
+
     private void SetupTrayIcon()
     {
         _trayIcon = new TaskbarIcon
         {
-            ToolTipText = "Meeting Flow",
+            ToolTipText = "Meeting Flow"
         };
 
         var menu = new System.Windows.Controls.ContextMenu();
@@ -118,7 +173,7 @@ public partial class App : Application
         _statsItem = new System.Windows.Controls.MenuItem
         {
             Header = "Questions: 0  Cost: $0.000",
-            IsEnabled = false,
+            IsEnabled = false
         };
         menu.Items.Add(_statsItem);
         menu.Items.Add(new System.Windows.Controls.Separator());
@@ -127,6 +182,10 @@ public partial class App : Application
         _toggleInterviewItem.Click += (_, _) => ToggleInterview();
         menu.Items.Add(_toggleInterviewItem);
 
+        var newSessionItem = new System.Windows.Controls.MenuItem { Header = "New Session" };
+        newSessionItem.Click += (_, _) => _session?.ClearHistory();
+        menu.Items.Add(newSessionItem);
+
         var showItem = new System.Windows.Controls.MenuItem { Header = "Show Overlay" };
         showItem.Click += (_, _) => ToggleOverlayWindow();
         menu.Items.Add(showItem);
@@ -134,6 +193,13 @@ public partial class App : Application
         var settingsItem = new System.Windows.Controls.MenuItem { Header = "Settings..." };
         settingsItem.Click += (_, _) => OpenSettingsWindow();
         menu.Items.Add(settingsItem);
+
+        menu.Items.Add(new System.Windows.Controls.Separator());
+
+        _authItem = new System.Windows.Controls.MenuItem();
+        _authItem.Click += (_, _) => ToggleAuth();
+        menu.Items.Add(_authItem);
+        UpdateAuthMenu();
 
         menu.Items.Add(new System.Windows.Controls.Separator());
 
@@ -165,6 +231,12 @@ public partial class App : Application
             return;
         }
 
+        if (!SupabaseService.Shared.IsAuthenticated)
+        {
+            ShowAuthWindow();
+            return;
+        }
+
         if (_session.IsSessionActive)
         {
             _session.StopSession();
@@ -175,6 +247,17 @@ public partial class App : Application
         }
 
         UpdateTrayStats();
+    }
+
+    private void ToggleAuth()
+    {
+        if (SupabaseService.Shared.IsAuthenticated)
+        {
+            _ = SupabaseService.Shared.SignOutAsync();
+            return;
+        }
+
+        ShowAuthWindow();
     }
 
     private void ToggleOverlayWindow()
@@ -220,9 +303,69 @@ public partial class App : Application
         }
     }
 
+    private void UpdateAuthMenu()
+    {
+        if (_authItem is not null)
+        {
+            _authItem.Header = SupabaseService.Shared.IsAuthenticated ? "Sign Out" : "Sign In...";
+        }
+    }
+
     private void HandleSessionEvent(SessionEvent evt)
     {
+        _ = evt;
         UpdateTrayStats();
+    }
+
+    private void HandleSupabaseStateChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (!string.IsNullOrEmpty(e.PropertyName) && e.PropertyName != nameof(SupabaseService.IsAuthenticated))
+        {
+            return;
+        }
+
+        UpdateAuthMenu();
+        if (SupabaseService.Shared.IsAuthenticated)
+        {
+            _authWindow?.Hide();
+            _ = SubscriptionService.Shared.RefreshAsync();
+            return;
+        }
+
+        _session?.StopSession();
+    }
+
+    private async Task HandleProtocolActivationAsync(string arg)
+    {
+        if (!arg.StartsWith("meetingflow://", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        try
+        {
+            if (arg.StartsWith("meetingflow://auth/callback", StringComparison.OrdinalIgnoreCase))
+            {
+                await SupabaseService.Shared.HandleOAuthCallbackAsync(arg);
+                return;
+            }
+
+            if (arg.StartsWith("meetingflow://subscription", StringComparison.OrdinalIgnoreCase))
+            {
+                OpenSettingsWindow(SettingsViewModel.SubscriptionTabIndex);
+                return;
+            }
+
+            if (arg.StartsWith("meetingflow://settings", StringComparison.OrdinalIgnoreCase))
+            {
+                OpenSettingsWindow();
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLogger.UI.Error("Protocol activation failed", ex);
+            ShowAuthWindow();
+        }
     }
 
     private void LogCrash(Exception? ex)
@@ -240,3 +383,6 @@ public partial class App : Application
             MessageBoxImage.Error);
     }
 }
+
+
+

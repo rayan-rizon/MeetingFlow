@@ -1,7 +1,8 @@
 using System;
-using System.IO;
-using System.Threading.Tasks;
 using System.Collections.Generic;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
 using Whisper.net;
 using Whisper.net.Ggml;
 
@@ -10,52 +11,62 @@ namespace MeetingFlow.Windows.Services;
 /// <summary>
 /// Local speech-to-text using Whisper.net (OpenAI Whisper running locally via GGUF).
 /// Windows equivalent of WhisperKit.swift on macOS.
-/// Downloads and caches the model on first run.
+/// Downloads and caches the selected model on first run.
 /// </summary>
 public sealed class WhisperService : IDisposable
 {
-    public event Action<string, float, bool>? OnTranscription; // text, confidence, isFinal
+    public event Action<string, float, bool>? OnTranscription;
     public event Action<string>? OnError;
 
     private WhisperFactory? _factory;
     private WhisperProcessor? _processor;
     private bool _isInitialized;
+    private bool _disposed;
+    private string _loadedPreferenceKey = string.Empty;
+    private readonly SemaphoreSlim _initLock = new(1, 1);
 
     private readonly string _modelDirectory;
-    private readonly GgmlType _modelType;
 
-    // Whisper base model is ~150MB — good balance of speed/accuracy
-    public WhisperService(
-        string? modelDirectory = null,
-        GgmlType modelType = GgmlType.BaseEn)
+    public WhisperService(string? modelDirectory = null)
     {
         _modelDirectory = modelDirectory
             ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                           "MeetingFlow", "models");
-        _modelType = modelType;
+                "MeetingFlow",
+                "models");
     }
 
-    // ── Lifecycle ───────────────────────────────────────────
-
     /// <summary>
-    /// Download (if needed) and load the Whisper model.
-    /// Shows progress during first-time download.
+    /// Download (if needed) and load the currently selected Whisper model.
+    /// Re-initializes if the user changed the model in Settings.
     /// </summary>
     public async Task InitializeAsync(Action<double>? onProgress = null)
     {
-        if (_isInitialized) return;
+        ThrowIfDisposed();
 
+        var preferredModel = NormalizePreference(AppPreferences.Shared.SelectedWhisperModel);
+        var modelType = ResolveModelType(preferredModel);
+        var modelPath = BuildModelPath(preferredModel);
+
+        await _initLock.WaitAsync();
         try
         {
+            if (_isInitialized &&
+                _processor is not null &&
+                _factory is not null &&
+                string.Equals(_loadedPreferenceKey, preferredModel, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            ResetProcessor();
             Directory.CreateDirectory(_modelDirectory);
-            var modelPath = Path.Combine(_modelDirectory, $"ggml-{_modelType.ToString().ToLower()}.bin");
 
             if (!File.Exists(modelPath))
             {
                 onProgress?.Invoke(0);
                 using var httpClient = new System.Net.Http.HttpClient();
                 var downloader = new WhisperGgmlDownloader(httpClient);
-                using var modelStream = await downloader.GetGgmlModelAsync(_modelType);
+                using var modelStream = await downloader.GetGgmlModelAsync(modelType);
                 using var fileStream = File.Create(modelPath);
 
                 var totalBytes = modelStream.CanSeek ? modelStream.Length : -1L;
@@ -63,13 +74,16 @@ public sealed class WhisperService : IDisposable
                 long bytesRead = 0;
                 int read;
 
-                while ((read = await modelStream.ReadAsync(buffer)) > 0)
+                while ((read = await modelStream.ReadAsync(buffer.AsMemory(0, buffer.Length))) > 0)
                 {
                     await fileStream.WriteAsync(buffer.AsMemory(0, read));
                     bytesRead += read;
                     if (totalBytes > 0)
+                    {
                         onProgress?.Invoke((double)bytesRead / totalBytes);
+                    }
                 }
+
                 onProgress?.Invoke(1.0);
             }
 
@@ -79,70 +93,90 @@ public sealed class WhisperService : IDisposable
                 .WithProbabilities()
                 .Build();
 
+            _loadedPreferenceKey = preferredModel;
             _isInitialized = true;
+            AppLogger.STT.Info($"Whisper initialized with model '{preferredModel}'");
         }
         catch (Exception ex)
         {
             OnError?.Invoke($"Whisper init failed: {ex.Message}");
+            AppLogger.STT.Error("Whisper init failed", ex);
             throw;
+        }
+        finally
+        {
+            _initLock.Release();
         }
     }
 
-    // ── Transcription ───────────────────────────────────────
-
     /// <summary>
     /// Transcribe a buffer of 16kHz mono float32 samples.
-    /// Returns the transcript text and avg probability (confidence).
+    /// Returns the transcript text and average probability (confidence).
     /// </summary>
     public async Task<(string Text, float Confidence)> TranscribeAsync(float[] samples)
     {
-        if (!_isInitialized || _processor is null)
-            throw new InvalidOperationException("WhisperService not initialized. Call InitializeAsync first.");
+        ThrowIfDisposed();
 
         if (samples.Length == 0)
+        {
             return (string.Empty, 0f);
+        }
+
+        if (!_isInitialized || !string.Equals(_loadedPreferenceKey, NormalizePreference(AppPreferences.Shared.SelectedWhisperModel), StringComparison.OrdinalIgnoreCase))
+        {
+            await InitializeAsync();
+        }
+
+        if (_processor is null)
+        {
+            throw new InvalidOperationException("WhisperService not initialized. Call InitializeAsync first.");
+        }
 
         var segments = new List<string>();
         float totalProb = 0f;
-        int segCount = 0;
+        int segmentCount = 0;
 
-        await foreach (var seg in _processor.ProcessAsync(samples))
+        await foreach (var segment in _processor.ProcessAsync(samples))
         {
-            if (!string.IsNullOrWhiteSpace(seg.Text))
+            if (string.IsNullOrWhiteSpace(segment.Text))
             {
-                segments.Add(seg.Text.Trim());
-                totalProb += seg.Probability;
-                segCount++;
+                continue;
             }
+
+            segments.Add(segment.Text.Trim());
+            totalProb += segment.Probability;
+            segmentCount += 1;
         }
 
         string text = string.Join(" ", segments);
-        float confidence = segCount > 0 ? totalProb / segCount : 0f;
-
+        float confidence = segmentCount > 0 ? totalProb / segmentCount : 0f;
         return (text, confidence);
     }
 
     /// <summary>
-    /// Process audio and fire OnTranscription event. 
-    /// Use this when piping from AudioCaptureService.
+    /// Process audio and fire OnTranscription event.
     /// </summary>
     public async Task ProcessChunkAsync(float[] samples, bool isFinal = false)
     {
-        if (!_isInitialized) return;
+        if (_disposed)
+        {
+            return;
+        }
 
         try
         {
             var (text, confidence) = await TranscribeAsync(samples);
             if (!string.IsNullOrWhiteSpace(text))
+            {
                 OnTranscription?.Invoke(text, confidence, isFinal);
+            }
         }
         catch (Exception ex)
         {
             OnError?.Invoke($"Transcription error: {ex.Message}");
+            AppLogger.STT.Error("Whisper transcription failed", ex);
         }
     }
-
-    // ── Utilities ───────────────────────────────────────────
 
     /// <summary>
     /// Resample audio from source rate to 16kHz (Whisper requirement).
@@ -150,7 +184,10 @@ public sealed class WhisperService : IDisposable
     /// </summary>
     public static float[] ResampleTo16kHz(float[] samples, int sourceSampleRate)
     {
-        if (sourceSampleRate == 16000) return samples;
+        if (sourceSampleRate == 16000)
+        {
+            return samples;
+        }
 
         double ratio = (double)sourceSampleRate / 16000.0;
         int outputLength = (int)(samples.Length / ratio);
@@ -158,8 +195,8 @@ public sealed class WhisperService : IDisposable
 
         for (int i = 0; i < outputLength; i++)
         {
-            int srcIdx = (int)(i * ratio);
-            output[i] = srcIdx < samples.Length ? samples[srcIdx] : 0f;
+            int sourceIndex = (int)(i * ratio);
+            output[i] = sourceIndex < samples.Length ? samples[sourceIndex] : 0f;
         }
 
         return output;
@@ -167,7 +204,55 @@ public sealed class WhisperService : IDisposable
 
     public void Dispose()
     {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        ResetProcessor();
+        _initLock.Dispose();
+    }
+
+    private static string NormalizePreference(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return "base.en";
+        }
+
+        return raw.Trim().ToLowerInvariant();
+    }
+
+    private static GgmlType ResolveModelType(string preference) => preference switch
+    {
+        "tiny.en" => GgmlType.TinyEn,
+        "base" => GgmlType.Base,
+        "small" => GgmlType.Small,
+        "distil-small.en" => GgmlType.SmallEn,
+        "distil-large-v3" => GgmlType.LargeV3Turbo,
+        _ => GgmlType.BaseEn,
+    };
+
+    private string BuildModelPath(string preference)
+    {
+        var safeName = preference
+            .Replace('.', '_')
+            .Replace('-', '_');
+        return Path.Combine(_modelDirectory, $"ggml-{safeName}.bin");
+    }
+
+    private void ResetProcessor()
+    {
         _processor?.Dispose();
         _factory?.Dispose();
+        _processor = null;
+        _factory = null;
+        _isInitialized = false;
+    }
+
+    private void ThrowIfDisposed()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
     }
 }

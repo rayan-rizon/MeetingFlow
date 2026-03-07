@@ -1,0 +1,30 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <LinearGradientBrush x:Key="PageBackgroundBrush" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#FFF5F8FC" Offset="0" />
+        <GradientStop Color="#FFEAF0F7" Offset="0.55" />
+        <GradientStop Color="#FFF8F4EC" Offset="1" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="SidebarBackgroundBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#FFFFFFFF" Offset="0" />
+        <GradientStop Color="#FFF6F8FB" Offset="1" />
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="WindowStrokeBrush" Color="#D7DFEA" />
+    <SolidColorBrush x:Key="CardBackgroundBrush" Color="#FCFDFE" />
+    <SolidColorBrush x:Key="CardSecondaryBrush" Color="#F6F8FB" />
+    <SolidColorBrush x:Key="ControlBackgroundBrush" Color="#F5F7FA" />
+    <SolidColorBrush x:Key="ControlRaisedBackgroundBrush" Color="#FFFFFFFF" />
+    <SolidColorBrush x:Key="ControlBorderBrush" Color="#CFD8E3" />
+    <SolidColorBrush x:Key="ControlBorderStrongBrush" Color="#AAB8CA" />
+    <SolidColorBrush x:Key="ControlHoverBrush" Color="#EEF3F9" />
+    <SolidColorBrush x:Key="ControlPressedBrush" Color="#E3EAF3" />
+    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#17212D" />
+    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#5F6D80" />
+    <SolidColorBrush x:Key="TextTertiaryBrush" Color="#8795A8" />
+    <SolidColorBrush x:Key="AccentBrush" Color="#E48A2B" />
+    <SolidColorBrush x:Key="AccentForegroundBrush" Color="#FFFDFB" />
+    <SolidColorBrush x:Key="SelectionBrush" Color="#FFF4E6" />
+    <SolidColorBrush x:Key="ProgressTrackBrush" Color="#E5EBF2" />
+    <SolidColorBrush x:Key="SuccessBrush" Color="#2F9D67" />
+    <SolidColorBrush x:Key="ErrorBrush" Color="#CB4E4E" />
+</ResourceDictionary>

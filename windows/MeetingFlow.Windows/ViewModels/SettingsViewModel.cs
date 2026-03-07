@@ -2,22 +2,35 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Diagnostics;
+using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Windows;
 using System.Windows.Input;
 using MeetingFlow.Windows.Services;
 
 namespace MeetingFlow.Windows.ViewModels;
 
 /// <summary>
-/// Settings surface for the Windows shell. Mirrors the macOS information architecture:
-/// Profile, AI &amp; Response, General, Audio, History, Mobile Sync, and Privacy.
+/// Settings surface for the Windows shell, aligned to the macOS information architecture.
 /// </summary>
 public sealed class SettingsViewModel : INotifyPropertyChanged
 {
+    public const int ProfileTabIndex = 0;
+    public const int SubscriptionTabIndex = 1;
+    public const int AiTabIndex = 2;
+
     private readonly CredentialService _credentials;
     private readonly MeetingSessionService _session;
     private readonly AppPreferences _preferences = AppPreferences.Shared;
+    private readonly SubscriptionService _subscription = SubscriptionService.Shared;
     private UserProfileModel _profile;
+    private string _promoCode = string.Empty;
+    private string _promoMessage = string.Empty;
+    private bool _promoIsSuccess;
+    private bool _isApplyingPromo;
+    private bool _isParsingProfile;
+    private string _profileParseStatus = string.Empty;
 
     public SettingsViewModel(CredentialService credentials, MeetingSessionService session)
     {
@@ -25,23 +38,52 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         _session = session;
         _profile = ProfileManager.Shared.ActiveProfile;
 
-        SaveApiKeyCommand = new RelayCommand(SaveApiKey);
-        DeleteApiKeyCommand = new RelayCommand(DeleteApiKey);
-        SaveOpenAiApiKeyCommand = new RelayCommand(SaveOpenAiApiKey);
-        DeleteOpenAiApiKeyCommand = new RelayCommand(DeleteOpenAiApiKey);
+        SignInCommand = new RelayCommand(OpenAuthWindow);
+        SignOutCommand = new RelayCommand(SignOut, () => IsAuthenticated);
+        RefreshSubscriptionCommand = new RelayCommand(RefreshSubscription);
+        UpgradePlanCommand = new RelayCommand(UpgradePlan);
+        OpenBillingPortalCommand = new RelayCommand(OpenBillingPortal, () => IsAuthenticated && !_subscription.IsFreePlan);
+        ApplyPromoCodeCommand = new RelayCommand(ApplyPromoCode, () => IsAuthenticated && !string.IsNullOrWhiteSpace(PromoCode));
+        ParseResumeCommand = new RelayCommand(ParseResume, () => IsAuthenticated && !IsParsingProfile && !string.IsNullOrWhiteSpace(ResumeText));
         ClearCacheCommand = new RelayCommand(ClearCache);
         DeleteSessionCommand = new RelayCommand(DeleteSession);
         DeleteAllSessionsCommand = new RelayCommand(DeleteAllSessions);
         WipeAllDataCommand = new RelayCommand(WipeAllData);
+        CopyCompanionLinkCommand = new RelayCommand(CopyCompanionLink, () => LocalWebServer.Shared.LocalUrl is not null);
+        OpenCompanionLinkCommand = new RelayCommand(OpenCompanionLink, () => LocalWebServer.Shared.LocalUrl is not null);
 
         EventBus.Shared.OnResponseComplete += _ => OnPropertyChanged(nameof(SessionStatsText));
         EventBus.Shared.OnSessionEvent += _ => OnPropertyChanged(nameof(SessionStatsText));
+        SupabaseService.Shared.PropertyChanged += HandleSupabaseStateChanged;
+        _subscription.PropertyChanged += HandleSubscriptionStateChanged;
+        LocalWebServer.Shared.PropertyChanged += HandleCompanionStateChanged;
 
-        RefreshSecretStatus();
         RefreshSessionHistory();
+        RefreshSubscriptionPlanCards();
+        if (SupabaseService.Shared.IsAuthenticated)
+        {
+            _ = _subscription.RefreshAsync();
+        }
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    public ObservableCollection<MeetingSession> SessionHistory { get; } = [];
+    public ObservableCollection<SubscriptionPlanCard> SubscriptionPlans { get; } = [];
+
+    public ICommand SignInCommand { get; }
+    public ICommand SignOutCommand { get; }
+    public ICommand RefreshSubscriptionCommand { get; }
+    public ICommand UpgradePlanCommand { get; }
+    public ICommand OpenBillingPortalCommand { get; }
+    public ICommand ApplyPromoCodeCommand { get; }
+    public ICommand ParseResumeCommand { get; }
+    public ICommand ClearCacheCommand { get; }
+    public ICommand DeleteSessionCommand { get; }
+    public ICommand DeleteAllSessionsCommand { get; }
+    public ICommand WipeAllDataCommand { get; }
+    public ICommand CopyCompanionLinkCommand { get; }
+    public ICommand OpenCompanionLinkCommand { get; }
 
     public string ProfileName
     {
@@ -85,6 +127,12 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         set => UpdateProfile(() => _profile.JobPostURL, v => _profile.JobPostURL = v, value, nameof(JobPostURL));
     }
 
+    public string ResumeText
+    {
+        get => _profile.ResumeText;
+        set => UpdateProfile(() => _profile.ResumeText, v => _profile.ResumeText = v, value, nameof(ResumeText));
+    }
+
     public string Tone
     {
         get => NormalizeTone(_profile.Tone);
@@ -121,12 +169,6 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         set => UpdateProfile(() => _profile.ExtraContext, v => _profile.ExtraContext = v, value, nameof(ExtraContext));
     }
 
-    public string InterviewLanguage
-    {
-        get => _profile.InterviewLanguage;
-        set => UpdateProfile(() => _profile.InterviewLanguage, v => _profile.InterviewLanguage = v, value, nameof(InterviewLanguage));
-    }
-
     public List<string> ToneOptions { get; } =
     [
         "Balanced",
@@ -160,17 +202,6 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         "General"
     ];
 
-    public List<string> InterviewLanguageOptions { get; } =
-    [
-        "en",
-        "es",
-        "de",
-        "fr",
-        "hi",
-        "bn",
-        "ja"
-    ];
-
     public List<string> ModelOptions { get; } =
     [
         "gemini-2.5-flash",
@@ -181,10 +212,10 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         "gemini-3.0-pro"
     ];
 
-    public List<string> STTEngineOptions { get; } =
+    public List<DisplayOption> STTEngineOptions { get; } =
     [
-        "whisper",
-        "gpt4o_mini_transcribe"
+        new("whisper", "Local Whisper Model"),
+        new("gpt4o_mini_transcribe", "GPT-4o-mini Transcribe (Cloud)")
     ];
 
     public List<string> WhisperModelOptions { get; } =
@@ -204,6 +235,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         {
             _preferences.SelectedModel = value;
             OnPropertyChanged();
+            RefreshSubscriptionPlanCards();
         }
     }
 
@@ -217,29 +249,6 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         }
     }
 
-    public double Temperature
-    {
-        get => _preferences.GenerationTemperature;
-        set
-        {
-            _preferences.GenerationTemperature = Math.Clamp(value, 0.0, 1.0);
-            OnPropertyChanged();
-            OnPropertyChanged(nameof(TemperatureText));
-        }
-    }
-
-    public string TemperatureText => $"{Temperature:F1}";
-
-    public int MaxOutputTokens
-    {
-        get => _preferences.MaxOutputTokens;
-        set
-        {
-            _preferences.MaxOutputTokens = Math.Max(128, value);
-            OnPropertyChanged();
-        }
-    }
-
     public string SelectedSTTEngine
     {
         get => _preferences.TranscriptionEngine;
@@ -248,14 +257,22 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
             _preferences.TranscriptionEngine = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(SelectedSTTEngineDescription));
+            OnPropertyChanged(nameof(ShowWhisperModelSelector));
+
+            if (string.Equals(value, "whisper", StringComparison.OrdinalIgnoreCase))
+            {
+                _ = _session.InitializeAsync();
+            }
         }
     }
 
     public string SelectedSTTEngineDescription => SelectedSTTEngine switch
     {
-        "gpt4o_mini_transcribe" => "Cloud transcription via OpenAI. Requires internet and an OpenAI API key.",
-        _ => "Local Whisper transcription. Runs on-device and mirrors the macOS baseline.",
+        "gpt4o_mini_transcribe" => "Cloud transcription via the OpenAI proxy. Requires sign-in and internet.",
+        _ => "Local Whisper transcription. Runs on-device and matches the macOS baseline.",
     };
+
+    public bool ShowWhisperModelSelector => string.Equals(SelectedSTTEngine, "whisper", StringComparison.OrdinalIgnoreCase);
 
     public string SelectedWhisperModel
     {
@@ -264,6 +281,11 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         {
             _preferences.SelectedWhisperModel = value;
             OnPropertyChanged();
+
+            if (ShowWhisperModelSelector)
+            {
+                _ = _session.InitializeAsync();
+            }
         }
     }
 
@@ -272,7 +294,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         get => _preferences.OverlayOpacity;
         set
         {
-            _preferences.OverlayOpacity = Math.Clamp(value, 0.4, 1.0);
+            _preferences.OverlayOpacity = Math.Clamp(value, 0.5, 1.0);
             OnPropertyChanged();
             OnPropertyChanged(nameof(OverlayOpacityText));
         }
@@ -360,84 +382,235 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         {
             _preferences.MobileSyncEnabled = value;
             _preferences.CompanionModeEnabled = value;
+            if (value)
+            {
+                LocalWebServer.Shared.Start();
+            }
+            else
+            {
+                LocalWebServer.Shared.Stop();
+            }
             OnPropertyChanged();
-            OnPropertyChanged(nameof(MobileSyncStatusText));
-            OnPropertyChanged(nameof(MobileSyncLinkText));
-            OnPropertyChanged(nameof(MobileSyncDeviceText));
+            NotifyCompanionStateChanged();
         }
+    }
+
+    public bool IsAuthenticated => SupabaseService.Shared.IsAuthenticated;
+    public string CurrentUserEmail => SupabaseService.Shared.CurrentUser?.Email ?? "-";
+    public string AccountStatusText => IsAuthenticated
+        ? "Connected | API keys are managed securely on the server"
+        : "Not signed in | sign in to use AI, billing, and cloud features";
+    public string CurrentPlanName => _subscription.CurrentPlan?.Name ?? "Free";
+    public string CurrentPlanPrice => _subscription.IsFreePlan
+        ? "Free"
+        : _subscription.FormatPrice(_subscription.CurrentPlan?.PriceUsdCents ?? 0, _subscription.CurrentPlan?.PriceBdtCents ?? 0) + "/month";
+    public string CurrentPlanRenewalText => _subscription.Subscription?.CurrentPeriodEnd is { Length: > 0 } periodEnd
+        ? $"Renews: {periodEnd}"
+        : "No billing period active";
+    public string UsageMinutesText => _subscription.MinutesLimit == -1
+        ? $"{_subscription.MinutesUsed:F1} / infinity min"
+        : $"{_subscription.MinutesUsed:F1} / {_subscription.MinutesLimit} min";
+    public string UsageRequestsText => $"{_subscription.UsageSummary?.TotalRequests ?? 0} requests this period";
+    public double UsagePercent => _subscription.UsagePercent;
+    public string PromoCode
+    {
+        get => _promoCode;
+        set
+        {
+            if (SetField(ref _promoCode, value))
+            {
+                CommandManager.InvalidateRequerySuggested();
+            }
+        }
+    }
+
+    public string PromoMessage
+    {
+        get => _promoMessage;
+        private set => SetField(ref _promoMessage, value);
+    }
+
+    public bool PromoIsSuccess
+    {
+        get => _promoIsSuccess;
+        private set => SetField(ref _promoIsSuccess, value);
+    }
+
+    public bool IsApplyingPromo
+    {
+        get => _isApplyingPromo;
+        private set
+        {
+            if (SetField(ref _isApplyingPromo, value))
+            {
+                CommandManager.InvalidateRequerySuggested();
+            }
+        }
+    }
+
+    public bool IsParsingProfile
+    {
+        get => _isParsingProfile;
+        private set
+        {
+            if (SetField(ref _isParsingProfile, value))
+            {
+                CommandManager.InvalidateRequerySuggested();
+            }
+        }
+    }
+
+    public string ProfileParseStatus
+    {
+        get => _profileParseStatus;
+        private set => SetField(ref _profileParseStatus, value);
     }
 
     public string MobileSyncStatusText => MobileSyncEnabled
-        ? "Companion mode is enabled. The Windows LAN mirror shell is staged for parity wiring."
-        : "Companion mode is disabled.";
-
-    public string MobileSyncLinkText => MobileSyncEnabled
-        ? "Local companion URL will appear here once the Windows server is attached."
-        : "Enable Mobile Sync to prepare a companion session.";
-
-    public string MobileSyncDeviceText => MobileSyncEnabled
-        ? "0 devices connected"
-        : "No companion devices";
-
-    public string ApiKeyStatus { get; private set; } = string.Empty;
-    public string OpenAiApiKeyStatus { get; private set; } = string.Empty;
-    public string NewApiKey { get; set; } = string.Empty;
-    public string NewOpenAiApiKey { get; set; } = string.Empty;
-
-    public ObservableCollection<MeetingSession> SessionHistory { get; } = new();
+        ? (LocalWebServer.Shared.IsRunning ? "Stealth mirroring is live on your local network." : "Starting local companion server...")
+        : "Mobile Sync is off.";
+    public string MobileSyncLinkText => LocalWebServer.Shared.LocalUrl?.AbsoluteUri ?? "Enable Mobile Sync to generate a companion link.";
+    public string MobileSyncDeviceText => LocalWebServer.Shared.ConnectedDevices == 0
+        ? "No devices connected"
+        : $"{LocalWebServer.Shared.ConnectedDevices} device(s) connected";
+    public bool HasMobileSyncLink => LocalWebServer.Shared.LocalUrl is not null;
     public bool HasNoSessions => SessionHistory.Count == 0;
-    public string CacheStatusText => $"{ResponseCache.Shared.Count} entries ({ResponseCache.Shared.EstimatedSizeBytes / 1024.0:F0} KB)";
+    public string CacheStatusText => $"{ResponseCache.Shared.Count} entries | {ResponseCache.Shared.EstimatedSizeBytes / 1024.0:F0} KB";
     public string SessionCountText => $"{SessionHistory.Count} sessions";
-    public string SessionStatsText => $"{_session.QuestionsAnswered} answered • ${_session.SessionCost:F3} this session";
+    public string SessionStatsText => $"{_session.QuestionsAnswered} answered | ${_session.SessionCost:F3} this session";
 
-    public ICommand SaveApiKeyCommand { get; }
-    public ICommand DeleteApiKeyCommand { get; }
-    public ICommand SaveOpenAiApiKeyCommand { get; }
-    public ICommand DeleteOpenAiApiKeyCommand { get; }
-    public ICommand ClearCacheCommand { get; }
-    public ICommand DeleteSessionCommand { get; }
-    public ICommand DeleteAllSessionsCommand { get; }
-    public ICommand WipeAllDataCommand { get; }
-
-    private void SaveApiKey()
+    private void OpenAuthWindow()
     {
-        if (string.IsNullOrWhiteSpace(NewApiKey))
+        if (Application.Current is App app)
         {
-            ApiKeyStatus = "Enter a Gemini API key";
-            OnPropertyChanged(nameof(ApiKeyStatus));
+            app.ShowAuthWindow();
+        }
+    }
+
+    private async void SignOut()
+    {
+        await SupabaseService.Shared.SignOutAsync();
+        _session.StopSession();
+    }
+
+    private async void RefreshSubscription()
+    {
+        if (!IsAuthenticated)
+        {
             return;
         }
 
-        _credentials.SaveApiKey(NewApiKey.Trim());
-        _session.SetApiKey(NewApiKey.Trim());
-        NewApiKey = string.Empty;
-        RefreshSecretStatus();
+        await _subscription.RefreshAsync();
+        RefreshSubscriptionPlanCards();
+        NotifySubscriptionStateChanged();
     }
 
-    private void DeleteApiKey()
+    private async void UpgradePlan(object? parameter)
     {
-        _credentials.DeleteApiKey();
-        RefreshSecretStatus();
-    }
-
-    private void SaveOpenAiApiKey()
-    {
-        if (string.IsNullOrWhiteSpace(NewOpenAiApiKey))
+        if (parameter is not string planId || string.IsNullOrWhiteSpace(planId) || !IsAuthenticated)
         {
-            OpenAiApiKeyStatus = "Enter an OpenAI API key";
-            OnPropertyChanged(nameof(OpenAiApiKeyStatus));
             return;
         }
 
-        _credentials.SaveOpenAiKey(NewOpenAiApiKey.Trim());
-        NewOpenAiApiKey = string.Empty;
-        RefreshSecretStatus();
+        try
+        {
+            var url = await _subscription.CreateCheckoutUrlAsync(planId, string.IsNullOrWhiteSpace(PromoCode) ? null : PromoCode.Trim());
+            Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            PromoMessage = ex.Message;
+            PromoIsSuccess = false;
+        }
     }
 
-    private void DeleteOpenAiApiKey()
+    private async void OpenBillingPortal()
     {
-        _credentials.DeleteOpenAiApiKey();
-        RefreshSecretStatus();
+        try
+        {
+            var url = await _subscription.CreatePortalUrlAsync();
+            Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            PromoMessage = ex.Message;
+            PromoIsSuccess = false;
+        }
+    }
+
+    private async void ApplyPromoCode()
+    {
+        if (!IsAuthenticated || string.IsNullOrWhiteSpace(PromoCode))
+        {
+            return;
+        }
+
+        IsApplyingPromo = true;
+        PromoMessage = string.Empty;
+
+        try
+        {
+            var result = await _subscription.ValidatePromoCodeAsync(PromoCode);
+            PromoIsSuccess = result.IsValid;
+            PromoMessage = result.IsValid
+                ? $"Promo applied | {result.DiscountPercent ?? 0}% off"
+                : result.ErrorMessage ?? "Invalid promo code";
+        }
+        catch (Exception ex)
+        {
+            PromoIsSuccess = false;
+            PromoMessage = ex.Message;
+        }
+        finally
+        {
+            IsApplyingPromo = false;
+        }
+    }
+
+    private async void ParseResume()
+    {
+        if (string.IsNullOrWhiteSpace(ResumeText))
+        {
+            return;
+        }
+
+        IsParsingProfile = true;
+        ProfileParseStatus = string.Empty;
+
+        try
+        {
+            var parsed = await ResumeParsingService.Shared.ParseTextAsync(ResumeText);
+            var updatedProfile = _profile;
+            if (!string.IsNullOrWhiteSpace(parsed.Industry))
+            {
+                updatedProfile.Industry = parsed.Industry.Trim();
+            }
+            if (!string.IsNullOrWhiteSpace(parsed.Role))
+            {
+                updatedProfile.Role = parsed.Role.Trim();
+            }
+            if (!string.IsNullOrWhiteSpace(parsed.ExperienceLevel))
+            {
+                updatedProfile.ExperienceLevel = parsed.ExperienceLevel.Trim();
+            }
+            if (!string.IsNullOrWhiteSpace(parsed.ExtraContext))
+            {
+                updatedProfile.ExtraContext = parsed.ExtraContext.Trim();
+            }
+
+            _profile = updatedProfile;
+            ProfileManager.Shared.SaveProfile(_profile);
+            NotifyProfileChanged();
+            ProfileParseStatus = "Profile updated from your resume text.";
+        }
+        catch (Exception ex)
+        {
+            ProfileParseStatus = ex.Message;
+        }
+        finally
+        {
+            IsParsingProfile = false;
+        }
     }
 
     private void ClearCache()
@@ -461,44 +634,46 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         RefreshSessionHistory();
     }
 
-    private void WipeAllData()
+    private async void WipeAllData()
     {
         ResponseCache.Shared.Clear();
         SessionStore.Shared.DeleteAll();
-        _credentials.DeleteApiKey();
         _credentials.DeleteOpenAiApiKey();
         _preferences.ResetAll();
+        LocalWebServer.Shared.Stop();
+        await SupabaseService.Shared.SignOutAsync();
 
         var replacement = UserProfileModel.CreateDefault();
         replacement.Id = _profile.Id;
         _profile = replacement;
         ProfileManager.Shared.SaveProfile(_profile);
 
-        RefreshSecretStatus();
+        PromoCode = string.Empty;
+        PromoMessage = string.Empty;
+        ProfileParseStatus = string.Empty;
         RefreshSessionHistory();
-        NotifyProfileReset();
+        NotifyProfileChanged();
+        NotifyPreferenceChanged();
+        NotifySubscriptionStateChanged();
+        NotifyCompanionStateChanged();
         OnPropertyChanged(nameof(CacheStatusText));
         OnPropertyChanged(nameof(SessionStatsText));
-        OnPropertyChanged(nameof(MobileSyncEnabled));
-        OnPropertyChanged(nameof(MobileSyncStatusText));
-        OnPropertyChanged(nameof(MobileSyncLinkText));
-        OnPropertyChanged(nameof(MobileSyncDeviceText));
     }
 
-    private void RefreshSecretStatus()
+    private void CopyCompanionLink()
     {
-        var geminiKey = _credentials.GetApiKey();
-        ApiKeyStatus = string.IsNullOrWhiteSpace(geminiKey)
-            ? "No Gemini API key configured"
-            : $"Gemini key configured ({geminiKey[..Math.Min(8, geminiKey.Length)]}...)";
+        if (LocalWebServer.Shared.LocalUrl is { } url)
+        {
+            Clipboard.SetText(url.AbsoluteUri);
+        }
+    }
 
-        var openAiKey = _credentials.GetOpenAiApiKey();
-        OpenAiApiKeyStatus = string.IsNullOrWhiteSpace(openAiKey)
-            ? "No OpenAI API key configured"
-            : $"OpenAI key configured ({openAiKey[..Math.Min(8, openAiKey.Length)]}...)";
-
-        OnPropertyChanged(nameof(ApiKeyStatus));
-        OnPropertyChanged(nameof(OpenAiApiKeyStatus));
+    private void OpenCompanionLink()
+    {
+        if (LocalWebServer.Shared.LocalUrl is { } url)
+        {
+            Process.Start(new ProcessStartInfo { FileName = url.AbsoluteUri, UseShellExecute = true });
+        }
     }
 
     private void RefreshSessionHistory()
@@ -514,9 +689,21 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(SessionStatsText));
     }
 
-    private void PersistProfile()
+    private void RefreshSubscriptionPlanCards()
     {
-        ProfileManager.Shared.DebouncedSaveProfile(_profile);
+        SubscriptionPlans.Clear();
+        foreach (var plan in _subscription.AllPlans.OrderBy(plan => plan.SortOrder))
+        {
+            SubscriptionPlans.Add(new SubscriptionPlanCard(
+                plan.Id,
+                plan.Name,
+                _subscription.FormatPrice(plan.PriceUsdCents, plan.PriceBdtCents),
+                plan.UsageLimitMinutes == -1 ? "Unlimited minutes" : $"{plan.UsageLimitMinutes} min / month",
+                plan.Id == _subscription.PlanId,
+                plan.Id != _subscription.PlanId));
+        }
+
+        OnPropertyChanged(nameof(SubscriptionPlans));
     }
 
     private void UpdateProfile<T>(Func<T> getter, Action<T> setter, T value, string propertyName)
@@ -527,11 +714,11 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         }
 
         setter(value);
-        PersistProfile();
+        ProfileManager.Shared.DebouncedSaveProfile(_profile);
         OnPropertyChanged(propertyName);
     }
 
-    private void NotifyProfileReset()
+    private void NotifyProfileChanged()
     {
         OnPropertyChanged(nameof(ProfileName));
         OnPropertyChanged(nameof(Industry));
@@ -540,18 +727,19 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(CompanyName));
         OnPropertyChanged(nameof(JobDescription));
         OnPropertyChanged(nameof(JobPostURL));
+        OnPropertyChanged(nameof(ResumeText));
         OnPropertyChanged(nameof(Tone));
         OnPropertyChanged(nameof(ResponseLength));
         OnPropertyChanged(nameof(MeetingType));
         OnPropertyChanged(nameof(UseBulletPoints));
         OnPropertyChanged(nameof(SimpleLanguage));
         OnPropertyChanged(nameof(ExtraContext));
-        OnPropertyChanged(nameof(InterviewLanguage));
+    }
+
+    private void NotifyPreferenceChanged()
+    {
         OnPropertyChanged(nameof(SelectedModel));
         OnPropertyChanged(nameof(AdaptiveModelSelection));
-        OnPropertyChanged(nameof(Temperature));
-        OnPropertyChanged(nameof(TemperatureText));
-        OnPropertyChanged(nameof(MaxOutputTokens));
         OnPropertyChanged(nameof(SelectedSTTEngine));
         OnPropertyChanged(nameof(SelectedSTTEngineDescription));
         OnPropertyChanged(nameof(SelectedWhisperModel));
@@ -565,6 +753,59 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(TeleprompterMode));
         OnPropertyChanged(nameof(MetronomeEnabled));
         OnPropertyChanged(nameof(EnableProcessDisguise));
+        OnPropertyChanged(nameof(MobileSyncEnabled));
+    }
+
+    private void NotifySubscriptionStateChanged()
+    {
+        RefreshSubscriptionPlanCards();
+        OnPropertyChanged(nameof(IsAuthenticated));
+        OnPropertyChanged(nameof(CurrentUserEmail));
+        OnPropertyChanged(nameof(AccountStatusText));
+        OnPropertyChanged(nameof(CurrentPlanName));
+        OnPropertyChanged(nameof(CurrentPlanPrice));
+        OnPropertyChanged(nameof(CurrentPlanRenewalText));
+        OnPropertyChanged(nameof(UsageMinutesText));
+        OnPropertyChanged(nameof(UsageRequestsText));
+        OnPropertyChanged(nameof(UsagePercent));
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    private void NotifyCompanionStateChanged()
+    {
+        OnPropertyChanged(nameof(MobileSyncStatusText));
+        OnPropertyChanged(nameof(MobileSyncLinkText));
+        OnPropertyChanged(nameof(MobileSyncDeviceText));
+        OnPropertyChanged(nameof(HasMobileSyncLink));
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    private void HandleSupabaseStateChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (!string.IsNullOrEmpty(e.PropertyName) && e.PropertyName != nameof(SupabaseService.IsAuthenticated) && e.PropertyName != nameof(SupabaseService.CurrentUser))
+        {
+            return;
+        }
+
+        NotifySubscriptionStateChanged();
+        if (SupabaseService.Shared.IsAuthenticated)
+        {
+            _ = _subscription.RefreshAsync();
+        }
+    }
+
+    private void HandleSubscriptionStateChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        _ = sender;
+        _ = e;
+        NotifySubscriptionStateChanged();
+    }
+
+    private void HandleCompanionStateChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        _ = sender;
+        _ = e;
+        NotifyCompanionStateChanged();
     }
 
     private static string NormalizeTone(string value) => value switch
@@ -583,6 +824,31 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         _ => value
     };
 
+    private bool SetField<T>(ref T field, T value, [CallerMemberName] string? name = null)
+    {
+        if (EqualityComparer<T>.Default.Equals(field, value))
+        {
+            return false;
+        }
+
+        field = value;
+        OnPropertyChanged(name);
+        return true;
+    }
+
     private void OnPropertyChanged([CallerMemberName] string? name = null)
         => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }
+
+public sealed record DisplayOption(string Value, string DisplayName);
+
+public sealed record SubscriptionPlanCard(
+    string Id,
+    string Name,
+    string PriceText,
+    string UsageText,
+    bool IsCurrent,
+    bool CanUpgrade);
+
+
+

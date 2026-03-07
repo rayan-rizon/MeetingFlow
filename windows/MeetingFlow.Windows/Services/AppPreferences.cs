@@ -211,10 +211,11 @@ public sealed class AppPreferences
         public bool CompanionModeEnabled { get; set; }
         public bool EnableProcessDisguise { get; set; }
         public string SelectedModel { get; set; } = "gemini-2.5-flash";
-        public string SelectedWhisperModel { get; set; } = "base";
+        public string SelectedWhisperModel { get; set; } = "base.en";
         public double GenerationTemperature { get; set; } = AppConfig.GenerationTemperature;
         public int MaxOutputTokens { get; set; } = AppConfig.MaxOutputTokens;
         public string TranscriptionEngine { get; set; } = "whisper";
         public bool MobileSyncEnabled { get; set; }
     }
 }
+

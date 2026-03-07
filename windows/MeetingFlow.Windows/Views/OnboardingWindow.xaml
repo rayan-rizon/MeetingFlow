@@ -3,379 +3,206 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:conv="clr-namespace:MeetingFlow.Windows.Converters"
         Title="Meeting Flow Setup"
-        Width="560"
-        Height="640"
+        Width="640"
+        Height="760"
         ResizeMode="NoResize"
         WindowStartupLocation="CenterScreen"
-        Background="#0A1016">
+        Background="{DynamicResource PageBackgroundBrush}">
 
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis" />
         <conv:InverseBooleanToVisibilityConverter x:Key="InverseBoolToVis" />
 
-        <SolidColorBrush x:Key="WindowBrush" Color="#0C131C" />
-        <SolidColorBrush x:Key="CardBrush" Color="#14202B" />
-        <SolidColorBrush x:Key="BorderBrush" Color="#2A3A4A" />
-        <SolidColorBrush x:Key="TextBrush" Color="#F4F7FA" />
-        <SolidColorBrush x:Key="MutedBrush" Color="#A3B0BF" />
-        <SolidColorBrush x:Key="AccentBrush" Color="#D98A32" />
+        <Style x:Key="StepDotStyle" TargetType="Ellipse">
+            <Setter Property="Width" Value="10" />
+            <Setter Property="Height" Value="10" />
+            <Setter Property="Margin" Value="6,0" />
+            <Setter Property="Fill" Value="{DynamicResource ControlBorderBrush}" />
+        </Style>
 
-        <Style TargetType="TextBox">
-            <Setter Property="Background" Value="{StaticResource CardBrush}" />
-            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
-            <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />
+        <Style x:Key="KeycapStyle" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource CardSecondaryBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Padding" Value="12,9" />
-            <Setter Property="FontSize" Value="13" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="10,6" />
+            <Setter Property="Margin" Value="0,0,8,0" />
         </Style>
 
-        <Style TargetType="ComboBox">
-            <Setter Property="Background" Value="{StaticResource CardBrush}" />
-            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
-            <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Padding" Value="10,8" />
-            <Setter Property="FontSize" Value="13" />
-        </Style>
-
-        <Style x:Key="PrimaryButton" TargetType="Button">
-            <Setter Property="Background" Value="{StaticResource AccentBrush}" />
-            <Setter Property="Foreground" Value="#11161C" />
-            <Setter Property="Padding" Value="24,11" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}"
-                                CornerRadius="999"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter Property="Opacity" Value="0.35" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <Style x:Key="GhostButton" TargetType="Button">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
-            <Setter Property="Padding" Value="16,11" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-        </Style>
-
-        <Style x:Key="CardStyle" TargetType="Border">
-            <Setter Property="Background" Value="{StaticResource CardBrush}" />
-            <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="18" />
-            <Setter Property="Padding" Value="22,20" />
+        <Style x:Key="InfoCardStyle" TargetType="Border" BasedOn="{StaticResource SecondarySectionCardStyle}">
+            <Setter Property="Padding" Value="18,16" />
+            <Setter Property="Margin" Value="0,0,0,14" />
         </Style>
     </Window.Resources>
 
-    <Grid Background="{StaticResource WindowBrush}">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
-        </Grid.RowDefinitions>
+    <Grid Background="{DynamicResource PageBackgroundBrush}">
+        <Ellipse Width="260" Height="260" Fill="#22E09333" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-70,-110,0,0" IsHitTestVisible="False" />
+        <Ellipse Width="320" Height="320" Fill="#1247A4FF" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-100,-140" IsHitTestVisible="False" />
 
-        <StackPanel Grid.Row="0"
-                    Orientation="Horizontal"
-                    HorizontalAlignment="Center"
-                    Margin="0,28,0,0">
-            <Ellipse Width="10" Height="10" Margin="6,0" Fill="#273545">
-                <Ellipse.Style>
-                    <Style TargetType="Ellipse">
-                        <Setter Property="Fill" Value="#273545" />
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding IsStep1}" Value="True">
-                                <Setter Property="Fill" Value="{StaticResource AccentBrush}" />
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </Ellipse.Style>
-            </Ellipse>
-            <Ellipse Width="10" Height="10" Margin="6,0">
-                <Ellipse.Style>
-                    <Style TargetType="Ellipse">
-                        <Setter Property="Fill" Value="#273545" />
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding IsStep2}" Value="True">
-                                <Setter Property="Fill" Value="{StaticResource AccentBrush}" />
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </Ellipse.Style>
-            </Ellipse>
-            <Ellipse Width="10" Height="10" Margin="6,0">
-                <Ellipse.Style>
-                    <Style TargetType="Ellipse">
-                        <Setter Property="Fill" Value="#273545" />
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding IsStep3}" Value="True">
-                                <Setter Property="Fill" Value="{StaticResource AccentBrush}" />
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </Ellipse.Style>
-            </Ellipse>
-            <Ellipse Width="10" Height="10" Margin="6,0">
-                <Ellipse.Style>
-                    <Style TargetType="Ellipse">
-                        <Setter Property="Fill" Value="#273545" />
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding IsStep4}" Value="True">
-                                <Setter Property="Fill" Value="{StaticResource AccentBrush}" />
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </Ellipse.Style>
-            </Ellipse>
-            <Ellipse Width="10" Height="10" Margin="6,0">
-                <Ellipse.Style>
-                    <Style TargetType="Ellipse">
-                        <Setter Property="Fill" Value="#273545" />
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding IsStep5}" Value="True">
-                                <Setter Property="Fill" Value="{StaticResource AccentBrush}" />
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </Ellipse.Style>
-            </Ellipse>
-        </StackPanel>
-
-        <ScrollViewer Grid.Row="1"
-                      VerticalScrollBarVisibility="Auto"
-                      Margin="0,26,0,0">
-            <Grid Margin="42,0,42,0">
-                <StackPanel Visibility="{Binding IsStep1, Converter={StaticResource BoolToVis}}">
-                    <TextBlock Text="Set up the Windows shell."
-                               Foreground="{StaticResource TextBrush}"
-                               FontSize="30"
-                               FontWeight="SemiBold"
-                               TextAlignment="Center"
-                               Margin="0,0,0,12" />
-                    <TextBlock Text="Windows handles most permissions at the OS level. Meeting Flow will use your default microphone and optional system-audio capture once you enable it."
-                               Foreground="{StaticResource MutedBrush}"
-                               FontSize="14"
-                               TextWrapping="Wrap"
-                               TextAlignment="Center"
-                               Margin="0,0,0,24" />
-
-                    <Border Style="{StaticResource CardStyle}" Margin="0,0,0,14">
-                        <StackPanel>
-                            <TextBlock Text="Microphone"
-                                       Foreground="{StaticResource TextBrush}"
-                                       FontSize="16"
-                                       FontWeight="SemiBold"
-                                       Margin="0,0,0,6" />
-                            <TextBlock Text="Meeting Flow uses your default recording device. If audio is blocked, enable microphone access for desktop apps in Windows Settings."
-                                       Foreground="{StaticResource MutedBrush}"
-                                       TextWrapping="Wrap" />
-                        </StackPanel>
-                    </Border>
-
-                    <Border Style="{StaticResource CardStyle}">
-                        <StackPanel>
-                            <TextBlock Text="System Audio"
-                                       Foreground="{StaticResource TextBrush}"
-                                       FontSize="16"
-                                       FontWeight="SemiBold"
-                                       Margin="0,0,0,6" />
-                            <TextBlock Text="Enable system-audio capture later in Settings if you want interviewer attribution from loopback audio."
-                                       Foreground="{StaticResource MutedBrush}"
-                                       TextWrapping="Wrap" />
-                        </StackPanel>
-                    </Border>
-                </StackPanel>
-
-                <StackPanel Visibility="{Binding IsStep2, Converter={StaticResource BoolToVis}}">
-                    <TextBlock Text="Tailor the assistant."
-                               Foreground="{StaticResource TextBrush}"
-                               FontSize="30"
-                               FontWeight="SemiBold"
-                               TextAlignment="Center"
-                               Margin="0,0,0,12" />
-                    <TextBlock Text="These settings drive prompt language and Whisper model defaults. You can revise them later in Settings."
-                               Foreground="{StaticResource MutedBrush}"
-                               FontSize="14"
-                               TextWrapping="Wrap"
-                               TextAlignment="Center"
-                               Margin="0,0,0,24" />
-
-                    <Border Style="{StaticResource CardStyle}">
-                        <StackPanel>
-                            <TextBlock Text="Output language"
-                                       Foreground="{StaticResource MutedBrush}"
-                                       Margin="0,0,0,6" />
-                            <ComboBox SelectedItem="{Binding OutputLanguage}" ItemsSource="{Binding OutputLanguageOptions}" Margin="0,0,0,16" />
-
-                            <TextBlock Text="Meeting audio language"
-                                       Foreground="{StaticResource MutedBrush}"
-                                       Margin="0,0,0,6" />
-                            <ComboBox SelectedItem="{Binding MeetingAudioLanguage}" ItemsSource="{Binding MeetingAudioLanguageOptions}" />
-                        </StackPanel>
-                    </Border>
-                </StackPanel>
-
-                <StackPanel Visibility="{Binding IsStep3, Converter={StaticResource BoolToVis}}">
-                    <TextBlock Text="Add role details."
-                               Foreground="{StaticResource TextBrush}"
-                               FontSize="30"
-                               FontWeight="SemiBold"
-                               TextAlignment="Center"
-                               Margin="0,0,0,12" />
-                    <TextBlock Text="The active profile will use this role and experience level to shape hints and follow-ups."
-                               Foreground="{StaticResource MutedBrush}"
-                               FontSize="14"
-                               TextWrapping="Wrap"
-                               TextAlignment="Center"
-                               Margin="0,0,0,24" />
-
-                    <Border Style="{StaticResource CardStyle}">
-                        <StackPanel>
-                            <TextBlock Text="Target role"
-                                       Foreground="{StaticResource MutedBrush}"
-                                       Margin="0,0,0,6" />
-                            <ComboBox SelectedItem="{Binding TargetRole}" ItemsSource="{Binding RoleOptions}" Margin="0,0,0,14" />
-
-                            <TextBlock Text="Custom role"
-                                       Foreground="{StaticResource MutedBrush}"
-                                       Margin="0,0,0,6"
-                                       Visibility="{Binding IsCustomRoleVisible, Converter={StaticResource BoolToVis}}" />
-                            <TextBox Text="{Binding CustomRole, UpdateSourceTrigger=PropertyChanged}"
-                                     Visibility="{Binding IsCustomRoleVisible, Converter={StaticResource BoolToVis}}"
-                                     Margin="0,0,0,14" />
-
-                            <TextBlock Text="Years of experience"
-                                       Foreground="{StaticResource MutedBrush}"
-                                       Margin="0,0,0,6" />
-                            <ComboBox SelectedItem="{Binding YearsOfExperience}" ItemsSource="{Binding ExperienceOptions}" />
-                        </StackPanel>
-                    </Border>
-                </StackPanel>
-
-                <StackPanel Visibility="{Binding IsStep4, Converter={StaticResource BoolToVis}}">
-                    <TextBlock Text="Learn the hotkeys."
-                               Foreground="{StaticResource TextBrush}"
-                               FontSize="30"
-                               FontWeight="SemiBold"
-                               TextAlignment="Center"
-                               Margin="0,0,0,12" />
-                    <TextBlock Text="Keep the overlay compact while the interview runs, then expand it only when you need transcript and answer detail."
-                               Foreground="{StaticResource MutedBrush}"
-                               FontSize="14"
-                               TextWrapping="Wrap"
-                               TextAlignment="Center"
-                               Margin="0,0,0,24" />
-
-                    <Border Style="{StaticResource CardStyle}">
-                        <StackPanel>
-                            <Grid Margin="0,0,0,10">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="Toggle overlay"
-                                           Foreground="{StaticResource TextBrush}"
-                                           FontSize="14" />
-                                <TextBlock Grid.Column="1"
-                                           Text="Ctrl + Shift + Space"
-                                           Foreground="{StaticResource AccentBrush}"
-                                           FontFamily="Consolas" />
-                            </Grid>
-                            <Grid Margin="0,0,0,10">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="Stop capture"
-                                           Foreground="{StaticResource TextBrush}"
-                                           FontSize="14" />
-                                <TextBlock Grid.Column="1"
-                                           Text="Ctrl + Shift + S"
-                                           Foreground="{StaticResource AccentBrush}"
-                                           FontFamily="Consolas" />
-                            </Grid>
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="Cycle alternative responses"
-                                           Foreground="{StaticResource TextBrush}"
-                                           FontSize="14" />
-                                <TextBlock Grid.Column="1"
-                                           Text="Ctrl + Shift + Left / Right"
-                                           Foreground="{StaticResource AccentBrush}"
-                                           FontFamily="Consolas" />
-                            </Grid>
-                        </StackPanel>
-                    </Border>
-                </StackPanel>
-
-                <StackPanel Visibility="{Binding IsStep5, Converter={StaticResource BoolToVis}}">
-                    <TextBlock Text="Windows setup is ready."
-                               Foreground="{StaticResource TextBrush}"
-                               FontSize="30"
-                               FontWeight="SemiBold"
-                               TextAlignment="Center"
-                               Margin="0,0,0,12" />
-                    <TextBlock Text="The tray-first shell is configured. If you have not added a Gemini key yet, open Settings and use the AI &amp; Response tab before starting a live session."
-                               Foreground="{StaticResource MutedBrush}"
-                               FontSize="14"
-                               TextWrapping="Wrap"
-                               TextAlignment="Center"
-                               Margin="0,0,0,24" />
-
-                    <Border Style="{StaticResource CardStyle}">
-                        <StackPanel>
-                            <TextBlock Text="What happens next"
-                                       Foreground="{StaticResource TextBrush}"
-                                       FontSize="16"
-                                       FontWeight="SemiBold"
-                                       Margin="0,0,0,10" />
-                            <TextBlock Text="The overlay starts in a compact top-centered bar and expands downward when you open transcript mode."
-                                       Foreground="{StaticResource MutedBrush}"
-                                       TextWrapping="Wrap"
-                                       Margin="0,0,0,8" />
-                            <TextBlock Text="The active profile, interview language, and Whisper default are already saved."
-                                       Foreground="{StaticResource MutedBrush}"
-                                       TextWrapping="Wrap"
-                                       Margin="0,0,0,8" />
-                            <TextBlock Text="AI keys, privacy controls, and history management now live in Settings."
-                                       Foreground="{StaticResource MutedBrush}"
-                                       TextWrapping="Wrap" />
-                        </StackPanel>
-                    </Border>
-                </StackPanel>
-            </Grid>
-        </ScrollViewer>
-
-        <Border Grid.Row="2"
-                BorderBrush="{StaticResource BorderBrush}"
-                BorderThickness="0,1,0,0"
-                Padding="36,18">
+        <Border Margin="24" Style="{StaticResource WindowCardStyle}">
             <Grid>
-                <Button Style="{StaticResource GhostButton}"
-                        Command="{Binding BackCommand}"
-                        Content="Back"
-                        HorizontalAlignment="Left"
-                        Visibility="{Binding CanGoBack, Converter={StaticResource BoolToVis}}" />
-                <Button Style="{StaticResource PrimaryButton}"
-                        Command="{Binding NextCommand}"
-                        Content="{Binding NextButtonText}"
-                        HorizontalAlignment="Right"
-                        IsEnabled="{Binding CanGoNext}" />
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <StackPanel Grid.Row="0" Margin="34,28,34,0">
+                    <TextBlock Text="Meeting Flow for Windows"
+                               Foreground="{DynamicResource AccentBrush}"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               HorizontalAlignment="Center" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,18,0,0">
+                        <Ellipse>
+                            <Ellipse.Style>
+                                <Style TargetType="Ellipse" BasedOn="{StaticResource StepDotStyle}">
+                                    <Style.Triggers><DataTrigger Binding="{Binding IsStep1}" Value="True"><Setter Property="Fill" Value="{DynamicResource AccentBrush}" /></DataTrigger></Style.Triggers>
+                                </Style>
+                            </Ellipse.Style>
+                        </Ellipse>
+                        <Ellipse>
+                            <Ellipse.Style>
+                                <Style TargetType="Ellipse" BasedOn="{StaticResource StepDotStyle}">
+                                    <Style.Triggers><DataTrigger Binding="{Binding IsStep2}" Value="True"><Setter Property="Fill" Value="{DynamicResource AccentBrush}" /></DataTrigger></Style.Triggers>
+                                </Style>
+                            </Ellipse.Style>
+                        </Ellipse>
+                        <Ellipse>
+                            <Ellipse.Style>
+                                <Style TargetType="Ellipse" BasedOn="{StaticResource StepDotStyle}">
+                                    <Style.Triggers><DataTrigger Binding="{Binding IsStep3}" Value="True"><Setter Property="Fill" Value="{DynamicResource AccentBrush}" /></DataTrigger></Style.Triggers>
+                                </Style>
+                            </Ellipse.Style>
+                        </Ellipse>
+                        <Ellipse>
+                            <Ellipse.Style>
+                                <Style TargetType="Ellipse" BasedOn="{StaticResource StepDotStyle}">
+                                    <Style.Triggers><DataTrigger Binding="{Binding IsStep4}" Value="True"><Setter Property="Fill" Value="{DynamicResource AccentBrush}" /></DataTrigger></Style.Triggers>
+                                </Style>
+                            </Ellipse.Style>
+                        </Ellipse>
+                        <Ellipse>
+                            <Ellipse.Style>
+                                <Style TargetType="Ellipse" BasedOn="{StaticResource StepDotStyle}">
+                                    <Style.Triggers><DataTrigger Binding="{Binding IsStep5}" Value="True"><Setter Property="Fill" Value="{DynamicResource AccentBrush}" /></DataTrigger></Style.Triggers>
+                                </Style>
+                            </Ellipse.Style>
+                        </Ellipse>
+                    </StackPanel>
+                </StackPanel>
+
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,24,0,0">
+                    <Grid Margin="42,0,42,10">
+                        <StackPanel Visibility="{Binding IsStep1, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="Set up the Windows shell." Style="{StaticResource PageTitleStyle}" Margin="0,0,0,12" />
+                            <TextBlock Text="Windows handles most permissions at the OS level. Meeting Flow will use your default microphone and optional system-audio capture once you enable it." Style="{StaticResource PageSubtitleStyle}" Margin="12,0,12,28" />
+
+                            <Border Style="{StaticResource SectionCardStyle}" Margin="0,0,0,16">
+                                <StackPanel>
+                                    <TextBlock Text="Microphone" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,8" />
+                                    <TextBlock Text="Meeting Flow uses your default recording device. If audio is blocked, enable microphone access for desktop apps in Windows Settings." Style="{StaticResource BodyTextStyle}" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource SecondarySectionCardStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="System Audio" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,8" />
+                                    <TextBlock Text="Enable system-audio capture later in Settings if you want interviewer attribution from loopback audio." Style="{StaticResource BodyTextStyle}" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+
+                        <StackPanel Visibility="{Binding IsStep2, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="Tailor the assistant." Style="{StaticResource PageTitleStyle}" Margin="0,0,0,12" />
+                            <TextBlock Text="These settings drive prompt language and Whisper model defaults. You can revise them later in Settings." Style="{StaticResource PageSubtitleStyle}" Margin="18,0,18,28" />
+
+                            <Border Style="{StaticResource SectionCardStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="Output language" Style="{StaticResource FieldLabelStyle}" />
+                                    <ComboBox SelectedItem="{Binding OutputLanguage}" ItemsSource="{Binding OutputLanguageOptions}" Margin="0,0,0,18" MinHeight="46" />
+
+                                    <TextBlock Text="Meeting audio language" Style="{StaticResource FieldLabelStyle}" />
+                                    <ComboBox SelectedItem="{Binding MeetingAudioLanguage}" ItemsSource="{Binding MeetingAudioLanguageOptions}" MinHeight="46" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+
+                        <StackPanel Visibility="{Binding IsStep3, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="Add role details." Style="{StaticResource PageTitleStyle}" Margin="0,0,0,12" />
+                            <TextBlock Text="The active profile will use this role and experience level to shape hints and follow-ups." Style="{StaticResource PageSubtitleStyle}" Margin="18,0,18,28" />
+
+                            <Border Style="{StaticResource SectionCardStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="Target role" Style="{StaticResource FieldLabelStyle}" />
+                                    <ComboBox SelectedItem="{Binding TargetRole}" ItemsSource="{Binding RoleOptions}" Margin="0,0,0,16" MinHeight="46" />
+
+                                    <TextBlock Text="Custom role" Style="{StaticResource FieldLabelStyle}" Visibility="{Binding IsCustomRoleVisible, Converter={StaticResource BoolToVis}}" />
+                                    <TextBox Text="{Binding CustomRole, UpdateSourceTrigger=PropertyChanged}" Visibility="{Binding IsCustomRoleVisible, Converter={StaticResource BoolToVis}}" Margin="0,0,0,16" />
+
+                                    <TextBlock Text="Years of experience" Style="{StaticResource FieldLabelStyle}" />
+                                    <ComboBox SelectedItem="{Binding YearsOfExperience}" ItemsSource="{Binding ExperienceOptions}" MinHeight="46" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+
+                        <StackPanel Visibility="{Binding IsStep4, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="Learn the hotkeys." Style="{StaticResource PageTitleStyle}" Margin="0,0,0,12" />
+                            <TextBlock Text="Keep the overlay compact while the interview runs, then expand it only when you need transcript and answer detail." Style="{StaticResource PageSubtitleStyle}" Margin="18,0,18,28" />
+
+                            <Border Style="{StaticResource SectionCardStyle}">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,14">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                        <TextBlock Text="Toggle overlay" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" VerticalAlignment="Center" />
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal"><Border Style="{StaticResource KeycapStyle}"><TextBlock Text="Ctrl" Foreground="{DynamicResource TextSecondaryBrush}" FontWeight="SemiBold" /></Border><Border Style="{StaticResource KeycapStyle}"><TextBlock Text="Shift" Foreground="{DynamicResource TextSecondaryBrush}" FontWeight="SemiBold" /></Border><Border Style="{StaticResource KeycapStyle}"><TextBlock Text="Space" Foreground="{DynamicResource TextSecondaryBrush}" FontWeight="SemiBold" /></Border></StackPanel>
+                                    </Grid>
+                                    <Grid Margin="0,0,0,14">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                        <TextBlock Text="Stop capture" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" VerticalAlignment="Center" />
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal"><Border Style="{StaticResource KeycapStyle}"><TextBlock Text="Ctrl" Foreground="{DynamicResource TextSecondaryBrush}" FontWeight="SemiBold" /></Border><Border Style="{StaticResource KeycapStyle}"><TextBlock Text="Shift" Foreground="{DynamicResource TextSecondaryBrush}" FontWeight="SemiBold" /></Border><Border Style="{StaticResource KeycapStyle}"><TextBlock Text="S" Foreground="{DynamicResource TextSecondaryBrush}" FontWeight="SemiBold" /></Border></StackPanel>
+                                    </Grid>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                        <TextBlock Text="Cycle alternative responses" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" VerticalAlignment="Center" />
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal"><Border Style="{StaticResource KeycapStyle}"><TextBlock Text="Ctrl" Foreground="{DynamicResource TextSecondaryBrush}" FontWeight="SemiBold" /></Border><Border Style="{StaticResource KeycapStyle}"><TextBlock Text="Shift" Foreground="{DynamicResource TextSecondaryBrush}" FontWeight="SemiBold" /></Border><Border Style="{StaticResource KeycapStyle}"><TextBlock Text="Left/Right" Foreground="{DynamicResource TextSecondaryBrush}" FontWeight="SemiBold" /></Border></StackPanel>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+
+                        <StackPanel Visibility="{Binding IsStep5, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="Windows setup is ready." Style="{StaticResource PageTitleStyle}" Margin="0,0,0,12" />
+                            <TextBlock Text="The tray-first shell is configured. Sign in when you are ready, then review AI, billing, and privacy controls in Settings before starting a live session." Style="{StaticResource PageSubtitleStyle}" Margin="18,0,18,28" />
+
+                            <Border Style="{StaticResource SectionCardStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="What happens next" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,10" />
+                                    <TextBlock Text="The overlay starts in a compact top-centered bar and expands downward when you open transcript mode." Style="{StaticResource BodyTextStyle}" Margin="0,0,0,10" />
+                                    <TextBlock Text="The active profile, interview language, and Whisper default are already saved." Style="{StaticResource BodyTextStyle}" Margin="0,0,0,10" />
+                                    <TextBlock Text="AI controls, privacy settings, and history management now live in Settings." Style="{StaticResource BodyTextStyle}" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Grid>
+                </ScrollViewer>
+
+                <Border Grid.Row="2" BorderBrush="{DynamicResource WindowStrokeBrush}" BorderThickness="0,1,0,0" Padding="34,18">
+                    <Grid>
+                        <Button Style="{StaticResource GhostButtonStyle}"
+                                Command="{Binding BackCommand}"
+                                Content="Back"
+                                HorizontalAlignment="Left"
+                                Visibility="{Binding CanGoBack, Converter={StaticResource BoolToVis}}" />
+                        <Button Style="{StaticResource PrimaryButtonStyle}"
+                                Command="{Binding NextCommand}"
+                                Content="{Binding NextButtonText}"
+                                HorizontalAlignment="Right"
+                                IsEnabled="{Binding CanGoNext}" />
+                    </Grid>
+                </Border>
             </Grid>
         </Border>
     </Grid>
 </Window>
+

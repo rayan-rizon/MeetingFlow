@@ -9,24 +9,43 @@ namespace MeetingFlow.Windows.ViewModels;
 
 /// <summary>
 /// Windows onboarding aligned to the macOS flow:
-/// permissions, tailoring, role/details, hotkeys, done.
+/// permissions, tailoring, role details, hotkeys, done.
 /// </summary>
 public sealed class OnboardingViewModel : INotifyPropertyChanged
 {
     public const int PermissionsTabIndex = 0;
-    public const int AiTabIndex = 1;
+    public const int AiTabIndex = SettingsViewModel.AiTabIndex;
 
     private readonly MeetingSessionService _session;
     private int _currentStep;
     private string _outputLanguage = "English";
     private string _meetingAudioLanguage = "English (recommended)";
-    private string _targetRole = string.Empty;
+    private string _targetRole = "Software Engineer";
     private string _customRole = string.Empty;
-    private string _yearsOfExperience = string.Empty;
+    private string _yearsOfExperience = "0-1 years";
 
     public OnboardingViewModel(MeetingSessionService session)
     {
         _session = session;
+
+        var profile = ProfileManager.Shared.ActiveProfile;
+        if (!string.IsNullOrWhiteSpace(profile.Role))
+        {
+            if (RoleOptions.Contains(profile.Role))
+            {
+                _targetRole = profile.Role;
+            }
+            else
+            {
+                _targetRole = "Other";
+                _customRole = profile.Role;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(profile.ExperienceLevel) && ExperienceOptions.Contains(profile.ExperienceLevel))
+        {
+            _yearsOfExperience = profile.ExperienceLevel;
+        }
 
         NextCommand = new RelayCommand(_ => GoNext(), _ => CanGoNext);
         BackCommand = new RelayCommand(_ => GoBack(), _ => CanGoBack);
@@ -42,8 +61,8 @@ public sealed class OnboardingViewModel : INotifyPropertyChanged
     [
         "English",
         "Spanish",
-        "German",
         "French",
+        "German",
         "Hindi",
         "Bengali",
         "Japanese"
@@ -53,8 +72,8 @@ public sealed class OnboardingViewModel : INotifyPropertyChanged
     [
         "English (recommended)",
         "Spanish",
-        "German",
         "French",
+        "German",
         "Hindi",
         "Bengali",
         "Japanese"
@@ -105,7 +124,6 @@ public sealed class OnboardingViewModel : INotifyPropertyChanged
     public bool IsStep3 => CurrentStep == 2;
     public bool IsStep4 => CurrentStep == 3;
     public bool IsStep5 => CurrentStep == 4;
-
     public bool CanGoBack => CurrentStep > 0;
 
     public bool CanGoNext => CurrentStep switch
@@ -113,9 +131,7 @@ public sealed class OnboardingViewModel : INotifyPropertyChanged
         0 => true,
         1 => !string.IsNullOrWhiteSpace(OutputLanguage) && !string.IsNullOrWhiteSpace(MeetingAudioLanguage),
         2 => !string.IsNullOrWhiteSpace(ResolvedRole) && !string.IsNullOrWhiteSpace(YearsOfExperience),
-        3 => true,
-        4 => true,
-        _ => false
+        _ => true
     };
 
     public string NextButtonText => CurrentStep switch
@@ -130,12 +146,10 @@ public sealed class OnboardingViewModel : INotifyPropertyChanged
         get => _outputLanguage;
         set
         {
-            if (!SetField(ref _outputLanguage, value))
+            if (SetField(ref _outputLanguage, value))
             {
-                return;
+                OnPropertyChanged(nameof(CanGoNext));
             }
-
-            OnPropertyChanged(nameof(CanGoNext));
         }
     }
 
@@ -144,12 +158,10 @@ public sealed class OnboardingViewModel : INotifyPropertyChanged
         get => _meetingAudioLanguage;
         set
         {
-            if (!SetField(ref _meetingAudioLanguage, value))
+            if (SetField(ref _meetingAudioLanguage, value))
             {
-                return;
+                OnPropertyChanged(nameof(CanGoNext));
             }
-
-            OnPropertyChanged(nameof(CanGoNext));
         }
     }
 
@@ -158,13 +170,11 @@ public sealed class OnboardingViewModel : INotifyPropertyChanged
         get => _targetRole;
         set
         {
-            if (!SetField(ref _targetRole, value))
+            if (SetField(ref _targetRole, value))
             {
-                return;
+                OnPropertyChanged(nameof(IsCustomRoleVisible));
+                OnPropertyChanged(nameof(CanGoNext));
             }
-
-            OnPropertyChanged(nameof(IsCustomRoleVisible));
-            OnPropertyChanged(nameof(CanGoNext));
         }
     }
 
@@ -175,12 +185,10 @@ public sealed class OnboardingViewModel : INotifyPropertyChanged
         get => _customRole;
         set
         {
-            if (!SetField(ref _customRole, value))
+            if (SetField(ref _customRole, value))
             {
-                return;
+                OnPropertyChanged(nameof(CanGoNext));
             }
-
-            OnPropertyChanged(nameof(CanGoNext));
         }
     }
 
@@ -189,16 +197,12 @@ public sealed class OnboardingViewModel : INotifyPropertyChanged
         get => _yearsOfExperience;
         set
         {
-            if (!SetField(ref _yearsOfExperience, value))
+            if (SetField(ref _yearsOfExperience, value))
             {
-                return;
+                OnPropertyChanged(nameof(CanGoNext));
             }
-
-            OnPropertyChanged(nameof(CanGoNext));
         }
     }
-
-    public bool HasGeminiKey => _session.HasApiKey();
 
     private string ResolvedRole => TargetRole == "Other" ? CustomRole.Trim() : TargetRole.Trim();
 
@@ -215,16 +219,15 @@ public sealed class OnboardingViewModel : INotifyPropertyChanged
 
     private void GoBack()
     {
-        if (CurrentStep == 0)
+        if (CurrentStep > 0)
         {
-            return;
+            CurrentStep -= 1;
         }
-
-        CurrentStep -= 1;
     }
 
     private void Complete()
     {
+        _ = _session;
         var profile = ProfileManager.Shared.ActiveProfile;
         profile.MeetingType = "Interview";
         profile.Role = ResolvedRole;
@@ -255,10 +258,10 @@ public sealed class OnboardingViewModel : INotifyPropertyChanged
         "Hindi" => "hi",
         "Bengali" => "bn",
         "Japanese" => "ja",
-        _ => "en"
+        _ => "en",
     };
 
-    private bool SetField<T>(ref T field, T value, [CallerMemberName] string? name = null)
+    private bool SetField<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)
     {
         if (EqualityComparer<T>.Default.Equals(field, value))
         {
@@ -266,10 +269,10 @@ public sealed class OnboardingViewModel : INotifyPropertyChanged
         }
 
         field = value;
-        OnPropertyChanged(name);
+        OnPropertyChanged(propertyName);
         return true;
     }
 
-    private void OnPropertyChanged([CallerMemberName] string? name = null)
-        => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+    private void OnPropertyChanged([CallerMemberName] string? propertyName = null)
+        => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
 }

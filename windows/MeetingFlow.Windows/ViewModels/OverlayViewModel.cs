@@ -13,12 +13,12 @@ namespace MeetingFlow.Windows.ViewModels;
 /// <summary>
 /// ViewModel for the unified Windows overlay.
 /// Handles compact/expanded presentation, transcript state, streamed responses,
-/// follow-ups, and footer metadata.
+/// follow-ups, footer metadata, and auth-aware session controls.
 /// </summary>
 public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 {
     private readonly MeetingSessionService _session;
-    private readonly List<ResponseHistoryItem> _responseHistory = new();
+    private readonly List<ResponseHistoryItem> _responseHistory = [];
     private int _currentResponseIndex = -1;
     private string _streamingBuffer = string.Empty;
     private string _candidatePartialTranscript = string.Empty;
@@ -28,7 +28,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     private string _modelName = AppPreferences.Shared.SelectedModel;
     private string _latencyText = string.Empty;
     private string _tokenCountText = string.Empty;
-    private string _statusText = "Ready";
+    private string _statusText = SupabaseService.Shared.IsAuthenticated ? "Ready" : "Sign in to start an interview";
     private bool _isListening;
     private bool _isSpeechDetected;
     private bool _isOnline = true;
@@ -54,13 +54,14 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         EventBus.Shared.OnError += HandleError;
         EventBus.Shared.OnSessionEvent += HandleSessionEvent;
         EventBus.Shared.OnNetworkStatusChanged += HandleNetworkStatusChanged;
+        SupabaseService.Shared.PropertyChanged += HandleAuthStateChanged;
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
     public event Action<bool>? ExpansionChanged;
 
-    public ObservableCollection<TranscriptItem> TranscriptItems { get; } = new();
-    public ObservableCollection<string> FollowUpSuggestions { get; } = new();
+    public ObservableCollection<TranscriptItem> TranscriptItems { get; } = [];
+    public ObservableCollection<string> FollowUpSuggestions { get; } = [];
 
     public string CandidatePartialTranscript
     {
@@ -120,14 +121,15 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public bool HasMultipleResponses => _responseHistory.Count > 1;
     public bool HasFollowUps => FollowUpSuggestions.Count > 0;
     public bool IsOnline => _isOnline;
+    public bool IsAuthenticated => SupabaseService.Shared.IsAuthenticated;
     public bool SystemAudioEnabled => AppPreferences.Shared.EnableSystemAudio;
     public bool TeleprompterEnabled => AppPreferences.Shared.TeleprompterMode;
     public bool MetronomeEnabled => AppPreferences.Shared.MetronomeEnabled;
     public bool StealthEnabled => AppPreferences.Shared.StealthMode;
     public double TranscriptFontSize => AppPreferences.Shared.TranscriptFontSize;
     public bool ShowFooter => HasResponse || _session.QuestionsAnswered > 0;
-    public string TranscriptToggleText => IsExpanded ? "Collapse" : "Transcript";
-    public string ToggleButtonText => IsListening ? "Stop Interview" : "Start Interview";
+    public string TranscriptToggleText => IsExpanded ? "Hide" : "Show/Hide";
+    public string ToggleButtonText => !IsAuthenticated ? "Sign In" : (IsListening ? "Stop Interview" : "Start Interview");
     public string ToggleButtonIcon => IsListening ? "Pause" : "Play";
     public string ResponseIndexText => _responseHistory.Count > 0 ? $"{_currentResponseIndex + 1}/{_responseHistory.Count}" : string.Empty;
     public string QuestionsAnsweredText => $"{_session.QuestionsAnswered} answered";
@@ -214,6 +216,15 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     private async void ToggleListening()
     {
+        if (!IsAuthenticated)
+        {
+            if (Application.Current is App app)
+            {
+                app.ShowAuthWindow();
+            }
+            return;
+        }
+
         if (IsListening)
         {
             _session.StopSession();
@@ -328,6 +339,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     private void HandleResponseStarted(Guid responseId)
     {
+        _ = responseId;
         _streamingBuffer = string.Empty;
         StatusText = "Generating response...";
         NotifyResponseChanged();
@@ -397,6 +409,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         {
             case SessionEventType.Started:
                 IsListening = true;
+                IsExpanded = true;
                 StatusText = "Listening...";
                 break;
             case SessionEventType.Stopped:
@@ -404,7 +417,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
                 IsSpeechDetected = false;
                 CandidatePartialTranscript = string.Empty;
                 InterviewerPartialTranscript = string.Empty;
-                StatusText = "Stopped";
+                StatusText = IsAuthenticated ? "Stopped" : "Sign in to start an interview";
                 break;
             case SessionEventType.Cleared:
                 StatusText = "New session";
@@ -419,6 +432,21 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     {
         _isOnline = isOnline;
         OnPropertyChanged(nameof(IsOnline));
+    }
+
+    private void HandleAuthStateChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (!string.IsNullOrEmpty(e.PropertyName) && e.PropertyName != nameof(SupabaseService.IsAuthenticated))
+        {
+            return;
+        }
+
+        OnPropertyChanged(nameof(IsAuthenticated));
+        OnPropertyChanged(nameof(ToggleButtonText));
+        if (!IsListening)
+        {
+            StatusText = IsAuthenticated ? "Ready" : "Sign in to start an interview";
+        }
     }
 
     private void UpdateFollowUps(string responseText)
@@ -455,6 +483,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         EventBus.Shared.OnError -= HandleError;
         EventBus.Shared.OnSessionEvent -= HandleSessionEvent;
         EventBus.Shared.OnNetworkStatusChanged -= HandleNetworkStatusChanged;
+        SupabaseService.Shared.PropertyChanged -= HandleAuthStateChanged;
     }
 
     private void OnPropertyChanged([CallerMemberName] string? name = null)
@@ -517,3 +546,4 @@ public class RelayCommand : ICommand
     public bool CanExecute(object? parameter) => _canExecute?.Invoke(parameter) ?? true;
     public void Execute(object? parameter) => _execute(parameter);
 }
+

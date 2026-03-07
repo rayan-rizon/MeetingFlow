@@ -258,6 +258,7 @@ public class UserProfileModel
 
     // Job-specific
     public string ExtraContext { get; set; } = "";
+    public string ResumeText { get; set; } = "";
     public string CompanyName { get; set; } = "";
     public string JobDescription { get; set; } = "";
     public string JobPostURL { get; set; } = "";
@@ -273,6 +274,12 @@ public class UserProfileModel
         Tone = "Balanced",
         ResponseLength = "Detailed",
         UseBulletPoints = true,
+        ResumeText = "",
         InterviewLanguage = "en"
     };
 }
+
+
+
+
+

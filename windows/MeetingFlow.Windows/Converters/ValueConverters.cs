@@ -38,13 +38,4 @@ public class BoolToVisibilityConverter : IValueConverter
         => DependencyProperty.UnsetValue;
 }
 
-/// <summary>Converts bool → Visibility (true=Collapsed, false=Visible).</summary>
-[ValueConversion(typeof(bool), typeof(Visibility))]
-public class InverseBooleanToVisibilityConverter : IValueConverter
-{
-    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
-        => value is true ? Visibility.Collapsed : Visibility.Visible;
 
-    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
-        => DependencyProperty.UnsetValue;
-}

@@ -59,17 +59,21 @@ public sealed class MeetingSessionService : IDisposable
     public int QuestionsAnswered => _responseManager.QuestionsAnswered;
     public double SessionCost => _responseManager.SessionCost;
 
-    public bool HasApiKey() => _credentials.HasApiKey();
+    [Obsolete("Gemini API keys are no longer used. Auth is handled by Supabase.")]
+    public bool HasApiKey() => SupabaseService.Shared.IsAuthenticated;
 
+    [Obsolete("Gemini API keys are no longer used. Auth is handled by Supabase.")]
     public void SetApiKey(string apiKey)
     {
-        _credentials.SaveApiKey(apiKey);
-        _responseManager.UpdateApiKey(apiKey);
+        _ = apiKey;
     }
 
     public async Task InitializeAsync(Action<double>? progress = null)
     {
-        await _whisper.InitializeAsync(progress);
+        if (AppPreferences.Shared.TranscriptionEngine == "whisper")
+        {
+            await _whisper.InitializeAsync(progress);
+        }
     }
 
     public async Task StartSessionAsync(bool enableSystemAudio = false)
@@ -79,9 +83,9 @@ public sealed class MeetingSessionService : IDisposable
             return;
         }
 
-        if (!HasApiKey())
+        if (!SupabaseService.Shared.IsAuthenticated)
         {
-            var message = "No Gemini API key configured.";
+            var message = "Sign in to start an interview.";
             OnError?.Invoke(message);
             EventBus.Shared.PublishError(new ErrorEvent("Session", message));
             return;

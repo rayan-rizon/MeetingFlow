@@ -110,7 +110,7 @@ public sealed class SubscriptionService : INotifyPropertyChanged
         }
         catch (Exception ex)
         {
-            AppLogger.Network.Error($"SubscriptionService refresh failed: {ex.Message}");
+            AppLogger.Net.Error($"SubscriptionService refresh failed: {ex.Message}");
         }
 
         IsLoading = false;

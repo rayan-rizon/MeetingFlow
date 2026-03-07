@@ -19,7 +19,7 @@ public partial class SettingsWindow : Window
     protected override void OnContentRendered(EventArgs e)
     {
         base.OnContentRendered(e);
-        _tabs = new[] { TabProfile, TabAI, TabGeneral, TabAudio, TabHistory, TabMobileSync, TabPrivacy };
+        _tabs = new[] { TabProfile, TabSubscription, TabAI, TabGeneral, TabAudio, TabHistory, TabMobileSync, TabPrivacy };
         ShowTab(TabList.SelectedIndex >= 0 ? TabList.SelectedIndex : 0);
     }
 
@@ -71,22 +71,6 @@ public partial class SettingsWindow : Window
         for (int i = 0; i < _tabs.Length; i++)
         {
             _tabs[i].Visibility = i == index ? Visibility.Visible : Visibility.Collapsed;
-        }
-    }
-
-    private void OnSettingsApiKeyChanged(object sender, RoutedEventArgs e)
-    {
-        if (DataContext is SettingsViewModel vm && sender is PasswordBox pb)
-        {
-            vm.NewApiKey = pb.Password;
-        }
-    }
-
-    private void OnSettingsOpenAiKeyChanged(object sender, RoutedEventArgs e)
-    {
-        if (DataContext is SettingsViewModel vm && sender is PasswordBox pb)
-        {
-            vm.NewOpenAiApiKey = pb.Password;
         }
     }
 }
