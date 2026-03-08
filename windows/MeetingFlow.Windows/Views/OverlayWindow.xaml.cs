@@ -10,8 +10,8 @@ namespace MeetingFlow.Windows.Views;
 
 public partial class OverlayWindow : Window
 {
-    private const double CollapsedHeight = 82;
-    private const double ExpandedMinimumHeight = 320;
+    private const double CollapsedHeight = 100;
+    private const double ExpandedMinimumHeight = 340;
     private readonly OverlayViewModel _viewModel;
     private bool _isApplyingLayout;
 
@@ -49,13 +49,6 @@ public partial class OverlayWindow : Window
         Hide();
     }
 
-    private void OnSettingsClick(object sender, RoutedEventArgs e)
-    {
-        if (Application.Current is App app)
-        {
-            app.OpenSettingsWindow();
-        }
-    }
 
     private void OnHeaderDrag(object sender, MouseButtonEventArgs e)
     {
@@ -87,12 +80,10 @@ public partial class OverlayWindow : Window
         Opacity = AppPreferences.Shared.OverlayOpacity;
         ApplyExpansionState(_viewModel.IsExpanded);
 
-        if (Left <= 0 && Top <= 0)
-        {
-            var workArea = SystemParameters.WorkArea;
-            Left = workArea.Left + (workArea.Width - Width) / 2;
-            Top = workArea.Top + 20;
-        }
+        // Always center at the top on startup as requested
+        var workArea = SystemParameters.WorkArea;
+        Left = workArea.Left + (workArea.Width - Width) / 2;
+        Top = workArea.Top + 20;
 
         WindowStealthManager.Apply(this, AppPreferences.Shared.StealthMode);
     }
@@ -100,7 +91,7 @@ public partial class OverlayWindow : Window
     private void ApplyExpansionState(bool expanded)
     {
         _isApplyingLayout = true;
-        ResizeMode = expanded ? ResizeMode.CanResizeWithGrip : ResizeMode.NoResize;
+        ResizeMode = ResizeMode.NoResize;
         MinHeight = expanded ? ExpandedMinimumHeight : CollapsedHeight;
         Height = expanded
             ? Math.Max(AppPreferences.Shared.OverlayHeight, ExpandedMinimumHeight)
@@ -120,5 +111,16 @@ public partial class OverlayWindow : Window
         {
             AppPreferences.Shared.OverlayHeight = Height;
         }
+    }
+
+    private void OnResizeThumbDragDelta(object sender, DragDeltaEventArgs e)
+    {
+        if (!_viewModel.IsExpanded)
+        {
+            return;
+        }
+
+        Width = Math.Max(MinWidth, Width + e.HorizontalChange);
+        Height = Math.Max(MinHeight, Height + e.VerticalChange);
     }
 }

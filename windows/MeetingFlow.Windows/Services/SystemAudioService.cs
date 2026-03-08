@@ -34,28 +34,12 @@ public sealed class SystemAudioService : IDisposable
 
         try
         {
-            // Dynamically create WasapiLoopbackCapture to avoid hard compile dependency
-            var loopbackType = Type.GetType("NAudio.Wave.WasapiLoopbackCapture, NAudio.Wasapi");
-            if (loopbackType is null)
-            {
-                AppLogger.Audio.Warning("WasapiLoopbackCapture unavailable — system audio disabled");
-                OnError?.Invoke("WasapiLoopbackCapture unavailable — system audio capture disabled");
-                return Task.CompletedTask;
-            }
-
-            _loopback = (IWaveIn?)Activator.CreateInstance(loopbackType);
-            if (_loopback is null)
-            {
-                AppLogger.Audio.Error("Failed to create WasapiLoopbackCapture");
-                OnError?.Invoke("Failed to create WasapiLoopbackCapture");
-                return Task.CompletedTask;
-            }
-
+            _loopback = new WasapiLoopbackCapture();
             _loopback.DataAvailable += OnDataAvailable;
             _loopback.RecordingStopped += OnRecordingStopped;
             _loopback.StartRecording();
             IsCapturing = true;
-            AppLogger.Audio.Info("System audio capture started");
+            AppLogger.Audio.Info($"System audio capture started (format: {_loopback.WaveFormat})");
         }
         catch (Exception ex)
         {

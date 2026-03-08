@@ -13,7 +13,6 @@ public sealed class AuthViewModel : INotifyPropertyChanged
     private string _password = string.Empty;
     private string _fullName = string.Empty;
     private string _confirmPassword = string.Empty;
-    private string _callbackUrl = string.Empty;
     private string? _errorMessage;
     private string? _successMessage;
     private bool _isSubmitting;
@@ -27,8 +26,7 @@ public sealed class AuthViewModel : INotifyPropertyChanged
         });
         SubmitCommand = new RelayCommand(_ => Submit(), _ => !IsBusy);
         GoogleCommand = new RelayCommand(_ => SignInWithGoogle(), _ => !IsBusy);
-        CompleteGoogleCommand = new RelayCommand(_ => CompleteGoogleSignIn(), _ => !IsBusy && !string.IsNullOrWhiteSpace(CallbackUrl));
-        ResetPasswordCommand = new RelayCommand(_ => ResetPassword(), _ => !IsBusy && !string.IsNullOrWhiteSpace(Email));
+        ResetPasswordCommand = new RelayCommand(_ => ResetPassword(), _ => !IsBusy);
         CloseCommand = new RelayCommand(_ => CloseRequested?.Invoke());
     }
 
@@ -38,7 +36,6 @@ public sealed class AuthViewModel : INotifyPropertyChanged
     public ICommand ToggleModeCommand { get; }
     public ICommand SubmitCommand { get; }
     public ICommand GoogleCommand { get; }
-    public ICommand CompleteGoogleCommand { get; }
     public ICommand ResetPasswordCommand { get; }
     public ICommand CloseCommand { get; }
 
@@ -80,18 +77,6 @@ public sealed class AuthViewModel : INotifyPropertyChanged
     {
         get => _confirmPassword;
         set => SetField(ref _confirmPassword, value);
-    }
-
-    public string CallbackUrl
-    {
-        get => _callbackUrl;
-        set
-        {
-            if (SetField(ref _callbackUrl, value))
-            {
-                CommandManager.InvalidateRequerySuggested();
-            }
-        }
     }
 
     public string? ErrorMessage
@@ -202,29 +187,7 @@ public sealed class AuthViewModel : INotifyPropertyChanged
         try
         {
             await Services.SupabaseService.Shared.SignInWithGoogleAsync();
-            SuccessMessage = "Browser opened for Google sign-in. If Windows does not return automatically, paste the callback URL below.";
-        }
-        catch (Exception ex)
-        {
-            ErrorMessage = ex.Message;
-        }
-        finally
-        {
-            IsGoogleSubmitting = false;
-        }
-    }
-
-    private async void CompleteGoogleSignIn()
-    {
-        ErrorMessage = null;
-        SuccessMessage = null;
-        IsGoogleSubmitting = true;
-
-        try
-        {
-            await Services.SupabaseService.Shared.HandleOAuthCallbackAsync(CallbackUrl.Trim());
-            SuccessMessage = "Google sign-in completed.";
-            CloseRequested?.Invoke();
+            SuccessMessage = "Browser opened for Google sign-in. Please sign in there and return to this window.";
         }
         catch (Exception ex)
         {
@@ -240,6 +203,13 @@ public sealed class AuthViewModel : INotifyPropertyChanged
     {
         ErrorMessage = null;
         SuccessMessage = null;
+
+        if (string.IsNullOrWhiteSpace(Email))
+        {
+            ErrorMessage = "Enter your email address in the field above, then click 'Forgot password?' again.";
+            return;
+        }
+
         IsSubmitting = true;
 
         try

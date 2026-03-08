@@ -3,10 +3,10 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:conv="clr-namespace:MeetingFlow.Windows.Converters"
         Title="Meeting Flow Settings"
-        Width="980"
-        Height="760"
-        MinWidth="860"
-        MinHeight="640"
+        Width="660"
+        Height="500"
+        MinWidth="600"
+        MinHeight="440"
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource PageBackgroundBrush}">
 
@@ -16,69 +16,160 @@
         <conv:StringToVisibilityConverter x:Key="StringToVis" />
 
         <Style x:Key="SectionCard" TargetType="Border" BasedOn="{StaticResource SectionCardStyle}">
-            <Setter Property="Margin" Value="0,0,0,18" />
+            <Setter Property="Margin" Value="0,0,0,20" />
         </Style>
     </Window.Resources>
 
-    <Grid Background="{DynamicResource PageBackgroundBrush}">
-        <Ellipse Width="340" Height="340" Fill="#16E09333" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-110,-150,0,0" IsHitTestVisible="False" />
-        <Ellipse Width="300" Height="300" Fill="#1247A4FF" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-100,-120" IsHitTestVisible="False" />
+    <WindowChrome.WindowChrome>
+        <WindowChrome GlassFrameThickness="0" CornerRadius="12" CaptionHeight="32" UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
 
-        <Border Margin="20" Style="{StaticResource WindowCardStyle}">
+    <Grid Background="{DynamicResource PageBackgroundBrush}">
+        <Ellipse Width="340" Height="340" Fill="#16E09333" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-110,-150,0,0" IsHitTestVisible="False">
+            <Ellipse.Effect>
+                <BlurEffect Radius="120" />
+            </Ellipse.Effect>
+        </Ellipse>
+        <Ellipse Width="300" Height="300" Fill="#1247A4FF" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-100,-120" IsHitTestVisible="False">
+            <Ellipse.Effect>
+                <BlurEffect Radius="120" />
+            </Ellipse.Effect>
+        </Ellipse>
+
+        <Border Background="Transparent">
             <Grid>
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="252" />
+                    <ColumnDefinition Width="170" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
-                <Border Grid.Column="0" Background="{DynamicResource SidebarBackgroundBrush}" BorderBrush="{DynamicResource WindowStrokeBrush}" BorderThickness="0,0,1,0" CornerRadius="24,0,0,24">
-                    <StackPanel Margin="18,24,18,18">
-                        <TextBlock Text="Settings" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="26" FontWeight="SemiBold" Margin="8,0,0,4" />
-                        <TextBlock Text="Windows now follows the macOS structure with adaptive light and dark surfaces." Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="8,0,8,20" />
+                <Border Grid.Column="0" Background="{DynamicResource SidebarBackgroundBrush}" BorderBrush="{DynamicResource WindowStrokeBrush}" BorderThickness="0,0,1,0" CornerRadius="12,0,0,12">
+                    <StackPanel Margin="14,20,14,14">
+                        <TextBlock Text="Settings" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="20" FontWeight="SemiBold" Margin="8,0,0,16" />
 
                         <ListBox x:Name="TabList"
                                  SelectionChanged="OnTabChanged"
                                  SelectedIndex="0"
                                  Style="{StaticResource SidebarListBoxStyle}"
                                  ItemContainerStyle="{StaticResource SidebarListBoxItemStyle}">
-                            <ListBoxItem Content="Profile" />
-                            <ListBoxItem Content="Subscription" />
-                            <ListBoxItem Content="AI &amp; Response" />
-                            <ListBoxItem Content="General" />
-                            <ListBoxItem Content="Audio" />
-                            <ListBoxItem Content="History" />
-                            <ListBoxItem Content="Mobile Sync" />
-                            <ListBoxItem Content="Privacy" />
+                            <ListBoxItem>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE77B;" FontSize="15" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                    <TextBlock Text="Profile" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </ListBoxItem>
+                            <ListBoxItem>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE8EC;" FontSize="15" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                    <TextBlock Text="Subscription" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </ListBoxItem>
+                            <ListBoxItem>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE945;" FontSize="15" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                    <TextBlock Text="AI &amp; Response" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </ListBoxItem>
+                            <ListBoxItem>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE713;" FontSize="15" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                    <TextBlock Text="General" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </ListBoxItem>
+                            <ListBoxItem>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE767;" FontSize="15" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                    <TextBlock Text="Audio" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </ListBoxItem>
+                            <ListBoxItem>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE81C;" FontSize="15" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                    <TextBlock Text="History" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </ListBoxItem>
+                            <ListBoxItem>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE1C9;" FontSize="15" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                    <TextBlock Text="Mobile Sync" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </ListBoxItem>
+                            <ListBoxItem>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE72E;" FontSize="15" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                    <TextBlock Text="Privacy" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </ListBoxItem>
                         </ListBox>
                     </StackPanel>
                 </Border>
 
-                <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" Padding="30,26,30,24">
+                <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" Padding="32,4,32,24" Margin="0,32,0,0">
                     <Grid>
                         <StackPanel x:Name="TabProfile">
-                            <TextBlock Text="Profile" Style="{StaticResource SectionTitleStyle}" FontSize="22" Margin="0,0,0,6" />
+                            <TextBlock Text="Profile" Style="{StaticResource SectionTitleStyle}" FontSize="17" Margin="0,0,0,2" />
                             <TextBlock Text="Define your job profile, experience, and context so the assistant can tailor suggestions precisely." Style="{StaticResource BodyTextStyle}" Margin="0,0,0,16" />
+
+                            <!-- Active Profile Selector -->
+                            <Border Style="{StaticResource SectionCard}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Active Profile" FontSize="14" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}"
+                                               VerticalAlignment="Center" Margin="0,0,14,0" />
+                                    <ComboBox Grid.Column="1"
+                                              ItemsSource="{Binding ProfileNames}"
+                                              SelectedItem="{Binding ActiveProfileName}"
+                                              MinHeight="32" />
+                                    <Button Grid.Column="2"
+                                            Style="{StaticResource SecondaryButtonStyle}"
+                                            Command="{Binding AddProfileCommand}"
+                                            Padding="10,8"
+                                            Margin="10,0,0,0">
+                                        <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE710;"
+                                                   FontSize="14" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    </Button>
+                                </Grid>
+                            </Border>
 
                             <Border Style="{StaticResource SectionCard}">
                                 <StackPanel>
-                                    <TextBlock Text="Smart Profile Fill" Style="{StaticResource SectionTitleStyle}" FontSize="17" Margin="0,0,0,10" />
-                                    <TextBlock Text="Paste your resume or LinkedIn summary to autofill role, experience, and context." Style="{StaticResource BodyTextStyle}" Margin="0,0,0,10" />
-                                    <TextBox Text="{Binding ResumeText, UpdateSourceTrigger=PropertyChanged}" Height="120" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" Margin="0,0,0,10" />
-                                    <Button Style="{StaticResource PrimaryButtonStyle}" Command="{Binding ParseResumeCommand}" Content="Parse and Autofill" HorizontalAlignment="Left" />
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                        <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE8D4;"
+                                                   FontSize="16" Foreground="{DynamicResource AccentBrush}"
+                                                   VerticalAlignment="Center" Margin="0,0,8,0" />
+                                        <TextBlock Text="Smart Profile Fill" Style="{StaticResource SectionTitleStyle}" FontSize="17" />
+                                    </StackPanel>
+                                    <TextBlock Text="Paste your resume or LinkedIn summary to autofill role, experience, and context." Style="{StaticResource BodyTextStyle}" Margin="0,0,0,16" />
+                                    <TextBox Text="{Binding ResumeText, UpdateSourceTrigger=PropertyChanged}" Height="120" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" Margin="0,0,0,16" />
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button Style="{StaticResource SecondaryButtonStyle}" Content="Upload Resume" Margin="0,0,10,0" />
+                                        <Button Style="{StaticResource PrimaryButtonStyle}" Command="{Binding ParseResumeCommand}" Content="Parse and Autofill" />
+                                    </StackPanel>
                                     <TextBlock Text="{Binding ProfileParseStatus}" Visibility="{Binding ProfileParseStatus, Converter={StaticResource StringToVis}}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,0" TextWrapping="Wrap" />
                                 </StackPanel>
                             </Border>
 
                             <Border Style="{StaticResource SectionCard}">
                                 <Grid>
-                                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="16" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                    <TextBlock Text="Job Post URL" Style="{StaticResource FieldLabelStyle}" />
-                                    <TextBox Grid.Row="1" Grid.ColumnSpan="3" Text="{Binding JobPostURL, UpdateSourceTrigger=PropertyChanged}" Margin="0,6,0,12" />
-                                    <TextBlock Grid.Row="2" Text="Company Name" Style="{StaticResource FieldLabelStyle}" />
-                                    <TextBlock Grid.Row="2" Grid.Column="2" Text="Meeting Type" Style="{StaticResource FieldLabelStyle}" />
-                                    <TextBox Grid.Row="3" Text="{Binding CompanyName, UpdateSourceTrigger=PropertyChanged}" Margin="0,6,0,0" />
-                                    <ComboBox Grid.Row="3" Grid.Column="2" SelectedItem="{Binding MeetingType}" ItemsSource="{Binding MeetingTypeOptions}" Margin="0,6,0,0" MinHeight="44" />
+                                    <StackPanel Orientation="Horizontal" Grid.ColumnSpan="3" Margin="0,0,0,6">
+                                        <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE821;"
+                                                   FontSize="16" Foreground="{DynamicResource AccentBrush}"
+                                                   VerticalAlignment="Center" Margin="0,0,8,0" />
+                                        <TextBlock Text="Target Job Details" Style="{StaticResource SectionTitleStyle}" FontSize="17" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Row="1" Text="Job Post URL" Style="{StaticResource FieldLabelStyle}" />
+                                    <TextBox Grid.Row="2" Grid.ColumnSpan="3" Text="{Binding JobPostURL, UpdateSourceTrigger=PropertyChanged}" Margin="0,6,0,12" />
+                                    <TextBlock Grid.Row="3" Text="Company Name" Style="{StaticResource FieldLabelStyle}" />
+                                    <TextBlock Grid.Row="3" Grid.Column="2" Text="Meeting Type" Style="{StaticResource FieldLabelStyle}" />
+                                    <TextBox Grid.Row="4" Text="{Binding CompanyName, UpdateSourceTrigger=PropertyChanged}" Margin="0,6,0,0" />
+                                    <ComboBox Grid.Row="4" Grid.Column="2" SelectedItem="{Binding MeetingType}" ItemsSource="{Binding MeetingTypeOptions}" Margin="0,6,0,0" MinHeight="36" />
                                 </Grid>
                             </Border>
 
@@ -107,50 +198,88 @@
                         </StackPanel>
 
                         <StackPanel x:Name="TabSubscription" Visibility="Collapsed">
-                            <TextBlock Text="Subscription" Style="{StaticResource SectionTitleStyle}" FontSize="22" Margin="0,0,0,6" />
+                            <TextBlock Text="Subscription" Style="{StaticResource SectionTitleStyle}" FontSize="17" Margin="0,0,0,2" />
                             <TextBlock Text="Manage plan, usage, authentication, and billing access from one place." Style="{StaticResource BodyTextStyle}" Margin="0,0,0,16" />
 
                             <Border Style="{StaticResource SectionCard}">
                                 <StackPanel>
                                     <TextBlock Text="{Binding CurrentPlanName}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="24" FontWeight="SemiBold" />
-                                    <TextBlock Text="{Binding CurrentPlanPrice}" Foreground="{DynamicResource AccentBrush}" FontSize="18" FontWeight="SemiBold" Margin="0,4,0,0" />
-                                    <TextBlock Text="{Binding CurrentPlanRenewalText}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,8,0,0" />
+                                    <TextBlock Text="{Binding CurrentPlanRenewalText}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" />
                                 </StackPanel>
                             </Border>
 
                             <Border Style="{StaticResource SectionCard}">
-                                <StackPanel>
-                                    <TextBlock Text="{Binding UsageMinutesText}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,8" />
-                                    <ProgressBar Minimum="0" Maximum="1" Value="{Binding UsagePercent, Mode=OneWay}" Height="8" Margin="0,0,0,8" />
-                                    <TextBlock Text="{Binding UsageRequestsText}" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                </StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+
+                                    <StackPanel Orientation="Horizontal" Grid.Column="0" Margin="0,0,0,8">
+                                        <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE916;" FontSize="14" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                        <TextBlock Text="Usage" Style="{StaticResource SectionTitleStyle}" FontSize="15" />
+                                    </StackPanel>
+                                    
+                                    <TextBlock Grid.Column="1" Text="{Binding UsageMinutesText}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center" />
+
+                                    <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0,4,0,0">
+                                        <ProgressBar Minimum="0" Maximum="1" Value="{Binding UsagePercent, Mode=OneWay}" Margin="0,4,0,6" />
+                                        <TextBlock Text="{Binding UsageRequestsText}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" />
+                                    </StackPanel>
+                                </Grid>
                             </Border>
 
-                            <Border Style="{StaticResource SectionCard}">
-                                <ItemsControl ItemsSource="{Binding SubscriptionPlans}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Border Style="{StaticResource SecondarySectionCardStyle}" Padding="14,12" Margin="0,0,0,10">
-                                                <Grid>
-                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                                    <StackPanel>
-                                                        <TextBlock Text="{Binding Name}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" />
-                                                        <TextBlock Text="{Binding UsageText}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" />
-                                                    </StackPanel>
-                                                    <StackPanel Grid.Column="1">
-                                                        <TextBlock Text="{Binding PriceText}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" HorizontalAlignment="Right" />
-                                                        <Button Style="{StaticResource PrimaryButtonStyle}" Command="{Binding DataContext.UpgradePlanCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding Id}" Content="Upgrade" Margin="0,8,0,0" Visibility="{Binding CanUpgrade, Converter={StaticResource BoolToVis}}" />
-                                                    </StackPanel>
+                            <!-- Packages Section -->
+                            <TextBlock Text="Packages" Style="{StaticResource SectionTitleStyle}" FontSize="16" Margin="0,8,0,12" />
+                            <ItemsControl ItemsSource="{Binding SubscriptionPlans}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <UniformGrid Columns="2" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Style="{StaticResource SectionCard}" Margin="0,0,8,12">
+                                            <Grid>
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="*" />
+                                                    <RowDefinition Height="Auto" />
+                                                </Grid.RowDefinitions>
+                                                
+                                                <TextBlock Text="{Binding Name}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="16" FontWeight="Bold" Margin="0,0,0,4" />
+                                                <TextBlock Grid.Row="1" Text="{Binding PriceText}" Foreground="{DynamicResource AccentBrush}" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,8" />
+                                                <TextBlock Grid.Row="2" Text="{Binding UsageText}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,16" VerticalAlignment="Top" />
+                                                
+                                                <Grid Grid.Row="3">
+                                                    <!-- Current Plan Indicator -->
+                                                    <Border Background="{DynamicResource SelectionBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" CornerRadius="6" Padding="12,8" Visibility="{Binding IsCurrent, Converter={StaticResource BoolToVis}}">
+                                                        <TextBlock Text="Current Plan" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" HorizontalAlignment="Center" FontSize="12" />
+                                                    </Border>
+                                                    
+                                                    <!-- Upgrade Button -->
+                                                    <Button Style="{StaticResource PrimaryButtonStyle}" 
+                                                            Content="Upgrade" 
+                                                            Command="{Binding DataContext.UpgradePlanCommand, RelativeSource={RelativeSource AncestorType=Window}}" 
+                                                            CommandParameter="{Binding Id}"
+                                                            Visibility="{Binding CanUpgrade, Converter={StaticResource BoolToVis}}" />
                                                 </Grid>
-                                            </Border>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </Border>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+
 
                             <Border Style="{StaticResource SectionCard}">
                                 <StackPanel>
-                                    <TextBlock Text="Promo Code" Style="{StaticResource SectionTitleStyle}" FontSize="16" Margin="0,0,0,10" />
+                                    <TextBlock Text="Promo Code" Style="{StaticResource SectionTitleStyle}" FontSize="16" Margin="0,0,0,16" />
                                     <StackPanel Orientation="Horizontal">
                                         <TextBox Text="{Binding PromoCode, UpdateSourceTrigger=PropertyChanged}" Width="240" Margin="0,0,10,0" />
                                         <Button Style="{StaticResource PrimaryButtonStyle}" Command="{Binding ApplyPromoCodeCommand}" Content="Apply" />
@@ -161,7 +290,7 @@
 
                             <Border Style="{StaticResource SectionCard}">
                                 <StackPanel>
-                                    <TextBlock Text="{Binding AccountStatusText}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,10" />
+                                    <TextBlock Text="{Binding AccountStatusText}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,16" />
                                     <TextBlock Text="{Binding CurrentUserEmail}" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,12" />
                                     <WrapPanel>
                                         <Button Style="{StaticResource PrimaryButtonStyle}" Command="{Binding SignInCommand}" Content="Sign In" Margin="0,0,10,10" Visibility="{Binding IsAuthenticated, Converter={StaticResource InverseBoolToVis}}" />
@@ -174,16 +303,16 @@
                         </StackPanel>
 
                         <StackPanel x:Name="TabAI" Visibility="Collapsed">
-                            <TextBlock Text="AI &amp; Response" Style="{StaticResource SectionTitleStyle}" FontSize="22" Margin="0,0,0,6" />
+                            <TextBlock Text="AI &amp; Response" Style="{StaticResource SectionTitleStyle}" FontSize="17" Margin="0,0,0,2" />
                             <TextBlock Text="Tune tone, length, language complexity, and the base intelligence model." Style="{StaticResource BodyTextStyle}" Margin="0,0,0,16" />
 
                             <Border Style="{StaticResource SectionCard}">
                                 <StackPanel>
                                     <TextBlock Text="Response Tone" Style="{StaticResource FieldLabelStyle}" />
-                                    <ComboBox SelectedItem="{Binding Tone}" ItemsSource="{Binding ToneOptions}" Margin="0,0,0,12" MinHeight="44" />
+                                    <ComboBox SelectedItem="{Binding Tone}" ItemsSource="{Binding ToneOptions}" Margin="0,0,0,12" MinHeight="36" />
                                     <TextBlock Text="Response Length" Style="{StaticResource FieldLabelStyle}" />
-                                    <ComboBox SelectedItem="{Binding ResponseLength}" ItemsSource="{Binding ResponseLengthOptions}" Margin="0,0,0,12" MinHeight="44" />
-                                    <CheckBox Content="Use bullet points" IsChecked="{Binding UseBulletPoints}" Margin="0,0,0,10" />
+                                    <ComboBox SelectedItem="{Binding ResponseLength}" ItemsSource="{Binding ResponseLengthOptions}" Margin="0,0,0,12" MinHeight="36" />
+                                    <CheckBox Content="Use bullet points" IsChecked="{Binding UseBulletPoints}" Margin="0,0,0,16" />
                                     <CheckBox Content="Use simpler language" IsChecked="{Binding SimpleLanguage}" Margin="0,0,0,14" />
                                     <TextBlock Text="Extra Context / Instructions" Style="{StaticResource FieldLabelStyle}" />
                                     <TextBox Text="{Binding ExtraContext, UpdateSourceTrigger=PropertyChanged}" Height="96" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" />
@@ -193,15 +322,27 @@
                             <Border Style="{StaticResource SectionCard}">
                                 <StackPanel>
                                     <TextBlock Text="{Binding AccountStatusText}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,12" />
-                                    <TextBlock Text="Intelligence Model" Style="{StaticResource FieldLabelStyle}" />
-                                    <ComboBox SelectedItem="{Binding SelectedModel}" ItemsSource="{Binding ModelOptions}" Margin="0,0,0,12" MinHeight="44" />
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                        <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE950;" FontSize="14" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                        <TextBlock Text="Intelligence Model" Style="{StaticResource SectionTitleStyle}" FontSize="15" />
+                                    </StackPanel>
+                                    <ComboBox SelectedValue="{Binding SelectedModel}" 
+                                              SelectedValuePath="Value" 
+                                              ItemsSource="{Binding ModelOptions}" 
+                                              Margin="0,0,0,12" MinHeight="36">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding DisplayName}" />
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
                                     <CheckBox Content="Adaptive model selection" IsChecked="{Binding AdaptiveModelSelection}" />
                                 </StackPanel>
                             </Border>
                         </StackPanel>
 
                         <StackPanel x:Name="TabGeneral" Visibility="Collapsed">
-                            <TextBlock Text="General" Style="{StaticResource SectionTitleStyle}" FontSize="22" Margin="0,0,0,6" />
+                            <TextBlock Text="General" Style="{StaticResource SectionTitleStyle}" FontSize="17" Margin="0,0,0,2" />
                             <TextBlock Text="Adjust overlay readability and runtime behavior." Style="{StaticResource BodyTextStyle}" Margin="0,0,0,16" />
 
                             <Border Style="{StaticResource SectionCard}">
@@ -212,33 +353,52 @@
                                     <TextBlock Text="Transcript font size" Style="{StaticResource FieldLabelStyle}" />
                                     <Slider Minimum="10" Maximum="24" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding TranscriptFontSize}" Margin="0,4,0,0" />
                                     <TextBlock Text="{Binding TranscriptFontSizeText}" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Right" Margin="0,0,0,12" />
-                                    <CheckBox Content="Auto-show on new response" IsChecked="{Binding AutoSuggest}" Margin="0,0,0,10" />
-                                    <CheckBox Content="Teleprompter mode" IsChecked="{Binding TeleprompterMode}" Margin="0,0,0,10" />
+                                    <CheckBox Content="Auto-show on new response" IsChecked="{Binding AutoSuggest}" Margin="0,0,0,16" />
+                                    <CheckBox Content="Teleprompter mode" IsChecked="{Binding TeleprompterMode}" Margin="0,0,0,16" />
                                     <CheckBox Content="Speaking metronome" IsChecked="{Binding MetronomeEnabled}" />
                                 </StackPanel>
                             </Border>
                         </StackPanel>
 
                         <StackPanel x:Name="TabAudio" Visibility="Collapsed">
-                            <TextBlock Text="Audio" Style="{StaticResource SectionTitleStyle}" FontSize="22" Margin="0,0,0,6" />
+                            <TextBlock Text="Audio" Style="{StaticResource SectionTitleStyle}" FontSize="17" Margin="0,0,0,2" />
                             <TextBlock Text="Choose transcription engine, Whisper model, and interviewer attribution behavior." Style="{StaticResource BodyTextStyle}" Margin="0,0,0,16" />
 
                             <Border Style="{StaticResource SectionCard}">
                                 <StackPanel>
-                                    <TextBlock Text="Transcription Engine" Style="{StaticResource FieldLabelStyle}" />
-                                    <ComboBox SelectedValue="{Binding SelectedSTTEngine}" SelectedValuePath="Value" DisplayMemberPath="DisplayName" ItemsSource="{Binding STTEngineOptions}" Margin="0,0,0,12" MinHeight="44" />
-                                    <StackPanel Visibility="{Binding ShowWhisperModelSelector, Converter={StaticResource BoolToVis}}">
-                                        <TextBlock Text="Whisper Model" Style="{StaticResource FieldLabelStyle}" />
-                                        <ComboBox SelectedItem="{Binding SelectedWhisperModel}" ItemsSource="{Binding WhisperModelOptions}" Margin="0,0,0,12" MinHeight="44" />
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                                        <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xED25;" FontSize="14" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                        <TextBlock Text="Transcription Engine" Style="{StaticResource SectionTitleStyle}" FontSize="15" />
                                     </StackPanel>
-                                    <TextBlock Text="{Binding SelectedSTTEngineDescription}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,12" />
+                                    <ComboBox SelectedValue="{Binding SelectedSTTEngine}" 
+                                              SelectedValuePath="Value" 
+                                              ItemsSource="{Binding STTEngineOptions}" 
+                                              Margin="0,0,0,12" MinHeight="36">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding DisplayName}" />
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                    
+                                    <StackPanel Visibility="{Binding ShowWhisperModelSelector, Converter={StaticResource BoolToVis}}">
+                                        <StackPanel Orientation="Horizontal" Margin="0,4,0,8">
+                                            <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE950;" FontSize="14" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                            <TextBlock Text="Whisper Model" Style="{StaticResource SectionTitleStyle}" FontSize="15" />
+                                        </StackPanel>
+                                        <ComboBox SelectedItem="{Binding SelectedWhisperModel}" 
+                                                  ItemsSource="{Binding WhisperModelOptions}" 
+                                                  Margin="0,0,0,12" MinHeight="36" />
+                                    </StackPanel>
+                                    
+                                    <TextBlock Text="{Binding SelectedSTTEngineDescription}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="4,0,0,12" FontSize="11" />
                                     <CheckBox Content="Capture system audio for interviewer attribution" IsChecked="{Binding EnableSystemAudio}" />
                                 </StackPanel>
                             </Border>
                         </StackPanel>
 
                         <StackPanel x:Name="TabHistory" Visibility="Collapsed">
-                            <TextBlock Text="History" Style="{StaticResource SectionTitleStyle}" FontSize="22" Margin="0,0,0,6" />
+                            <TextBlock Text="History" Style="{StaticResource SectionTitleStyle}" FontSize="17" Margin="0,0,0,2" />
                             <TextBlock Text="Review previous interview sessions and remove entries you no longer want stored." Style="{StaticResource BodyTextStyle}" Margin="0,0,0,16" />
 
                             <Border Style="{StaticResource SectionCard}">
@@ -277,40 +437,53 @@
                         </StackPanel>
 
                         <StackPanel x:Name="TabMobileSync" Visibility="Collapsed">
-                            <TextBlock Text="Mobile Sync" Style="{StaticResource SectionTitleStyle}" FontSize="22" Margin="0,0,0,6" />
+                            <TextBlock Text="Mobile Sync" Style="{StaticResource SectionTitleStyle}" FontSize="17" Margin="0,0,0,2" />
                             <TextBlock Text="Mirror AI hints to your phone on the same Wi-Fi network with a cleaner setup flow for both themes." Style="{StaticResource BodyTextStyle}" Margin="0,0,0,16" />
 
                             <Border Style="{StaticResource SectionCard}">
                                 <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                                        <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE8EA;" FontSize="14" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                        <TextBlock Text="Local Mirroring" Style="{StaticResource SectionTitleStyle}" FontSize="15" />
+                                    </StackPanel>
+                                    
                                     <CheckBox Content="Enable stealth mobile mirroring" IsChecked="{Binding MobileSyncEnabled}" Margin="0,0,0,12" />
-                                    <TextBlock Text="{Binding MobileSyncStatusText}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" Margin="0,0,0,6" />
-                                    <TextBlock Text="{Binding MobileSyncLinkText}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,8" />
-                                    <TextBlock Text="{Binding MobileSyncDeviceText}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,12" />
+                                    <TextBlock Text="{Binding MobileSyncStatusText}" Foreground="{DynamicResource TextPrimaryBrush}" FontWeight="SemiBold" Margin="4,0,0,6" />
+                                    
+                                    <Border Margin="4,12,0,16" HorizontalAlignment="Left" Background="White" CornerRadius="8" Padding="12" Visibility="{Binding HasMobileSyncLink, Converter={StaticResource BoolToVis}}">
+                                        <Image Source="{Binding MobileSyncQrCodeImage}" Width="160" Height="160" RenderOptions.BitmapScalingMode="NearestNeighbor" />
+                                    </Border>
+
+                                    <TextBlock Text="{Binding MobileSyncLinkText}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="4,0,0,8" FontSize="11" />
+                                    <TextBlock Text="{Binding MobileSyncDeviceText}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="4,0,0,12" FontSize="11" />
                                     <WrapPanel>
                                         <Button Command="{Binding CopyCompanionLinkCommand}" Content="Copy Link" Margin="0,0,10,10" />
-                                        <Button Command="{Binding OpenCompanionLinkCommand}" Content="Open in Browser" Margin="0,0,0,10" />
+                                        <Button Command="{Binding OpenCompanionLinkCommand}" Content="Open in Browser" Margin="0,0,0,16" />
                                     </WrapPanel>
                                 </StackPanel>
                             </Border>
 
                             <Border Style="{StaticResource SectionCard}">
                                 <StackPanel>
-                                    <TextBlock Text="How It Works" Style="{StaticResource SectionTitleStyle}" FontSize="16" Margin="0,0,0,10" />
-                                    <TextBlock Text="1. Enable Mobile Sync above." Style="{StaticResource BodyTextStyle}" Margin="0,0,0,6" />
-                                    <TextBlock Text="2. Open the companion link on your phone while both devices are on the same Wi-Fi network." Style="{StaticResource BodyTextStyle}" Margin="0,0,0,6" />
-                                    <TextBlock Text="3. The browser companion mirrors AI hints in real time with no app install required." Style="{StaticResource BodyTextStyle}" Margin="0,0,0,6" />
-                                    <TextBlock Text="4. Keep the phone off-screen and use the desktop overlay only when you need it." Style="{StaticResource BodyTextStyle}" />
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                        <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE946;" FontSize="14" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                        <TextBlock Text="How It Works" Style="{StaticResource SectionTitleStyle}" FontSize="15" />
+                                    </StackPanel>
+                                    <TextBlock Text="1. Enable Mobile Sync above." Style="{StaticResource BodyTextStyle}" Margin="4,0,0,6" />
+                                    <TextBlock Text="2. Open the companion link on your phone while both devices are on the same Wi-Fi network." Style="{StaticResource BodyTextStyle}" Margin="4,0,0,6" />
+                                    <TextBlock Text="3. The browser companion mirrors AI hints in real time with no app install required." Style="{StaticResource BodyTextStyle}" Margin="4,0,0,6" />
+                                    <TextBlock Text="4. Keep the phone off-screen and use the desktop overlay only when you need it." Style="{StaticResource BodyTextStyle}" Margin="4,0,0,0" />
                                 </StackPanel>
                             </Border>
                         </StackPanel>
 
                         <StackPanel x:Name="TabPrivacy" Visibility="Collapsed">
-                            <TextBlock Text="Privacy" Style="{StaticResource SectionTitleStyle}" FontSize="22" Margin="0,0,0,6" />
+                            <TextBlock Text="Privacy" Style="{StaticResource SectionTitleStyle}" FontSize="17" Margin="0,0,0,2" />
                             <TextBlock Text="Control stealth behavior, local cache, session history, and full data removal." Style="{StaticResource BodyTextStyle}" Margin="0,0,0,16" />
 
                             <Border Style="{StaticResource SectionCard}">
                                 <StackPanel>
-                                    <CheckBox Content="Stealth mode" IsChecked="{Binding StealthMode}" Margin="0,0,0,10" />
+                                    <CheckBox Content="Stealth mode" IsChecked="{Binding StealthMode}" Margin="0,0,0,16" />
                                     <CheckBox Content="Enable process disguise fallback" IsChecked="{Binding EnableProcessDisguise}" Margin="0,0,0,16" />
                                     <TextBlock Text="Response cache" Style="{StaticResource SectionTitleStyle}" FontSize="16" />
                                     <TextBlock Text="{Binding CacheStatusText}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,8" />
@@ -328,5 +501,17 @@
                 </ScrollViewer>
             </Grid>
         </Border>
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" WindowChrome.IsHitTestVisibleInChrome="True">
+            <Button Style="{StaticResource CaptionButtonStyle}" Click="OnMinimizeClick">
+                <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE921;" FontSize="10" />
+            </Button>
+            <Button Style="{StaticResource CaptionButtonStyle}" Click="OnMaximizeClick">
+                <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE922;" FontSize="10" />
+            </Button>
+            <Button Style="{StaticResource CloseButtonStyle}" Click="OnCloseClick">
+                <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE8BB;" FontSize="10" />
+            </Button>
+        </StackPanel>
     </Grid>
 </Window>

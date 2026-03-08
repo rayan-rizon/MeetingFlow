@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Specialized;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Linq;
@@ -31,8 +32,10 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     private string _statusText = SupabaseService.Shared.IsAuthenticated ? "Ready" : "Sign in to start an interview";
     private bool _isListening;
     private bool _isSpeechDetected;
+    private bool _isGenerating;
     private bool _isOnline = true;
     private bool _isExpanded = AppPreferences.Shared.OverlayExpanded;
+    private bool _isSettingsPopupOpen;
 
     public OverlayViewModel(MeetingSessionService session)
     {
@@ -44,6 +47,26 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         PrevResponseCommand = new RelayCommand(PrevResponse, () => _currentResponseIndex > 0);
         ToggleExpandedCommand = new RelayCommand(() => IsExpanded = !IsExpanded);
         CopyResponseCommand = new RelayCommand(CopyCurrentResponse);
+        ToggleSettingsPopupCommand = new RelayCommand(() => IsSettingsPopupOpen = !IsSettingsPopupOpen);
+        WipeCacheCommand = new RelayCommand(() =>
+        {
+            ResponseCache.Shared.Clear();
+            StatusText = "Cache cleared";
+        });
+        OpenFullSettingsCommand = new RelayCommand(() =>
+        {
+            IsSettingsPopupOpen = false;
+            if (Application.Current is App app)
+            {
+                app.OpenSettingsWindow();
+            }
+        });
+        QuitAppCommand = new RelayCommand(() => Application.Current.Shutdown());
+        SignOutCommand = new RelayCommand(async () =>
+        {
+            await SupabaseService.Shared.SignOutAsync();
+            IsSettingsPopupOpen = false;
+        });
 
         EventBus.Shared.OnTranscriptionComplete += HandleTranscription;
         EventBus.Shared.OnPartialTranscription += HandlePartialTranscription;
@@ -55,6 +78,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         EventBus.Shared.OnSessionEvent += HandleSessionEvent;
         EventBus.Shared.OnNetworkStatusChanged += HandleNetworkStatusChanged;
         SupabaseService.Shared.PropertyChanged += HandleAuthStateChanged;
+        TranscriptItems.CollectionChanged += HandleTranscriptItemsChanged;
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -76,6 +100,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             OnPropertyChanged(nameof(HasCandidatePartialTranscript));
             OnPropertyChanged(nameof(HasPartialTranscript));
             OnPropertyChanged(nameof(PartialTranscript));
+            NotifyOverlayStateChanged();
         }
     }
 
@@ -92,6 +117,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             OnPropertyChanged(nameof(HasInterviewerPartialTranscript));
             OnPropertyChanged(nameof(HasPartialTranscript));
             OnPropertyChanged(nameof(PartialTranscript));
+            NotifyOverlayStateChanged();
         }
     }
 
@@ -103,6 +129,8 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public bool HasCandidatePartialTranscript => !string.IsNullOrWhiteSpace(CandidatePartialTranscript);
     public bool HasInterviewerPartialTranscript => !string.IsNullOrWhiteSpace(InterviewerPartialTranscript);
     public bool HasPartialTranscript => HasCandidatePartialTranscript || HasInterviewerPartialTranscript;
+    public bool HasTranscriptContent => TranscriptItems.Count > 0 || HasPartialTranscript || IsListening;
+    public bool ShowEmptyState => !HasTranscriptContent && !HasResponse;
 
     public string CurrentResponseText
     {
@@ -117,22 +145,85 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    public bool HasResponse => _currentResponseIndex >= 0 || !string.IsNullOrWhiteSpace(_streamingBuffer);
+    public bool HasResponse => _currentResponseIndex >= 0 || !string.IsNullOrWhiteSpace(_streamingBuffer) || IsGenerating;
     public bool HasMultipleResponses => _responseHistory.Count > 1;
     public bool HasFollowUps => FollowUpSuggestions.Count > 0;
     public bool IsOnline => _isOnline;
     public bool IsAuthenticated => SupabaseService.Shared.IsAuthenticated;
+    public bool IsGenerating
+    {
+        get => _isGenerating;
+        private set
+        {
+            if (!SetField(ref _isGenerating, value))
+            {
+                return;
+            }
+
+            NotifyOverlayStateChanged();
+            OnPropertyChanged(nameof(StatusHeadline));
+            OnPropertyChanged(nameof(StatusSupportingText));
+        }
+    }
+
     public bool SystemAudioEnabled => AppPreferences.Shared.EnableSystemAudio;
     public bool TeleprompterEnabled => AppPreferences.Shared.TeleprompterMode;
     public bool MetronomeEnabled => AppPreferences.Shared.MetronomeEnabled;
     public bool StealthEnabled => AppPreferences.Shared.StealthMode;
     public double TranscriptFontSize => AppPreferences.Shared.TranscriptFontSize;
+
+    public bool PopoverSystemAudioEnabled
+    {
+        get => AppPreferences.Shared.EnableSystemAudio;
+        set
+        {
+            AppPreferences.Shared.EnableSystemAudio = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(SystemAudioEnabled));
+        }
+    }
+
+    public bool PopoverStealthMode
+    {
+        get => AppPreferences.Shared.StealthMode;
+        set
+        {
+            AppPreferences.Shared.StealthMode = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(StealthEnabled));
+            WindowStealthManager.ApplyToAll();
+        }
+    }
+
+    public bool IsSettingsPopupOpen
+    {
+        get => _isSettingsPopupOpen;
+        set => SetField(ref _isSettingsPopupOpen, value);
+    }
+
+    public string CurrentUserEmail => SupabaseService.Shared.CurrentUser?.Email ?? string.Empty;
     public bool ShowFooter => HasResponse || _session.QuestionsAnswered > 0;
     public string TranscriptToggleText => IsExpanded ? "Hide" : "Show/Hide";
     public string ToggleButtonText => !IsAuthenticated ? "Sign In" : (IsListening ? "Stop Interview" : "Start Interview");
     public string ToggleButtonIcon => IsListening ? "Pause" : "Play";
     public string ResponseIndexText => _responseHistory.Count > 0 ? $"{_currentResponseIndex + 1}/{_responseHistory.Count}" : string.Empty;
     public string QuestionsAnsweredText => $"{_session.QuestionsAnswered} answered";
+    public string StatusHeadline =>
+        IsGenerating ? "Generating" :
+        IsListening ? "Listening..." :
+        !IsOnline ? "Offline" :
+        "TRANSCRIPT";
+
+    public string StatusSupportingText =>
+        IsGenerating ? "Streaming response" :
+        IsListening ? (SystemAudioEnabled ? "Meeting Audio" : "Microphone only") :
+        !IsOnline ? "Check network" :
+        "ALT+SPACE";
+
+    public string EmptyStateTitle => IsListening ? "Listening for your question..." : "Ready to start";
+    public string EmptyStateSubtitle => IsListening
+        ? "Speak naturally to generate real-time AI answers"
+        : "Click 'Start Interview' to begin transcription";
 
     public string QuestionCategory
     {
@@ -182,6 +273,11 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
             OnPropertyChanged(nameof(ToggleButtonText));
             OnPropertyChanged(nameof(ToggleButtonIcon));
+            NotifyOverlayStateChanged();
+            OnPropertyChanged(nameof(StatusHeadline));
+            OnPropertyChanged(nameof(StatusSupportingText));
+            OnPropertyChanged(nameof(EmptyStateTitle));
+            OnPropertyChanged(nameof(EmptyStateSubtitle));
         }
     }
 
@@ -213,6 +309,11 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public ICommand PrevResponseCommand { get; }
     public ICommand ToggleExpandedCommand { get; }
     public ICommand CopyResponseCommand { get; }
+    public ICommand ToggleSettingsPopupCommand { get; }
+    public ICommand WipeCacheCommand { get; }
+    public ICommand OpenFullSettingsCommand { get; }
+    public ICommand QuitAppCommand { get; }
+    public ICommand SignOutCommand { get; }
 
     private async void ToggleListening()
     {
@@ -244,6 +345,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         _responseHistory.Clear();
         _currentResponseIndex = -1;
         _streamingBuffer = string.Empty;
+        IsGenerating = false;
         CandidatePartialTranscript = string.Empty;
         InterviewerPartialTranscript = string.Empty;
         FollowUpSuggestions.Clear();
@@ -341,6 +443,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     {
         _ = responseId;
         _streamingBuffer = string.Empty;
+        IsGenerating = true;
         StatusText = "Generating response...";
         NotifyResponseChanged();
     }
@@ -378,6 +481,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
         _currentResponseIndex = mainIndex;
         _streamingBuffer = string.Empty;
+        IsGenerating = false;
         QuestionCategory = evt.QuestionCategory;
         LatencyText = $"{evt.LatencyMs:F0} ms";
         TokenCountText = $"{evt.EstimatedOutputTokens} tokens";
@@ -400,6 +504,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     private void HandleError(ErrorEvent evt)
     {
+        IsGenerating = false;
         StatusText = $"Error: {evt.Message}";
     }
 
@@ -414,6 +519,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
                 break;
             case SessionEventType.Stopped:
                 IsListening = false;
+                IsGenerating = false;
                 IsSpeechDetected = false;
                 CandidatePartialTranscript = string.Empty;
                 InterviewerPartialTranscript = string.Empty;
@@ -432,6 +538,8 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     {
         _isOnline = isOnline;
         OnPropertyChanged(nameof(IsOnline));
+        OnPropertyChanged(nameof(StatusHeadline));
+        OnPropertyChanged(nameof(StatusSupportingText));
     }
 
     private void HandleAuthStateChanged(object? sender, PropertyChangedEventArgs e)
@@ -443,6 +551,8 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
         OnPropertyChanged(nameof(IsAuthenticated));
         OnPropertyChanged(nameof(ToggleButtonText));
+        OnPropertyChanged(nameof(StatusHeadline));
+        OnPropertyChanged(nameof(StatusSupportingText));
         if (!IsListening)
         {
             StatusText = IsAuthenticated ? "Ready" : "Sign in to start an interview";
@@ -470,6 +580,19 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(HasResponse));
         OnPropertyChanged(nameof(HasMultipleResponses));
         OnPropertyChanged(nameof(ResponseIndexText));
+        NotifyOverlayStateChanged();
+    }
+
+    private void NotifyOverlayStateChanged()
+    {
+        OnPropertyChanged(nameof(HasTranscriptContent));
+        OnPropertyChanged(nameof(ShowEmptyState));
+    }
+
+    private void HandleTranscriptItemsChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        _ = e;
+        NotifyOverlayStateChanged();
     }
 
     public void Dispose()
@@ -484,6 +607,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         EventBus.Shared.OnSessionEvent -= HandleSessionEvent;
         EventBus.Shared.OnNetworkStatusChanged -= HandleNetworkStatusChanged;
         SupabaseService.Shared.PropertyChanged -= HandleAuthStateChanged;
+        TranscriptItems.CollectionChanged -= HandleTranscriptItemsChanged;
     }
 
     private void OnPropertyChanged([CallerMemberName] string? name = null)
@@ -546,4 +670,3 @@ public class RelayCommand : ICommand
     public bool CanExecute(object? parameter) => _canExecute?.Invoke(parameter) ?? true;
     public void Execute(object? parameter) => _execute(parameter);
 }
-

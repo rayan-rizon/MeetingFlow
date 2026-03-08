@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using MeetingFlow.Windows.ViewModels;
+using MeetingFlow.Windows.Services;
 
 namespace MeetingFlow.Windows.Views;
 
@@ -14,6 +15,13 @@ public partial class SettingsWindow : Window
     {
         InitializeComponent();
         DataContext = viewModel;
+    }
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        WindowHelper.ApplyModernWindowStyle(this);
+        WindowStealthManager.Apply(this, AppPreferences.Shared.StealthMode);
     }
 
     protected override void OnContentRendered(EventArgs e)
@@ -73,4 +81,8 @@ public partial class SettingsWindow : Window
             _tabs[i].Visibility = i == index ? Visibility.Visible : Visibility.Collapsed;
         }
     }
+
+    private void OnMinimizeClick(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+    private void OnMaximizeClick(object sender, RoutedEventArgs e) => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+    private void OnCloseClick(object sender, RoutedEventArgs e) => Close();
 }

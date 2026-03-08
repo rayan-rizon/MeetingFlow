@@ -3,8 +3,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:conv="clr-namespace:MeetingFlow.Windows.Converters"
         Title="Meeting Flow Setup"
-        Width="640"
-        Height="760"
+        Width="540"
+        Height="600"
         ResizeMode="NoResize"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource PageBackgroundBrush}">
@@ -35,11 +35,15 @@
         </Style>
     </Window.Resources>
 
+    <WindowChrome.WindowChrome>
+        <WindowChrome GlassFrameThickness="0" CornerRadius="12" CaptionHeight="32" UseAeroCaptionButtons="True" />
+    </WindowChrome.WindowChrome>
+
     <Grid Background="{DynamicResource PageBackgroundBrush}">
         <Ellipse Width="260" Height="260" Fill="#22E09333" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-70,-110,0,0" IsHitTestVisible="False" />
         <Ellipse Width="320" Height="320" Fill="#1247A4FF" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-100,-140" IsHitTestVisible="False" />
 
-        <Border Margin="24" Style="{StaticResource WindowCardStyle}">
+        <Border Background="Transparent" CornerRadius="12">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -203,6 +207,17 @@
                 </Border>
             </Grid>
         </Border>
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" WindowChrome.IsHitTestVisibleInChrome="True">
+            <Button Style="{StaticResource CaptionButtonStyle}" Click="OnMinimizeClick">
+                <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE921;" FontSize="10" />
+            </Button>
+            <Button Style="{StaticResource CaptionButtonStyle}" Click="OnMaximizeClick">
+                <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE922;" FontSize="10" />
+            </Button>
+            <Button Style="{StaticResource CloseButtonStyle}" Click="OnCloseClick">
+                <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE8BB;" FontSize="10" />
+            </Button>
+        </StackPanel>
     </Grid>
 </Window>
-

@@ -28,6 +28,21 @@ internal static class WindowStealthManager
         }
     }
 
+    /// <summary>
+    /// Re-applies the current stealth mode preference to every open application window.
+    /// Call this whenever the StealthMode preference changes (settings page, popover, etc.).
+    /// </summary>
+    public static void ApplyToAll()
+    {
+        bool enabled = AppPreferences.Shared.StealthMode;
+        if (Application.Current is null) return;
+
+        foreach (Window window in Application.Current.Windows)
+        {
+            Apply(window, enabled);
+        }
+    }
+
     [DllImport("user32.dll")]
     private static extern bool SetWindowDisplayAffinity(IntPtr hWnd, uint dwAffinity);
 }

@@ -6,8 +6,11 @@ using System.Diagnostics;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Windows;
+using System.IO;
 using System.Windows.Input;
+using System.Windows.Media.Imaging;
 using MeetingFlow.Windows.Services;
+using QRCoder;
 
 namespace MeetingFlow.Windows.ViewModels;
 
@@ -51,6 +54,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         WipeAllDataCommand = new RelayCommand(WipeAllData);
         CopyCompanionLinkCommand = new RelayCommand(CopyCompanionLink, () => LocalWebServer.Shared.LocalUrl is not null);
         OpenCompanionLinkCommand = new RelayCommand(OpenCompanionLink, () => LocalWebServer.Shared.LocalUrl is not null);
+        AddProfileCommand = new RelayCommand(AddProfile);
 
         EventBus.Shared.OnResponseComplete += _ => OnPropertyChanged(nameof(SessionStatsText));
         EventBus.Shared.OnSessionEvent += _ => OnPropertyChanged(nameof(SessionStatsText));
@@ -84,6 +88,26 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
     public ICommand WipeAllDataCommand { get; }
     public ICommand CopyCompanionLinkCommand { get; }
     public ICommand OpenCompanionLinkCommand { get; }
+    public ICommand AddProfileCommand { get; }
+
+    public List<string> ProfileNames =>
+        ProfileManager.Shared.Profiles.Select(p => p.ProfileName).ToList();
+
+    public string ActiveProfileName
+    {
+        get => ProfileManager.Shared.ActiveProfile.ProfileName;
+        set
+        {
+            var profile = ProfileManager.Shared.Profiles.FirstOrDefault(p => p.ProfileName == value);
+            if (profile is not null)
+            {
+                ProfileManager.Shared.SetActiveProfile(profile.Id);
+                _profile = profile;
+                NotifyProfileChanged();
+                OnPropertyChanged(nameof(ActiveProfileName));
+            }
+        }
+    }
 
     public string ProfileName
     {
@@ -202,14 +226,14 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         "General"
     ];
 
-    public List<string> ModelOptions { get; } =
+    public List<DisplayOption> ModelOptions { get; } =
     [
-        "gemini-2.5-flash",
-        "gemini-2.5-pro",
-        "gemini-2.0-flash",
-        "gemini-2.5-flash-lite",
-        "gemini-3.0-flash",
-        "gemini-3.0-pro"
+        new("gemini-2.5-flash", "Gemini 2.5 Flash"),
+        new("gemini-2.5-pro", "Gemini 2.5 Pro"),
+        new("gemini-2.0-flash", "Gemini 2.0 Flash"),
+        new("gemini-2.5-flash-lite", "Gemini 2.5 Flash Lite"),
+        new("gemini-3.0-flash", "Gemini 3.0 Flash"),
+        new("gemini-3.0-pro", "Gemini 3.0 Pro")
     ];
 
     public List<DisplayOption> STTEngineOptions { get; } =
@@ -268,8 +292,8 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
 
     public string SelectedSTTEngineDescription => SelectedSTTEngine switch
     {
-        "gpt4o_mini_transcribe" => "Cloud transcription via the OpenAI proxy. Requires sign-in and internet.",
-        _ => "Local Whisper transcription. Runs on-device and matches the macOS baseline.",
+        "gpt4o_mini_transcribe" => "Cloud-based transcription via OpenAI proxy. High accuracy, requires internet and sign-in.",
+        _ => "Local high-accuracy AI transcription. Runs entirely on your device.",
     };
 
     public bool ShowWhisperModelSelector => string.Equals(SelectedSTTEngine, "whisper", StringComparison.OrdinalIgnoreCase);
@@ -322,6 +346,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         {
             _preferences.StealthMode = value;
             OnPropertyChanged();
+            WindowStealthManager.ApplyToAll();
         }
     }
 
@@ -412,6 +437,18 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         : $"{_subscription.MinutesUsed:F1} / {_subscription.MinutesLimit} min";
     public string UsageRequestsText => $"{_subscription.UsageSummary?.TotalRequests ?? 0} requests this period";
     public double UsagePercent => _subscription.UsagePercent;
+
+    public string MobileSyncStatusText
+    {
+        get
+        {
+            if (!MobileSyncEnabled) return "Mirroring is currently disabled";
+            return LocalWebServer.Shared.IsRunning
+                ? $"Mirroring active | {LocalWebServer.Shared.ConnectedDevices} connected"
+                : "Failed to start mirroring server";
+        }
+    }
+    public bool HasMobileSyncLink => MobileSyncEnabled && LocalWebServer.Shared.IsRunning && LocalWebServer.Shared.LocalUrl is not null;
     public string PromoCode
     {
         get => _promoCode;
@@ -466,14 +503,49 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         private set => SetField(ref _profileParseStatus, value);
     }
 
-    public string MobileSyncStatusText => MobileSyncEnabled
-        ? (LocalWebServer.Shared.IsRunning ? "Stealth mirroring is live on your local network." : "Starting local companion server...")
-        : "Mobile Sync is off.";
     public string MobileSyncLinkText => LocalWebServer.Shared.LocalUrl?.AbsoluteUri ?? "Enable Mobile Sync to generate a companion link.";
     public string MobileSyncDeviceText => LocalWebServer.Shared.ConnectedDevices == 0
         ? "No devices connected"
         : $"{LocalWebServer.Shared.ConnectedDevices} device(s) connected";
-    public bool HasMobileSyncLink => LocalWebServer.Shared.LocalUrl is not null;
+
+    public BitmapImage? MobileSyncQrCodeImage
+    {
+        get
+        {
+            var url = LocalWebServer.Shared.LocalUrl?.AbsoluteUri;
+            if (string.IsNullOrEmpty(url) || !MobileSyncEnabled)
+            {
+                return null;
+            }
+
+            try
+            {
+                using var qrGenerator = new QRCodeGenerator();
+                using var qrCodeData = qrGenerator.CreateQrCode(url, QRCodeGenerator.ECCLevel.M);
+                using var qrCode = new PngByteQRCode(qrCodeData);
+                var qrCodeBytes = qrCode.GetGraphic(10);
+                
+                var image = new BitmapImage();
+                using (var mem = new MemoryStream(qrCodeBytes))
+                {
+                    mem.Position = 0;
+                    image.BeginInit();
+                    image.CreateOptions = BitmapCreateOptions.PreservePixelFormat;
+                    image.CacheOption = BitmapCacheOption.OnLoad;
+                    image.UriSource = null;
+                    image.StreamSource = mem;
+                    image.EndInit();
+                }
+                image.Freeze();
+                return image;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+    }
+
     public bool HasNoSessions => SessionHistory.Count == 0;
     public string CacheStatusText => $"{ResponseCache.Shared.Count} entries | {ResponseCache.Shared.EstimatedSizeBytes / 1024.0:F0} KB";
     public string SessionCountText => $"{SessionHistory.Count} sessions";
@@ -676,6 +748,13 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         }
     }
 
+    private void AddProfile()
+    {
+        var profile = ProfileManager.Shared.CreateNewProfile($"Profile {ProfileManager.Shared.Profiles.Count + 1}");
+        ActiveProfileName = profile.ProfileName;
+        OnPropertyChanged(nameof(ProfileNames));
+    }
+
     private void RefreshSessionHistory()
     {
         SessionHistory.Clear();
@@ -777,6 +856,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(MobileSyncLinkText));
         OnPropertyChanged(nameof(MobileSyncDeviceText));
         OnPropertyChanged(nameof(HasMobileSyncLink));
+        OnPropertyChanged(nameof(MobileSyncQrCodeImage));
         CommandManager.InvalidateRequerySuggested();
     }
 
@@ -840,7 +920,12 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }
 
-public sealed record DisplayOption(string Value, string DisplayName);
+public sealed class DisplayOption(string value, string displayName)
+{
+    public string Value { get; } = value;
+    public string DisplayName { get; } = displayName;
+    public override string ToString() => DisplayName;
+}
 
 public sealed record SubscriptionPlanCard(
     string Id,
