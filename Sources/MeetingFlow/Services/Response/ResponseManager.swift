@@ -33,20 +33,30 @@ public final class ResponseManager: ObservableObject {
 
     public static let shared = ResponseManager()
     private init() {
-        subscribeToTranscriptions()
-        monitorNetworkStatus()
+        // Intentionally empty — subscriptions are deferred to first use via setupIfNeeded().
+        // This avoids a heavy EventBus cascade that blocked the main thread at cold launch.
     }
 
     // MARK: - Private
 
-    // Use lazy to defer singleton initialization until first use.
-    // This avoids a cascade of heavy inits (especially TemplateLibrary's file I/O)
-    // from blocking the main thread during app launch.
+    // All singletons are lazy so no heavy init happens before they're needed.
     private lazy var context   = ConversationContextManager.shared
     private lazy var cache     = ResponseCache.shared
     private lazy var templates = TemplateLibrary.shared
     private lazy var apiClient = GeminiAPIClient.shared
-    private var cancellables = Set<AnyCancellable>()
+    private var cancellables   = Set<AnyCancellable>()
+
+    /// Guards against duplicate subscription setup.
+    private var isSetUp = false
+
+    /// Deferred setup — called on first real work (session start or manual generate).
+    public func setupIfNeeded() {
+        guard !isSetUp else { return }
+        isSetUp = true
+        subscribeToTranscriptions()
+        monitorNetworkStatus()
+        AppLogger.app.info("ResponseManager: lazy setup complete")
+    }
     private var generationTask: Task<Void, Never>?
     private var alternativesTask: Task<Void, Never>?
     private var alternativesRequestID: Int = 0
@@ -91,6 +101,7 @@ public final class ResponseManager: ObservableObject {
     // MARK: - Main Generation Flow
 
     public func regenerateLastResponse() {
+        setupIfNeeded()
         guard let lastTurn = context.history.last(where: { $0.speaker == .interviewer }),
               !isGenerating,
               isOnline else { return }
@@ -145,6 +156,7 @@ public final class ResponseManager: ObservableObject {
     }
 
     public func generateResponse(for turn: ConversationTurn) async {
+        setupIfNeeded()
         // Only respond to interviewer questions
         guard turn.speaker == .interviewer, turn.isUsable else { 
             return 
@@ -585,6 +597,7 @@ public final class ResponseManager: ObservableObject {
     // MARK: - Session Management
 
     public func startNewSession() {
+        setupIfNeeded()
         // Save current session before clearing
         var allTurns = context.history
         

@@ -314,6 +314,11 @@ public final class STTService: ObservableObject {
         lastMicSpeechEndTime = nil
         lastInterviewerSpeechEndTime = nil
         lastApplePartialUpdateTime.removeAll()
+        
+        // Ensure ResponseManager's lazy subscription to transcripts is awake
+        Task { @MainActor in
+            ResponseManager.shared.setupIfNeeded()
+        }
 
         // Subscribe to microphone audio
         EventBus.shared.subscribeToAudioChunks { [weak self] chunk in
@@ -1457,6 +1462,16 @@ public final class STTService: ObservableObject {
         let srcName = source == .microphone ? "🎤" : "🔊"
         AppLogger.stt.info("📢 \(srcName) COMMITTED Turn: \"\(conversationTurn.text.prefix(60), privacy: .public)…\" speaker=\(speakerName, privacy: .public)")
         EventBus.shared.publish(.transcriptionFinal(conversationTurn))
+        
+        // --- 🤖 Live Coaching Analysis ---
+        if speaker == .candidate {
+            let durationSeconds = turnAssembly(for: source).startedAt.map { Date().timeIntervalSince($0) }
+            SpeechConfidenceAnalyzer.shared.analyze(
+                segment: conversationTurn.text,
+                speakingDuration: durationSeconds
+            )
+        }
+        // ---------------------------------
 
         if source == .microphone {
             self.partialTranscript = ""
