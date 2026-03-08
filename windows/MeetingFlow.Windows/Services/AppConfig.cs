@@ -27,7 +27,7 @@ public static class AppConfig
     public const float CloudMinRmsThreshold = 0.005f;
 
     // AI / generation
-    public const int MaxOutputTokens = 1024;
+    public const int MaxOutputTokens = 2048;
     public const double GenerationTemperature = 0.4;
     public const int MaxContextTokens = 6_000;
     public const int MaxHistoryTurns = 20;

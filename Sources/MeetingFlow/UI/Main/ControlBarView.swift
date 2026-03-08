@@ -222,10 +222,6 @@ struct ControlBarSettingsPopover: View {
             
             // Actions
             VStack(alignment: .leading, spacing: 4) {
-                actionRow(title: "Wipe Cache", icon: "trash", color: .red) {
-                    Task { await ResponseCache.shared.clearAll() }
-                }
-                
                 actionRow(title: "Full Settings", icon: "slider.horizontal.3", color: .primary) {
                     guard let appDelegate = NSApp.delegate as? AppDelegate else { return }
                     appDelegate.showSettings()

@@ -210,7 +210,18 @@ public actor GeminiAPIClient {
             "prompt": prompt,
             "temperature": temperature,
         ]
-        if let sys = systemInstruction { body["system_instruction"] = sys }
+
+        // System Prompt Caching: if the system instruction hasn't changed since last call,
+        // send a cached_content reference instead of the full text (75% token savings).
+        if let sys = systemInstruction {
+            let profileHash = await ProfileManager.shared.activeProfile.hashValue
+            if let cachedName = await SystemPromptCache.shared.getIfValid(for: sys, profileHash: profileHash) {
+                body["cached_content"] = cachedName
+                request.setValue(cachedName, forHTTPHeaderField: "x-cached-content")
+            } else {
+                body["system_instruction"] = sys
+            }
+        }
         if let maxTokens = maxOutputTokens { body["max_output_tokens"] = maxTokens }
 
         request.httpBody = try JSONSerialization.data(withJSONObject: body)

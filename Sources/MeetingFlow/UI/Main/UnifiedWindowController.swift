@@ -9,8 +9,13 @@ public class UnifiedWindowController: NSWindowController {
     public static let shared: UnifiedWindowController = UnifiedWindowController()
     
     private var panel: NSPanel?
-    private var globalMonitor: Any?
-    private var localMonitor: Any?
+    private var hotKeyRef1: EventHotKeyRef?
+    private var hotKeyRef2: EventHotKeyRef?
+    private var hotKeyRefLeft: EventHotKeyRef?
+    private var hotKeyRefRight: EventHotKeyRef?
+    private var hotKeyRefUp: EventHotKeyRef?
+    private var hotKeyRefDown: EventHotKeyRef?
+    private var eventHandlerRef: EventHandlerRef?
     private var cancellables = Set<AnyCancellable>()
     
     private init() {
@@ -23,6 +28,11 @@ public class UnifiedWindowController: NSWindowController {
         fatalError("init(coder:) has not been implemented")
     }
 
+    private class UnifiedPanel: NSPanel {
+        override var canBecomeKey: Bool { return true }
+        override var canBecomeMain: Bool { return true }
+    }
+
     public func setup() {
         if UserDefaults.standard.double(forKey: "overlayWidth") >= 700 {
             UserDefaults.standard.set(540.0, forKey: "overlayWidth")
@@ -30,7 +40,7 @@ public class UnifiedWindowController: NSWindowController {
         let view = UnifiedView()
         let hosting = NSHostingController(rootView: view)
         
-        let panel = NSPanel(
+        let panel = UnifiedPanel(
             contentRect: calculateInitialFrame(),
             styleMask: [.borderless, .nonactivatingPanel, .utilityWindow, .resizable],
             backing: .buffered,
@@ -75,6 +85,15 @@ public class UnifiedWindowController: NSWindowController {
         NotificationCenter.default.post(name: .showTranscript, object: nil)
     }
 
+    // MARK: - Search Activation
+
+    /// Makes the unified window key and activates the app so SwiftUI TextField receives keyboard focus.
+    public func activateForSearch() {
+        guard let panel = self.panel else { return }
+        panel.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
     // MARK: - Settings Window Support
 
     /// Temporarily hide the floating panel when another window (like Settings) needs focus.
@@ -97,40 +116,86 @@ public class UnifiedWindowController: NSWindowController {
 
     // MARK: - Global Hotkey
 
+    // MARK: - Global Hotkey
+
     private func setupGlobalHotkey() {
-        // Global monitor: fires when app is NOT focused
-        globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown]) { [weak self] event in
-            self?.handleHotkey(event)
-        }
-
-        // Local monitor: fires when app IS focused
-        localMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak self] event in
-            if self?.handleHotkey(event) == true {
-                return nil  // consume the event
+        var eventType = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+        
+        let handler: EventHandlerUPP = { (nextHandler, theEvent, userData) -> OSStatus in
+            var hotKeyID = EventHotKeyID()
+            let status = GetEventParameter(theEvent,
+                                           EventParamName(kEventParamDirectObject),
+                                           EventParamType(typeEventHotKeyID),
+                                           nil,
+                                           MemoryLayout<EventHotKeyID>.size,
+                                           nil,
+                                           &hotKeyID)
+            
+            AppLogger.ui.info("Carbon Handler Fired! Status: \(status), ID: \(hotKeyID.id)")
+            
+            if status == noErr {
+                Task { @MainActor in
+                    if hotKeyID.id == 1 {
+                        UnifiedWindowController.shared.toggleTranscript()
+                    } else if hotKeyID.id >= 3 && hotKeyID.id <= 6 {
+                        UnifiedWindowController.shared.moveOverlay(direction: hotKeyID.id)
+                    }
+                }
             }
-            return event
+            return noErr
         }
+        
+        InstallEventHandler(GetApplicationEventTarget(), handler, 1, &eventType, nil, &eventHandlerRef)
+        
+        // Option = 0x0800 (optionKey)
+        let optionModifiers = UInt32(optionKey)
+        let hotKeyID1 = EventHotKeyID(signature: 0x4D464831 /* MFH1 */, id: 1)
+        RegisterEventHotKey(UInt32(kVK_Space),
+                            optionModifiers,
+                            hotKeyID1,
+                            GetApplicationEventTarget(),
+                            0,
+                            &hotKeyRef1)
+        
+        // Option + Command modifiers (⌥⌘)
+        let moveModifiers = UInt32(optionKey | cmdKey)
+        
+        // Left
+        let idLeft = EventHotKeyID(signature: 0x4D4F5633, id: 3)
+        RegisterEventHotKey(UInt32(123), moveModifiers, idLeft, GetApplicationEventTarget(), 0, &hotKeyRefLeft)
+        
+        // Right
+        let idRight = EventHotKeyID(signature: 0x4D4F5634, id: 4)
+        RegisterEventHotKey(UInt32(124), moveModifiers, idRight, GetApplicationEventTarget(), 0, &hotKeyRefRight)
+        
+        // Up
+        let idUp = EventHotKeyID(signature: 0x4D4F5635, id: 5)
+        RegisterEventHotKey(UInt32(126), moveModifiers, idUp, GetApplicationEventTarget(), 0, &hotKeyRefUp)
+        
+        // Down
+        let idDown = EventHotKeyID(signature: 0x4D4F5636, id: 6)
+        RegisterEventHotKey(UInt32(125), moveModifiers, idDown, GetApplicationEventTarget(), 0, &hotKeyRefDown)
 
-        AppLogger.ui.info("Unified hotkeys registered: ⌥Space, ⌘B")
+        AppLogger.ui.info("Unified hotkeys registered using Carbon: ⌥Space, ⌥⌘+Arrows")
     }
-
-    @discardableResult
-    private func handleHotkey(_ event: NSEvent) -> Bool {
-        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-
-        // ⌥Space — primary toggle
-        if flags == .option, event.keyCode == kVK_Space {
-            Task { @MainActor in self.toggleTranscript() }
-            return true
+    
+    // direction IDs: 3 = Left, 4 = Right, 5 = Up, 6 = Down
+    private func moveOverlay(direction: UInt32) {
+        guard let panel = self.panel else { return }
+        var frame = panel.frame
+        let step: CGFloat = 40.0
+        
+        AppLogger.ui.info("Moving overlay direction: \(direction) from frame: \(frame.debugDescription)")
+        
+        switch direction {
+        case 3: frame.origin.x -= step // Left
+        case 4: frame.origin.x += step // Right
+        case 5: frame.origin.y += step // Up (origin is bottom-left)
+        case 6: frame.origin.y -= step // Down
+        default: break
         }
-
-        // ⌘B — secondary toggle
-        if flags == .command, event.keyCode == kVK_ANSI_B {
-            Task { @MainActor in self.toggleTranscript() }
-            return true
-        }
-
-        return false
+        
+        panel.setFrame(frame, display: true, animate: true)
     }
 
     // MARK: - Event Subscriptions

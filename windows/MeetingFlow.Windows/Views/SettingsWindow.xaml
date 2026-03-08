@@ -321,6 +321,34 @@
 
                             <Border Style="{StaticResource SectionCard}">
                                 <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                        <TextBlock FontFamily="Segoe Fluent Icons" Text="&#xE12B;" FontSize="14" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                        <TextBlock Text="Language" Style="{StaticResource SectionTitleStyle}" FontSize="15" />
+                                    </StackPanel>
+                                    
+                                    <TextBlock Text="Output Language" Style="{StaticResource FieldLabelStyle}" />
+                                    <TextBlock Text="Language the AI uses to respond" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" Margin="0,0,0,4" />
+                                    <ComboBox SelectedValue="{Binding InterviewLanguage}" 
+                                              SelectedValuePath="Value" 
+                                              ItemsSource="{Binding OutputLanguageOptions}" 
+                                              Margin="0,0,0,12" MinHeight="36">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding DisplayName}" />
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+
+                                    <TextBlock Text="Meeting Audio Language" Style="{StaticResource FieldLabelStyle}" />
+                                    <TextBlock Text="Primary language spoken in the meeting" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" Margin="0,0,0,4" />
+                                    <ComboBox SelectedItem="{Binding MeetingAudioLanguage}" 
+                                              ItemsSource="{Binding MeetingAudioLanguageOptions}" 
+                                              Margin="0,0,0,12" MinHeight="36" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource SectionCard}">
+                                <StackPanel>
                                     <TextBlock Text="{Binding AccountStatusText}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,12" />
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                                         <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE950;" FontSize="14" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />

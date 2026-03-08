@@ -252,6 +252,54 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         "distil-small.en"
     ];
 
+    public List<DisplayOption> OutputLanguageOptions { get; } =
+    [
+        new("en", "English"),
+        new("es", "Spanish"),
+        new("fr", "French"),
+        new("de", "German"),
+        new("ja", "Japanese"),
+        new("zh", "Chinese (Simplified)"),
+        new("hi", "Hindi"),
+        new("pt", "Portuguese"),
+        new("ar", "Arabic"),
+        new("ko", "Korean"),
+        new("it", "Italian"),
+        new("nl", "Dutch"),
+        new("ru", "Russian"),
+        new("tr", "Turkish"),
+        new("pl", "Polish"),
+        new("sv", "Swedish"),
+        new("da", "Danish"),
+        new("no", "Norwegian"),
+        new("fi", "Finnish"),
+        new("bn", "Bengali")
+    ];
+
+    public List<string> MeetingAudioLanguageOptions { get; } =
+    [
+        "English",
+        "Spanish",
+        "French",
+        "German",
+        "Japanese",
+        "Chinese (Simplified)",
+        "Hindi",
+        "Portuguese",
+        "Arabic",
+        "Korean",
+        "Italian",
+        "Dutch",
+        "Russian",
+        "Turkish",
+        "Polish",
+        "Swedish",
+        "Danish",
+        "Norwegian",
+        "Finnish",
+        "Bengali"
+    ];
+
     public string SelectedModel
     {
         get => _preferences.SelectedModel;
@@ -260,6 +308,34 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
             _preferences.SelectedModel = value;
             OnPropertyChanged();
             RefreshSubscriptionPlanCards();
+        }
+    }
+
+    public string InterviewLanguage
+    {
+        get => _profile.InterviewLanguage ?? "en";
+        set
+        {
+            if (_profile.InterviewLanguage != value)
+            {
+                _profile.InterviewLanguage = value;
+                OnPropertyChanged();
+                ProfileManager.Shared.DebouncedSaveProfile(_profile);
+            }
+        }
+    }
+
+    public string MeetingAudioLanguage
+    {
+        get => _preferences.MeetingAudioLanguage;
+        set
+        {
+            if (_preferences.MeetingAudioLanguage != value)
+            {
+                _preferences.MeetingAudioLanguage = value;
+                OnPropertyChanged();
+                AppLogger.Core.Info($"Meeting Audio Language changed to: {value}");
+            }
         }
     }
 

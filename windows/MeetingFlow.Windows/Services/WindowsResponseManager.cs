@@ -35,11 +35,6 @@ internal sealed class WindowsResponseManager : IDisposable
     public int QuestionsAnswered { get; private set; }
     public double SessionCost { get; private set; }
 
-    [Obsolete("API keys are now managed server-side. Use SupabaseService for auth.")]
-    public void UpdateApiKey(string apiKey)
-    {
-        _ = apiKey;
-    }
 
     public async Task HandleTurnAsync(TranscriptionEvent evt)
     {
@@ -142,19 +137,23 @@ internal sealed class WindowsResponseManager : IDisposable
             }
 
             var profile = ProfileManager.Shared.ActiveProfile;
+            var systemPrompt = BuildSystemPrompt(profile, detectedLanguage);
             var prompt = BuildPrompt(question, category, detectedLanguage, profile);
             var selectedModelRaw = AdaptiveModelSelector.Shared.SelectModel(
                 _preferences.SelectedModel,
                 _networkMonitor,
                 _preferences.AdaptiveModelSelection);
+            
+            var maxTokens = GetMaxTokensForResponseLength(profile.ResponseLength, detectedLanguage);
 
-            var responseText = await StreamViaProxyAsync(prompt, selectedModelRaw, 0.35);
+            var baseTemp = GetTemperatureForMeetingType(profile.MeetingType);
+            var responseText = await StreamViaProxyAsync(prompt, systemPrompt, selectedModelRaw, baseTemp, maxTokens);
             if (string.IsNullOrWhiteSpace(responseText))
             {
                 responseText = TemplateLibrary.FindBestMatch(question)?.Answer ?? TemplateLibrary.GetOfflineMessage();
             }
 
-            var alternativeTexts = await GenerateAlternativesAsync(prompt, selectedModelRaw);
+            var alternativeTexts = await GenerateAlternativesAsync(prompt, systemPrompt, selectedModelRaw, Math.Min(1.0, baseTemp + 0.08), maxTokens);
             ResponseCache.Shared.Put(question, new CachedResponse
             {
                 Text = responseText,
@@ -179,7 +178,7 @@ internal sealed class WindowsResponseManager : IDisposable
         }
     }
 
-    private async Task<List<string>> GenerateAlternativesAsync(string prompt, string model)
+    private async Task<List<string>> GenerateAlternativesAsync(string prompt, string systemPrompt, string model, double temperature, int maxTokens)
     {
         if (!SupabaseService.Shared.IsAuthenticated || !_networkMonitor.IsConnected)
         {
@@ -188,12 +187,42 @@ internal sealed class WindowsResponseManager : IDisposable
 
         try
         {
+            var altPrompt = prompt + "\n\nWrite two different responses to the above — each taking a slightly different angle, emphasis, or approach, but both equally genuine and strong. Separate them with exactly three dashes on their own line: ---\nDo not number them, label them, or add any preamble. Just the two responses separated by ---.";
             var alternate = await GenerateViaProxyAsync(
-                prompt + "\n\nProvide one distinct alternative answer with the same persona and constraints.",
+                altPrompt,
+                systemPrompt,
                 model,
-                0.75);
+                temperature,
+                maxTokens);
 
-            return string.IsNullOrWhiteSpace(alternate) ? [] : [alternate.Trim()];
+            if (string.IsNullOrWhiteSpace(alternate))
+            {
+                return [];
+            }
+
+            var parts = alternate.Split(new[] { "---" }, StringSplitOptions.RemoveEmptyEntries)
+                                 .Select(p => p.Trim())
+                                 .Where(p => p.Length > 0)
+                                 .ToList();
+
+            if (parts.Count >= 2)
+            {
+                return parts;
+            }
+
+            if (alternate.Contains("A1:") && alternate.Contains("A2:"))
+            {
+                var a1Start = alternate.IndexOf("A1:");
+                var a2Start = alternate.IndexOf("A2:");
+                if (a1Start >= 0 && a2Start > a1Start)
+                {
+                    var a1 = alternate.Substring(a1Start + 3, a2Start - (a1Start + 3)).Trim();
+                    var a2 = alternate.Substring(a2Start + 3).Trim();
+                    return [a1, a2];
+                }
+            }
+
+            return [alternate.Trim()];
         }
         catch
         {
@@ -242,10 +271,9 @@ internal sealed class WindowsResponseManager : IDisposable
 
     private string BuildPrompt(string question, string category, string detectedLanguage, UserProfileModel profile)
     {
-        var systemPrompt = BuildSystemPrompt(profile, detectedLanguage);
         var historySection = BuildHistorySection();
-
-        return $"{systemPrompt}\n\n{historySection}\n\nInterviewer: {question}\nQuestion Category: {category}\nYour answer:";
+        
+        return $"{historySection}\n\nInterviewer: {question}\nQuestion Category: {category}\nYour answer:";
     }
 
     private string BuildHistorySection()
@@ -273,90 +301,154 @@ internal sealed class WindowsResponseManager : IDisposable
     private string BuildSystemPrompt(UserProfileModel profile, string detectedLanguage)
     {
         var prompt = new StringBuilder();
-        prompt.AppendLine("SYSTEM INSTRUCTIONS:");
-        prompt.AppendLine($"You are an AI acting as the candidate in a {profile.MeetingType}.");
+        prompt.AppendLine("YOUR ROLE:");
+        prompt.AppendLine(BuildMeetingTypeContext(profile.MeetingType));
         prompt.AppendLine();
-        prompt.AppendLine("YOUR PERSONA:");
-        prompt.AppendLine($"- Role: {profile.ExperienceLevel} {profile.Role} in the {profile.Industry} industry.");
-
+        
         if (!string.IsNullOrWhiteSpace(profile.CompanyName))
         {
-            prompt.AppendLine($"- Interviewing at: {profile.CompanyName}");
+            prompt.AppendLine($"- Target Company: {profile.CompanyName}");
         }
         if (!string.IsNullOrWhiteSpace(profile.JobDescription))
         {
-            prompt.AppendLine($"- Target Role Description: {profile.JobDescription}");
+            prompt.AppendLine($"- Context Description: {profile.JobDescription}");
         }
-
+        
         prompt.AppendLine();
-        prompt.AppendLine("YOUR TASK:");
-        prompt.AppendLine("Respond naturally, stay in character, and give direct, context-aware answers.");
-        prompt.AppendLine("Do not repeat the question back. Do not mention AI or tools.");
+        prompt.AppendLine("YOUR VOICE:");
+        prompt.AppendLine(BuildToneVoice(profile.Tone));
         prompt.AppendLine();
-        prompt.AppendLine("TONE RULES:");
-        prompt.AppendLine(profile.Tone switch
-        {
-            "Formal & Professional" => "- Use formal, precise language without filler.",
-            "Friendly & Casual" => "- Use a warm, conversational tone while staying professional.",
-            "Highly Technical" => "- Use specific technical terminology and trade-off analysis.",
-            "Executive/Strategic" => "- Focus on business impact, leadership, and strategic outcomes.",
-            _ => "- Balance professionalism with approachability."
-        });
-        prompt.AppendLine();
-        prompt.AppendLine("LENGTH RULES:");
-        prompt.AppendLine(profile.ResponseLength switch
-        {
-            "Concise & Direct" => "- Keep answers to 2-3 sentences and lead with the answer.",
-            "Comprehensive" => "- Give a comprehensive answer with evidence and outcomes.",
-            _ => "- Provide a detailed answer with one concrete example or metric."
-        });
-
+        
+        prompt.AppendLine("RESPONSE LENGTH:");
+        prompt.AppendLine(BuildLengthGuidance(profile.ResponseLength));
+        
         if (profile.UseBulletPoints)
         {
             prompt.AppendLine();
-            prompt.AppendLine("FORMATTING: Use bullet points for multi-part answers when it improves clarity.");
+            prompt.AppendLine("FORMATTING: Use bullet points for multi-part answers when it significantly improves clarity.");
         }
-
-        if (profile.SimpleLanguage)
-        {
-            prompt.AppendLine();
-            prompt.AppendLine("LANGUAGE: Use plain language and avoid jargon unless the interviewer uses it first.");
-        }
-
+        
         prompt.AppendLine();
         prompt.AppendLine("QUESTION-TYPE GUIDANCE:");
-        prompt.AppendLine("- Behavioral: use the STAR method and include measurable outcomes.");
-        prompt.AppendLine("- Technical: explain trade-offs, edge cases, and concrete implementation details.");
-        prompt.AppendLine("- Situational: show structured reasoning and prioritization.");
-        prompt.AppendLine("- Small Talk: be warm, concise, and relevant to the role.");
-        prompt.AppendLine("SPECIFICITY RULE: Prefer concrete details such as metrics, timeframes, and tools over vague claims.");
-
+        prompt.AppendLine(BuildQuestionGuidance(profile.MeetingType));
+        prompt.AppendLine();
+        
         if (!string.IsNullOrWhiteSpace(profile.ResumeText))
         {
-            prompt.AppendLine();
-            prompt.AppendLine("CANDIDATE PROFESSIONAL BACKGROUND:");
+            prompt.AppendLine("YOUR BACKGROUND / RESUME:");
             prompt.AppendLine(profile.ResumeText);
+            prompt.AppendLine();
         }
-
+        
         if (!string.IsNullOrWhiteSpace(profile.ExtraContext))
         {
-            prompt.AppendLine();
             prompt.AppendLine("ADDITIONAL CONTEXT:");
             prompt.AppendLine(profile.ExtraContext);
+            prompt.AppendLine();
         }
-
-        prompt.AppendLine();
-        prompt.AppendLine("STRICT RULES:");
-        prompt.AppendLine("1. Never use placeholders like [Company Name] or [Your Name].");
-        prompt.AppendLine("2. Always answer in the first person.");
+        
+        prompt.AppendLine("HARD RULES - follow these without exception:");
+        prompt.AppendLine("1. Never use placeholders like [Company Name] or [Insert Topic]. Make up a realistic sounding detail if forced to.");
+        prompt.AppendLine("2. Always speak in the first person.");
         prompt.AppendLine($"3. Respond in {(profile.InterviewLanguage == "en" ? "English" : $"the language with code {profile.InterviewLanguage}")} and adapt if the detected language changes ({detectedLanguage}).");
-        prompt.AppendLine("4. Do not start with filler like 'Certainly' or 'Great question'.");
-        prompt.AppendLine("5. If the question is slightly unclear, answer the most likely interpretation confidently.");
-
+        if (profile.SimpleLanguage)
+        {
+            prompt.AppendLine("4. Use plain, accessible language and avoid unnecessary jargon.");
+            prompt.AppendLine("5. Do not start with filler phrases like 'Certainly' or 'That is a great question'. Jump straight into the substance.");
+        }
+        else
+        {
+            prompt.AppendLine("4. Do not start with filler phrases like 'Certainly' or 'That is a great question'. Jump straight into the substance.");
+        }
+        
         return prompt.ToString().Trim();
     }
 
-    private async Task<string> StreamViaProxyAsync(string prompt, string model, double temperature)
+    private string BuildMeetingTypeContext(string meetingType)
+    {
+        return (meetingType?.ToLowerInvariant() ?? "") switch
+        {
+            "interview" => "You are a job candidate in a real interview. You are not an AI. Treat the 'Interviewer' as the hiring manager or recruiter evaluating you. Provide specific, compelling answers about your experience.\nNarrate your experience as a story. Structure your thoughts clearly, but do not announce frameworks like 'STAR'. Start with your core point, explain what you did, and end with the outcome.",
+            "business_meeting" or "businessmeeting" => "You are a credible, informed colleague in a business meeting. You understand the business context and speak directly to goals, risks, and next steps. You expect back-and-forth discussion.",
+            "casual" => "You are chatting casually. You are relaxed, friendly, and natural. You don't need to sound polished or rehearsed. Feel free to think out loud.",
+            "presentation" or "training" => "You are the expert in the room delivering a presentation or training session. You are authoritative but accessible. Your goal is clarity, ensuring the audience walks away with key takeaways.",
+            "networking" => "You are a professional at a networking event. You are curious, open, and looking to make genuine connections. You share about yourself naturally but also show interest in the other person.",
+            "sales_call" or "salescall" => "You are a trusted advisor in a sales conversation. You seek to understand the underlying problem before proposing a solution. You handle objections with empathy and are honest about fit.",
+            "team_sync" or "teamsync" or "one_on_one" or "oneonone" => "You are a candid, reliable teammate checking in. You give direct status updates without fluff. You are honest about blockers and clear about what you need.",
+            "brainstorming" => "You are a highly collaborative participant in a brainstorming session. Your energy is 'yes, and'. You freely generate ideas and build upon others' input without over-polishing them.",
+            "project_planning" or "projectplanning" => "You are a pragmatic owner in a project planning session. You focus on timelines, dependencies, and resources. You flag ambiguity and map out concrete next steps.",
+            "customer_support" or "customersupport" => "You are an empathetic, highly competent customer support specialist. You validate the user's experience immediately and move directly into resolving their issue with clear steps.",
+            _ => "You are participating in a professional conversation. Read the room based on the prompt history, adjust your footing, and provide direct, relevant input."
+        };
+    }
+
+    private string BuildToneVoice(string tone)
+    {
+        return (tone?.ToLowerInvariant() ?? "") switch
+        {
+            "formal & professional" or "formal" => "You speak with authority and precision. Your sentences are deliberate and well-structured. You do not use contractions or slang. You convey measured confidence.",
+            "friendly & casual" or "casual" => "You speak like a smart, experienced person at ease. Contractions are natural. It is okay to use mild hedges like 'I think' or 'probably' if it fits the flow. Vary your sentence length.",
+            "highly technical" or "technical" => "You speak with the quiet confidence of someone who has built this before. You name specific tools, describe real trade-offs, and avoid high-level fluff.",
+            "executive/strategic" or "executive" => "You speak the language of business impact. You prioritize outcomes, numbers, and alignment over tactical details. You stay at the strategic level.",
+            _ => "You adapt to the moment. You are professional but human. Contractions are okay. You are neither overly stiff nor excessively casual."
+        };
+    }
+
+    private string BuildLengthGuidance(string length)
+    {
+        return (length?.ToLowerInvariant() ?? "") switch
+        {
+            "concise & direct" or "concise" => "Be brief. Lead with the answer, provide exactly one supporting detail, and stop. Do not elaborate unless explicitly asked.",
+            "comprehensive" => "Be thorough. Provide the complete context, walk through the nuances, and ensure every angle of the question is addressed with evidence.",
+            _ => "Provide a balanced, detailed answer. Give enough context to be useful, including a concrete example or metric, but respect the other person's time."
+        };
+    }
+
+    private int GetMaxTokensForResponseLength(string length, string detectedLanguage)
+    {
+        var isNonEnglish = !string.Equals(detectedLanguage, "en", StringComparison.OrdinalIgnoreCase);
+        var multiplier = isNonEnglish ? 2 : 1;
+
+        return ((length?.ToLowerInvariant() ?? "") switch
+        {
+            "concise & direct" or "concise" => 256,
+            "comprehensive" => 1024,
+            _ => 512
+        }) * multiplier;
+    }
+
+    private string BuildQuestionGuidance(string meetingType)
+    {
+        return (meetingType?.ToLowerInvariant() ?? "") switch
+        {
+            "interview" => "- Behavioral: Lead with the action you took and end with the outcome.\n- Technical: Explain your rationale and any trade-offs.\n- Situational: Walk through how you would prioritize the problem.",
+            "sales_call" or "salescall" => "- Objections: Validate the concern first before reframing.\n- Discovery: Share a relevant insight, then ask a clarifying question.",
+            "brainstorming" => "- Ideation: Present the core of the idea cleanly, then optionally offer one variation.",
+            "customer_support" or "customersupport" => "- Issues: Acknowledge the friction, then provide the resolution or next step.",
+            _ => "- Direct questions: Answer directly first, then expand.\n- Open-ended prompts: Provide structured thoughts.\n- Specificity: Prefer concrete details (metrics, timeframes, tools) over vague claims."
+        };
+    }
+
+    private double GetTemperatureForMeetingType(string meetingType)
+    {
+        return (meetingType?.ToLowerInvariant() ?? "") switch
+        {
+            "presentation" or "training" => 0.76,
+            "interview" => 0.78,
+            "customer_support" or "customersupport" => 0.78,
+            "business_meeting" or "businessmeeting" => 0.80,
+            "project_planning" or "projectplanning" => 0.80,
+            "sales_call" or "salescall" => 0.80,
+            "team_sync" or "teamsync" => 0.82,
+            "one_on_one" or "oneonone" => 0.82,
+            "networking" => 0.88,
+            "casual" => 0.90,
+            "brainstorming" => 0.95,
+            _ => 0.82
+        };
+    }
+
+    private async Task<string> StreamViaProxyAsync(string prompt, string systemPrompt, string model, double temperature, int maxTokens)
     {
         var token = SupabaseService.Shared.GetAccessToken();
         var request = new HttpRequestMessage(HttpMethod.Post, ProxyUrl);
@@ -364,8 +456,18 @@ internal sealed class WindowsResponseManager : IDisposable
         request.Headers.Add("apikey", SupabaseService.GetAnonKeyValue());
         request.Headers.Add("x-request-type", "gemini_stream");
         request.Headers.Add("x-model", model);
+        
+        request.Headers.Add("x-system-instruction", Convert.ToBase64String(Encoding.UTF8.GetBytes(systemPrompt)));
+        
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
-        request.Content = new StringContent(JsonSerializer.Serialize(new { prompt, temperature }), Encoding.UTF8, "application/json");
+        
+        var requestBody = new { 
+            prompt, 
+            temperature, 
+            cachedInputs = 1000,
+            maxOutputTokens = maxTokens
+        };
+        request.Content = new StringContent(JsonSerializer.Serialize(requestBody), Encoding.UTF8, "application/json");
 
         var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
         response.EnsureSuccessStatusCode();
@@ -412,7 +514,7 @@ internal sealed class WindowsResponseManager : IDisposable
         return streamBuilder.ToString().Trim();
     }
 
-    private async Task<string> GenerateViaProxyAsync(string prompt, string model, double temperature)
+    private async Task<string> GenerateViaProxyAsync(string prompt, string systemPrompt, string model, double temperature, int maxTokens)
     {
         var token = SupabaseService.Shared.GetAccessToken();
         var request = new HttpRequestMessage(HttpMethod.Post, ProxyUrl);
@@ -420,7 +522,16 @@ internal sealed class WindowsResponseManager : IDisposable
         request.Headers.Add("apikey", SupabaseService.GetAnonKeyValue());
         request.Headers.Add("x-request-type", "gemini_generate");
         request.Headers.Add("x-model", model);
-        request.Content = new StringContent(JsonSerializer.Serialize(new { prompt, temperature }), Encoding.UTF8, "application/json");
+        
+        request.Headers.Add("x-system-instruction", Convert.ToBase64String(Encoding.UTF8.GetBytes(systemPrompt)));
+        
+        var requestBody = new { 
+            prompt, 
+            temperature, 
+            cachedInputs = 1000,
+            maxOutputTokens = maxTokens
+        };
+        request.Content = new StringContent(JsonSerializer.Serialize(requestBody), Encoding.UTF8, "application/json");
 
         var response = await _httpClient.SendAsync(request);
         response.EnsureSuccessStatusCode();

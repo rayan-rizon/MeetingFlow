@@ -7,11 +7,12 @@ import SwiftUI
 struct OnboardingView: View {
 
     enum Step: Int, CaseIterable {
-        case permissions, tailor, details, hotkey, done
+        case permissions, auth, tailor, details, hotkey, done
     }
 
     @State private var step: Step = .permissions
     @State private var slideDirection: Int = 1   // 1 = forward, -1 = back
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
 
     // Permissions
     @State private var micGranted: Bool = false
@@ -46,13 +47,13 @@ struct OnboardingView: View {
                 ZStack {
                     stepView(for: step)
                         .id(step.rawValue)
-                        .transition(.asymmetric(
+                        .transition(reduceMotion ? .opacity : .asymmetric(
                             insertion: .offset(x: CGFloat(slideDirection) * 400).combined(with: .opacity),
                             removal:   .offset(x: CGFloat(-slideDirection) * 400).combined(with: .opacity)
                         ))
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .animation(.spring(response: 0.42, dampingFraction: 0.86), value: step)
+                .animation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.86), value: step)
 
                 // Nav buttons
                 navBar
@@ -64,6 +65,14 @@ struct OnboardingView: View {
         .preferredColorScheme(.dark)
         .onAppear {
             checkPermissionsSilently()
+        }
+        .onChange(of: SupabaseService.shared.isAuthenticated) { isAuthenticated in
+            if step == .auth && isAuthenticated {
+                // Short delay to let user see success state
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                    advance()
+                }
+            }
         }
     }
 
@@ -82,7 +91,7 @@ struct OnboardingView: View {
                 Capsule()
                     .fill(s.rawValue <= step.rawValue ? Color.white : Color.white.opacity(0.18))
                     .frame(width: s == step ? 24 : 8, height: 5)
-                    .animation(.spring(response: 0.35, dampingFraction: 0.8), value: step)
+                    .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.8), value: step)
             }
         }
     }
@@ -99,6 +108,8 @@ struct OnboardingView: View {
                 isCheckingMic: $isCheckingMic,
                 isCheckingScreen: $isCheckingScreen
             )
+        case .auth:
+            AuthStep()
         case .tailor:
             TailorStep(
                 outputLang: $outputLanguage,
@@ -146,11 +157,11 @@ struct OnboardingView: View {
                     .background(
                         Capsule().fill(canProceed ? Color.white : Color.white.opacity(0.1))
                     )
-                    .scaleEffect(canProceed ? 1.0 : 0.98)
+                    .scaleEffect(reduceMotion ? 1.0 : (canProceed ? 1.0 : 0.98))
             }
             .buttonStyle(.plain)
             .disabled(!canProceed)
-            .animation(.spring(response: 0.3, dampingFraction: 0.7), value: canProceed)
+            .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.7), value: canProceed)
         }
     }
 
@@ -159,6 +170,7 @@ struct OnboardingView: View {
     private var primaryLabel: String {
         switch step {
         case .permissions: return (micGranted && screenGranted) ? "Continue →" : "Continue anyway →"
+        case .auth:        return "Continue →"
         case .tailor:      return "Continue →"
         case .details:     return "Continue →"
         case .hotkey:      return "Finish Setup →"
@@ -169,6 +181,7 @@ struct OnboardingView: View {
     private var canProceed: Bool {
         switch step {
         case .permissions: return !isCheckingMic && !isCheckingScreen
+        case .auth:        return SupabaseService.shared.isAuthenticated
         case .details:     
             let isRoleSelected = !targetRole.isEmpty
             let isExperienceSelected = !yearsOfExperience.isEmpty
@@ -182,23 +195,39 @@ struct OnboardingView: View {
 
     private func advance() {
         slideDirection = 1
-        withAnimation { step = Step(rawValue: step.rawValue + 1) ?? .done }
+        withAnimation(reduceMotion ? nil : .default) { step = Step(rawValue: step.rawValue + 1) ?? .done }
     }
 
     private func goBack() {
         slideDirection = -1
-        withAnimation { step = Step(rawValue: step.rawValue - 1) ?? .permissions }
+        withAnimation(reduceMotion ? nil : .default) { step = Step(rawValue: step.rawValue - 1) ?? .permissions }
     }
 
     private func primaryAction() {
         switch step {
-        case .permissions:
-            advance()
-        case .tailor, .details, .hotkey:
+        case .permissions, .auth, .tailor, .details, .hotkey:
             advance()
         case .done:
+            syncOnboardingPreferences()
             UserDefaults.standard.set(true, forKey: "onboardingComplete")
             NSApp.keyWindow?.close()
+        }
+    }
+
+    private func syncOnboardingPreferences() {
+        Task {
+            do {
+                let metadata: [String: Any] = [
+                    "targetRole": targetRole,
+                    "experience": yearsOfExperience,
+                    "outputLang": outputLanguage,
+                    "meetingLang": meetingAudioLanguage
+                ]
+                _ = try await SupabaseService.shared.updateUserMetadata(metadata: metadata)
+                print("Successfully synced onboarding preferences to Supabase profile.")
+            } catch {
+                print("Failed to sync onboarding preferences: \(error)")
+            }
         }
     }
 }
@@ -214,6 +243,8 @@ private struct PermissionsStep: View {
     @Binding var screenGranted: Bool
     @Binding var isCheckingMic: Bool
     @Binding var isCheckingScreen: Bool
+    
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
 
     var body: some View {
         VStack(spacing: 32) {
@@ -221,7 +252,7 @@ private struct PermissionsStep: View {
                 Text("Let's get you set up.")
                     .font(.system(size: 34, weight: .bold, design: .rounded))
                     .foregroundStyle(.white)
-                    .transition(.scale.combined(with: .opacity))
+                    .transition(reduceMotion ? .opacity : .scale.combined(with: .opacity))
 
                 Text("We'll need permission to access your\nscreen and microphone to continue.")
                     .font(.system(size: 15))
@@ -260,12 +291,12 @@ private struct PermissionsStep: View {
         isCheckingMic = true
         Task {
             if AVCaptureDevice.authorizationStatus(for: .audio) == .authorized {
-                withAnimation { micGranted = true }
+                withAnimation(reduceMotion ? nil : .default) { micGranted = true }
                 isCheckingMic = false
                 return
             }
             let ok = await AVCaptureDevice.requestAccess(for: .audio)
-            withAnimation { micGranted = ok }
+            withAnimation(reduceMotion ? nil : .default) { micGranted = ok }
             isCheckingMic = false
         }
     }
@@ -274,7 +305,7 @@ private struct PermissionsStep: View {
         isCheckingScreen = true
         Task {
             let ok = CGRequestScreenCaptureAccess()
-            withAnimation { screenGranted = ok }
+            withAnimation(reduceMotion ? nil : .default) { screenGranted = ok }
             isCheckingScreen = false
         }
     }
@@ -289,6 +320,7 @@ private struct PermissionRow: View {
     let action: () -> Void
 
     @State private var isHovering = false
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
 
     var body: some View {
         HStack(spacing: 20) {
@@ -316,7 +348,7 @@ private struct PermissionRow: View {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 22))
                     .foregroundStyle(.green)
-                    .transition(.scale.combined(with: .opacity))
+                    .transition(reduceMotion ? .opacity : .scale.combined(with: .opacity))
             } else if isChecking {
                 ProgressView()
                     .scaleEffect(0.8)
@@ -349,7 +381,48 @@ private struct PermissionRow: View {
                 .fill(.white.opacity(0.04))
                 .shadow(color: .black.opacity(0.2), radius: 10, x: 0, y: 5)
         )
-        .animation(.spring(response: 0.35, dampingFraction: 0.75), value: isGranted)
+        .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.75), value: isGranted)
+    }
+}
+
+// MARK: Auth Step
+
+private struct AuthStep: View {
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @ObservedObject var auth = SupabaseService.shared
+
+    @State private var appear = false
+
+    var body: some View {
+        VStack(spacing: 44) {
+            VStack(spacing: 16) {
+                Text("Account Access")
+                    .font(.system(size: 34, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                    .scaleEffect(appear ? 1 : 0.95)
+                    .opacity(appear ? 1 : 0)
+
+                Text("Sign in or create an account to sync your preferences.")
+                    .font(.system(size: 16))
+                    .foregroundStyle(.white.opacity(0.55))
+                    .multilineTextAlignment(.center)
+                    .opacity(appear ? 1 : 0)
+            }
+            
+            AuthFormCard()
+                .offset(y: appear ? 0 : 20)
+                .opacity(appear ? 1 : 0)
+        }
+        .padding(.horizontal, 48)
+        .onAppear {
+            if !reduceMotion {
+                withAnimation(.spring(response: 0.6, dampingFraction: 0.8)) {
+                    appear = true
+                }
+            } else {
+                appear = true
+            }
+        }
     }
 }
 
@@ -360,6 +433,7 @@ private struct TailorStep: View {
     @Binding var meetingAudioLang: String
 
     @State private var appear = false
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
 
     let outputLangs = ["English", "Spanish", "French", "German", "Japanese", "Chinese", "Hindi", "Portuguese"]
     let meetingLangs = ["English (recommended)", "Spanish", "French", "German", "Japanese", "Chinese"]
@@ -401,7 +475,11 @@ private struct TailorStep: View {
         }
         .padding(.horizontal, 48)
         .onAppear {
-            withAnimation(.spring(response: 0.6, dampingFraction: 0.8)) {
+            if !reduceMotion {
+                withAnimation(.spring(response: 0.6, dampingFraction: 0.8)) {
+                    appear = true
+                }
+            } else {
                 appear = true
             }
         }
@@ -415,6 +493,7 @@ private struct DropdownField: View {
     let icon: String
 
     @State private var isHovering = false
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -426,7 +505,7 @@ private struct DropdownField: View {
             Menu {
                 ForEach(options, id: \.self) { opt in
                     Button(opt) {
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                        withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.7)) {
                             selection = opt
                         }
                     }
@@ -458,11 +537,11 @@ private struct DropdownField: View {
                                 .stroke(.white.opacity(isHovering ? 0.2 : 0.1), lineWidth: 1.5)
                         )
                 )
-                .scaleEffect(isHovering ? 1.01 : 1.0)
+                .scaleEffect(reduceMotion ? 1.0 : (isHovering ? 1.01 : 1.0))
             }
             .menuStyle(.borderlessButton)
             .onHover { isHovering = $0 }
-            .animation(.spring(response: 0.25, dampingFraction: 0.7), value: isHovering)
+            .animation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.7), value: isHovering)
         }
     }
 }
@@ -475,6 +554,7 @@ private struct DetailsStep: View {
     @Binding var customRole: String
 
     @FocusState private var isFieldFocused: Bool
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
 
     let roles = [
         "Software Engineer", "Product Manager",
@@ -515,7 +595,7 @@ private struct DetailsStep: View {
                         FlowLayout(spacing: 10) {
                             ForEach(roles, id: \.self) { pt in
                                 PillButton(title: pt, isSelected: role == pt) {
-                                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                                    withAnimation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.8)) {
                                         role = pt
                                         // Reset special field if not Other
                                         if pt != "Other" { customRole = "" }
@@ -539,7 +619,7 @@ private struct DetailsStep: View {
                                         )
                                 )
                                 .focused($isFieldFocused)
-                                .transition(.move(edge: .top).combined(with: .opacity))
+                                .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
                                 .onAppear { isFieldFocused = true }
                         }
                     }
@@ -554,16 +634,16 @@ private struct DetailsStep: View {
                             FlowLayout(spacing: 10) {
                                 ForEach(experiences, id: \.self) { exp in
                                     PillButton(title: exp, isSelected: experience == exp) {
-                                        withAnimation {
+                                        withAnimation(reduceMotion ? nil : .default) {
                                             experience = exp
                                         }
                                     }
                                 }
                             }
                         }
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                        .animation(.spring(response: 0.45, dampingFraction: 0.8), value: role)
-                        .animation(.spring(response: 0.45, dampingFraction: 0.8), value: customRole)
+                        .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                        .animation(reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.8), value: role)
+                        .animation(reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.8), value: customRole)
                     }
                 }
                 .padding(.vertical, 4)
@@ -579,6 +659,7 @@ private struct PillButton: View {
     let action: () -> Void
 
     @State private var isHovering = false
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
 
     var body: some View {
         Button(action: action) {
@@ -595,12 +676,12 @@ private struct PillButton: View {
                                 .stroke(isSelected ? Color.clear : Color.white.opacity(0.15), lineWidth: 1)
                         )
                 )
-                .scaleEffect(isHovering ? 1.03 : 1.0)
+                .scaleEffect(reduceMotion ? 1.0 : (isHovering ? 1.03 : 1.0))
         }
         .buttonStyle(.plain)
         .onHover { isHovering = $0 }
-        .animation(.spring(response: 0.25, dampingFraction: 0.7), value: isSelected)
-        .animation(.spring(response: 0.2, dampingFraction: 0.75), value: isHovering)
+        .animation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.7), value: isSelected)
+        .animation(reduceMotion ? nil : .spring(response: 0.2, dampingFraction: 0.75), value: isHovering)
     }
 }
 
@@ -608,6 +689,7 @@ private struct PillButton: View {
 
 private struct HotkeyStep: View {
     @State private var appear = false
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
 
     var body: some View {
         VStack(spacing: 0) {
@@ -623,8 +705,8 @@ private struct HotkeyStep: View {
                 
                 KeyCapView(label: "Space", wide: true)
             }
-            .scaleEffect(appear ? 1 : 0.8)
-            .opacity(appear ? 1 : 0)
+            .scaleEffect(appear || reduceMotion ? 1 : 0.8)
+            .opacity(appear || reduceMotion ? 1 : 0)
             .padding(.bottom, 60)
 
             VStack(spacing: 20) {
@@ -639,8 +721,8 @@ private struct HotkeyStep: View {
                     .lineSpacing(6)
                     .padding(.horizontal, 40)
             }
-            .offset(y: appear ? 0 : 20)
-            .opacity(appear ? 1 : 0)
+            .offset(y: appear || reduceMotion ? 0 : 20)
+            .opacity(appear || reduceMotion ? 1 : 0)
             .padding(.bottom, 60)
 
             // Mini tips
@@ -663,14 +745,18 @@ private struct HotkeyStep: View {
                         .foregroundStyle(.white.opacity(0.45))
                 }
             }
-            .opacity(appear ? 1 : 0)
-            .offset(y: appear ? 0 : 10)
+            .opacity(appear || reduceMotion ? 1 : 0)
+            .offset(y: appear || reduceMotion ? 0 : 10)
             
             Spacer()
         }
         .padding(.horizontal, 48)
         .onAppear {
-            withAnimation(.spring(response: 0.6, dampingFraction: 0.8).delay(0.1)) {
+            if !reduceMotion {
+                withAnimation(.spring(response: 0.6, dampingFraction: 0.8).delay(0.1)) {
+                    appear = true
+                }
+            } else {
                 appear = true
             }
         }
@@ -681,26 +767,31 @@ private struct HotkeyStep: View {
 
 private struct DoneStep: View {
     @State private var appear = false
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
 
     var body: some View {
         VStack(spacing: 32) {
             ZStack {
                 Circle()
-                    .fill(Color.green.opacity(appear ? 0.08 : 0))
+                    .fill(Color.green.opacity(appear || reduceMotion ? 0.08 : 0))
                     .frame(width: 120, height: 120)
                 Circle()
-                    .fill(Color.green.opacity(appear ? 0.04 : 0))
+                    .fill(Color.green.opacity(appear || reduceMotion ? 0.04 : 0))
                     .frame(width: 160, height: 160)
 
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 64))
                     .foregroundStyle(Color.green)
                     .symbolRenderingMode(.hierarchical)
-                    .scaleEffect(appear ? 1 : 0.5)
-                    .opacity(appear ? 1 : 0)
+                    .scaleEffect(appear || reduceMotion ? 1 : 0.5)
+                    .opacity(appear || reduceMotion ? 1 : 0)
             }
             .onAppear {
-                withAnimation(.spring(response: 0.6, dampingFraction: 0.7).delay(0.2)) {
+                if !reduceMotion {
+                    withAnimation(.spring(response: 0.6, dampingFraction: 0.7).delay(0.2)) {
+                        appear = true
+                    }
+                } else {
                     appear = true
                 }
             }

@@ -47,6 +47,10 @@ public final class STTService: ObservableObject {
     @Published public private(set) var isSpeechDetected  = false
     @Published public private(set) var isModelLoading      = false
     @Published public private(set) var isCloudTranscribing = false
+    @Published public private(set) var isMicCloudTranscribing = false
+    @Published public private(set) var isSystemCloudTranscribing = false
+    @Published public private(set) var isMicTranscribing = false
+    @Published public private(set) var isSystemTranscribing = false
     @Published public private(set) var systemAudioLevel: Float = 0.0
     /// Real-time RMS energy of the microphone, updated every audio chunk.
     /// Drives the live audio level bars in the candidate transcript bubble.
@@ -314,11 +318,6 @@ public final class STTService: ObservableObject {
         lastMicSpeechEndTime = nil
         lastInterviewerSpeechEndTime = nil
         lastApplePartialUpdateTime.removeAll()
-        
-        // Ensure ResponseManager's lazy subscription to transcripts is awake
-        Task { @MainActor in
-            ResponseManager.shared.setupIfNeeded()
-        }
 
         // Subscribe to microphone audio
         EventBus.shared.subscribeToAudioChunks { [weak self] chunk in
@@ -553,6 +552,27 @@ public final class STTService: ObservableObject {
         if source == .microphone {
             let micRMS = precomputedRMS >= 0 ? precomputedRMS : Self.computeRMS(chunk.samples)
             micLevel = micRMS
+
+            // ── Mic suppression when system audio is dominant ──────────────────
+            // When the interviewer is speaking through system audio, the mic picks
+            // up bleed-through from the speakers. Suppress mic audio collection
+            // entirely (don't even accumulate frames) unless the mic is significantly
+            // louder than the system audio (user deliberately speaking over interviewer).
+            // This is the EARLIEST possible suppression point — prevents bleed-through
+            // from reaching VAD, transcription, or the UI.
+            if isSystemAudioServiceRunning && isSystemAudioPlayingNow {
+                let micIsDeliberatelySpeaking = micRMS > systemAudioLevel * 2.5
+                if !micIsDeliberatelySpeaking {
+                    // Flush any mic speech that accumulated before system audio started
+                    if micPipeline.isSpeechDetected || !micPipeline.speechFrames.isEmpty {
+                        micPipeline.flushSpeech()
+                        partialTranscript = ""
+                        isSpeechDetected = false
+                        AppLogger.stt.debug("🎤 Mic suppressed — system audio dominant (mic=\(String(format: "%.4f", micRMS)) sys=\(String(format: "%.4f", self.systemAudioLevel)))")
+                    }
+                    return  // Drop this mic chunk entirely
+                }
+            }
         }
 
         // Select the correct pipeline (reference type — no copying)
@@ -712,6 +732,7 @@ public final class STTService: ObservableObject {
                     guard let self = self else { return }
                     if capturedSource == .microphone {
                         self.micPipeline.processingTask = nil
+                        self.isMicTranscribing = false
                         if self.micTurn.deferredCommitRequestID == generation {
                             self.micTurn.deferredCommitRequestID = nil
                             AppLogger.stt.info("⚡ Mic: Deferred commit triggered at task end")
@@ -719,6 +740,7 @@ public final class STTService: ObservableObject {
                         }
                     } else {
                         self.systemPipeline.processingTask = nil
+                        self.isSystemTranscribing = false
                         if self.systemTurn.deferredCommitRequestID == generation {
                             self.systemTurn.deferredCommitRequestID = nil
                             AppLogger.stt.info("⚡ Interviewer: Deferred commit triggered at task end")
@@ -727,6 +749,11 @@ public final class STTService: ObservableObject {
                     }
                     self.endCloudRequest(for: capturedSource)
                 }
+            }
+            if capturedSource == .microphone {
+                isMicTranscribing = true
+            } else {
+                isSystemTranscribing = true
             }
             
             // Start turn commit timer — if no speech for turnCommitDelay, commit the turn
@@ -880,7 +907,10 @@ public final class STTService: ObservableObject {
                 }
             }
 
-            let processedText = postProcessTranscript(envelope.asResult.normalized)
+            let userLangCode = WhisperModelResolver.currentLanguageCode()
+            let processedText = userLangCode == "en"
+                ? postProcessTranscript(envelope.asResult.normalized)
+                : envelope.asResult.normalized.trimmingCharacters(in: .whitespacesAndNewlines)
 
             guard !processedText.isEmpty else {
                 // Do NOT clear the partial on an empty/unusable result.
@@ -894,24 +924,27 @@ public final class STTService: ObservableObject {
             // Hard-block only known phantom phrases Whisper generates on silence/noise.
             // Do NOT soft-block short text by confidence — Whisper's confidence is unreliable
             // for short segments and would incorrectly filter valid answers like "yes", "no", "ok".
-            let hallucinationBlocklist: Set<String> = [
-                "thanks for watching", "thanks for listening",
-                "please subscribe", "subtitles by", "subscribe",
-                "the end", "silence",
-                "thank you for watching", "see you next time",
-                "like and subscribe", "music", "applause",
-                "subtitles by the amara.org community"
-            ]
-            let normalized = processedText.lowercased()
-            let stripped = normalized
-                .replacingOccurrences(of: ".", with: "")
-                .replacingOccurrences(of: ",", with: "")
-                .trimmingCharacters(in: .whitespaces)
+            // NOTE: Only apply for English — these phrases won't appear in non-English transcriptions.
+            if userLangCode == "en" {
+                let hallucinationBlocklist: Set<String> = [
+                    "thanks for watching", "thanks for listening",
+                    "please subscribe", "subtitles by", "subscribe",
+                    "the end", "silence",
+                    "thank you for watching", "see you next time",
+                    "like and subscribe", "music", "applause",
+                    "subtitles by the amara.org community"
+                ]
+                let normalized = processedText.lowercased()
+                let stripped = normalized
+                    .replacingOccurrences(of: ".", with: "")
+                    .replacingOccurrences(of: ",", with: "")
+                    .trimmingCharacters(in: .whitespaces)
 
-            if hallucinationBlocklist.contains(stripped) {
-                AppLogger.stt.info("🚫 Filtered Whisper hallucination: \"\(processedText, privacy: .public)\"")
-                // Do NOT clear the partial — keep showing what was there.
-                return
+                if hallucinationBlocklist.contains(stripped) {
+                    AppLogger.stt.info("🚫 Filtered Whisper hallucination: \"\(processedText, privacy: .public)\"")
+                    // Do NOT clear the partial — keep showing what was there.
+                    return
+                }
             }
 
             turn.detectedLanguage = envelope.detectedLanguage
@@ -1060,6 +1093,35 @@ public final class STTService: ObservableObject {
 
     private func setPartialTranscript(_ text: String, for source: AudioSource) {
         if source == .microphone {
+            // ── Energy-based mic suppression ──────────────────────────────────
+            // When system audio is actively playing (interviewer speaking through
+            // speakers), the mic picks up bleed-through. Suppress ALL mic partials
+            // unless the mic level is significantly stronger than system audio
+            // (indicating the user is deliberately speaking over the interviewer).
+            // This is language-agnostic and more reliable than text-similarity matching.
+            if isSystemAudioServiceRunning && isSystemAudioPlayingNow && !text.isEmpty {
+                let micIsLouder = micLevel > systemAudioLevel * 2.5
+                if !micIsLouder {
+                    partialTranscript = ""
+                    return
+                }
+            }
+
+            // Live Mic bleed suppression (text-similarity fallback):
+            // Catches cases where system audio energy has faded but the text
+            // is still a duplicate of what the interviewer said.
+            if isSystemAudioServiceRunning && !text.isEmpty {
+                let isBleed = Self.shouldSuppressMicDuplicateInterviewer(
+                    micText: text,
+                    systemTexts: [interviewerPartialTranscript] + liveSystemTranscriptCandidates(),
+                    systemAudioEnabled: true,
+                    recentSystemActivity: true
+                )
+                if isBleed {
+                    partialTranscript = ""
+                    return
+                }
+            }
             partialTranscript = text
         } else {
             interviewerPartialTranscript = text
@@ -1083,6 +1145,8 @@ public final class STTService: ObservableObject {
             micCount: micTurn.cloudInFlightCount,
             systemCount: systemTurn.cloudInFlightCount
         )
+        isMicCloudTranscribing = micTurn.cloudInFlightCount > 0
+        isSystemCloudTranscribing = systemTurn.cloudInFlightCount > 0
     }
 
     private func transcribeWithWhisperHybrid(
@@ -1156,7 +1220,28 @@ public final class STTService: ObservableObject {
             return "technical_terms"
         }
 
+        // Rescue non-Latin languages if local model produced romanized (Latin) output.
+        // Smaller Whisper models cannot output Bengali/Hindi/Arabic/etc. script — they
+        // only produce Latin romanization. The cloud model (GPT-4o-mini) handles this correctly.
+        if WhisperModelResolver.isNonLatinLanguage() {
+            let text = localEnvelope.normalizedText
+            let latinRatio = Self.latinCharacterRatio(text)
+            if latinRatio > 0.7 {
+                AppLogger.stt.info("☁️ Detected romanized output for non-Latin language (\(String(format: "%.0f", latinRatio * 100))% Latin) — triggering cloud rescue")
+                return "romanized_non_latin"
+            }
+        }
+
         return nil
+    }
+
+    /// Returns the ratio of Latin/ASCII alphabetic characters to total alphabetic characters.
+    /// Used to detect when Whisper outputs romanized text for a non-Latin language.
+    nonisolated private static func latinCharacterRatio(_ text: String) -> Double {
+        let alphabetic = text.unicodeScalars.filter { CharacterSet.letters.contains($0) }
+        guard !alphabetic.isEmpty else { return 0 }
+        let latin = alphabetic.filter { $0.value < 0x0250 } // Basic Latin + Latin Extended
+        return Double(latin.count) / Double(alphabetic.count)
     }
 
     private func likelyTechnicalTranscript(_ text: String) -> Bool {
@@ -1303,13 +1388,21 @@ public final class STTService: ObservableObject {
         guard systemAudioEnabled else { return false }
         guard recentSystemActivity else { return false }
 
+        // Use a much stricter threshold for non-English languages to prevent
+        // false speaker relabeling. Jaccard word-overlap is unreliable for
+        // non-Latin scripts (word boundaries differ, romanized fragments match accidentally).
+        let isNonEnglish = WhisperModelResolver.currentLanguageCode() != "en"
+        let similarityThreshold: Double = isNonEnglish ? 0.92 : 0.72
+
         // Only re-label when text is a near-exact duplicate of system audio (speaker bleed-through)
-        if textSimilarity >= 0.72 {
+        if textSimilarity >= similarityThreshold {
             return true
         }
 
         // Very conservative energy check: only for extremely quiet mic + very low confidence
-        if micRMS <= max(systemAudioLevel * 0.8, AppConfig.systemAudioEnergyThreshold),
+        // Disabled for non-English to prevent false positives with lower-confidence multilingual models
+        if !isNonEnglish,
+           micRMS <= max(systemAudioLevel * 0.8, AppConfig.systemAudioEnergyThreshold),
            confidence < 0.50 {
             return true
         }
@@ -1340,15 +1433,21 @@ public final class STTService: ObservableObject {
 
         let micWordCount = normalizedMic.split(separator: " ").count
 
+        // Use stricter threshold for non-English to prevent false suppression
+        let isNonEnglish = WhisperModelResolver.currentLanguageCode() != "en"
+        let suppressThreshold: Double = isNonEnglish ? 0.92 : 0.72
+
         for candidate in systemTexts {
             let normalizedSystem = normalizedComparisonText(candidate)
             guard !normalizedSystem.isEmpty else { continue }
 
-            if textSimilarity(normalizedMic, normalizedSystem) >= 0.72 {
+            if textSimilarity(normalizedMic, normalizedSystem) >= suppressThreshold {
                 return true
             }
 
-            if micWordCount <= 4,
+            // Only apply substring matching for English (unreliable for non-Latin scripts)
+            if !isNonEnglish,
+               micWordCount <= 4,
                normalizedMic.count >= 6,
                (normalizedSystem.contains(normalizedMic) || normalizedMic.contains(normalizedSystem)) {
                 return true
@@ -1462,16 +1561,13 @@ public final class STTService: ObservableObject {
         let srcName = source == .microphone ? "🎤" : "🔊"
         AppLogger.stt.info("📢 \(srcName) COMMITTED Turn: \"\(conversationTurn.text.prefix(60), privacy: .public)…\" speaker=\(speakerName, privacy: .public)")
         EventBus.shared.publish(.transcriptionFinal(conversationTurn))
-        
-        // --- 🤖 Live Coaching Analysis ---
+
+        // Feed candidate turns to confidence analyzer for real-time delivery coaching
         if speaker == .candidate {
-            let durationSeconds = turnAssembly(for: source).startedAt.map { Date().timeIntervalSince($0) }
-            SpeechConfidenceAnalyzer.shared.analyze(
-                segment: conversationTurn.text,
-                speakingDuration: durationSeconds
-            )
+            let pipeline = source == .microphone ? micPipeline : systemPipeline
+            let duration = pipeline.speechStartTime.map { Date().timeIntervalSince($0) }
+            SpeechConfidenceAnalyzer.shared.analyze(segment: text, speakingDuration: duration)
         }
-        // ---------------------------------
 
         if source == .microphone {
             self.partialTranscript = ""

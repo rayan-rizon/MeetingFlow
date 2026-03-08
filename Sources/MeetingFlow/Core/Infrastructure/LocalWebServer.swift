@@ -32,6 +32,13 @@ public final class LocalWebServer: ObservableObject {
     private var cancellables = Set<AnyCancellable>()
     private var companionHTML: String?
 
+    // Heartbeat: detect dead connections faster than TCP timeout
+    private var heartbeatTimer: Timer?
+
+    // Token batching: accumulate rapid-fire tokens, flush every 50ms as one frame
+    private var pendingTokens: String = ""
+    private var tokenFlushTask: Task<Void, Never>?
+
     // MARK: - Public API
 
     /// Start the local server on a random port.
@@ -83,6 +90,11 @@ public final class LocalWebServer: ObservableObject {
 
     /// Stop the server and close all connections.
     public func stop() {
+        heartbeatTimer?.invalidate()
+        heartbeatTimer = nil
+        tokenFlushTask?.cancel()
+        tokenFlushTask = nil
+        pendingTokens = ""
         wsConnections.forEach { $0.cancel() }
         wsConnections.removeAll()
         listener?.cancel()
@@ -226,9 +238,12 @@ public final class LocalWebServer: ObservableObject {
     // MARK: - EventBus Subscriptions
 
     private func subscribeToEvents() {
+        // Start heartbeat ping to detect dead connections
+        startHeartbeat()
+
         EventBus.shared.subscribeToResponseTokens { [weak self] token, _ in
             Task { @MainActor in
-                self?.pushJSON(["type": "token", "text": token])
+                self?.batchToken(token)
             }
         }
         .store(in: &cancellables)
@@ -241,6 +256,8 @@ public final class LocalWebServer: ObservableObject {
             Task { @MainActor in
                 switch event {
                 case .responseComplete(let response):
+                    // Flush any remaining tokens before sending the complete event
+                    self?.flushPendingTokens()
                     self?.pushJSON(["type": "complete", "text": response.text, "category": response.questionCategory.displayName])
                 case .responseGenerationStarted:
                     self?.pushJSON(["type": "generating"])
@@ -250,6 +267,60 @@ public final class LocalWebServer: ObservableObject {
             }
         }
         .store(in: &cancellables)
+    }
+
+    // MARK: - Heartbeat
+
+    /// Send a WebSocket ping frame every 15s to detect dead connections.
+    private func startHeartbeat() {
+        heartbeatTimer?.invalidate()
+        heartbeatTimer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                self?.sendPing()
+            }
+        }
+    }
+
+    /// Send a WebSocket ping frame (opcode 0x89) to all clients.
+    private func sendPing() {
+        guard !wsConnections.isEmpty else { return }
+        // RFC 6455 ping frame: FIN=1 opcode=0x9 length=0
+        let pingFrame = Data([0x89, 0x00])
+        let deadConnections = wsConnections.filter { $0.state == .cancelled }
+        deadConnections.forEach { removeConnection($0) }
+
+        wsConnections.forEach { conn in
+            conn.send(content: pingFrame, completion: .contentProcessed { [weak self] error in
+                if error != nil {
+                    Task { @MainActor in self?.removeConnection(conn) }
+                }
+            })
+        }
+    }
+
+    // MARK: - Token Batching
+
+    /// Accumulate tokens and flush after a short delay (50ms).
+    /// This reduces the number of WebSocket frames sent to mobile from
+    /// one-per-token (~100+ frames/sec) to batched text bursts (~20/sec).
+    private func batchToken(_ token: String) {
+        pendingTokens += token
+        // If no flush is scheduled, schedule one
+        if tokenFlushTask == nil {
+            tokenFlushTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 50_000_000) // 50ms
+                self?.flushPendingTokens()
+            }
+        }
+    }
+
+    private func flushPendingTokens() {
+        tokenFlushTask?.cancel()
+        tokenFlushTask = nil
+        guard !pendingTokens.isEmpty else { return }
+        let batch = pendingTokens
+        pendingTokens = ""
+        pushJSON(["type": "token", "text": batch])
     }
 
     // MARK: - WebSocket Helpers

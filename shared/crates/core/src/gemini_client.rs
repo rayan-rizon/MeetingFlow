@@ -77,7 +77,11 @@ impl GeminiClient {
         }
 
         let url = gemini_endpoint(&model, false);
-        let body = build_request_body(&prompt, temperature);
+        // Assuming system prompt is passed embedded in `prompt` for now as previously done since context manager handles it
+        // Or we extract it. But wait, `build_prompt` in `context_manager.rs` injects the system prompt into the `prompt`.
+        // Let's pass empty system prompt or let context manager be updated later. For now, empty system_prompt here to not duplicate, OR just pass the prompt itself.
+        // Wait, context manager returns the full string.
+        let body = build_request_body(&prompt, "", temperature);
 
         let response = self
             .http_client
@@ -137,7 +141,7 @@ impl GeminiClient {
         }
 
         let url = gemini_endpoint(&model, true);
-        let body = build_request_body(&prompt, temperature);
+        let body = build_request_body(&prompt, "", temperature);
 
         let response = match self
             .http_client
@@ -210,8 +214,16 @@ impl GeminiClient {
 // MARK: - Request/Response Helpers
 // ─────────────────────────────────────────────
 
-fn build_request_body(prompt: &str, temperature: f64) -> serde_json::Value {
+fn build_request_body(prompt: &str, system_prompt: &str, temperature: f64) -> serde_json::Value {
     serde_json::json!({
+        "cachedInputs": 1000,
+        "systemInstruction": {
+            "parts": [
+                {
+                    "text": system_prompt
+                }
+            ]
+        },
         "contents": [{
             "role": "user",
             "parts": [{"text": prompt}]

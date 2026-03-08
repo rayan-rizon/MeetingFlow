@@ -15,6 +15,19 @@ namespace MeetingFlow.Windows.Services;
 /// </summary>
 public sealed class WhisperService : IDisposable
 {
+    /// <summary>
+    /// Languages that use non-Latin scripts and require distil-large-v3
+    /// for native script output. Smaller models romanize these languages.
+    /// </summary>
+    private static readonly HashSet<string> NonLatinLanguageCodes = ["bn", "hi", "ar", "zh", "ja", "ko", "ru"];
+
+    /// <summary>Returns the user's current language code (e.g. "en", "bn").</summary>
+    public static string GetCurrentLanguageCode()
+        => MapLanguageCode(AppPreferences.Shared.MeetingAudioLanguage);
+
+    /// <summary>Whether the user's selected language uses a non-Latin script.</summary>
+    public static bool IsNonLatinLanguage()
+        => NonLatinLanguageCodes.Contains(GetCurrentLanguageCode());
     public event Action<string, float, bool>? OnTranscription;
     public event Action<string>? OnError;
 
@@ -23,6 +36,7 @@ public sealed class WhisperService : IDisposable
     private bool _isInitialized;
     private bool _disposed;
     private string _loadedPreferenceKey = string.Empty;
+    private string _loadedLanguageKey = string.Empty;
     private readonly SemaphoreSlim _initLock = new(1, 1);
 
     private readonly string _modelDirectory;
@@ -44,6 +58,16 @@ public sealed class WhisperService : IDisposable
         ThrowIfDisposed();
 
         var preferredModel = NormalizePreference(AppPreferences.Shared.SelectedWhisperModel);
+        var preferredLanguage = AppPreferences.Shared.MeetingAudioLanguage;
+        var languageCode = MapLanguageCode(preferredLanguage);
+
+        // Force distil-large-v3 for non-Latin scripts (Bengali, Hindi, Arabic, etc.)
+        // Smaller models cannot output native script — they only romanize.
+        if (NonLatinLanguageCodes.Contains(languageCode))
+        {
+            preferredModel = "distil-large-v3";
+        }
+
         var modelType = ResolveModelType(preferredModel);
         var modelPath = BuildModelPath(preferredModel);
 
@@ -53,7 +77,8 @@ public sealed class WhisperService : IDisposable
             if (_isInitialized &&
                 _processor is not null &&
                 _factory is not null &&
-                string.Equals(_loadedPreferenceKey, preferredModel, StringComparison.OrdinalIgnoreCase))
+                string.Equals(_loadedPreferenceKey, preferredModel, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(_loadedLanguageKey, languageCode, StringComparison.OrdinalIgnoreCase))
             {
                 return;
             }
@@ -89,13 +114,14 @@ public sealed class WhisperService : IDisposable
 
             _factory = WhisperFactory.FromPath(modelPath);
             _processor = _factory.CreateBuilder()
-                .WithLanguage("auto")
+                .WithLanguage(languageCode)
                 .WithProbabilities()
                 .Build();
 
             _loadedPreferenceKey = preferredModel;
+            _loadedLanguageKey = languageCode;
             _isInitialized = true;
-            AppLogger.STT.Info($"Whisper initialized with model '{preferredModel}'");
+            AppLogger.STT.Info($"Whisper initialized with model '{preferredModel}' and language '{languageCode}'");
         }
         catch (Exception ex)
         {
@@ -122,7 +148,9 @@ public sealed class WhisperService : IDisposable
             return (string.Empty, 0f);
         }
 
-        if (!_isInitialized || !string.Equals(_loadedPreferenceKey, NormalizePreference(AppPreferences.Shared.SelectedWhisperModel), StringComparison.OrdinalIgnoreCase))
+        if (!_isInitialized || 
+            !string.Equals(_loadedPreferenceKey, NormalizePreference(AppPreferences.Shared.SelectedWhisperModel), StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(_loadedLanguageKey, MapLanguageCode(AppPreferences.Shared.MeetingAudioLanguage), StringComparison.OrdinalIgnoreCase))
         {
             await InitializeAsync();
         }
@@ -249,7 +277,34 @@ public sealed class WhisperService : IDisposable
         _processor = null;
         _factory = null;
         _isInitialized = false;
+        _loadedLanguageKey = string.Empty;
     }
+
+    private static string MapLanguageCode(string languageName) => languageName switch
+    {
+        "Spanish" => "es",
+        "French" => "fr",
+        "German" => "de",
+        "Japanese" => "ja",
+        "Chinese (Simplified)" => "zh",
+        "Hindi" => "hi",
+        "Portuguese" => "pt",
+        "Arabic" => "ar",
+        "Korean" => "ko",
+        "Italian" => "it",
+        "Dutch" => "nl",
+        "Russian" => "ru",
+        "Turkish" => "tr",
+        "Polish" => "pl",
+        "Swedish" => "sv",
+        "Danish" => "da",
+        "Norwegian" => "no",
+        "Finnish" => "fi",
+        "Bengali" => "bn",
+        "English" => "en",
+        "English (recommended)" => "en",
+        _ => "auto",
+    };
 
     private void ThrowIfDisposed()
     {

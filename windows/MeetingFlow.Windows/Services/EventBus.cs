@@ -25,6 +25,9 @@ public sealed class EventBus
     /// <summary>Partial/live transcription text updates.</summary>
     public event Action<PartialTranscriptionEvent>? OnPartialTranscription;
 
+    /// <summary>Transcription actively processing (spinner state).</summary>
+    public event Action<TranscriptionStateEvent>? OnTranscriptionState;
+
     /// <summary>AI response generation started.</summary>
     public event Action<Guid>? OnResponseGenerationStarted;
 
@@ -53,6 +56,9 @@ public sealed class EventBus
 
     public void PublishPartialTranscription(PartialTranscriptionEvent evt)
         => DispatchUI(() => OnPartialTranscription?.Invoke(evt));
+
+    public void PublishTranscriptionState(TranscriptionStateEvent evt)
+        => DispatchUI(() => OnTranscriptionState?.Invoke(evt));
 
     public void PublishResponseStarted(Guid responseId)
         => DispatchUI(() => OnResponseGenerationStarted?.Invoke(responseId));
@@ -108,6 +114,12 @@ public record PartialTranscriptionEvent(
     string Text,
     SpeakerLabel Speaker,
     bool IsInterimResult);
+
+/// <summary>Indicates if transcription is actively running behind the scenes.</summary>
+public record TranscriptionStateEvent(
+    SpeakerLabel Speaker,
+    bool IsTranscribing,
+    bool IsCloudProcessing);
 
 /// <summary>AI response completed.</summary>
 public record ResponseCompleteEvent(

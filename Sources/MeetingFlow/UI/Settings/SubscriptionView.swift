@@ -69,10 +69,6 @@ struct SubscriptionView: View {
                         Text("/month")
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(.secondary)
-                    } else {
-                        Text("Free")
-                            .font(.system(size: 20, weight: .bold))
-                            .foregroundStyle(.secondary)
                     }
                 }
             }
@@ -133,13 +129,7 @@ struct SubscriptionView: View {
                     .foregroundColor(.white)
                     .clipShape(Capsule())
             default:
-                Text("FREE")
-                    .font(.system(size: 9, weight: .bold))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(Color.gray.opacity(0.2))
-                    .foregroundColor(.secondary)
-                    .clipShape(Capsule())
+                EmptyView()
             }
         }
     }

@@ -141,6 +141,12 @@ public sealed class AppPreferences
         get => _data.MobileSyncEnabled;
         set => Update(d => d.MobileSyncEnabled = value);
     }
+    
+    public string MeetingAudioLanguage
+    {
+        get => _data.MeetingAudioLanguage;
+        set => Update(d => d.MeetingAudioLanguage = value);
+    }
 
     public void ResetAll()
     {
@@ -216,6 +222,7 @@ public sealed class AppPreferences
         public int MaxOutputTokens { get; set; } = AppConfig.MaxOutputTokens;
         public string TranscriptionEngine { get; set; } = "whisper";
         public bool MobileSyncEnabled { get; set; }
+        public string MeetingAudioLanguage { get; set; } = "English (recommended)";
     }
 }
 

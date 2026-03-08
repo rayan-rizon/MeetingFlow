@@ -33,6 +33,9 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
     private Uri? _localUrl;
     private int _connectedDevices;
 
+    private string _pendingTokens = string.Empty;
+    private CancellationTokenSource? _flushCts;
+
     private LocalWebServer()
     {
     }
@@ -406,10 +409,40 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
 
     private void HandleResponseToken(string token)
     {
+        _pendingTokens += token;
+
+        if (_flushCts == null)
+        {
+            _flushCts = new CancellationTokenSource();
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await Task.Delay(50, _flushCts.Token);
+                    FlushTokens();
+                }
+                catch (OperationCanceledException)
+                {
+                }
+            });
+        }
+    }
+
+    private void FlushTokens()
+    {
+        _flushCts?.Cancel();
+        _flushCts?.Dispose();
+        _flushCts = null;
+
+        var batch = _pendingTokens;
+        if (string.IsNullOrEmpty(batch)) return;
+
+        _pendingTokens = string.Empty;
+
         _ = BroadcastAsync(new Dictionary<string, string>
         {
             ["type"] = "token",
-            ["text"] = token
+            ["text"] = batch
         });
     }
 
@@ -423,6 +456,7 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
 
     private void HandleResponseComplete(ResponseCompleteEvent evt)
     {
+        FlushTokens();
         _ = BroadcastAsync(new Dictionary<string, string>
         {
             ["type"] = "complete",

@@ -288,6 +288,18 @@ public final class SupabaseService: ObservableObject, @unchecked Sendable {
         return SupabaseUser(id: result.id, email: result.email, fullName: result.user_metadata?["full_name"] as? String, avatarURL: result.user_metadata?["avatar_url"] as? String)
     }
 
+    public func updateUserMetadata(metadata: [String: Any]) async throws -> SupabaseUser {
+        let body: [String: Any] = ["data": metadata]
+        let result: UserResponse = try await put(path: "/auth/v1/user", body: body)
+        let updatedUser = SupabaseUser(id: result.id, email: result.email, fullName: result.user_metadata?["full_name"] as? String, avatarURL: result.user_metadata?["avatar_url"] as? String)
+        
+        await MainActor.run {
+            self.currentUser = updatedUser
+        }
+        
+        return updatedUser
+    }
+
     // MARK: - Authenticated Edge Function Calls
 
     /// Make an authenticated request to a Supabase Edge Function.
@@ -402,6 +414,22 @@ public final class SupabaseService: ObservableObject, @unchecked Sendable {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue(Self.anonKey, forHTTPHeaderField: "apikey")
         request.setValue("return=minimal", forHTTPHeaderField: "Prefer")
+        if let token = accessToken {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+
+        let (data, response) = try await session.data(for: request)
+        try validateResponse(response, data: data)
+        if data.isEmpty { return EmptyResponse() as! T }
+        return try JSONDecoder().decode(T.self, from: data)
+    }
+
+    private func put<T: Decodable>(path: String, body: Any) async throws -> T {
+        var request = URLRequest(url: URL(string: "\(Self.projectURL)\(path)")!)
+        request.httpMethod = "PUT"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(Self.anonKey, forHTTPHeaderField: "apikey")
         if let token = accessToken {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }

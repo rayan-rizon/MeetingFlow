@@ -112,6 +112,7 @@ internal sealed class WindowsSpeechPipeline : IDisposable
         _lastInterviewerPartial = string.Empty;
         _lastCommittedTurn = null;
         _lastSystemSpeechAt = DateTime.MinValue;
+        SpeechConfidenceAnalyzer.Shared.Reset();
     }
 
     private void HandleMicrophoneChunk(AudioChunk chunk)
@@ -119,13 +120,23 @@ internal sealed class WindowsSpeechPipeline : IDisposable
         var vad = _micVad.Process(chunk.Samples);
         EventBus.Shared.PublishSpeechDetection(new SpeechDetectionEvent(vad.IsSpeech, SpeakerLabel.Candidate, vad.Energy));
 
+        // ── Mic suppression when system audio is dominant ──────────────────
+        // When the interviewer is speaking through system audio, the mic picks
+        // up bleed-through from the speakers. Suppress mic audio collection
+        // entirely (don't even accumulate frames) unless the mic is significantly
+        // louder than the system audio (user deliberately speaking over interviewer).
         if (IsSystemAudioDominant(chunk.RMSEnergy))
         {
             lock (_bufferLock)
             {
-                _micBuffer.Clear();
+                if (_micBuffer.Count > 0)
+                {
+                    AppLogger.STT.Debug($"🎤 Mic suppressed — system audio dominant (flushed {_micBuffer.Count} frames)");
+                    _micBuffer.Clear();
+                    _lastCandidatePartial = string.Empty;
+                }
             }
-            return;
+            return; // Drop this mic chunk entirely
         }
 
         if (!vad.IsSpeech)
@@ -177,8 +188,11 @@ internal sealed class WindowsSpeechPipeline : IDisposable
             return false;
         }
 
+        // Suppress mic when system audio was active within 450ms
+        // and mic isn't significantly louder (2.5x threshold = deliberate speech).
+        // Lowered from 5x to 2.5x to better suppress bleed-through, matching macOS.
         bool activeRecently = DateTime.UtcNow - _lastSystemSpeechAt < TimeSpan.FromMilliseconds(450);
-        return activeRecently && micEnergy < AppConfig.SystemAudioEnergyThreshold * 5;
+        return activeRecently && micEnergy < AppConfig.SystemAudioEnergyThreshold * 2.5f;
     }
 
     private void ScheduleCommit(SpeakerLabel speaker)
@@ -258,6 +272,17 @@ internal sealed class WindowsSpeechPipeline : IDisposable
         }
     }
 
+    /// English-only hallucination blocklist (matches macOS STTService).
+    private static readonly HashSet<string> HallucinationBlocklist =
+    [
+        "thanks for watching", "thanks for listening",
+        "please subscribe", "subtitles by", "subscribe",
+        "the end", "silence",
+        "thank you for watching", "see you next time",
+        "like and subscribe", "music", "applause",
+        "subtitles by the amara.org community"
+    ];
+
     private async Task CommitTurnAsync(SpeakerLabel speaker)
     {
         float[] audio = TakeBuffer(speaker);
@@ -268,10 +293,25 @@ internal sealed class WindowsSpeechPipeline : IDisposable
 
         try
         {
+            EventBus.Shared.PublishTranscriptionState(new TranscriptionStateEvent(speaker, true, UsesCloudTranscription));
             var (text, confidence, language) = await TranscribeFinalAsync(audio);
             if (string.IsNullOrWhiteSpace(text))
             {
                 return;
+            }
+
+            // Hallucination filter — only for English (these phrases don't appear in other languages)
+            if (WhisperService.GetCurrentLanguageCode() == "en")
+            {
+                string stripped = text.ToLowerInvariant()
+                    .Replace(".", "")
+                    .Replace(",", "")
+                    .Trim();
+                if (HallucinationBlocklist.Contains(stripped))
+                {
+                    AppLogger.STT.Info($"Filtered Whisper hallucination: \"{text}\"");
+                    return;
+                }
             }
 
             if (IsDuplicateOfRecent(text, speaker))
@@ -283,6 +323,8 @@ internal sealed class WindowsSpeechPipeline : IDisposable
             if (speaker == SpeakerLabel.Candidate)
             {
                 _lastCandidatePartial = string.Empty;
+                double durationSeconds = audio.Length / 16000.0;
+                SpeechConfidenceAnalyzer.Shared.Analyze(text, durationSeconds);
             }
             else
             {
@@ -297,31 +339,37 @@ internal sealed class WindowsSpeechPipeline : IDisposable
         {
             EventBus.Shared.PublishError(new ErrorEvent("STT", ex.Message, ex));
         }
+        finally
+        {
+            EventBus.Shared.PublishTranscriptionState(new TranscriptionStateEvent(speaker, false, UsesCloudTranscription));
+        }
     }
 
     private async Task<(string Text, float Confidence, string Language)> TranscribeFinalAsync(float[] audio)
     {
+        string langCode = WhisperService.GetCurrentLanguageCode();
+
         if (UsesCloudTranscription)
         {
             double durationSeconds = audio.Length / (double)AppConfig.AudioSampleRate;
             if (durationSeconds < AppConfig.CloudMinAudioDurationSeconds)
             {
                 AppLogger.STT.Debug($"Skipping cloud STT: audio too short ({durationSeconds:F2}s)");
-                return (string.Empty, 0f, "en");
+                return (string.Empty, 0f, langCode);
             }
 
             float rms = ComputeRms(audio);
             if (rms < AppConfig.CloudMinRmsThreshold)
             {
                 AppLogger.STT.Debug($"Skipping cloud STT: low energy ({rms:F4})");
-                return (string.Empty, 0f, "en");
+                return (string.Empty, 0f, langCode);
             }
 
             return await _cloudTranscription.TranscribeAsync(audio);
         }
 
         var (text, confidence) = await _whisper.TranscribeAsync(audio);
-        return (text, confidence, "en");
+        return (text, confidence, langCode);
     }
 
     private bool IsDuplicateOfRecent(string text, SpeakerLabel speaker)
@@ -342,7 +390,10 @@ internal sealed class WindowsSpeechPipeline : IDisposable
             return false;
         }
 
-        return JaccardSimilarity(previous.Text, text) >= 0.72;
+        // Use stricter threshold for non-English — Jaccard word-overlap is unreliable
+        // for non-Latin scripts (word boundaries differ, romanized fragments match accidentally).
+        double threshold = WhisperService.GetCurrentLanguageCode() == "en" ? 0.72 : 0.92;
+        return JaccardSimilarity(previous.Text, text) >= threshold;
     }
 
     private float[] SnapshotBuffer(SpeakerLabel speaker)

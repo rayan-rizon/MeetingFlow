@@ -15,11 +15,6 @@ public enum KeychainService {
         public static let supabaseAccessToken  = "supabase_access_token"
         public static let supabaseRefreshToken = "supabase_refresh_token"
 
-        // Legacy (API keys now managed server-side — will be cleaned up in migration)
-        @available(*, deprecated, message: "API keys are now server-side. Use SupabaseService auth instead.")
-        public static let geminiAPIKey   = "gemini_api_key"
-        @available(*, deprecated, message: "API keys are now server-side. Use SupabaseService auth instead.")
-        public static let openAIAPIKey   = "openai_api_key"
 
         public static let googleSTTCreds = "google_stt_credentials"
         public static let proxyPassword  = "proxy_password"

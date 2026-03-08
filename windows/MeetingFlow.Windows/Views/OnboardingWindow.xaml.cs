@@ -15,4 +15,20 @@ public partial class OnboardingWindow : Window
     private void OnMinimizeClick(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
     private void OnMaximizeClick(object sender, RoutedEventArgs e) => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
     private void OnCloseClick(object sender, RoutedEventArgs e) => Close();
+
+    private void OnPasswordChanged(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is OnboardingViewModel vm && sender is System.Windows.Controls.PasswordBox pb)
+        {
+            vm.AuthVM.Password = pb.Password;
+        }
+    }
+
+    private void OnConfirmPasswordChanged(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is OnboardingViewModel vm && sender is System.Windows.Controls.PasswordBox pb)
+        {
+            vm.AuthVM.ConfirmPassword = pb.Password;
+        }
+    }
 }

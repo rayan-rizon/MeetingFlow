@@ -26,6 +26,10 @@ struct OverlayView: View {
     @State private var showReasoningHints = false
     @State private var cachedFollowUps: [String] = []
 
+    // Transcript Search & Pin
+    @State private var searchQuery: String = ""
+    @State private var isSearching: Bool = false
+
     @AppStorage("transcriptFontSize")      private var transcriptFontSize: Double = 13.0
     @AppStorage("overlayWidth")            private var overlayWidth: Double = 540.0
     @AppStorage("overlayHeight")           private var overlayHeight: Double = 280.0
@@ -74,7 +78,12 @@ struct OverlayView: View {
                 HStack(alignment: .top, spacing: 0) {
                     // ── Live Transcript Panel ─────────────────────────
                     if hasPersistentHistory || hasTranscript || sttService.isListening {
-                        transcriptPanel
+                        TranscriptPanelView(
+                            sttService: sttService,
+                            contextManager: contextManager,
+                            searchQuery: $searchQuery,
+                            isSearching: $isSearching
+                        )
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .transition(.move(edge: .leading).combined(with: .opacity))
                     }
@@ -153,9 +162,22 @@ struct OverlayView: View {
                 .font(.system(size: 11, weight: .semibold, design: .rounded))
                 .foregroundStyle(.secondary)
 
+            // Live Confidence Coach — appears when delivery quality drops
+            ConfidenceCoachView(isListening: sttService.isListening)
+
             Spacer()
 
             HStack(spacing: 8) {
+                TranscriptActionButton(icon: "magnifyingglass",
+                                     color: isSearching ? .blue : .secondary,
+                                     tooltip: "Search transcript",
+                                     action: {
+                                         withAnimation(.spring(response: 0.3)) { isSearching.toggle() }
+                                         if isSearching {
+                                             UnifiedWindowController.shared.activateForSearch()
+                                         }
+                                     })
+
                 TranscriptActionButton(icon: clearConfirm ? "trash.fill" : "trash",
                                      color: clearConfirm ? .red : .secondary,
                                      tooltip: "Clear transcript",
@@ -240,253 +262,7 @@ struct OverlayView: View {
         }
     }
 
-    // ── Live Transcript Panel ─────────────────────────────────────────
 
-    private var transcriptPanel: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.vertical, showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 16) {
-                    // 1) Persistent History
-                    ForEach(contextManager.history) { turn in
-                        TranscriptBubble(turn: turn, fontSize: CGFloat(transcriptFontSize))
-                            .id(turn.id)
-                    }
-                    
-                    // 1.5) Live Interviewer Partial Transcript
-                    // Show bubble as soon as speech is detected — before first word arrives.
-                    if sttService.isListening && (hasInterviewerTranscript || sttService.isInterviewerSpeechActive) {
-                        LiveTranscriptBubble(
-                            speaker: .interviewer,
-                            text: sttService.interviewerPartialTranscript,
-                            fontSize: CGFloat(transcriptFontSize),
-                            level: sttService.systemAudioLevel,
-                            isCloudProcessing: sttService.isCloudTranscribing
-                        )
-                        .id("live-interviewer")
-                        .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .leading)))
-                    }
-
-                    // 2) Live Partial Transcript (Candidate)
-                    if sttService.isListening {
-                        LiveTranscriptBubble(
-                            speaker: .candidate,
-                            text: sttService.partialTranscript,
-                            fontSize: CGFloat(transcriptFontSize),
-                            level: sttService.micLevel,
-                            isModelLoading: sttService.isModelLoading,
-                            isCloudProcessing: sttService.isCloudTranscribing
-                        )
-                        .id("live-bottom")
-                        .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .trailing)))
-                    }
-                    
-                    // Persistent anchor for auto-scroll
-                    Color.clear.frame(height: 1).id("transcript-bottom")
-                }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 16)
-            }
-            .onChange(of: contextManager.history.count) { _ in
-                withAnimation(.spring(response: 0.4, dampingFraction: 0.82)) {
-                    proxy.scrollTo("transcript-bottom", anchor: .bottom)
-                }
-            }
-            .onChange(of: sttService.partialTranscript) { _ in
-                proxy.scrollTo("transcript-bottom", anchor: .bottom)
-            }
-            .onChange(of: sttService.interviewerPartialTranscript) { _ in
-                proxy.scrollTo("transcript-bottom", anchor: .bottom)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    // ── Transcript Components ──────────────────────────────────────────
-
-    private struct TranscriptBubble: View {
-        let turn: ConversationTurn
-        let fontSize: CGFloat
-        
-        var isInterviewer: Bool { turn.speaker == .interviewer }
-        
-        var body: some View {
-            VStack(alignment: isInterviewer ? .leading : .trailing, spacing: 6) {
-                HStack(spacing: 5) {
-                    if isInterviewer {
-                        Image(systemName: "mic.fill")
-                            .font(.system(size: 8))
-                        Text("PARTICIPANT")
-                    } else {
-                        Text("YOU")
-                        Image(systemName: "person.wave.2.fill")
-                            .font(.system(size: 8))
-                    }
-                }
-                .font(.system(size: 8.5, weight: .bold, design: .rounded))
-                .foregroundStyle(isInterviewer ? Color.blue.opacity(0.6) : Color.green.opacity(0.6))
-                .tracking(0.5)
-                .padding(.horizontal, 4)
-                
-                Text(turn.text)
-                    .font(.system(size: fontSize, weight: .medium, design: .rounded))
-                    .multilineTextAlignment(isInterviewer ? .leading : .trailing)
-                    .lineSpacing(4)
-                    .textSelection(.enabled)
-                    .foregroundStyle(.primary.opacity(0.9))
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
-                    .background(
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                .fill(isInterviewer ? Color.blue.opacity(0.12) : Color.green.opacity(0.12))
-                            
-                            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                .fill(.ultraThinMaterial)
-                                .opacity(0.4)
-                        }
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .strokeBorder(isInterviewer ? Color.blue.opacity(0.18) : Color.green.opacity(0.18), lineWidth: 1)
-                    )
-                    .shadow(color: Color.black.opacity(0.03), radius: 4, x: 0, y: 2)
-            }
-            .frame(maxWidth: .infinity, alignment: isInterviewer ? .leading : .trailing)
-            .padding(.horizontal, isInterviewer ? 0 : 20)
-            .padding(.leading, isInterviewer ? 0 : 40)
-            .padding(.trailing, isInterviewer ? 40 : 0)
-        }
-    }
-
-    private struct LiveTranscriptBubble: View {
-        let speaker: SpeakerLabel
-        let text: String
-        let fontSize: CGFloat
-        /// Real-time RMS level from STTService (micLevel or systemAudioLevel).
-        var level: Float = 0.0
-        var isModelLoading: Bool = false
-        var isCloudProcessing: Bool = false
-
-        var isInterviewer: Bool { speaker == .interviewer }
-        var hasText: Bool { !text.isEmpty }
-        private var accentColor: Color { isInterviewer ? .blue : .green }
-
-        private var labelText: String {
-            if isModelLoading    { return "LOADING MODEL..." }
-            if isCloudProcessing { return "TRANSCRIBING..." }
-            if isInterviewer     { return "PARTICIPANT" }
-            return hasText ? "LIVE TRANSCRIPT" : "LISTENING"
-        }
-
-        private var labelColor: Color {
-            if isModelLoading    { return Color.orange.opacity(0.7) }
-            if isCloudProcessing { return Color.blue.opacity(0.65) }
-            return accentColor.opacity(hasText ? 0.65 : 0.45)
-        }
-
-        var body: some View {
-            VStack(alignment: isInterviewer ? .leading : .trailing, spacing: 5) {
-                // ── Label row ───────────────────────────────────────────────────
-                HStack(spacing: 5) {
-                    if isModelLoading || isCloudProcessing {
-                        ProgressView().scaleEffect(0.38)
-                    } else {
-                        Image(systemName: isInterviewer ? "dot.radiowaves.left.and.right" : "waveform")
-                            .font(.system(size: 8))
-                    }
-                    Text(labelText)
-                }
-                .font(.system(size: 9, weight: .bold, design: .rounded))
-                .foregroundStyle(labelColor)
-                .tracking(0.8)
-                .padding(.horizontal, 4)
-
-                // ── Content area ────────────────────────────────────────────────
-                VStack(alignment: isInterviewer ? .leading : .trailing, spacing: 0) {
-                    if isModelLoading {
-                        HStack(spacing: 8) {
-                            Text("Preparing speech engine...")
-                                .font(.system(size: 11, weight: .medium, design: .rounded))
-                                .foregroundStyle(.secondary)
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 12)
-                        .background(RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .fill(Color.orange.opacity(0.04)))
-
-                    } else if isCloudProcessing && !hasText {
-                        VStack {
-                            ProgressView()
-                                .scaleEffect(0.6)
-                                .tint(Color.blue.opacity(0.45))
-                        }
-                        .padding(.horizontal, 22)
-                        .padding(.vertical, 14)
-                        .background(RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .fill(Color.blue.opacity(0.04)))
-
-                    } else {
-                        ZStack(alignment: isInterviewer ? .leading : .trailing) {
-                            // ── Audio level bars ─────────────────────────────────
-                            // Always in the layout tree (only opacity toggles) so the
-                            // bubble height doesn't jump when text first arrives.
-                            AudioLevelBars(level: level, color: accentColor)
-                                .opacity(hasText ? 0 : 0.7)
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 10)
-                                .allowsHitTesting(false)
-
-                            // ── Live partial text ─────────────────────────────────
-                            // InstantText: no animation — instant swap like Apple
-                            // Dictation. Animation causes crossfade "flash" on every
-                            // 300ms partial.
-                            InstantText(
-                                text: hasText ? text : "",
-                                fontSize: fontSize,
-                                weight: .medium,
-                                multilineAlignment: isInterviewer ? .leading : .trailing
-                            )
-                            .foregroundStyle(.primary.opacity(0.80))
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 12)
-                            .opacity(hasText ? 1 : 0)
-                        }
-                        // Stable minimum height prevents the bubble from collapsing
-                        // between partials or during the bars→text hand-off.
-                        .frame(minHeight: 44)
-                        .background(
-                            ZStack {
-                                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                    .fill(accentColor.opacity(0.08))
-                                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                    .fill(.ultraThinMaterial)
-                                    .opacity(0.15)
-                            }
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                .strokeBorder(
-                                    hasText ? accentColor.opacity(0.3) : Color.primary.opacity(0.1),
-                                    lineWidth: hasText ? 1.5 : 1
-                                )
-                        )
-                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        // Animate container sizing smoothly as text changes, but NO crossfade
-                        .animation(.easeOut(duration: 0.15), value: text)
-                        .animation(.easeOut(duration: 0.15), value: hasText)
-                        .id("stt-bubble-\(isInterviewer)")
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: isInterviewer ? .leading : .trailing)
-                .animation(.easeOut(duration: 0.25), value: isCloudProcessing)
-                .animation(.easeOut(duration: 0.25), value: isModelLoading)
-            }
-            .frame(maxWidth: .infinity, alignment: isInterviewer ? .leading : .trailing)
-            .padding(.horizontal, isInterviewer ? 0 : 20)
-            .padding(.leading, isInterviewer ? 0 : 40)
-            .padding(.trailing, isInterviewer ? 40 : 0)
-        }
-    }
 
     // ── AI Response Panel ─────────────────────────────────────────────
 
@@ -608,35 +384,13 @@ struct OverlayView: View {
         }
     }
 
+    /// Extracted into a separate struct so SwiftUI only re-evaluates this body
+    /// on each streaming token change — the rest of OverlayView is untouched.
     private var activeResponseBlock: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if responseManager.isGenerating && streamingText.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    ShimmerLine(width: 320)
-                    ShimmerLine(width: 260)
-                    ShimmerLine(width: 290)
-                }
-                .padding(16)
-                .transition(.opacity)
-            } else if !streamingText.isEmpty {
-                StreamingTextView(text: streamingText,
-                                 isStreaming: responseManager.isGenerating,
-                                 fontSize: CGFloat(transcriptFontSize),
-                                 weight: .medium)
-                    .lineSpacing(5)
-                    .padding(16)
-            }
-        }
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color.blue.opacity(0.05))
+        StreamingResponseView(
+            responseManager: responseManager,
+            fontSize: CGFloat(transcriptFontSize)
         )
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(Color.blue.opacity(0.35), lineWidth: 1)
-        )
-        .padding(.bottom, 12)
-        .opacity((!streamingText.isEmpty || responseManager.isGenerating) ? 1 : 0)
     }
 
     // ── Reasoning Hints ───────────────────────────────────────────────
@@ -816,6 +570,11 @@ struct OverlayView: View {
             if let response = responseManager.currentResponse {
                 CategoryBadge(category: response.questionCategory)
                 ConfidencePill(confidence: response.confidence)
+                
+                if sttService.currentLanguage != "en" {
+                    LanguageBadge(languageCode: sttService.currentLanguage)
+                }
+                
                 Spacer()
 
                 if !responseManager.alternatives.isEmpty {
@@ -1225,7 +984,7 @@ struct MetronomeDot: View {
         switch state {
         case .good: return "PACE: GOOD"
         case .tooFast: return "SLOW DOWN"
-        case .monotone: return "ADD INFLECTION"
+        case .monotone: return "VARY TONE"
         }
     }
     

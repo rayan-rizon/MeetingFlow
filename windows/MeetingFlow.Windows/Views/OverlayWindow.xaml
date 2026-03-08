@@ -174,6 +174,57 @@
                     <Setter Property="Background" Value="#123A7BE8" />
                     <Setter Property="BorderBrush" Value="#345C9BFA" />
                 </DataTrigger>
+                <DataTrigger Binding="{Binding IsPinned}" Value="True">
+                    <Setter Property="Background" Value="#2236C77F" />
+                    <Setter Property="BorderBrush" Value="#5254DA94" />
+                </DataTrigger>
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding IsInterviewer}" Value="True" />
+                        <Condition Binding="{Binding IsPinned}" Value="True" />
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="Background" Value="#223A7BE8" />
+                    <Setter Property="BorderBrush" Value="#545C9BFA" />
+                </MultiDataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="PinButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{StaticResource SecondaryBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}">
+                            <TextBlock FontFamily="Segoe MDL2 Assets" 
+                                       Text="&#xE718;" 
+                                       FontSize="12" 
+                                       Foreground="{TemplateBinding Foreground}"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+                </Trigger>
+                <DataTrigger Binding="{Binding IsPinned}" Value="True">
+                    <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="Button">
+                                <Border Background="{TemplateBinding Background}">
+                                    <TextBlock FontFamily="Segoe MDL2 Assets" 
+                                               Text="&#xE840;" 
+                                               FontSize="12" 
+                                               Foreground="{TemplateBinding Foreground}"/>
+                                </Border>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </DataTrigger>
             </Style.Triggers>
         </Style>
 
@@ -357,7 +408,13 @@
                                                Margin="0,0,10,0" />
                                     <StackPanel Orientation="Horizontal">
                                         <Border Style="{StaticResource KeyCapStyle}">
-                                            <TextBlock Text="Alt"
+                                            <TextBlock Text="Ctrl"
+                                                       FontSize="10"
+                                                       FontWeight="Bold"
+                                                       Foreground="{StaticResource MutedBrush}" />
+                                        </Border>
+                                        <Border Style="{StaticResource KeyCapStyle}">
+                                            <TextBlock Text="Shift"
                                                        FontSize="10"
                                                        FontWeight="Bold"
                                                        Foreground="{StaticResource MutedBrush}" />
@@ -444,20 +501,6 @@
 
                                     <!-- Action Rows -->
                                     <StackPanel Margin="0,0,0,10">
-                                        <!-- Wipe Cache -->
-                                        <Button Style="{StaticResource GhostButtonStyle}"
-                                                Command="{Binding WipeCacheCommand}"
-                                                HorizontalAlignment="Stretch"
-                                                HorizontalContentAlignment="Left"
-                                                Padding="10,5">
-                                            <StackPanel Orientation="Horizontal">
-                                                <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE74D;"
-                                                           FontSize="12" Foreground="#FF8787"
-                                                           VerticalAlignment="Center" Margin="0,0,8,0" />
-                                                <TextBlock Text="Wipe Cache" FontSize="13" Foreground="#FF8787" />
-                                            </StackPanel>
-                                        </Button>
-
                                         <!-- Full Settings -->
                                         <Button Style="{StaticResource GhostButtonStyle}"
                                                 Command="{Binding OpenFullSettingsCommand}"
@@ -492,24 +535,40 @@
                                     <Rectangle Height="1" Fill="#20FFFFFF" Margin="0,0,0,10" />
 
                                     <!-- Auth: Sign Out / Sign In -->
-                                    <StackPanel Visibility="{Binding IsAuthenticated, Converter={StaticResource BoolToVis}}">
-                                        <TextBlock Text="{Binding CurrentUserEmail}"
-                                                   FontSize="10" FontWeight="Medium"
-                                                   Foreground="{StaticResource MutedBrush}"
-                                                   Margin="10,0,10,4"
-                                                   TextTrimming="CharacterEllipsis" />
-                                        <Button Style="{StaticResource GhostButtonStyle}"
-                                                Command="{Binding SignOutCommand}"
-                                                HorizontalAlignment="Stretch"
-                                                HorizontalContentAlignment="Left"
-                                                Padding="10,5">
-                                            <StackPanel Orientation="Horizontal">
-                                                <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE748;"
-                                                           FontSize="12" Foreground="#FF8787"
-                                                           VerticalAlignment="Center" Margin="0,0,8,0" />
-                                                <TextBlock Text="Sign Out" FontSize="13" Foreground="#FF8787" />
-                                            </StackPanel>
-                                        </Button>
+                                    <StackPanel>
+                                        <StackPanel Visibility="{Binding IsAuthenticated, Converter={StaticResource BoolToVis}}">
+                                            <TextBlock Text="{Binding CurrentUserEmail}"
+                                                       FontSize="10" FontWeight="Medium"
+                                                       Foreground="{StaticResource MutedBrush}"
+                                                       Margin="10,0,10,4"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <Button Style="{StaticResource GhostButtonStyle}"
+                                                    Command="{Binding SignOutCommand}"
+                                                    HorizontalAlignment="Stretch"
+                                                    HorizontalContentAlignment="Left"
+                                                    Padding="10,5">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE748;"
+                                                               FontSize="12" Foreground="#FF8787"
+                                                               VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                    <TextBlock Text="Sign Out" FontSize="13" Foreground="#FF8787" />
+                                                </StackPanel>
+                                            </Button>
+                                        </StackPanel>
+                                        <StackPanel Visibility="{Binding IsAuthenticated, Converter={StaticResource InverseBoolToVis}}">
+                                            <Button Style="{StaticResource GhostButtonStyle}"
+                                                    Command="{Binding SignInCommand}"
+                                                    HorizontalAlignment="Stretch"
+                                                    HorizontalContentAlignment="Left"
+                                                    Padding="10,5">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE77B;"
+                                                               FontSize="12" Foreground="{StaticResource AccentBrush}"
+                                                               VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                    <TextBlock Text="Sign In" FontSize="13" Foreground="{StaticResource AccentBrush}" />
+                                                </StackPanel>
+                                            </Button>
+                                        </StackPanel>
                                     </StackPanel>
                                 </StackPanel>
                             </Border>
@@ -615,9 +674,67 @@
                                            FontWeight="SemiBold"
                                            Foreground="{StaticResource MutedBrush}"
                                            VerticalAlignment="Center" />
+
+                                <!-- Confidence Coach View -->
+                                <Border Background="#1F36C77F" 
+                                        BorderBrush="#4054DA94" 
+                                        BorderThickness="1" 
+                                        CornerRadius="12" 
+                                        Margin="12,0,0,0" 
+                                        Padding="8,2"
+                                        VerticalAlignment="Center">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <MultiDataTrigger>
+                                                    <MultiDataTrigger.Conditions>
+                                                        <Condition Binding="{Binding IsListening}" Value="True" />
+                                                        <Condition Binding="{Binding SpeechCoach.HasEnoughData}" Value="True" />
+                                                    </MultiDataTrigger.Conditions>
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </MultiDataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock FontFamily="Segoe MDL2 Assets" 
+                                                   Text="{Binding SpeechCoach.ScoreIcon}" 
+                                                   FontSize="10" 
+                                                   FontWeight="Bold" 
+                                                   Foreground="{StaticResource GreenBrush}" 
+                                                   VerticalAlignment="Center" 
+                                                   Margin="0,0,4,0"/>
+                                        <TextBlock Text="{Binding SpeechCoach.ScoreText}" 
+                                                   FontSize="10" 
+                                                   FontWeight="SemiBold" 
+                                                   Foreground="{StaticResource GreenBrush}" 
+                                                   VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Border>
                             </StackPanel>
 
                             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Style="{StaticResource InlineIconButton}"
+                                        Command="{Binding ToggleSearchCommand}">
+                                    <TextBlock FontFamily="Segoe MDL2 Assets"
+                                               Text="&#xE721;"
+                                               FontSize="14"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="{StaticResource SecondaryBrush}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsSearching}" Value="True">
+                                                        <Setter Property="Foreground" Value="{StaticResource BlueBrush}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Button>
+
                                 <Button Style="{StaticResource InlineIconButton}"
                                         Command="{Binding ClearHistoryCommand}">
                                     <TextBlock FontFamily="Segoe MDL2 Assets"
@@ -714,12 +831,41 @@
                                             </Style.Triggers>
                                         </Style>
                                     </Grid.Style>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="*" />
+                                    </Grid.RowDefinitions>
 
-                                    <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                    <!-- Search Bar -->
+                                    <Border Grid.Row="0" Margin="8,0,8,8" Background="#11FFFFFF" BorderBrush="#20FFFFFF" BorderThickness="1" CornerRadius="16" Height="32"
+                                            Visibility="{Binding IsSearching, Converter={StaticResource BoolToVis}}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE721;" Foreground="{StaticResource SecondaryBrush}" VerticalAlignment="Center" Margin="10,0,8,0" FontSize="12" />
+                                            <TextBox Grid.Column="1" Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}" Background="Transparent" Foreground="{StaticResource TextBrush}" BorderThickness="0" VerticalAlignment="Center" FontSize="13" Padding="0,0,10,0" CaretBrush="{StaticResource TextBrush}" />
+                                            <TextBlock Grid.Column="1" Text="Search transcript..." Foreground="{StaticResource SecondaryBrush}" VerticalAlignment="Center" FontSize="13" IsHitTestVisible="False" Margin="2,0,0,0">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding SearchQuery}" Value="">
+                                                                <Setter Property="Visibility" Value="Visible" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </Grid>
+                                    </Border>
+
+                                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
                                                   HorizontalScrollBarVisibility="Disabled"
                                                   Padding="8,0,8,4">
                                         <StackPanel>
-                                            <ItemsControl ItemsSource="{Binding TranscriptItems}">
+                                            <ItemsControl ItemsSource="{Binding FilteredTranscriptItems}">
                                                 <ItemsControl.ItemTemplate>
                                                     <DataTemplate>
                                                         <Grid>
@@ -736,23 +882,36 @@
                                                                 </Style>
                                                             </Grid.Style>
 
-                                                            <StackPanel>
-                                                                <TextBlock FontSize="9"
-                                                                           FontWeight="Bold"
-                                                                           Margin="6,0,6,6">
-                                                                    <TextBlock.Style>
-                                                                        <Style TargetType="TextBlock">
-                                                                            <Setter Property="Text" Value="YOU" />
-                                                                            <Setter Property="Foreground" Value="{StaticResource GreenBrush}" />
-                                                                            <Style.Triggers>
-                                                                                <DataTrigger Binding="{Binding IsInterviewer}" Value="True">
-                                                                                    <Setter Property="Text" Value="PARTICIPANT" />
-                                                                                    <Setter Property="Foreground" Value="{StaticResource BlueBrush}" />
-                                                                                </DataTrigger>
-                                                                            </Style.Triggers>
-                                                                        </Style>
-                                                                    </TextBlock.Style>
-                                                                </TextBlock>
+                                                                <Grid Margin="6,0,6,6">
+                                                                    <Grid.ColumnDefinitions>
+                                                                        <ColumnDefinition Width="*" />
+                                                                        <ColumnDefinition Width="Auto" />
+                                                                    </Grid.ColumnDefinitions>
+                                                                    
+                                                                    <TextBlock FontSize="9"
+                                                                               FontWeight="Bold"
+                                                                               VerticalAlignment="Center">
+                                                                        <TextBlock.Style>
+                                                                            <Style TargetType="TextBlock">
+                                                                                <Setter Property="Text" Value="YOU" />
+                                                                                <Setter Property="Foreground" Value="{StaticResource GreenBrush}" />
+                                                                                <Style.Triggers>
+                                                                                    <DataTrigger Binding="{Binding IsInterviewer}" Value="True">
+                                                                                        <Setter Property="Text" Value="PARTICIPANT" />
+                                                                                        <Setter Property="Foreground" Value="{StaticResource BlueBrush}" />
+                                                                                    </DataTrigger>
+                                                                                </Style.Triggers>
+                                                                            </Style>
+                                                                        </TextBlock.Style>
+                                                                    </TextBlock>
+                                                                    
+                                                                    <Button Grid.Column="1" 
+                                                                            Style="{StaticResource PinButtonStyle}"
+                                                                            Command="{Binding DataContext.TogglePinCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                            CommandParameter="{Binding}"
+                                                                            ToolTip="Pin to keep visible"
+                                                                            Margin="4,0,0,0" />
+                                                                </Grid>
 
                                                                 <Border Style="{StaticResource TranscriptBubbleBorderStyle}">
                                                                     <TextBlock Text="{Binding Text}"
@@ -769,13 +928,27 @@
 
                                             <Grid Margin="0,0,48,14"
                                                   HorizontalAlignment="Left"
-                                                  Visibility="{Binding HasInterviewerPartialTranscript, Converter={StaticResource BoolToVis}}">
+                                                  Visibility="{Binding ShowInterviewerLiveBubble, Converter={StaticResource BoolToVis}}">
                                                 <StackPanel>
-                                                    <TextBlock Text="PARTICIPANT"
-                                                               FontSize="9"
+                                                    <TextBlock FontSize="9"
                                                                FontWeight="Bold"
-                                                               Margin="6,0,6,6"
-                                                               Foreground="{StaticResource BlueBrush}" />
+                                                               Margin="6,0,6,6">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Text" Value="PARTICIPANT" />
+                                                                <Setter Property="Foreground" Value="{StaticResource BlueBrush}" />
+                                                                <Style.Triggers>
+                                                                    <MultiDataTrigger>
+                                                                        <MultiDataTrigger.Conditions>
+                                                                            <Condition Binding="{Binding IsInterviewerTranscribing}" Value="True" />
+                                                                        </MultiDataTrigger.Conditions>
+                                                                        <Setter Property="Text" Value="TRANSCRIBING..." />
+                                                                        <Setter Property="Foreground" Value="#A63A7BE8" />
+                                                                    </MultiDataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
                                                     <Border Padding="16,12"
                                                             CornerRadius="18"
                                                             Background="#123A7BE8"
@@ -793,7 +966,7 @@
 
                                             <Grid Margin="48,0,0,0"
                                                   HorizontalAlignment="Right"
-                                                  Visibility="{Binding IsListening, Converter={StaticResource BoolToVis}}">
+                                                  Visibility="{Binding ShowCandidateLiveBubble, Converter={StaticResource BoolToVis}}">
                                                 <StackPanel>
                                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,6,6">
                                                         <TextBlock FontSize="9"
@@ -809,17 +982,21 @@
                                                                             <Setter Property="Text" Value="LISTENING" />
                                                                             <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
                                                                         </DataTrigger>
+                                                                        <DataTrigger Binding="{Binding IsCandidateTranscribing}" Value="True">
+                                                                            <Setter Property="Text" Value="TRANSCRIBING..." />
+                                                                            <Setter Property="Foreground" Value="#A636C77F" />
+                                                                        </DataTrigger>
                                                                     </Style.Triggers>
                                                                 </Style>
                                                             </TextBlock.Style>
                                                         </TextBlock>
-                                                        <Control Foreground="{StaticResource GreenBrush}"
-                                                                 VerticalAlignment="Center">
+                                                        <Control VerticalAlignment="Center">
                                                             <Control.RenderTransform>
                                                                 <ScaleTransform ScaleX="0.6" ScaleY="0.6" />
                                                             </Control.RenderTransform>
                                                             <Control.Style>
                                                                 <Style TargetType="Control" BasedOn="{StaticResource WavingBarsControl}">
+                                                                    <Setter Property="Foreground" Value="{StaticResource GreenBrush}" />
                                                                     <Style.Triggers>
                                                                         <DataTrigger Binding="{Binding HasCandidatePartialTranscript}" Value="False">
                                                                             <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
@@ -1022,6 +1199,23 @@
                                            FontSize="11"
                                            FontWeight="SemiBold"
                                            Foreground="{StaticResource BlueBrush}" />
+                            </Border>
+
+                            <Border Style="{StaticResource FooterChipStyle}"
+                                    Visibility="{Binding ShowLanguageBadge, Converter={StaticResource BoolToVis}}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock FontFamily="Segoe MDL2 Assets" 
+                                               Text="&#xE128;" 
+                                               FontSize="10" 
+                                               Margin="0,0,4,0" 
+                                               Foreground="{StaticResource MutedBrush}" 
+                                               VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding MeetingAudioLanguageCode}"
+                                               FontSize="11"
+                                               FontWeight="SemiBold"
+                                               Foreground="{StaticResource MutedBrush}" 
+                                               VerticalAlignment="Center"/>
+                                </StackPanel>
                             </Border>
 
                             <Button Style="{StaticResource ChromeButton}"

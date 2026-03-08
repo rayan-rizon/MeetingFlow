@@ -100,6 +100,33 @@ struct ConfidencePill: View {
     }
 }
 
+// MARK: - Language Badge
+
+/// Badge for displaying the current STT language.
+struct LanguageBadge: View {
+    let languageCode: String
+    
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "globe")
+                .font(.system(size: 8, weight: .semibold))
+            Text(languageCode.uppercased())
+                .font(.system(size: 9, weight: .semibold, design: .rounded))
+        }
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 3)
+        .background(
+            Capsule()
+                .fill(Color.primary.opacity(0.06))
+        )
+        .overlay(
+            Capsule()
+                .stroke(Color.primary.opacity(0.1), lineWidth: 0.5)
+        )
+    }
+}
+
 #Preview("Badges") {
     VStack(spacing: 8) {
         ForEach(QuestionCategory.allCases, id: \.self) { cat in

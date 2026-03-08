@@ -201,6 +201,9 @@ public actor OpenAITranscriptionEngine {
         request.setValue(model, forHTTPHeaderField: "x-model")
         request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
         request.setValue(String(format: "%.3f", durationSec), forHTTPHeaderField: "x-audio-duration")
+        // Pass the user's selected language to the proxy for accurate transcription
+        let langCode = WhisperModelResolver.currentLanguageCode()
+        request.setValue(langCode, forHTTPHeaderField: "x-language")
         request.timeoutInterval = AppConfig.openAITranscriptionTimeout
         request.httpBody = audioData
         return request

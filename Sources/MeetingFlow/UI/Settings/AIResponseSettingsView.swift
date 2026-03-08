@@ -6,14 +6,17 @@ public struct AIResponseSettingsView: View {
     // AI Engine settings (moved from SettingsView)
     @AppStorage("selectedModel") private var selectedModel = GeminiModel.gemini25Flash.rawValue
     @AppStorage("adaptiveModelSelection") private var adaptiveModelSelection = false
+    
+    // Language Settings
+    @AppStorage("onboardingMeetingAudioLanguage") private var meetingAudioLanguage: String = "English (recommended)"
 
     public init() {}
     
     public var body: some View {
-        VStack(alignment: .leading, spacing: 32) {
+        VStack(alignment: .leading, spacing: 24) {
             ProfileHeaderView()
             
-            VStack(alignment: .leading, spacing: 32) {
+            VStack(alignment: .leading, spacing: 24) {
                 // Section 1: Response Personalization
                 ModernSettingsSection("Personalized Response", icon: "sparkles") {
                     VStack(alignment: .leading, spacing: 20) {
@@ -87,54 +90,103 @@ public struct AIResponseSettingsView: View {
                     }
                 }
                 
-                // Section 2: AI Engine Configuration
-                ModernSettingsSection("AI Engine Configuration", icon: "cpu.fill") {
-                    VStack(alignment: .leading, spacing: 24) {
-                        // Account Status (API keys are now server-side)
-                        VStack(alignment: .leading, spacing: 12) {
-                            label("Account Status")
-                            HStack(spacing: 8) {
-                                Circle()
-                                    .fill(SupabaseService.shared.isAuthenticated ? Color.green : Color.red)
-                                    .frame(width: 8, height: 8)
-                                Text(SupabaseService.shared.isAuthenticated
-                                     ? "Connected — API keys managed securely on server"
-                                     : "Not signed in — please sign in to use AI features")
-                                    .font(.system(size: 12))
+                // Section 2: Language Settings
+                ModernSettingsSection("Language", icon: "globe") {
+                    VStack(alignment: .leading, spacing: 20) {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                label("Output Language")
+                                Text("Language the AI uses to respond")
+                                    .font(.system(size: 11))
                                     .foregroundStyle(.secondary)
                             }
-                            .padding(10)
+                            Spacer()
+                            Picker("", selection: profileBinding(\.interviewLanguage)) {
+                                ForEach(SupportedLanguage.all) { lang in
+                                    Text(lang.displayName).tag(lang.code)
+                                }
+                            }
+                            .pickerStyle(.menu)
+                            .controlSize(.large)
+                            .frame(width: 220)
+                        }
+                        
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                label("Meeting Audio Language")
+                                Text("Primary language spoken in the meeting")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Picker("", selection: $meetingAudioLanguage) {
+                                // We use strings for meetingAudioLanguage based on onboarding output
+                                // But let's map it smoothly. Onboarding used specific display strings.
+                                // We'll offer the full supported language list as display names.
+                                ForEach(SupportedLanguage.all) { lang in
+                                    Text(lang.displayName).tag(lang.displayName)
+                                }
+                            }
+                            .pickerStyle(.menu)
+                            .controlSize(.large)
+                            .frame(width: 220)
+                        }
+                    }
+                }
+                
+                // Section 3: AI Engine Configuration
+                ModernSettingsSection("AI Engine Configuration", icon: "cpu.fill") {
+                    VStack(alignment: .leading, spacing: 16) {
+                        // Account Status
+                        HStack {
+                            label("Account Status")
+                            Spacer()
+                            HStack(spacing: 6) {
+                                Circle()
+                                    .fill(SupabaseService.shared.isAuthenticated ? Color.green : Color.red)
+                                    .frame(width: 6, height: 6)
+                                Text(SupabaseService.shared.isAuthenticated
+                                     ? "Connected — Edge Managed"
+                                     : "Not signed in")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.secondary)
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
                             .background(Color.primary.opacity(0.03))
                             .background(.ultraThinMaterial)
-                            .cornerRadius(10)
+                            .cornerRadius(6)
                         }
 
-                        Divider().opacity(0.4).padding(.vertical, 4)
+                        Divider().opacity(0.2).padding(.vertical, 0)
 
-                        VStack(alignment: .leading, spacing: 10) {
+                        // Model selection on one line
+                        HStack {
                             label("Intelligence Model")
+                            Spacer()
                             Picker("", selection: $selectedModel) {
                                 ForEach(GeminiModel.allCases, id: \.rawValue) { model in
                                     Text(model.displayName).tag(model.rawValue)
                                 }
                             }
-                            .controlSize(.large)
+                            .controlSize(.small)
+                            .frame(width: 160)
+                        }
 
-                            HStack(alignment: .top) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("Adaptive Model Selection")
-                                        .font(.system(size: 13, weight: .medium))
-                                    Text("Auto-downgrade to Flash if network is poor")
-                                        .font(.system(size: 11))
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Toggle("", isOn: $adaptiveModelSelection)
-                                    .toggleStyle(.switch)
-                                    .labelsHidden()
-                                    .controlSize(.small)
+                        // Adaptive Selection on one line
+                        HStack {
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text("Adaptive selection")
+                                    .font(.system(size: 13, weight: .medium))
+                                Text("Auto-downgrade on poor network")
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(.secondary)
                             }
-                            .padding(.top, 4)
+                            Spacer()
+                            Toggle("", isOn: $adaptiveModelSelection)
+                                .toggleStyle(.switch)
+                                .labelsHidden()
+                                .controlSize(.small)
                         }
                     }
                 }

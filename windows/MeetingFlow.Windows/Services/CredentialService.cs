@@ -13,8 +13,7 @@ public sealed class CredentialService
 {
     private const string TargetPrefix = "MeetingFlow_";
 
-    private const string GeminiApiKeyName = "GeminiApiKey";
-    private const string OpenAiApiKeyName = "OpenAIApiKey";
+
 
     // ── Public API ──────────────────────────────────────────
 
@@ -70,39 +69,7 @@ public sealed class CredentialService
     /// <summary>Check if a credential exists.</summary>
     public static bool Exists(string key) => Read(key) is not null;
 
-    // Convenience wrappers for the Gemini API key (most commonly used)
-    public static bool SaveGeminiApiKey(string apiKey) => Save(GeminiApiKeyName, apiKey);
-    public static string? ReadGeminiApiKey() => Read(GeminiApiKeyName);
 
-    public static bool SaveOpenAiApiKey(string apiKey) => Save(OpenAiApiKeyName, apiKey);
-    public static string? ReadOpenAiApiKey() => Read(OpenAiApiKeyName);
-
-    // Instance adapter used by the Windows runtime composition root.
-    public bool HasApiKey() => Exists(GeminiApiKeyName);
-
-    public string? GetApiKey() => ReadGeminiApiKey();
-
-    public string? GetOpenAiApiKey() => ReadOpenAiApiKey();
-
-    public void SaveApiKey(string apiKey)
-    {
-        if (!SaveGeminiApiKey(apiKey))
-        {
-            throw new InvalidOperationException("Failed to save Gemini API key to Windows Credential Manager.");
-        }
-    }
-
-    public void SaveOpenAiKey(string apiKey)
-    {
-        if (!SaveOpenAiApiKey(apiKey))
-        {
-            throw new InvalidOperationException("Failed to save OpenAI API key to Windows Credential Manager.");
-        }
-    }
-
-    public void DeleteApiKey() => Delete(GeminiApiKeyName);
-
-    public void DeleteOpenAiApiKey() => Delete(OpenAiApiKeyName);
 
     // ── Native Interop ──────────────────────────────────────
 

@@ -168,19 +168,30 @@ public actor WhisperEngine {
         //
         // noSpeechThreshold lowered to 0.3 (from 0.6) — the higher value was too
         // aggressive and caused valid speech segments to return empty results.
+        // Default to English if the model is english-only, otherwise use user preference
+        var targetLangCode: String? = nil
+        if !isEnglishOnly {
+            let savedAudioLang = UserDefaults.standard.string(forKey: "onboardingMeetingAudioLanguage") ?? "English"
+            if let matched = SupportedLanguage.all.first(where: { savedAudioLang.contains($0.displayName) }) {
+                targetLangCode = matched.code
+            } else {
+                targetLangCode = "en" // Fallback
+            }
+        }
+
         let options: DecodingOptions
         if isFinal {
             options = DecodingOptions(
                 verbose: false,
                 task: .transcribe,
-                language: isEnglishOnly ? nil : "en",
+                language: targetLangCode,
                 temperature: 0.0,
                 temperatureIncrementOnFallback: 0.2,
                 temperatureFallbackCount: 5,
                 topK: 5,
                 usePrefillPrompt: false,
                 usePrefillCache: false,
-                detectLanguage: !isEnglishOnly,
+                detectLanguage: false,
                 skipSpecialTokens: true,
                 withoutTimestamps: false,
                 wordTimestamps: true,
@@ -197,7 +208,7 @@ public actor WhisperEngine {
             options = DecodingOptions(
                 verbose: false,
                 task: .transcribe,
-                language: isEnglishOnly ? nil : "en",
+                language: targetLangCode,
                 temperature: 0.0,
                 temperatureIncrementOnFallback: 0.3,
                 temperatureFallbackCount: 2,

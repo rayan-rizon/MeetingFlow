@@ -51,6 +51,8 @@ public sealed class OpenAITranscriptionService
         request.Headers.Add("x-request-type", "openai_stt");
         request.Headers.Add("x-model", Model);
         request.Headers.Add("x-audio-duration", durationSeconds.ToString("0.000", CultureInfo.InvariantCulture));
+        // Pass user's selected language to the proxy for accurate transcription
+        request.Headers.Add("x-language", WhisperService.GetCurrentLanguageCode());
         request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
 
         using var response = await _httpClient.SendAsync(request);

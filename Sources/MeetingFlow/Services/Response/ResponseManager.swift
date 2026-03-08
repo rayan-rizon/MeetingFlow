@@ -33,11 +33,11 @@ public final class ResponseManager: ObservableObject {
 
     public static let shared = ResponseManager()
     private init() {
-        // Intentionally empty — subscriptions are deferred to first use via setupIfNeeded().
-        // This avoids a heavy EventBus cascade that blocked the main thread at cold launch.
     }
 
     // MARK: - Private
+    
+    private var isSetup = false
 
     // All singletons are lazy so no heavy init happens before they're needed.
     private lazy var context   = ConversationContextManager.shared
@@ -45,18 +45,6 @@ public final class ResponseManager: ObservableObject {
     private lazy var templates = TemplateLibrary.shared
     private lazy var apiClient = GeminiAPIClient.shared
     private var cancellables   = Set<AnyCancellable>()
-
-    /// Guards against duplicate subscription setup.
-    private var isSetUp = false
-
-    /// Deferred setup — called on first real work (session start or manual generate).
-    public func setupIfNeeded() {
-        guard !isSetUp else { return }
-        isSetUp = true
-        subscribeToTranscriptions()
-        monitorNetworkStatus()
-        AppLogger.app.info("ResponseManager: lazy setup complete")
-    }
     private var generationTask: Task<Void, Never>?
     private var alternativesTask: Task<Void, Never>?
     private var alternativesRequestID: Int = 0
@@ -65,6 +53,13 @@ public final class ResponseManager: ObservableObject {
     private var latestInterviewerTurn: ConversationTurn?
 
     // MARK: - Setup
+    
+    public func setupOnce() {
+        guard !isSetup else { return }
+        isSetup = true
+        subscribeToTranscriptions()
+        monitorNetworkStatus()
+    }
 
     private func subscribeToTranscriptions() {
         EventBus.shared.subscribeToTranscriptions { [weak self] turn in
@@ -101,7 +96,6 @@ public final class ResponseManager: ObservableObject {
     // MARK: - Main Generation Flow
 
     public func regenerateLastResponse() {
-        setupIfNeeded()
         guard let lastTurn = context.history.last(where: { $0.speaker == .interviewer }),
               !isGenerating,
               isOnline else { return }
@@ -110,7 +104,7 @@ public final class ResponseManager: ObservableObject {
         
         // Temporarily remove from cache to ensure fresh hit
         Task {
-            await cache.clearAll() // Or a specific remove method if available
+            await cache.clearAll()
         }
         
         let responseId = UUID()
@@ -124,14 +118,17 @@ public final class ResponseManager: ObservableObject {
             let systemInstruction = context.buildSystemInstruction()
             let profile = ProfileManager.shared.activeProfile
             let start = Date()
+            let temperature = Self.temperatureForMeetingType(profile.meetingType)
             
             do {
                 let model = AppConfig.primaryGeminiModel
+                // Ask for a fresh take — naturally, not with meta-instructions
+                let regeneratePrompt = prompt + "\n\n(Give a fresh response to this — approach it from a slightly different angle or emphasis while staying equally strong and genuine.)"
                 let altText = try await apiClient.generateResponse(
-                    prompt: prompt + "\n\n[Give a different, equally good alternative answer. Be creative.]",
+                    prompt: regeneratePrompt,
                     systemInstruction: systemInstruction,
                     model: model,
-                    temperature: 0.85,
+                    temperature: min(temperature + 0.08, 1.0),
                     maxOutputTokens: profile.length.maxOutputTokens
                 )
                 
@@ -156,7 +153,6 @@ public final class ResponseManager: ObservableObject {
     }
 
     public func generateResponse(for turn: ConversationTurn) async {
-        setupIfNeeded()
         // Only respond to interviewer questions
         guard turn.speaker == .interviewer, turn.isUsable else { 
             return 
@@ -244,6 +240,7 @@ public final class ResponseManager: ObservableObject {
         let systemInstruction = context.buildSystemInstruction()
         let prompt = context.buildPrompt(for: turn.text)
         let profile = ProfileManager.shared.activeProfile
+        let temperature = Self.temperatureForMeetingType(profile.meetingType)
         var fullText = ""
 
         do {
@@ -252,6 +249,7 @@ public final class ResponseManager: ObservableObject {
                 prompt: prompt,
                 systemInstruction: systemInstruction,
                 model: model,
+                temperature: temperature,
                 maxOutputTokens: profile.length.maxOutputTokens
             )
 
@@ -440,26 +438,28 @@ public final class ResponseManager: ObservableObject {
         let systemInstruction = context.buildSystemInstruction()
         let promptBase = context.buildPrompt(for: turn.text)
         let profile = ProfileManager.shared.activeProfile
+        let temperature = Self.temperatureForMeetingType(profile.meetingType)
 
         do {
-            // Batch prompt requesting 2 different alternative answers
+            // Ask for two distinct alternative responses, separated by ---
+            // Using prose instruction rather than rigid format tags to avoid
+            // structural leakage into the generated text.
             let batchPrompt = """
             \(promptBase)
 
-            [IMPORTANT: Generate exactly 2 different alternative answers to the question above.
-            Each should be distinct in approach/angle but equally professional and confident.
-            Format: A1: [first answer]\nA2: [second answer]]
+            Write two different responses to the above — each taking a slightly different angle, emphasis, or approach, but both equally genuine and strong. Separate them with exactly three dashes on their own line: ---
+            Do not number them, label them, or add any preamble. Just the two responses separated by ---.
             """
 
             let response = try await apiClient.generateResponse(
                 prompt: batchPrompt,
                 systemInstruction: systemInstruction,
                 model: .gemini25FlashLite,
-                temperature: 0.85,
+                temperature: min(temperature + 0.1, 1.0),
                 maxOutputTokens: profile.length.maxOutputTokens * 2
             )
 
-            // Parse the two alternatives
+            // Parse the two alternatives using --- delimiter
             var alts: [AIResponse] = []
             let parts = parseAlternatives(response)
 
@@ -517,36 +517,58 @@ public final class ResponseManager: ObservableObject {
         isGeneratingAlternatives = false
     }
 
-    /// Parse "A1: ...\nA2: ..." format into individual answer strings.
+    /// Parse alternatives separated by "---" on its own line.
+    /// Falls back gracefully if the delimiter isn't present.
     private func parseAlternatives(_ response: String) -> [String] {
-        var results: [String] = []
+        // Primary strategy: split on "---" separator
+        let separatorPattern = #"(?m)^\s*---\s*$"#
+        if let regex = try? NSRegularExpression(pattern: separatorPattern),
+           regex.firstMatch(in: response, range: NSRange(response.startIndex..., in: response)) != nil {
+            let parts = response.components(separatedBy: "\n")
+            var results: [String] = []
+            var currentChunk: [String] = []
+            for line in parts {
+                let trimmed = line.trimmingCharacters(in: .whitespaces)
+                if trimmed == "---" {
+                    let text = currentChunk.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !text.isEmpty { results.append(text) }
+                    currentChunk = []
+                } else {
+                    currentChunk.append(line)
+                }
+            }
+            let lastChunk = currentChunk.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+            if !lastChunk.isEmpty { results.append(lastChunk) }
+            if results.count >= 2 { return results }
+        }
+
+        // Legacy fallback: A1:/A2: format (for backward compatibility)
+        var legacyResults: [String] = []
         let lines = response.components(separatedBy: "\n")
         var currentAnswer = ""
         var inAnswer = false
-
         for line in lines {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if trimmed.hasPrefix("A1:") || trimmed.hasPrefix("A2:") {
                 if inAnswer && !currentAnswer.isEmpty {
-                    results.append(currentAnswer.trimmingCharacters(in: .whitespacesAndNewlines))
+                    legacyResults.append(currentAnswer.trimmingCharacters(in: .whitespacesAndNewlines))
                 }
-                let prefixLen = trimmed.hasPrefix("A1:") ? 3 : 3
-                currentAnswer = String(trimmed.dropFirst(prefixLen))
+                currentAnswer = String(trimmed.dropFirst(3))
                 inAnswer = true
             } else if inAnswer {
                 currentAnswer += "\n" + line
             }
         }
         if inAnswer && !currentAnswer.isEmpty {
-            results.append(currentAnswer.trimmingCharacters(in: .whitespacesAndNewlines))
+            legacyResults.append(currentAnswer.trimmingCharacters(in: .whitespacesAndNewlines))
         }
+        if !legacyResults.isEmpty { return legacyResults }
 
-        // Fallback: if parsing fails, treat entire response as one alternative
-        if results.isEmpty && !response.isEmpty {
-            results.append(response)
+        // Final fallback: treat entire response as one alternative
+        if !response.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return [response.trimmingCharacters(in: .whitespacesAndNewlines)]
         }
-
-        return results
+        return []
     }
 
     // MARK: - P2: Carousel Navigation
@@ -597,7 +619,6 @@ public final class ResponseManager: ObservableObject {
     // MARK: - Session Management
 
     public func startNewSession() {
-        setupIfNeeded()
         // Save current session before clearing
         var allTurns = context.history
         
@@ -642,4 +663,35 @@ public final class ResponseManager: ObservableObject {
     // MARK: - Helpers
 
     private var isUsable: Bool { !streamingText.isEmpty || currentResponse != nil }
+
+    // MARK: - Meeting-Type Temperature
+
+    /// Returns the appropriate generation temperature for the current meeting type.
+    /// - Interviews/formal contexts: lower temperature for reliable, precise answers.
+    /// - Casual/brainstorming/networking: higher temperature for variety and spontaneity.
+    /// - Sales/customer support: moderate — empathetic but controlled.
+    nonisolated static func temperatureForMeetingType(_ meetingType: MeetingType) -> Double {
+        switch meetingType {
+        case .interview:
+            return 0.78  // Precise but not robotic — slight variation for naturalness
+        case .businessMeeting, .projectPlanning:
+            return 0.80  // Professional and clear, some room for natural phrasing
+        case .teamSync, .oneOnOne:
+            return 0.82  // Candid and direct, slightly warmer
+        case .salesCall:
+            return 0.80  // Thoughtful advisor tone — controlled warmth
+        case .customerSupport:
+            return 0.78  // Empathetic but precise — no wild variation
+        case .presentation, .training:
+            return 0.76  // Clear and structured — lower variance
+        case .networking:
+            return 0.88  // Curious and energetic — more varied expression
+        case .casual:
+            return 0.90  // Relaxed, think-out-loud energy
+        case .brainstorming:
+            return 0.95  // Generative — high variety is the point
+        case .unknown:
+            return 0.82  // Safe middle ground
+        }
+    }
 }

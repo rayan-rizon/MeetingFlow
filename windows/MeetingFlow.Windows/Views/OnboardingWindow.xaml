@@ -117,7 +117,123 @@
                             </Border>
                         </StackPanel>
 
-                        <StackPanel Visibility="{Binding IsStep2, Converter={StaticResource BoolToVis}}">
+                        <StackPanel Visibility="{Binding IsStep2, Converter={StaticResource BoolToVis}}" Margin="0,0,0,24">
+                            <TextBlock Text="Set up your account." Style="{StaticResource PageTitleStyle}" Margin="0,0,0,12" />
+                            <TextBlock Text="Sign in or sign up to securely pair your settings and sync interview history." Style="{StaticResource PageSubtitleStyle}" Margin="18,0,18,28" />
+
+                            <Border Style="{StaticResource SecondarySectionCardStyle}" Padding="2" Margin="0,0,0,20">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <Button Grid.Column="0"
+                                            Command="{Binding AuthVM.ToggleModeCommand}"
+                                            CommandParameter="signin"
+                                            BorderThickness="0"
+                                            Padding="0"
+                                            FontWeight="SemiBold"
+                                            Foreground="{DynamicResource TextPrimaryBrush}">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource GhostButtonStyle}">
+                                                <Setter Property="Background" Value="Transparent" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding AuthVM.IsSignUp}" Value="False">
+                                                        <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}" />
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderStrongBrush}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                        <TextBlock Text="Sign In" HorizontalAlignment="Center" Margin="0,6" />
+                                    </Button>
+
+                                    <Button Grid.Column="1"
+                                            Command="{Binding AuthVM.ToggleModeCommand}"
+                                            CommandParameter="signup"
+                                            BorderThickness="0"
+                                            Padding="0"
+                                            FontWeight="SemiBold"
+                                            Foreground="{DynamicResource TextPrimaryBrush}">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource GhostButtonStyle}">
+                                                <Setter Property="Background" Value="Transparent" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding AuthVM.IsSignUp}" Value="True">
+                                                        <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}" />
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderStrongBrush}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                        <TextBlock Text="Sign Up" HorizontalAlignment="Center" Margin="0,6" />
+                                    </Button>
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource SectionCardStyle}">
+                                <StackPanel>
+                                    <StackPanel Visibility="{Binding AuthVM.IsSignUp, Converter={StaticResource BoolToVis}}" Margin="0,0,0,12">
+                                        <TextBlock Text="Full Name" Style="{StaticResource FieldLabelStyle}" />
+                                        <TextBox Text="{Binding AuthVM.FullName, UpdateSourceTrigger=PropertyChanged}" />
+                                    </StackPanel>
+
+                                    <TextBlock Text="Email Address" Style="{StaticResource FieldLabelStyle}" />
+                                    <TextBox Text="{Binding AuthVM.Email, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,12" />
+
+                                    <TextBlock Text="Password" Style="{StaticResource FieldLabelStyle}" />
+                                    <PasswordBox x:Name="PasswordBox" PasswordChanged="OnPasswordChanged" Margin="0,0,0,4" />
+
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,0,8">
+                                        <Button Command="{Binding AuthVM.ResetPasswordCommand}" Content="Forgot password?" Padding="8,4">
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource GhostButtonStyle}">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding AuthVM.IsSignUp}" Value="False">
+                                                            <Setter Property="Visibility" Value="Visible" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                        </Button>
+                                    </StackPanel>
+
+                                    <StackPanel Visibility="{Binding AuthVM.IsSignUp, Converter={StaticResource BoolToVis}}" Margin="0,0,0,12">
+                                        <TextBlock Text="Confirm Password" Style="{StaticResource FieldLabelStyle}" />
+                                        <PasswordBox x:Name="ConfirmPasswordBox" PasswordChanged="OnConfirmPasswordChanged" />
+                                    </StackPanel>
+
+                                    <TextBlock Text="{Binding AuthVM.ErrorMessage}" Foreground="{DynamicResource ErrorBrush}" Visibility="{Binding AuthVM.ErrorMessage, Converter={StaticResource StringToVis}, FallbackValue=Collapsed}" TextWrapping="Wrap" Margin="0,0,0,8" />
+
+                                    <Button Style="{StaticResource PrimaryButtonStyle}" Command="{Binding AuthVM.SubmitCommand}" Content="{Binding AuthVM.SubmitButtonText}" Margin="0,0,0,12" />
+
+                                    <Grid Margin="0,0,0,16">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                        <Border Height="1" Background="{DynamicResource ControlBorderBrush}" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="1" Text="or" Foreground="{DynamicResource TextTertiaryBrush}" Margin="12,0" VerticalAlignment="Center" />
+                                        <Border Grid.Column="2" Height="1" Background="{DynamicResource ControlBorderBrush}" VerticalAlignment="Center" />
+                                    </Grid>
+
+                                    <Button Style="{StaticResource SecondaryButtonStyle}" Command="{Binding AuthVM.GoogleCommand}">
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                            <Viewbox Width="16" Height="16" Margin="0,0,8,0">
+                                                <Canvas Width="24" Height="24">
+                                                    <Path Data="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" Fill="#4285F4"/>
+                                                    <Path Data="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" Fill="#34A853"/>
+                                                    <Path Data="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" Fill="#FBBC05"/>
+                                                    <Path Data="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" Fill="#EA4335"/>
+                                                </Canvas>
+                                            </Viewbox>
+                                            <TextBlock Text="Continue with Google" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+
+                        <StackPanel Visibility="{Binding IsStep3, Converter={StaticResource BoolToVis}}">
                             <TextBlock Text="Tailor the assistant." Style="{StaticResource PageTitleStyle}" Margin="0,0,0,12" />
                             <TextBlock Text="These settings drive prompt language and Whisper model defaults. You can revise them later in Settings." Style="{StaticResource PageSubtitleStyle}" Margin="18,0,18,28" />
 
@@ -132,7 +248,7 @@
                             </Border>
                         </StackPanel>
 
-                        <StackPanel Visibility="{Binding IsStep3, Converter={StaticResource BoolToVis}}">
+                        <StackPanel Visibility="{Binding IsStep4, Converter={StaticResource BoolToVis}}">
                             <TextBlock Text="Add role details." Style="{StaticResource PageTitleStyle}" Margin="0,0,0,12" />
                             <TextBlock Text="The active profile will use this role and experience level to shape hints and follow-ups." Style="{StaticResource PageSubtitleStyle}" Margin="18,0,18,28" />
 
@@ -150,7 +266,7 @@
                             </Border>
                         </StackPanel>
 
-                        <StackPanel Visibility="{Binding IsStep4, Converter={StaticResource BoolToVis}}">
+                        <StackPanel Visibility="{Binding IsStep5, Converter={StaticResource BoolToVis}}">
                             <TextBlock Text="Learn the hotkeys." Style="{StaticResource PageTitleStyle}" Margin="0,0,0,12" />
                             <TextBlock Text="Keep the overlay compact while the interview runs, then expand it only when you need transcript and answer detail." Style="{StaticResource PageSubtitleStyle}" Margin="18,0,18,28" />
 
@@ -166,16 +282,21 @@
                                         <TextBlock Text="Stop capture" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" VerticalAlignment="Center" />
                                         <StackPanel Grid.Column="1" Orientation="Horizontal"><Border Style="{StaticResource KeycapStyle}"><TextBlock Text="Ctrl" Foreground="{DynamicResource TextSecondaryBrush}" FontWeight="SemiBold" /></Border><Border Style="{StaticResource KeycapStyle}"><TextBlock Text="Shift" Foreground="{DynamicResource TextSecondaryBrush}" FontWeight="SemiBold" /></Border><Border Style="{StaticResource KeycapStyle}"><TextBlock Text="S" Foreground="{DynamicResource TextSecondaryBrush}" FontWeight="SemiBold" /></Border></StackPanel>
                                     </Grid>
-                                    <Grid>
+                                    <Grid Margin="0,0,0,14">
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                         <TextBlock Text="Cycle alternative responses" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" VerticalAlignment="Center" />
                                         <StackPanel Grid.Column="1" Orientation="Horizontal"><Border Style="{StaticResource KeycapStyle}"><TextBlock Text="Ctrl" Foreground="{DynamicResource TextSecondaryBrush}" FontWeight="SemiBold" /></Border><Border Style="{StaticResource KeycapStyle}"><TextBlock Text="Shift" Foreground="{DynamicResource TextSecondaryBrush}" FontWeight="SemiBold" /></Border><Border Style="{StaticResource KeycapStyle}"><TextBlock Text="Left/Right" Foreground="{DynamicResource TextSecondaryBrush}" FontWeight="SemiBold" /></Border></StackPanel>
+                                    </Grid>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                        <TextBlock Text="Reposition overlay" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" VerticalAlignment="Center" />
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal"><Border Style="{StaticResource KeycapStyle}"><TextBlock Text="Ctrl" Foreground="{DynamicResource TextSecondaryBrush}" FontWeight="SemiBold" /></Border><Border Style="{StaticResource KeycapStyle}"><TextBlock Text="Alt" Foreground="{DynamicResource TextSecondaryBrush}" FontWeight="SemiBold" /></Border><Border Style="{StaticResource KeycapStyle}"><TextBlock Text="Arrows" Foreground="{DynamicResource TextSecondaryBrush}" FontWeight="SemiBold" /></Border></StackPanel>
                                     </Grid>
                                 </StackPanel>
                             </Border>
                         </StackPanel>
 
-                        <StackPanel Visibility="{Binding IsStep5, Converter={StaticResource BoolToVis}}">
+                        <StackPanel Visibility="{Binding IsStep6, Converter={StaticResource BoolToVis}}">
                             <TextBlock Text="Windows setup is ready." Style="{StaticResource PageTitleStyle}" Margin="0,0,0,12" />
                             <TextBlock Text="The tray-first shell is configured. Sign in when you are ready, then review AI, billing, and privacy controls in Settings before starting a live session." Style="{StaticResource PageSubtitleStyle}" Margin="18,0,18,28" />
 

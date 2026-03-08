@@ -207,7 +207,7 @@ struct SettingsView: View {
                             .controlSize(.small)
                     }
 
-                    Divider().opacity(0.4).padding(.vertical, 8)
+
 
                     HStack(alignment: .top) {
                         VStack(alignment: .leading, spacing: 2) {
@@ -244,8 +244,13 @@ struct SettingsView: View {
             ModernSettingsSection("Hotkeys", icon: "keyboard") {
                 VStack(alignment: .leading, spacing: 14) {
                     hotkeyRow(label: "Toggle overlay", keys: ["⌥", "Space"])
-                    hotkeyRow(label: "Toggle overlay (alt)", keys: ["⌘", "B"])
-                    hotkeyRow(label: "Reposition overlay", keys: ["⌘", "Arrows"])
+                    
+                    VStack(alignment: .leading, spacing: 6) {
+                        hotkeyRow(label: "Reposition overlay", keys: ["⌥", "⌘", "Arrows"])
+                        Text("You can also freely click and drag the overlay itself.")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
         }
@@ -279,40 +284,51 @@ struct SettingsView: View {
     private var audioTab: some View {
         VStack(alignment: .leading, spacing: 28) {
             ModernSettingsSection("Speech Recognition Engine", icon: "ear") {
-                VStack(alignment: .leading, spacing: 12) {
-                    Picker("Transcription Engine", selection: $transcriptionEngine) {
-                        ForEach(TranscriptionEngine.allCases, id: \.rawValue) { engine in
-                            Text(engine.displayName).tag(engine.rawValue)
-                        }
-                    }
-                    .pickerStyle(.menu)
-                    .controlSize(.large)
-
-                    if let description = TranscriptionEngine(rawValue: transcriptionEngine)?.description {
-                        Text(description)
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 4)
-                            .lineSpacing(2)
-                    }
-                }
-            }
-            
-            if transcriptionEngine == TranscriptionEngine.whisper.rawValue {
-                ModernSettingsSection("Whisper Model", icon: "cpu") {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Picker("Model Size", selection: $selectedWhisper) {
-                            ForEach(WhisperModelSize.allCases, id: \.rawValue) { size in
-                                Text(size.displayName).tag(size.rawValue)
+                VStack(alignment: .leading, spacing: 16) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Engine")
+                                .font(.system(size: 13, weight: .medium))
+                            if let description = TranscriptionEngine(rawValue: transcriptionEngine)?.description {
+                                Text(description)
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(.secondary)
                             }
                         }
+                        Spacer()
+                        Picker("", selection: $transcriptionEngine) {
+                            ForEach(TranscriptionEngine.allCases, id: \.rawValue) { engine in
+                                Text(engine.displayName).tag(engine.rawValue)
+                            }
+                        }
+                        .labelsHidden()
                         .pickerStyle(.menu)
                         .controlSize(.large)
+                        .frame(width: 220)
+                    }
 
-                        Text("Larger models are more accurate but use more memory and CPU.")
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 4)
+                    if transcriptionEngine == TranscriptionEngine.whisper.rawValue {
+                        Divider().opacity(0.2).padding(.vertical, 0)
+                        
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Model Size")
+                                    .font(.system(size: 13, weight: .medium))
+                                Text("Larger models are more accurate but use more memory and CPU.")
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Picker("", selection: $selectedWhisper) {
+                                ForEach(WhisperModelSize.allCases, id: \.rawValue) { size in
+                                    Text(size.displayName).tag(size.rawValue)
+                                }
+                            }
+                            .labelsHidden()
+                            .pickerStyle(.menu)
+                            .controlSize(.large)
+                            .frame(width: 220)
+                        }
                     }
                 }
             }
@@ -452,7 +468,7 @@ struct SettingsView: View {
                             Text("Reset Everything")
                                 .font(.system(size: 13, weight: .semibold))
                                 .foregroundStyle(.red)
-                            Text("Deletes API key, cache, and all settings.")
+                            Text("Clears cache and resets all settings.")
                                 .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
                         }
@@ -464,7 +480,7 @@ struct SettingsView: View {
                             .confirmationDialog("Are you sure?", isPresented: $showWipeConfirm) {
                                 Button("Wipe All Data", role: .destructive) { wipeAllData() }
                             } message: {
-                                Text("This will delete your API key, clear all cached responses, and reset all settings. This cannot be undone.")
+                                Text("This will clear all cached responses and reset all settings. This cannot be undone.")
                             }
                     }
                 }

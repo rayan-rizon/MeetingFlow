@@ -250,6 +250,44 @@ public sealed class SupabaseService : INotifyPropertyChanged
         return new SupabaseUser(id, email, fullName, avatarUrl);
     }
 
+    public async Task<SupabaseUser> UpdateUserMetadataAsync(object metadata)
+    {
+        if (_accessToken is null)
+            throw new SupabaseException("Not authenticated");
+
+        var body = new { data = metadata };
+
+        var request = new HttpRequestMessage(HttpMethod.Put, $"{ProjectURL}/auth/v1/user");
+        request.Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
+        request.Headers.Add("apikey", AnonKey);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _accessToken);
+
+        var response = await _http.SendAsync(request);
+        var responseBody = await response.Content.ReadAsStringAsync();
+
+        if (!response.IsSuccessStatusCode)
+        {
+            if ((int)response.StatusCode == 401)
+                throw new SupabaseException("Not authenticated");
+            throw new SupabaseException($"API error ({(int)response.StatusCode}): {responseBody}");
+        }
+
+        var json = JsonSerializer.Deserialize<JsonElement>(responseBody, JsonOpts);
+        
+        var id = json.GetProperty("id").GetString() ?? "";
+        var email = json.TryGetProperty("email", out var e) ? e.GetString() : null;
+        string? fullName = null, avatarUrl = null;
+        if (json.TryGetProperty("user_metadata", out var meta))
+        {
+            fullName = meta.TryGetProperty("full_name", out var fn) ? fn.GetString() : null;
+            avatarUrl = meta.TryGetProperty("avatar_url", out var av) ? av.GetString() : null;
+        }
+        
+        var updatedUser = new SupabaseUser(id, email, fullName, avatarUrl);
+        CurrentUser = updatedUser;
+        return updatedUser;
+    }
+
     // ── Public Token Access ───────────────────────────────
     public string GetAccessToken()
     {

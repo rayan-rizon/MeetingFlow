@@ -71,6 +71,39 @@ public enum TranscriptionEngine: String, CaseIterable, Sendable {
 }
 
 
+// MARK: - Supported Language
+
+/// Languages supported by Whisper for transcription and the AI for responses.
+public struct SupportedLanguage: Identifiable, Hashable, Sendable {
+    public var id: String { code }
+    public let code: String
+    public let displayName: String
+
+    public static let all: [SupportedLanguage] = [
+        SupportedLanguage(code: "en", displayName: "English"),
+        SupportedLanguage(code: "es", displayName: "Spanish"),
+        SupportedLanguage(code: "fr", displayName: "French"),
+        SupportedLanguage(code: "de", displayName: "German"),
+        SupportedLanguage(code: "ja", displayName: "Japanese"),
+        SupportedLanguage(code: "zh", displayName: "Chinese (Simplified)"),
+        SupportedLanguage(code: "hi", displayName: "Hindi"),
+        SupportedLanguage(code: "pt", displayName: "Portuguese"),
+        SupportedLanguage(code: "ar", displayName: "Arabic"),
+        SupportedLanguage(code: "ko", displayName: "Korean"),
+        SupportedLanguage(code: "it", displayName: "Italian"),
+        SupportedLanguage(code: "nl", displayName: "Dutch"),
+        SupportedLanguage(code: "ru", displayName: "Russian"),
+        SupportedLanguage(code: "tr", displayName: "Turkish"),
+        SupportedLanguage(code: "pl", displayName: "Polish"),
+        SupportedLanguage(code: "sv", displayName: "Swedish"),
+        SupportedLanguage(code: "da", displayName: "Danish"),
+        SupportedLanguage(code: "no", displayName: "Norwegian"),
+        SupportedLanguage(code: "fi", displayName: "Finnish"),
+        SupportedLanguage(code: "bn", displayName: "Bengali")
+    ]
+}
+
+
 // MARK: - Whisper Model Selection
 
 /// Available Whisper model sizes, balancing speed vs. accuracy.
@@ -191,7 +224,7 @@ public enum AppError: Error, LocalizedError, Sendable {
     public var errorDescription: String? {
         switch self {
         case .rateLimitExceeded(let t, let message): return message ?? "Rate limit exceeded. Retry in \(Int(t))s."
-        case .invalidAPIKey:                 return "Invalid API key. Please update in Settings."
+        case .invalidAPIKey:                 return "Authentication failed. Please re-login or check your subscription."
         case .modelOverloaded:               return "AI model is busy. Falling back to template."
         case .contextWindowExceeded:         return "Conversation too long. Summarizing history."
         case .safetyFiltered(let r):         return "Response filtered: \(r)"
@@ -262,13 +295,17 @@ public enum ResponseLength: String, Codable, CaseIterable, Sendable {
     public var displayName: String { rawValue }
 
     /// Adaptive max output tokens — avoids over-generating for short responses.
+    /// Non-English languages (especially non-Latin scripts like Bengali, Hindi, Arabic)
+    /// use 2-3x more tokens per word, so we multiply by 2x for non-English.
     /// Concise: 256 tokens (~40-70 words), Detailed: 512 (~80-150 words),
     /// Comprehensive: 1024 (~150-250 words + STAR format).
     public var maxOutputTokens: Int {
+        let isNonEnglish = WhisperModelResolver.currentLanguageCode() != "en"
+        let multiplier = isNonEnglish ? 2 : 1
         switch self {
-        case .concise:       return 256
-        case .detailed:      return 512
-        case .comprehensive: return 1024
+        case .concise:       return 256 * multiplier
+        case .detailed:      return 512 * multiplier
+        case .comprehensive: return 1024 * multiplier
         }
     }
 }

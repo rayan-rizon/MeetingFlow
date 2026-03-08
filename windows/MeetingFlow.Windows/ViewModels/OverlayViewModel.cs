@@ -24,6 +24,10 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     private string _streamingBuffer = string.Empty;
     private string _candidatePartialTranscript = string.Empty;
     private string _interviewerPartialTranscript = string.Empty;
+    private bool _isCandidateTranscribing;
+    private bool _isInterviewerTranscribing;
+    private bool _isCandidateCloudTranscribing;
+    private bool _isInterviewerCloudTranscribing;
     private string _questionCategory = "General";
     private double _responseConfidence = 85;
     private string _modelName = AppPreferences.Shared.SelectedModel;
@@ -36,6 +40,8 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     private bool _isOnline = true;
     private bool _isExpanded = AppPreferences.Shared.OverlayExpanded;
     private bool _isSettingsPopupOpen;
+    private string _searchQuery = string.Empty;
+    private bool _isSearching = false;
 
     public OverlayViewModel(MeetingSessionService session)
     {
@@ -48,11 +54,6 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         ToggleExpandedCommand = new RelayCommand(() => IsExpanded = !IsExpanded);
         CopyResponseCommand = new RelayCommand(CopyCurrentResponse);
         ToggleSettingsPopupCommand = new RelayCommand(() => IsSettingsPopupOpen = !IsSettingsPopupOpen);
-        WipeCacheCommand = new RelayCommand(() =>
-        {
-            ResponseCache.Shared.Clear();
-            StatusText = "Cache cleared";
-        });
         OpenFullSettingsCommand = new RelayCommand(() =>
         {
             IsSettingsPopupOpen = false;
@@ -62,14 +63,32 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             }
         });
         QuitAppCommand = new RelayCommand(() => Application.Current.Shutdown());
+        SignInCommand = new RelayCommand(() =>
+        {
+            IsSettingsPopupOpen = false;
+            if (Application.Current is App app)
+            {
+                app.ShowAuthWindow();
+            }
+        });
         SignOutCommand = new RelayCommand(async () =>
         {
             await SupabaseService.Shared.SignOutAsync();
             IsSettingsPopupOpen = false;
         });
+        TogglePinCommand = new RelayCommand<TranscriptItem>(item =>
+        {
+            if (item != null)
+            {
+                item.IsPinned = !item.IsPinned;
+                UpdateFilteredTranscripts();
+            }
+        });
+        ToggleSearchCommand = new RelayCommand(ToggleSearch);
 
         EventBus.Shared.OnTranscriptionComplete += HandleTranscription;
         EventBus.Shared.OnPartialTranscription += HandlePartialTranscription;
+        EventBus.Shared.OnTranscriptionState += HandleTranscriptionState;
         EventBus.Shared.OnResponseToken += HandleResponseToken;
         EventBus.Shared.OnResponseComplete += HandleResponseComplete;
         EventBus.Shared.OnResponseGenerationStarted += HandleResponseStarted;
@@ -84,8 +103,29 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public event PropertyChangedEventHandler? PropertyChanged;
     public event Action<bool>? ExpansionChanged;
 
+    public SpeechConfidenceAnalyzer SpeechCoach => SpeechConfidenceAnalyzer.Shared;
+
     public ObservableCollection<TranscriptItem> TranscriptItems { get; } = [];
+    public ObservableCollection<TranscriptItem> FilteredTranscriptItems { get; } = [];
     public ObservableCollection<string> FollowUpSuggestions { get; } = [];
+
+    public string SearchQuery
+    {
+        get => _searchQuery;
+        set
+        {
+            if (SetField(ref _searchQuery, value))
+            {
+                UpdateFilteredTranscripts();
+            }
+        }
+    }
+
+    public bool IsSearching
+    {
+        get => _isSearching;
+        set => SetField(ref _isSearching, value);
+    }
 
     public string CandidatePartialTranscript
     {
@@ -100,6 +140,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             OnPropertyChanged(nameof(HasCandidatePartialTranscript));
             OnPropertyChanged(nameof(HasPartialTranscript));
             OnPropertyChanged(nameof(PartialTranscript));
+            OnPropertyChanged(nameof(ShowCandidateLiveBubble));
             NotifyOverlayStateChanged();
         }
     }
@@ -117,6 +158,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             OnPropertyChanged(nameof(HasInterviewerPartialTranscript));
             OnPropertyChanged(nameof(HasPartialTranscript));
             OnPropertyChanged(nameof(PartialTranscript));
+            OnPropertyChanged(nameof(ShowInterviewerLiveBubble));
             NotifyOverlayStateChanged();
         }
     }
@@ -126,11 +168,37 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             ? CandidatePartialTranscript
             : InterviewerPartialTranscript;
 
+    public bool IsCandidateTranscribing
+    {
+        get => _isCandidateTranscribing;
+        set => SetField(ref _isCandidateTranscribing, value);
+    }
+
+    public bool IsInterviewerTranscribing
+    {
+        get => _isInterviewerTranscribing;
+        set => SetField(ref _isInterviewerTranscribing, value);
+    }
+
+    public bool IsCandidateCloudTranscribing
+    {
+        get => _isCandidateCloudTranscribing;
+        set => SetField(ref _isCandidateCloudTranscribing, value);
+    }
+
+    public bool IsInterviewerCloudTranscribing
+    {
+        get => _isInterviewerCloudTranscribing;
+        set => SetField(ref _isInterviewerCloudTranscribing, value);
+    }
+
     public bool HasCandidatePartialTranscript => !string.IsNullOrWhiteSpace(CandidatePartialTranscript);
     public bool HasInterviewerPartialTranscript => !string.IsNullOrWhiteSpace(InterviewerPartialTranscript);
     public bool HasPartialTranscript => HasCandidatePartialTranscript || HasInterviewerPartialTranscript;
     public bool HasTranscriptContent => TranscriptItems.Count > 0 || HasPartialTranscript || IsListening;
     public bool ShowEmptyState => !HasTranscriptContent && !HasResponse;
+    public bool ShowInterviewerLiveBubble => IsListening && (HasInterviewerPartialTranscript || IsInterviewerTranscribing);
+    public bool ShowCandidateLiveBubble => IsListening;
 
     public string CurrentResponseText
     {
@@ -171,6 +239,42 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public bool MetronomeEnabled => AppPreferences.Shared.MetronomeEnabled;
     public bool StealthEnabled => AppPreferences.Shared.StealthMode;
     public double TranscriptFontSize => AppPreferences.Shared.TranscriptFontSize;
+
+    public string MeetingAudioLanguageCode
+    {
+        get
+        {
+            var lang = AppPreferences.Shared.MeetingAudioLanguage;
+            if (string.IsNullOrEmpty(lang) || lang == "English" || lang == "Auto" || lang == "auto") return "EN";
+            return MapLanguageCode(lang).ToUpper();
+        }
+    }
+
+    public bool ShowLanguageBadge => MeetingAudioLanguageCode != "EN";
+
+    private static string MapLanguageCode(string languageName) => languageName switch
+    {
+        "Spanish" => "es",
+        "French" => "fr",
+        "German" => "de",
+        "Japanese" => "ja",
+        "Chinese (Simplified)" => "zh",
+        "Hindi" => "hi",
+        "Portuguese" => "pt",
+        "Arabic" => "ar",
+        "Korean" => "ko",
+        "Italian" => "it",
+        "Dutch" => "nl",
+        "Russian" => "ru",
+        "Turkish" => "tr",
+        "Polish" => "pl",
+        "Swedish" => "sv",
+        "Danish" => "da",
+        "Norwegian" => "no",
+        "Finnish" => "fi",
+        "Bengali" => "bn",
+        _ => "en"
+    };
 
     public bool PopoverSystemAudioEnabled
     {
@@ -218,7 +322,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         IsGenerating ? "Streaming response" :
         IsListening ? (SystemAudioEnabled ? "Meeting Audio" : "Microphone only") :
         !IsOnline ? "Check network" :
-        "ALT+SPACE";
+        "CTRL+SHIFT+SPACE";
 
     public string EmptyStateTitle => IsListening ? "Listening for your question..." : "Ready to start";
     public string EmptyStateSubtitle => IsListening
@@ -278,6 +382,8 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             OnPropertyChanged(nameof(StatusSupportingText));
             OnPropertyChanged(nameof(EmptyStateTitle));
             OnPropertyChanged(nameof(EmptyStateSubtitle));
+            OnPropertyChanged(nameof(ShowInterviewerLiveBubble));
+            OnPropertyChanged(nameof(ShowCandidateLiveBubble));
         }
     }
 
@@ -310,10 +416,12 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public ICommand ToggleExpandedCommand { get; }
     public ICommand CopyResponseCommand { get; }
     public ICommand ToggleSettingsPopupCommand { get; }
-    public ICommand WipeCacheCommand { get; }
     public ICommand OpenFullSettingsCommand { get; }
     public ICommand QuitAppCommand { get; }
+    public ICommand SignInCommand { get; }
     public ICommand SignOutCommand { get; }
+    public ICommand TogglePinCommand { get; }
+    public ICommand ToggleSearchCommand { get; }
 
     private async void ToggleListening()
     {
@@ -392,6 +500,19 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         StatusText = "Response copied";
     }
 
+    private void ToggleSearch()
+    {
+        IsSearching = !IsSearching;
+        if (!IsSearching)
+        {
+            SearchQuery = string.Empty;
+        }
+        else
+        {
+            // Focus the search textbox in the view (could be handled via attached behavior or code-behind)
+        }
+    }
+
     private void ApplyHistoryItem()
     {
         if (_currentResponseIndex < 0 || _currentResponseIndex >= _responseHistory.Count)
@@ -437,6 +558,22 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         {
             CandidatePartialTranscript = evt.Text;
         }
+    }
+
+    private void HandleTranscriptionState(TranscriptionStateEvent evt)
+    {
+        if (evt.Speaker == SpeakerLabel.Interviewer)
+        {
+            IsInterviewerTranscribing = evt.IsTranscribing;
+            IsInterviewerCloudTranscribing = evt.IsCloudProcessing;
+        }
+        else
+        {
+            IsCandidateTranscribing = evt.IsTranscribing;
+            IsCandidateCloudTranscribing = evt.IsCloudProcessing;
+        }
+        OnPropertyChanged(nameof(ShowInterviewerLiveBubble));
+        OnPropertyChanged(nameof(ShowCandidateLiveBubble));
     }
 
     private void HandleResponseStarted(Guid responseId)
@@ -592,7 +729,23 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     private void HandleTranscriptItemsChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
         _ = e;
+        Application.Current?.Dispatcher.Invoke(() => UpdateFilteredTranscripts());
         NotifyOverlayStateChanged();
+    }
+
+    private void UpdateFilteredTranscripts()
+    {
+        FilteredTranscriptItems.Clear();
+        foreach (var item in TranscriptItems)
+        {
+            bool matchesSearch = string.IsNullOrWhiteSpace(SearchQuery) || 
+                               item.Text.IndexOf(SearchQuery, StringComparison.OrdinalIgnoreCase) >= 0;
+            
+            if (matchesSearch || item.IsPinned)
+            {
+                FilteredTranscriptItems.Add(item);
+            }
+        }
     }
 
     public void Dispose()
@@ -627,12 +780,29 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 }
 
 /// <summary>A single transcript entry displayed in the overlay.</summary>
-public class TranscriptItem
+public class TranscriptItem : INotifyPropertyChanged
 {
+    private bool _isPinned;
+
     public string Text { get; set; } = string.Empty;
     public SpeakerLabel Speaker { get; set; } = SpeakerLabel.Candidate;
     public DateTime Timestamp { get; set; } = DateTime.Now;
     public bool IsInterviewer => Speaker == SpeakerLabel.Interviewer;
+
+    public bool IsPinned
+    {
+        get => _isPinned;
+        set
+        {
+            if (_isPinned != value)
+            {
+                _isPinned = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsPinned)));
+            }
+        }
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
 }
 
 /// <summary>A historical AI response for response navigation.</summary>

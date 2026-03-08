@@ -57,9 +57,10 @@ public enum AppConfig {
     /// Fallback model when primary fails or is slow.
     public static let fallbackGeminiModel: GeminiModel = .gemini25Flash
     /// Max output tokens per response.
-    /// 1024 is sufficient for interview answers and halves Gemini's generation time
-    /// vs 2048. Increase only if responses are being cut off.
-    public static let maxOutputTokens: Int = 1024
+    /// 2048 accommodates non-English languages (Bengali, Hindi, Arabic) which use
+    /// 2-3x more tokens per word. The per-ResponseLength adaptive limit in AppModels
+    /// controls the actual cap. This is the global safety fallback.
+    public static let maxOutputTokens: Int = 2048
     /// Default generation temperature.
     public static let generationTemperature: Double = 0.4
     /// Maximum conversation history tokens sent to Gemini.

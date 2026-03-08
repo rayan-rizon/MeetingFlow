@@ -1,0 +1,383 @@
+import SwiftUI
+
+// MARK: - TranscriptPanelView
+
+struct TranscriptPanelView: View {
+    @ObservedObject var sttService: STTService
+    @ObservedObject var contextManager: ConversationContextManager
+    @Binding var searchQuery: String
+    @Binding var isSearching: Bool
+    
+    @AppStorage("transcriptFontSize") private var transcriptFontSize: Double = 13.0
+    
+    private var hasInterviewerTranscript: Bool {
+        !sttService.interviewerPartialTranscript.isEmpty
+    }
+
+    /// History filtered by active search query.
+    private var filteredHistory: [ConversationTurn] {
+        guard isSearching, !searchQuery.isEmpty else { return contextManager.history }
+        return contextManager.history.filter {
+            $0.text.localizedCaseInsensitiveContains(searchQuery)
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            // ── Transcript Search Bar ──────────────────────────────
+            if isSearching {
+                TranscriptSearchBar(
+                    searchQuery: $searchQuery,
+                    isSearching: $isSearching,
+                    pinnedCount: contextManager.pinnedTurnIDs.count
+                )
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+
+            // ── Pinned Turns Badge ─────────────────────────────────
+            if !contextManager.pinnedTurnIDs.isEmpty && !isSearching {
+                HStack(spacing: 4) {
+                    Image(systemName: "pin.fill")
+                        .font(.system(size: 8))
+                        .foregroundStyle(.orange)
+                    Text("\(contextManager.pinnedTurnIDs.count) pinned")
+                        .font(.system(size: 9, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.orange.opacity(0.8))
+                    Spacer()
+                    Button {
+                        withAnimation(.spring(response: 0.3)) { isSearching = true }
+                        UnifiedWindowController.shared.activateForSearch()
+                    } label: {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 6)
+                .background(Color.orange.opacity(0.05))
+                .transition(.opacity)
+            }
+
+            ScrollViewReader { proxy in
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 16) {
+                        // 1) Persistent History (filtered by search when active)
+                        ForEach(filteredHistory) { turn in
+                            TranscriptBubble(
+                                turn: turn,
+                                fontSize: CGFloat(transcriptFontSize),
+                                isPinned: contextManager.pinnedTurnIDs.contains(turn.id),
+                                searchHighlight: isSearching ? searchQuery : nil,
+                                onTogglePin: { contextManager.togglePin(turn.id) }
+                            )
+                            .id(turn.id)
+                        }
+
+                        // 1.5) Live Interviewer Partial Transcript
+                        if sttService.isListening && (hasInterviewerTranscript || sttService.isInterviewerSpeechActive || sttService.isSystemCloudTranscribing || sttService.isSystemTranscribing) {
+                            LiveTranscriptBubble(
+                                speaker: .interviewer,
+                                text: sttService.interviewerPartialTranscript,
+                                fontSize: CGFloat(transcriptFontSize),
+                                level: sttService.systemAudioLevel,
+                                isCloudProcessing: sttService.isSystemCloudTranscribing || sttService.isSystemTranscribing
+                            )
+                            .id("live-interviewer")
+                            .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .leading)))
+                        }
+
+                        // 2) Live Partial Transcript (Candidate)
+                        if sttService.isListening {
+                            LiveTranscriptBubble(
+                                speaker: .candidate,
+                                text: sttService.partialTranscript,
+                                fontSize: CGFloat(transcriptFontSize),
+                                level: sttService.micLevel,
+                                isModelLoading: sttService.isModelLoading,
+                                isCloudProcessing: sttService.isMicCloudTranscribing || sttService.isMicTranscribing
+                            )
+                            .id("live-bottom")
+                            .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .trailing)))
+                        }
+
+                        // Persistent anchor for auto-scroll
+                        Color.clear.frame(height: 1).id("transcript-bottom")
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 16)
+                }
+                .onChange(of: contextManager.history.count) { _ in
+                    withAnimation(.spring(response: 0.4, dampingFraction: 0.82)) {
+                        proxy.scrollTo("transcript-bottom", anchor: .bottom)
+                    }
+                }
+                .onChange(of: sttService.partialTranscript) { _ in
+                    proxy.scrollTo("transcript-bottom", anchor: .bottom)
+                }
+                .onChange(of: sttService.interviewerPartialTranscript) { _ in
+                    proxy.scrollTo("transcript-bottom", anchor: .bottom)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .animation(.spring(response: 0.3, dampingFraction: 0.82), value: isSearching)
+    }
+}
+
+// ── Transcript Components ──────────────────────────────────────────
+
+private struct TranscriptBubble: View {
+    let turn: ConversationTurn
+    let fontSize: CGFloat
+    var isPinned: Bool = false
+    var searchHighlight: String? = nil
+    var onTogglePin: (() -> Void)? = nil
+
+    var isInterviewer: Bool { turn.speaker == .interviewer }
+    @State private var isHovered = false
+
+    var body: some View {
+        VStack(alignment: isInterviewer ? .leading : .trailing, spacing: 6) {
+            HStack(spacing: 5) {
+                if !isInterviewer {
+                    // For Candidate (Right), push everything to the right
+                    Spacer()
+                    
+                    // Pin toggle (Always visible, fades in prominence)
+                    if let onTogglePin {
+                        Button(action: onTogglePin) {
+                            Image(systemName: isPinned ? "pin.fill" : "pin")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(isPinned ? .orange : (isHovered ? .secondary : Color.secondary.opacity(0.3)))
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.trailing, 4)
+                        .animation(.easeOut(duration: 0.2), value: isPinned)
+                        .animation(.easeOut(duration: 0.2), value: isHovered)
+                    }
+                }
+
+                if isInterviewer {
+                    Image(systemName: "mic.fill")
+                        .font(.system(size: 8))
+                    Text("INTERVIEWER")
+                } else {
+                    Text("YOU")
+                    Image(systemName: "person.wave.2.fill")
+                        .font(.system(size: 8))
+                }
+
+                if isPinned {
+                    Image(systemName: "pin.fill")
+                        .font(.system(size: 7))
+                        .foregroundStyle(.orange)
+                }
+
+                if isInterviewer {
+                    Spacer()
+
+                    // Pin toggle (Always visible, fades in prominence)
+                    if let onTogglePin {
+                        Button(action: onTogglePin) {
+                            Image(systemName: isPinned ? "pin.fill" : "pin")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(isPinned ? .orange : (isHovered ? .secondary : Color.secondary.opacity(0.3)))
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.leading, 4)
+                        .animation(.easeOut(duration: 0.2), value: isPinned)
+                        .animation(.easeOut(duration: 0.2), value: isHovered)
+                    }
+                }
+            }
+            .font(.system(size: 8.5, weight: .bold, design: .rounded))
+            .foregroundStyle(isInterviewer ? Color.blue.opacity(0.6) : Color.green.opacity(0.6))
+            .tracking(0.5)
+            .padding(.horizontal, 4)
+
+            highlightedText(turn.text)
+                .font(.system(size: fontSize, weight: .medium, design: .rounded))
+                .multilineTextAlignment(isInterviewer ? .leading : .trailing)
+                .lineSpacing(4)
+                .textSelection(.enabled)
+                .foregroundStyle(.primary.opacity(0.9))
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .background(
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .fill(isInterviewer ? Color.blue.opacity(0.12) : Color.green.opacity(0.12))
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .fill(.ultraThinMaterial)
+                            .opacity(0.4)
+                    }
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .strokeBorder(
+                            isPinned
+                                ? Color.orange.opacity(0.45)
+                                : (isInterviewer ? Color.blue.opacity(0.18) : Color.green.opacity(0.18)),
+                            lineWidth: isPinned ? 1.5 : 1
+                        )
+                        .animation(.easeOut(duration: 0.2), value: isPinned)
+                )
+                .shadow(color: isPinned ? Color.orange.opacity(0.1) : Color.black.opacity(0.03), radius: isPinned ? 6 : 4, x: 0, y: isPinned ? 3 : 2)
+                .animation(.easeOut(duration: 0.2), value: isPinned)
+        }
+        .frame(maxWidth: .infinity, alignment: isInterviewer ? .leading : .trailing)
+        .padding(.horizontal, isInterviewer ? 0 : 20)
+        .padding(.leading, isInterviewer ? 0 : 40)
+        .padding(.trailing, isInterviewer ? 40 : 0)
+        .onHover { isHovered = $0 }
+        .animation(.easeOut(duration: 0.15), value: isHovered)
+    }
+
+    /// Returns Text with search matches highlighted in yellow.
+    @ViewBuilder
+    private func highlightedText(_ text: String) -> some View {
+        if let query = searchHighlight, !query.isEmpty,
+           let range = text.range(of: query, options: .caseInsensitive) {
+            let before = String(text[text.startIndex..<range.lowerBound])
+            let match  = String(text[range])
+            let after  = String(text[range.upperBound...])
+            (Text(before) + Text(match).bold().foregroundColor(.yellow) + Text(after))
+        } else {
+            Text(text)
+        }
+    }
+}
+
+private struct LiveTranscriptBubble: View {
+    let speaker: SpeakerLabel
+    let text: String
+    let fontSize: CGFloat
+    /// Real-time RMS level from STTService (micLevel or systemAudioLevel).
+    var level: Float = 0.0
+    var isModelLoading: Bool = false
+    var isCloudProcessing: Bool = false
+
+    var isInterviewer: Bool { speaker == .interviewer }
+    var hasText: Bool { !text.isEmpty }
+    private var accentColor: Color { isInterviewer ? .blue : .green }
+
+    private var labelText: String {
+        if isModelLoading    { return "LOADING MODEL..." }
+        if isCloudProcessing { return "TRANSCRIBING..." }
+        if isInterviewer     { return "INTERVIEWER" }
+        return hasText ? "LIVE TRANSCRIPT" : "LISTENING"
+    }
+
+    private var labelColor: Color {
+        if isModelLoading    { return Color.orange.opacity(0.7) }
+        if isCloudProcessing { return accentColor.opacity(0.65) }
+        return accentColor.opacity(hasText ? 0.65 : 0.45)
+    }
+
+    var body: some View {
+        VStack(alignment: isInterviewer ? .leading : .trailing, spacing: 5) {
+            // ── Label row ───────────────────────────────────────────────────
+            HStack(spacing: 5) {
+                if isModelLoading || isCloudProcessing {
+                    ProgressView().scaleEffect(0.38)
+                } else {
+                    Image(systemName: isInterviewer ? "dot.radiowaves.left.and.right" : "waveform")
+                        .font(.system(size: 8))
+                }
+                Text(labelText)
+            }
+            .font(.system(size: 9, weight: .bold, design: .rounded))
+            .foregroundStyle(labelColor)
+            .tracking(0.8)
+            .padding(.horizontal, 4)
+
+            // ── Content area ────────────────────────────────────────────────
+            VStack(alignment: isInterviewer ? .leading : .trailing, spacing: 0) {
+                if isModelLoading {
+                    HStack(spacing: 8) {
+                        Text("Preparing speech engine...")
+                            .font(.system(size: 11, weight: .medium, design: .rounded))
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                    .background(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .fill(Color.orange.opacity(0.04)))
+
+                } else if isCloudProcessing && !hasText {
+                    VStack {
+                        ProgressView()
+                            .scaleEffect(0.6)
+                            .tint(accentColor.opacity(0.45))
+                    }
+                    .padding(.horizontal, 22)
+                    .padding(.vertical, 14)
+                    .background(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .fill(accentColor.opacity(0.04)))
+
+                } else {
+                    ZStack(alignment: isInterviewer ? .leading : .trailing) {
+                        // ── Audio level bars ─────────────────────────────────
+                        // Always in the layout tree (only opacity toggles) so the
+                        // bubble height doesn't jump when text first arrives.
+                        AudioLevelBars(level: level, color: accentColor)
+                            .opacity(hasText ? 0 : 0.7)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 10)
+                            .allowsHitTesting(false)
+
+                        // ── Live partial text ─────────────────────────────────
+                        // InstantText: no animation — instant swap like Apple
+                        // Dictation. Animation causes crossfade "flash" on every
+                        // 300ms partial.
+                        InstantText(
+                            text: hasText ? text : "",
+                            fontSize: fontSize,
+                            weight: .medium,
+                            multilineAlignment: isInterviewer ? .leading : .trailing
+                        )
+                        .foregroundStyle(.primary.opacity(0.80))
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
+                        .opacity(hasText ? 1 : 0)
+                    }
+                    // Stable minimum height prevents the bubble from collapsing
+                    // between partials or during the bars→text hand-off.
+                    .frame(minHeight: 44)
+                    .background(
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                .fill(accentColor.opacity(0.08))
+                            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                .fill(.ultraThinMaterial)
+                                .opacity(0.15)
+                        }
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .strokeBorder(
+                                hasText ? accentColor.opacity(0.3) : Color.primary.opacity(0.1),
+                                lineWidth: hasText ? 1.5 : 1
+                            )
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    // Animate container sizing smoothly as text changes, but NO crossfade
+                    .animation(.easeOut(duration: 0.15), value: text)
+                    .animation(.easeOut(duration: 0.15), value: hasText)
+                    .id("stt-bubble-\(isInterviewer)")
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: isInterviewer ? .leading : .trailing)
+            .animation(.easeOut(duration: 0.25), value: isCloudProcessing)
+            .animation(.easeOut(duration: 0.25), value: isModelLoading)
+        }
+        .frame(maxWidth: .infinity, alignment: isInterviewer ? .leading : .trailing)
+        .padding(.horizontal, isInterviewer ? 0 : 20)
+        .padding(.leading, isInterviewer ? 0 : 40)
+        .padding(.trailing, isInterviewer ? 40 : 0)
+    }
+}

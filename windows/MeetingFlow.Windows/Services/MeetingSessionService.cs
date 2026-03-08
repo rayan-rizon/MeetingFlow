@@ -59,14 +59,7 @@ public sealed class MeetingSessionService : IDisposable
     public int QuestionsAnswered => _responseManager.QuestionsAnswered;
     public double SessionCost => _responseManager.SessionCost;
 
-    [Obsolete("Gemini API keys are no longer used. Auth is handled by Supabase.")]
-    public bool HasApiKey() => SupabaseService.Shared.IsAuthenticated;
 
-    [Obsolete("Gemini API keys are no longer used. Auth is handled by Supabase.")]
-    public void SetApiKey(string apiKey)
-    {
-        _ = apiKey;
-    }
 
     public async Task InitializeAsync(Action<double>? progress = null)
     {

@@ -28,6 +28,14 @@ public sealed class OnboardingViewModel : INotifyPropertyChanged
     {
         _session = session;
 
+        AuthVM.CloseRequested += () =>
+        {
+            if (CurrentStep == 1)
+            {
+                GoNext();
+            }
+        };
+
         var profile = ProfileManager.Shared.ActiveProfile;
         if (!string.IsNullOrWhiteSpace(profile.Role))
         {
@@ -49,6 +57,18 @@ public sealed class OnboardingViewModel : INotifyPropertyChanged
 
         NextCommand = new RelayCommand(_ => GoNext(), _ => CanGoNext);
         BackCommand = new RelayCommand(_ => GoBack(), _ => CanGoBack);
+
+        SupabaseService.Shared.PropertyChanged += (s, e) =>
+        {
+            if (e.PropertyName == nameof(SupabaseService.Shared.IsAuthenticated))
+            {
+                OnPropertyChanged(nameof(CanGoNext));
+                if (CurrentStep == 1 && SupabaseService.Shared.IsAuthenticated)
+                {
+                    GoNext();
+                }
+            }
+        };
     }
 
     public event Action? OnComplete;
@@ -113,31 +133,36 @@ public sealed class OnboardingViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(IsStep3));
             OnPropertyChanged(nameof(IsStep4));
             OnPropertyChanged(nameof(IsStep5));
+            OnPropertyChanged(nameof(IsStep6));
             OnPropertyChanged(nameof(CanGoBack));
             OnPropertyChanged(nameof(CanGoNext));
             OnPropertyChanged(nameof(NextButtonText));
         }
     }
 
+    public AuthViewModel AuthVM { get; } = new AuthViewModel();
+
     public bool IsStep1 => CurrentStep == 0;
     public bool IsStep2 => CurrentStep == 1;
     public bool IsStep3 => CurrentStep == 2;
     public bool IsStep4 => CurrentStep == 3;
     public bool IsStep5 => CurrentStep == 4;
+    public bool IsStep6 => CurrentStep == 5;
     public bool CanGoBack => CurrentStep > 0;
 
     public bool CanGoNext => CurrentStep switch
     {
         0 => true,
-        1 => !string.IsNullOrWhiteSpace(OutputLanguage) && !string.IsNullOrWhiteSpace(MeetingAudioLanguage),
-        2 => !string.IsNullOrWhiteSpace(ResolvedRole) && !string.IsNullOrWhiteSpace(YearsOfExperience),
+        1 => SupabaseService.Shared.IsAuthenticated,
+        2 => !string.IsNullOrWhiteSpace(OutputLanguage) && !string.IsNullOrWhiteSpace(MeetingAudioLanguage),
+        3 => !string.IsNullOrWhiteSpace(ResolvedRole) && !string.IsNullOrWhiteSpace(YearsOfExperience),
         _ => true
     };
 
     public string NextButtonText => CurrentStep switch
     {
-        3 => "Finish Setup",
-        4 => "Start Using",
+        4 => "Finish Setup",
+        5 => "Start Using",
         _ => "Continue"
     };
 
@@ -208,7 +233,7 @@ public sealed class OnboardingViewModel : INotifyPropertyChanged
 
     private void GoNext()
     {
-        if (CurrentStep >= 4)
+        if (CurrentStep >= 5)
         {
             Complete();
             return;
@@ -225,7 +250,7 @@ public sealed class OnboardingViewModel : INotifyPropertyChanged
         }
     }
 
-    private void Complete()
+    private async void Complete()
     {
         _ = _session;
         var profile = ProfileManager.Shared.ActiveProfile;
@@ -239,6 +264,22 @@ public sealed class OnboardingViewModel : INotifyPropertyChanged
         AppPreferences.Shared.SelectedWhisperModel = ResolveWhisperModel(MeetingAudioLanguage);
         AppPreferences.Shared.TranscriptionEngine = "whisper";
         AppPreferences.Shared.OnboardingComplete = true;
+
+        if (SupabaseService.Shared.IsAuthenticated)
+        {
+            var metadata = new
+            {
+                targetRole = ResolvedRole,
+                experience = YearsOfExperience,
+                outputLang = OutputLanguage,
+                meetingLang = MeetingAudioLanguage
+            };
+            try 
+            {
+                await SupabaseService.Shared.UpdateUserMetadataAsync(metadata);
+            } 
+            catch { /* Best effort */ }
+        }
 
         OnComplete?.Invoke();
     }

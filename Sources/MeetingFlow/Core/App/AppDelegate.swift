@@ -142,6 +142,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         // Now set up the main app
         UnifiedWindowController.shared.setup()
         startServicesAsync()
+        ResponseManager.shared.setupOnce()
 
         // Show onboarding on first launch
         if !UserDefaults.standard.bool(forKey: "onboardingComplete") {

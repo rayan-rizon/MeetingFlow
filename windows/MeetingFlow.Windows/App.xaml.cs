@@ -222,6 +222,24 @@ public partial class App : Application
         _hotkeys.Initialize();
         _hotkeys.OnToggleOverlay += ToggleOverlayWindow;
         _hotkeys.OnStopCapture += () => _session?.StopSession();
+        _hotkeys.OnMoveOverlay += MoveOverlayWindow;
+        _hotkeys.OnNextResponse += () => _overlayViewModel?.NextResponseCommand.Execute(null);
+        _hotkeys.OnPrevResponse += () => _overlayViewModel?.PrevResponseCommand.Execute(null);
+        _hotkeys.OnNewSession += () => _overlayViewModel?.ClearHistoryCommand.Execute(null);
+    }
+
+    private void MoveOverlayWindow(int direction)
+    {
+        if (_overlayWindow is null) return;
+
+        double step = 40.0;
+        switch (direction)
+        {
+            case HotkeyService.HotkeyMoveLeft:  _overlayWindow.Left -= step; break;
+            case HotkeyService.HotkeyMoveRight: _overlayWindow.Left += step; break;
+            case HotkeyService.HotkeyMoveUp:    _overlayWindow.Top  -= step; break;
+            case HotkeyService.HotkeyMoveDown:  _overlayWindow.Top  += step; break;
+        }
     }
 
     private async void ToggleInterview()

@@ -18,6 +18,11 @@ public sealed class HotkeyService : IDisposable
     public const int HotkeyStopCapture   = 2;
     public const int HotkeyNextResponse  = 3;
     public const int HotkeyPrevResponse  = 4;
+    public const int HotkeyMoveLeft      = 5;
+    public const int HotkeyMoveRight     = 6;
+    public const int HotkeyMoveUp        = 7;
+    public const int HotkeyMoveDown      = 8;
+    public const int HotkeyNewSession    = 9;
 
     private readonly Window _window;
     private IntPtr _hwnd;
@@ -46,6 +51,15 @@ public sealed class HotkeyService : IDisposable
         Register(HotkeyNextResponse,  ModifierKeys.Ctrl | ModifierKeys.Shift, Key.Right, NextResponse);
         // Ctrl+Shift+Left   → Prev response
         Register(HotkeyPrevResponse,  ModifierKeys.Ctrl | ModifierKeys.Shift, Key.Left,  PrevResponse);
+
+        // Ctrl+Alt+Arrows → Move overlay
+        Register(HotkeyMoveLeft,  ModifierKeys.Ctrl | ModifierKeys.Alt, Key.Left,  () => OnMoveOverlay?.Invoke(HotkeyMoveLeft));
+        Register(HotkeyMoveRight, ModifierKeys.Ctrl | ModifierKeys.Alt, Key.Right, () => OnMoveOverlay?.Invoke(HotkeyMoveRight));
+        Register(HotkeyMoveUp,    ModifierKeys.Ctrl | ModifierKeys.Alt, Key.Up,    () => OnMoveOverlay?.Invoke(HotkeyMoveUp));
+        Register(HotkeyMoveDown,  ModifierKeys.Ctrl | ModifierKeys.Alt, Key.Down,  () => OnMoveOverlay?.Invoke(HotkeyMoveDown));
+
+        // Ctrl+N → New Session
+        Register(HotkeyNewSession, ModifierKeys.Ctrl, Key.N, () => OnNewSession?.Invoke());
     }
 
     // ── Events ───────────────────────────────────────────────
@@ -54,6 +68,8 @@ public sealed class HotkeyService : IDisposable
     public event Action? OnStopCapture;
     public event Action? OnNextResponse;
     public event Action? OnPrevResponse;
+    public event Action<int>? OnMoveOverlay;
+    public event Action? OnNewSession;
 
     private void ToggleOverlay() => OnToggleOverlay?.Invoke();
     private void StopCapture()   => OnStopCapture?.Invoke();
@@ -80,6 +96,7 @@ public sealed class HotkeyService : IDisposable
         Right = 0x27,
         Up    = 0x26,
         Down  = 0x28,
+        N     = 0x4E,
     }
 
     public bool Register(int id, ModifierKeys modifiers, Key key, Action handler)
