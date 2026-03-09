@@ -10,6 +10,9 @@ struct SettingsView: View {
     @AppStorage("overlayOpacity")   private var overlayOpacity: Double = 0.95
     @AppStorage("autoSuggest")      private var autoSuggest: Bool = true
     @AppStorage("selectedWhisper")  private var selectedWhisper = WhisperModelSize.baseEn.rawValue
+    
+    // Model Download State
+    @StateObject private var whisperState = WhisperState.shared
 
     // Transcription & Display
     @AppStorage("transcriptFontSize")      private var transcriptFontSize: Double = 13.0
@@ -319,15 +322,45 @@ struct SettingsView: View {
                                     .foregroundStyle(.secondary)
                             }
                             Spacer()
-                            Picker("", selection: $selectedWhisper) {
-                                ForEach(WhisperModelSize.allCases, id: \.rawValue) { size in
-                                    Text(size.displayName).tag(size.rawValue)
+                            VStack(alignment: .trailing, spacing: 4) {
+                                Picker("", selection: $selectedWhisper) {
+                                    ForEach(WhisperModelSize.allCases, id: \.rawValue) { size in
+                                        Text(size.displayName).tag(size.rawValue)
+                                    }
+                                }
+                                .labelsHidden()
+                                .pickerStyle(.menu)
+                                .controlSize(.large)
+                                .frame(width: 220)
+                                
+                                if let size = WhisperModelSize(rawValue: selectedWhisper) {
+                                    HStack(spacing: 12) {
+                                        Label(String(format: "Accuracy: %.0f%%", size.accuracy * 100), systemImage: "target")
+                                            .font(.system(size: 11, weight: .medium))
+                                            .foregroundStyle(.green)
+                                        
+                                        Label("Latency: ~\(size.expectedLatencyMs)ms", systemImage: "bolt.fill")
+                                            .font(.system(size: 11, weight: .medium))
+                                            .foregroundStyle(.orange)
+                                    }
+                                    .padding(.top, 2)
+                                    .padding(.trailing, 4)
+                                }
+                                
+                                if whisperState.isDownloading {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        ProgressView(value: whisperState.downloadProgress, total: 1.0)
+                                            .progressViewStyle(.linear)
+                                            .tint(.accentColor)
+                                        Text(whisperState.downloadMessage.isEmpty ? "Downloading model..." : whisperState.downloadMessage)
+                                            .font(.system(size: 10))
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    .frame(width: 210)
+                                    .padding(.top, 4)
+                                    .padding(.trailing, 4)
                                 }
                             }
-                            .labelsHidden()
-                            .pickerStyle(.menu)
-                            .controlSize(.large)
-                            .frame(width: 220)
                         }
                     }
                 }
@@ -512,9 +545,19 @@ struct SettingsView: View {
     }
 
     private func wipeAllData() {
-        Task { await ResponseCache.shared.clearAll() }
-        KeychainService.deleteAll()
-        UserDefaults.standard.removePersistentDomain(forName: AppConfig.bundleIdentifier)
+        Task {
+            await ResponseCache.shared.wipeAllData()
+            await SystemPromptCache.shared.invalidate()
+            await DeadLetterQueue.shared.clearAll()
+            await MainActor.run {
+                SessionStore.shared.wipeAllData()
+                ProfileManager.shared.wipeAllData()
+                LocalWebServer.shared.stop()
+            }
+            await SupabaseService.shared.signOut()
+            KeychainService.deleteAll()
+            UserDefaults.standard.removePersistentDomain(forName: AppConfig.bundleIdentifier)
+        }
     }
 
     private func privacyNote(icon: String, text: String) -> some View {

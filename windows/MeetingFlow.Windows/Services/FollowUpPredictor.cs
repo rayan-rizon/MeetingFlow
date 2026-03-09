@@ -12,6 +12,15 @@ namespace MeetingFlow.Windows.Services;
 /// </summary>
 public sealed class FollowUpPredictor
 {
+    public sealed record SilenceSuggestion(string Text, SilenceSuggestionKind Kind);
+
+    public enum SilenceSuggestionKind
+    {
+        Question,
+        Reply,
+        Clarification
+    }
+
     public static readonly FollowUpPredictor Shared = new();
 
     private static readonly TextInfo TitleCase = CultureInfo.InvariantCulture.TextInfo;
@@ -138,6 +147,13 @@ public sealed class FollowUpPredictor
         },
     };
 
+    private static readonly HashSet<string> GenericInterviewSilenceFillers = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "What should I know about the team that's not in the job description?",
+        "What's the next step in the interview process?",
+        "Is there anything else you'd like me to elaborate on?",
+    };
+
     private FollowUpPredictor() { }
 
     /// <summary>
@@ -181,6 +197,56 @@ public sealed class FollowUpPredictor
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         return questions
             .Where(question => seen.Add(question))
+            .Take(maxResults)
+            .ToList();
+    }
+
+    public List<SilenceSuggestion> PredictSilence(
+        IReadOnlyList<ConversationTurn> history,
+        string role,
+        string meetingType,
+        int maxResults = AppConfig.PrefetchMaxConcurrent)
+    {
+        var recentTurns = history
+            .Where(IsUsefulTurn)
+            .Where(turn => !SpeakerEquals(turn, "ai"))
+            .TakeLast(AppConfig.FollowUpContextTurns)
+            .ToList();
+
+        bool hasCandidateParticipation = recentTurns.Any(turn => SpeakerEquals(turn, "candidate"));
+        if (!hasCandidateParticipation)
+        {
+            return new List<SilenceSuggestion>();
+        }
+
+        if (string.Equals(meetingType, "Interview", StringComparison.OrdinalIgnoreCase))
+        {
+            return Predict(history, role, meetingType, companyName: string.Empty, maxResults)
+                .Where(question => HasHiringContext(recentTurns, role) || !GenericInterviewSilenceFillers.Contains(question))
+                .Select(question => new SilenceSuggestion(question, SilenceSuggestionKind.Question))
+                .ToList();
+        }
+
+        var displayRole = ToDisplayRole(role);
+        var focusTurn = recentTurns.LastOrDefault();
+        var anchors = ExtractAnchorTerms(recentTurns);
+        var suggestions = new List<SilenceSuggestion>();
+
+        if (focusTurn is not null)
+        {
+            if (SpeakerEquals(focusTurn, "interviewer"))
+            {
+                suggestions.AddRange(GenerateAdaptiveSilenceReplies(focusTurn.Text, displayRole, anchors));
+            }
+            else if (SpeakerEquals(focusTurn, "candidate"))
+            {
+                suggestions.AddRange(GenerateCandidateLedQuestions(focusTurn.Text, displayRole, anchors)
+                    .Select(question => new SilenceSuggestion(question, SilenceSuggestionKind.Question)));
+            }
+        }
+
+        return suggestions
+            .DistinctBy(item => item.Text, StringComparer.OrdinalIgnoreCase)
             .Take(maxResults)
             .ToList();
     }
@@ -264,6 +330,65 @@ public sealed class FollowUpPredictor
         }
 
         return questions;
+    }
+
+    private static List<SilenceSuggestion> GenerateAdaptiveSilenceReplies(string text, string displayRole, IReadOnlyList<string> anchors)
+    {
+        var lowered = (text ?? string.Empty).ToLowerInvariant();
+        var anchor = anchors.FirstOrDefault()?.Replace("-", " ", StringComparison.Ordinal) ?? "that";
+        var suggestions = new List<SilenceSuggestion>();
+
+        if (ContainsAny(lowered, "plan", "approach", "handle", "work through", "priority", "prioritize"))
+        {
+            suggestions.Add(new SilenceSuggestion(
+                "That makes sense. I would start with the highest-priority piece first.",
+                SilenceSuggestionKind.Reply));
+            suggestions.Add(new SilenceSuggestion(
+                "Which part would you want to tackle first?",
+                SilenceSuggestionKind.Question));
+        }
+
+        if (ContainsAny(lowered, "team", "manager", "collaborat", "stakeholder"))
+        {
+            suggestions.Add(new SilenceSuggestion(
+                "That helps. I am trying to understand how coordination works in practice.",
+                SilenceSuggestionKind.Clarification));
+            suggestions.Add(new SilenceSuggestion(
+                "Who would I work with most closely on that?",
+                SilenceSuggestionKind.Question));
+        }
+
+        if (ContainsAny(lowered, "api", "system", "database", "architecture", "code", "deploy"))
+        {
+            suggestions.Add(new SilenceSuggestion(
+                "That makes sense. Let me make sure I understand the technical constraint you are highlighting.",
+                SilenceSuggestionKind.Clarification));
+            suggestions.Add(new SilenceSuggestion(
+                $"Can you say a bit more about how {anchor} shows up in practice?",
+                SilenceSuggestionKind.Question));
+        }
+
+        if (ContainsAny(lowered, "when", "timeline", "tomorrow", "schedule", "next step", "next steps", "right now", "currently", "status"))
+        {
+            suggestions.Add(new SilenceSuggestion(
+                "That is helpful context. I am thinking through how that affects the next step.",
+                SilenceSuggestionKind.Reply));
+            suggestions.Add(new SilenceSuggestion(
+                "What should happen next from here?",
+                SilenceSuggestionKind.Question));
+        }
+
+        if (suggestions.Count == 0 && !string.IsNullOrWhiteSpace(text))
+        {
+            suggestions.Add(new SilenceSuggestion(
+                "That makes sense. I want to reflect back the main point before I add to it.",
+                SilenceSuggestionKind.Reply));
+            suggestions.Add(new SilenceSuggestion(
+                $"Could you expand a bit on {anchor} so I respond more precisely?",
+                SilenceSuggestionKind.Clarification));
+        }
+
+        return suggestions;
     }
 
     private static List<string> AnchorDrivenQuestions(string anchor, string displayRole)
@@ -518,6 +643,18 @@ public sealed class FollowUpPredictor
             "What context would help move this conversation forward faster?",
             "What should I understand about the team or process that isn't obvious yet?",
         };
+    }
+
+    private static bool HasHiringContext(IReadOnlyList<ConversationTurn> history, string role)
+    {
+        var combined = string.Join(" ", history.Select(turn => turn.Text).Append(role ?? string.Empty)).ToLowerInvariant();
+        string[] hiringSignals =
+        [
+            "interview", "job", "role", "position", "hiring",
+            "team", "manager", "company", "process", "offer", "candidate"
+        ];
+
+        return hiringSignals.Any(combined.Contains);
     }
 
     private static bool IsUsefulTurn(ConversationTurn turn)

@@ -296,7 +296,7 @@ internal sealed class WindowsSpeechPipeline : IDisposable
         try
         {
             EventBus.Shared.PublishTranscriptionState(new TranscriptionStateEvent(speaker, true, UsesCloudTranscription));
-            var (text, confidence, language) = await TranscribeFinalAsync(audio);
+            var (text, confidence, language) = await TranscribeFinalAsync(speaker, audio);
             if (string.IsNullOrWhiteSpace(text))
             {
                 return;
@@ -344,20 +344,20 @@ internal sealed class WindowsSpeechPipeline : IDisposable
         }
     }
 
-    private async Task<(string Text, float Confidence, string Language)> TranscribeFinalAsync(float[] audio)
+    private async Task<(string Text, float Confidence, string Language)> TranscribeFinalAsync(SpeakerLabel speaker, float[] audio)
     {
         string langCode = WhisperService.GetCurrentLanguageCode();
+        double durationSeconds = audio.Length / (double)AppConfig.AudioSampleRate;
+        float rms = ComputeRms(audio);
 
         if (UsesCloudTranscription)
         {
-            double durationSeconds = audio.Length / (double)AppConfig.AudioSampleRate;
             if (durationSeconds < AppConfig.CloudMinAudioDurationSeconds)
             {
                 AppLogger.STT.Debug($"Skipping cloud STT: audio too short ({durationSeconds:F2}s)");
                 return (string.Empty, 0f, langCode);
             }
 
-            float rms = ComputeRms(audio);
             if (rms < AppConfig.CloudMinRmsThreshold)
             {
                 AppLogger.STT.Debug($"Skipping cloud STT: low energy ({rms:F4})");
@@ -368,8 +368,134 @@ internal sealed class WindowsSpeechPipeline : IDisposable
         }
 
         var (text, confidence) = await _whisper.TranscribeAsync(audio);
-        return (text, confidence, langCode);
+        var localResult = (Text: text, Confidence: confidence, Language: langCode);
+
+        if (!SupabaseService.Shared.IsAuthenticated || !SubscriptionService.Shared.CanStartBillableRequest)
+        {
+            return localResult;
+        }
+
+        var rescueReason = ShouldUseCloudRescue(
+            speaker,
+            text,
+            confidence,
+            langCode,
+            durationSeconds,
+            rms,
+            _systemAudioEnabled,
+            DateTime.UtcNow - _lastSystemSpeechAt < TimeSpan.FromMilliseconds(450));
+        if (rescueReason is null)
+        {
+            return localResult;
+        }
+
+        try
+        {
+            var cloudResult = await _cloudTranscription.TranscribeAsync(audio);
+            if (!string.IsNullOrWhiteSpace(cloudResult.Text))
+            {
+                AppLogger.STT.Info($"Cloud rescue succeeded ({rescueReason})");
+                return cloudResult;
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLogger.STT.Debug($"Cloud rescue skipped after local Whisper result ({rescueReason}): {ex.Message}");
+        }
+
+        return localResult;
     }
+
+    internal static string? ShouldUseCloudRescue(
+        SpeakerLabel speaker,
+        string text,
+        float confidence,
+        string languageCode,
+        double durationSeconds,
+        float rms,
+        bool systemAudioEnabled,
+        bool recentSystemActivity)
+    {
+        if (durationSeconds < AppConfig.CloudMinAudioDurationSeconds || rms < AppConfig.CloudMinRmsThreshold)
+        {
+            return null;
+        }
+
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return "empty_local_result";
+        }
+
+        if (confidence < 0.55f)
+        {
+            return "low_confidence";
+        }
+
+        if (speaker == SpeakerLabel.Candidate && systemAudioEnabled && recentSystemActivity)
+        {
+            return "speaker_conflict";
+        }
+
+        if (LikelyTechnicalTranscript(text) && confidence < 0.78f)
+        {
+            return "technical_terms";
+        }
+
+        if (IsNonLatinLanguageCode(languageCode) && LatinCharacterRatio(text) > 0.7)
+        {
+            return "romanized_non_latin";
+        }
+
+        return null;
+    }
+
+    internal static bool LikelyTechnicalTranscript(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return false;
+        }
+
+        var lower = text.ToLowerInvariant();
+        string[] keywords =
+        [
+            "api", "sdk", "algorithm", "latency", "database", "swiftui",
+            "whisper", "openai", "gemini", "architecture", "microservice",
+            "cache", "protocol", "pipeline", "kubernetes", "sql", "grpc"
+        ];
+
+        return keywords.Any(lower.Contains);
+    }
+
+    internal static double LatinCharacterRatio(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return 0;
+        }
+
+        int alphabetic = 0;
+        int latin = 0;
+
+        foreach (var rune in text)
+        {
+            if (!char.IsLetter(rune))
+            {
+                continue;
+            }
+
+            alphabetic += 1;
+            if (rune <= '\u024F')
+            {
+                latin += 1;
+            }
+        }
+
+        return alphabetic == 0 ? 0 : (double)latin / alphabetic;
+    }
+
+    private static bool IsNonLatinLanguageCode(string languageCode)
+        => languageCode is "bn" or "hi" or "ar" or "zh" or "ja" or "ko" or "ru";
 
     private bool IsDuplicateOfRecent(string text, SpeakerLabel speaker)
     {

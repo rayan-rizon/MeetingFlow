@@ -33,6 +33,7 @@ public sealed class ProfileManager : INotifyPropertyChanged
     private Timer? _debounceTimer;
     private UserProfileModel? _pendingProfile;
     private readonly object _debounceLock = new();
+    private string _currentScopeId = LocalDataScope.SignedOutScope;
 
     public ObservableCollection<UserProfileModel> Profiles
     {
@@ -50,7 +51,7 @@ public sealed class ProfileManager : INotifyPropertyChanged
 
     private ProfileManager()
     {
-        var loaded = LoadProfiles();
+        var loaded = LoadProfilesForScope(_currentScopeId);
         if (loaded.Count == 0)
         {
             loaded.Add(UserProfileModel.CreateDefault());
@@ -60,7 +61,7 @@ public sealed class ProfileManager : INotifyPropertyChanged
         _activeProfile = loaded.First();
 
         // Try to restore active profile from settings
-        var activeId = LoadActiveProfileId();
+        var activeId = LoadActiveProfileIdForScope(_currentScopeId);
         if (activeId.HasValue)
         {
             var found = loaded.FirstOrDefault(p => p.Id == activeId.Value);
@@ -165,18 +166,72 @@ public sealed class ProfileManager : INotifyPropertyChanged
         }
     }
 
+    public void ReloadForUser(string? userId)
+    {
+        FlushPendingSave();
+
+        var nextScopeId = LocalDataScope.ScopeIdFor(userId);
+        if (!string.Equals(nextScopeId, LocalDataScope.SignedOutScope, StringComparison.Ordinal))
+        {
+            MigrateLegacyProfilesIfNeeded(nextScopeId);
+        }
+
+        _currentScopeId = nextScopeId;
+        LoadIntoMemory(nextScopeId);
+        AppLogger.Core.Info($"Profile manager scope switched to {_currentScopeId}");
+    }
+
+    public void WipeAllData()
+    {
+        FlushPendingSave();
+
+        try
+        {
+            if (Directory.Exists(LocalDataScope.AccountsDirectory))
+            {
+                foreach (var scopeDirectory in Directory.GetDirectories(LocalDataScope.AccountsDirectory))
+                {
+                    var profilesDirectory = Path.Combine(scopeDirectory, "profiles");
+                    if (Directory.Exists(profilesDirectory))
+                    {
+                        Directory.Delete(profilesDirectory, true);
+                    }
+                }
+            }
+
+            if (File.Exists(LocalDataScope.LegacyProfilesFilePath))
+            {
+                File.Delete(LocalDataScope.LegacyProfilesFilePath);
+            }
+
+            if (File.Exists(LocalDataScope.LegacyActiveProfilePath))
+            {
+                File.Delete(LocalDataScope.LegacyActiveProfilePath);
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Core.Error("Failed to wipe profiles", ex);
+        }
+        finally
+        {
+            _currentScopeId = LocalDataScope.SignedOutScope;
+            LoadIntoMemory(_currentScopeId);
+        }
+    }
+
     // ── Persistence ───────────────────────────────────────────
 
     private void PersistProfiles()
     {
         try
         {
-            Directory.CreateDirectory(AppConfig.AppDataDirectory);
+            Directory.CreateDirectory(Path.GetDirectoryName(CurrentProfilesFilePath)!);
             var json = JsonSerializer.Serialize(_profiles.ToList(), new JsonSerializerOptions
             {
                 WriteIndented = true
             });
-            File.WriteAllText(AppConfig.ProfilesFilePath, json);
+            File.WriteAllText(CurrentProfilesFilePath, json);
         }
         catch (Exception ex)
         {
@@ -184,13 +239,14 @@ public sealed class ProfileManager : INotifyPropertyChanged
         }
     }
 
-    private static List<UserProfileModel> LoadProfiles()
+    private static List<UserProfileModel> LoadProfilesForScope(string scopeId)
     {
         try
         {
-            if (File.Exists(AppConfig.ProfilesFilePath))
+            var path = LocalDataScope.ScopedProfilesFilePathForScopeId(scopeId);
+            if (File.Exists(path))
             {
-                var json = File.ReadAllText(AppConfig.ProfilesFilePath);
+                var json = File.ReadAllText(path);
                 return JsonSerializer.Deserialize<List<UserProfileModel>>(json) ?? new();
             }
         }
@@ -201,26 +257,85 @@ public sealed class ProfileManager : INotifyPropertyChanged
         return new();
     }
 
-    private static void SaveActiveProfileId(Guid id)
+    private string CurrentProfilesFilePath =>
+        LocalDataScope.ScopedProfilesFilePathForScopeId(_currentScopeId);
+
+    private string CurrentActiveProfilePath =>
+        LocalDataScope.ScopedActiveProfilePathForScopeId(_currentScopeId);
+
+    private void SaveActiveProfileId(Guid id)
     {
         try
         {
-            var path = Path.Combine(AppConfig.AppDataDirectory, "active_profile.txt");
-            File.WriteAllText(path, id.ToString());
+            Directory.CreateDirectory(Path.GetDirectoryName(CurrentActiveProfilePath)!);
+            File.WriteAllText(CurrentActiveProfilePath, id.ToString());
         }
         catch { }
     }
 
-    private static Guid? LoadActiveProfileId()
+    private static Guid? LoadActiveProfileIdForScope(string scopeId)
     {
         try
         {
-            var path = Path.Combine(AppConfig.AppDataDirectory, "active_profile.txt");
+            var path = LocalDataScope.ScopedActiveProfilePathForScopeId(scopeId);
             if (File.Exists(path) && Guid.TryParse(File.ReadAllText(path).Trim(), out var id))
                 return id;
         }
         catch { }
         return null;
+    }
+
+    private void LoadIntoMemory(string scopeId)
+    {
+        var loaded = LoadProfilesForScope(scopeId);
+        if (loaded.Count == 0)
+        {
+            loaded.Add(UserProfileModel.CreateDefault());
+        }
+
+        Profiles = new ObservableCollection<UserProfileModel>(loaded);
+
+        var activeProfile = loaded.First();
+        var activeId = LoadActiveProfileIdForScope(scopeId);
+        if (activeId.HasValue)
+        {
+            var found = loaded.FirstOrDefault(p => p.Id == activeId.Value);
+            if (found != null)
+            {
+                activeProfile = found;
+            }
+        }
+
+        ActiveProfile = activeProfile;
+    }
+
+    private static void MigrateLegacyProfilesIfNeeded(string scopeId)
+    {
+        try
+        {
+            var destinationProfilesPath = LocalDataScope.ScopedProfilesFilePathForScopeId(scopeId);
+            if (File.Exists(destinationProfilesPath))
+            {
+                return;
+            }
+
+            if (File.Exists(LocalDataScope.LegacyProfilesFilePath))
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(destinationProfilesPath)!);
+                File.Copy(LocalDataScope.LegacyProfilesFilePath, destinationProfilesPath, overwrite: false);
+            }
+
+            var destinationActiveProfilePath = LocalDataScope.ScopedActiveProfilePathForScopeId(scopeId);
+            if (File.Exists(LocalDataScope.LegacyActiveProfilePath) && !File.Exists(destinationActiveProfilePath))
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(destinationActiveProfilePath)!);
+                File.Copy(LocalDataScope.LegacyActiveProfilePath, destinationActiveProfilePath, overwrite: false);
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Core.Error("Failed to migrate legacy profiles", ex);
+        }
     }
 
     // ── INotifyPropertyChanged ────────────────────────────────
@@ -278,7 +393,6 @@ public class UserProfileModel
         InterviewLanguage = "en"
     };
 }
-
 
 
 

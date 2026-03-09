@@ -39,6 +39,11 @@ public final class SubscriptionService: ObservableObject, @unchecked Sendable {
     /// Models the user is allowed to use.
     public var allowedModels: [String] { currentPlan?.allowed_models ?? ["gemini-2.5-flash-lite"] }
 
+    public var availableGeminiModels: [GeminiModel] {
+        let resolved = allowedModels.compactMap(GeminiModel.init(rawValue:))
+        return resolved.isEmpty ? GeminiModel.allCases : resolved
+    }
+
     /// Check if a specific model is available on the current plan.
     public func isModelAllowed(_ model: GeminiModel) -> Bool {
         allowedModels.contains(model.rawValue)
@@ -46,6 +51,12 @@ public final class SubscriptionService: ObservableObject, @unchecked Sendable {
 
     /// Current plan's max RPM.
     public var maxRPM: Int { currentPlan?.max_rpm ?? 8 }
+
+    public var canStartBillableRequest: Bool {
+        guard let currentPlan, let usageSummary else { return true }
+        if currentPlan.usage_limit_minutes < 0 { return true }
+        return usageSummary.total_minutes < Double(currentPlan.usage_limit_minutes)
+    }
 
     /// Whether user is in Bangladesh (for BDT pricing).
     public var isBangladeshi: Bool {
@@ -72,6 +83,14 @@ public final class SubscriptionService: ObservableObject, @unchecked Sendable {
     // MARK: - Init
 
     private init() {}
+
+    public func reset() {
+        currentPlan = nil
+        subscription = nil
+        usageSummary = nil
+        allPlans = []
+        isLoading = false
+    }
 
     // MARK: - Data Loading
 
@@ -213,6 +232,17 @@ public final class SubscriptionService: ObservableObject, @unchecked Sendable {
             result = result.replacingOccurrences(of: digit, with: banglaDigits[index])
         }
         return result
+    }
+
+    public func effectiveModel(from rawValue: String?) -> GeminiModel {
+        let preferred = rawValue.flatMap(GeminiModel.init(rawValue:)) ?? .gemini25Flash
+        guard currentPlan != nil else { return preferred }
+        if isModelAllowed(preferred) { return preferred }
+        return availableGeminiModels.first ?? .gemini25FlashLite
+    }
+
+    public func clampModelRawValue(_ rawValue: String?) -> String {
+        effectiveModel(from: rawValue).rawValue
     }
 }
 

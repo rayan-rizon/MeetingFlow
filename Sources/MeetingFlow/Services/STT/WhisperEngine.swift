@@ -1,6 +1,15 @@
 import Foundation
 @preconcurrency import WhisperKit
 
+@MainActor
+public class WhisperState: ObservableObject {
+    public static let shared = WhisperState()
+    
+    @Published public var downloadProgress: Double = 0.0
+    @Published public var isDownloading: Bool = false
+    @Published public var downloadMessage: String = ""
+}
+
 // MARK: - WhisperEngine
 
 /// Swift actor wrapping WhisperKit for on-device speech recognition.
@@ -46,7 +55,7 @@ public actor WhisperEngine {
         isLoaded = false
         whisper = nil
 
-        let task = Task { () -> WhisperKit in
+        let task = Task { [modelVariant = modelSize.rawValue] () -> WhisperKit in
             // Only clear the HuggingFace cache ONCE after a fresh install / version bump.
             let cacheResetKey = "whisper_cache_reset_v3"
             if !UserDefaults.standard.bool(forKey: cacheResetKey) {
@@ -67,17 +76,38 @@ public actor WhisperEngine {
                 computeOptions = ModelComputeOptions()  // WhisperKit auto-selects ANE/GPU/CPU
             } else {
                 // On Intel, CPU-only with maximum threads
-                computeOptions = ModelComputeOptions()
+                computeOptions = ModelComputeOptions(
+                    audioEncoderCompute: .cpuOnly,
+                    textDecoderCompute: .cpuOnly
+                )
+            }
+            
+            await MainActor.run {
+                WhisperState.shared.isDownloading = true
+                WhisperState.shared.downloadProgress = 0.0
+                WhisperState.shared.downloadMessage = "Preparing download..."
+            }
+            
+            // Download using the ProgressCallback
+            let modelFolder = try await WhisperKit.download(variant: modelVariant) { progress in
+                Task { @MainActor in
+                    WhisperState.shared.downloadProgress = progress.fractionCompleted
+                    WhisperState.shared.downloadMessage = progress.localizedDescription ?? "Downloading..."
+                }
+            }
+            
+            await MainActor.run {
+                WhisperState.shared.isDownloading = false
             }
 
             let config = WhisperKitConfig(
-                model: modelSize.rawValue,
+                modelFolder: modelFolder.path,
                 computeOptions: computeOptions,
                 verbose: false,
                 logLevel: .error,
                 prewarm: true,
                 load: true,
-                download: true
+                download: false // Handled above
             )
 
             return try await WhisperKit(config)
@@ -97,6 +127,7 @@ public actor WhisperEngine {
             let elapsed = Int(Date().timeIntervalSince(start) * 1000)
             AppLogger.stt.info("Whisper loaded in \(elapsed, privacy: .public)ms on \(HardwareInfo.current.chipFamily.rawValue, privacy: .public)")
         } catch {
+            await MainActor.run { WhisperState.shared.isDownloading = false }
             if self.loadTask == task {
                 self.loadTask = nil
             }

@@ -2,6 +2,22 @@ import Foundation
 
 // MARK: - FollowUpPredictor
 
+public struct SilenceSuggestion: Codable, Hashable, Sendable {
+    public enum Kind: String, Codable, Hashable, Sendable {
+        case question
+        case reply
+        case clarification
+    }
+
+    public let text: String
+    public let kind: Kind
+
+    public init(text: String, kind: Kind) {
+        self.text = text
+        self.kind = kind
+    }
+}
+
 /// Predicts contextually relevant follow-up questions **from the candidate's perspective**.
 ///
 /// The candidate is the person being interviewed. Suggestions are phrased as questions
@@ -100,6 +116,64 @@ public final class FollowUpPredictor: Sendable {
         return Array(unique.prefix(maxResults))
     }
 
+    public func predictSilenceSuggestions(
+        snapshot: FollowUpContextSnapshot,
+        role: String = "Software Engineer",
+        meetingType: MeetingType = .interview,
+        maxResults: Int = AppConfig.prefetchMaxConcurrent
+    ) -> [SilenceSuggestion] {
+        guard snapshot.hasCandidateParticipation else {
+            return []
+        }
+
+        if meetingType == .interview {
+            let questions = predict(
+                snapshot: snapshot,
+                categoryHint: snapshot.categoryHint,
+                role: role,
+                meetingType: meetingType,
+                maxResults: maxResults
+            ).filter { question in
+                hasHiringContext(snapshot: snapshot, role: role) || !Self.genericInterviewSilenceFillers.contains(question)
+            }
+
+            return questions.map { SilenceSuggestion(text: $0, kind: .question) }
+        }
+
+        let displayRole = role.split(separator: " ").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
+        var suggestions: [SilenceSuggestion] = []
+
+        if let focusTurn = snapshot.focusTurn {
+            switch focusTurn.speaker {
+            case .interviewer:
+                suggestions.append(contentsOf: generateAdaptiveSilenceReplies(
+                    snapshot: snapshot,
+                    displayRole: displayRole
+                ))
+            case .candidate:
+                suggestions.append(contentsOf: generateCandidateContinuationSuggestions(
+                    snapshot: snapshot,
+                    displayRole: displayRole
+                ))
+            case .ai, .unknown:
+                break
+            }
+        }
+
+        if suggestions.isEmpty, !snapshot.isThin {
+            suggestions.append(contentsOf: generateAdaptiveSilenceReplies(
+                snapshot: snapshot,
+                displayRole: displayRole
+            ))
+        }
+
+        var seen = Set<String>()
+        return suggestions
+            .filter { seen.insert($0.text).inserted }
+            .prefix(maxResults)
+            .map { $0 }
+    }
+
     // MARK: - Context-Aware Generation
 
     /// Generate questions by analyzing what was just discussed.
@@ -174,6 +248,92 @@ public final class FollowUpPredictor: Sendable {
         }
 
         return questions
+    }
+
+    private func generateAdaptiveSilenceReplies(
+        snapshot: FollowUpContextSnapshot,
+        displayRole: String
+    ) -> [SilenceSuggestion] {
+        let anchor = snapshot.anchorTerms.first ?? "that"
+        let anchorText = anchor.replacingOccurrences(of: "-", with: " ")
+        var suggestions: [SilenceSuggestion] = []
+
+        if snapshot.intents.contains(.planning) || snapshot.intents.contains(.priority) {
+            suggestions.append(SilenceSuggestion(
+                text: "That makes sense. I would start with the highest-priority piece first.",
+                kind: .reply
+            ))
+            suggestions.append(SilenceSuggestion(
+                text: "Which part would you want to tackle first?",
+                kind: .question
+            ))
+        }
+
+        if snapshot.intents.contains(.team) {
+            suggestions.append(SilenceSuggestion(
+                text: "That helps. I am trying to understand how coordination works in practice.",
+                kind: .clarification
+            ))
+            suggestions.append(SilenceSuggestion(
+                text: "Who would I work with most closely on that?",
+                kind: .question
+            ))
+        }
+
+        if snapshot.intents.contains(.technical) {
+            suggestions.append(SilenceSuggestion(
+                text: "That makes sense. Let me make sure I understand the technical constraint you are highlighting.",
+                kind: .clarification
+            ))
+            suggestions.append(SilenceSuggestion(
+                text: "Can you say a bit more about how \(anchorText) shows up in practice?",
+                kind: .question
+            ))
+        }
+
+        if snapshot.intents.contains(.timeline) || snapshot.intents.contains(.status) {
+            suggestions.append(SilenceSuggestion(
+                text: "That is helpful context. I am thinking through how that timeline affects the next step.",
+                kind: .reply
+            ))
+            suggestions.append(SilenceSuggestion(
+                text: "What should happen next from here?",
+                kind: .question
+            ))
+        }
+
+        if suggestions.isEmpty, let focusTurn = snapshot.focusTurn, Self.isUsefulText(focusTurn.text) {
+            suggestions.append(SilenceSuggestion(
+                text: "That makes sense. I want to reflect back the main point before I add to it.",
+                kind: .reply
+            ))
+            suggestions.append(SilenceSuggestion(
+                text: "Could you expand a bit on \(anchorText) so I respond more precisely?",
+                kind: .clarification
+            ))
+        }
+
+        return suggestions
+    }
+
+    private func generateCandidateContinuationSuggestions(
+        snapshot: FollowUpContextSnapshot,
+        displayRole: String
+    ) -> [SilenceSuggestion] {
+        let candidateLed = generateCandidateLedQuestions(from: snapshot, displayRole: displayRole)
+            .map { SilenceSuggestion(text: $0, kind: .question) }
+
+        if !candidateLed.isEmpty {
+            return candidateLed
+        }
+
+        guard let anchor = snapshot.anchorTerms.first else { return [] }
+        return [
+            SilenceSuggestion(
+                text: "I want to stay on \(anchor.replacingOccurrences(of: "-", with: " ")) for a second because that seems central here.",
+                kind: .reply
+            )
+        ]
     }
 
     private func anchorDrivenQuestions(for anchor: String, displayRole: String) -> [String] {
@@ -565,6 +725,25 @@ public final class FollowUpPredictor: Sendable {
             "What context would help move this conversation forward?",
         ],
     ]
+
+    private static let genericInterviewSilenceFillers: Set<String> = [
+        "What should I know about the team that's not in the job description?",
+        "What's the next step in the interview process?",
+        "Is there anything else you'd like me to elaborate on?",
+    ]
+
+    private func hasHiringContext(snapshot: FollowUpContextSnapshot, role: String) -> Bool {
+        let combined = ([role] + snapshot.recentTurns.map(\.text))
+            .joined(separator: " ")
+            .lowercased()
+
+        let hiringSignals = [
+            "interview", "job", "role", "position", "hiring",
+            "team", "manager", "company", "process", "offer", "candidate"
+        ]
+
+        return hiringSignals.contains(where: combined.contains)
+    }
 
     // MARK: - Topic Extraction
 

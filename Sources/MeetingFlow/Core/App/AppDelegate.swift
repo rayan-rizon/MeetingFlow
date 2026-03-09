@@ -162,6 +162,27 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                 // Keep menu bar in sync
                 StatusBarController.shared.updateAuthMenuItem()
 
+                Task { @MainActor in
+                    if isAuth {
+                        let userID = SupabaseService.shared.currentUser?.id
+                        ProfileManager.shared.reload(for: userID)
+                        SessionStore.shared.reload(for: userID)
+                        await ResponseCache.shared.switchScope(userID: userID)
+                        await SubscriptionService.shared.refresh()
+
+                        if UserDefaults.standard.bool(forKey: "companionModeEnabled") {
+                            LocalWebServer.shared.stop()
+                            LocalWebServer.shared.start()
+                        }
+                    } else {
+                        SubscriptionService.shared.reset()
+                        ProfileManager.shared.reload(for: nil)
+                        SessionStore.shared.reload(for: nil)
+                        await ResponseCache.shared.switchScope(userID: nil)
+                        LocalWebServer.shared.stop()
+                    }
+                }
+
                 if isAuth {
                     self.authWindow?.close()
                     self.authWindow = nil
@@ -264,7 +285,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         // Use Task.detached to fully detach from MainActor isolation.
         Task.detached(priority: .utility) {
             // Start companion server immediately if previously enabled
-            if UserDefaults.standard.bool(forKey: "companionModeEnabled") {
+            if UserDefaults.standard.bool(forKey: "companionModeEnabled")
+                && SupabaseService.shared.isAuthenticated {
                 await MainActor.run { LocalWebServer.shared.start() }
                 AppLogger.app.info("✅ Companion server started (restored from settings)")
             }

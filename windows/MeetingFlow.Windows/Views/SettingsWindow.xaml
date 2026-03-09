@@ -416,7 +416,32 @@
                                         </StackPanel>
                                         <ComboBox SelectedItem="{Binding SelectedWhisperModel}" 
                                                   ItemsSource="{Binding WhisperModelOptions}" 
-                                                  Margin="0,0,0,12" MinHeight="36" />
+                                                  Margin="0,0,0,8" MinHeight="36" />
+                                        
+                                        <!-- Accuracy & Latency Indicators -->
+                                        <StackPanel Orientation="Horizontal" Margin="4,0,0,8">
+                                            <StackPanel Orientation="Horizontal" Margin="0,0,16,0">
+                                                <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE91C;" FontSize="12" Foreground="ForestGreen" VerticalAlignment="Center" Margin="0,0,4,0" />
+                                                <TextBlock Foreground="ForestGreen" FontSize="11" FontWeight="SemiBold">
+                                                    <Run Text="Accuracy: " />
+                                                    <Run Text="{Binding SelectedWhisperMetadata.Accuracy, StringFormat={}{0:P0}, FallbackValue='0%'}" />
+                                                </TextBlock>
+                                            </StackPanel>
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE945;" FontSize="12" Foreground="DarkOrange" VerticalAlignment="Center" Margin="0,0,4,0" />
+                                                <TextBlock Foreground="DarkOrange" FontSize="11" FontWeight="SemiBold">
+                                                    <Run Text="Latency: ~" />
+                                                    <Run Text="{Binding SelectedWhisperMetadata.LatencyMs, FallbackValue='0'}" />
+                                                    <Run Text="ms" />
+                                                </TextBlock>
+                                            </StackPanel>
+                                        </StackPanel>
+
+                                        <!-- Download Progress -->
+                                        <StackPanel Visibility="{Binding IsDownloadingWhisper, Converter={StaticResource BoolToVis}}" Margin="4,0,0,12">
+                                            <ProgressBar Value="{Binding WhisperDownloadProgress}" Maximum="1.0" Height="4" Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource BorderBrush}" Margin="0,0,0,4" />
+                                            <TextBlock Text="Downloading model files..." FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                        </StackPanel>
                                     </StackPanel>
                                     
                                     <TextBlock Text="{Binding SelectedSTTEngineDescription}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="4,0,0,12" FontSize="11" />

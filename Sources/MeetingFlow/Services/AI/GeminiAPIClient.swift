@@ -6,6 +6,21 @@ public struct GeminiTokenUsage: Sendable {
     public let totalTokenCount: Int
 }
 
+public enum GeminiStreamEvent: Sendable, Equatable {
+    case token(String)
+    case completed(cleanly: Bool)
+}
+
+struct GeminiParsedChunk: Sendable {
+    let text: String
+    let usage: GeminiTokenUsage?
+}
+
+struct GeminiParsedResponse: Sendable {
+    let text: String
+    let usage: GeminiTokenUsage?
+}
+
 // MARK: - GeminiAPIClient
 
 /// URLSession-based Gemini streaming client using Server-Sent Events (SSE).
@@ -50,6 +65,39 @@ public actor GeminiAPIClient {
         maxOutputTokens: Int? = nil,
         useAdaptiveModel: Bool? = nil
     ) -> AsyncThrowingStream<String, Error> {
+        let eventStream = streamResponseEvents(
+            prompt: prompt,
+            systemInstruction: systemInstruction,
+            model: model,
+            temperature: temperature,
+            maxOutputTokens: maxOutputTokens,
+            useAdaptiveModel: useAdaptiveModel
+        )
+
+        return AsyncThrowingStream { continuation in
+            Task {
+                do {
+                    for try await event in eventStream {
+                        if case .token(let token) = event {
+                            continuation.yield(token)
+                        }
+                    }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+        }
+    }
+
+    public func streamResponseEvents(
+        prompt: String,
+        systemInstruction: String? = nil,
+        model: GeminiModel = AppConfig.primaryGeminiModel,
+        temperature: Double = AppConfig.generationTemperature,
+        maxOutputTokens: Int? = nil,
+        useAdaptiveModel: Bool? = nil
+    ) -> AsyncThrowingStream<GeminiStreamEvent, Error> {
         // Phase 4: Adaptive model selection based on network quality
         // Must capture the effective model synchronously before returning the stream
         let effectiveModel: GeminiModel = model
@@ -59,6 +107,7 @@ public actor GeminiAPIClient {
                 // Resolve adaptive model inside the async context
                 let resolvedModel: GeminiModel
                 if shouldAdapt {
+                    await AdaptiveModelSelector.shared.setUserPreference(effectiveModel)
                     resolvedModel = await AdaptiveModelSelector.shared.selectModel()
                     if resolvedModel != effectiveModel {
                         AppLogger.network.info("AdaptiveModelSelector: \(effectiveModel.rawValue, privacy: .public) → \(resolvedModel.rawValue, privacy: .public)")
@@ -95,10 +144,11 @@ public actor GeminiAPIClient {
                     try validateHTTPResponse(httpResponse)
                     // P5: Auto-detect rate limit from API headers
                     self.extractRateLimitHeaders(httpResponse)
+                    await self.storeCachedContentIfPresent(httpResponse, systemInstruction: systemInstruction)
 
                     // Parse SSE stream
-                    var tokenBuffer = ""
                     var firstTokenLogged = false
+                    var sawDoneMarker = false
 
                     for try await line in bytes.lines {
                         try Task.checkCancellation()
@@ -106,14 +156,16 @@ public actor GeminiAPIClient {
                         guard line.hasPrefix("data: ") else { continue }
                         let jsonString = String(line.dropFirst(6))
 
-                        if jsonString == "[DONE]" { break }
+                        if jsonString == "[DONE]" {
+                            sawDoneMarker = true
+                            break
+                        }
 
                         guard let parsed = parseSSEChunk(jsonString) else { continue }
                         if let usage = parsed.usage {
                             self.latestTokenUsage = usage
                         }
-                        guard let token = parsed.text else { continue }
-                        tokenBuffer += token
+                        guard !parsed.text.isEmpty else { continue }
 
                         if !firstTokenLogged {
                             let latencyMs = Int(Date().timeIntervalSince(startTime) * 1000)
@@ -121,10 +173,11 @@ public actor GeminiAPIClient {
                             firstTokenLogged = true
                         }
 
-                        continuation.yield(token)
+                        continuation.yield(.token(parsed.text))
                     }
 
                     await rateLimiter.recordSuccess()
+                    continuation.yield(.completed(cleanly: sawDoneMarker))
                     continuation.finish()
 
                 } catch is CancellationError {
@@ -142,8 +195,12 @@ public actor GeminiAPIClient {
                 } catch {
                     await rateLimiter.recordError()
                     AppLogger.logError(error, context: "GeminiAPIClient.stream", logger: AppLogger.ai)
-                    // Phase 4: Enqueue transient failures
                     let nsError = error as NSError
+                    if nsError.domain == NSURLErrorDomain, nsError.code == NSURLErrorCancelled {
+                        continuation.finish()
+                        return
+                    }
+                    // Phase 4: Enqueue transient failures
                     if nsError.domain == NSURLErrorDomain {
                         await DeadLetterQueue.shared.enqueue(
                             prompt: prompt, model: effectiveModel, temperature: temperature
@@ -169,27 +226,38 @@ public actor GeminiAPIClient {
         try await rateLimiter.waitForAvailableSlot()
         try Task.checkCancellation()
 
-        // Route through Supabase Edge Function proxy
-        let request = try await buildProxyRequest(
-            prompt: prompt,
-            systemInstruction: systemInstruction,
-            model: model,
-            temperature: temperature,
-            maxOutputTokens: maxOutputTokens,
-            requestType: "gemini_generate"
-        )
+        do {
+            // Route through Supabase Edge Function proxy
+            let request = try await buildProxyRequest(
+                prompt: prompt,
+                systemInstruction: systemInstruction,
+                model: model,
+                temperature: temperature,
+                maxOutputTokens: maxOutputTokens,
+                requestType: "gemini_generate"
+            )
 
-        await rateLimiter.recordRequest()
-        let (data, response) = try await session.data(for: request)
+            await rateLimiter.recordRequest()
+            let (data, response) = try await session.data(for: request)
 
-        guard let httpResponse = response as? HTTPURLResponse else {
-            throw AppError.apiResponseMalformed
+            guard let httpResponse = response as? HTTPURLResponse else {
+                throw AppError.apiResponseMalformed
+            }
+            try validateHTTPResponse(httpResponse)
+            await storeCachedContentIfPresent(httpResponse, systemInstruction: systemInstruction)
+
+            let parsed = try parseNonStreamingResponse(data)
+            latestTokenUsage = parsed.usage
+            return parsed.text
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            let nsError = error as NSError
+            if nsError.domain == NSURLErrorDomain, nsError.code == NSURLErrorCancelled {
+                throw CancellationError()
+            }
+            throw error
         }
-        try validateHTTPResponse(httpResponse)
-
-        let parsed = try parseNonStreamingResponse(data)
-        latestTokenUsage = parsed.usage
-        return parsed.text
     }
 
     public func consumeLatestTokenUsage() -> GeminiTokenUsage? {
@@ -249,6 +317,42 @@ public actor GeminiAPIClient {
         return request
     }
 
+    private func storeCachedContentIfPresent(
+        _ response: HTTPURLResponse,
+        systemInstruction: String?
+    ) async {
+        guard let systemInstruction,
+              let cachedName = Self.cachedContentName(from: response),
+              !cachedName.isEmpty else {
+            return
+        }
+
+        let profileHash = await ProfileManager.shared.activeProfile.hashValue
+        await SystemPromptCache.shared.store(
+            name: cachedName,
+            for: systemInstruction,
+            profileHash: profileHash
+        )
+    }
+
+    private nonisolated static func cachedContentName(from response: HTTPURLResponse) -> String? {
+        let headerNames = [
+            "x-cached-content",
+            "x-cached-content-name",
+            "x-system-prompt-cache"
+        ]
+
+        for name in headerNames {
+            if let value = response.value(forHTTPHeaderField: name)?
+                .trimmingCharacters(in: .whitespacesAndNewlines),
+               !value.isEmpty {
+                return value
+            }
+        }
+
+        return nil
+    }
+
     private func buildRequestBody(
         prompt: String,
         systemInstruction: String? = nil,
@@ -301,12 +405,7 @@ public actor GeminiAPIClient {
 
     // MARK: - Response Parsing
 
-    private struct ParsedSSEChunk {
-        let text: String?
-        let usage: GeminiTokenUsage?
-    }
-
-    private func parseSSEChunk(_ jsonString: String) -> ParsedSSEChunk? {
+    func parseSSEChunk(_ jsonString: String) -> GeminiParsedChunk? {
         guard let data = jsonString.data(using: .utf8),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         else {
@@ -314,23 +413,19 @@ public actor GeminiAPIClient {
         }
 
         let usage = extractUsageMetadata(from: json)
-        let text = ((json["candidates"] as? [[String: Any]])?.first?["content"] as? [String: Any])?["parts"] as? [[String: Any]]
-        let token = text?.first?["text"] as? String
+        let text = Self.extractJoinedText(from: json) ?? ""
 
-        return ParsedSSEChunk(text: token, usage: usage)
+        return GeminiParsedChunk(text: text, usage: usage)
     }
 
-    private func parseNonStreamingResponse(_ data: Data) throws -> (text: String, usage: GeminiTokenUsage?) {
+    func parseNonStreamingResponse(_ data: Data) throws -> GeminiParsedResponse {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let candidates = json["candidates"] as? [[String: Any]],
-              let first = candidates.first,
-              let content = first["content"] as? [String: Any],
-              let parts = content["parts"] as? [[String: Any]],
-              let text = parts.first?["text"] as? String
+              let text = Self.extractJoinedText(from: json),
+              !text.isEmpty
         else {
             throw AppError.apiResponseMalformed
         }
-        return (text, extractUsageMetadata(from: json))
+        return GeminiParsedResponse(text: text, usage: extractUsageMetadata(from: json))
     }
 
     private func extractUsageMetadata(from json: [String: Any]) -> GeminiTokenUsage? {
@@ -369,5 +464,22 @@ public actor GeminiAPIClient {
         case 500...503: throw AppError.modelOverloaded
         default:        throw AppError.requestFailed(statusCode: response.statusCode, body: "")
         }
+    }
+
+    nonisolated private static func extractJoinedText(from json: [String: Any]) -> String? {
+        guard let candidates = json["candidates"] as? [[String: Any]],
+              let first = candidates.first,
+              let content = first["content"] as? [String: Any],
+              let parts = content["parts"] as? [[String: Any]]
+        else {
+            return nil
+        }
+
+        let text = parts
+            .compactMap { $0["text"] as? String }
+            .joined()
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        return text.isEmpty ? nil : text
     }
 }

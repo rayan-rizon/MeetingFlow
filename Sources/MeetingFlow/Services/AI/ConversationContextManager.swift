@@ -38,6 +38,7 @@ public final class ConversationContextManager: ObservableObject {
     // P0: System instruction cache — rebuilt only when profile changes
     private var cachedSystemPrompt: String?
     private var cachedProfileHash: Int = 0
+    private var historicalSummary: String?
 
     private let crossSpeakerDeduplicationWindow: TimeInterval = 3.0
     private let crossSpeakerSimilarityThreshold: Double = 0.80
@@ -72,6 +73,7 @@ public final class ConversationContextManager: ObservableObject {
     public func clear() {
         history.removeAll()
         pinnedTurnIDs.removeAll()
+        historicalSummary = nil
         estimatedTokensUsed = 0
         invalidatePromptCache()
         SpeechConfidenceAnalyzer.shared.reset()
@@ -215,7 +217,7 @@ public final class ConversationContextManager: ObservableObject {
         """
 
         if !profile.companyName.isEmpty {
-            prompt += " You're speaking with someone at \(profile.companyName)."
+            prompt += " You're speaking with someone at \(Self.clampProfileText(profile.companyName, limit: AppConfig.promptCompanyNameMaxCharacters))."
         }
 
         prompt += "\n\n\(meetingContext)"
@@ -230,21 +232,23 @@ public final class ConversationContextManager: ObservableObject {
             prompt += "\n\nWrite in flowing prose. Avoid bullet points — this is a spoken conversation."
         }
 
+        prompt += "\n\nUse **Markdown bold** to highlight the most important anchor words and key phrases in your response to make it easy to scan quickly."
+
         if profile.simpleLanguage {
             prompt += "\n\nSpeak plainly. If you use technical terms, explain them briefly. No jargon or acronyms unless the other person uses them first."
         }
 
         // ── Custom Context ───────────────────────────────────────────────────
         if !profile.jobDescription.isEmpty {
-            prompt += "\n\nROLE CONTEXT (use this to shape relevance of your answers):\n\(profile.jobDescription)"
+            prompt += "\n\nROLE CONTEXT (use this to shape relevance of your answers):\n\(Self.clampProfileText(profile.jobDescription, limit: AppConfig.promptJobDescriptionMaxCharacters))"
         }
 
         if !profile.resumeText.isEmpty {
-            prompt += "\n\nYOUR BACKGROUND (draw on this naturally, as if from memory):\n\(profile.resumeText)"
+            prompt += "\n\nYOUR BACKGROUND (draw on this naturally, as if from memory):\n\(Self.clampProfileText(profile.resumeText, limit: AppConfig.promptResumeMaxCharacters))"
         }
 
         if !profile.extraContext.isEmpty {
-            prompt += "\n\nADDITIONAL CONTEXT & PERSONAL INSTRUCTIONS:\n\(profile.extraContext)"
+            prompt += "\n\nADDITIONAL CONTEXT & PERSONAL INSTRUCTIONS:\n\(Self.clampProfileText(profile.extraContext, limit: AppConfig.promptExtraContextMaxCharacters))"
         }
 
         // ── Hard Rules ───────────────────────────────────────────────────────
@@ -541,18 +545,30 @@ public final class ConversationContextManager: ObservableObject {
     }
 
     private func buildHistorySection() -> String {
-        let currentHash = history.hashValue
+        var hasher = Hasher()
+        hasher.combine(history)
+        hasher.combine(historicalSummary)
+        let currentHash = hasher.finalize()
         if let cached = cachedHistorySection, currentHash == cachedHistoryHash {
             return cached
         }
 
-        let recentTurns = recentHistoryWithinBudget()
+        let summarySection = buildSummarySection()
+        let summaryTokens = summarySection.map { Self.estimateTokens(in: $0) } ?? 0
+        let recentTurns = recentHistoryWithinBudget(reservedTokens: summaryTokens)
         let section: String
-        if recentTurns.isEmpty {
+        if recentTurns.isEmpty && summarySection == nil {
             section = "=== Start of Interview ==="
         } else {
-            let lines = recentTurns.map { $0.promptRepresentation }
-            section = "=== Conversation History ===\n" + lines.joined(separator: "\n")
+            var sections: [String] = []
+            if let summarySection {
+                sections.append("=== Earlier Conversation Summary ===\n" + summarySection)
+            }
+            if !recentTurns.isEmpty {
+                let lines = recentTurns.map { $0.promptRepresentation }
+                sections.append("=== Conversation History ===\n" + lines.joined(separator: "\n"))
+            }
+            section = sections.joined(separator: "\n\n")
         }
 
         cachedHistorySection = section
@@ -572,9 +588,9 @@ public final class ConversationContextManager: ObservableObject {
     }
 
     /// Returns the most recent history turns that fit within the token budget.
-    private func recentHistoryWithinBudget() -> [ConversationTurn] {
+    private func recentHistoryWithinBudget(reservedTokens: Int = 0) -> [ConversationTurn] {
         // Reserve tokens for system prompt (~250) and new question + response (~300)
-        let budget = maxTokens - 550
+        let budget = max(0, maxTokens - 550 - reservedTokens)
         var tokenCount = 0
         var result: [ConversationTurn] = []
 
@@ -588,13 +604,95 @@ public final class ConversationContextManager: ObservableObject {
     }
 
     private func pruneHistoryIfNeeded() {
-        // Keep at most maxTurns entries
         if history.count > maxTurns {
+            let droppedCount = history.count - maxTurns
+            let droppedTurns = Array(history.prefix(droppedCount))
+            historicalSummary = mergeHistorySummary(existing: historicalSummary, droppedTurns: droppedTurns)
             history = Array(history.suffix(maxTurns))
         }
     }
 
     private func recalculateTokenEstimate() {
-        estimatedTokensUsed = history.reduce(0) { $0 + $1.estimatedTokens }
+        let summaryTokens = historicalSummary.map(Self.estimateTokens(in:)) ?? 0
+        estimatedTokensUsed = history.reduce(summaryTokens) { $0 + $1.estimatedTokens }
+    }
+
+    private func buildSummarySection() -> String? {
+        guard let historicalSummary,
+              !historicalSummary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return nil
+        }
+
+        return historicalSummary
+    }
+
+    private func mergeHistorySummary(existing: String?, droppedTurns: [ConversationTurn]) -> String? {
+        let nextSummary = summarizeTurns(droppedTurns)
+        guard !nextSummary.isEmpty else { return existing }
+        guard let existing, !existing.isEmpty else { return nextSummary }
+        return summarizeSummarySegments([existing, nextSummary])
+    }
+
+    private func summarizeTurns(_ turns: [ConversationTurn]) -> String {
+        guard !turns.isEmpty else { return "" }
+
+        let interviewerTurns = turns.filter { $0.speaker == .interviewer }.suffix(3)
+        let candidateTurns = turns.filter { $0.speaker == .candidate }.suffix(3)
+        let categories = turns
+            .filter { $0.speaker == .interviewer }
+            .map(\.questionCategory.rawValue)
+            .filter { $0 != QuestionCategory.unknown.rawValue }
+
+        var segments: [String] = []
+        if !categories.isEmpty {
+            let topicText = Array(NSOrderedSet(array: categories).array as? [String] ?? categories)
+                .prefix(3)
+                .joined(separator: ", ")
+            segments.append("Earlier topics: \(topicText).")
+        }
+
+        if !interviewerTurns.isEmpty {
+            let promptText = interviewerTurns
+                .map { Self.clampSummaryText($0.text) }
+                .joined(separator: " | ")
+            segments.append("Asked before: \(promptText).")
+        }
+
+        if !candidateTurns.isEmpty {
+            let answerText = candidateTurns
+                .map { Self.clampSummaryText($0.text) }
+                .joined(separator: " | ")
+            segments.append("I already covered: \(answerText).")
+        }
+
+        return summarizeSummarySegments(segments)
+    }
+
+    private func summarizeSummarySegments(_ segments: [String]) -> String {
+        segments
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .suffix(AppConfig.historySummaryMaxItems)
+            .joined(separator: "\n")
+    }
+
+    private static func clampSummaryText(_ text: String) -> String {
+        clampProfileText(text, limit: 140)
+    }
+
+    private static func clampProfileText(_ text: String, limit: Int) -> String {
+        let flattened = text
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+
+        guard flattened.count > limit else { return flattened }
+        let index = flattened.index(flattened.startIndex, offsetBy: limit)
+        return flattened[..<index].trimmingCharacters(in: .whitespacesAndNewlines) + "..."
+    }
+
+    private static func estimateTokens(in text: String) -> Int {
+        max(1, text.count / 4)
     }
 }

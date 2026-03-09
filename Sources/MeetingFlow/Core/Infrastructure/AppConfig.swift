@@ -69,6 +69,19 @@ public enum AppConfig {
     public static let maxHistoryTurns: Int = 20
     /// Request timeout in seconds.
     public static let apiTimeoutSeconds: Double = 12.0
+    /// Debounce window before refreshing subscription usage after a response.
+    public static let usageRefreshDebounceSeconds: Double = 1.5
+    /// Whether alternatives should be generated automatically after the primary answer.
+    public static let autoGenerateAlternativesByDefault = false
+    /// How many recent turns are kept verbatim once older turns are summarized.
+    public static let summarizedHistoryRetentionTurns = 12
+    /// Maximum number of lines retained in the deterministic history summary.
+    public static let historySummaryMaxItems = 6
+    /// Character budgets for prompt profile sections.
+    public static let promptCompanyNameMaxCharacters = 120
+    public static let promptJobDescriptionMaxCharacters = 1_200
+    public static let promptResumeMaxCharacters = 1_600
+    public static let promptExtraContextMaxCharacters = 700
 
     // MARK: Rate Limiting
     /// Requests per minute ceiling (free tier safe default).

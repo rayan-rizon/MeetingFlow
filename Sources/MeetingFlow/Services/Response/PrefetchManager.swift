@@ -9,8 +9,26 @@ private struct FollowUpGenerationItem: Decodable {
     let answer: String
 }
 
+private struct SilenceSuggestionEnvelope: Decodable {
+    let suggestions: [SilenceSuggestionItem]
+}
+
+private struct SilenceSuggestionItem: Decodable {
+    let text: String
+    let kind: SilenceSuggestion.Kind
+}
+
 private struct FollowUpSuggestionCacheEntry {
     let suggestions: [String]
+    let createdAt: Date
+
+    var isExpired: Bool {
+        Date().timeIntervalSince(createdAt) > AppConfig.followUpSuggestionCacheTTLSeconds
+    }
+}
+
+private struct SilenceSuggestionCacheEntry {
+    let suggestions: [SilenceSuggestion]
     let createdAt: Date
 
     var isExpired: Bool {
@@ -40,8 +58,10 @@ public actor PrefetchManager {
     private var activeTasks: [String: Task<Void, Never>] = [:]
     private var isPaused: Bool = false
     private var latestSuggestions: [String] = []
+    private var latestSilenceSuggestions: [SilenceSuggestion] = []
     private var latestFingerprint: String?
     private var suggestionCache: [String: FollowUpSuggestionCacheEntry] = [:]
+    private var silenceSuggestionCache: [String: SilenceSuggestionCacheEntry] = [:]
 
     // Hit rate tracking
     private var totalPrefetched: Int = 0
@@ -118,13 +138,16 @@ public actor PrefetchManager {
     /// Clear any cached suggestions when a new session starts.
     public func clearSuggestions() {
         latestSuggestions.removeAll()
+        latestSilenceSuggestions.removeAll()
         latestFingerprint = nil
         suggestionCache.removeAll()
+        silenceSuggestionCache.removeAll()
         cancelAll()
     }
 
     public func invalidateCurrentSuggestions() {
         latestSuggestions.removeAll()
+        latestSilenceSuggestions.removeAll()
         latestFingerprint = nil
         cancelAll()
     }
@@ -133,33 +156,38 @@ public actor PrefetchManager {
         snapshot: FollowUpContextSnapshot,
         profile: UserProfile,
         maxResults: Int = AppConfig.prefetchMaxConcurrent
-    ) async -> [String] {
+    ) async -> [SilenceSuggestion] {
         pruneSuggestionCache()
+
+        guard snapshot.hasCandidateParticipation else {
+            latestSilenceSuggestions = []
+            latestFingerprint = nil
+            return []
+        }
 
         let fingerprint = snapshot.fingerprint
         latestFingerprint = fingerprint
 
-        if let cached = suggestionCache[fingerprint], !cached.isExpired {
-            latestSuggestions = cached.suggestions
+        if let cached = silenceSuggestionCache[fingerprint], !cached.isExpired {
+            latestSilenceSuggestions = cached.suggestions
             return Array(cached.suggestions.prefix(maxResults))
         }
 
-        let fallback = predictor.predict(
+        let fallback = predictor.predictSilenceSuggestions(
             snapshot: snapshot,
-            categoryHint: snapshot.categoryHint,
             role: profile.role,
             meetingType: profile.meetingType,
             maxResults: maxResults
         )
-        latestSuggestions = []
+        latestSilenceSuggestions = []
 
         guard !isPaused, HardwareInfo.current.canPrefetch else {
-            latestSuggestions = fallback
+            latestSilenceSuggestions = fallback
             return fallback
         }
 
         do {
-            let generated = try await generateSuggestionsWithTimeout(
+            let generated = try await generateSilenceSuggestionsWithTimeout(
                 snapshot: snapshot,
                 profile: profile,
                 maxResults: maxResults
@@ -171,19 +199,19 @@ public actor PrefetchManager {
 
             if !generated.isEmpty {
                 let aiSuggestions = Array(generated.prefix(maxResults))
-                latestSuggestions = aiSuggestions
-                suggestionCache[fingerprint] = FollowUpSuggestionCacheEntry(suggestions: aiSuggestions, createdAt: Date())
+                latestSilenceSuggestions = aiSuggestions
+                silenceSuggestionCache[fingerprint] = SilenceSuggestionCacheEntry(suggestions: aiSuggestions, createdAt: Date())
                 return aiSuggestions
             }
 
-            latestSuggestions = fallback
+            latestSilenceSuggestions = fallback
             return fallback
         } catch SilenceSuggestionError.timeout {
             guard latestFingerprint == fingerprint else {
                 return []
             }
 
-            latestSuggestions = fallback
+            latestSilenceSuggestions = fallback
             return fallback
         } catch is CancellationError {
             return []
@@ -194,7 +222,7 @@ public actor PrefetchManager {
                 return []
             }
 
-            latestSuggestions = fallback
+            latestSilenceSuggestions = fallback
             return fallback
         }
     }
@@ -298,13 +326,13 @@ public actor PrefetchManager {
         activeTasks.removeValue(forKey: "batch")
     }
 
-    private func generateSuggestions(
+    private func generateSilenceSuggestions(
         snapshot: FollowUpContextSnapshot,
         profile: UserProfile,
         maxResults: Int
-    ) async throws -> [String] {
+    ) async throws -> [SilenceSuggestion] {
         let start = Date()
-        let prompt = buildGenerationPrompt(
+        let prompt = buildSilenceGenerationPrompt(
             snapshot: snapshot,
             profile: profile,
             maxResults: maxResults
@@ -318,9 +346,8 @@ public actor PrefetchManager {
             maxOutputTokens: AppConfig.followUpGenerationMaxOutputTokens
         )
 
-        let generated = parseGeneratedFollowUps(response)
-            .map(\.question)
-            .filter { !$0.isEmpty }
+        let generated = parseGeneratedSilenceSuggestions(response)
+            .filter { !$0.text.isEmpty }
 
         let elapsed = Int(Date().timeIntervalSince(start) * 1000)
         await PerformanceProfiler.shared.record(.prefetchLatency, valueMs: Double(elapsed))
@@ -328,14 +355,14 @@ public actor PrefetchManager {
         return Array(generated.prefix(maxResults))
     }
 
-    private func generateSuggestionsWithTimeout(
+    private func generateSilenceSuggestionsWithTimeout(
         snapshot: FollowUpContextSnapshot,
         profile: UserProfile,
         maxResults: Int
-    ) async throws -> [String] {
-        try await withThrowingTaskGroup(of: [String].self) { group in
+    ) async throws -> [SilenceSuggestion] {
+        try await withThrowingTaskGroup(of: [SilenceSuggestion].self) { group in
             group.addTask {
-                try await self.generateSuggestions(
+                try await self.generateSilenceSuggestions(
                     snapshot: snapshot,
                     profile: profile,
                     maxResults: maxResults
@@ -353,6 +380,65 @@ public actor PrefetchManager {
             }
             return first
         }
+    }
+
+    private func buildSilenceGenerationPrompt(
+        snapshot: FollowUpContextSnapshot,
+        profile: UserProfile,
+        maxResults: Int
+    ) -> String {
+        let recentHistory = snapshot.recentTurns
+            .map(\.promptRepresentation)
+            .joined(separator: "\n")
+
+        var profileLines = [
+            "Meeting Type: \(profile.meetingType.displayName)",
+            "Role: \(profile.role)",
+            "Industry: \(profile.industry)",
+            "Experience Level: \(profile.experienceLevel)",
+            "CandidateHasSpoken: \(snapshot.hasCandidateParticipation ? "yes" : "no")"
+        ]
+
+        if !profile.companyName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            profileLines.append("Company: \(profile.companyName)")
+        }
+        if !snapshot.anchorTerms.isEmpty {
+            profileLines.append("Current Topic Hints: \(snapshot.anchorTerms.prefix(4).joined(separator: ", "))")
+        }
+
+        let directive = profile.meetingType == .interview
+            ? "Generate exactly \(maxResults) short candidate questions the user could naturally ask next."
+            : "Generate up to \(maxResults) natural next utterances for the user. Each suggestion may be a reply, clarification, or question."
+
+        let kindRule = profile.meetingType == .interview
+            ? "- Every suggestion kind must be `question`."
+            : "- Pick the most natural kind for the moment: `reply`, `clarification`, or `question`."
+
+        return """
+        \(directive)
+
+        Requirements:
+        - Base every suggestion on the actual conversation context below.
+        - Use the latest meaningful turn as the main anchor.
+        - If the candidate has not spoken yet, return an empty array.
+        - If the context is too thin, return fewer suggestions or an empty array instead of generic filler.
+        - Only include details that are present in the conversation or profile.
+        - Keep each suggestion short, natural, and specific.
+        \(kindRule)
+
+        Return strict JSON only:
+        {"suggestions":[{"text":"...","kind":"reply|clarification|question"}]}
+
+        Active Profile:
+        \(profileLines.joined(separator: "\n"))
+
+        Focus Turn Speaker: \(snapshot.focusTurn?.speaker.rawValue ?? "unknown")
+        Focus Turn Category: \(snapshot.categoryHint.rawValue)
+        Focus Turn: \(snapshot.focusTurn?.text ?? "No focus turn.")
+
+        Recent Conversation:
+        \(recentHistory.isEmpty ? "No recent history." : recentHistory)
+        """
     }
 
     private func buildGenerationPrompt(
@@ -437,6 +523,22 @@ public actor PrefetchManager {
         }
     }
 
+    private func parseGeneratedSilenceSuggestions(_ response: String) -> [SilenceSuggestion] {
+        guard let jsonData = extractJSONObject(from: response) else { return [] }
+
+        do {
+            let envelope = try JSONDecoder().decode(SilenceSuggestionEnvelope.self, from: jsonData)
+            return envelope.suggestions.compactMap { item in
+                let text = sanitize(item.text, maxLength: 140)
+                guard !text.isEmpty else { return nil }
+                return SilenceSuggestion(text: text, kind: item.kind)
+            }
+        } catch {
+            AppLogger.logError(error, context: "PrefetchManager.parseGeneratedSilenceSuggestions", logger: AppLogger.cache)
+            return []
+        }
+    }
+
     private func extractJSONObject(from text: String) -> Data? {
         guard let start = text.firstIndex(of: "{"),
               let end = text.lastIndex(of: "}")
@@ -468,5 +570,6 @@ public actor PrefetchManager {
 
     private func pruneSuggestionCache() {
         suggestionCache = suggestionCache.filter { !$0.value.isExpired }
+        silenceSuggestionCache = silenceSuggestionCache.filter { !$0.value.isExpired }
     }
 }

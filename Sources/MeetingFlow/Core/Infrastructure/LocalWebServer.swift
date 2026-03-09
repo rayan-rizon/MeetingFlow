@@ -38,6 +38,7 @@ public final class LocalWebServer: ObservableObject {
     // Token batching: accumulate rapid-fire tokens, flush every 50ms as one frame
     private var pendingTokens: String = ""
     private var tokenFlushTask: Task<Void, Never>?
+    private var pairingSecret: String?
 
     // MARK: - Public API
 
@@ -47,6 +48,7 @@ public final class LocalWebServer: ObservableObject {
 
         // Pre-load the companion HTML
         loadCompanionHTML()
+        pairingSecret = Self.generatePairingSecret()
 
         let params = NWParameters.tcp
         params.allowLocalEndpointReuse = true
@@ -68,7 +70,7 @@ public final class LocalWebServer: ObservableObject {
                 case .ready:
                     let port = listener.port?.rawValue ?? 0
                     self?.isRunning = true
-                    self?.localURL = Self.buildLocalURL(port: port)
+                    self?.localURL = Self.buildLocalURL(port: port, pairingSecret: self?.pairingSecret)
                     AppLogger.app.info("LocalWebServer: Listening on port \(port, privacy: .public)")
                     // Subscribe to AI events now that we are ready
                     self?.subscribeToEvents()
@@ -95,6 +97,7 @@ public final class LocalWebServer: ObservableObject {
         tokenFlushTask?.cancel()
         tokenFlushTask = nil
         pendingTokens = ""
+        pairingSecret = nil
         wsConnections.forEach { $0.cancel() }
         wsConnections.removeAll()
         listener?.cancel()
@@ -110,6 +113,7 @@ public final class LocalWebServer: ObservableObject {
 
     private func handleNewConnection(_ connection: NWConnection) {
         connection.start(queue: DispatchQueue.global(qos: .utility))
+        let pairingSecret = self.pairingSecret
 
         // Read the HTTP request
         connection.receive(minimumIncompleteLength: 1, maximumLength: 4096) { [weak self] data, _, isComplete, error in
@@ -119,6 +123,10 @@ public final class LocalWebServer: ObservableObject {
             }
 
             let requestStr = String(data: data, encoding: .utf8) ?? ""
+            guard Self.isAuthorized(requestStr, pairingSecret: pairingSecret) else {
+                Task { @MainActor in self.sendForbiddenResponse(to: connection) }
+                return
+            }
 
             // Safari / mobile browsers send "GET / HTTP/1.1" or "GET /favicon.ico ..."
             // WebSocket upgrades always contain the Upgrade header
@@ -157,6 +165,21 @@ public final class LocalWebServer: ObservableObject {
         response.append(body)
 
         connection.send(content: response, completion: .contentProcessed { _ in
+            connection.cancel()
+        })
+    }
+
+    private func sendForbiddenResponse(to connection: NWConnection) {
+        let response = [
+            "HTTP/1.1 403 Forbidden",
+            "Content-Type: text/plain; charset=utf-8",
+            "Content-Length: 9",
+            "Connection: close",
+            "",
+            "Forbidden"
+        ].joined(separator: "\r\n")
+
+        connection.send(content: response.data(using: .utf8), completion: .contentProcessed { _ in
             connection.cancel()
         })
     }
@@ -383,7 +406,7 @@ public final class LocalWebServer: ObservableObject {
 
     // MARK: - Hostname Resolution
 
-    private static func buildLocalURL(port: UInt16) -> URL? {
+    private static func buildLocalURL(port: UInt16, pairingSecret: String?) -> URL? {
         // Try to find a non-loopback IPv4 address on the local network
         var ifaddr: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&ifaddr) == 0 else { return nil }
@@ -400,12 +423,49 @@ public final class LocalWebServer: ObservableObject {
                 let ip = String(cString: hostname)
                 // Skip loopback
                 if ip != "127.0.0.1" {
-                    return URL(string: "http://\(ip):\(port)")
+                    return buildScopedURL(host: ip, port: port, pairingSecret: pairingSecret)
                 }
             }
             current = interface.ifa_next
         }
-        return URL(string: "http://127.0.0.1:\(port)")
+        return buildScopedURL(host: "127.0.0.1", port: port, pairingSecret: pairingSecret)
+    }
+
+    private static func buildScopedURL(host: String, port: UInt16, pairingSecret: String?) -> URL? {
+        var components = URLComponents()
+        components.scheme = "http"
+        components.host = host
+        components.port = Int(port)
+        components.path = "/"
+        if let pairingSecret {
+            components.queryItems = [URLQueryItem(name: "pair", value: pairingSecret)]
+        }
+        return components.url
+    }
+
+    private static func generatePairingSecret() -> String {
+        UUID().uuidString.replacingOccurrences(of: "-", with: "")
+    }
+
+    nonisolated private static func isAuthorized(_ request: String, pairingSecret: String?) -> Bool {
+        guard let requestTarget = Self.requestTarget(from: request),
+              let pairingSecret else {
+            return false
+        }
+
+        guard let components = URLComponents(string: "http://localhost\(requestTarget)"),
+              let receivedSecret = components.queryItems?.first(where: { $0.name == "pair" })?.value else {
+            return false
+        }
+
+        return receivedSecret == pairingSecret
+    }
+
+    nonisolated private static func requestTarget(from request: String) -> String? {
+        guard let requestLine = request.components(separatedBy: "\r\n").first else { return nil }
+        let parts = requestLine.split(separator: " ")
+        guard parts.count >= 2 else { return nil }
+        return String(parts[1])
     }
 }
 

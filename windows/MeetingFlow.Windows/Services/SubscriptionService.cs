@@ -8,6 +8,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
+using System.Linq;
 
 namespace MeetingFlow.Windows.Services;
 
@@ -19,6 +20,15 @@ public sealed class SubscriptionService : INotifyPropertyChanged
 {
     // ── Singleton ─────────────────────────────────────────
     public static readonly SubscriptionService Shared = new();
+    private static readonly string[] ModelPreferenceOrder =
+    [
+        "gemini-2.5-flash",
+        "gemini-2.5-pro",
+        "gemini-2.0-flash",
+        "gemini-2.5-flash-lite",
+        "gemini-3.0-flash",
+        "gemini-3.0-pro"
+    ];
 
     // ── State ─────────────────────────────────────────────
     private PlanRow? _currentPlan;
@@ -76,9 +86,32 @@ public sealed class SubscriptionService : INotifyPropertyChanged
 
     public List<string> AllowedModels => CurrentPlan?.AllowedModels ?? new List<string> { "gemini-2.5-flash-lite" };
 
+    public List<string> AvailableGeminiModels => AllowedModels
+        .Distinct(StringComparer.Ordinal)
+        .OrderBy(ModelSortKey)
+        .ToList();
+
     public bool IsModelAllowed(string modelRawValue) => AllowedModels.Contains(modelRawValue);
 
     public int MaxRPM => CurrentPlan?.MaxRpm ?? 8;
+
+    public bool CanStartBillableRequest
+    {
+        get
+        {
+            if (CurrentPlan is null || UsageSummary is null)
+            {
+                return true;
+            }
+
+            if (CurrentPlan.UsageLimitMinutes < 0)
+            {
+                return true;
+            }
+
+            return UsageSummary.TotalMinutes < CurrentPlan.UsageLimitMinutes;
+        }
+    }
 
     /// <summary>
     /// Detect if the system locale is Bangladeshi for BDT pricing.
@@ -94,6 +127,15 @@ public sealed class SubscriptionService : INotifyPropertyChanged
 
     // ── Init ──────────────────────────────────────────────
     private SubscriptionService() { }
+
+    public void Reset()
+    {
+        CurrentPlan = null;
+        Subscription = null;
+        UsageSummary = null;
+        AllPlans = new List<PlanRow>();
+        IsLoading = false;
+    }
 
     // ── Data Loading ──────────────────────────────────────
     public async Task RefreshAsync()
@@ -177,6 +219,26 @@ public sealed class SubscriptionService : INotifyPropertyChanged
             var amount = usdCents / 100.0;
             return $"${amount:F2}";
         }
+    }
+
+    public string ClampModelSelection(string? preferredModel)
+    {
+        var fallback = AvailableGeminiModels.FirstOrDefault() ?? "gemini-2.5-flash-lite";
+        if (string.IsNullOrWhiteSpace(preferredModel))
+        {
+            return fallback;
+        }
+
+        return IsModelAllowed(preferredModel) ? preferredModel : fallback;
+    }
+
+    public string EffectiveModel(string? preferredModel) => ClampModelSelection(preferredModel);
+
+    private static int ModelSortKey(string model)
+    {
+        var index = Array.FindIndex(ModelPreferenceOrder, candidate =>
+            string.Equals(candidate, model, StringComparison.Ordinal));
+        return index >= 0 ? index : int.MaxValue;
     }
 
     // ── INotifyPropertyChanged ────────────────────────────

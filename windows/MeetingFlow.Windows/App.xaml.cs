@@ -67,7 +67,8 @@ public partial class App : Application
 
         ShowOverlay();
 
-        if (AppPreferences.Shared.CompanionModeEnabled || AppPreferences.Shared.MobileSyncEnabled)
+        if ((AppPreferences.Shared.CompanionModeEnabled || AppPreferences.Shared.MobileSyncEnabled) &&
+            SupabaseService.Shared.IsAuthenticated)
         {
             LocalWebServer.Shared.Start();
         }
@@ -335,22 +336,43 @@ public partial class App : Application
         UpdateTrayStats();
     }
 
-    private void HandleSupabaseStateChanged(object? sender, PropertyChangedEventArgs e)
+    private async void HandleSupabaseStateChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (!string.IsNullOrEmpty(e.PropertyName) && e.PropertyName != nameof(SupabaseService.IsAuthenticated))
+        if (!string.IsNullOrEmpty(e.PropertyName) &&
+            e.PropertyName != nameof(SupabaseService.IsAuthenticated) &&
+            e.PropertyName != nameof(SupabaseService.CurrentUser))
         {
             return;
         }
 
-        UpdateAuthMenu();
+        await Dispatcher.InvokeAsync(() =>
+        {
+            UpdateAuthMenu();
+            ApplyLocalScopeFromAuth();
+        });
+
         if (SupabaseService.Shared.IsAuthenticated)
         {
-            _authWindow?.Hide();
-            _ = SubscriptionService.Shared.RefreshAsync();
+            await Dispatcher.InvokeAsync(() => _authWindow?.Hide());
+            await SubscriptionService.Shared.RefreshAsync();
+
+            await Dispatcher.InvokeAsync(() =>
+            {
+                if (AppPreferences.Shared.CompanionModeEnabled || AppPreferences.Shared.MobileSyncEnabled)
+                {
+                    LocalWebServer.Shared.Stop();
+                    LocalWebServer.Shared.Start();
+                }
+            });
             return;
         }
 
-        _session?.StopSession();
+        await Dispatcher.InvokeAsync(() =>
+        {
+            SubscriptionService.Shared.Reset();
+            _session?.StopSession();
+            LocalWebServer.Shared.Stop();
+        });
     }
 
     private async Task HandleProtocolActivationAsync(string arg)
@@ -400,7 +422,14 @@ public partial class App : Application
             MessageBoxButton.OK,
             MessageBoxImage.Error);
     }
-}
 
+    private static void ApplyLocalScopeFromAuth()
+    {
+        var userId = SupabaseService.Shared.IsAuthenticated ? SupabaseService.Shared.CurrentUser?.Id : null;
+        ProfileManager.Shared.ReloadForUser(userId);
+        SessionStore.Shared.ReloadForUser(userId);
+        ResponseCache.Shared.SwitchScope(userId);
+    }
+}
 
 

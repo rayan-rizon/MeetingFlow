@@ -13,6 +13,7 @@ use std::sync::Mutex;
 #[derive(uniffi::Object)]
 pub struct ContextManager {
     history: Mutex<Vec<ConversationTurn>>,
+    summary: Mutex<String>,
     max_context_tokens: i32,
     #[allow(dead_code)]
     max_history_turns: usize,
@@ -25,6 +26,7 @@ impl ContextManager {
     pub fn new() -> Self {
         Self {
             history: Mutex::new(Vec::new()),
+            summary: Mutex::new(String::new()),
             max_context_tokens: AppConfig::MAX_CONTEXT_TOKENS,
             max_history_turns: AppConfig::MAX_HISTORY_TURNS,
         }
@@ -32,13 +34,25 @@ impl ContextManager {
 
     /// Add a conversation turn to the history.
     pub fn add_turn(&self, turn: ConversationTurn) {
-        let mut history = self.history.lock().expect("history lock poisoned");
-        history.push(turn);
-        // Trim to max history turns
-        let max = self.max_history_turns;
-        if history.len() > max {
-            let excess = history.len() - max;
-            history.drain(..excess);
+        let dropped_turns = {
+            let mut history = self.history.lock().expect("history lock poisoned");
+            history.push(turn);
+
+            let max = self.max_history_turns;
+            if history.len() > max {
+                let excess = history.len() - max;
+                history.drain(..excess).collect::<Vec<_>>()
+            } else {
+                Vec::new()
+            }
+        };
+
+        if !dropped_turns.is_empty() {
+            let next_summary = summarize_turns(&dropped_turns);
+            if !next_summary.is_empty() {
+                let mut summary = self.summary.lock().expect("summary lock poisoned");
+                *summary = merge_summary_segments(&[summary.clone(), next_summary]);
+            }
         }
     }
 
@@ -76,6 +90,7 @@ impl ContextManager {
     /// Clear all conversation history (new session).
     pub fn clear_history(&self) {
         self.history.lock().expect("history lock poisoned").clear();
+        self.summary.lock().expect("summary lock poisoned").clear();
     }
 
     /// Get the last N turns as a snapshot (for platform UI display).
@@ -89,7 +104,8 @@ impl ContextManager {
     pub fn summarize_history(&self) -> String {
         let history = self.history.lock().expect("history lock poisoned");
         if history.is_empty() {
-            return String::new();
+            let summary = self.summary.lock().expect("summary lock poisoned");
+            return summary.clone();
         }
 
         let total_turns = history.len();
@@ -103,10 +119,17 @@ impl ContextManager {
             .count();
         let topics = extract_topics_from(&history);
 
-        format!(
+        let live_summary = format!(
             "Conversation summary: {} total turns ({} interviewer, {} candidate). Topics covered: {}",
             total_turns, interviewer_turns, candidate_turns, topics
-        )
+        );
+
+        let summary = self.summary.lock().expect("summary lock poisoned");
+        if summary.is_empty() {
+            live_summary
+        } else {
+            merge_summary_segments(&[summary.clone(), live_summary])
+        }
     }
 }
 
@@ -114,8 +137,16 @@ impl ContextManager {
     /// Format the conversation history for inclusion in a prompt.
     fn format_history(&self) -> String {
         let history = self.history.lock().expect("history lock poisoned");
+        let summary = self.summary.lock().expect("summary lock poisoned").clone();
         let mut token_budget = self.max_context_tokens;
         let mut lines = Vec::new();
+        let mut summary_text = String::new();
+
+        if !summary.is_empty() {
+            summary_text = format!("Earlier summary: {}", summary);
+            let summary_tokens = estimate_tokens(&summary_text);
+            token_budget = (token_budget - summary_tokens).max(0);
+        }
 
         // Build from most recent turns, respecting token budget
         for turn in history.iter().rev() {
@@ -132,7 +163,13 @@ impl ContextManager {
         }
 
         lines.reverse();
-        lines.join("\n")
+        if summary_text.is_empty() {
+            lines.join("\n")
+        } else if lines.is_empty() {
+            summary_text
+        } else {
+            format!("{}\n{}", summary_text, lines.join("\n"))
+        }
     }
 }
 
@@ -204,16 +241,114 @@ pub fn build_system_prompt(profile: &UserProfile) -> String {
     );
 
     if !profile.company_name.is_empty() {
-        prompt.push_str(&format!("\nCompany: {}", profile.company_name));
+        prompt.push_str(&format!(
+            "\nCompany: {}",
+            trim_text(&profile.company_name, AppConfig::PROMPT_COMPANY_NAME_MAX_CHARACTERS)
+        ));
     }
     if !profile.job_description.is_empty() {
-        prompt.push_str(&format!("\nJob Description: {}", profile.job_description));
+        prompt.push_str(&format!(
+            "\nJob Description: {}",
+            trim_text(
+                &profile.job_description,
+                AppConfig::PROMPT_JOB_DESCRIPTION_MAX_CHARACTERS,
+            )
+        ));
     }
     if !profile.extra_context.is_empty() {
-        prompt.push_str(&format!("\nAdditional Context: {}", profile.extra_context));
+        prompt.push_str(&format!(
+            "\nAdditional Context: {}",
+            trim_text(&profile.extra_context, AppConfig::PROMPT_EXTRA_CONTEXT_MAX_CHARACTERS)
+        ));
     }
 
     prompt
+}
+
+fn trim_text(text: &str, limit: usize) -> String {
+    let flattened = text
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    if flattened.chars().count() <= limit {
+        flattened
+    } else {
+        flattened.chars().take(limit).collect::<String>() + "..."
+    }
+}
+
+fn summarize_turns(turns: &[ConversationTurn]) -> String {
+    if turns.is_empty() {
+        return String::new();
+    }
+
+    let categories = turns
+        .iter()
+        .filter(|turn| matches!(turn.speaker, SpeakerLabel::Interviewer))
+        .map(|turn| turn.question_category.display_name())
+        .filter(|value| *value != QuestionCategory::Unknown.display_name())
+        .collect::<Vec<_>>();
+
+    let interviewer_prompts = turns
+        .iter()
+        .filter(|turn| matches!(turn.speaker, SpeakerLabel::Interviewer))
+        .rev()
+        .take(3)
+        .map(|turn| trim_text(&turn.text, 100))
+        .collect::<Vec<_>>();
+
+    let candidate_points = turns
+        .iter()
+        .filter(|turn| matches!(turn.speaker, SpeakerLabel::Candidate))
+        .rev()
+        .take(3)
+        .map(|turn| trim_text(&turn.text, 100))
+        .collect::<Vec<_>>();
+
+    let mut segments = Vec::new();
+    if !categories.is_empty() {
+        let mut seen = Vec::new();
+        for category in categories {
+            if !seen.contains(&category) {
+                seen.push(category);
+            }
+            if seen.len() >= 3 {
+                break;
+            }
+        }
+        segments.push(format!("Earlier topics: {}.", seen.join(", ")));
+    }
+
+    if !interviewer_prompts.is_empty() {
+        let prompts = interviewer_prompts.into_iter().rev().collect::<Vec<_>>();
+        segments.push(format!("Asked before: {}.", prompts.join(" | ")));
+    }
+
+    if !candidate_points.is_empty() {
+        let answers = candidate_points.into_iter().rev().collect::<Vec<_>>();
+        segments.push(format!("I already covered: {}.", answers.join(" | ")));
+    }
+
+    merge_summary_segments(&segments)
+}
+
+fn merge_summary_segments(segments: &[String]) -> String {
+    segments
+        .iter()
+        .flat_map(|segment| segment.lines())
+        .map(|line| line.trim().to_string())
+        .filter(|line| !line.is_empty())
+        .rev()
+        .take(AppConfig::HISTORY_SUMMARY_MAX_ITEMS)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn estimate_tokens(text: &str) -> i32 {
+    ((text.chars().count() as i32) / 4).max(1)
 }
 
 #[cfg(test)]
@@ -235,5 +370,30 @@ mod tests {
         profile.company_name = "Google".to_string();
         let prompt = build_system_prompt(&profile);
         assert!(prompt.contains("Company: Google"));
+    }
+
+    #[test]
+    fn test_summary_preserved_when_history_overflows() {
+        let manager = ContextManager::new();
+
+        for index in 0..(AppConfig::MAX_HISTORY_TURNS + 4) {
+            let speaker = if index % 2 == 0 {
+                SpeakerLabel::Interviewer
+            } else {
+                SpeakerLabel::Candidate
+            };
+            let mut turn = ConversationTurn::new(
+                speaker,
+                format!("Turn {} focused on system design trade-offs", index),
+                0.95,
+            );
+            turn.question_category = QuestionCategory::Technical;
+            manager.add_turn(turn);
+        }
+
+        let summary = manager.summarize_history();
+        assert!(summary.contains("Earlier topics: Technical."));
+        assert!(summary.contains("Turn 0 focused on system design trade-offs"));
+        assert_eq!(manager.turn_count() as usize, AppConfig::MAX_HISTORY_TURNS);
     }
 }

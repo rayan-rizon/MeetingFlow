@@ -23,11 +23,16 @@ public final class ResponseManager: ObservableObject {
     @Published public private(set) var isOnline: Bool = true
     @Published public private(set) var questionsAnswered: Int = 0
     @Published public private(set) var isGeneratingAlternatives: Bool = false
+    @Published public private(set) var primaryRequestsThisSession: Int = 0
+    @Published public private(set) var alternativeRequestsThisSession: Int = 0
+    @Published public private(set) var alternativeErrorMessage: String?
     /// P2: Tracks which alternative the user is currently viewing (0 = primary).
     @Published public var selectedAlternativeIndex: Int = 0
 
     /// Convenience accessor for the first alternative response.
     public var alternativeResponse: AIResponse? { alternatives.first }
+    public var latestPrimaryResponse: AIResponse? { responseHistory.last }
+    public var displayedResponse: AIResponse? { currentResponse ?? latestPrimaryResponse }
 
     // MARK: - Singleton
 
@@ -47,6 +52,7 @@ public final class ResponseManager: ObservableObject {
     private var cancellables   = Set<AnyCancellable>()
     private var generationTask: Task<Void, Never>?
     private var alternativesTask: Task<Void, Never>?
+    private var usageRefreshTask: Task<Void, Never>?
     private var alternativesRequestID: Int = 0
     private var inputTokensThisSession  = 0
     private var outputTokensThisSession = 0
@@ -107,16 +113,18 @@ public final class ResponseManager: ObservableObject {
               isOnline else { return }
         latestInterviewerTurn = lastTurn
         resetAlternatives()
+        if let latestPrimaryResponse {
+            currentResponse = latestPrimaryResponse
+        }
         
         // Temporarily remove from cache to ensure fresh hit
         Task {
-            await cache.clearAll()
+            await cache.remove(key: lastTurn.text)
         }
         
         let responseId = UUID()
         isGenerating = true
         streamingText = ""
-        currentResponse = nil
         EventBus.shared.publish(.responseGenerationStarted(responseId: responseId))
         
         generationTask = Task {
@@ -127,7 +135,15 @@ public final class ResponseManager: ObservableObject {
             let temperature = Self.temperatureForMeetingType(profile.meetingType)
             
             do {
-                let model = AppConfig.primaryGeminiModel
+                guard SubscriptionService.shared.canStartBillableRequest else {
+                    throw AppError.rateLimitExceeded(
+                        retryAfter: 60,
+                        message: "Monthly AI usage exhausted for the current plan."
+                    )
+                }
+
+                let model = selectedPrimaryModel()
+                self.primaryRequestsThisSession += 1
                 // Ask for a fresh take — naturally, not with meta-instructions
                 let regeneratePrompt = prompt + "\n\n(Give a fresh response to this — approach it from a slightly different angle or emphasis while staying equally strong and genuine.)"
                 let altText = try await apiClient.generateResponse(
@@ -142,6 +158,7 @@ public final class ResponseManager: ObservableObject {
                 let response = AIResponse(
                     id: responseId,
                     text: altText,
+                    questionText: lastTurn.text,
                     model: model,
                     confidence: 0.85,
                     questionCategory: lastTurn.questionCategory,
@@ -152,11 +169,16 @@ public final class ResponseManager: ObservableObject {
                 
                 await deliver(response: response, streaming: false)
                 
+            } catch is CancellationError {
+                await MainActor.run {
+                    self.isGenerating = false
+                    self.streamingText = ""
+                }
             } catch let error as AppError {
-                await deliverErrorResponse(for: lastTurn, responseId: responseId, start: start, error: error)
+                await handlePrimaryError(error, for: lastTurn, responseId: responseId, start: start, context: "ResponseManager.regenerate")
             } catch {
                 let appError = AppError.requestFailed(statusCode: 0, body: error.localizedDescription)
-                await deliverErrorResponse(for: lastTurn, responseId: responseId, start: start, error: appError)
+                await handlePrimaryError(appError, for: lastTurn, responseId: responseId, start: start, context: "ResponseManager.regenerate")
             }
         }
     }
@@ -201,9 +223,6 @@ public final class ResponseManager: ObservableObject {
                     latencyMs: Int(Date().timeIntervalSince(start) * 1000)
                 )
                 await deliver(response: response, streaming: false)
-                if Self.shouldAutoGenerateAlternatives(for: turn.questionCategory) {
-                    requestAlternativeGeneration(for: turn, primary: cached.answer)
-                }
                 AppLogger.ai.info("Cache HIT — skipped delay & API call")
                 return
             }
@@ -217,25 +236,21 @@ public final class ResponseManager: ObservableObject {
 
             // 4. Live Gemini streaming
             try Task.checkCancellation()
+            guard SubscriptionService.shared.canStartBillableRequest else {
+                throw AppError.rateLimitExceeded(
+                    retryAfter: 60,
+                    message: "Monthly AI usage exhausted for the current plan."
+                )
+            }
             await streamFromGemini(for: turn, responseId: responseId, start: start)
 
         } catch is CancellationError {
             isGenerating = false
         } catch let error as AppError {
-            AppLogger.logError(error, context: "ResponseManager.generate", logger: AppLogger.ai)
-            if error.requiresOfflineFallback || !isOnline {
-                await deliverTemplateResponse(for: turn, responseId: responseId, start: start)
-            } else {
-                await deliverErrorResponse(for: turn, responseId: responseId, start: start, error: error)
-            }
+            await handlePrimaryError(error, for: turn, responseId: responseId, start: start, context: "ResponseManager.generate")
         } catch {
-            AppLogger.logError(error, context: "ResponseManager.generate", logger: AppLogger.ai)
-            if !isOnline {
-                await deliverTemplateResponse(for: turn, responseId: responseId, start: start)
-            } else {
-                let appError = AppError.requestFailed(statusCode: 0, body: error.localizedDescription)
-                await deliverErrorResponse(for: turn, responseId: responseId, start: start, error: appError)
-            }
+            let appError = AppError.requestFailed(statusCode: 0, body: error.localizedDescription)
+            await handlePrimaryError(appError, for: turn, responseId: responseId, start: start, context: "ResponseManager.generate")
         }
     }
 
@@ -251,10 +266,12 @@ public final class ResponseManager: ObservableObject {
         let profile = ProfileManager.shared.activeProfile
         let temperature = Self.temperatureForMeetingType(profile.meetingType)
         var fullText = ""
+        var finishedCleanly = false
 
         do {
-            let model = AppConfig.primaryGeminiModel
-            let stream = await apiClient.streamResponse(
+            let model = selectedPrimaryModel()
+            primaryRequestsThisSession += 1
+            let stream = await apiClient.streamResponseEvents(
                 prompt: prompt,
                 systemInstruction: systemInstruction,
                 model: model,
@@ -262,11 +279,31 @@ public final class ResponseManager: ObservableObject {
                 maxOutputTokens: profile.length.maxOutputTokens
             )
 
-            for try await token in stream {
+            for try await event in stream {
                 try Task.checkCancellation()
-                fullText += token
-                streamingText = fullText
-                EventBus.shared.publish(.responseToken(token: token, responseId: responseId))
+                switch event {
+                case .token(let token):
+                    fullText += token
+                    streamingText = fullText
+                    EventBus.shared.publish(.responseToken(token: token, responseId: responseId))
+                case .completed(let clean):
+                    finishedCleanly = clean
+                }
+            }
+
+            if !Self.shouldAcceptCompletedStream(fullText: fullText, finishedCleanly: finishedCleanly) {
+                AppLogger.ai.warning("Gemini stream ended without terminal marker. Retrying once with non-streaming generation.")
+                guard let recovered = try await recoverIncompleteStream(
+                    prompt: prompt,
+                    systemInstruction: systemInstruction,
+                    model: model,
+                    temperature: temperature,
+                    maxOutputTokens: profile.length.maxOutputTokens
+                ), !recovered.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    await deliverTemplateResponse(for: turn, responseId: responseId, start: start)
+                    return
+                }
+                fullText = recovered
             }
 
             guard !fullText.isEmpty else {
@@ -308,25 +345,48 @@ public final class ResponseManager: ObservableObject {
             // Phase 4: Record end-to-end latency
             await PerformanceProfiler.shared.record(.endToEndLatency, valueMs: Double(latencyMs))
             await PerformanceProfiler.shared.record(.apiLatency, valueMs: Double(latencyMs))
-
-            if Self.shouldAutoGenerateAlternatives(for: turn.questionCategory) {
-                requestAlternativeGeneration(for: turn, primary: fullText)
-            }
+        } catch is CancellationError {
+            isGenerating = false
+            streamingText = ""
         } catch let error as AppError {
-            AppLogger.logError(error, context: "ResponseManager.stream", logger: AppLogger.ai)
-            if error.requiresOfflineFallback || !isOnline {
-                await deliverTemplateResponse(for: turn, responseId: responseId, start: start)
-            } else {
-                await deliverErrorResponse(for: turn, responseId: responseId, start: start, error: error)
-            }
+            await handlePrimaryError(error, for: turn, responseId: responseId, start: start, context: "ResponseManager.stream")
         } catch {
-            AppLogger.logError(error, context: "ResponseManager.stream", logger: AppLogger.ai)
-            if !isOnline {
-                await deliverTemplateResponse(for: turn, responseId: responseId, start: start)
-            } else {
-                let appError = AppError.requestFailed(statusCode: 0, body: error.localizedDescription)
-                await deliverErrorResponse(for: turn, responseId: responseId, start: start, error: appError)
-            }
+            let appError = AppError.requestFailed(statusCode: 0, body: error.localizedDescription)
+            await handlePrimaryError(appError, for: turn, responseId: responseId, start: start, context: "ResponseManager.stream")
+        }
+    }
+
+    private func recoverIncompleteStream(
+        prompt: String,
+        systemInstruction: String,
+        model: GeminiModel,
+        temperature: Double,
+        maxOutputTokens: Int
+    ) async throws -> String? {
+        primaryRequestsThisSession += 1
+        let recovered = try await apiClient.generateResponse(
+            prompt: prompt,
+            systemInstruction: systemInstruction,
+            model: model,
+            temperature: temperature,
+            maxOutputTokens: maxOutputTokens
+        )
+
+        return recovered.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : recovered
+    }
+
+    private func handlePrimaryError(
+        _ error: AppError,
+        for turn: ConversationTurn,
+        responseId: UUID,
+        start: Date,
+        context: StaticString
+    ) async {
+        AppLogger.logError(error, context: String(describing: context), logger: AppLogger.ai)
+        if Self.shouldUseTemplateFallback(for: error, isOnline: isOnline) {
+            await deliverTemplateResponse(for: turn, responseId: responseId, start: start)
+        } else {
+            await deliverErrorResponse(for: turn, responseId: responseId, start: start, error: error)
         }
     }
 
@@ -382,13 +442,11 @@ public final class ResponseManager: ObservableObject {
         responseHistory.append(response)
         streamingText = ""
         isGenerating = false
+        selectedAlternativeIndex = 0
         questionsAnswered += 1
         updateCostEstimate()
         
-        // Refresh usage summary from server to reflect the latest increment
-        Task {
-            await SubscriptionService.shared.refresh()
-        }
+        scheduleUsageRefresh()
         
         EventBus.shared.publish(.responseComplete(response))
         AppLogger.ai.info("Response delivered: \(response.latencyMs, privacy: .public)ms confidence=\(response.confidence, privacy: .public) template=\(response.isTemplate, privacy: .public)")
@@ -397,6 +455,7 @@ public final class ResponseManager: ObservableObject {
     // MARK: - Alternative Generation (P2: Carousel)
 
     public nonisolated static func shouldAutoGenerateAlternatives(for category: QuestionCategory) -> Bool {
+        guard AppConfig.autoGenerateAlternativesByDefault else { return false }
         switch category {
         case .behavioral, .technical, .caseStudy, .systemDesign:
             return true
@@ -425,62 +484,55 @@ public final class ResponseManager: ObservableObject {
             return
         }
 
+        alternativeErrorMessage = nil
         requestAlternativeGeneration(for: turn, primary: primary)
     }
 
     /// Generate 2 alternative answers in background for carousel display.
-    private func generateAlternatives(for turn: ConversationTurn, primary: String) async {
-        guard alternatives.isEmpty else { return }
-        guard !primary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+    private func generateAlternatives(for turn: ConversationTurn, primary: String) async throws -> [AIResponse] {
+        guard alternatives.isEmpty else { return [] }
+        guard !primary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
 
         let systemInstruction = context.buildSystemInstruction()
         let promptBase = context.buildPrompt(for: turn.text)
         let profile = ProfileManager.shared.activeProfile
         let temperature = Self.temperatureForMeetingType(profile.meetingType)
 
-        do {
-            // Ask for two distinct alternative responses, separated by ---
-            // Using prose instruction rather than rigid format tags to avoid
-            // structural leakage into the generated text.
-            let batchPrompt = """
-            \(promptBase)
+        alternativeRequestsThisSession += 1
+        // Ask for two distinct alternative responses, separated by ---
+        // Using prose instruction rather than rigid format tags to avoid
+        // structural leakage into the generated text.
+        let batchPrompt = """
+        \(promptBase)
 
-            Write two different responses to the above — each taking a slightly different angle, emphasis, or approach, but both equally genuine and strong. Separate them with exactly three dashes on their own line: ---
-            Do not number them, label them, or add any preamble. Just the two responses separated by ---.
-            """
+        Write two different responses to the above — each taking a slightly different angle, emphasis, or approach, but both equally genuine and strong. Separate them with exactly three dashes on their own line: ---
+        Do not number them, label them, or add any preamble. Just the two responses separated by ---.
+        """
 
-            let response = try await apiClient.generateResponse(
-                prompt: batchPrompt,
-                systemInstruction: systemInstruction,
+        let response = try await apiClient.generateResponse(
+            prompt: batchPrompt,
+            systemInstruction: systemInstruction,
+            model: .gemini25FlashLite,
+            temperature: min(temperature + 0.1, 1.0),
+            maxOutputTokens: profile.length.maxOutputTokens * 2
+        )
+
+        var alts: [AIResponse] = []
+        let parts = parseAlternatives(response)
+
+        for altText in parts where !altText.isEmpty && altText != primary {
+            let alt = AIResponse(
+                text: altText,
+                questionText: turn.text,
                 model: .gemini25FlashLite,
-                temperature: min(temperature + 0.1, 1.0),
-                maxOutputTokens: profile.length.maxOutputTokens * 2
+                confidence: 0.72,
+                questionCategory: turn.questionCategory
             )
-
-            // Parse the two alternatives using --- delimiter
-            var alts: [AIResponse] = []
-            let parts = parseAlternatives(response)
-
-            for altText in parts where !altText.isEmpty && altText != primary {
-                let alt = AIResponse(
-                    text: altText,
-                    model: .gemini25FlashLite,
-                    confidence: 0.72,
-                    questionCategory: turn.questionCategory
-                )
-                alts.append(alt)
-                if alts.count >= 2 { break }
-            }
-
-            if !alts.isEmpty {
-                await MainActor.run {
-                    self.alternatives = alts
-                    self.selectedAlternativeIndex = 0
-                }
-            }
-        } catch {
-            // Alternatives are best-effort; silently ignore failures
+            alts.append(alt)
+            if alts.count >= 2 { break }
         }
+
+        return alts
     }
 
     private func requestAlternativeGeneration(for turn: ConversationTurn, primary: String) {
@@ -495,13 +547,40 @@ public final class ResponseManager: ObservableObject {
         alternativesTask = Task { [weak self] in
             guard let self else { return }
 
-            await self.generateAlternatives(for: turn, primary: primary)
-            guard !Task.isCancelled else { return }
+            defer {
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    guard self.alternativesRequestID == requestID else { return }
+                    self.isGeneratingAlternatives = false
+                    self.alternativesTask = nil
+                }
+            }
 
-            await MainActor.run {
-                guard self.alternativesRequestID == requestID else { return }
-                self.isGeneratingAlternatives = false
-                self.alternativesTask = nil
+            do {
+                let generated = try await self.generateAlternatives(for: turn, primary: primary)
+                guard !Task.isCancelled else { return }
+
+                await MainActor.run {
+                    guard self.alternativesRequestID == requestID else { return }
+                    if generated.isEmpty {
+                        self.alternativeErrorMessage = "No distinct alternatives available."
+                        return
+                    }
+
+                    self.alternatives = generated
+                    self.selectedAlternativeIndex = 0
+                    self.alternativeErrorMessage = nil
+                    if self.currentResponse == nil {
+                        self.currentResponse = self.latestPrimaryResponse
+                    }
+                }
+            } catch is CancellationError {
+                return
+            } catch {
+                await MainActor.run {
+                    guard self.alternativesRequestID == requestID else { return }
+                    self.alternativeErrorMessage = "Couldn't load variants right now."
+                }
             }
         }
     }
@@ -513,6 +592,7 @@ public final class ResponseManager: ObservableObject {
         alternatives = []
         selectedAlternativeIndex = 0
         isGeneratingAlternatives = false
+        alternativeErrorMessage = nil
     }
 
     /// Parse alternatives separated by "---" on its own line.
@@ -606,12 +686,49 @@ public final class ResponseManager: ObservableObject {
         }
     }
 
+    nonisolated static func shouldAcceptCompletedStream(fullText: String, finishedCleanly: Bool) -> Bool {
+        finishedCleanly && !fullText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    nonisolated static func shouldUseTemplateFallback(for error: AppError, isOnline: Bool) -> Bool {
+        error.requiresOfflineFallback || !isOnline
+    }
+
+    func replaceStateForTesting(
+        currentResponse: AIResponse?,
+        responseHistory: [AIResponse],
+        alternatives: [AIResponse] = [],
+        selectedAlternativeIndex: Int = 0,
+        alternativeErrorMessage: String? = nil,
+        isGenerating: Bool = false,
+        isGeneratingAlternatives: Bool = false,
+        latestInterviewerTurn: ConversationTurn? = nil,
+        isOnline: Bool = true
+    ) {
+        self.currentResponse = currentResponse
+        self.responseHistory = responseHistory
+        self.alternatives = alternatives
+        self.selectedAlternativeIndex = selectedAlternativeIndex
+        self.alternativeErrorMessage = alternativeErrorMessage
+        self.isGenerating = isGenerating
+        self.isGeneratingAlternatives = isGeneratingAlternatives
+        self.latestInterviewerTurn = latestInterviewerTurn
+        self.isOnline = isOnline
+        self.streamingText = ""
+    }
+
     // MARK: - Cost Tracking
 
     private func updateCostEstimate() {
-        let inputCost  = Double(inputTokensThisSession)  / 1_000_000 * AppConfig.primaryGeminiModel.inputCostPerMillionTokens
-        let outputCost = Double(outputTokensThisSession) / 1_000_000 * AppConfig.primaryGeminiModel.outputCostPerMillionTokens
+        let billingModel = selectedPrimaryModel()
+        let inputCost  = Double(inputTokensThisSession)  / 1_000_000 * billingModel.inputCostPerMillionTokens
+        let outputCost = Double(outputTokensThisSession) / 1_000_000 * billingModel.outputCostPerMillionTokens
         sessionCost = inputCost + outputCost
+    }
+
+    private func selectedPrimaryModel() -> GeminiModel {
+        let selected = UserDefaults.standard.string(forKey: "selectedModel")
+        return SubscriptionService.shared.effectiveModel(from: selected)
     }
 
     private static func estimateTokens(in text: String, languageCode: String?) -> Int {
@@ -668,13 +785,30 @@ public final class ResponseManager: ObservableObject {
         isGenerating = false
         inputTokensThisSession = 0
         outputTokensThisSession = 0
+        primaryRequestsThisSession = 0
+        alternativeRequestsThisSession = 0
         sessionCost = 0
         questionsAnswered = 0
         generationTask?.cancel()
+        usageRefreshTask?.cancel()
+        usageRefreshTask = nil
         Task {
             await PrefetchManager.shared.clearSuggestions()
         }
         AppLogger.app.info("ResponseManager: new session started")
+    }
+
+    private func scheduleUsageRefresh() {
+        usageRefreshTask?.cancel()
+        usageRefreshTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(AppConfig.usageRefreshDebounceSeconds))
+            guard let self, !Task.isCancelled else { return }
+            await SubscriptionService.shared.refresh()
+            await MainActor.run {
+                guard self.usageRefreshTask?.isCancelled == false else { return }
+                self.usageRefreshTask = nil
+            }
+        }
     }
 
     // MARK: - Helpers

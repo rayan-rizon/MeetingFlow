@@ -168,9 +168,16 @@ final class ResponseCacheTests: XCTestCase {
     }
 
     func testNormalizeProducesStableKey() async {
-        let key1 = await cache.normalize("Tell me about yourself please")
-        let key2 = await cache.normalize("please, Tell me about yourself!")
-        XCTAssertEqual(key1, key2, "Normalized keys should be stable regardless of punctuation or order")
+        let key1 = await cache.normalize("Tell me about yourself, please")
+        let key2 = await cache.normalize("tell me about yourself please!")
+        XCTAssertEqual(key1, key2, "Normalized keys should be stable across punctuation and case changes")
+    }
+
+    func testNormalizePreservesUnicodeForNonLatinQuestions() async {
+        let key1 = await cache.normalize("আপনি নিজের সম্পর্কে বলুন")
+        let key2 = await cache.normalize("আপনি, নিজের সম্পর্কে বলুন!")
+        XCTAssertEqual(key1, key2)
+        XCTAssertFalse(key1.isEmpty)
     }
 
     func testCacheMissReturnsNil() async {
@@ -215,11 +222,11 @@ final class ResponseCacheTests: XCTestCase {
 
 final class ResponseManagerAlternativePolicyTests: XCTestCase {
 
-    func testAutoGeneratesAlternativesForHighValueCategories() {
-        XCTAssertTrue(ResponseManager.shouldAutoGenerateAlternatives(for: .behavioral))
-        XCTAssertTrue(ResponseManager.shouldAutoGenerateAlternatives(for: .technical))
-        XCTAssertTrue(ResponseManager.shouldAutoGenerateAlternatives(for: .caseStudy))
-        XCTAssertTrue(ResponseManager.shouldAutoGenerateAlternatives(for: .systemDesign))
+    func testAutoGenerationIsDisabledByDefaultForHighValueCategories() {
+        XCTAssertFalse(ResponseManager.shouldAutoGenerateAlternatives(for: .behavioral))
+        XCTAssertFalse(ResponseManager.shouldAutoGenerateAlternatives(for: .technical))
+        XCTAssertFalse(ResponseManager.shouldAutoGenerateAlternatives(for: .caseStudy))
+        XCTAssertFalse(ResponseManager.shouldAutoGenerateAlternatives(for: .systemDesign))
     }
 
     func testRequiresOnDemandAlternativesForLowerValueCategories() {
@@ -839,5 +846,20 @@ final class DeadLetterQueueTests: XCTestCase {
         )
         let hasPendingAfter = await DeadLetterQueue.shared.hasPendingRetries
         XCTAssertTrue(hasPendingAfter)
+    }
+}
+
+// MARK: - AppErrorFallbackPolicyTests
+
+final class AppErrorFallbackPolicyTests: XCTestCase {
+
+    func testRequestFailedHttpZeroUsesOfflineFallback() {
+        let error = AppError.requestFailed(statusCode: 0, body: "socket closed")
+        XCTAssertTrue(error.requiresOfflineFallback)
+    }
+
+    func testRequestFailedClientErrorDoesNotForceOfflineFallback() {
+        let error = AppError.requestFailed(statusCode: 401, body: "unauthorized")
+        XCTAssertFalse(error.requiresOfflineFallback)
     }
 }

@@ -35,6 +35,11 @@ public sealed class OpenAITranscriptionService
             throw new InvalidOperationException("Sign in to use cloud transcription.");
         }
 
+        if (!SubscriptionService.Shared.CanStartBillableRequest)
+        {
+            throw new InvalidOperationException("Monthly cloud transcription usage is exhausted for the current plan.");
+        }
+
         var cappedSamples = samples.Length > 240_000
             ? samples[(samples.Length - 240_000)..]
             : samples;

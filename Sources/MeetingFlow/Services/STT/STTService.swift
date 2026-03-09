@@ -1194,6 +1194,7 @@ public final class STTService: ObservableObject {
     ) -> String? {
         guard isFinal else { return nil }
         guard SupabaseService.shared.isAuthenticated else { return nil }
+        guard SubscriptionService.shared.canStartBillableRequest else { return nil }
 
         let durationSeconds = Double(samples.count) / AppConfig.audioSampleRate
         guard durationSeconds >= AppConfig.cloudMinAudioDurationSeconds else { return nil }

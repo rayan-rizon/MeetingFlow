@@ -20,6 +20,7 @@ public actor ResponseCache {
     private var memoryCache: [String: CacheEntry] = [:]
     private var accessOrder: [String] = []           // LRU tracking (tail = MRU)
     private var database: Connection?
+    private var currentScopeID = LocalDataScope.signedOutScope
 
     // SQLite table/columns
     private let table        = Table("responses")
@@ -46,8 +47,8 @@ public actor ResponseCache {
 
     private func setupDatabase() {
         do {
-            let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-                .appendingPathComponent("MeetingFlow/cache", isDirectory: true)
+            let dir = LocalDataScope.scopedDirectory(scopeID: currentScopeID)
+                .appendingPathComponent("cache", isDirectory: true)
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
 
             // Mark directory as excluded from backups (per security spec)
@@ -55,6 +56,8 @@ public actor ResponseCache {
             resourceValues.isExcludedFromBackup = true
             var dirURL = dir
             _ = try? dirURL.setResourceValues(resourceValues)
+
+            migrateLegacyDatabaseIfNeeded(to: dir)
 
             let dbPath = dir.appendingPathComponent("responses.db").path
             let db = try Connection(dbPath)
@@ -80,6 +83,31 @@ public actor ResponseCache {
         } catch {
             AppLogger.logError(error, context: "ResponseCache.setupDatabase", logger: AppLogger.cache)
         }
+    }
+
+    public func switchScope(userID: String?) {
+        let scopeID = LocalDataScope.scopeID(for: userID)
+        guard scopeID != currentScopeID else { return }
+
+        currentScopeID = scopeID
+        memoryCache.removeAll()
+        accessOrder.removeAll()
+        database = nil
+        setupDatabase()
+    }
+
+    public func wipeAllData() {
+        memoryCache.removeAll()
+        accessOrder.removeAll()
+        database = nil
+
+        let fileManager = FileManager.default
+        try? fileManager.removeItem(at: LocalDataScope.accountsDirectory())
+        let legacyDBURL = LocalDataScope.legacyCacheDirectory().appendingPathComponent("responses.db")
+        try? fileManager.removeItem(at: legacyDBURL)
+
+        currentScopeID = LocalDataScope.signedOutScope
+        setupDatabase()
     }
 
     // MARK: - Read
@@ -197,14 +225,22 @@ public actor ResponseCache {
     // MARK: - Key Normalization
 
     /// Normalize a question into a stable cache key.
-    /// Lowercased, punctuation stripped, words sorted for near-duplicate matching.
+    /// Lowercased, Unicode-preserving, and whitespace-normalized.
+    /// Order is preserved to avoid collisions between semantically different prompts.
     public func normalize(_ text: String) -> String {
-        text
-            .lowercased()
-            .replacingOccurrences(of: #"[^a-z0-9\s]"#, with: "", options: .regularExpression)
-            .components(separatedBy: .whitespaces)
-            .filter { !$0.isEmpty && $0.count > 1 }
-            .sorted()
+        let folded = text.folding(
+            options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive],
+            locale: .current
+        )
+        let sanitized = String(
+            folded.unicodeScalars.map { scalar in
+                CharacterSet.alphanumerics.contains(scalar) ? Character(scalar) : " "
+            }
+        )
+
+        return sanitized
+            .components(separatedBy: .whitespacesAndNewlines)
+            .filter { !$0.isEmpty }
             .joined(separator: " ")
     }
 
@@ -332,5 +368,25 @@ public actor ResponseCache {
             if !entry.isExpired { insertToMemory(entry) }
         }
         AppLogger.cache.info("ResponseCache: warmed \(self.memoryCache.count, privacy: .public) entries from disk")
+    }
+
+    private func migrateLegacyDatabaseIfNeeded(to scopedDirectory: URL) {
+        guard currentScopeID != LocalDataScope.signedOutScope else { return }
+
+        let fileManager = FileManager.default
+        let legacyDBURL = LocalDataScope.legacyCacheDirectory().appendingPathComponent("responses.db")
+        let scopedDBURL = scopedDirectory.appendingPathComponent("responses.db")
+
+        guard fileManager.fileExists(atPath: legacyDBURL.path),
+              !fileManager.fileExists(atPath: scopedDBURL.path) else {
+            return
+        }
+
+        do {
+            try fileManager.copyItem(at: legacyDBURL, to: scopedDBURL)
+            try? fileManager.removeItem(at: legacyDBURL)
+        } catch {
+            AppLogger.cache.error("ResponseCache migration failed: \(error.localizedDescription, privacy: .public)")
+        }
     }
 }

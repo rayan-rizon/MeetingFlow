@@ -25,14 +25,13 @@ public final class SessionStore: ObservableObject {
     
     @Published public private(set) var sessions: [InterviewSession] = []
     
-    private let fileURL: URL
+    private var fileURL: URL
+    private var currentScopeID: String
     private let persistenceQueue = DispatchQueue(label: "com.meetingflow.sessionstore.persistence", qos: .utility)
     
     private init() {
-        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        let bundleID = AppConfig.bundleIdentifier
-        let appDir = appSupport.appendingPathComponent(bundleID, isDirectory: true)
-
+        self.currentScopeID = LocalDataScope.signedOutScope
+        let appDir = LocalDataScope.scopedDirectory(scopeID: currentScopeID)
         try? FileManager.default.createDirectory(at: appDir, withIntermediateDirectories: true, attributes: nil)
         self.fileURL = appDir.appendingPathComponent("sessions.json")
 
@@ -66,17 +65,48 @@ public final class SessionStore: ObservableObject {
         sessions.removeAll()
         persist()
     }
+
+    public func reload(for userID: String?) {
+        let scopeID = LocalDataScope.scopeID(for: userID)
+        guard scopeID != currentScopeID else {
+            loadSessions()
+            return
+        }
+
+        currentScopeID = scopeID
+        sessions = []
+
+        let appDir = LocalDataScope.scopedDirectory(scopeID: scopeID)
+        try? FileManager.default.createDirectory(at: appDir, withIntermediateDirectories: true, attributes: nil)
+        let scopedFileURL = appDir.appendingPathComponent("sessions.json")
+
+        migrateLegacySessionsIfNeeded(to: scopedFileURL, userID: userID)
+
+        fileURL = scopedFileURL
+        loadSessions()
+    }
+
+    public func wipeAllData() {
+        sessions = []
+        let fileManager = FileManager.default
+        try? fileManager.removeItem(at: LocalDataScope.accountsDirectory())
+        try? fileManager.removeItem(at: LocalDataScope.legacySessionFileURL())
+        let appDir = LocalDataScope.scopedDirectory(scopeID: LocalDataScope.signedOutScope)
+        try? fileManager.createDirectory(at: appDir, withIntermediateDirectories: true)
+        currentScopeID = LocalDataScope.signedOutScope
+        fileURL = appDir.appendingPathComponent("sessions.json")
+    }
     
     public func loadSessions() {
-        Task.detached(priority: .utility) { [weak self] in
-            guard let self,
-                  let data = try? Data(contentsOf: self.fileURL) else { return }
+        let targetURL = fileURL
+        persistenceQueue.async {
+            guard let data = try? Data(contentsOf: targetURL) else { return }
             do {
                 let decoded = try JSONDecoder().decode([InterviewSession].self, from: data)
                 // Sort by newest first
                 let sorted = decoded.sorted { $0.date > $1.date }
-                await MainActor.run {
-                    self.sessions = sorted
+                DispatchQueue.main.async {
+                    SessionStore.shared.sessions = sorted
                 }
             } catch {
                 AppLogger.app.error("Failed to decode sessions: \(error.localizedDescription)")
@@ -95,6 +125,25 @@ public final class SessionStore: ObservableObject {
             } catch {
                 AppLogger.app.error("Failed to encode sessions: \(error.localizedDescription)")
             }
+        }
+    }
+
+    private func migrateLegacySessionsIfNeeded(to scopedFileURL: URL, userID: String?) {
+        guard userID != nil else { return }
+
+        let fileManager = FileManager.default
+        let legacyFileURL = LocalDataScope.legacySessionFileURL()
+        guard fileManager.fileExists(atPath: legacyFileURL.path),
+              !fileManager.fileExists(atPath: scopedFileURL.path) else {
+            return
+        }
+
+        do {
+            try fileManager.createDirectory(at: scopedFileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try fileManager.copyItem(at: legacyFileURL, to: scopedFileURL)
+            try? fileManager.removeItem(at: legacyFileURL)
+        } catch {
+            AppLogger.app.error("Failed to migrate legacy sessions: \(error.localizedDescription)")
         }
     }
 }

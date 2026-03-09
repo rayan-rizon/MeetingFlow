@@ -32,6 +32,10 @@ public struct FollowUpContextSnapshot: Sendable, Hashable {
         focusTurn?.questionCategory ?? previousTurn?.questionCategory ?? .unknown
     }
 
+    public var hasCandidateParticipation: Bool {
+        recentTurns.contains { $0.speaker == .candidate && $0.isUsable }
+    }
+
     public var isThin: Bool {
         recentTurns.count < 2 && anchorTerms.isEmpty
     }

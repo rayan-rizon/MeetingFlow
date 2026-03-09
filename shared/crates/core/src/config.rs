@@ -54,6 +54,14 @@ impl AppConfig {
     pub const MAX_HISTORY_TURNS: usize = 20;
     /// Request timeout in seconds.
     pub const API_TIMEOUT_SECONDS: f64 = 12.0;
+    /// How many recent turns remain verbatim once older turns are summarized.
+    pub const SUMMARIZED_HISTORY_RETENTION_TURNS: usize = 12;
+    /// Maximum summary items retained for condensed earlier-history context.
+    pub const HISTORY_SUMMARY_MAX_ITEMS: usize = 6;
+    /// Prompt profile-section budgets.
+    pub const PROMPT_COMPANY_NAME_MAX_CHARACTERS: usize = 120;
+    pub const PROMPT_JOB_DESCRIPTION_MAX_CHARACTERS: usize = 1_200;
+    pub const PROMPT_EXTRA_CONTEXT_MAX_CHARACTERS: usize = 700;
 
     // ── Rate Limiting ─────────────────────────────────────────
     /// Requests per minute ceiling.

@@ -68,6 +68,13 @@ public actor OpenAITranscriptionEngine {
             AppLogger.stt.error("❌ Not authenticated for OpenAI transcription")
             throw AppError.invalidAPIKey
         }
+
+        guard SubscriptionService.shared.canStartBillableRequest else {
+            throw AppError.rateLimitExceeded(
+                retryAfter: 60,
+                message: "Monthly transcription usage exhausted for the current plan."
+            )
+        }
         
         let wavData = floatSamplesToWAVData(cappedSamples)
         AppLogger.stt.info("📤 Sending \(wavData.count) bytes to OpenAI...")

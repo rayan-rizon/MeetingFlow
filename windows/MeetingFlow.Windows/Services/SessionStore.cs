@@ -14,8 +14,12 @@ public sealed class SessionStore
 {
     public static readonly SessionStore Shared = new();
     private readonly object _lock = new();
+    private string _currentScopeId = LocalDataScope.SignedOutScope;
 
     private SessionStore() { }
+
+    private string SessionsDirectory =>
+        LocalDataScope.ScopedSessionsDirectoryForScopeId(_currentScopeId);
 
     // ── Save ──────────────────────────────────────────────────
 
@@ -24,9 +28,9 @@ public sealed class SessionStore
     {
         try
         {
-            Directory.CreateDirectory(AppConfig.SessionsDirectory);
+            Directory.CreateDirectory(SessionsDirectory);
             var filename = $"session_{session.Id:N}.json";
-            var path = Path.Combine(AppConfig.SessionsDirectory, filename);
+            var path = Path.Combine(SessionsDirectory, filename);
             var json = JsonSerializer.Serialize(session, new JsonSerializerOptions
             {
                 WriteIndented = true
@@ -48,10 +52,10 @@ public sealed class SessionStore
         var sessions = new List<MeetingSession>();
         try
         {
-            if (!Directory.Exists(AppConfig.SessionsDirectory))
+            if (!Directory.Exists(SessionsDirectory))
                 return sessions;
 
-            var files = Directory.GetFiles(AppConfig.SessionsDirectory, "session_*.json");
+            var files = Directory.GetFiles(SessionsDirectory, "session_*.json");
             foreach (var file in files)
             {
                 try
@@ -77,7 +81,7 @@ public sealed class SessionStore
     {
         try
         {
-            var path = Path.Combine(AppConfig.SessionsDirectory, $"session_{id:N}.json");
+            var path = Path.Combine(SessionsDirectory, $"session_{id:N}.json");
             if (!File.Exists(path)) return null;
             var json = File.ReadAllText(path);
             return JsonSerializer.Deserialize<MeetingSession>(json);
@@ -95,7 +99,7 @@ public sealed class SessionStore
     {
         try
         {
-            var path = Path.Combine(AppConfig.SessionsDirectory, $"session_{id:N}.json");
+            var path = Path.Combine(SessionsDirectory, $"session_{id:N}.json");
             if (File.Exists(path))
             {
                 File.Delete(path);
@@ -113,13 +117,98 @@ public sealed class SessionStore
     {
         try
         {
-            if (Directory.Exists(AppConfig.SessionsDirectory))
-                Directory.Delete(AppConfig.SessionsDirectory, true);
+            if (Directory.Exists(SessionsDirectory))
+                Directory.Delete(SessionsDirectory, true);
             AppLogger.Core.Info("All sessions deleted");
         }
         catch (Exception ex)
         {
             AppLogger.Core.Error("Failed to delete all sessions", ex);
+        }
+    }
+
+    public void ReloadForUser(string? userId)
+    {
+        var nextScopeId = LocalDataScope.ScopeIdFor(userId);
+
+        lock (_lock)
+        {
+            if (string.Equals(_currentScopeId, nextScopeId, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            if (!string.Equals(nextScopeId, LocalDataScope.SignedOutScope, StringComparison.Ordinal))
+            {
+                MigrateLegacySessionsIfNeeded(nextScopeId);
+            }
+
+            _currentScopeId = nextScopeId;
+        }
+
+        AppLogger.Core.Info($"Session store scope switched to {_currentScopeId}");
+    }
+
+    public void WipeAllData()
+    {
+        try
+        {
+            if (Directory.Exists(LocalDataScope.AccountsDirectory))
+            {
+                foreach (var scopeDirectory in Directory.GetDirectories(LocalDataScope.AccountsDirectory))
+                {
+                    var sessionsPath = Path.Combine(scopeDirectory, "sessions");
+                    if (Directory.Exists(sessionsPath))
+                    {
+                        Directory.Delete(sessionsPath, true);
+                    }
+                }
+            }
+
+            if (Directory.Exists(LocalDataScope.LegacySessionsDirectory))
+            {
+                Directory.Delete(LocalDataScope.LegacySessionsDirectory, true);
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Core.Error("Failed to wipe session history", ex);
+        }
+        finally
+        {
+            ReloadForUser(null);
+        }
+    }
+
+    private static void MigrateLegacySessionsIfNeeded(string scopeId)
+    {
+        try
+        {
+            if (!Directory.Exists(LocalDataScope.LegacySessionsDirectory))
+            {
+                return;
+            }
+
+            var destination = LocalDataScope.ScopedSessionsDirectoryForScopeId(scopeId);
+            if (Directory.Exists(destination) &&
+                Directory.EnumerateFiles(destination, "session_*.json", SearchOption.TopDirectoryOnly).Any())
+            {
+                return;
+            }
+
+            Directory.CreateDirectory(destination);
+            foreach (var sourcePath in Directory.GetFiles(LocalDataScope.LegacySessionsDirectory, "session_*.json"))
+            {
+                var destinationPath = Path.Combine(destination, Path.GetFileName(sourcePath));
+                if (!File.Exists(destinationPath))
+                {
+                    File.Copy(sourcePath, destinationPath, overwrite: false);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Core.Error("Failed to migrate legacy sessions", ex);
         }
     }
 }

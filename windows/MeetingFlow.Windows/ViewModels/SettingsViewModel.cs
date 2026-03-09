@@ -23,8 +23,16 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
     public const int ProfileTabIndex = 0;
     public const int SubscriptionTabIndex = 1;
     public const int AiTabIndex = 2;
+    private static readonly List<DisplayOption> AllModelOptions =
+    [
+        new("gemini-2.5-flash", "Gemini 2.5 Flash"),
+        new("gemini-2.5-pro", "Gemini 2.5 Pro"),
+        new("gemini-2.0-flash", "Gemini 2.0 Flash"),
+        new("gemini-2.5-flash-lite", "Gemini 2.5 Flash Lite"),
+        new("gemini-3.0-flash", "Gemini 3.0 Flash"),
+        new("gemini-3.0-pro", "Gemini 3.0 Pro")
+    ];
 
-    private readonly CredentialService _credentials;
     private readonly MeetingSessionService _session;
     private readonly AppPreferences _preferences = AppPreferences.Shared;
     private readonly SubscriptionService _subscription = SubscriptionService.Shared;
@@ -38,7 +46,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
 
     public SettingsViewModel(CredentialService credentials, MeetingSessionService session)
     {
-        _credentials = credentials;
+        _ = credentials;
         _session = session;
         _profile = ProfileManager.Shared.ActiveProfile;
 
@@ -226,20 +234,15 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         "General"
     ];
 
-    public List<DisplayOption> ModelOptions { get; } =
-    [
-        new("gemini-2.5-flash", "Gemini 2.5 Flash"),
-        new("gemini-2.5-pro", "Gemini 2.5 Pro"),
-        new("gemini-2.0-flash", "Gemini 2.0 Flash"),
-        new("gemini-2.5-flash-lite", "Gemini 2.5 Flash Lite"),
-        new("gemini-3.0-flash", "Gemini 3.0 Flash"),
-        new("gemini-3.0-pro", "Gemini 3.0 Pro")
-    ];
+    public List<DisplayOption> ModelOptions =>
+        _subscription.AvailableGeminiModels
+            .Select(MapModelOption)
+            .ToList();
 
     public List<DisplayOption> STTEngineOptions { get; } =
     [
         new("whisper", "Local Whisper Model"),
-        new("gpt4o_mini_transcribe", "GPT-4o-mini Transcribe (Cloud)")
+        new("gpt4o_mini_transcribe", "GPT-4o-mini")
     ];
 
     public List<string> WhisperModelOptions { get; } =
@@ -302,10 +305,16 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
 
     public string SelectedModel
     {
-        get => _preferences.SelectedModel;
+        get => _subscription.EffectiveModel(_preferences.SelectedModel);
         set
         {
-            _preferences.SelectedModel = value;
+            var clamped = _subscription.ClampModelSelection(value);
+            if (string.Equals(_preferences.SelectedModel, clamped, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            _preferences.SelectedModel = clamped;
             OnPropertyChanged();
             RefreshSubscriptionPlanCards();
         }
@@ -373,19 +382,53 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
     };
 
     public bool ShowWhisperModelSelector => string.Equals(SelectedSTTEngine, "whisper", StringComparison.OrdinalIgnoreCase);
+    private double _whisperDownloadProgress;
+    private bool _isDownloadingWhisper;
+
+    public double WhisperDownloadProgress
+    {
+        get => _whisperDownloadProgress;
+        private set => SetField(ref _whisperDownloadProgress, value);
+    }
+
+    public bool IsDownloadingWhisper
+    {
+        get => _isDownloadingWhisper;
+        private set => SetField(ref _isDownloadingWhisper, value);
+    }
+
+    public WhisperModelMetadata? SelectedWhisperMetadata => 
+        WhisperModelMetadata.Get(SelectedWhisperModel);
 
     public string SelectedWhisperModel
     {
         get => _preferences.SelectedWhisperModel;
         set
         {
+            if (string.Equals(_preferences.SelectedWhisperModel, value, StringComparison.Ordinal)) return;
+
             _preferences.SelectedWhisperModel = value;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(SelectedWhisperMetadata));
 
             if (ShowWhisperModelSelector)
             {
-                _ = _session.InitializeAsync();
+                _ = InitializeWhisperWithProgressAsync();
             }
+        }
+    }
+
+    private async Task InitializeWhisperWithProgressAsync()
+    {
+        try
+        {
+            IsDownloadingWhisper = true;
+            WhisperDownloadProgress = 0;
+            await _session.InitializeAsync(p => WhisperDownloadProgress = p);
+        }
+        finally
+        {
+            IsDownloadingWhisper = false;
         }
     }
 
@@ -483,7 +526,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         {
             _preferences.MobileSyncEnabled = value;
             _preferences.CompanionModeEnabled = value;
-            if (value)
+            if (value && IsAuthenticated)
             {
                 LocalWebServer.Shared.Start();
             }
@@ -519,6 +562,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         get
         {
             if (!MobileSyncEnabled) return "Mirroring is currently disabled";
+            if (!IsAuthenticated) return "Sign in to start mirroring with a secure pairing link";
             return LocalWebServer.Shared.IsRunning
                 ? $"Mirroring active | {LocalWebServer.Shared.ConnectedDevices} connected"
                 : "Failed to start mirroring server";
@@ -579,10 +623,18 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         private set => SetField(ref _profileParseStatus, value);
     }
 
-    public string MobileSyncLinkText => LocalWebServer.Shared.LocalUrl?.AbsoluteUri ?? "Enable Mobile Sync to generate a companion link.";
-    public string MobileSyncDeviceText => LocalWebServer.Shared.ConnectedDevices == 0
+    public string MobileSyncLinkText => !MobileSyncEnabled
+        ? "Enable Mobile Sync to generate a companion link."
+        : !IsAuthenticated
+            ? "Sign in to generate a secure companion link."
+            : LocalWebServer.Shared.LocalUrl?.AbsoluteUri ?? "Starting secure companion link...";
+    public string MobileSyncDeviceText => !MobileSyncEnabled
         ? "No devices connected"
-        : $"{LocalWebServer.Shared.ConnectedDevices} device(s) connected";
+        : !IsAuthenticated
+            ? "Companion links are available after sign-in."
+            : LocalWebServer.Shared.ConnectedDevices == 0
+                ? "No devices connected"
+                : $"{LocalWebServer.Shared.ConnectedDevices} device(s) connected";
 
     public BitmapImage? MobileSyncQrCodeImage
     {
@@ -649,6 +701,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         }
 
         await _subscription.RefreshAsync();
+        EnforceAllowedSelections();
         RefreshSubscriptionPlanCards();
         NotifySubscriptionStateChanged();
     }
@@ -784,17 +837,15 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
 
     private async void WipeAllData()
     {
-        ResponseCache.Shared.Clear();
-        SessionStore.Shared.DeleteAll();
-        _credentials.DeleteOpenAiApiKey();
+        ResponseCache.Shared.WipeAllData();
+        SessionStore.Shared.WipeAllData();
+        ProfileManager.Shared.WipeAllData();
         _preferences.ResetAll();
         LocalWebServer.Shared.Stop();
         await SupabaseService.Shared.SignOutAsync();
+        _subscription.Reset();
 
-        var replacement = UserProfileModel.CreateDefault();
-        replacement.Id = _profile.Id;
-        _profile = replacement;
-        ProfileManager.Shared.SaveProfile(_profile);
+        _profile = ProfileManager.Shared.ActiveProfile;
 
         PromoCode = string.Empty;
         PromoMessage = string.Empty;
@@ -833,7 +884,9 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
 
     private async Task LoadInitialDataAsync()
     {
+        ApplyLocalScopeFromAuth();
         await RefreshSessionHistoryAsync();
+        EnforceAllowedSelections();
         RefreshSubscriptionPlanCards();
     }
 
@@ -917,6 +970,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
     private void NotifyPreferenceChanged()
     {
         OnPropertyChanged(nameof(SelectedModel));
+        OnPropertyChanged(nameof(ModelOptions));
         OnPropertyChanged(nameof(AdaptiveModelSelection));
         OnPropertyChanged(nameof(SelectedSTTEngine));
         OnPropertyChanged(nameof(SelectedSTTEngineDescription));
@@ -936,6 +990,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
 
     private void NotifySubscriptionStateChanged()
     {
+        OnPropertyChanged(nameof(ModelOptions));
         RefreshSubscriptionPlanCards();
         OnPropertyChanged(nameof(IsAuthenticated));
         OnPropertyChanged(nameof(CurrentUserEmail));
@@ -959,32 +1014,57 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         CommandManager.InvalidateRequerySuggested();
     }
 
-    private void HandleSupabaseStateChanged(object? sender, PropertyChangedEventArgs e)
+    private async void HandleSupabaseStateChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (!string.IsNullOrEmpty(e.PropertyName) && e.PropertyName != nameof(SupabaseService.IsAuthenticated) && e.PropertyName != nameof(SupabaseService.CurrentUser))
         {
             return;
         }
 
-        NotifySubscriptionStateChanged();
+        await Application.Current.Dispatcher.InvokeAsync(() =>
+        {
+            ApplyLocalScopeFromAuth();
+            _profile = ProfileManager.Shared.ActiveProfile;
+            RefreshSessionHistory();
+            NotifyProfileChanged();
+            OnPropertyChanged(nameof(ProfileNames));
+            OnPropertyChanged(nameof(ActiveProfileName));
+            OnPropertyChanged(nameof(CacheStatusText));
+        });
+
         if (SupabaseService.Shared.IsAuthenticated)
         {
-            _ = _subscription.RefreshAsync();
+            await _subscription.RefreshAsync();
         }
+        else
+        {
+            _subscription.Reset();
+        }
+
+        await Application.Current.Dispatcher.InvokeAsync(() =>
+        {
+            EnforceAllowedSelections();
+            NotifySubscriptionStateChanged();
+            NotifyCompanionStateChanged();
+        });
     }
 
     private void HandleSubscriptionStateChanged(object? sender, PropertyChangedEventArgs e)
     {
         _ = sender;
         _ = e;
-        NotifySubscriptionStateChanged();
+        Application.Current.Dispatcher.BeginInvoke(() =>
+        {
+            EnforceAllowedSelections();
+            NotifySubscriptionStateChanged();
+        });
     }
 
     private void HandleCompanionStateChanged(object? sender, PropertyChangedEventArgs e)
     {
         _ = sender;
         _ = e;
-        NotifyCompanionStateChanged();
+        Application.Current.Dispatcher.BeginInvoke(() => NotifyCompanionStateChanged());
     }
 
     private static string NormalizeTone(string value) => value switch
@@ -1017,6 +1097,32 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
 
     private void OnPropertyChanged([CallerMemberName] string? name = null)
         => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+
+    private static DisplayOption MapModelOption(string value)
+    {
+        return AllModelOptions.FirstOrDefault(option => string.Equals(option.Value, value, StringComparison.Ordinal))
+            ?? new DisplayOption(value, value);
+    }
+
+    private void EnforceAllowedSelections()
+    {
+        var clampedModel = _subscription.ClampModelSelection(_preferences.SelectedModel);
+        if (!string.Equals(clampedModel, _preferences.SelectedModel, StringComparison.Ordinal))
+        {
+            _preferences.SelectedModel = clampedModel;
+        }
+
+        OnPropertyChanged(nameof(SelectedModel));
+        OnPropertyChanged(nameof(ModelOptions));
+    }
+
+    private void ApplyLocalScopeFromAuth()
+    {
+        var userId = SupabaseService.Shared.IsAuthenticated ? SupabaseService.Shared.CurrentUser?.Id : null;
+        ProfileManager.Shared.ReloadForUser(userId);
+        SessionStore.Shared.ReloadForUser(userId);
+        ResponseCache.Shared.SwitchScope(userId);
+    }
 }
 
 public sealed class DisplayOption(string value, string displayName)
@@ -1033,6 +1139,3 @@ public sealed record SubscriptionPlanCard(
     string UsageText,
     bool IsCurrent,
     bool CanUpgrade);
-
-
-

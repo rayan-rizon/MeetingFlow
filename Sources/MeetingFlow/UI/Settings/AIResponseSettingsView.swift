@@ -2,6 +2,7 @@ import SwiftUI
 
 public struct AIResponseSettingsView: View {
     @ObservedObject private var profileManager = ProfileManager.shared
+    @ObservedObject private var subscriptionService = SubscriptionService.shared
     
     // AI Engine settings (moved from SettingsView)
     @AppStorage("selectedModel") private var selectedModel = GeminiModel.gemini25Flash.rawValue
@@ -146,8 +147,8 @@ public struct AIResponseSettingsView: View {
                                     .fill(SupabaseService.shared.isAuthenticated ? Color.green : Color.red)
                                     .frame(width: 6, height: 6)
                                 Text(SupabaseService.shared.isAuthenticated
-                                     ? "Connected — Edge Managed"
-                                     : "Not signed in")
+                                     ? "Connected — Edge"
+                                     : "Not Connected")
                                     .font(.system(size: 11))
                                     .foregroundStyle(.secondary)
                             }
@@ -164,13 +165,14 @@ public struct AIResponseSettingsView: View {
                         HStack {
                             label("Intelligence Model")
                             Spacer()
-                            Picker("", selection: $selectedModel) {
-                                ForEach(GeminiModel.allCases, id: \.rawValue) { model in
+                            Picker("", selection: selectedModelBinding) {
+                                ForEach(subscriptionService.availableGeminiModels, id: \.rawValue) { model in
                                     Text(model.displayName).tag(model.rawValue)
                                 }
                             }
-                            .controlSize(.small)
-                            .frame(width: 160)
+                            .pickerStyle(.menu)
+                            .controlSize(.large)
+                            .frame(width: 220)
                         }
 
                         // Adaptive Selection on one line
@@ -196,6 +198,12 @@ public struct AIResponseSettingsView: View {
             // Flush any pending debounced save when leaving the view
             profileManager.flushPendingSave()
         }
+        .onAppear {
+            enforceAllowedModelSelection()
+        }
+        .onChange(of: subscriptionService.allowedModels) { _ in
+            enforceAllowedModelSelection()
+        }
     }
 
     private func label(_ text: String) -> some View {
@@ -216,5 +224,28 @@ public struct AIResponseSettingsView: View {
                 profileManager.debouncedSaveProfile(updatedProfile)
             }
         )
+    }
+
+    private var selectedModelBinding: Binding<String> {
+        Binding(
+            get: { subscriptionService.clampModelRawValue(selectedModel) },
+            set: { newValue in
+                let clamped = subscriptionService.clampModelRawValue(newValue)
+                selectedModel = clamped
+                Task {
+                    await AdaptiveModelSelector.shared.setUserPreference(subscriptionService.effectiveModel(from: clamped))
+                }
+            }
+        )
+    }
+
+    private func enforceAllowedModelSelection() {
+        let clamped = subscriptionService.clampModelRawValue(selectedModel)
+        if clamped != selectedModel {
+            selectedModel = clamped
+        }
+        Task {
+            await AdaptiveModelSelector.shared.setUserPreference(subscriptionService.effectiveModel(from: clamped))
+        }
     }
 }

@@ -7,7 +7,7 @@
 | Supabase Auth | User Authentication & JWT creation | REST | Anon Key + Email/Pwd |
 | Supabase DB | Profiles, Subscriptions, limits | GraphQL/REST | JWT (Row Level Security) |
 | OpenAI STT (Proxy) | Transcription via Edge Functions | POST (Audio) | JWT + Anon Key |
-| Gemini 1.5 Series | AI Response generation | Streaming SSE | External API Key (Keychain) / App settings |
+| Gemini via `ai-proxy` | AI response generation and follow-up prefetch | Streaming SSE / JSON | JWT + Anon Key |
 | Stripe (Backend) | Subscription state & checkouts | Webhooks | Supabase managed |
 
 ---
@@ -19,6 +19,10 @@ The application relies heavily on Supabase for data synchronization. Both macOS 
 ### User Authentication
 
 The `SupabaseService` handles sign-ins, returning an access token (JWT) which proves identity for Edge Functions.
+
+- Email/password flows exchange directly with Supabase Auth.
+- Google OAuth uses `meetingflow://auth/callback` as the redirect URI.
+- Windows stores a pending OAuth `state` nonce before launching the browser and rejects callbacks that arrive without a matching pending state.
 
 ### Edge Function Proxy (`ai-proxy`)
 
@@ -51,26 +55,31 @@ Raw WAV audio bytes up to ~15-30 seconds per chunk.
 
 ---
 
-## Gemini API Integration (Direct or Proxied)
+## Gemini API Integration
+
+Both clients route Gemini traffic through the Supabase `ai-proxy` Edge Function instead of talking to Google directly from the desktop app.
 
 ### Endpoint
-```
-Primary:  https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-pro:streamGenerateContent
-Fallback: https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:streamGenerateContent
-```
+`https://[project_id].supabase.co/functions/v1/ai-proxy`
 
 ### Request Structure
-```swift
-struct GeminiRequest: Codable {
-    let contents: [GeminiContent]
-    let systemInstruction: GeminiContent?
-    let generationConfig: GenerationConfig
-    let safetySettings: [SafetySetting]
-}
 ```
+Authorization: Bearer <Users-JWT>
+apikey: <Supabase-Anon-Key>
+x-request-type: "gemini_stream" | "gemini_generate"
+x-model: "<allowed gemini model>"
+x-system-instruction: "<base64-encoded system prompt>"
+```
+
+The JSON body carries the prompt, temperature, and output-token budget.
 
 ### Streaming Response Handling
 Using Server-Sent Events (SSE). Both platforms open a streaming connection yielding partial text responses token-by-token.
+
+### Client-Side Guard Rails
+- The selected model is clamped locally to the active plan's `allowed_models`.
+- Billable Gemini and cloud-STT requests are preflighted against current usage before the request is sent.
+- These client checks are additive only; the proxy must still enforce plan and usage limits server-side.
 
 ---
 
@@ -80,9 +89,8 @@ Using Server-Sent Events (SSE). Both platforms open a streaming connection yield
 - Access Tokens and User Metadata are stored via Keychain.
 - Secure environment enforcing `kSecAttrAccessibleWhenUnlockedThisDeviceOnly`.
 
-**Windows (DPAPI - Data Protection API):**
-- Tokens are encrypted via `System.Security.Cryptography.ProtectedData` using the User scope.
-- They are additionally stored securely using generic local data configurations depending on Windows version specifications.
+**Windows (Credential Manager):**
+- Access tokens, refresh tokens, and pending OAuth state are stored in Windows Credential Manager.
 
 ---
 
@@ -92,7 +100,7 @@ Using Server-Sent Events (SSE). Both platforms open a streaming connection yield
 - Stripe completes the checkout.
 - Stripe fires a webhook to Supabase.
 - Supabase updates the user's `users_metadata` or a dedicated `subscriptions` table.
-- Client refreshes profile state (Subscription Plan = Pro, limits updated).
+- Client refreshes subscription state and re-clamps locally stored model preferences to the current plan.
 
 ---
 

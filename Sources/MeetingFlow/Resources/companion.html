@@ -455,7 +455,7 @@
     function connect() {
       clearTimeout(reconnectTimer);
       const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const wsURL = proto + '//' + location.host + '/ws';
+      const wsURL = proto + '//' + location.host + '/ws' + location.search;
 
       setStatus('disconnected', 'Connecting…');
 

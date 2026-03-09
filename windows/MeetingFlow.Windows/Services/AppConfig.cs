@@ -32,6 +32,14 @@ public static class AppConfig
     public const int MaxContextTokens = 6_000;
     public const int MaxHistoryTurns = 20;
     public const double ApiTimeoutSeconds = 12.0;
+    public const int SummarizedHistoryRetentionTurns = 12;
+    public const int HistorySummaryMaxItems = 6;
+    public const int PromptCompanyNameMaxCharacters = 120;
+    public const int PromptJobDescriptionMaxCharacters = 1_200;
+    public const int PromptResumeMaxCharacters = 1_600;
+    public const int PromptExtraContextMaxCharacters = 700;
+    public const bool AutoGenerateAlternativesByDefault = false;
+    public const double FollowUpSuggestionIdleDelaySeconds = 2.0;
 
     // Rate limiting
     public const int MaxRequestsPerMinute = 14;

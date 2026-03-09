@@ -32,6 +32,7 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
     private bool _isRunning;
     private Uri? _localUrl;
     private int _connectedDevices;
+    private string? _pairingSecret;
 
     private string _pendingTokens = string.Empty;
     private CancellationTokenSource? _flushCts;
@@ -76,7 +77,8 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
             _listener.Start();
 
             var port = ((IPEndPoint)_listener.LocalEndpoint).Port;
-            LocalUrl = new Uri($"http://{ResolveLocalAddress()}:{port}");
+            _pairingSecret = GeneratePairingSecret();
+            LocalUrl = BuildLocalUrl(ResolveLocalAddress(), port, _pairingSecret);
             IsRunning = true;
 
             EventBus.Shared.OnResponseToken += HandleResponseToken;
@@ -98,6 +100,14 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
         EventBus.Shared.OnResponseToken -= HandleResponseToken;
         EventBus.Shared.OnResponseGenerationStarted -= HandleResponseStarted;
         EventBus.Shared.OnResponseComplete -= HandleResponseComplete;
+
+        try
+        {
+            _flushCts?.Cancel();
+        }
+        catch
+        {
+        }
 
         try
         {
@@ -127,7 +137,11 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
         ConnectedDevices = 0;
         LocalUrl = null;
         IsRunning = false;
+        _pendingTokens = string.Empty;
+        _pairingSecret = null;
         _listener = null;
+        _flushCts?.Dispose();
+        _flushCts = null;
         _serverCts?.Dispose();
         _serverCts = null;
     }
@@ -181,12 +195,24 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
 
             if (IsWebSocketUpgrade(request))
             {
+                if (!IsAuthorized(request))
+                {
+                    await SendForbiddenResponseAsync(stream, cancellationToken);
+                    return;
+                }
+
                 await UpgradeToWebSocketAsync(tcpClient, stream, request, cancellationToken);
                 return;
             }
 
             if (request.StartsWith("GET", StringComparison.OrdinalIgnoreCase))
             {
+                if (!IsAuthorized(request))
+                {
+                    await SendForbiddenResponseAsync(stream, cancellationToken);
+                    return;
+                }
+
                 await ServeCompanionHtmlAsync(stream, cancellationToken);
             }
         }
@@ -253,6 +279,25 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
             "Connection: close",
             "Cache-Control: no-store",
             "Access-Control-Allow-Origin: *",
+            "X-Content-Type-Options: nosniff",
+            "",
+            "");
+
+        var response = Encoding.UTF8.GetBytes(header).Concat(body).ToArray();
+        await stream.WriteAsync(response.AsMemory(0, response.Length), cancellationToken);
+        await stream.FlushAsync(cancellationToken);
+    }
+
+    private static async Task SendForbiddenResponseAsync(NetworkStream stream, CancellationToken cancellationToken)
+    {
+        const string bodyText = "Forbidden";
+        var body = Encoding.UTF8.GetBytes(bodyText);
+        var header = string.Join("\r\n",
+            "HTTP/1.1 403 Forbidden",
+            "Content-Type: text/plain; charset=utf-8",
+            $"Content-Length: {body.Length}",
+            "Connection: close",
+            "Cache-Control: no-store",
             "X-Content-Type-Options: nosniff",
             "",
             "");
@@ -541,6 +586,74 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
         return Convert.ToBase64String(hash);
     }
 
+    private static Uri BuildLocalUrl(string host, int port, string pairingSecret)
+    {
+        return new Uri($"http://{host}:{port}/?pair={Uri.EscapeDataString(pairingSecret)}");
+    }
+
+    private static string GeneratePairingSecret()
+    {
+        Span<byte> bytes = stackalloc byte[24];
+        RandomNumberGenerator.Fill(bytes);
+        return Convert.ToBase64String(bytes)
+            .TrimEnd('=')
+            .Replace('+', '-')
+            .Replace('/', '_');
+    }
+
+    private bool IsAuthorized(string request)
+    {
+        if (string.IsNullOrWhiteSpace(_pairingSecret))
+        {
+            return false;
+        }
+
+        var target = ExtractRequestTarget(request);
+        if (string.IsNullOrWhiteSpace(target))
+        {
+            return false;
+        }
+
+        if (!Uri.TryCreate($"http://localhost{target}", UriKind.Absolute, out var uri))
+        {
+            return false;
+        }
+
+        var query = ParseQuery(uri.Query);
+        return query.TryGetValue("pair", out var providedSecret) &&
+            string.Equals(providedSecret, _pairingSecret, StringComparison.Ordinal);
+    }
+
+    private static string? ExtractRequestTarget(string request)
+    {
+        using var reader = new StringReader(request);
+        var requestLine = reader.ReadLine();
+        if (string.IsNullOrWhiteSpace(requestLine))
+        {
+            return null;
+        }
+
+        var parts = requestLine.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length >= 2 ? parts[1] : null;
+    }
+
+    private static Dictionary<string, string> ParseQuery(string query)
+    {
+        var values = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var pair in query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var parts = pair.Split('=', 2);
+            if (parts.Length != 2)
+            {
+                continue;
+            }
+
+            values[Uri.UnescapeDataString(parts[0])] = Uri.UnescapeDataString(parts[1]);
+        }
+
+        return values;
+    }
+
     private void SetField<T>(ref T field, T value, [CallerMemberName] string? name = null)
     {
         if (EqualityComparer<T>.Default.Equals(field, value))
@@ -583,5 +696,3 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
         }
     }
 }
-
-

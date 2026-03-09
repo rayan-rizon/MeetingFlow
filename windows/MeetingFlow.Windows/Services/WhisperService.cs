@@ -191,7 +191,7 @@ public sealed class WhisperService : IDisposable
 
     /// <summary>
     /// Resample audio from source rate to 16kHz (Whisper requirement).
-    /// Simple nearest-neighbor for now; MediaFoundation resampler for production.
+    /// Uses linear interpolation to avoid the aliasing from nearest-neighbor downsampling.
     /// </summary>
     public static float[] ResampleTo16kHz(float[] samples, int sourceSampleRate)
     {
@@ -200,14 +200,20 @@ public sealed class WhisperService : IDisposable
             return samples;
         }
 
-        double ratio = (double)sourceSampleRate / 16000.0;
-        int outputLength = (int)(samples.Length / ratio);
+        double ratio = 16000.0 / sourceSampleRate;
+        int outputLength = Math.Max(1, (int)Math.Round(samples.Length * ratio));
         var output = new float[outputLength];
 
         for (int i = 0; i < outputLength; i++)
         {
-            int sourceIndex = (int)(i * ratio);
-            output[i] = sourceIndex < samples.Length ? samples[sourceIndex] : 0f;
+            double sourceIndex = i / ratio;
+            int left = (int)sourceIndex;
+            int right = Math.Min(left + 1, samples.Length - 1);
+            double frac = sourceIndex - left;
+
+            output[i] = left >= 0 && left < samples.Length
+                ? (float)(samples[left] * (1.0 - frac) + samples[right] * frac)
+                : 0f;
         }
 
         return output;

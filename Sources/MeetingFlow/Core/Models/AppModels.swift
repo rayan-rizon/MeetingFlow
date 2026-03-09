@@ -54,7 +54,7 @@ public enum TranscriptionEngine: String, CaseIterable, Sendable {
         switch self {
         case .whisper: return "Local Whisper Model"
         case .appleDictation: return "Apple System Dictation"
-        case .gpt4oMiniTranscribe: return "GPT-4o-mini Transcribe (Cloud)"
+        case .gpt4oMiniTranscribe: return "GPT-4o-mini"
         }
     }
 
@@ -249,7 +249,14 @@ public enum AppError: Error, LocalizedError, Sendable {
         switch self {
         case .networkUnavailable, .timeout, .rateLimitExceeded, .modelOverloaded:
             return true
-        default:
+        case .requestFailed(let statusCode, _):
+            // HTTP 0 means transport-layer failure (DNS/socket/cancelled handshake)
+            // where falling back to template mode is preferable to surfacing raw errors.
+            return statusCode <= 0 || statusCode >= 500
+        case .invalidAPIKey, .contextWindowExceeded, .safetyFiltered, .apiResponseMalformed,
+             .audioInputUnavailable, .audioPermissionDenied, .transcriptionFailed, .modelNotFound,
+             .keychainAccessFailed, .databaseError, .cacheCorrupted,
+             .hotkeyRegistrationFailed, .overlayCreationFailed:
             return false
         }
     }

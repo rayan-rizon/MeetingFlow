@@ -24,7 +24,7 @@ struct OverlayView: View {
     @State private var clearConfirm  = false
     @State private var hovering      = false
     @State private var showReasoningHints = false
-    @State private var cachedFollowUps: [String] = []
+    @State private var cachedFollowUps: [SilenceSuggestion] = []
     @State private var isLoadingFollowUps = false
     @State private var followUpRequestID = UUID()
 
@@ -38,6 +38,7 @@ struct OverlayView: View {
     @AppStorage("isStealthMode")           private var isStealthMode: Bool = true
     @AppStorage("isTeleprompterMode")       private var isTeleprompterMode: Bool = false
     @AppStorage("isMetronomeEnabled")       private var isMetronomeEnabled: Bool = true
+    @AppStorage("isFocusMode")              private var isFocusMode: Bool = false
 
     @State private var teleprompterOffset: CGFloat = 0
     @State private var teleprompterTimer: Timer?
@@ -67,6 +68,12 @@ struct OverlayView: View {
     }
     private var streamingText: String {
         responseManager.streamingText
+    }
+    private var silenceCoachHeading: String {
+        if cachedFollowUps.allSatisfy({ $0.kind == .question }) {
+            return "SILENCE DETECTED — YOU COULD ASK"
+        }
+        return "SILENCE DETECTED — YOU COULD SAY"
     }
 
     var body: some View {
@@ -171,6 +178,15 @@ struct OverlayView: View {
             Spacer()
 
             HStack(spacing: 8) {
+                TranscriptActionButton(icon: isFocusMode ? "eye.fill" : "eye",
+                                     color: isFocusMode ? .blue : .secondary,
+                                     tooltip: "Focus Mode (Enlarge text)",
+                                     action: {
+                                         withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) {
+                                             isFocusMode.toggle()
+                                         }
+                                     })
+
                 TranscriptActionButton(icon: "magnifyingglass",
                                      color: isSearching ? .blue : .secondary,
                                      tooltip: "Search transcript",
@@ -340,11 +356,11 @@ struct OverlayView: View {
     }
 
     private var responseHistoryList: some View {
-        ForEach(Array(responseManager.responseHistory.enumerated()), id: \.element.id) { index, pastResponse in
+        ForEach(Array(responseManager.responseHistory.dropLast().enumerated()), id: \.element.id) { index, pastResponse in
             ResponseCard(
                 response: pastResponse,
-                isLatest: index == responseManager.responseHistory.count - 1,
-                fontSize: CGFloat(transcriptFontSize)
+                isLatest: index == responseManager.responseHistory.dropLast().count - 1,
+                fontSize: CGFloat(transcriptFontSize) + (isFocusMode ? 5.0 : 0.0)
             )
         }
     }
@@ -369,7 +385,7 @@ struct OverlayView: View {
                     .padding(.bottom, 2)
                 }
                 
-                Text(response.text)
+                Text(.init(response.text))
                     .font(.system(size: fontSize, weight: .medium, design: .default))
                     .lineSpacing(5)
                     .foregroundStyle(.primary.opacity(0.95))
@@ -392,7 +408,7 @@ struct OverlayView: View {
     private var activeResponseBlock: some View {
         StreamingResponseView(
             responseManager: responseManager,
-            fontSize: CGFloat(transcriptFontSize)
+            fontSize: CGFloat(transcriptFontSize) + (isFocusMode ? 5.0 : 0.0)
         )
     }
 
@@ -484,7 +500,7 @@ struct OverlayView: View {
                     Image(systemName: "ear")
                         .font(.system(size: 10, weight: .bold))
                         .foregroundStyle(.purple)
-                    Text("SILENCE DETECTED — YOU COULD ASK")
+                    Text(silenceCoachHeading)
                         .font(.system(size: 10, weight: .bold, design: .rounded))
                         .foregroundStyle(.secondary.opacity(0.9))
                         .tracking(1.2)
@@ -506,7 +522,7 @@ struct OverlayView: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
                             ForEach(cachedFollowUps, id: \.self) { suggestion in
-                                Text(suggestion)
+                                Text(suggestion.text)
                                     .font(.system(size: CGFloat(transcriptFontSize) - 1, weight: .medium, design: .rounded))
                                     .foregroundStyle(.primary.opacity(0.8))
                                     .padding(.horizontal, 12)
@@ -629,6 +645,35 @@ struct OverlayView: View {
                     .padding(.vertical, 2)
                     .background(Color.primary.opacity(0.04))
                     .clipShape(Capsule())
+                } else if let alternativeError = responseManager.alternativeErrorMessage {
+                    HStack(spacing: 4) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(.orange)
+                        Text(alternativeError)
+                            .font(.system(size: 9, weight: .medium, design: .rounded))
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Color.orange.opacity(0.08))
+                    .clipShape(Capsule())
+
+                    Button {
+                        responseManager.loadAlternativesForCurrentResponse()
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "arrow.clockwise")
+                            Text("Retry Alternatives")
+                        }
+                        .font(.system(size: 10, weight: .medium, design: .rounded))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Color.primary.opacity(0.06))
+                        .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
                 } else if responseManager.isGeneratingAlternatives {
                     HStack(spacing: 4) {
                         ProgressView()
@@ -962,7 +1007,7 @@ extension OverlayView {
     struct FollowUpCacheModifier: ViewModifier {
         let isProlongedSilence: Bool
         let contextManager: ConversationContextManager
-        @Binding var cachedFollowUps: [String]
+        @Binding var cachedFollowUps: [SilenceSuggestion]
         @Binding var isLoadingFollowUps: Bool
         @Binding var followUpRequestID: UUID
         
@@ -977,6 +1022,11 @@ extension OverlayView {
 
                         let profile = ProfileManager.shared.activeProfile
                         let snapshot = FollowUpContextAnalyzer.snapshot(from: contextManager.history)
+                        if !snapshot.hasCandidateParticipation {
+                            cachedFollowUps = []
+                            isLoadingFollowUps = false
+                            return
+                        }
 
                         Task {
                             let suggestions = await PrefetchManager.shared.suggestionsForSilence(

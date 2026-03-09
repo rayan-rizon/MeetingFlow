@@ -8,6 +8,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.Tasks;
+using System.Security.Cryptography;
 
 namespace MeetingFlow.Windows.Services;
 
@@ -29,6 +30,7 @@ public sealed class SupabaseService : INotifyPropertyChanged
 
     private const string AccessTokenKey = "SupabaseAccessToken";
     private const string RefreshTokenKey = "SupabaseRefreshToken";
+    private const string PendingOAuthStateKey = "SupabasePendingOAuthState";
 
     // ── State ─────────────────────────────────────────────
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(30) };
@@ -102,7 +104,9 @@ public sealed class SupabaseService : INotifyPropertyChanged
     // ── Auth: Google OAuth ────────────────────────────────
     public async Task SignInWithGoogleAsync()
     {
-        var authURL = $"{ProjectURL}/auth/v1/authorize?provider=google&redirect_to={RedirectURL}";
+        var state = GenerateOAuthState();
+        SavePendingOAuthState(state);
+        var authURL = $"{ProjectURL}/auth/v1/authorize?provider=google&redirect_to={Uri.EscapeDataString(RedirectURL)}&state={Uri.EscapeDataString(state)}";
 
         // Open the URL in the default browser
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
@@ -132,6 +136,19 @@ public sealed class SupabaseService : INotifyPropertyChanged
                 parameters[parts[0]] = Uri.UnescapeDataString(parts[1]);
         }
 
+        var returnedState = parameters.TryGetValue("state", out var parsedState) ? parsedState : null;
+        var pendingState = ReadPendingOAuthState();
+        if (string.IsNullOrWhiteSpace(pendingState))
+        {
+            throw new SupabaseException("No Google sign-in is currently in progress.");
+        }
+
+        if (string.IsNullOrWhiteSpace(returnedState) ||
+            !string.Equals(returnedState, pendingState, StringComparison.Ordinal))
+        {
+            throw new SupabaseException("Google sign-in callback was rejected because the OAuth state did not match.");
+        }
+
         if (!parameters.TryGetValue("access_token", out var access) ||
             !parameters.TryGetValue("refresh_token", out var refresh))
         {
@@ -139,6 +156,7 @@ public sealed class SupabaseService : INotifyPropertyChanged
         }
 
         SetSession(access, refresh);
+        ClearPendingOAuthState();
         var user = await GetUserAsync();
         CurrentUser = user;
         IsAuthenticated = true;
@@ -154,6 +172,7 @@ public sealed class SupabaseService : INotifyPropertyChanged
         catch { /* ignore */ }
 
         ClearSession();
+        ClearPendingOAuthState();
         CurrentUser = null;
         IsAuthenticated = false;
     }
@@ -233,6 +252,31 @@ public sealed class SupabaseService : INotifyPropertyChanged
         _refreshToken = null;
         CredentialService.Delete(AccessTokenKey);
         CredentialService.Delete(RefreshTokenKey);
+    }
+
+    private static string GenerateOAuthState()
+    {
+        Span<byte> bytes = stackalloc byte[32];
+        RandomNumberGenerator.Fill(bytes);
+        return Convert.ToBase64String(bytes)
+            .TrimEnd('=')
+            .Replace('+', '-')
+            .Replace('/', '_');
+    }
+
+    private static void SavePendingOAuthState(string state)
+    {
+        CredentialService.Save(PendingOAuthStateKey, state);
+    }
+
+    private static string? ReadPendingOAuthState()
+    {
+        return CredentialService.Read(PendingOAuthStateKey);
+    }
+
+    private static void ClearPendingOAuthState()
+    {
+        CredentialService.Delete(PendingOAuthStateKey);
     }
 
     // ── User ──────────────────────────────────────────────

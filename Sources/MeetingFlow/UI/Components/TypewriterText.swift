@@ -21,7 +21,7 @@ struct TypewriterText: View {
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 0) {
-            Text(String(fullText.prefix(visibleCount)))
+            Text(.init(String(fullText.prefix(visibleCount))))
                 .font(.system(size: fontSize, weight: weight, design: .rounded))
                 .foregroundStyle(.primary)
                 .textSelection(.enabled)
@@ -183,7 +183,7 @@ struct StreamingTextView: View {
         if isStreaming {
             TypewriterText(fullText: text, fontSize: fontSize, weight: weight, speed: 0.015)
         } else {
-            Text(text)
+            Text(.init(text))
                 .font(.system(size: fontSize, weight: .medium, design: .rounded))
                 .foregroundStyle(.primary)
                 .textSelection(.enabled)

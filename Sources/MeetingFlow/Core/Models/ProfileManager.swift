@@ -8,6 +8,7 @@ public final class ProfileManager: ObservableObject {
 
     private let profilesKey = "savedUserProfiles"
     private let activeProfileIDKey = "activeUserProfileID"
+    private var currentScopeID = LocalDataScope.signedOutScope
 
     @Published public private(set) var profiles: [UserProfile] = []
     @Published public private(set) var activeProfile: UserProfile
@@ -19,29 +20,9 @@ public final class ProfileManager: ObservableObject {
     private var pendingProfile: UserProfile?
     
     private init() {
-        var loadedProfiles: [UserProfile] = []
-        
-        // Load profiles from UserDefaults
-        if let data = UserDefaults.standard.data(forKey: profilesKey),
-           let savedProfiles = try? JSONDecoder().decode([UserProfile].self, from: data),
-           !savedProfiles.isEmpty {
-            loadedProfiles = savedProfiles
-        } else {
-            // Create a default profile if none exists
-            let defaultProfile = UserProfile(profileName: "Default Profile")
-            loadedProfiles = [defaultProfile]
-        }
-        
+        let loadedProfiles = Self.loadProfiles(scopeID: currentScopeID) ?? [UserProfile(profileName: "Default Profile")]
         self.profiles = loadedProfiles
-        
-        // Load active profile
-        if let activeIDString = UserDefaults.standard.string(forKey: activeProfileIDKey),
-           let activeID = UUID(uuidString: activeIDString),
-           let foundProfile = loadedProfiles.first(where: { $0.id == activeID }) {
-            self.activeProfile = foundProfile
-        } else {
-            self.activeProfile = loadedProfiles.first!
-        }
+        self.activeProfile = Self.loadActiveProfile(scopeID: currentScopeID, profiles: loadedProfiles) ?? loadedProfiles.first!
     }
     
     // MARK: - Actions
@@ -112,9 +93,98 @@ public final class ProfileManager: ObservableObject {
         }
     }
 
-    private func persistProfiles() {
-        if let data = try? JSONEncoder().encode(profiles) {
-            UserDefaults.standard.set(data, forKey: profilesKey)
+    public func reload(for userID: String?) {
+        flushPendingSave()
+
+        let scopeID = LocalDataScope.scopeID(for: userID)
+        guard scopeID != currentScopeID else { return }
+
+        if let userID {
+            migrateLegacyProfilesIfNeeded(to: scopeID, userID: userID)
         }
+
+        currentScopeID = scopeID
+        let loadedProfiles = Self.loadProfiles(scopeID: scopeID) ?? [UserProfile(profileName: "Default Profile")]
+        profiles = loadedProfiles
+        activeProfile = Self.loadActiveProfile(scopeID: scopeID, profiles: loadedProfiles) ?? loadedProfiles.first!
+        ConversationContextManager.shared.setRole(activeProfile.role)
+    }
+
+    public func wipeAllData() {
+        flushPendingSave()
+
+        let fileManager = FileManager.default
+        try? fileManager.removeItem(at: LocalDataScope.accountsDirectory())
+        UserDefaults.standard.removeObject(forKey: profilesKey)
+        UserDefaults.standard.removeObject(forKey: activeProfileIDKey)
+
+        currentScopeID = LocalDataScope.signedOutScope
+        profiles = [UserProfile(profileName: "Default Profile")]
+        activeProfile = profiles.first!
+        persistProfiles()
+    }
+
+    private func persistProfiles() {
+        let directory = Self.profileDirectory(scopeID: currentScopeID)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+
+        if let data = try? JSONEncoder().encode(profiles) {
+            try? data.write(to: Self.profileFileURL(scopeID: currentScopeID), options: .atomic)
+        }
+        try? activeProfile.id.uuidString.write(to: Self.activeProfileFileURL(scopeID: currentScopeID), atomically: true, encoding: .utf8)
+    }
+
+    private static func profileDirectory(scopeID: String) -> URL {
+        LocalDataScope.scopedDirectory(scopeID: scopeID).appendingPathComponent("profiles", isDirectory: true)
+    }
+
+    private static func profileFileURL(scopeID: String) -> URL {
+        profileDirectory(scopeID: scopeID).appendingPathComponent("profiles.json")
+    }
+
+    private static func activeProfileFileURL(scopeID: String) -> URL {
+        profileDirectory(scopeID: scopeID).appendingPathComponent("active_profile.txt")
+    }
+
+    private static func loadProfiles(scopeID: String) -> [UserProfile]? {
+        let fileURL = profileFileURL(scopeID: scopeID)
+        guard let data = try? Data(contentsOf: fileURL),
+              let savedProfiles = try? JSONDecoder().decode([UserProfile].self, from: data),
+              !savedProfiles.isEmpty else {
+            return nil
+        }
+        return savedProfiles
+    }
+
+    private static func loadActiveProfile(scopeID: String, profiles: [UserProfile]) -> UserProfile? {
+        guard let activeIDString = try? String(contentsOf: activeProfileFileURL(scopeID: scopeID), encoding: .utf8),
+              let activeID = UUID(uuidString: activeIDString.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+            return nil
+        }
+        return profiles.first(where: { $0.id == activeID })
+    }
+
+    private func migrateLegacyProfilesIfNeeded(to scopeID: String, userID: String) {
+        guard scopeID == LocalDataScope.scopeID(for: userID),
+              Self.loadProfiles(scopeID: scopeID) == nil else {
+            return
+        }
+
+        guard let data = UserDefaults.standard.data(forKey: profilesKey),
+              let savedProfiles = try? JSONDecoder().decode([UserProfile].self, from: data),
+              !savedProfiles.isEmpty else {
+            return
+        }
+
+        let directory = Self.profileDirectory(scopeID: scopeID)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try? data.write(to: Self.profileFileURL(scopeID: scopeID), options: .atomic)
+
+        if let activeIDString = UserDefaults.standard.string(forKey: activeProfileIDKey) {
+            try? activeIDString.write(to: Self.activeProfileFileURL(scopeID: scopeID), atomically: true, encoding: .utf8)
+        }
+
+        UserDefaults.standard.removeObject(forKey: profilesKey)
+        UserDefaults.standard.removeObject(forKey: activeProfileIDKey)
     }
 }

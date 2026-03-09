@@ -186,13 +186,25 @@ private struct TranscriptBubble: View {
                 }
 
                 if isInterviewer {
-                    Image(systemName: "mic.fill")
-                        .font(.system(size: 8))
+                    ZStack {
+                        Circle()
+                            .fill(Color.blue.opacity(0.15))
+                            .frame(width: 16, height: 16)
+                        Image(systemName: "person.fill")
+                            .font(.system(size: 8, weight: .bold))
+                            .foregroundStyle(Color.blue.opacity(0.8))
+                    }
                     Text("INTERVIEWER")
                 } else {
                     Text("YOU")
-                    Image(systemName: "person.wave.2.fill")
-                        .font(.system(size: 8))
+                    ZStack {
+                        Circle()
+                            .fill(Color.green.opacity(0.15))
+                            .frame(width: 16, height: 16)
+                        Image(systemName: "person.wave.2.fill")
+                            .font(.system(size: 8, weight: .bold))
+                            .foregroundStyle(Color.green.opacity(0.8))
+                    }
                 }
 
                 if isPinned {
@@ -251,7 +263,7 @@ private struct TranscriptBubble: View {
                         )
                         .animation(.easeOut(duration: 0.2), value: isPinned)
                 )
-                .shadow(color: isPinned ? Color.orange.opacity(0.1) : Color.black.opacity(0.03), radius: isPinned ? 6 : 4, x: 0, y: isPinned ? 3 : 2)
+                .shadow(color: isPinned ? Color.orange.opacity(0.15) : Color.black.opacity(0.04), radius: isPinned ? 8 : 6, x: 0, y: isPinned ? 4 : 3)
                 .animation(.easeOut(duration: 0.2), value: isPinned)
         }
         .frame(maxWidth: .infinity, alignment: isInterviewer ? .leading : .trailing)
@@ -310,8 +322,13 @@ private struct LiveTranscriptBubble: View {
                 if isModelLoading || isCloudProcessing {
                     ProgressView().scaleEffect(0.38)
                 } else {
-                    Image(systemName: isInterviewer ? "dot.radiowaves.left.and.right" : "waveform")
-                        .font(.system(size: 8))
+                    ZStack {
+                        Circle()
+                            .fill(labelColor.opacity(0.2))
+                            .frame(width: 16, height: 16)
+                        Image(systemName: isInterviewer ? "dot.radiowaves.left.and.right" : "waveform")
+                            .font(.system(size: 8, weight: .bold))
+                    }
                 }
                 Text(labelText)
             }
