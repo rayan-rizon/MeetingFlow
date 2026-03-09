@@ -27,9 +27,9 @@ public sealed class ResponseCache
         LoadFromDisk();
     }
 
-    public CachedResponse? Get(string question)
+    public CachedResponse? Get(string question, string? scopeKey = null)
     {
-        var key = ComputeKey(question);
+        var key = ComputeKey(question, scopeKey);
         if (!_cache.TryGetValue(key, out var entry))
         {
             return null;
@@ -47,9 +47,9 @@ public sealed class ResponseCache
         return entry.Response;
     }
 
-    public void Put(string question, CachedResponse response)
+    public void Put(string question, CachedResponse response, string? scopeKey = null)
     {
-        var key = ComputeKey(question);
+        var key = ComputeKey(question, scopeKey);
         var entry = new CacheEntry
         {
             Key = key,
@@ -149,10 +149,14 @@ public sealed class ResponseCache
         }
     }
 
-    private static string ComputeKey(string question)
+    private static string ComputeKey(string question, string? scopeKey = null)
     {
-        var normalized = Regex.Replace((question ?? string.Empty).Trim().ToLowerInvariant(), @"\s+", " ");
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(normalized));
+        var normalizedQuestion = Regex.Replace((question ?? string.Empty).Trim().ToLowerInvariant(), @"\s+", " ");
+        var normalizedScope = Regex.Replace((scopeKey ?? string.Empty).Trim().ToLowerInvariant(), @"\s+", " ");
+        var source = string.IsNullOrWhiteSpace(normalizedScope)
+            ? normalizedQuestion
+            : normalizedScope + "\n" + normalizedQuestion;
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(source));
         return Convert.ToHexString(hash)[..16];
     }
 

@@ -53,4 +53,52 @@ final class ConversationContextSummaryRegressionTests: XCTestCase {
         XCTAssertTrue(prompt.contains("Turn 0 covered a distinct architecture scenario"))
         XCTAssertTrue(prompt.contains("What trade-offs mattered most?"))
     }
+
+    func testBuildSystemInstructionAddsAdaptiveTurnGuidance() {
+        let turn = ConversationTurn(
+            speaker: .interviewer,
+            text: "Hi, can you hear me properly?",
+            confidence: 0.95,
+            questionCategory: .smallTalk,
+            utteranceIntent: .checkIn
+        )
+        let policy = AdaptiveResponsePolicy.resolve(for: turn, profile: ProfileManager.shared.activeProfile)
+
+        let prompt = ConversationContextManager.shared.buildSystemInstruction(for: turn, policy: policy)
+
+        XCTAssertTrue(prompt.contains("CURRENT RESPONSE MODE:"))
+        XCTAssertTrue(prompt.contains("Micro reply"))
+        XCTAssertTrue(prompt.contains("check-in"))
+        XCTAssertTrue(prompt.contains("quick confirmation"))
+    }
+
+    func testBuildPromptUsesBriefReplyCueForSchedulingRemark() {
+        let turn = ConversationTurn(
+            speaker: .interviewer,
+            text: "Okay, then we can start from next week.",
+            confidence: 0.95,
+            questionCategory: .unknown,
+            utteranceIntent: .scheduling
+        )
+
+        let prompt = ConversationContextManager.shared.buildPrompt(for: turn)
+
+        XCTAssertTrue(prompt.contains("Other speaker made a scheduling remark"))
+        XCTAssertTrue(prompt.contains("Your brief reply:"))
+    }
+
+    func testBuildPromptUsesNaturalReplyCueForStatement() {
+        let turn = ConversationTurn(
+            speaker: .interviewer,
+            text: "The collaboration aspect is key there.",
+            confidence: 0.95,
+            questionCategory: .unknown,
+            utteranceIntent: .statement
+        )
+
+        let prompt = ConversationContextManager.shared.buildPrompt(for: turn)
+
+        XCTAssertTrue(prompt.contains("Other speaker said"))
+        XCTAssertTrue(prompt.contains("Your natural reply:"))
+    }
 }

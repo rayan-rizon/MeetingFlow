@@ -11,6 +11,7 @@ public struct ConversationTurn: Codable, Identifiable, Sendable, Hashable {
     public let confidence: Float
     public let detectedLanguage: String
     public let questionCategory: QuestionCategory
+    public let utteranceIntent: UtteranceIntent
 
     public init(
         id: UUID = UUID(),
@@ -19,7 +20,8 @@ public struct ConversationTurn: Codable, Identifiable, Sendable, Hashable {
         timestamp: Date = Date(),
         confidence: Float,
         detectedLanguage: String = "en",
-        questionCategory: QuestionCategory = .unknown
+        questionCategory: QuestionCategory = .unknown,
+        utteranceIntent: UtteranceIntent = .unknown
     ) {
         self.id = id
         self.speaker = speaker
@@ -28,6 +30,7 @@ public struct ConversationTurn: Codable, Identifiable, Sendable, Hashable {
         self.confidence = confidence
         self.detectedLanguage = detectedLanguage
         self.questionCategory = questionCategory
+        self.utteranceIntent = utteranceIntent
     }
 
     /// Formatted representation for inclusion in a Gemini prompt.

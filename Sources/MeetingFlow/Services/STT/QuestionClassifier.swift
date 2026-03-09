@@ -1,11 +1,44 @@
 import Foundation
 import NaturalLanguage
 
+public struct TurnIntentAnalysis: Sendable, Hashable {
+    public let category: QuestionCategory
+    public let intent: UtteranceIntent
+
+    public init(category: QuestionCategory, intent: UtteranceIntent) {
+        self.category = category
+        self.intent = intent
+    }
+}
+
 // MARK: - QuestionClassifier
 
 /// Classifies interview questions by type using a pattern-matching approach
 /// augmented by NaturalLanguage framework for linguistic analysis.
 public final class QuestionClassifier: Sendable {
+
+    private static let acknowledgementPatterns: [String] = [
+        #"^(thanks|thank you|sounds good|got it|makes sense|perfect|great|awesome|well done|right|okay|ok|alright|sure|fine)\b"#,
+        #"\b(that works|works for me|understood|noted|all good|looks good)\b"#,
+    ]
+
+    private static let checkInPatterns: [String] = [
+        #"\b(can you hear me|hear me properly|are you there|ok with this|okay with this|does that make sense|are you with me|following so far|is this speed okay|is that okay)\b"#,
+    ]
+
+    private static let instructionPatterns: [String] = [
+        #"^(pause|hold on|wait|take a look|let me know|please share|please send|write down|put that|keep going|continue|stop there|move on)\b"#,
+        #"\b(let me know|please|comment below|in the comments|follow up with)\b"#,
+    ]
+
+    private static let schedulingPatterns: [String] = [
+        #"\b(next week|tomorrow|later today|this afternoon|monday|tuesday|wednesday|thursday|friday|schedule|reschedule|calendar|start from|start next|follow up next|we can start|let's start)\b"#,
+    ]
+
+    private static let questionLeadPatterns: [String] = [
+        #"^(what|why|how|when|where|who|which)\b"#,
+        #"^(can|could|would|will|do|does|did|are|is|am|have|has|had|should)\b"#,
+    ]
 
     // MARK: - Pattern Definitions
 
@@ -141,6 +174,47 @@ public final class QuestionClassifier: Sendable {
         return fallbackClassify(normalized)
     }
 
+    public func analyze(_ text: String) -> TurnIntentAnalysis {
+        let normalized = normalize(text)
+        let category = classify(text)
+        let intent = classifyIntent(normalized, category: category)
+        return TurnIntentAnalysis(category: category, intent: intent)
+    }
+
+    public func classifyIntent(_ text: String, category: QuestionCategory? = nil) -> UtteranceIntent {
+        let normalized = normalize(text)
+
+        if normalized.isEmpty {
+            return .filler
+        }
+
+        if matchesAny(of: Self.checkInPatterns, in: normalized) {
+            return .checkIn
+        }
+
+        if matchesAny(of: Self.schedulingPatterns, in: normalized) {
+            return .scheduling
+        }
+
+        if matchesAny(of: Self.instructionPatterns, in: normalized) {
+            return .instruction
+        }
+
+        if matchesAny(of: Self.acknowledgementPatterns, in: normalized), !looksLikeFullQuestion(normalized) {
+            return .acknowledgement
+        }
+
+        if looksLikeFullQuestion(normalized) {
+            return .question
+        }
+
+        if category == .smallTalk {
+            return .acknowledgement
+        }
+
+        return .statement
+    }
+
     // MARK: - Fallback
 
     private func fallbackClassify(_ text: String) -> QuestionCategory {
@@ -187,5 +261,30 @@ public final class QuestionClassifier: Sendable {
         }
 
         return .unknown
+    }
+
+    private func looksLikeFullQuestion(_ text: String) -> Bool {
+        if text.contains("?") {
+            return true
+        }
+
+        return matchesAny(of: Self.questionLeadPatterns, in: text)
+    }
+
+    private func matchesAny(of patterns: [String], in text: String) -> Bool {
+        let range = NSRange(text.startIndex..., in: text)
+        return patterns.contains { pattern in
+            guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else {
+                return false
+            }
+            return regex.firstMatch(in: text, range: range) != nil
+        }
+    }
+
+    private func normalize(_ text: String) -> String {
+        text
+            .lowercased()
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
     }
 }

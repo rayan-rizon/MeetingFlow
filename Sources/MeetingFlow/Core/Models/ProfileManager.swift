@@ -47,6 +47,7 @@ public final class ProfileManager: ObservableObject {
         if activeProfile.id == profile.id {
             activeProfile = profile // Update active profile if it was edited
             ConversationContextManager.shared.setRole(profile.role)
+            ConversationContextManager.shared.invalidateSystemPromptCache()
         }
         
         persistProfiles()

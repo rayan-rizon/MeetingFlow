@@ -116,4 +116,32 @@ final class ResponseManagerReliabilityTests: XCTestCase {
         XCTAssertEqual(manager.alternativeErrorMessage, "Couldn't load variants right now.")
         XCTAssertTrue(manager.canLoadAlternativesOnDemand)
     }
+
+      func testScopedCacheKeyChangesWhenProfileShapeChanges() {
+        let turn = ConversationTurn(
+          speaker: .interviewer,
+          text: "Tell me about yourself.",
+          confidence: 0.95,
+          questionCategory: .smallTalk
+        )
+        let conciseProfile = UserProfile(length: .concise)
+        let detailedProfile = UserProfile(length: .detailed)
+        let concisePolicy = AdaptiveResponsePolicy.resolve(for: turn, profile: conciseProfile)
+        let detailedPolicy = AdaptiveResponsePolicy.resolve(for: turn, profile: detailedProfile)
+
+        let conciseKey = ResponseCache.scopedKey(
+          for: turn.text,
+          profile: conciseProfile,
+          category: turn.questionCategory,
+          policy: concisePolicy
+        )
+        let detailedKey = ResponseCache.scopedKey(
+          for: turn.text,
+          profile: detailedProfile,
+          category: turn.questionCategory,
+          policy: detailedPolicy
+        )
+
+        XCTAssertNotEqual(conciseKey, detailedKey)
+      }
 }

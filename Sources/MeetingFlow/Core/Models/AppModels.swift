@@ -42,6 +42,42 @@ public enum QuestionCategory: String, Codable, Sendable, CaseIterable, Hashable 
     }
 }
 
+// MARK: - Utterance Intent
+
+/// Lightweight intent classification for deciding how the app should respond to a spoken turn.
+public enum UtteranceIntent: String, Codable, Sendable, CaseIterable, Hashable {
+    case question
+    case checkIn
+    case acknowledgement
+    case instruction
+    case scheduling
+    case statement
+    case filler
+    case unknown
+
+    public var displayName: String {
+        switch self {
+        case .question: return "Question"
+        case .checkIn: return "Check-in"
+        case .acknowledgement: return "Acknowledgement"
+        case .instruction: return "Instruction"
+        case .scheduling: return "Scheduling"
+        case .statement: return "Statement"
+        case .filler: return "Filler"
+        case .unknown: return "General"
+        }
+    }
+
+    public var prefersBriefReply: Bool {
+        switch self {
+        case .question, .statement:
+            return false
+        case .checkIn, .acknowledgement, .instruction, .scheduling, .filler, .unknown:
+            return true
+        }
+    }
+}
+
 // MARK: - Transcription Engine
 
 /// Available Speech-to-Text engines.
@@ -386,5 +422,25 @@ public struct UserProfile: Codable, Identifiable, Equatable, Hashable, Sendable 
         self.jobDescription = jobDescription
         self.jobPostURL = jobPostURL
         self.interviewLanguage = interviewLanguage
+    }
+
+    public var cacheFingerprintSource: String {
+        [
+            profileName,
+            industry,
+            role,
+            experienceLevel,
+            meetingType.displayName,
+            tone.rawValue,
+            length.rawValue,
+            useBulletPoints.description,
+            simpleLanguage.description,
+            extraContext,
+            resumeText,
+            companyName,
+            jobDescription,
+            jobPostURL,
+            interviewLanguage
+        ].joined(separator: "\u{241E}")
     }
 }

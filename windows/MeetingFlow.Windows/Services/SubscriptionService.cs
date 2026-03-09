@@ -36,6 +36,8 @@ public sealed class SubscriptionService : INotifyPropertyChanged
     private UsageSummaryRow? _usageSummary;
     private List<PlanRow> _allPlans = new();
     private bool _isLoading;
+    private bool _hasLoadedInitialData;
+    private double _pendingLocalMinutes;
 
     public PlanRow? CurrentPlan
     {
@@ -66,6 +68,15 @@ public sealed class SubscriptionService : INotifyPropertyChanged
         get => _isLoading;
         private set { _isLoading = value; OnPropertyChanged(); }
     }
+
+    public bool HasLoadedInitialData
+    {
+        get => _hasLoadedInitialData;
+        private set { _hasLoadedInitialData = value; OnPropertyChanged(); }
+    }
+
+    /// <summary>Optimistic local estimate of minutes consumed before server confirmation.</summary>
+    public double PendingLocalMinutes => _pendingLocalMinutes;
 
     // ── Computed ──────────────────────────────────────────
     public string PlanId => Subscription?.PlanId ?? "free";
@@ -101,7 +112,7 @@ public sealed class SubscriptionService : INotifyPropertyChanged
         {
             if (CurrentPlan is null || UsageSummary is null)
             {
-                return true;
+                return false;
             }
 
             if (CurrentPlan.UsageLimitMinutes < 0)
@@ -109,8 +120,15 @@ public sealed class SubscriptionService : INotifyPropertyChanged
                 return true;
             }
 
-            return UsageSummary.TotalMinutes < CurrentPlan.UsageLimitMinutes;
+            return (UsageSummary.TotalMinutes + _pendingLocalMinutes) < CurrentPlan.UsageLimitMinutes;
         }
+    }
+
+    /// <summary>Record optimistic local minutes before server confirms (e.g., STT audio duration).</summary>
+    public void AddPendingMinutes(double minutes)
+    {
+        System.Threading.Interlocked.Exchange(ref _pendingLocalMinutes,
+            _pendingLocalMinutes + minutes);
     }
 
     /// <summary>
@@ -135,6 +153,8 @@ public sealed class SubscriptionService : INotifyPropertyChanged
         UsageSummary = null;
         AllPlans = new List<PlanRow>();
         IsLoading = false;
+        HasLoadedInitialData = false;
+        System.Threading.Interlocked.Exchange(ref _pendingLocalMinutes, 0);
     }
 
     // ── Data Loading ──────────────────────────────────────
@@ -149,10 +169,15 @@ public sealed class SubscriptionService : INotifyPropertyChanged
             Subscription = await SupabaseService.Shared.FetchSubscriptionAsync();
             CurrentPlan = AllPlans.Find(p => p.Id == PlanId);
             UsageSummary = await SupabaseService.Shared.FetchUsageSummaryAsync();
+
+            // Server data is now authoritative — clear optimistic local estimate
+            System.Threading.Interlocked.Exchange(ref _pendingLocalMinutes, 0);
+            HasLoadedInitialData = true;
         }
         catch (Exception ex)
         {
             AppLogger.Net.Error($"SubscriptionService refresh failed: {ex.Message}");
+            HasLoadedInitialData = true;
         }
 
         IsLoading = false;

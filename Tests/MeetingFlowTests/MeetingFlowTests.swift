@@ -153,6 +153,26 @@ final class QuestionClassifierTests: XCTestCase {
         let result = classifier.classify("asdf qwerty zxcv bbb fff")
         XCTAssertEqual(result, .unknown)
     }
+
+    func testAnalyzeDetectsInstructionIntent() {
+        let analysis = classifier.analyze("Pause and let me know in the comments.")
+        XCTAssertEqual(analysis.intent, .instruction)
+    }
+
+    func testAnalyzeDetectsSchedulingIntent() {
+        let analysis = classifier.analyze("Okay, then we can start from next week.")
+        XCTAssertEqual(analysis.intent, .scheduling)
+    }
+
+    func testAnalyzeDetectsCheckInIntent() {
+        let analysis = classifier.analyze("Well done. OK with this speed?")
+        XCTAssertEqual(analysis.intent, .checkIn)
+    }
+
+    func testAnalyzeTreatsPlainSpeechAsStatement() {
+        let analysis = classifier.analyze("In my last job, I worked closely with a team to meet tight deadlines.")
+        XCTAssertEqual(analysis.intent, .statement)
+    }
 }
 
 // MARK: - ResponseCacheTests

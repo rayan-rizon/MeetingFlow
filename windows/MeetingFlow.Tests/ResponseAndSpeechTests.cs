@@ -53,6 +53,74 @@ public sealed class WindowsResponseManagerPromptTests
         Assert.DoesNotContain("Synthetic AI answer", history);
         Assert.DoesNotContain("Question 14", history);
     }
+
+    [Theory]
+    [InlineData("Well done.", "Acknowledgement")]
+    [InlineData("OK with this speed?", "Check-in")]
+    [InlineData("Pause and let me know in the comments.", "Instruction")]
+    [InlineData("Okay, then we can start from next week.", "Scheduling")]
+    [InlineData("We already reduced the latency on the API side.", "Statement")]
+    public void DetectIntentLabel_ClassifiesNonQuestionTurns(string text, string expected)
+    {
+        Assert.Equal(expected, WindowsResponseManager.DetectIntentLabel(text));
+    }
+
+    [Fact]
+    public void BuildPromptForTesting_UsesBriefReplyCueForSchedulingTurns()
+    {
+        var profile = UserProfileModel.CreateDefault();
+        profile.MeetingType = "Business Meeting";
+
+        string prompt = WindowsResponseManager.BuildPromptForTesting(
+            [],
+            "Okay, then we can start from next week.",
+            "Scheduling",
+            profile);
+
+        Assert.Contains("Turn Intent: Scheduling", prompt);
+        Assert.Contains("Your brief reply:", prompt);
+        Assert.DoesNotContain("Your answer:", prompt);
+    }
+
+    [Fact]
+    public void BuildPromptForTesting_UsesNaturalReplyCueForStatements()
+    {
+        var profile = UserProfileModel.CreateDefault();
+        profile.MeetingType = "Team Sync / Standup";
+
+        string prompt = WindowsResponseManager.BuildPromptForTesting(
+            [],
+            "We already shipped the first pass yesterday.",
+            "Statement",
+            profile);
+
+        Assert.Contains("Turn Intent: Statement", prompt);
+        Assert.Contains("Your natural reply:", prompt);
+    }
+}
+
+public sealed class ResponseCacheScopeTests
+{
+    [Fact]
+    public void ScopedEntries_DoNotLeakAcrossResponseProfiles()
+    {
+        ResponseCache.Shared.Clear();
+
+        try
+        {
+            ResponseCache.Shared.Put(
+                "Tell me about yourself",
+                new CachedResponse { Text = "profile-a" },
+                "tone:balanced|intent:Question");
+
+            Assert.Equal("profile-a", ResponseCache.Shared.Get("Tell me about yourself", "tone:balanced|intent:Question")?.Text);
+            Assert.Null(ResponseCache.Shared.Get("Tell me about yourself", "tone:formal|intent:Question"));
+        }
+        finally
+        {
+            ResponseCache.Shared.Clear();
+        }
+    }
 }
 
 public sealed class WindowsSpeechPipelineRescueTests

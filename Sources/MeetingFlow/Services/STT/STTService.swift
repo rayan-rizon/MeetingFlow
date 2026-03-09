@@ -1246,7 +1246,8 @@ public final class STTService: ObservableObject {
     }
 
     private func likelyTechnicalTranscript(_ text: String) -> Bool {
-        let category = QuestionClassifier.shared.classify(text)
+        let analysis = QuestionClassifier.shared.analyze(text)
+        let category = analysis.category
         if category == .technical || category == .systemDesign || category == .caseStudy {
             return true
         }
@@ -1539,7 +1540,8 @@ public final class STTService: ObservableObject {
             return
         }
 
-        let category = QuestionClassifier.shared.classify(text)
+        let analysis = QuestionClassifier.shared.analyze(text)
+        let category = analysis.category
 
         // Speaker labeling
         let speaker = Self.inferredSpeaker(
@@ -1555,7 +1557,8 @@ public final class STTService: ObservableObject {
             text: text,
             confidence: turnAssembly(for: source).confidence,
             detectedLanguage: turnAssembly(for: source).detectedLanguage,
-            questionCategory: category
+            questionCategory: category,
+            utteranceIntent: analysis.intent
         )
 
         let speakerName = speaker == .interviewer ? "INTERVIEWER" : "CANDIDATE"

@@ -1,0 +1,87 @@
+import XCTest
+@testable import MeetingFlow
+
+final class AdaptiveResponsePolicyTests: XCTestCase {
+
+    func testMicroPromptGetsMicroReplyPolicy() {
+        let profile = UserProfile()
+        let turn = ConversationTurn(
+            speaker: .interviewer,
+            text: "Hi, can you hear me properly?",
+            confidence: 0.95,
+            questionCategory: .smallTalk,
+            utteranceIntent: .checkIn
+        )
+
+        let policy = AdaptiveResponsePolicy.resolve(for: turn, profile: profile)
+
+        XCTAssertEqual(policy.band, .micro)
+        XCTAssertEqual(policy.maxSentences, 1)
+        XCTAssertLessThanOrEqual(policy.maxOutputTokens, 96)
+    }
+
+    func testSystemDesignPromptCanExpandBeyondShortReply() {
+        let profile = UserProfile(length: .detailed)
+        let turn = ConversationTurn(
+            speaker: .interviewer,
+            text: "Design a notification system that can handle millions of events per minute.",
+            confidence: 0.95,
+            questionCategory: .systemDesign,
+            utteranceIntent: .question
+        )
+
+        let policy = AdaptiveResponsePolicy.resolve(for: turn, profile: profile)
+
+        XCTAssertEqual(policy.band, .expanded)
+        XCTAssertGreaterThanOrEqual(policy.maxSentences, 4)
+        XCTAssertGreaterThan(policy.maxOutputTokens, 240)
+    }
+
+    func testConciseProfileUsesSmallerBudgetThanDetailedProfile() {
+        let turn = ConversationTurn(
+            speaker: .interviewer,
+            text: "How would you explain the trade-offs between REST and GraphQL?",
+            confidence: 0.95,
+            questionCategory: .technical,
+            utteranceIntent: .question
+        )
+
+        let concise = AdaptiveResponsePolicy.resolve(for: turn, profile: UserProfile(length: .concise))
+        let detailed = AdaptiveResponsePolicy.resolve(for: turn, profile: UserProfile(length: .detailed))
+
+        XCTAssertLessThan(concise.maxOutputTokens, detailed.maxOutputTokens)
+        XCTAssertLessThanOrEqual(concise.maxSentences, detailed.maxSentences)
+    }
+
+    func testSchedulingRemarkGetsMicroReplyPolicy() {
+        let turn = ConversationTurn(
+            speaker: .interviewer,
+            text: "Okay, then we can start from next week.",
+            confidence: 0.95,
+            questionCategory: .unknown,
+            utteranceIntent: .scheduling
+        )
+
+        let policy = AdaptiveResponsePolicy.resolve(for: turn, profile: UserProfile(length: .detailed))
+
+        XCTAssertEqual(policy.band, .micro)
+        XCTAssertEqual(policy.utteranceIntent, .scheduling)
+        XCTAssertLessThanOrEqual(policy.maxSentences, 1)
+    }
+
+    func testStatementInMeetingStaysShortNotExpanded() {
+        let turn = ConversationTurn(
+            speaker: .interviewer,
+            text: "In my last job, I worked closely with a team to meet tight deadlines and kept learning as we went.",
+            confidence: 0.95,
+            questionCategory: .unknown,
+            utteranceIntent: .statement
+        )
+
+        let profile = UserProfile(meetingType: .businessMeeting, length: .comprehensive)
+        let policy = AdaptiveResponsePolicy.resolve(for: turn, profile: profile)
+
+        XCTAssertNotEqual(policy.band, .expanded)
+        XCTAssertLessThanOrEqual(policy.maxSentences, 4)
+    }
+}

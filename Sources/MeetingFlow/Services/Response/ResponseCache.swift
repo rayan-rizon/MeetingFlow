@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import SQLite
 import NaturalLanguage
@@ -10,6 +11,7 @@ import NaturalLanguage
 ///
 /// Thread-safe via Swift `actor` isolation.
 public actor ResponseCache {
+    private static let scopeSeparator = "_mf_scope_"
 
     // MARK: - Singleton
 
@@ -112,6 +114,27 @@ public actor ResponseCache {
 
     // MARK: - Read
 
+    public nonisolated static func scopedKey(
+        for question: String,
+        profile: UserProfile,
+        category: QuestionCategory,
+        policy: AdaptiveResponsePolicy? = nil
+    ) -> String {
+        let normalizedQuestion = normalizeKeyText(question)
+        let scopeHash = sha256(profile.cacheFingerprintSource)
+        let policyKey = policy?.cacheVariantKey ?? "default"
+        return [normalizedQuestion, category.rawValue, policyKey, scopeHash].joined(separator: scopeSeparator)
+    }
+
+    public func get(
+        question: String,
+        profile: UserProfile,
+        category: QuestionCategory,
+        policy: AdaptiveResponsePolicy? = nil
+    ) -> CacheEntry? {
+        exactLookup(scopedKey: normalize(Self.scopedKey(for: question, profile: profile, category: category, policy: policy)))
+    }
+
     /// Look up a cached response for the given (normalized) question key.
     /// P2: Falls back to NLEmbedding semantic similarity if exact key match fails.
     public func get(key: String) -> CacheEntry? {
@@ -157,6 +180,20 @@ public actor ResponseCache {
 
     // MARK: - Write
 
+    public func set(
+        question: String,
+        profile: UserProfile,
+        category: QuestionCategory,
+        policy: AdaptiveResponsePolicy? = nil,
+        answer: String,
+        model: GeminiModel,
+        confidence: Float,
+        storedCategory: QuestionCategory
+    ) {
+        let scopedKey = Self.scopedKey(for: question, profile: profile, category: category, policy: policy)
+        set(key: scopedKey, answer: answer, model: model, confidence: confidence, category: storedCategory)
+    }
+
     /// Store an AI response in the cache.
     public func set(
         key: String,
@@ -183,6 +220,15 @@ public actor ResponseCache {
     }
 
     // MARK: - Delete / Clear
+
+    public func remove(
+        question: String,
+        profile: UserProfile,
+        category: QuestionCategory,
+        policy: AdaptiveResponsePolicy? = nil
+    ) {
+        remove(key: Self.scopedKey(for: question, profile: profile, category: category, policy: policy))
+    }
 
     /// Remove a single entry from both caches.
     public func remove(key: String) {
@@ -228,6 +274,40 @@ public actor ResponseCache {
     /// Lowercased, Unicode-preserving, and whitespace-normalized.
     /// Order is preserved to avoid collisions between semantically different prompts.
     public func normalize(_ text: String) -> String {
+        Self.normalizeKeyText(text)
+    }
+
+    private func exactLookup(scopedKey: String) -> CacheEntry? {
+        let start = Date()
+
+        if let entry = memoryCache[scopedKey] {
+            guard !entry.isExpired else {
+                evictFromMemory(scopedKey)
+                return nil
+            }
+            touchLRU(scopedKey)
+            let ms = Int(Date().timeIntervalSince(start) * 1000)
+            AppLogger.logCache(hit: true, keyHash: scopedKey.hashValue, latencyMs: ms)
+            return entry
+        }
+
+        if let entry = fetchFromDatabase(scopedKey) {
+            guard !entry.isExpired else {
+                Task { self.deleteFromDatabase(scopedKey) }
+                return nil
+            }
+            insertToMemory(entry)
+            let ms = Int(Date().timeIntervalSince(start) * 1000)
+            AppLogger.logCache(hit: true, keyHash: scopedKey.hashValue, latencyMs: ms)
+            return entry
+        }
+
+        let ms = Int(Date().timeIntervalSince(start) * 1000)
+        AppLogger.logCache(hit: false, keyHash: scopedKey.hashValue, latencyMs: ms)
+        return nil
+    }
+
+    private nonisolated static func normalizeKeyText(_ text: String) -> String {
         let folded = text.folding(
             options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive],
             locale: .current
@@ -242,6 +322,11 @@ public actor ResponseCache {
             .components(separatedBy: .whitespacesAndNewlines)
             .filter { !$0.isEmpty }
             .joined(separator: " ")
+    }
+
+    private nonisolated static func sha256(_ text: String) -> String {
+        let digest = SHA256.hash(data: Data(text.utf8))
+        return digest.map { String(format: "%02x", $0) }.joined()
     }
 
     // MARK: - P2: Semantic Similarity Lookup

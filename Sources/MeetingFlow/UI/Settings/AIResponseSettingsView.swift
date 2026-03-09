@@ -48,6 +48,10 @@ public struct AIResponseSettingsView: View {
                             .controlSize(.large)
                             .frame(width: 220)
                         }
+
+                        Text("Adaptive: short prompts stay short, while deeper questions can expand up to your selected level.")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
                         
 
                         

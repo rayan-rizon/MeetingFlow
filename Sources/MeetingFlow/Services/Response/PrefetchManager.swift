@@ -286,7 +286,7 @@ public actor PrefetchManager {
 
             let response = try await apiClient.generateResponse(
                 prompt: prompt,
-                systemInstruction: generationSystemInstruction(meetingType: profile.meetingType),
+                systemInstruction: generationSystemInstruction(profile: profile),
                 model: AppConfig.followUpGenerationModel,
                 temperature: 0.2,
                 maxOutputTokens: AppConfig.followUpGenerationMaxOutputTokens
@@ -303,12 +303,25 @@ public actor PrefetchManager {
             for prediction in effectiveItems {
                 guard !prediction.answer.isEmpty else { continue }
 
+                let predictedTurn = ConversationTurn(
+                    speaker: .interviewer,
+                    text: prediction.question,
+                    confidence: 1.0,
+                    detectedLanguage: profile.interviewLanguage,
+                    questionCategory: category,
+                    utteranceIntent: .question
+                )
+                let policy = AdaptiveResponsePolicy.resolve(for: predictedTurn, profile: profile)
+
                 await cache.set(
-                    key: prediction.question,
+                    question: prediction.question,
+                    profile: profile,
+                    category: category,
+                    policy: policy,
                     answer: prediction.answer,
                     model: AppConfig.followUpGenerationModel,
                     confidence: 0.7,
-                    category: category
+                    storedCategory: category
                 )
                 totalPrefetched += 1
             }
@@ -340,7 +353,7 @@ public actor PrefetchManager {
 
         let response = try await apiClient.generateResponse(
             prompt: prompt,
-            systemInstruction: generationSystemInstruction(meetingType: profile.meetingType),
+            systemInstruction: generationSystemInstruction(profile: profile),
             model: AppConfig.followUpGenerationModel,
             temperature: 0.2,
             maxOutputTokens: AppConfig.followUpGenerationMaxOutputTokens
@@ -498,10 +511,22 @@ public actor PrefetchManager {
         """
     }
 
-    private func generationSystemInstruction(meetingType: MeetingType) -> String {
-        """
-        You generate grounded follow-up questions for a live \(meetingType.displayName.lowercased()) conversation.
+    private func generationSystemInstruction(profile: UserProfile) -> String {
+        let brevityHint: String
+        switch profile.length {
+        case .concise:
+            brevityHint = "Keep suggested answers compact and easy to say aloud. Default to 1-2 short sentences unless the prompt clearly needs more."
+        case .detailed:
+            brevityHint = "Keep suggested answers focused and natural. Give enough context to be useful, but avoid long paragraphs."
+        case .comprehensive:
+            brevityHint = "Stay complete when needed, but do not over-answer short or social prompts."
+        }
+
+        return """
+        You generate grounded follow-up questions for a live \(profile.meetingType.displayName.lowercased()) conversation.
         Prefer the most recent discussion topic, constraints, decisions, tools, goals, blockers, and metrics.
+        Match a \(profile.tone.displayName.lowercased()) speaking style.
+        \(brevityHint)
         Keep output compact and return valid JSON only.
         """
     }

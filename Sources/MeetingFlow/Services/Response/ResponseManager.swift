@@ -111,6 +111,8 @@ public final class ResponseManager: ObservableObject {
         guard let lastTurn = context.history.last(where: { $0.speaker == .interviewer }),
               !isGenerating,
               isOnline else { return }
+        let profile = ProfileManager.shared.activeProfile
+        let policy = Self.responsePolicy(for: lastTurn, profile: profile)
         latestInterviewerTurn = lastTurn
         resetAlternatives()
         if let latestPrimaryResponse {
@@ -119,7 +121,7 @@ public final class ResponseManager: ObservableObject {
         
         // Temporarily remove from cache to ensure fresh hit
         Task {
-            await cache.remove(key: lastTurn.text)
+            await cache.remove(question: lastTurn.text, profile: profile, category: lastTurn.questionCategory, policy: policy)
         }
         
         let responseId = UUID()
@@ -128,9 +130,8 @@ public final class ResponseManager: ObservableObject {
         EventBus.shared.publish(.responseGenerationStarted(responseId: responseId))
         
         generationTask = Task {
-            let prompt = context.buildPrompt(for: lastTurn.text)
-            let systemInstruction = context.buildSystemInstruction()
-            let profile = ProfileManager.shared.activeProfile
+            let prompt = context.buildPrompt(for: lastTurn)
+            let systemInstruction = context.buildSystemInstruction(for: lastTurn, policy: policy)
             let start = Date()
             let temperature = Self.temperatureForMeetingType(profile.meetingType)
             
@@ -151,7 +152,7 @@ public final class ResponseManager: ObservableObject {
                     systemInstruction: systemInstruction,
                     model: model,
                     temperature: min(temperature + 0.08, 1.0),
-                    maxOutputTokens: profile.length.maxOutputTokens
+                    maxOutputTokens: policy.maxOutputTokens
                 )
                 let usage = await apiClient.consumeLatestTokenUsage()
                 
@@ -184,7 +185,8 @@ public final class ResponseManager: ObservableObject {
     }
 
     public func generateResponse(for turn: ConversationTurn) async {
-        // Only respond to interviewer questions
+        // Only respond to usable interviewer turns. The prompt/policy decides whether
+        // the reply should be a full answer or a brief conversational response.
         guard turn.speaker == .interviewer, turn.isUsable else { 
             return 
         }
@@ -207,11 +209,12 @@ public final class ResponseManager: ObservableObject {
 
     private func performGeneration(for turn: ConversationTurn, responseId: UUID) async {
         let start = Date()
+        let profile = ProfileManager.shared.activeProfile
+        let policy = Self.responsePolicy(for: turn, profile: profile)
 
         do {
             // 1. Cache lookup FIRST (instant — no delay for cached responses)
-            let cacheKey = turn.text
-            if let cached = await cache.get(key: cacheKey) {
+            if let cached = await cache.get(question: turn.text, profile: profile, category: turn.questionCategory, policy: policy) {
                 await PerformanceProfiler.shared.recordCacheAccess(hit: true)
                 let response = AIResponse(
                     id: responseId,
@@ -242,7 +245,7 @@ public final class ResponseManager: ObservableObject {
                     message: "Monthly AI usage exhausted for the current plan."
                 )
             }
-            await streamFromGemini(for: turn, responseId: responseId, start: start)
+            await streamFromGemini(for: turn, responseId: responseId, start: start, profile: profile, policy: policy)
 
         } catch is CancellationError {
             isGenerating = false
@@ -259,11 +262,12 @@ public final class ResponseManager: ObservableObject {
     private func streamFromGemini(
         for turn: ConversationTurn,
         responseId: UUID,
-        start: Date
+        start: Date,
+        profile: UserProfile,
+        policy: AdaptiveResponsePolicy
     ) async {
-        let systemInstruction = context.buildSystemInstruction()
-        let prompt = context.buildPrompt(for: turn.text)
-        let profile = ProfileManager.shared.activeProfile
+        let systemInstruction = context.buildSystemInstruction(for: turn, policy: policy)
+        let prompt = context.buildPrompt(for: turn)
         let temperature = Self.temperatureForMeetingType(profile.meetingType)
         var fullText = ""
         var finishedCleanly = false
@@ -276,7 +280,7 @@ public final class ResponseManager: ObservableObject {
                 systemInstruction: systemInstruction,
                 model: model,
                 temperature: temperature,
-                maxOutputTokens: profile.length.maxOutputTokens
+                maxOutputTokens: policy.maxOutputTokens
             )
 
             for try await event in stream {
@@ -298,7 +302,7 @@ public final class ResponseManager: ObservableObject {
                     systemInstruction: systemInstruction,
                     model: model,
                     temperature: temperature,
-                    maxOutputTokens: profile.length.maxOutputTokens
+                    maxOutputTokens: policy.maxOutputTokens
                 ), !recovered.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                     await deliverTemplateResponse(for: turn, responseId: responseId, start: start)
                     return
@@ -333,11 +337,14 @@ public final class ResponseManager: ObservableObject {
 
             // Cache the result
             await cache.set(
-                key: turn.text,
+                question: turn.text,
+                profile: profile,
+                category: turn.questionCategory,
+                policy: policy,
                 answer: fullText,
                 model: model,
                 confidence: 0.85,
-                category: turn.questionCategory
+                storedCategory: turn.questionCategory
             )
 
             await deliver(response: response, streaming: false)
@@ -493,9 +500,10 @@ public final class ResponseManager: ObservableObject {
         guard alternatives.isEmpty else { return [] }
         guard !primary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
 
-        let systemInstruction = context.buildSystemInstruction()
-        let promptBase = context.buildPrompt(for: turn.text)
         let profile = ProfileManager.shared.activeProfile
+        let policy = Self.responsePolicy(for: turn, profile: profile)
+        let systemInstruction = context.buildSystemInstruction(for: turn, policy: policy)
+        let promptBase = context.buildPrompt(for: turn)
         let temperature = Self.temperatureForMeetingType(profile.meetingType)
 
         alternativeRequestsThisSession += 1
@@ -514,7 +522,7 @@ public final class ResponseManager: ObservableObject {
             systemInstruction: systemInstruction,
             model: .gemini25FlashLite,
             temperature: min(temperature + 0.1, 1.0),
-            maxOutputTokens: profile.length.maxOutputTokens * 2
+            maxOutputTokens: policy.alternativeMaxOutputTokens
         )
 
         var alts: [AIResponse] = []
@@ -844,5 +852,9 @@ public final class ResponseManager: ObservableObject {
         case .unknown:
             return 0.82  // Safe middle ground
         }
+    }
+
+    private static func responsePolicy(for turn: ConversationTurn, profile: UserProfile) -> AdaptiveResponsePolicy {
+        AdaptiveResponsePolicy.resolve(for: turn, profile: profile)
     }
 }

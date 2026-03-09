@@ -115,16 +115,21 @@ public final class ConversationContextManager: ObservableObject {
         return prompt
     }
 
-    /// Build the user prompt to send to Gemini.
-    /// Contains conversation history, pinned context, and the new question.
-    public func buildPrompt(for question: String) -> String {
+    /// Builds a turn-aware system instruction while reusing the cached profile-wide base prompt.
+    public func buildSystemInstruction(for turn: ConversationTurn, policy: AdaptiveResponsePolicy) -> String {
+        buildSystemInstruction() + "\n\nCURRENT RESPONSE MODE:\n" + buildAdaptiveResponseGuidance(for: turn, policy: policy)
+    }
+
+    public func buildPrompt(for turn: ConversationTurn) -> String {
         let historySection = buildHistorySection()
 
-        // Inject pinned turns as extra context so the AI is aware of key moments
         let pinnedSection: String
         if !pinnedTurnIDs.isEmpty {
             let pinnedText = pinnedTurns
-                .map { "[\($0.speaker == .interviewer ? "Interviewer" : "You")] \($0.text)" }
+                .map { turn in
+                    let role = turn.speaker == .interviewer ? "Interviewer" : "You"
+                    return "[\(role)] \(turn.text)"
+                }
                 .joined(separator: "\n")
             pinnedSection = "\nPINNED KEY MOMENTS (reference these when relevant):\n\(pinnedText)\n"
         } else {
@@ -134,9 +139,23 @@ public final class ConversationContextManager: ObservableObject {
         return """
         \(historySection)
         \(pinnedSection)
-        Interviewer: \(question)
-        Your answer:
+        \(promptLeadIn(for: turn)): \(turn.text)
+        \(promptReplyCue(for: turn))
         """
+    }
+
+    /// Build the user prompt to send to Gemini.
+    /// Contains conversation history, pinned context, and the new question.
+    public func buildPrompt(for question: String) -> String {
+        buildPrompt(
+            for: ConversationTurn(
+                speaker: .interviewer,
+                text: question,
+                confidence: 1.0,
+                questionCategory: .unknown,
+                utteranceIntent: .question
+            )
+        )
     }
 
     // MARK: - Private Helpers
@@ -173,7 +192,8 @@ public final class ConversationContextManager: ObservableObject {
                 timestamp: turn.timestamp,
                 confidence: max(existing.confidence, turn.confidence),
                 detectedLanguage: turn.detectedLanguage,
-                questionCategory: turn.questionCategory
+                questionCategory: turn.questionCategory,
+                utteranceIntent: turn.utteranceIntent
             )
             return .replace(index: index, with: replacement)
         }
@@ -232,6 +252,7 @@ public final class ConversationContextManager: ObservableObject {
             prompt += "\n\nWrite in flowing prose. Avoid bullet points — this is a spoken conversation."
         }
 
+        prompt += "\n\nUse short paragraphs with a blank line between shifts in idea. Avoid dense walls of text. Most short answers should stay in a single compact paragraph."
         prompt += "\n\nUse **Markdown bold** to highlight the most important anchor words and key phrases in your response to make it easy to scan quickly."
 
         if profile.simpleLanguage {
@@ -460,18 +481,114 @@ public final class ConversationContextManager: ObservableObject {
         case .concise:
             return """
             RESPONSE LENGTH:
-            Be brief. 2–3 sentences is the target. Lead with the answer, then add exactly one supporting detail or example. Don't pad, don't qualify everything, don't add a summary. If you've said what matters, stop.
+            Your selected style is concise, but length is adaptive to the moment. Short prompts, greetings, and quick spoken exchanges should stay very short. For anything deeper, 2–3 sentences is the ceiling unless the question genuinely requires more. Lead with the answer, then add one supporting detail if needed. If you've said what matters, stop.
             """
         case .detailed:
             return """
             RESPONSE LENGTH:
-            Aim for 4–6 sentences. Give the answer, then a concrete supporting example or reason, then optionally land with a brief outcome or takeaway. Don't pad with preambles or closing summaries — substance only. Target around 80–150 words.
+            Your selected style is detailed, but length is adaptive to the moment. Short prompts should still stay short. When the question deserves more depth, give the answer, a concrete supporting example or reason, and a brief outcome or takeaway. Don't pad with preambles or closing summaries — substance only.
             """
         case .comprehensive:
             return """
             RESPONSE LENGTH:
-            Give a complete, well-rounded answer of around 150–250 words. For experience-based questions, tell the full story — context, what you did, and what happened. For analytical questions, cover your reasoning, your recommendation, and the trade-offs you considered. Don't rush to a close; develop the answer properly, but stay focused — no filler.
+            Your selected style is comprehensive, but it is a ceiling, not a minimum. Keep simple prompts tight. When depth is actually warranted, give a complete, well-rounded answer. For experience-based questions, tell the full story — context, what you did, and what happened. For analytical questions, cover your reasoning, your recommendation, and the trade-offs you considered. Stay focused and skip filler.
             """
+        }
+    }
+
+    private func buildAdaptiveResponseGuidance(for turn: ConversationTurn, policy: AdaptiveResponsePolicy) -> String {
+        let leadInstruction = policy.shouldLeadWithDirectAnswer
+            ? "Lead with the direct answer immediately."
+            : "Answer naturally, but surface the main point early."
+        let structureInstruction = policy.prefersBullets
+            ? "If you need structure, use 2–3 short bullets only after a direct opening line."
+            : "Keep the answer in prose unless structure is clearly necessary."
+        let paragraphInstruction = policy.allowsMultipleParagraphs
+            ? "Use at most two short paragraphs if the answer genuinely shifts ideas."
+            : "Keep it to one compact paragraph."
+        let intentInstruction = intentGuidance(for: turn.utteranceIntent)
+        let categoryInstruction = categoryGuidance(for: turn)
+
+        return """
+        This turn is a **\(policy.band.displayName)** for a live spoken conversation.
+        - Target about \(policy.minSentences)-\(policy.maxSentences) sentences and roughly \(policy.minWords)-\(policy.maxWords) words.
+        - Treat the latest turn as a **\(turn.utteranceIntent.displayName.lowercased())**.
+        - \(intentInstruction)
+        - \(leadInstruction)
+        - \(policy.speakabilityHint)
+        - \(structureInstruction)
+        - \(paragraphInstruction)
+        - \(categoryInstruction)
+        - If the other speaker says something small, social, or operational, do not turn it into a long interview answer.
+        - Stay focused on helping the user reply to the actual speech in this meeting.
+        """
+    }
+
+    private func intentGuidance(for intent: UtteranceIntent) -> String {
+        switch intent {
+        case .question:
+            return "Answer the actual question directly and do not drift into unrelated background."
+        case .checkIn:
+            return "Reply with a quick confirmation, correction, or very short clarification."
+        case .acknowledgement:
+            return "Respond with a brief natural acknowledgement or short reaction."
+        case .instruction:
+            return "Acknowledge the instruction, confirm readiness, or give the next step briefly."
+        case .scheduling:
+            return "Confirm the timing, availability, or next step in one short reply."
+        case .statement:
+            return "Reply to the point they made, not as if it were an interview question."
+        case .filler, .unknown:
+            return "Keep the reply minimal and grounded in the immediate moment."
+        }
+    }
+
+    private func categoryGuidance(for turn: ConversationTurn) -> String {
+        switch turn.questionCategory {
+        case .behavioral:
+            return turn.utteranceIntent == .question
+                ? "If depth is needed, answer with a real story and one concrete outcome."
+                : "Do not force a behavioral story unless the speaker clearly asked for one."
+        case .technical:
+            return "If the speaker is asking for explanation, stay concrete and practical."
+        case .systemDesign:
+            return "If depth is needed, focus on high-level architecture, constraints, and trade-offs."
+        case .smallTalk:
+            return "Keep it light and short."
+        case .competency, .cultureFit:
+            return "Stay grounded and natural rather than sounding rehearsed."
+        case .situational, .caseStudy, .roleplay:
+            return "Focus on the immediate scenario and the practical reply that fits it."
+        case .unknown:
+            return "Follow the wording and tone of the latest speech rather than inventing a bigger question."
+        }
+    }
+
+    private func promptLeadIn(for turn: ConversationTurn) -> String {
+        switch turn.utteranceIntent {
+        case .question:
+            return "Other speaker asked"
+        case .checkIn:
+            return "Other speaker checked in"
+        case .acknowledgement:
+            return "Other speaker acknowledged or reacted"
+        case .instruction:
+            return "Other speaker gave an instruction"
+        case .scheduling:
+            return "Other speaker made a scheduling remark"
+        case .statement, .filler, .unknown:
+            return "Other speaker said"
+        }
+    }
+
+    private func promptReplyCue(for turn: ConversationTurn) -> String {
+        switch turn.utteranceIntent {
+        case .question:
+            return "Your answer:"
+        case .statement:
+            return "Your natural reply:"
+        case .checkIn, .acknowledgement, .instruction, .scheduling, .filler, .unknown:
+            return "Your brief reply:"
         }
     }
 

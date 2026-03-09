@@ -40,10 +40,8 @@ struct StreamingResponseView: View {
                         .padding(.bottom, 2)
                     }
 
-                    Text(.init(response.text))
-                        .font(.system(size: fontSize, weight: .medium, design: .default))
+                    FormattedResponseText(text: response.text, fontSize: fontSize)
                         .lineSpacing(5)
-                        .foregroundStyle(.primary.opacity(0.95))
                 }
                 .padding(16)
             } else if responseManager.isGenerating && streamingText.isEmpty {

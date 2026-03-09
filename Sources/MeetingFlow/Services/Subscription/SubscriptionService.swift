@@ -4,7 +4,8 @@ import Foundation
 
 /// Manages subscription state, plan checking, model access, and checkout flows.
 /// Acts as the bridge between the app and the Supabase subscription system.
-public final class SubscriptionService: ObservableObject, @unchecked Sendable {
+@MainActor
+public final class SubscriptionService: ObservableObject {
 
     // MARK: - Singleton
 
@@ -17,6 +18,10 @@ public final class SubscriptionService: ObservableObject, @unchecked Sendable {
     @Published public var usageSummary: UsageSummaryRow?
     @Published public var allPlans: [PlanRow] = []
     @Published public var isLoading = false
+    @Published public var hasLoadedInitialData = false
+
+    /// Optimistic local estimate of minutes consumed but not yet reflected in server data.
+    public var pendingLocalMinutes: Double = 0
 
     // MARK: - Computed
 
@@ -53,9 +58,14 @@ public final class SubscriptionService: ObservableObject, @unchecked Sendable {
     public var maxRPM: Int { currentPlan?.max_rpm ?? 8 }
 
     public var canStartBillableRequest: Bool {
-        guard let currentPlan, let usageSummary else { return true }
+        guard let currentPlan, let usageSummary else { return false }
         if currentPlan.usage_limit_minutes < 0 { return true }
-        return usageSummary.total_minutes < Double(currentPlan.usage_limit_minutes)
+        return (usageSummary.total_minutes + pendingLocalMinutes) < Double(currentPlan.usage_limit_minutes)
+    }
+
+    /// Record optimistic local minutes before server confirms (e.g., STT audio duration).
+    public func addPendingMinutes(_ minutes: Double) {
+        pendingLocalMinutes += minutes
     }
 
     /// Whether user is in Bangladesh (for BDT pricing).
@@ -90,12 +100,13 @@ public final class SubscriptionService: ObservableObject, @unchecked Sendable {
         usageSummary = nil
         allPlans = []
         isLoading = false
+        hasLoadedInitialData = false
+        pendingLocalMinutes = 0
     }
 
     // MARK: - Data Loading
 
     /// Refresh all subscription and usage data from Supabase.
-    @MainActor
     public func refresh() async {
         guard SupabaseService.shared.isAuthenticated else { return }
         isLoading = true
@@ -115,11 +126,16 @@ public final class SubscriptionService: ObservableObject, @unchecked Sendable {
             // Fetch usage
             let usageArray = try await SupabaseService.shared.fetchUsageSummary()
             usageSummary = usageArray.first
+
+            // Server data is now authoritative — clear optimistic local estimate
+            pendingLocalMinutes = 0
+            hasLoadedInitialData = true
         } catch {
             AppLogger.network.error("SubscriptionService refresh failed: \(error.localizedDescription, privacy: .public)")
             // Use defaults on error to keep app usable
             if allPlans.isEmpty { allPlans = fallbackPlans }
             if currentPlan == nil { currentPlan = allPlans.first(where: { $0.id == "free" }) }
+            hasLoadedInitialData = true
         }
 
         isLoading = false

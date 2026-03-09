@@ -181,13 +181,9 @@ struct StreamingTextView: View {
 
     var body: some View {
         if isStreaming {
-            TypewriterText(fullText: text, fontSize: fontSize, weight: weight, speed: 0.015)
+            InstantText(text: text, fontSize: fontSize, weight: .medium)
         } else {
-            Text(.init(text))
-                .font(.system(size: fontSize, weight: .medium, design: .rounded))
-                .foregroundStyle(.primary)
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
+            FormattedResponseText(text: text, fontSize: fontSize, weight: .medium)
         }
     }
 }

@@ -69,13 +69,24 @@ public actor OpenAITranscriptionEngine {
             throw AppError.invalidAPIKey
         }
 
-        guard SubscriptionService.shared.canStartBillableRequest else {
+        // Wait for subscription data on first use (max 3s timeout)
+        if await !SubscriptionService.shared.hasLoadedInitialData {
+            for _ in 0..<30 {
+                try await Task.sleep(for: .milliseconds(100))
+                if await SubscriptionService.shared.hasLoadedInitialData { break }
+            }
+        }
+
+        guard await SubscriptionService.shared.canStartBillableRequest else {
             throw AppError.rateLimitExceeded(
                 retryAfter: 60,
                 message: "Monthly transcription usage exhausted for the current plan."
             )
         }
-        
+
+        // Optimistically track minutes locally before server confirms
+        await SubscriptionService.shared.addPendingMinutes(durationSec / 60.0)
+
         let wavData = floatSamplesToWAVData(cappedSamples)
         AppLogger.stt.info("📤 Sending \(wavData.count) bytes to OpenAI...")
         

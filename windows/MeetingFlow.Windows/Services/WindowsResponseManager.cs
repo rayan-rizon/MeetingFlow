@@ -9,6 +9,7 @@ using System.Net.Http.Headers;
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using uniffi.interview_ai_core;
@@ -21,9 +22,22 @@ namespace MeetingFlow.Windows.Services;
 /// </summary>
 internal sealed class WindowsResponseManager : IDisposable
 {
+    private enum UtteranceIntent
+    {
+        Question,
+        CheckIn,
+        Acknowledgement,
+        Instruction,
+        Scheduling,
+        Statement,
+        Filler,
+        Unknown
+    }
+
     private sealed record UsageMetadata(int PromptTokens, int CandidateTokens, int TotalTokens);
     private sealed record ProxyGenerationResult(string Text, UsageMetadata? Usage);
     private sealed record ActiveGeneration(Guid ResponseId, int Sequence, CancellationToken Token);
+    private sealed record TurnAnalysis(UtteranceIntent Intent, string Category);
     private sealed class FollowUpSuggestionEnvelope
     {
         public List<FollowUpSuggestionItem> Suggestions { get; set; } = [];
@@ -64,9 +78,15 @@ internal sealed class WindowsResponseManager : IDisposable
 
     public async Task HandleTurnAsync(TranscriptionEvent evt)
     {
-        var category = evt.Speaker == SpeakerLabel.Interviewer
-            ? _contextManager.Classify(evt.Text).ToDisplayCategory()
-            : "General";
+        TurnAnalysis? analysis = null;
+        var category = "General";
+
+        if (evt.Speaker == SpeakerLabel.Interviewer)
+        {
+            var classifiedCategory = _contextManager.Classify(evt.Text).ToDisplayCategory();
+            analysis = AnalyzeTurn(evt.Text, classifiedCategory);
+            category = analysis.Category;
+        }
 
         _contextManager.AddTurn(CoreMappings.ToCoreTurn(
             evt.Text,
@@ -89,7 +109,11 @@ internal sealed class WindowsResponseManager : IDisposable
             return;
         }
 
-        await GenerateResponseAsync(evt.Text, category, evt.DetectedLanguage);
+        await GenerateResponseAsync(
+            evt.Text,
+            category,
+            evt.DetectedLanguage,
+            analysis ?? AnalyzeTurn(evt.Text, category));
     }
 
     public void SaveAndReset(string profileName, string role, string industry)
@@ -129,26 +153,39 @@ internal sealed class WindowsResponseManager : IDisposable
         CacheHitsThisSession = 0;
     }
 
-    private async Task GenerateResponseAsync(string question, string category, string detectedLanguage)
+    private async Task GenerateResponseAsync(string question, string category, string detectedLanguage, TurnAnalysis analysis)
     {
         var generation = BeginPrimaryGeneration();
         var responseId = generation.ResponseId;
         EventBus.Shared.PublishResponseStarted(responseId);
         var stopwatch = Stopwatch.StartNew();
         var profile = ProfileManager.Shared.ActiveProfile;
-        var followUpHistory = GetRelevantFollowUpHistory();
-        var fallbackFollowUps = FollowUpPredictor.Shared.Predict(
-            followUpHistory,
-            profile.Role,
-            profile.MeetingType,
-            profile.CompanyName,
-            AppConfig.PrefetchMaxConcurrent);
+        var cacheScope = BuildCacheScope(profile, analysis, detectedLanguage);
+        var allowFollowUps = ShouldGenerateFollowUps(analysis.Intent);
+        var followUpHistory = allowFollowUps ? GetRelevantFollowUpHistory() : [];
+        var fallbackFollowUps = allowFollowUps
+            ? FollowUpPredictor.Shared.Predict(
+                followUpHistory,
+                profile.Role,
+                profile.MeetingType,
+                profile.CompanyName,
+                AppConfig.PrefetchMaxConcurrent)
+            : [];
+        // Wait for subscription data on first use (max 3s timeout)
+        if (!SubscriptionService.Shared.HasLoadedInitialData)
+        {
+            for (int i = 0; i < 30 && !SubscriptionService.Shared.HasLoadedInitialData; i++)
+            {
+                await Task.Delay(100, generation.Token);
+            }
+        }
+
         var canUseBillableAi = SubscriptionService.Shared.CanStartBillableRequest;
-        var shouldAwaitFollowUps = _networkMonitor.IsConnected && SupabaseService.Shared.IsAuthenticated && canUseBillableAi;
+        var shouldAwaitFollowUps = allowFollowUps && _networkMonitor.IsConnected && SupabaseService.Shared.IsAuthenticated && canUseBillableAi;
 
         try
         {
-            if (ResponseCache.Shared.Get(question) is { } cached)
+            if (ResponseCache.Shared.Get(question, cacheScope) is { } cached)
             {
                 CacheHitsThisSession += 1;
                 await PublishCompletedResponseAsync(
@@ -172,7 +209,7 @@ internal sealed class WindowsResponseManager : IDisposable
 
             if (!_networkMonitor.IsConnected)
             {
-                var offline = TemplateLibrary.FindBestMatch(question)?.Answer ?? TemplateLibrary.GetOfflineMessage();
+                var offline = BuildOfflineFallback(question, analysis);
                 await PublishCompletedResponseAsync(
                     responseId,
                     offline,
@@ -193,7 +230,7 @@ internal sealed class WindowsResponseManager : IDisposable
 
             if (!canUseBillableAi)
             {
-                var offline = TemplateLibrary.FindBestMatch(question)?.Answer ?? TemplateLibrary.GetOfflineMessage();
+                var offline = BuildOfflineFallback(question, analysis);
                 await PublishCompletedResponseAsync(
                     responseId,
                     offline,
@@ -207,17 +244,17 @@ internal sealed class WindowsResponseManager : IDisposable
                 return;
             }
 
-            var systemPrompt = BuildSystemPrompt(profile, detectedLanguage);
-            var prompt = BuildPrompt(question, category, detectedLanguage, profile);
+            var systemPrompt = BuildSystemPrompt(profile, detectedLanguage, analysis);
+            var prompt = BuildPrompt(question, category, detectedLanguage, profile, analysis);
             var selectedModelRaw = AdaptiveModelSelector.Shared.SelectModel(
                 SubscriptionService.Shared.EffectiveModel(_preferences.SelectedModel),
                 _networkMonitor,
                 _preferences.AdaptiveModelSelection);
             selectedModelRaw = SubscriptionService.Shared.ClampModelSelection(selectedModelRaw);
             
-            var maxTokens = GetMaxTokensForResponseLength(profile.ResponseLength, detectedLanguage);
+            var maxTokens = GetMaxTokensForTurn(profile.ResponseLength, detectedLanguage, question, category, analysis.Intent);
 
-            var baseTemp = GetTemperatureForMeetingType(profile.MeetingType);
+            var baseTemp = GetTemperatureForTurn(profile.MeetingType, analysis.Intent);
             PrimaryRequestsThisSession += 1;
             var streamResult = await StreamViaProxyAsync(
                 prompt,
@@ -230,13 +267,13 @@ internal sealed class WindowsResponseManager : IDisposable
             generation.Token.ThrowIfCancellationRequested();
             if (string.IsNullOrWhiteSpace(responseText))
             {
-                responseText = TemplateLibrary.FindBestMatch(question)?.Answer ?? TemplateLibrary.GetOfflineMessage();
+                responseText = BuildOfflineFallback(question, analysis);
             }
 
             int inputTokens = streamResult.Usage?.PromptTokens ?? EstimateTokens(prompt, detectedLanguage);
             int outputTokens = streamResult.Usage?.CandidateTokens ?? EstimateTokens(responseText, detectedLanguage);
 
-            var alternativeTexts = AppConfig.AutoGenerateAlternativesByDefault
+            var alternativeTexts = AppConfig.AutoGenerateAlternativesByDefault && ShouldGenerateAlternatives(analysis.Intent)
                 ? await GenerateAlternativesAsync(
                     prompt,
                     systemPrompt,
@@ -252,7 +289,7 @@ internal sealed class WindowsResponseManager : IDisposable
                 LatencyMs = stopwatch.ElapsedMilliseconds,
                 EstimatedTokens = outputTokens,
                 AlternativeTexts = alternativeTexts
-            });
+            }, cacheScope);
 
             await PublishCompletedResponseAsync(
                 responseId,
@@ -510,14 +547,16 @@ internal sealed class WindowsResponseManager : IDisposable
 
                 if (!string.IsNullOrWhiteSpace(item.Answer))
                 {
+                    var predictedAnalysis = AnalyzeTurn(item.Question, category);
+                    var cacheScope = BuildCacheScope(profile, predictedAnalysis, profile.InterviewLanguage);
                     ResponseCache.Shared.Put(item.Question, new CachedResponse
                     {
                         Text = item.Answer,
-                        Category = category,
+                        Category = predictedAnalysis.Category,
                         LatencyMs = 0,
                         EstimatedTokens = EstimateTokens(item.Answer, profile.InterviewLanguage),
                         AlternativeTexts = []
-                    });
+                    }, cacheScope);
                 }
             }
 
@@ -533,11 +572,20 @@ internal sealed class WindowsResponseManager : IDisposable
         }
     }
 
-    private string BuildPrompt(string question, string category, string detectedLanguage, UserProfileModel profile)
+    private string BuildPrompt(string question, string category, string detectedLanguage, UserProfileModel profile, TurnAnalysis analysis)
     {
         var historySection = BuildHistorySection(question);
-        
-        return $"{historySection}\n\nInterviewer: {question}\nQuestion Category: {category}\nYour answer:";
+
+        return BuildPromptText(historySection, question, category, profile, analysis);
+    }
+
+    internal static string DetectIntentLabel(string text)
+        => ToIntentDisplay(AnalyzeTurn(text, "General").Intent);
+
+    internal static string BuildPromptForTesting(IReadOnlyList<ConversationTurn> turns, string utterance, string category, UserProfileModel profile)
+    {
+        var analysis = AnalyzeTurn(utterance, category);
+        return BuildPromptText(BuildHistorySectionForPrompt(turns, utterance), utterance, category, profile, analysis);
     }
 
     private string BuildFollowUpPrompt(
@@ -665,7 +713,7 @@ Recent Conversation:
     private string BuildHistorySection(string currentQuestion)
         => BuildHistorySectionForPrompt(_sessionTurns, currentQuestion);
 
-    private string BuildSystemPrompt(UserProfileModel profile, string detectedLanguage)
+    private string BuildSystemPrompt(UserProfileModel profile, string detectedLanguage, TurnAnalysis analysis)
     {
         var prompt = new StringBuilder();
         prompt.AppendLine("YOUR ROLE:");
@@ -688,6 +736,9 @@ Recent Conversation:
         
         prompt.AppendLine("RESPONSE LENGTH:");
         prompt.AppendLine(BuildLengthGuidance(profile.ResponseLength));
+        prompt.AppendLine();
+        prompt.AppendLine("TURN ADAPTATION:");
+        prompt.AppendLine(BuildTurnAdaptationGuidance(analysis.Intent));
         
         if (profile.UseBulletPoints)
         {
@@ -784,6 +835,25 @@ Recent Conversation:
         }) * multiplier;
     }
 
+    private int GetMaxTokensForTurn(string length, string detectedLanguage, string utterance, string category, UtteranceIntent intent)
+    {
+        if (intent == UtteranceIntent.Question)
+        {
+            var isNonEnglish = !string.Equals(detectedLanguage, "en", StringComparison.OrdinalIgnoreCase);
+            var multiplier = isNonEnglish ? 2 : 1;
+            return GetQuestionTokenBudget(length, utterance, category) * multiplier;
+        }
+
+        return intent switch
+        {
+            UtteranceIntent.Acknowledgement or UtteranceIntent.CheckIn or UtteranceIntent.Filler => 64,
+            UtteranceIntent.Scheduling => 72,
+            UtteranceIntent.Instruction => 96,
+            UtteranceIntent.Statement => 128,
+            _ => 96,
+        };
+    }
+
     private string BuildQuestionGuidance(string meetingType)
     {
         return (meetingType?.ToLowerInvariant() ?? "") switch
@@ -814,6 +884,268 @@ Recent Conversation:
             _ => 0.82
         };
     }
+
+    private double GetTemperatureForTurn(string meetingType, UtteranceIntent intent)
+    {
+        var baseline = GetTemperatureForMeetingType(meetingType);
+
+        return intent switch
+        {
+            UtteranceIntent.Acknowledgement or UtteranceIntent.CheckIn or UtteranceIntent.Filler => Math.Max(0.58, baseline - 0.18),
+            UtteranceIntent.Scheduling => Math.Max(0.60, baseline - 0.16),
+            UtteranceIntent.Instruction => Math.Max(0.62, baseline - 0.12),
+            UtteranceIntent.Statement => Math.Max(0.66, baseline - 0.08),
+            _ => baseline,
+        };
+    }
+
+    private static TurnAnalysis AnalyzeTurn(string text, string questionCategory)
+    {
+        var normalized = NormalizeIntentText(text);
+        if (string.IsNullOrWhiteSpace(normalized))
+        {
+            return new TurnAnalysis(UtteranceIntent.Filler, "Quick Reply");
+        }
+
+        var intent = ClassifyIntent(normalized, text, questionCategory);
+        var category = intent == UtteranceIntent.Question
+            ? NormalizeQuestionCategory(questionCategory)
+            : intent switch
+            {
+                UtteranceIntent.CheckIn => "Check-in",
+                UtteranceIntent.Acknowledgement => "Acknowledgement",
+                UtteranceIntent.Instruction => "Instruction",
+                UtteranceIntent.Scheduling => "Scheduling",
+                UtteranceIntent.Statement => "Statement",
+                UtteranceIntent.Filler => "Quick Reply",
+                _ => "General",
+            };
+
+        return new TurnAnalysis(intent, category);
+    }
+
+    private static UtteranceIntent ClassifyIntent(string normalized, string original, string questionCategory)
+    {
+        if (IsFiller(normalized))
+        {
+            return UtteranceIntent.Filler;
+        }
+
+        if (IsAcknowledgement(normalized))
+        {
+            return UtteranceIntent.Acknowledgement;
+        }
+
+        if (IsScheduling(normalized))
+        {
+            return UtteranceIntent.Scheduling;
+        }
+
+        if (IsCheckIn(normalized))
+        {
+            return UtteranceIntent.CheckIn;
+        }
+
+        if (IsInstruction(normalized))
+        {
+            return UtteranceIntent.Instruction;
+        }
+
+        if (LooksLikeQuestion(original, normalized, questionCategory))
+        {
+            return UtteranceIntent.Question;
+        }
+
+        return normalized.Length > 0 ? UtteranceIntent.Statement : UtteranceIntent.Unknown;
+    }
+
+    private static string NormalizeIntentText(string text)
+        => Regex.Replace((text ?? string.Empty).Trim().ToLowerInvariant(), @"\s+", " ");
+
+    private static bool IsFiller(string normalized)
+        => normalized.Length <= 4 || normalized is "uh" or "um" or "hmm" or "mm" or "mm-hmm" or "mhm" or "right";
+
+    private static bool IsAcknowledgement(string normalized)
+        => Regex.IsMatch(normalized, @"^(ok|okay|alright|all right|sounds good|got it|understood|makes sense|fair enough|cool|great|nice|perfect|excellent|well done|good job|thanks|thank you)([.!]|$)");
+
+    private static bool IsCheckIn(string normalized)
+        => Regex.IsMatch(normalized, @"\b(does that make sense|are you with me|you with me|good with that|ok with|okay with|all good|sound good|sounds good\?|follow me|ready to move on|ready for the next part)\b")
+            || Regex.IsMatch(normalized, @"\b(right|okay|ok)\?");
+
+    private static bool IsInstruction(string normalized)
+        => Regex.IsMatch(normalized, @"^(please|let'?s|lets|go ahead|walk me through|talk me through|show me|share|send|open|pause|continue|start|stop|focus on|take a moment|bring up|give me)\b")
+            || Regex.IsMatch(normalized, @"\b(let me know|in the comments|comment below|hold on|keep going)\b");
+
+    private static bool IsScheduling(string normalized)
+        => Regex.IsMatch(normalized, @"\b(next week|next month|tomorrow|today|this afternoon|this morning|monday|tuesday|wednesday|thursday|friday|weekend|schedule|reschedule|calendar|follow up|circle back|eod|end of day|deadline|start from|kick off|later today)\b");
+
+    private static bool LooksLikeQuestion(string original, string normalized, string questionCategory)
+    {
+        if ((original ?? string.Empty).Contains('?'))
+        {
+            return true;
+        }
+
+        if (Regex.IsMatch(normalized, @"^(what|why|how|when|where|who|which|can|could|would|will|do|does|did|is|are|was|were|tell me|explain|walk me through|talk me through|help me understand)\b"))
+        {
+            return true;
+        }
+
+        return !string.Equals(questionCategory, "General", StringComparison.OrdinalIgnoreCase)
+            && Regex.IsMatch(normalized, @"^(share|describe|tell|explain|walk|talk|give|help)\b");
+    }
+
+    private static string NormalizeQuestionCategory(string category)
+        => string.IsNullOrWhiteSpace(category) ? "General" : category;
+
+    private static string BuildPromptText(string historySection, string utterance, string category, UserProfileModel profile, TurnAnalysis analysis)
+    {
+        var prompt = new StringBuilder();
+        prompt.Append(historySection);
+        prompt.AppendLine();
+        prompt.AppendLine();
+        prompt.AppendLine($"{ResolveConversationPartnerLabel(profile.MeetingType)} just said: {utterance}");
+        prompt.AppendLine($"Turn Intent: {ToIntentDisplay(analysis.Intent)}");
+
+        if (analysis.Intent == UtteranceIntent.Question)
+        {
+            prompt.AppendLine($"Question Category: {category}");
+        }
+
+        prompt.AppendLine($"Reply Guidance: {BuildPromptIntentGuidance(analysis.Intent, category)}");
+        prompt.Append(BuildReplyCue(analysis.Intent));
+        prompt.Append(':');
+        return prompt.ToString();
+    }
+
+    private static string ResolveConversationPartnerLabel(string meetingType)
+        => string.Equals(meetingType, "Interview", StringComparison.OrdinalIgnoreCase) ? "Interviewer" : "Other person";
+
+    private static string ToIntentDisplay(UtteranceIntent intent)
+        => intent switch
+        {
+            UtteranceIntent.CheckIn => "Check-in",
+            UtteranceIntent.Acknowledgement => "Acknowledgement",
+            UtteranceIntent.Instruction => "Instruction",
+            UtteranceIntent.Scheduling => "Scheduling",
+            UtteranceIntent.Statement => "Statement",
+            UtteranceIntent.Filler => "Quick reply",
+            UtteranceIntent.Question => "Question",
+            _ => "Unknown",
+        };
+
+    private static string BuildReplyCue(UtteranceIntent intent)
+        => intent switch
+        {
+            UtteranceIntent.Question => "Your answer",
+            UtteranceIntent.Statement => "Your natural reply",
+            _ => "Your brief reply",
+        };
+
+    private static string BuildPromptIntentGuidance(UtteranceIntent intent, string category)
+        => intent switch
+        {
+            UtteranceIntent.Question => string.Equals(category, "Technical", StringComparison.OrdinalIgnoreCase)
+                ? "Answer directly, keep it easy to say out loud, and focus on the key technical decision or trade-off instead of a long walkthrough."
+                : "Answer directly first. Match the selected length, but stay compact when the prompt itself is short. Keep it easy to say out loud.",
+            UtteranceIntent.CheckIn => "Give a short confirmation or correction in one sentence. Do not turn it into a full answer.",
+            UtteranceIntent.Acknowledgement => "Reply naturally in a few words or one short sentence.",
+            UtteranceIntent.Instruction => "Acknowledge the instruction and state the immediate next step in one short sentence.",
+            UtteranceIntent.Scheduling => "Confirm the timing or propose the next step in one short sentence.",
+            UtteranceIntent.Statement => "Respond to the point directly with a short natural reaction, clarification, or follow-through.",
+            _ => "Keep the reply brief, natural, and easy to say aloud.",
+        };
+
+    private static string BuildTurnAdaptationGuidance(UtteranceIntent intent)
+        => intent switch
+        {
+            UtteranceIntent.Question => "For real questions, adapt the answer to the turn. Short question means short answer. Expand only when the question is genuinely complex.",
+            UtteranceIntent.Statement => "For plain statements, reply naturally in one or two short sentences unless more detail is clearly needed.",
+            _ => "For acknowledgements, check-ins, scheduling notes, or instructions, use a short natural reply instead of a full paragraph.",
+        };
+
+    private static bool ShouldGenerateFollowUps(UtteranceIntent intent)
+        => intent is UtteranceIntent.Question or UtteranceIntent.Statement;
+
+    private static bool ShouldGenerateAlternatives(UtteranceIntent intent)
+        => intent is UtteranceIntent.Question or UtteranceIntent.Statement;
+
+    private static int GetQuestionTokenBudget(string length, string utterance, string category)
+    {
+        var normalizedLength = (length ?? string.Empty).ToLowerInvariant();
+        var wordCount = Regex.Matches(utterance ?? string.Empty, @"\b\w+\b").Count;
+        var baseTokens = normalizedLength switch
+        {
+            "concise & direct" or "concise" => 224,
+            "comprehensive" => 768,
+            _ => 384,
+        };
+
+        if (wordCount <= 6)
+        {
+            baseTokens = Math.Min(baseTokens, 144);
+        }
+        else if (wordCount <= 14)
+        {
+            baseTokens = Math.Min(baseTokens, 192);
+        }
+        else if (wordCount <= 24)
+        {
+            baseTokens = Math.Min(baseTokens, 288);
+        }
+
+        if (string.Equals(category, "Technical", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(category, "Situational", StringComparison.OrdinalIgnoreCase))
+        {
+            baseTokens += 96;
+        }
+
+        var upperBound = normalizedLength == "comprehensive" ? 1024 : 512;
+        return Math.Clamp(baseTokens, 96, upperBound);
+    }
+
+    private static string BuildCacheScope(UserProfileModel profile, TurnAnalysis analysis, string detectedLanguage)
+    {
+        var segments = new[]
+        {
+            NormalizeCacheSegment(profile.MeetingType),
+            NormalizeCacheSegment(profile.Tone),
+            NormalizeCacheSegment(profile.ResponseLength),
+            profile.UseBulletPoints ? "bullets:on" : "bullets:off",
+            profile.SimpleLanguage ? "simple:on" : "simple:off",
+            NormalizeCacheSegment(profile.InterviewLanguage),
+            NormalizeCacheSegment(detectedLanguage),
+            NormalizeCacheSegment(profile.Role),
+            NormalizeCacheSegment(profile.Industry),
+            NormalizeCacheSegment(profile.ExperienceLevel),
+            NormalizeCacheSegment(profile.CompanyName),
+            NormalizeCacheSegment(profile.JobDescription),
+            NormalizeCacheSegment(profile.ExtraContext),
+            NormalizeCacheSegment(profile.ResumeText),
+            $"intent:{analysis.Intent}",
+            $"category:{NormalizeCacheSegment(analysis.Category)}",
+        };
+
+        return string.Join("|", segments);
+    }
+
+    private static string NormalizeCacheSegment(string? value)
+    {
+        var normalized = Regex.Replace((value ?? string.Empty).Trim().ToLowerInvariant(), @"\s+", " ");
+        return normalized.Length <= 160 ? normalized : normalized[..160];
+    }
+
+    private string BuildOfflineFallback(string utterance, TurnAnalysis analysis)
+        => analysis.Intent switch
+        {
+            UtteranceIntent.Acknowledgement => "Sounds good.",
+            UtteranceIntent.CheckIn => "Yes, that works for me.",
+            UtteranceIntent.Instruction => "Sure, I can do that.",
+            UtteranceIntent.Scheduling => "That works for me. Next week is fine.",
+            UtteranceIntent.Statement => "That makes sense.",
+            UtteranceIntent.Filler => "Right.",
+            _ => TemplateLibrary.FindBestMatch(utterance)?.Answer ?? TemplateLibrary.GetOfflineMessage(),
+        };
 
     private async Task<ProxyGenerationResult> StreamViaProxyAsync(string prompt, string systemPrompt, string model, double temperature, int maxTokens, CancellationToken cancellationToken)
     {

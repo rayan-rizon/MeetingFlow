@@ -35,6 +35,15 @@ public sealed class OpenAITranscriptionService
             throw new InvalidOperationException("Sign in to use cloud transcription.");
         }
 
+        // Wait for subscription data on first use (max 3s timeout)
+        if (!SubscriptionService.Shared.HasLoadedInitialData)
+        {
+            for (int i = 0; i < 30 && !SubscriptionService.Shared.HasLoadedInitialData; i++)
+            {
+                await Task.Delay(100);
+            }
+        }
+
         if (!SubscriptionService.Shared.CanStartBillableRequest)
         {
             throw new InvalidOperationException("Monthly cloud transcription usage is exhausted for the current plan.");
@@ -44,6 +53,9 @@ public sealed class OpenAITranscriptionService
             ? samples[(samples.Length - 240_000)..]
             : samples;
         double durationSeconds = cappedSamples.Length / (double)AppConfig.AudioSampleRate;
+
+        // Optimistically track minutes locally before server confirms
+        SubscriptionService.Shared.AddPendingMinutes(durationSeconds / 60.0);
         var audioData = BuildWav(cappedSamples);
 
         using var request = new HttpRequestMessage(HttpMethod.Post, ProxyUrl)
