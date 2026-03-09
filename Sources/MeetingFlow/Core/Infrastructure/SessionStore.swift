@@ -26,6 +26,7 @@ public final class SessionStore: ObservableObject {
     @Published public private(set) var sessions: [InterviewSession] = []
     
     private let fileURL: URL
+    private let persistenceQueue = DispatchQueue(label: "com.meetingflow.sessionstore.persistence", qos: .utility)
     
     private init() {
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
@@ -84,11 +85,16 @@ public final class SessionStore: ObservableObject {
     }
     
     private func persist() {
-        do {
-            let data = try JSONEncoder().encode(sessions)
-            try data.write(to: fileURL, options: .atomic)
-        } catch {
-            AppLogger.app.error("Failed to encode sessions: \(error.localizedDescription)")
+        let snapshot = sessions
+        let targetURL = fileURL
+
+        persistenceQueue.async {
+            do {
+                let data = try JSONEncoder().encode(snapshot)
+                try data.write(to: targetURL, options: .atomic)
+            } catch {
+                AppLogger.app.error("Failed to encode sessions: \(error.localizedDescription)")
+            }
         }
     }
 }

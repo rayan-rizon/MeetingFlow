@@ -1,5 +1,11 @@
 import Foundation
 
+public struct GeminiTokenUsage: Sendable {
+    public let promptTokenCount: Int
+    public let candidatesTokenCount: Int
+    public let totalTokenCount: Int
+}
+
 // MARK: - GeminiAPIClient
 
 /// URLSession-based Gemini streaming client using Server-Sent Events (SSE).
@@ -15,6 +21,7 @@ public actor GeminiAPIClient {
     // MARK: - Dependencies
 
     private let rateLimiter = RateLimitManager()
+    private var latestTokenUsage: GeminiTokenUsage?
     // Phase 4: Optimized URLSession with HTTP/2 connection pooling
     private lazy var session: URLSession = {
         let config = URLSessionConfiguration.default
@@ -60,6 +67,7 @@ public actor GeminiAPIClient {
                     resolvedModel = effectiveModel
                 }
                 do {
+                    self.latestTokenUsage = nil
                     // Enforce client-side rate limit as a courtesy
                     try await rateLimiter.waitForAvailableSlot()
                     try Task.checkCancellation()
@@ -100,7 +108,11 @@ public actor GeminiAPIClient {
 
                         if jsonString == "[DONE]" { break }
 
-                        guard let token = parseSSEChunk(jsonString) else { continue }
+                        guard let parsed = parseSSEChunk(jsonString) else { continue }
+                        if let usage = parsed.usage {
+                            self.latestTokenUsage = usage
+                        }
+                        guard let token = parsed.text else { continue }
                         tokenBuffer += token
 
                         if !firstTokenLogged {
@@ -153,6 +165,7 @@ public actor GeminiAPIClient {
         temperature: Double = 0.7,
         maxOutputTokens: Int? = nil
     ) async throws -> String {
+        self.latestTokenUsage = nil
         try await rateLimiter.waitForAvailableSlot()
         try Task.checkCancellation()
 
@@ -174,7 +187,15 @@ public actor GeminiAPIClient {
         }
         try validateHTTPResponse(httpResponse)
 
-        return try parseNonStreamingResponse(data)
+        let parsed = try parseNonStreamingResponse(data)
+        latestTokenUsage = parsed.usage
+        return parsed.text
+    }
+
+    public func consumeLatestTokenUsage() -> GeminiTokenUsage? {
+        let usage = latestTokenUsage
+        latestTokenUsage = nil
+        return usage
     }
 
     // MARK: - Proxy Request Building
@@ -280,19 +301,26 @@ public actor GeminiAPIClient {
 
     // MARK: - Response Parsing
 
-    private func parseSSEChunk(_ jsonString: String) -> String? {
-        guard let data = jsonString.data(using: .utf8),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let candidates = json["candidates"] as? [[String: Any]],
-              let first = candidates.first,
-              let content = first["content"] as? [String: Any],
-              let parts = content["parts"] as? [[String: Any]],
-              let text = parts.first?["text"] as? String
-        else { return nil }
-        return text
+    private struct ParsedSSEChunk {
+        let text: String?
+        let usage: GeminiTokenUsage?
     }
 
-    private func parseNonStreamingResponse(_ data: Data) throws -> String {
+    private func parseSSEChunk(_ jsonString: String) -> ParsedSSEChunk? {
+        guard let data = jsonString.data(using: .utf8),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else {
+            return nil
+        }
+
+        let usage = extractUsageMetadata(from: json)
+        let text = ((json["candidates"] as? [[String: Any]])?.first?["content"] as? [String: Any])?["parts"] as? [[String: Any]]
+        let token = text?.first?["text"] as? String
+
+        return ParsedSSEChunk(text: token, usage: usage)
+    }
+
+    private func parseNonStreamingResponse(_ data: Data) throws -> (text: String, usage: GeminiTokenUsage?) {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let candidates = json["candidates"] as? [[String: Any]],
               let first = candidates.first,
@@ -302,7 +330,34 @@ public actor GeminiAPIClient {
         else {
             throw AppError.apiResponseMalformed
         }
-        return text
+        return (text, extractUsageMetadata(from: json))
+    }
+
+    private func extractUsageMetadata(from json: [String: Any]) -> GeminiTokenUsage? {
+        guard let usage = (json["usage_metadata"] as? [String: Any]) ?? (json["usageMetadata"] as? [String: Any])
+        else {
+            return nil
+        }
+
+        guard let prompt = intValue(usage["prompt_token_count"] ?? usage["promptTokenCount"]),
+              let output = intValue(usage["candidates_token_count"] ?? usage["candidatesTokenCount"])
+        else {
+            return nil
+        }
+
+        let total = intValue(usage["total_token_count"] ?? usage["totalTokenCount"]) ?? (prompt + output)
+        return GeminiTokenUsage(promptTokenCount: prompt, candidatesTokenCount: output, totalTokenCount: total)
+    }
+
+    private func intValue(_ value: Any?) -> Int? {
+        switch value {
+        case let number as NSNumber:
+            return number.intValue
+        case let string as String:
+            return Int(string)
+        default:
+            return nil
+        }
     }
 
     private func validateHTTPResponse(_ response: HTTPURLResponse) throws {

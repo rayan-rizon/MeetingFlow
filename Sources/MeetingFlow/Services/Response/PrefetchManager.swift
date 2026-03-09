@@ -1,5 +1,27 @@
 import Foundation
 
+private struct FollowUpGenerationEnvelope: Decodable {
+    let suggestions: [FollowUpGenerationItem]
+}
+
+private struct FollowUpGenerationItem: Decodable {
+    let question: String
+    let answer: String
+}
+
+private struct FollowUpSuggestionCacheEntry {
+    let suggestions: [String]
+    let createdAt: Date
+
+    var isExpired: Bool {
+        Date().timeIntervalSince(createdAt) > AppConfig.followUpSuggestionCacheTTLSeconds
+    }
+}
+
+private enum SilenceSuggestionError: Error {
+    case timeout
+}
+
 // MARK: - PrefetchManager
 
 /// Orchestrates background pre-fetching of predicted follow-up answers.
@@ -17,6 +39,9 @@ public actor PrefetchManager {
 
     private var activeTasks: [String: Task<Void, Never>] = [:]
     private var isPaused: Bool = false
+    private var latestSuggestions: [String] = []
+    private var latestFingerprint: String?
+    private var suggestionCache: [String: FollowUpSuggestionCacheEntry] = [:]
 
     // Hit rate tracking
     private var totalPrefetched: Int = 0
@@ -40,8 +65,17 @@ public actor PrefetchManager {
         for question: String,
         category: QuestionCategory,
         history: [ConversationTurn] = [],
-        role: String = "Software Engineer"
+        profile: UserProfile = .init()
     ) async {
+        let fallbackSuggestions = predictor.predict(
+            category: category,
+            history: history,
+            role: profile.role,
+            meetingType: profile.meetingType,
+            maxResults: AppConfig.prefetchMaxConcurrent
+        )
+        latestSuggestions = fallbackSuggestions
+
         guard !isPaused else {
             AppLogger.cache.debug("PrefetchManager: paused (memory pressure), skipping")
             return
@@ -58,28 +92,111 @@ public actor PrefetchManager {
         let predictions = predictor.predict(
             category: category,
             history: history,
-            role: role,
+            role: profile.role,
+            meetingType: profile.meetingType,
             maxResults: AppConfig.prefetchMaxConcurrent
         )
 
-        // Filter out already-cached predictions
-        var uncachedPredictions: [(question: String, cacheKey: String)] = []
-        for predicted in predictions {
-            let cacheKey = await cache.normalize(predicted)
-            if await cache.get(key: predicted) != nil {
-                AppLogger.cache.debug("PrefetchManager: skip (cached): \(cacheKey.prefix(30), privacy: .public)")
-                continue
-            }
-            uncachedPredictions.append((question: predicted, cacheKey: cacheKey))
-        }
-
-        guard !uncachedPredictions.isEmpty else { return }
-
-        // P1: Batch multiple predictions into a single API call (saves rate limit slots)
+        // P1: One cheap call generates grounded follow-up questions and their prefetched answers.
         let task = Task.detached(priority: .utility) {
-            await self.executeBatchPrefetch(predictions: uncachedPredictions, category: category)
+            await self.executeBatchPrefetch(
+                sourceQuestion: question,
+                category: category,
+                history: history,
+                profile: profile,
+                fallbackSuggestions: predictions
+            )
         }
         activeTasks["batch"] = task
+    }
+
+    /// Latest generated follow-up questions for the active conversation.
+    public func getLatestSuggestions() -> [String] {
+        latestSuggestions
+    }
+
+    /// Clear any cached suggestions when a new session starts.
+    public func clearSuggestions() {
+        latestSuggestions.removeAll()
+        latestFingerprint = nil
+        suggestionCache.removeAll()
+        cancelAll()
+    }
+
+    public func invalidateCurrentSuggestions() {
+        latestSuggestions.removeAll()
+        latestFingerprint = nil
+        cancelAll()
+    }
+
+    public func suggestionsForSilence(
+        snapshot: FollowUpContextSnapshot,
+        profile: UserProfile,
+        maxResults: Int = AppConfig.prefetchMaxConcurrent
+    ) async -> [String] {
+        pruneSuggestionCache()
+
+        let fingerprint = snapshot.fingerprint
+        latestFingerprint = fingerprint
+
+        if let cached = suggestionCache[fingerprint], !cached.isExpired {
+            latestSuggestions = cached.suggestions
+            return Array(cached.suggestions.prefix(maxResults))
+        }
+
+        let fallback = predictor.predict(
+            snapshot: snapshot,
+            categoryHint: snapshot.categoryHint,
+            role: profile.role,
+            meetingType: profile.meetingType,
+            maxResults: maxResults
+        )
+        latestSuggestions = []
+
+        guard !isPaused, HardwareInfo.current.canPrefetch else {
+            latestSuggestions = fallback
+            return fallback
+        }
+
+        do {
+            let generated = try await generateSuggestionsWithTimeout(
+                snapshot: snapshot,
+                profile: profile,
+                maxResults: maxResults
+            )
+
+            guard latestFingerprint == fingerprint else {
+                return []
+            }
+
+            if !generated.isEmpty {
+                let aiSuggestions = Array(generated.prefix(maxResults))
+                latestSuggestions = aiSuggestions
+                suggestionCache[fingerprint] = FollowUpSuggestionCacheEntry(suggestions: aiSuggestions, createdAt: Date())
+                return aiSuggestions
+            }
+
+            latestSuggestions = fallback
+            return fallback
+        } catch SilenceSuggestionError.timeout {
+            guard latestFingerprint == fingerprint else {
+                return []
+            }
+
+            latestSuggestions = fallback
+            return fallback
+        } catch is CancellationError {
+            return []
+        } catch {
+            AppLogger.logError(error, context: "PrefetchManager.suggestionsForSilence", logger: AppLogger.cache)
+
+            guard latestFingerprint == fingerprint else {
+                return []
+            }
+
+            latestSuggestions = fallback
+            return fallback
+        }
     }
 
     /// Record a prefetch hit (the prefetched answer was actually used).
@@ -123,45 +240,45 @@ public actor PrefetchManager {
 
     /// P1: Batch prefetch — combines multiple predictions into a single API call.
     private func executeBatchPrefetch(
-        predictions: [(question: String, cacheKey: String)],
-        category: QuestionCategory
+        sourceQuestion: String,
+        category: QuestionCategory,
+        history: [ConversationTurn],
+        profile: UserProfile,
+        fallbackSuggestions: [String]
     ) async {
         let start = Date()
-        let questions = predictions.map(\.question)
+        let snapshot = FollowUpContextAnalyzer.snapshot(from: history)
 
         do {
-            // Build a single prompt with all questions
-            let numberedQuestions = questions.enumerated()
-                .map { "Q\($0.offset + 1): \($0.element)" }
-                .joined(separator: "\n")
-
-            let prompt = """
-            You are an expert interview coach. For each question below, provide a concise, confident, professional answer.
-            Format: Answer each as "A[number]: [answer]" on its own line. Keep each answer to 2-4 sentences.
-
-            \(numberedQuestions)
-            """
+            let prompt = buildGenerationPrompt(
+                snapshot: snapshot,
+                profile: profile,
+                maxResults: AppConfig.prefetchMaxConcurrent
+            )
 
             let response = try await apiClient.generateResponse(
                 prompt: prompt,
-                model: .gemini25FlashLite,
-                temperature: 0.4,
-                maxOutputTokens: questions.count * 150  // ~150 tokens per answer
+                systemInstruction: generationSystemInstruction(meetingType: profile.meetingType),
+                model: AppConfig.followUpGenerationModel,
+                temperature: 0.2,
+                maxOutputTokens: AppConfig.followUpGenerationMaxOutputTokens
             )
 
             try Task.checkCancellation()
 
-            // Parse batch response back into individual answers
-            let answers = parseBatchResponse(response, count: questions.count)
+            let generated = parseGeneratedFollowUps(response)
+            let effectiveItems = generated.isEmpty
+                ? fallbackSuggestions.map { FollowUpGenerationItem(question: $0, answer: "") }
+                : Array(generated.prefix(AppConfig.prefetchMaxConcurrent))
+            latestSuggestions = effectiveItems.map(\.question)
 
-            for (i, prediction) in predictions.enumerated() {
-                let answer = i < answers.count ? answers[i] : response  // Fallback to full response
-                guard !answer.isEmpty else { continue }
+            for prediction in effectiveItems {
+                guard !prediction.answer.isEmpty else { continue }
 
                 await cache.set(
                     key: prediction.question,
-                    answer: answer,
-                    model: .gemini25FlashLite,
+                    answer: prediction.answer,
+                    model: AppConfig.followUpGenerationModel,
                     confidence: 0.7,
                     category: category
                 )
@@ -170,7 +287,7 @@ public actor PrefetchManager {
 
             let elapsed = Int(Date().timeIntervalSince(start) * 1000)
             await PerformanceProfiler.shared.record(.prefetchLatency, valueMs: Double(elapsed))
-            AppLogger.cache.info("PrefetchManager: batch cached \(predictions.count, privacy: .public) answers in \(elapsed, privacy: .public)ms")
+            AppLogger.cache.info("PrefetchManager: refreshed \(effectiveItems.count, privacy: .public) follow-ups in \(elapsed, privacy: .public)ms")
 
         } catch is CancellationError {
             // Normal: cancelled because a new question arrived
@@ -181,41 +298,175 @@ public actor PrefetchManager {
         activeTasks.removeValue(forKey: "batch")
     }
 
-    /// Parse a batch response like "A1: ...\nA2: ..." into individual answers.
-    private func parseBatchResponse(_ response: String, count: Int) -> [String] {
-        var answers = [String](repeating: "", count: count)
-        let lines = response.components(separatedBy: "\n")
-        var currentIndex = -1
-        var currentAnswer = ""
+    private func generateSuggestions(
+        snapshot: FollowUpContextSnapshot,
+        profile: UserProfile,
+        maxResults: Int
+    ) async throws -> [String] {
+        let start = Date()
+        let prompt = buildGenerationPrompt(
+            snapshot: snapshot,
+            profile: profile,
+            maxResults: maxResults
+        )
 
-        for line in lines {
-            // Check if this line starts a new answer (A1:, A2:, etc.)
-            for i in 0..<count {
-                let prefix = "A\(i + 1):"
-                if line.trimmingCharacters(in: .whitespaces).hasPrefix(prefix) {
-                    // Save previous answer
-                    if currentIndex >= 0 && currentIndex < count {
-                        answers[currentIndex] = currentAnswer.trimmingCharacters(in: .whitespacesAndNewlines)
-                    }
-                    currentIndex = i
-                    currentAnswer = String(line.trimmingCharacters(in: .whitespaces).dropFirst(prefix.count))
-                    break
-                }
+        let response = try await apiClient.generateResponse(
+            prompt: prompt,
+            systemInstruction: generationSystemInstruction(meetingType: profile.meetingType),
+            model: AppConfig.followUpGenerationModel,
+            temperature: 0.2,
+            maxOutputTokens: AppConfig.followUpGenerationMaxOutputTokens
+        )
+
+        let generated = parseGeneratedFollowUps(response)
+            .map(\.question)
+            .filter { !$0.isEmpty }
+
+        let elapsed = Int(Date().timeIntervalSince(start) * 1000)
+        await PerformanceProfiler.shared.record(.prefetchLatency, valueMs: Double(elapsed))
+        AppLogger.cache.info("PrefetchManager: generated \(generated.count, privacy: .public) silence-time follow-ups in \(elapsed, privacy: .public)ms")
+        return Array(generated.prefix(maxResults))
+    }
+
+    private func generateSuggestionsWithTimeout(
+        snapshot: FollowUpContextSnapshot,
+        profile: UserProfile,
+        maxResults: Int
+    ) async throws -> [String] {
+        try await withThrowingTaskGroup(of: [String].self) { group in
+            group.addTask {
+                try await self.generateSuggestions(
+                    snapshot: snapshot,
+                    profile: profile,
+                    maxResults: maxResults
+                )
             }
-            // If no match, append to current answer
-            if currentIndex >= 0 {
-                let trimmed = line.trimmingCharacters(in: .whitespaces)
-                if !trimmed.hasPrefix("A\(currentIndex + 1):") {
-                    currentAnswer += "\n" + line
-                }
+            group.addTask {
+                let timeout = UInt64(AppConfig.followUpSuggestionAITimeoutSeconds * 1_000_000_000)
+                try await Task.sleep(nanoseconds: timeout)
+                throw SilenceSuggestionError.timeout
             }
+
+            defer { group.cancelAll() }
+            guard let first = try await group.next() else {
+                return []
+            }
+            return first
+        }
+    }
+
+    private func buildGenerationPrompt(
+        snapshot: FollowUpContextSnapshot,
+        profile: UserProfile,
+        maxResults: Int
+    ) -> String {
+        let recentHistory = snapshot.recentTurns
+            .map(\.promptRepresentation)
+            .joined(separator: "\n")
+
+        var profileLines = [
+            "Meeting Type: \(profile.meetingType.displayName)",
+            "Role: \(profile.role)",
+            "Industry: \(profile.industry)",
+            "Experience Level: \(profile.experienceLevel)",
+        ]
+
+        if !profile.companyName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            profileLines.append("Company: \(profile.companyName)")
+        }
+        if !profile.extraContext.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            profileLines.append("Extra Context: \(condensed(profile.extraContext, limit: 220))")
+        }
+        if !profile.jobDescription.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            profileLines.append("Job Context: \(condensed(profile.jobDescription, limit: 260))")
+        }
+        if !snapshot.anchorTerms.isEmpty {
+            profileLines.append("Current Topic Hints: \(snapshot.anchorTerms.prefix(4).joined(separator: ", "))")
         }
 
-        // Save last answer
-        if currentIndex >= 0 && currentIndex < count {
-            answers[currentIndex] = currentAnswer.trimmingCharacters(in: .whitespacesAndNewlines)
+        return """
+        Generate exactly \(maxResults) follow-up questions the user could naturally ask next in this real conversation.
+
+        Requirements:
+        - Base every question on the actual conversation context below.
+        - Do not use random generic question-bank items unless the context is genuinely thin.
+        - Questions must be short, natural, and specific.
+        - Fit the active meeting type.
+        - Avoid repeating the same topic.
+        - Only include details that are present in the conversation or profile.
+        - Use the latest meaningful turn as the main anchor.
+        - If the context is too thin, return fewer questions instead of generic filler.
+
+        Return strict JSON only:
+        {"suggestions":[{"question":"...","answer":""}]}
+
+        Active Profile:
+        \(profileLines.joined(separator: "\n"))
+
+        Focus Turn Speaker: \(snapshot.focusTurn?.speaker.rawValue ?? "unknown")
+        Focus Turn Category: \(snapshot.categoryHint.rawValue)
+        Focus Turn: \(snapshot.focusTurn?.text ?? "No focus turn.")
+
+        Recent Conversation:
+        \(recentHistory.isEmpty ? "No recent history." : recentHistory)
+        """
+    }
+
+    private func generationSystemInstruction(meetingType: MeetingType) -> String {
+        """
+        You generate grounded follow-up questions for a live \(meetingType.displayName.lowercased()) conversation.
+        Prefer the most recent discussion topic, constraints, decisions, tools, goals, blockers, and metrics.
+        Keep output compact and return valid JSON only.
+        """
+    }
+
+    private func parseGeneratedFollowUps(_ response: String) -> [FollowUpGenerationItem] {
+        guard let jsonData = extractJSONObject(from: response) else { return [] }
+
+        do {
+            let envelope = try JSONDecoder().decode(FollowUpGenerationEnvelope.self, from: jsonData)
+            return envelope.suggestions.compactMap { item in
+                let question = sanitize(item.question, maxLength: 140)
+                let answer = sanitize(item.answer, maxLength: 280)
+                guard !question.isEmpty else { return nil }
+                return FollowUpGenerationItem(question: question, answer: answer)
+            }
+        } catch {
+            AppLogger.logError(error, context: "PrefetchManager.parseGeneratedFollowUps", logger: AppLogger.cache)
+            return []
+        }
+    }
+
+    private func extractJSONObject(from text: String) -> Data? {
+        guard let start = text.firstIndex(of: "{"),
+              let end = text.lastIndex(of: "}")
+        else {
+            return nil
         }
 
-        return answers
+        let jsonText = String(text[start...end])
+        return jsonText.data(using: .utf8)
+    }
+
+    private func sanitize(_ text: String, maxLength: Int) -> String {
+        let cleaned = text
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "\n", with: " ")
+        guard cleaned.count > maxLength else { return cleaned }
+        return String(cleaned.prefix(maxLength)).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func condensed(_ text: String, limit: Int) -> String {
+        let flattened = text
+            .components(separatedBy: .newlines)
+            .joined(separator: " ")
+            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard flattened.count > limit else { return flattened }
+        return String(flattened.prefix(limit)).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func pruneSuggestionCache() {
+        suggestionCache = suggestionCache.filter { !$0.value.isExpired }
     }
 }

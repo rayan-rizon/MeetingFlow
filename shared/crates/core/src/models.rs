@@ -321,9 +321,18 @@ impl ConversationTurn {
         format!("{}: {}", self.speaker.prompt_role(), self.text)
     }
 
-    /// Rough token estimate (1 token ≈ 4 characters).
+    fn token_estimation_divisor(&self) -> usize {
+        match self.detected_language.to_lowercase().as_str() {
+            "zh" | "ja" | "ko" => 2,
+            "ar" | "bn" | "hi" | "ru" => 3,
+            _ => 4,
+        }
+    }
+
+    /// Rough language-aware token estimate.
     pub fn estimated_tokens(&self) -> usize {
-        (self.text.len() / 4).max(1)
+        let divisor = self.token_estimation_divisor();
+        self.text.len().div_ceil(divisor).max(1)
     }
 
     /// Whether the turn is worth processing (non-empty).

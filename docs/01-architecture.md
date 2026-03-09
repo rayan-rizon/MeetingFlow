@@ -1,8 +1,8 @@
-# System Architecture — Meeting Flow macOS Application
+# System Architecture — Meeting Flow
 
 ## Overview
 
-Meeting Flow is built on a **modular microservices-style architecture** running locally on macOS. Each component operates as an independent module communicating via internal message buses or WebSockets, ensuring loose coupling and testability.
+Meeting Flow is built on a **modular client-server style architecture** running native desktop clients on macOS and Windows, interfacing with a centralized **Supabase cloud backend**. Each desktop component operates as an independent module communicating via internal message buses or WebSockets, ensuring loose coupling and testability while leveraging the cloud for authentication, payments, and AI capabilities.
 
 ---
 
@@ -10,127 +10,72 @@ Meeting Flow is built on a **modular microservices-style architecture** running 
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────┐
-│                          macOS Application Process                        │
-│                                                                            │
+│                      Native Client (macOS / Windows)                     │
+│                                                                          │
 │  ┌──────────────┐    ┌───────────────┐    ┌──────────────────────────┐   │
-│  │ Audio Capture │───▶│  STT Engine   │───▶│  Context Tracker          │   │
-│  │  (Core Audio) │    │ (Whisper.cpp) │    │  (Conversation History)   │   │
-│  └──────────────┘    └───────────────┘    └──────────┬───────────────┘   │
-│                                                        │                   │
-│  ┌──────────────┐    ┌───────────────┐    ┌──────────▼───────────────┐   │
-│  │  UI Overlay   │◀───│ Response Mgr  │◀───│  AI Processing Module     │   │
-│  │  (SwiftUI)    │    │(Ranker+Cache) │    │  (Gemini API Client)      │   │
+│  │ Audio Capture│───▶│ Audio Resampler───▶│      OpenAI Proxy        │   │
+│  │(Core Audio / │    │   (Format)    │    │ (via Supabase Edge Func) │   │
+│  │   WASAPI)    │    └───────────────┘    └──────────┬───────────────┘   │
+│  └──────────────┘                                    │                   │
+│                                                      ▼                   │
+│  ┌──────────────┐    ┌───────────────┐    ┌──────────────────────────┐   │
+│  │  UI Overlay  │◀───│ Response Mgr  │◀───│   AI Processing Module   │   │
+│  │(SwiftUI/WPF) │    │(Ranker+Cache) │    │  (Gemini API Client)     │   │
 │  └──────────────┘    └───────────────┘    └──────────────────────────┘   │
-│                                                                            │
+│                                                                          │
 │  ┌──────────────────────────────────────────────────────────────────┐    │
-│  │                    Infrastructure Layer                             │    │
-│  │  Keychain Services │ SQLite Cache │ WebSocket Manager │ EventBus  │    │
+│  │                    Infrastructure Layer                          │    │
+│  │  Keychain/DPAPI │ SQLite Cache │ Auth (Supabase) │ EventBus      │    │
 │  └──────────────────────────────────────────────────────────────────┘    │
 └──────────────────────────────────────────────────────────────────────────┘
                                     │
                               External APIs
                     ┌───────────────┼───────────────┐
                     ▼               ▼               ▼
-             Gemini 1.5 Pro   Google STT API   Whisper (local)
+             Gemini 1.5 Pro     Supabase      OpenAI (via proxy)
 ```
 
 ---
 
 ## Core Modules
 
-### 1. Audio Capture Module (`AudioCaptureService`)
+### 1. Audio Capture Module
 
-**Technology:** Core Audio (AVAudioEngine), AudioUnit  
+**Technology:** Core Audio (`AVAudioEngine`) on macOS / WASAPI (`NAudio`) on Windows.
 **Responsibilities:**
 - Tap system audio AND microphone simultaneously
-- Apply real-time noise cancellation (AVAudioUnitEQ + custom DSP)
-- Perform speaker diarization (distinguish interviewer vs. candidate voice)
 - Export raw PCM frames at 16kHz/16-bit for STT engine
 - Isolate audio stream to prevent feedback loops
 
-**Key Components:**
-```swift
-class AudioCaptureService: ObservableObject {
-    private var audioEngine: AVAudioEngine
-    private var inputNode: AVAudioInputNode
-    private var diarizationBuffer: CircularBuffer<Float>
-    
-    func startCapture(tapOutput: @escaping (AVAudioPCMBuffer) -> Void)
-    func applyNoiseCancellation(_ buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer
-    func diarize(_ buffer: AVAudioPCMBuffer) -> SpeakerLabel
-}
-```
-
 **Audio Pipeline Flow:**
 ```
-Microphone Input
+Microphone + System Audio
        │
-  CoreAudio HAL
+  Hardware API (CoreAudio / WASAPI)
        │
-  AVAudioEngine InputNode
+  Noise Gate → Chunked PCM Buffer
        │
-  Noise Gate → Noise Cancellation → High-Pass Filter (80Hz)
-       │
-  Speaker Diarization (LibresVoice / pyannote-style)
-       │
-  Chunked PCM Buffer (100ms chunks → rolling 3s window)
-       │
-  STT Engine
+  STT Engine API Request
 ```
 
 ---
 
-### 2. Speech-to-Text Engine (`STTService`)
+### 2. Speech-to-Text Engine (`OpenAITranscriptionService`)
 
-**Primary:** Whisper.cpp (whisper-base.en or whisper-small) — runs locally, zero latency to external server  
-**Fallback:** Google Cloud Speech-to-Text (streaming API)  
-**Language Detection:** Whisper's built-in `detect_language()` + langdetect fallback
+**Cloud Transcription:** `gpt-4o-mini-transcribe` via Supabase Edge Function (`ai-proxy`)
 
-**Latency Targets:**
-| Model | Accuracy | Latency (M1 Pro) | Use Case |
-|---|---|---|---|
-| whisper-tiny.en | 85% | ~60ms | Low-end devices |
-| whisper-base.en | 92% | ~110ms | Default |
-| whisper-small | 95% | ~200ms | High accuracy mode |
-| Google STT Streaming | 97% | ~150ms (network) | Fallback/multilingual |
+The application transcodes audio into a fast, compressed WAV format and streams it to a secure edge function, which then handles communication with OpenAI.
 
-**Configuration:**
-```swift
-struct STTConfig {
-    var model: WhisperModel = .base_en
-    var language: String? = nil         // nil = auto-detect
-    var chunkDuration: Double = 0.3     // seconds
-    var vadThreshold: Float = 0.4       // voice activity detection
-    var maxContextWindow: Int = 30      // seconds
-}
-```
+**Configuration & Payload:**
+- Audio format: 16-bit PCM, 16kHz, mono.
+- Headers: `x-model`, `x-request-type`, `Bearer` JWT Token for authentication.
+- Limits: Clips to a rolling 240,000 samples to keep API payloads optimal.
 
 ---
 
 ### 3. Context Tracker (`ConversationContextManager`)
 
 Maintains a rolling **conversation history** window passed to Gemini to ensure context-aware responses.
-
-**Data Model:**
-```swift
-struct ConversationTurn {
-    let speaker: SpeakerLabel      // .interviewer | .candidate
-    let text: String
-    let timestamp: Date
-    let confidence: Float
-    let detectedLanguage: String
-}
-
-class ConversationContextManager {
-    private var history: [ConversationTurn] = []
-    private let maxHistoryTokens = 8192
-    
-    func addTurn(_ turn: ConversationTurn)
-    func buildPrompt(for newQuestion: String) -> String
-    func detectQuestionType(_ text: String) -> QuestionCategory
-    func summarizeHistory() -> String   // Compression when near token limit
-}
-```
 
 **Question Categories (auto-detected via regex + classifier):**
 - `behavioral` — "Tell me about a time when…"
@@ -153,165 +98,64 @@ Question Detected
        │
   Build System Prompt (role + context + format rules)
        │
-  Inject Conversation History (last N turns, token-limited)
+  Inject Conversation History (last N turns)
        │
-  Add Question Type Hints
+  Gemini API Request (streaming, REST)
        │
-  Gemini API Request (streaming)
-       │
-  Token-by-Token Stream → Progressive UI Update
-       │
-  Response Scoring (relevance, confidence, length)
-       │
-  Alternative Generation (2 variants via temperature variation)
-       │
-  Cache Response (if confidence > 0.85)
-```
-
-**System Prompt Template:**
-```
-You are an expert {role} interview coach. 
-Provide concise, confident, and professional interview answers.
-Format: [Direct answer] → [Supporting evidence/STAR story] → [Conclusion]
-Language: {detected_language}
-Tone: Professional, articulate, natural
-Length: 2–4 sentences unless technical depth is required
+  Stream → UI Update
 ```
 
 ---
 
-### 5. Response Manager (`ResponseManager`)
+### 5. Response Manager & UI Overlay
 
-Handles **ranking**, **caching**, and **delivery** of AI responses.
-
-**Responsibilities:**
-- LRU cache (256MB cap) for frequently asked questions
-- Confidence scoring (0.0–1.0) based on question match + response coherence
-- Alternative answer generation via temperature variation (0.3 / 0.7 / 1.0)
-- Pre-loading common interview templates on app launch
-- Randomized delivery timing to simulate natural reading speed
-
-**Pre-loaded Templates (Phase 1):**
-```json
-{
-  "tell_me_about_yourself": { ... },
-  "greatest_strength": { ... },
-  "greatest_weakness": { ... },
-  "why_this_company": { ... },
-  "where_5_years": { ... },
-  "salary_expectations": { ... }
-}
-```
+Handles the display of responses (macOS SwiftUI `NSPanel` floating window, Windows `Window` AllowsTransparency overlay).
+Both are designed to be stealthy, floating above the screen and auto-dismissing after displaying the AI context.
 
 ---
 
-### 6. UI Overlay (`OverlayWindowController`)
-
-**Framework:** SwiftUI + AppKit (NSWindow, NSPanel)  
-**Window Type:** `NSPanel` with `.nonactivatingPanel` behavior — does not steal focus  
-**Window Level:** `CGWindowLevelKey.floatingWindow` (above all apps including video call apps)
-
-**UI States:**
-```
-Hidden (default)       → Hotkey pressed → Active Overlay
-Active Overlay         → Response generating → Streaming text display
-Streaming display      → Complete → Final response with confidence badge
-Final Response         → Auto-dismiss (10s) or hotkey → Hidden
-```
-
-**Hotkey System:** Using `CGEventTap` — global hotkey registered at OS level, works even when app is not focused.
-
-```swift
-// Default hotkey: ⌥ + Space
-let hotkey = HotkeyBinding(
-    modifiers: [.maskAlternate],
-    keyCode: kVK_Space
-)
-```
-
----
-
-## Component Interaction Flow — Sequence Diagram
-
-```
-User speaks question
-      │
-AudioCaptureService captures audio (30ms chunks)
-      │
-STTService transcribes → partial text emitted (100ms intervals)
-      │
-ConversationContextManager.addTurn() → question detected
-      │
-GeminiAPIClient.streamResponse() → token stream begins
-      │
-ResponseManager.scoreAndCache() → confidence assigned
-      │
-OverlayWindowController.showResponse() → animated streaming text
-      │
-Auto-dimiss after read timeout OR ⌥Space to hide
-```
-
----
-
-## Data Storage Architecture
-
-```
-~/Library/Application Support/MeetingFlow/
-├── cache/
-│   ├── responses.db          ← SQLite (AES-256 encrypted)
-│   └── whisper-models/       ← Downloaded STT models
-├── logs/
-│   └── sessions/             ← Per-session conversation logs (encrypted)
-├── prefs/
-│   └── config.plist          ← User preferences (non-sensitive)
-└── templates/
-    └── questions.json        ← Pre-loaded question templates
-```
-
-**Encryption:**  
-All `.db` and session log files use SQLite with SQLCipher (AES-256-CBC).  
-Encryption key stored in macOS Keychain, never written to disk.
-
----
-
-## EventBus — Internal Communication
-
-All modules communicate through a typed, thread-safe `EventBus` to maintain loose coupling:
-
-```swift
-enum AppEvent {
-    case audioChunkReady(AVAudioPCMBuffer)
-    case transcriptionPartial(String, confidence: Float)
-    case transcriptionFinal(ConversationTurn)
-    case responseReady(AIResponse)
-    case responseStreaming(token: String, responseId: UUID)
-    case overlayToggle
-    case apiError(APIError)
-}
-
-class EventBus {
-    static let shared = EventBus()
-    func publish<T>(_ event: T) where T: AppEvent
-    func subscribe<T>(to: T.Type, handler: @escaping (T) -> Void) -> Cancellable
-}
-```
-
----
-
-## Cross-Platform Architecture Strategy
-
-The core business logic is isolated from platform-specific code using a **Clean Architecture** layered approach:
+## User Data & Subscription Architecture
 
 ```
 ┌─────────────────────────────────┐
-│     Platform Layer (macOS/Win)  │ ← Audio capture, UI, OS APIs
+│     Supabase Authentication     │ ← User emails, passwords, OAuth
 ├─────────────────────────────────┤
-│     Infrastructure Layer        │ ← Networking, Storage, Keychain
+│     Postgres Database           │ ← User Profiles, Plan Definitions
 ├─────────────────────────────────┤
-│     Domain / Use Case Layer     │ ← STT, Context, Scoring (PURE LOGIC)
-├─────────────────────────────────┤
-│     Shared Core (Swift/WASM)    │ ← Models, Protocols, Constants
+│     Edge Functions (Deno)       │ ← Stripe Webhook, proxy routes
 └─────────────────────────────────┘
 ```
 
-The Domain layer is written in **platform-agnostic Swift** (or can be compiled to WASM for Chrome extension use), enabling future ports with minimal rework.
+**Workflow:**
+- App requests user login via email/pwd. Supabase returns JWT.
+- Subscription limits are managed via `users_metadata` / server-side validations.
+- Billing is handled by Stripe. A Supabase webhook Edge Function processes Stripe events to maintain user tier assignments.
+
+---
+
+## Data Storage Strategy
+
+**Client-Side:**  
+- **macOS:** Keychain for secure tokens (Supabase API keys/JWTs).
+- **Windows:** DPAPI (Windows Credential Manager) for secure tokens.
+- **Cache:** Local SQLite caches for short-term response storage.
+
+**Server-Side (Supabase):**  
+- Managed securely under Postgres RLS (Row Level Security).
+- Only the authenticated user can read/write their own metadata or usage history.
+
+---
+
+## Cross-Platform Layer Strategy
+
+The core business logic is isolated and implemented natively using platform-specific technologies while strictly following the same architecture, structure, and variable naming conventions.
+
+```
+┌─────────────────────────────────┐
+│     Platform Layer (macOS/Win)  │ ← Audio capture (CoreAudio/NAudio), UI (SwiftUI/WPF)
+├─────────────────────────────────┤
+│     Infrastructure Layer        │ ← Networking (URLSession/HttpClient), Keychain/DPAPI
+├─────────────────────────────────┤
+│     Domain / Use Case Layer     │ ← STT Proxy Calls, Models, Context
+└─────────────────────────────────┘
+```

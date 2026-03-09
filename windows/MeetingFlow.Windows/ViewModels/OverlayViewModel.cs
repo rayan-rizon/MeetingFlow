@@ -37,11 +37,13 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     private bool _isListening;
     private bool _isSpeechDetected;
     private bool _isGenerating;
+    private bool _isLoadingFollowUps;
     private bool _isOnline = true;
     private bool _isExpanded = AppPreferences.Shared.OverlayExpanded;
     private bool _isSettingsPopupOpen;
     private string _searchQuery = string.Empty;
     private bool _isSearching = false;
+    private Guid _activeResponseId = Guid.Empty;
 
     public OverlayViewModel(MeetingSessionService session)
     {
@@ -81,16 +83,24 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             if (item != null)
             {
                 item.IsPinned = !item.IsPinned;
+                if (!item.IsPinned && PinnedCount == 0)
+                {
+                    IsShowingOnlyPinned = false;
+                }
                 UpdateFilteredTranscripts();
+                OnPropertyChanged(nameof(PinnedCount));
+                OnPropertyChanged(nameof(HasPinnedItems));
             }
         });
         ToggleSearchCommand = new RelayCommand(ToggleSearch);
+        ToggleShowOnlyPinnedCommand = new RelayCommand(() => IsShowingOnlyPinned = !IsShowingOnlyPinned);
 
         EventBus.Shared.OnTranscriptionComplete += HandleTranscription;
         EventBus.Shared.OnPartialTranscription += HandlePartialTranscription;
         EventBus.Shared.OnTranscriptionState += HandleTranscriptionState;
         EventBus.Shared.OnResponseToken += HandleResponseToken;
         EventBus.Shared.OnResponseComplete += HandleResponseComplete;
+        EventBus.Shared.OnFollowUpSuggestionsUpdated += HandleFollowUpSuggestionsUpdated;
         EventBus.Shared.OnResponseGenerationStarted += HandleResponseStarted;
         EventBus.Shared.OnSpeechDetection += HandleSpeechDetection;
         EventBus.Shared.OnError += HandleError;
@@ -199,6 +209,8 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public bool ShowEmptyState => !HasTranscriptContent && !HasResponse;
     public bool ShowInterviewerLiveBubble => IsListening && (HasInterviewerPartialTranscript || IsInterviewerTranscribing);
     public bool ShowCandidateLiveBubble => IsListening;
+    public int PinnedCount => TranscriptItems.Count(i => i.IsPinned);
+    public bool HasPinnedItems => PinnedCount > 0;
 
     public string CurrentResponseText
     {
@@ -216,6 +228,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public bool HasResponse => _currentResponseIndex >= 0 || !string.IsNullOrWhiteSpace(_streamingBuffer) || IsGenerating;
     public bool HasMultipleResponses => _responseHistory.Count > 1;
     public bool HasFollowUps => FollowUpSuggestions.Count > 0;
+    public bool ShowFollowUpSection => HasFollowUps || IsLoadingFollowUps;
     public bool IsOnline => _isOnline;
     public bool IsAuthenticated => SupabaseService.Shared.IsAuthenticated;
     public bool IsGenerating
@@ -231,6 +244,20 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             NotifyOverlayStateChanged();
             OnPropertyChanged(nameof(StatusHeadline));
             OnPropertyChanged(nameof(StatusSupportingText));
+        }
+    }
+
+    public bool IsLoadingFollowUps
+    {
+        get => _isLoadingFollowUps;
+        private set
+        {
+            if (!SetField(ref _isLoadingFollowUps, value))
+            {
+                return;
+            }
+
+            OnPropertyChanged(nameof(ShowFollowUpSection));
         }
     }
 
@@ -422,6 +449,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public ICommand SignOutCommand { get; }
     public ICommand TogglePinCommand { get; }
     public ICommand ToggleSearchCommand { get; }
+    public ICommand ToggleShowOnlyPinnedCommand { get; }
 
     private async void ToggleListening()
     {
@@ -454,6 +482,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         _currentResponseIndex = -1;
         _streamingBuffer = string.Empty;
         IsGenerating = false;
+        IsLoadingFollowUps = false;
         CandidatePartialTranscript = string.Empty;
         InterviewerPartialTranscript = string.Empty;
         FollowUpSuggestions.Clear();
@@ -462,6 +491,8 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         QuestionCategory = "General";
         _session.ClearHistory();
         NotifyResponseChanged();
+        OnPropertyChanged(nameof(PinnedCount));
+        OnPropertyChanged(nameof(HasPinnedItems));
         OnPropertyChanged(nameof(HasFollowUps));
         OnPropertyChanged(nameof(QuestionsAnsweredText));
         OnPropertyChanged(nameof(ShowFooter));
@@ -578,8 +609,10 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     private void HandleResponseStarted(Guid responseId)
     {
-        _ = responseId;
+        _activeResponseId = responseId;
         _streamingBuffer = string.Empty;
+        ReplaceFollowUpSuggestions([]);
+        IsLoadingFollowUps = false;
         IsGenerating = true;
         StatusText = "Generating response...";
         NotifyResponseChanged();
@@ -595,6 +628,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     private void HandleResponseComplete(ResponseCompleteEvent evt)
     {
+        _activeResponseId = evt.ResponseId;
         int mainIndex = _responseHistory.Count;
 
         _responseHistory.Add(new ResponseHistoryItem
@@ -624,11 +658,23 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         TokenCountText = $"{evt.EstimatedOutputTokens} tokens";
         ModelName = AppPreferences.Shared.SelectedModel;
         StatusText = "Listening...";
+        IsLoadingFollowUps = evt.FollowUpSuggestions.Count == 0 && IsAuthenticated && IsOnline;
 
         NotifyResponseChanged();
-        UpdateFollowUps(evt.FullText);
+        ReplaceFollowUpSuggestions(evt.FollowUpSuggestions);
         OnPropertyChanged(nameof(QuestionsAnsweredText));
         OnPropertyChanged(nameof(ShowFooter));
+    }
+
+    private void HandleFollowUpSuggestionsUpdated(FollowUpSuggestionsEvent evt)
+    {
+        if (evt.ResponseId != _activeResponseId)
+        {
+            return;
+        }
+
+        IsLoadingFollowUps = false;
+        ReplaceFollowUpSuggestions(evt.Suggestions);
     }
 
     private void HandleSpeechDetection(SpeechDetectionEvent evt)
@@ -642,6 +688,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     private void HandleError(ErrorEvent evt)
     {
         IsGenerating = false;
+        IsLoadingFollowUps = false;
         StatusText = $"Error: {evt.Message}";
     }
 
@@ -657,12 +704,14 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             case SessionEventType.Stopped:
                 IsListening = false;
                 IsGenerating = false;
+                IsLoadingFollowUps = false;
                 IsSpeechDetected = false;
                 CandidatePartialTranscript = string.Empty;
                 InterviewerPartialTranscript = string.Empty;
                 StatusText = IsAuthenticated ? "Stopped" : "Sign in to start an interview";
                 break;
             case SessionEventType.Cleared:
+                IsLoadingFollowUps = false;
                 StatusText = "New session";
                 break;
         }
@@ -696,12 +745,8 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    private void UpdateFollowUps(string responseText)
+    private void ReplaceFollowUpSuggestions(IEnumerable<string> suggestions)
     {
-        var lastTranscript = TranscriptItems.LastOrDefault()?.Text ?? string.Empty;
-        var role = ProfileManager.Shared.ActiveProfile.Role;
-        var suggestions = FollowUpPredictor.Shared.Predict(lastTranscript, responseText, role);
-
         FollowUpSuggestions.Clear();
         foreach (var suggestion in suggestions)
         {
@@ -709,6 +754,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         }
 
         OnPropertyChanged(nameof(HasFollowUps));
+        OnPropertyChanged(nameof(ShowFollowUpSection));
     }
 
     private void NotifyResponseChanged()
@@ -738,12 +784,27 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         FilteredTranscriptItems.Clear();
         foreach (var item in TranscriptItems)
         {
+            if (IsShowingOnlyPinned && !item.IsPinned)
+            {
+                continue;
+            }
+
             bool matchesSearch = string.IsNullOrWhiteSpace(SearchQuery) || 
                                item.Text.IndexOf(SearchQuery, StringComparison.OrdinalIgnoreCase) >= 0;
             
-            if (matchesSearch || item.IsPinned)
+            if (IsShowingOnlyPinned)
             {
-                FilteredTranscriptItems.Add(item);
+                if (matchesSearch)
+                {
+                    FilteredTranscriptItems.Add(item);
+                }
+            }
+            else
+            {
+                if (matchesSearch || item.IsPinned)
+                {
+                    FilteredTranscriptItems.Add(item);
+                }
             }
         }
     }
@@ -754,6 +815,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         EventBus.Shared.OnPartialTranscription -= HandlePartialTranscription;
         EventBus.Shared.OnResponseToken -= HandleResponseToken;
         EventBus.Shared.OnResponseComplete -= HandleResponseComplete;
+        EventBus.Shared.OnFollowUpSuggestionsUpdated -= HandleFollowUpSuggestionsUpdated;
         EventBus.Shared.OnResponseGenerationStarted -= HandleResponseStarted;
         EventBus.Shared.OnSpeechDetection -= HandleSpeechDetection;
         EventBus.Shared.OnError -= HandleError;

@@ -193,6 +193,10 @@ public final class VADProcessor: @unchecked Sendable {
             return 0
         }
 
+        if previousSpectralMagnitude.allSatisfy({ $0 == 0 }) {
+            return 0
+        }
+
         // L2 distance between current and previous spectral magnitudes
         var flux: Float = 0
         for b in 0..<bandCount {

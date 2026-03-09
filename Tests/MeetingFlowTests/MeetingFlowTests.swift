@@ -557,6 +557,96 @@ final class FollowUpPredictorTests: XCTestCase {
             "Predictions should stay anchored to the active topic and candidate role"
         )
     }
+
+    func testCandidateLedTimelineAndResponseContextAvoidsGenericInterviewFallback() {
+        let history = [
+            ConversationTurn(
+                speaker: .candidate,
+                text: "What's your plan for tomorrow?",
+                confidence: 0.92,
+                questionCategory: .unknown
+            ),
+            ConversationTurn(
+                speaker: .candidate,
+                text: "What are you doing right now?",
+                confidence: 0.91,
+                questionCategory: .unknown
+            ),
+            ConversationTurn(
+                speaker: .candidate,
+                text: "Why are you not replying?",
+                confidence: 0.9,
+                questionCategory: .unknown
+            )
+        ]
+
+        let predictions = FollowUpPredictor.shared.predict(
+            category: .unknown,
+            history: history,
+            role: "Software Engineer",
+            meetingType: .interview,
+            maxResults: 5
+        )
+
+        XCTAssertTrue(
+            predictions.contains(where: {
+                let lower = $0.lowercased()
+                return lower.contains("timeline") ||
+                    lower.contains("current status") ||
+                    lower.contains("follow up") ||
+                    lower.contains("response") ||
+                    lower.contains("replying") ||
+                    lower.contains("right now")
+            }),
+            "Predictions should stay anchored to the concrete timeline/status/response context"
+        )
+
+        XCTAssertFalse(
+            predictions.contains(where: {
+                let lower = $0.lowercased()
+                return lower.contains("success look like") ||
+                    lower.contains("first few months") ||
+                    lower.contains("strongest people in this role")
+            }),
+            "Generic interview fallback questions should not appear when concrete context exists"
+        )
+    }
+
+    func testCandidateLedPlanningContextUsesRecentAnchors() {
+        let history = [
+            ConversationTurn(
+                speaker: .candidate,
+                text: "We need to lock the timeline before tomorrow.",
+                confidence: 0.95,
+                questionCategory: .unknown
+            ),
+            ConversationTurn(
+                speaker: .candidate,
+                text: "What should we prioritize first?",
+                confidence: 0.94,
+                questionCategory: .situational
+            )
+        ]
+
+        let predictions = FollowUpPredictor.shared.predict(
+            category: .situational,
+            history: history,
+            role: "Product Manager",
+            meetingType: .projectPlanning,
+            maxResults: 5
+        )
+
+        XCTAssertTrue(
+            predictions.contains(where: {
+                let lower = $0.lowercased()
+                return lower.contains("prioritize") ||
+                    lower.contains("plan") ||
+                    lower.contains("timeline") ||
+                    lower.contains("next step")
+            }),
+            "Predictions should reflect the latest planning and priority anchors"
+        )
+    }
 }
 
 // MARK: - ConversationContextManagerTests

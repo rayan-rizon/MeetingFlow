@@ -283,6 +283,8 @@ internal sealed class WindowsSpeechPipeline : IDisposable
         "subtitles by the amara.org community"
     ];
 
+    private static readonly char[] HallucinationSeparators = [' ', '\t', '\r', '\n', '.', ',', '?', '!', ':', ';', '-', '"', '\'', '(', ')'];
+
     private async Task CommitTurnAsync(SpeakerLabel speaker)
     {
         float[] audio = TakeBuffer(speaker);
@@ -303,11 +305,8 @@ internal sealed class WindowsSpeechPipeline : IDisposable
             // Hallucination filter — only for English (these phrases don't appear in other languages)
             if (WhisperService.GetCurrentLanguageCode() == "en")
             {
-                string stripped = text.ToLowerInvariant()
-                    .Replace(".", "")
-                    .Replace(",", "")
-                    .Trim();
-                if (HallucinationBlocklist.Contains(stripped))
+                string normalized = NormalizeForHallucinationFilter(text);
+                if (IsBlockedHallucination(normalized))
                 {
                     AppLogger.STT.Info($"Filtered Whisper hallucination: \"{text}\"");
                     return;
@@ -475,6 +474,33 @@ internal sealed class WindowsSpeechPipeline : IDisposable
             .Split(separators, StringSplitOptions.RemoveEmptyEntries)
             .Where(token => token.Length > 1)
             .ToHashSet();
+    }
+
+    private static string NormalizeForHallucinationFilter(string text)
+    {
+        return string.Join(
+            ' ',
+            text.ToLowerInvariant()
+                .Split(HallucinationSeparators, StringSplitOptions.RemoveEmptyEntries)
+        );
+    }
+
+    private static bool IsBlockedHallucination(string normalized)
+    {
+        if (string.IsNullOrWhiteSpace(normalized))
+        {
+            return false;
+        }
+
+        foreach (var phrase in HallucinationBlocklist)
+        {
+            if (normalized == phrase || normalized.Contains(phrase, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public void Dispose()

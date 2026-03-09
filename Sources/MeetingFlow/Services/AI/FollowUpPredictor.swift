@@ -42,29 +42,56 @@ public final class FollowUpPredictor: Sendable {
         category: QuestionCategory,
         history: [ConversationTurn] = [],
         role: String = "Software Engineer",
+        meetingType: MeetingType = .interview,
+        maxResults: Int = AppConfig.prefetchMaxConcurrent
+    ) -> [String] {
+        let snapshot = FollowUpContextAnalyzer.snapshot(from: history)
+        return predict(
+            snapshot: snapshot,
+            categoryHint: category,
+            role: role,
+            meetingType: meetingType,
+            maxResults: maxResults
+        )
+    }
+
+    public func predict(
+        snapshot: FollowUpContextSnapshot,
+        categoryHint: QuestionCategory? = nil,
+        role: String = "Software Engineer",
+        meetingType: MeetingType = .interview,
         maxResults: Int = AppConfig.prefetchMaxConcurrent
     ) -> [String] {
         let role = role.lowercased()
         let displayRole = role.split(separator: " ").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
-        let history = history.filter(Self.isUsefulContextTurn)
         var candidates: [String] = []
+        let category = categoryHint ?? snapshot.categoryHint
 
         // 1. Context-aware questions (highest priority — from what's being discussed)
-        let contextual = generateContextualQuestions(from: history, role: role, displayRole: displayRole)
+        let contextual = generateContextualQuestions(from: snapshot, role: role, displayRole: displayRole)
         candidates.append(contentsOf: contextual)
 
         // 2. Conversation depth heuristic — after 6+ turns, shift to deeper questions
-        if history.count >= 6 {
+        if snapshot.recentTurns.count >= 6 && candidates.count < maxResults {
             candidates.append(contentsOf: generateDepthQuestions(displayRole: displayRole))
         }
 
         // 3. Role-specific questions based on the candidate's job role
-        let roleBased = generateRoleBasedQuestions(role: role, category: category)
-        candidates.append(contentsOf: roleBased)
+        if candidates.count < maxResults {
+            let roleBased = generateRoleBasedQuestions(role: role, category: category)
+            candidates.append(contentsOf: roleBased)
+        }
 
-        // 4. Category fallbacks (generic candidate questions)
-        let categoryBased = Self.candidateCategoryQuestions[category] ?? Self.candidateCategoryQuestions[.unknown]!
-        candidates.append(contentsOf: categoryBased)
+        // 4. Meeting-type fallbacks only when context is genuinely thin.
+        if candidates.isEmpty && snapshot.isThin {
+            candidates.append(contentsOf: Self.meetingTypeQuestions[meetingType] ?? [])
+        }
+
+        // 5. Category fallbacks only when contextual signal is weak.
+        if candidates.count < maxResults && (snapshot.isThin || contextual.isEmpty) {
+            let categoryBased = Self.candidateCategoryQuestions[category] ?? Self.candidateCategoryQuestions[.unknown]!
+            candidates.append(contentsOf: categoryBased)
+        }
 
         // Remove duplicates while preserving priority order
         var seen = Set<String>()
@@ -76,31 +103,112 @@ public final class FollowUpPredictor: Sendable {
     // MARK: - Context-Aware Generation
 
     /// Generate questions by analyzing what was just discussed.
-    private func generateContextualQuestions(from history: [ConversationTurn], role: String, displayRole: String) -> [String] {
-        guard !history.isEmpty else { return [] }
+    private func generateContextualQuestions(from snapshot: FollowUpContextSnapshot, role: String, displayRole: String) -> [String] {
+        guard !snapshot.recentTurns.isEmpty else { return [] }
 
-        let recentTurns = Array(history.suffix(6))
+        let recentTurns = snapshot.recentTurns
         var questions: [String] = []
 
-        // Extract the last interviewer question and candidate answer
-        let lastQuestion = recentTurns.last(where: { $0.speaker == .interviewer })?.text ?? ""
-        let lastAnswer   = recentTurns.last(where: { $0.speaker == .candidate })?.text ?? ""
-
-        // Generate based on the conversation flow
-        if !lastQuestion.isEmpty {
-            questions.append(contentsOf: generateConversationQuestions(
-                interviewerQuestion: lastQuestion,
-                candidateAnswer: lastAnswer,
-                role: role,
-                displayRole: displayRole
-            ))
+        if let focusTurn = snapshot.focusTurn {
+            switch focusTurn.speaker {
+            case .candidate:
+                questions.append(contentsOf: generateCandidateLedQuestions(from: snapshot, displayRole: displayRole))
+            case .interviewer:
+                let lastAnswer = recentTurns.last(where: { $0.speaker == .candidate })?.text ?? ""
+                questions.append(contentsOf: generateConversationQuestions(
+                    interviewerQuestion: focusTurn.text,
+                    candidateAnswer: lastAnswer,
+                    role: role,
+                    displayRole: displayRole
+                ))
+            case .ai, .unknown:
+                break
+            }
         }
 
-        // Generate based on extracted topics
-        let topics = extractTopics(from: recentTurns)
+        let topics = extractTopics(from: recentTurns, anchors: snapshot.anchorTerms)
         questions.append(contentsOf: generateTopicQuestions(from: topics, role: role))
 
         return questions
+    }
+
+    private func generateCandidateLedQuestions(from snapshot: FollowUpContextSnapshot, displayRole: String) -> [String] {
+        var questions: [String] = []
+        let intents = snapshot.intents
+
+        if intents.contains(.timeline) {
+            questions.append("What timeline should I expect from here?")
+            questions.append("What would be the most useful thing to clarify about next steps?")
+        }
+        if intents.contains(.status) {
+            questions.append("What is the current status from your side?")
+            questions.append("What should I understand about what's happening right now?")
+        }
+        if intents.contains(.response) {
+            questions.append("Is there any blocker preventing a response right now?")
+            questions.append("What's the best way to follow up from here?")
+        }
+        if intents.contains(.planning) {
+            questions.append("What would a good plan look like from here?")
+            questions.append("Which step should come first?")
+        }
+        if intents.contains(.priority) {
+            questions.append("What should I prioritize first?")
+            questions.append("Which item matters most to resolve next?")
+        }
+        if intents.contains(.team) {
+            questions.append("Who should I stay aligned with on this next?")
+            questions.append("How should this be coordinated across the team?")
+        }
+        if intents.contains(.technical) {
+            questions.append("Which technical constraint matters most for the next step?")
+            questions.append("How hands-on would I be with the implementation details here?")
+        }
+        if intents.contains(.growth) {
+            questions.append("What would strong progress look like from here?")
+            questions.append("What should I focus on to stand out in this context?")
+        }
+
+        if questions.isEmpty, let anchor = snapshot.anchorTerms.first {
+            questions.append(contentsOf: anchorDrivenQuestions(for: anchor, displayRole: displayRole))
+        }
+
+        return questions
+    }
+
+    private func anchorDrivenQuestions(for anchor: String, displayRole: String) -> [String] {
+        switch anchor {
+        case "tomorrow", "today", "timeline", "next steps":
+            return [
+                "What should I expect on the timeline from here?",
+                "What would be the most useful next step to clarify?",
+            ]
+        case "current status", "status":
+            return [
+                "What is the current status from your side?",
+                "What should I understand about what's happening right now?",
+            ]
+        case "response", "reply", "follow-up":
+            return [
+                "Is there any blocker preventing a response right now?",
+                "What's the best way to follow up from here?",
+            ]
+        case "plan", "priority":
+            return [
+                "What would a good plan look like from here?",
+                "Which step should I prioritize first?",
+            ]
+        case "team", "role":
+            return [
+                "Who should I stay aligned with on this next?",
+                "How does this fit into the broader \(displayRole) role?",
+            ]
+        default:
+            return [
+                "What should I understand about \(anchor) from here?",
+                "What's the most useful next step around \(anchor)?",
+            ]
+        }
     }
 
     /// Generate candidate questions based on the last Q&A exchange.
@@ -237,7 +345,7 @@ public final class FollowUpPredictor: Sendable {
             "What does a typical day look like for a \(displayRole) here?",
             "What are the biggest growth opportunities for someone in the \(displayRole) role?",
             "What's the most important thing I should accomplish in my first 90 days?",
-        ].shuffled()
+        ]
         return Array(all.prefix(2))
     }
 
@@ -248,7 +356,7 @@ public final class FollowUpPredictor: Sendable {
         // Check each role domain and return matching questions
         for (keywords, questions) in Self.roleDomainQuestions {
             if keywords.contains(where: { role.contains($0) }) {
-                return Array(questions.shuffled().prefix(2))
+                return Array(questions.prefix(2))
             }
         }
         return []
@@ -402,19 +510,75 @@ public final class FollowUpPredictor: Sendable {
         ],
     ]
 
+    /// Generic fallbacks by meeting type.
+    private static let meetingTypeQuestions: [MeetingType: [String]] = [
+        .interview: [
+            "What does success look like in this role after the first few months?",
+            "What tends to differentiate the people who do best here?",
+        ],
+        .businessMeeting: [
+            "Which outcome matters most from this discussion?",
+            "What risks or dependencies should we resolve first?",
+        ],
+        .casual: [
+            "What part of this topic matters most to you personally?",
+            "What's the most useful next step from here?",
+        ],
+        .presentation: [
+            "Which part would you like me to go deeper on?",
+            "What questions usually come up after this kind of presentation?",
+        ],
+        .networking: [
+            "What kind of work are you most focused on lately?",
+            "What would be useful for us to stay in touch about?",
+        ],
+        .salesCall: [
+            "What would make this feel like a successful outcome for you?",
+            "What's the biggest blocker you're trying to solve right now?",
+        ],
+        .teamSync: [
+            "What's the highest-priority blocker we should unblock next?",
+            "Which decision needs alignment before we move forward?",
+        ],
+        .oneOnOne: [
+            "What's the most important thing for us to align on today?",
+            "Where would feedback or support be most useful right now?",
+        ],
+        .brainstorming: [
+            "Which direction feels most promising to explore next?",
+            "What constraint should we optimize around first?",
+        ],
+        .projectPlanning: [
+            "Which dependency is most likely to affect the timeline?",
+            "What should we lock down first before execution starts?",
+        ],
+        .training: [
+            "Which part would be most helpful to practice live?",
+            "What usually trips people up when applying this?",
+        ],
+        .customerSupport: [
+            "What outcome would feel fully resolved for you?",
+            "Is there any detail about the issue path we should verify next?",
+        ],
+        .unknown: [
+            "What would be the most useful next step from here?",
+            "What context would help move this conversation forward?",
+        ],
+    ]
+
     // MARK: - Topic Extraction
 
     /// Extract key topics from recent conversation turns.
-    private func extractTopics(from turns: [ConversationTurn]) -> [String] {
-        let interviewerTurns = turns
-            .filter { $0.speaker == .interviewer }
-            .filter(Self.isUsefulContextTurn)
-        let combinedText = interviewerTurns.map { $0.text.lowercased() }.joined(separator: " ")
+    private func extractTopics(from turns: [ConversationTurn], anchors: [String]) -> [String] {
+        let relevantTurns = turns.filter(Self.isUsefulContextTurn)
+        let combinedText = relevantTurns.map { $0.text.lowercased() }.joined(separator: " ")
         var found: [String] = []
 
         for keyword in Self.topicCandidateQuestions.keys {
             if combinedText.contains(keyword) { found.append(keyword) }
         }
+
+        found.append(contentsOf: anchors.filter { Self.topicCandidateQuestions[$0] != nil })
 
         return found
     }

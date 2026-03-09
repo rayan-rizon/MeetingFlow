@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using Whisper.net;
@@ -15,6 +16,8 @@ namespace MeetingFlow.Windows.Services;
 /// </summary>
 public sealed class WhisperService : IDisposable
 {
+    private const long DistilLargeV3MinDiskBytes = 1_300_000_000;
+
     /// <summary>
     /// Languages that use non-Latin scripts and require distil-large-v3
     /// for native script output. Smaller models romanize these languages.
@@ -89,27 +92,7 @@ public sealed class WhisperService : IDisposable
             if (!File.Exists(modelPath))
             {
                 onProgress?.Invoke(0);
-                using var httpClient = new System.Net.Http.HttpClient();
-                var downloader = new WhisperGgmlDownloader(httpClient);
-                using var modelStream = await downloader.GetGgmlModelAsync(modelType);
-                using var fileStream = File.Create(modelPath);
-
-                var totalBytes = modelStream.CanSeek ? modelStream.Length : -1L;
-                var buffer = new byte[81920];
-                long bytesRead = 0;
-                int read;
-
-                while ((read = await modelStream.ReadAsync(buffer.AsMemory(0, buffer.Length))) > 0)
-                {
-                    await fileStream.WriteAsync(buffer.AsMemory(0, read));
-                    bytesRead += read;
-                    if (totalBytes > 0)
-                    {
-                        onProgress?.Invoke((double)bytesRead / totalBytes);
-                    }
-                }
-
-                onProgress?.Invoke(1.0);
+                await DownloadModelAsync(modelType, modelPath, preferredModel, onProgress);
             }
 
             _factory = WhisperFactory.FromPath(modelPath);
@@ -268,6 +251,97 @@ public sealed class WhisperService : IDisposable
             .Replace('.', '_')
             .Replace('-', '_');
         return Path.Combine(_modelDirectory, $"ggml-{safeName}.bin");
+    }
+
+    private async Task DownloadModelAsync(GgmlType modelType, string modelPath, string preferredModel, Action<double>? onProgress)
+    {
+        string tempPath = modelPath + ".tmp";
+        long existingLength = File.Exists(tempPath) ? new FileInfo(tempPath).Length : 0;
+
+        EnsureEnoughDiskSpace(modelPath, preferredModel, existingLength);
+
+        try
+        {
+            using var httpClient = new HttpClient();
+            var downloader = new WhisperGgmlDownloader(httpClient);
+            using var modelStream = await downloader.GetGgmlModelAsync(modelType);
+
+            long totalBytes = modelStream.CanSeek ? modelStream.Length : -1L;
+            if (existingLength > 0 && totalBytes > 0 && existingLength < totalBytes && modelStream.CanSeek)
+            {
+                modelStream.Seek(existingLength, SeekOrigin.Begin);
+            }
+            else if (existingLength > 0 && totalBytes > 0 && existingLength >= totalBytes)
+            {
+                File.Delete(tempPath);
+                existingLength = 0;
+            }
+
+            await using var fileStream = new FileStream(
+                tempPath,
+                FileMode.Append,
+                FileAccess.Write,
+                FileShare.None,
+                81920,
+                useAsync: true);
+
+            var buffer = new byte[81920];
+            long bytesRead = existingLength;
+            int read;
+
+            if (totalBytes > 0 && existingLength > 0)
+            {
+                onProgress?.Invoke(Math.Min(1.0, (double)existingLength / totalBytes));
+            }
+
+            while ((read = await modelStream.ReadAsync(buffer.AsMemory(0, buffer.Length))) > 0)
+            {
+                await fileStream.WriteAsync(buffer.AsMemory(0, read));
+                bytesRead += read;
+                if (totalBytes > 0)
+                {
+                    onProgress?.Invoke(Math.Min(1.0, (double)bytesRead / totalBytes));
+                }
+            }
+
+            await fileStream.FlushAsync();
+
+            if (File.Exists(modelPath))
+            {
+                File.Delete(modelPath);
+            }
+
+            File.Move(tempPath, modelPath);
+            onProgress?.Invoke(1.0);
+        }
+        catch
+        {
+            if (File.Exists(tempPath) && new FileInfo(tempPath).Length == 0)
+            {
+                File.Delete(tempPath);
+            }
+            throw;
+        }
+    }
+
+    private static void EnsureEnoughDiskSpace(string modelPath, string preferredModel, long existingLength)
+    {
+        var root = Path.GetPathRoot(modelPath);
+        if (string.IsNullOrWhiteSpace(root))
+        {
+            return;
+        }
+
+        var drive = new DriveInfo(root);
+        long minimumRequired = preferredModel.Equals("distil-large-v3", StringComparison.OrdinalIgnoreCase)
+            ? DistilLargeV3MinDiskBytes
+            : 250_000_000;
+
+        long remainingRequired = Math.Max(0, minimumRequired - existingLength);
+        if (drive.AvailableFreeSpace < remainingRequired)
+        {
+            throw new IOException($"Not enough disk space to download Whisper model. Need at least {remainingRequired / (1024 * 1024)} MB free.");
+        }
     }
 
     private void ResetProcessor()

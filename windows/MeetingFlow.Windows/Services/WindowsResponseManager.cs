@@ -3,10 +3,13 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Globalization;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Net;
 using System.Text;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using uniffi.interview_ai_core;
 
@@ -18,11 +21,25 @@ namespace MeetingFlow.Windows.Services;
 /// </summary>
 internal sealed class WindowsResponseManager : IDisposable
 {
+    private sealed record UsageMetadata(int PromptTokens, int CandidateTokens, int TotalTokens);
+    private sealed record ProxyGenerationResult(string Text, UsageMetadata? Usage);
+    private sealed class FollowUpSuggestionEnvelope
+    {
+        public List<FollowUpSuggestionItem> Suggestions { get; set; } = [];
+    }
+
+    private sealed class FollowUpSuggestionItem
+    {
+        public string Question { get; set; } = string.Empty;
+        public string Answer { get; set; } = string.Empty;
+    }
+
     private readonly NetworkMonitor _networkMonitor;
     private readonly AppPreferences _preferences = AppPreferences.Shared;
     private readonly ContextManager _contextManager = new();
     private readonly List<ConversationTurn> _sessionTurns = [];
     private readonly HttpClient _httpClient = new() { Timeout = TimeSpan.FromSeconds(30) };
+    private readonly RateLimitManager _rateLimiter = new();
 
     private const string ProxyUrl = "https://rapewbvtyyscdjrmpqxc.supabase.co/functions/v1/ai-proxy";
 
@@ -99,6 +116,15 @@ internal sealed class WindowsResponseManager : IDisposable
         var responseId = Guid.NewGuid();
         EventBus.Shared.PublishResponseStarted(responseId);
         var stopwatch = Stopwatch.StartNew();
+        var profile = ProfileManager.Shared.ActiveProfile;
+        var followUpHistory = GetRelevantFollowUpHistory();
+        var fallbackFollowUps = FollowUpPredictor.Shared.Predict(
+            followUpHistory,
+            profile.Role,
+            profile.MeetingType,
+            profile.CompanyName,
+            AppConfig.PrefetchMaxConcurrent);
+        var shouldAwaitFollowUps = _networkMonitor.IsConnected && SupabaseService.Shared.IsAuthenticated;
 
         try
         {
@@ -112,7 +138,12 @@ internal sealed class WindowsResponseManager : IDisposable
                     cached.EstimatedTokens,
                     cached.EstimatedTokens,
                     cached.AlternativeTexts,
+                    shouldAwaitFollowUps ? [] : fallbackFollowUps,
                     billable: false);
+                if (shouldAwaitFollowUps)
+                {
+                    ScheduleFollowUpSuggestionRefresh(responseId, question, category, profile, followUpHistory, fallbackFollowUps);
+                }
                 return;
             }
 
@@ -126,6 +157,7 @@ internal sealed class WindowsResponseManager : IDisposable
                     stopwatch.ElapsedMilliseconds,
                     EstimateTokens(question),
                     EstimateTokens(offline),
+                    followUpSuggestions: fallbackFollowUps,
                     isTemplate: true,
                     billable: false);
                 return;
@@ -136,7 +168,6 @@ internal sealed class WindowsResponseManager : IDisposable
                 throw new InvalidOperationException("Not authenticated. Please sign in.");
             }
 
-            var profile = ProfileManager.Shared.ActiveProfile;
             var systemPrompt = BuildSystemPrompt(profile, detectedLanguage);
             var prompt = BuildPrompt(question, category, detectedLanguage, profile);
             var selectedModelRaw = AdaptiveModelSelector.Shared.SelectModel(
@@ -147,11 +178,15 @@ internal sealed class WindowsResponseManager : IDisposable
             var maxTokens = GetMaxTokensForResponseLength(profile.ResponseLength, detectedLanguage);
 
             var baseTemp = GetTemperatureForMeetingType(profile.MeetingType);
-            var responseText = await StreamViaProxyAsync(prompt, systemPrompt, selectedModelRaw, baseTemp, maxTokens);
+            var streamResult = await StreamViaProxyAsync(prompt, systemPrompt, selectedModelRaw, baseTemp, maxTokens);
+            var responseText = streamResult.Text;
             if (string.IsNullOrWhiteSpace(responseText))
             {
                 responseText = TemplateLibrary.FindBestMatch(question)?.Answer ?? TemplateLibrary.GetOfflineMessage();
             }
+
+            int inputTokens = streamResult.Usage?.PromptTokens ?? EstimateTokens(prompt, detectedLanguage);
+            int outputTokens = streamResult.Usage?.CandidateTokens ?? EstimateTokens(responseText, detectedLanguage);
 
             var alternativeTexts = await GenerateAlternativesAsync(prompt, systemPrompt, selectedModelRaw, Math.Min(1.0, baseTemp + 0.08), maxTokens);
             ResponseCache.Shared.Put(question, new CachedResponse
@@ -159,7 +194,7 @@ internal sealed class WindowsResponseManager : IDisposable
                 Text = responseText,
                 Category = category,
                 LatencyMs = stopwatch.ElapsedMilliseconds,
-                EstimatedTokens = EstimateTokens(responseText),
+                EstimatedTokens = outputTokens,
                 AlternativeTexts = alternativeTexts
             });
 
@@ -168,9 +203,14 @@ internal sealed class WindowsResponseManager : IDisposable
                 responseText,
                 category,
                 stopwatch.ElapsedMilliseconds,
-                EstimateTokens(prompt),
-                EstimateTokens(responseText),
-                alternativeTexts);
+                inputTokens,
+                outputTokens,
+                alternativeTexts,
+                shouldAwaitFollowUps ? [] : fallbackFollowUps);
+            if (shouldAwaitFollowUps)
+            {
+                ScheduleFollowUpSuggestionRefresh(responseId, question, category, profile, followUpHistory, fallbackFollowUps);
+            }
         }
         catch (Exception ex)
         {
@@ -188,12 +228,13 @@ internal sealed class WindowsResponseManager : IDisposable
         try
         {
             var altPrompt = prompt + "\n\nWrite two different responses to the above — each taking a slightly different angle, emphasis, or approach, but both equally genuine and strong. Separate them with exactly three dashes on their own line: ---\nDo not number them, label them, or add any preamble. Just the two responses separated by ---.";
-            var alternate = await GenerateViaProxyAsync(
+            var alternateResult = await GenerateViaProxyAsync(
                 altPrompt,
                 systemPrompt,
                 model,
                 temperature,
                 maxTokens);
+            var alternate = alternateResult.Text;
 
             if (string.IsNullOrWhiteSpace(alternate))
             {
@@ -238,13 +279,14 @@ internal sealed class WindowsResponseManager : IDisposable
         int inputTokens,
         int outputTokens,
         IReadOnlyList<string>? alternativeTexts = null,
+        IReadOnlyList<string>? followUpSuggestions = null,
         bool isTemplate = false,
         bool billable = true)
     {
         QuestionsAnswered += 1;
         if (billable)
         {
-            SessionCost += EstimateCost(inputTokens, outputTokens, _preferences.SelectedModel);
+            SessionCost += EstimateCost(inputTokens, outputTokens, ResolveBillingModel(_preferences.SelectedModel));
         }
 
         _sessionTurns.Add(new ConversationTurn
@@ -263,10 +305,98 @@ internal sealed class WindowsResponseManager : IDisposable
             latencyMs,
             inputTokens,
             outputTokens,
-            alternativeTexts ?? []));
+            alternativeTexts ?? [],
+            followUpSuggestions ?? []));
 
         await Task.CompletedTask;
         AppLogger.AI.Info($"{(isTemplate ? "Template" : "Live")} response ready in {latencyMs}ms");
+    }
+
+    private void ScheduleFollowUpSuggestionRefresh(
+        Guid responseId,
+        string question,
+        string category,
+        UserProfileModel profile,
+        IReadOnlyList<ConversationTurn> history,
+        IReadOnlyList<string> fallbackFollowUps)
+    {
+        if (!_networkMonitor.IsConnected || !SupabaseService.Shared.IsAuthenticated)
+        {
+            return;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            var refined = await GenerateFollowUpSuggestionsAsync(question, category, profile, history, fallbackFollowUps);
+            if (refined.Count == 0)
+            {
+                return;
+            }
+
+            EventBus.Shared.PublishFollowUpSuggestionsUpdated(new FollowUpSuggestionsEvent(responseId, refined));
+        });
+    }
+
+    private async Task<List<string>> GenerateFollowUpSuggestionsAsync(
+        string question,
+        string category,
+        UserProfileModel profile,
+        IReadOnlyList<ConversationTurn> history,
+        IReadOnlyList<string> fallbackFollowUps)
+    {
+        try
+        {
+            using var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(AppConfig.FollowUpSuggestionAITimeoutSeconds));
+            var prompt = BuildFollowUpPrompt(question, category, profile, history);
+            var result = await GenerateViaProxyAsync(
+                prompt,
+                BuildFollowUpSystemPrompt(profile.MeetingType),
+                AppConfig.FollowUpGenerationModel,
+                0.2,
+                AppConfig.FollowUpGenerationMaxOutputTokens,
+                timeoutCts.Token);
+
+            var items = ParseFollowUpSuggestions(result.Text);
+            if (items.Count == 0)
+            {
+                return fallbackFollowUps.ToList();
+            }
+
+            var orderedQuestions = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var item in items)
+            {
+                if (string.IsNullOrWhiteSpace(item.Question) || !seen.Add(item.Question))
+                {
+                    continue;
+                }
+
+                orderedQuestions.Add(item.Question);
+
+                if (!string.IsNullOrWhiteSpace(item.Answer))
+                {
+                    ResponseCache.Shared.Put(item.Question, new CachedResponse
+                    {
+                        Text = item.Answer,
+                        Category = category,
+                        LatencyMs = 0,
+                        EstimatedTokens = EstimateTokens(item.Answer, profile.InterviewLanguage),
+                        AlternativeTexts = []
+                    });
+                }
+            }
+
+            return orderedQuestions.Take(AppConfig.PrefetchMaxConcurrent).ToList();
+        }
+        catch (OperationCanceledException)
+        {
+            return fallbackFollowUps.ToList();
+        }
+        catch
+        {
+            return fallbackFollowUps.ToList();
+        }
     }
 
     private string BuildPrompt(string question, string category, string detectedLanguage, UserProfileModel profile)
@@ -275,6 +405,74 @@ internal sealed class WindowsResponseManager : IDisposable
         
         return $"{historySection}\n\nInterviewer: {question}\nQuestion Category: {category}\nYour answer:";
     }
+
+    private string BuildFollowUpPrompt(
+        string question,
+        string category,
+        UserProfileModel profile,
+        IReadOnlyList<ConversationTurn> history)
+    {
+        var profileLines = new List<string>
+        {
+            $"Meeting Type: {profile.MeetingType}",
+            $"Role: {profile.Role}",
+            $"Industry: {profile.Industry}",
+            $"Experience Level: {profile.ExperienceLevel}"
+        };
+
+        if (!string.IsNullOrWhiteSpace(profile.CompanyName))
+        {
+            profileLines.Add($"Company: {profile.CompanyName}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(profile.ExtraContext))
+        {
+            profileLines.Add($"Extra Context: {CondenseText(profile.ExtraContext, 220)}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(profile.JobDescription))
+        {
+            profileLines.Add($"Job Context: {CondenseText(profile.JobDescription, 260)}");
+        }
+
+        var recentHistory = string.Join("\n", history
+            .TakeLast(AppConfig.FollowUpContextTurns)
+            .Select(turn => turn.Speaker.ToLowerInvariant() switch
+            {
+                "interviewer" => $"Interviewer: {turn.Text}",
+                "candidate" => $"You: {turn.Text}",
+                _ => turn.Text
+            }));
+
+        return $"""
+Generate exactly {AppConfig.PrefetchMaxConcurrent} follow-up questions the user could naturally ask next in this real conversation.
+
+Requirements:
+- Base every question on the actual conversation context below.
+- Do not use random generic question-bank items unless the context is genuinely thin.
+- Questions must be short, natural, and specific.
+- Fit the active meeting type.
+- Avoid repeating the same topic.
+- Only include details that are present in the conversation or profile.
+- For each question, include a concise suggested answer for prefetching.
+- Suggested answers must be 1-2 sentences.
+
+Return strict JSON only:
+{{"suggestions":[{{"question":"...","answer":"..."}}]}}
+
+Active Profile:
+{string.Join("\n", profileLines)}
+
+Current Question Category: {category}
+Current Interviewer Question: {question}
+
+Recent Conversation:
+{(string.IsNullOrWhiteSpace(recentHistory) ? "No recent history." : recentHistory)}
+""";
+    }
+
+    private static string BuildFollowUpSystemPrompt(string meetingType)
+        => $"You generate grounded follow-up questions for a live {(string.IsNullOrWhiteSpace(meetingType) ? "professional" : meetingType.ToLowerInvariant())} conversation. Prefer the most recent topic, blockers, constraints, decisions, tools, goals, and metrics. Return valid JSON only.";
 
     private string BuildHistorySection()
     {
@@ -448,31 +646,26 @@ internal sealed class WindowsResponseManager : IDisposable
         };
     }
 
-    private async Task<string> StreamViaProxyAsync(string prompt, string systemPrompt, string model, double temperature, int maxTokens)
+    private async Task<ProxyGenerationResult> StreamViaProxyAsync(string prompt, string systemPrompt, string model, double temperature, int maxTokens)
     {
-        var token = SupabaseService.Shared.GetAccessToken();
-        var request = new HttpRequestMessage(HttpMethod.Post, ProxyUrl);
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        request.Headers.Add("apikey", SupabaseService.GetAnonKeyValue());
-        request.Headers.Add("x-request-type", "gemini_stream");
-        request.Headers.Add("x-model", model);
-        
-        request.Headers.Add("x-system-instruction", Convert.ToBase64String(Encoding.UTF8.GetBytes(systemPrompt)));
-        
-        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
-        
-        var requestBody = new { 
-            prompt, 
-            temperature, 
-            cachedInputs = 1000,
-            maxOutputTokens = maxTokens
-        };
-        request.Content = new StringContent(JsonSerializer.Serialize(requestBody), Encoding.UTF8, "application/json");
+        await _rateLimiter.WaitForAvailableSlotAsync();
+        _rateLimiter.RecordRequest();
 
-        var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
-        response.EnsureSuccessStatusCode();
+        using var response = await SendProxyRequestAsync(
+            requestType: "gemini_stream",
+            prompt: prompt,
+            systemPrompt: systemPrompt,
+            model: model,
+            temperature: temperature,
+            maxTokens: maxTokens,
+            completionOption: HttpCompletionOption.ResponseHeadersRead,
+            cancellationToken: CancellationToken.None);
+
+        _rateLimiter.RecordSuccess();
+        ExtractRateLimitHeaders(response);
 
         var streamBuilder = new StringBuilder();
+        UsageMetadata? usage = null;
         using var stream = await response.Content.ReadAsStreamAsync();
         using var reader = new StreamReader(stream);
 
@@ -492,6 +685,10 @@ internal sealed class WindowsResponseManager : IDisposable
             try
             {
                 var chunk = JsonSerializer.Deserialize<JsonElement>(jsonStr);
+                if (TryExtractUsageMetadata(chunk, out var chunkUsage))
+                {
+                    usage = chunkUsage;
+                }
                 if (chunk.TryGetProperty("candidates", out var candidates) && candidates.GetArrayLength() > 0)
                 {
                     var first = candidates[0];
@@ -511,33 +708,34 @@ internal sealed class WindowsResponseManager : IDisposable
             }
         }
 
-        return streamBuilder.ToString().Trim();
+        return new ProxyGenerationResult(streamBuilder.ToString().Trim(), usage);
     }
 
-    private async Task<string> GenerateViaProxyAsync(string prompt, string systemPrompt, string model, double temperature, int maxTokens)
+    private async Task<ProxyGenerationResult> GenerateViaProxyAsync(string prompt, string systemPrompt, string model, double temperature, int maxTokens, CancellationToken cancellationToken = default)
     {
-        var token = SupabaseService.Shared.GetAccessToken();
-        var request = new HttpRequestMessage(HttpMethod.Post, ProxyUrl);
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        request.Headers.Add("apikey", SupabaseService.GetAnonKeyValue());
-        request.Headers.Add("x-request-type", "gemini_generate");
-        request.Headers.Add("x-model", model);
-        
-        request.Headers.Add("x-system-instruction", Convert.ToBase64String(Encoding.UTF8.GetBytes(systemPrompt)));
-        
-        var requestBody = new { 
-            prompt, 
-            temperature, 
-            cachedInputs = 1000,
-            maxOutputTokens = maxTokens
-        };
-        request.Content = new StringContent(JsonSerializer.Serialize(requestBody), Encoding.UTF8, "application/json");
+        await _rateLimiter.WaitForAvailableSlotAsync(cancellationToken);
+        _rateLimiter.RecordRequest();
 
-        var response = await _httpClient.SendAsync(request);
-        response.EnsureSuccessStatusCode();
+        using var response = await SendProxyRequestAsync(
+            requestType: "gemini_generate",
+            prompt: prompt,
+            systemPrompt: systemPrompt,
+            model: model,
+            temperature: temperature,
+            maxTokens: maxTokens,
+            completionOption: HttpCompletionOption.ResponseContentRead,
+            cancellationToken: cancellationToken);
 
-        var responseBody = await response.Content.ReadAsStringAsync();
+        _rateLimiter.RecordSuccess();
+        ExtractRateLimitHeaders(response);
+
+        var responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
         var json = JsonSerializer.Deserialize<JsonElement>(responseBody);
+        UsageMetadata? usage = null;
+        if (TryExtractUsageMetadata(json, out var parsedUsage))
+        {
+            usage = parsedUsage;
+        }
 
         if (json.TryGetProperty("candidates", out var candidates) && candidates.GetArrayLength() > 0)
         {
@@ -547,36 +745,326 @@ internal sealed class WindowsResponseManager : IDisposable
                 parts.GetArrayLength() > 0 &&
                 parts[0].TryGetProperty("text", out var text))
             {
-                return text.GetString() ?? string.Empty;
+                return new ProxyGenerationResult(text.GetString() ?? string.Empty, usage);
             }
         }
 
-        return string.Empty;
+        return new ProxyGenerationResult(string.Empty, usage);
     }
 
-    private int EstimateTokens(string text)
+    private static bool TryExtractUsageMetadata(JsonElement payload, out UsageMetadata usage)
+    {
+        usage = null!;
+
+        if (!TryGetUsageNode(payload, out var usageNode))
+        {
+            return false;
+        }
+
+        if (!TryGetInt32(usageNode, "prompt_token_count", "promptTokenCount", out var promptTokens) ||
+            !TryGetInt32(usageNode, "candidates_token_count", "candidatesTokenCount", out var candidateTokens))
+        {
+            return false;
+        }
+
+        int totalTokens = candidateTokens + promptTokens;
+        if (TryGetInt32(usageNode, "total_token_count", "totalTokenCount", out var parsedTotal))
+        {
+            totalTokens = parsedTotal;
+        }
+
+        usage = new UsageMetadata(promptTokens, candidateTokens, totalTokens);
+        return true;
+    }
+
+    private static bool TryGetUsageNode(JsonElement payload, out JsonElement usageNode)
+    {
+        if (payload.TryGetProperty("usage_metadata", out usageNode) ||
+            payload.TryGetProperty("usageMetadata", out usageNode))
+        {
+            return usageNode.ValueKind == JsonValueKind.Object;
+        }
+
+        return false;
+    }
+
+    private static bool TryGetInt32(JsonElement node, string snakeKey, string camelKey, out int value)
+    {
+        value = 0;
+        if (!(node.TryGetProperty(snakeKey, out var tokenElement) || node.TryGetProperty(camelKey, out tokenElement)))
+        {
+            return false;
+        }
+
+        if (tokenElement.ValueKind == JsonValueKind.Number)
+        {
+            return tokenElement.TryGetInt32(out value);
+        }
+
+        if (tokenElement.ValueKind == JsonValueKind.String)
+        {
+            return int.TryParse(tokenElement.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
+        }
+
+        return false;
+    }
+
+    private async Task<HttpResponseMessage> SendProxyRequestAsync(
+        string requestType,
+        string prompt,
+        string systemPrompt,
+        string model,
+        double temperature,
+        int maxTokens,
+        HttpCompletionOption completionOption,
+        CancellationToken cancellationToken)
+    {
+        var request = await BuildProxyRequestAsync(requestType, prompt, systemPrompt, model, temperature, maxTokens, forceRefresh: false);
+        var response = await _httpClient.SendAsync(request, completionOption, cancellationToken);
+
+        if (response.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            response.Dispose();
+            if (!await SupabaseService.Shared.RefreshAccessTokenIfPossibleAsync())
+            {
+                throw new InvalidOperationException("Authentication expired. Please sign in again.");
+            }
+
+            request = await BuildProxyRequestAsync(requestType, prompt, systemPrompt, model, temperature, maxTokens, forceRefresh: true);
+            response = await _httpClient.SendAsync(request, completionOption, cancellationToken);
+        }
+
+        if ((int)response.StatusCode == 429)
+        {
+            _rateLimiter.RecordError();
+            throw new HttpRequestException(
+                $"Rate limited by AI proxy. Retry after {ParseRetryAfterSeconds(response):F0}s.",
+                null,
+                response.StatusCode);
+        }
+
+        if ((int)response.StatusCode >= 500)
+        {
+            _rateLimiter.RecordError();
+        }
+
+        response.EnsureSuccessStatusCode();
+        return response;
+    }
+
+    private async Task<HttpRequestMessage> BuildProxyRequestAsync(
+        string requestType,
+        string prompt,
+        string systemPrompt,
+        string model,
+        double temperature,
+        int maxTokens,
+        bool forceRefresh)
+    {
+        var token = await SupabaseService.Shared.GetAccessTokenAsync(forceRefresh);
+        var request = new HttpRequestMessage(HttpMethod.Post, ProxyUrl);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        request.Headers.Add("apikey", SupabaseService.GetAnonKeyValue());
+        request.Headers.Add("x-request-type", requestType);
+        request.Headers.Add("x-model", model);
+        request.Headers.Add("x-system-instruction", Convert.ToBase64String(Encoding.UTF8.GetBytes(systemPrompt)));
+
+        if (requestType == "gemini_stream")
+        {
+            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
+        }
+
+        var requestBody = new {
+            prompt,
+            temperature,
+            cachedInputs = 1000,
+            maxOutputTokens = maxTokens
+        };
+        request.Content = new StringContent(JsonSerializer.Serialize(requestBody), Encoding.UTF8, "application/json");
+        return request;
+    }
+
+    private void ExtractRateLimitHeaders(HttpResponseMessage response)
+    {
+        if (response.Headers.TryGetValues("x-ratelimit-limit", out var values))
+        {
+            var raw = values.FirstOrDefault();
+            if (int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var limit) && limit > 0)
+            {
+                _rateLimiter.UpdateDetectedLimit(limit);
+            }
+        }
+    }
+
+    private static double ParseRetryAfterSeconds(HttpResponseMessage response)
+    {
+        if (response.Headers.RetryAfter?.Delta is { } delta)
+        {
+            return Math.Max(1, delta.TotalSeconds);
+        }
+
+        if (response.Headers.TryGetValues("retry-after", out var values))
+        {
+            var raw = values.FirstOrDefault();
+            if (double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds) && seconds > 0)
+            {
+                return seconds;
+            }
+        }
+
+        return 60;
+    }
+
+    private static List<FollowUpSuggestionItem> ParseFollowUpSuggestions(string response)
+    {
+        var json = ExtractJsonObject(response);
+        if (json == null)
+        {
+            return [];
+        }
+
+        try
+        {
+            var envelope = JsonSerializer.Deserialize<FollowUpSuggestionEnvelope>(json, new JsonSerializerOptions
+            {
+                PropertyNameCaseInsensitive = true
+            });
+
+            return envelope?.Suggestions?
+                .Select(item => new FollowUpSuggestionItem
+                {
+                    Question = Sanitize(item.Question, 140),
+                    Answer = Sanitize(item.Answer, 280)
+                })
+                .Where(item => !string.IsNullOrWhiteSpace(item.Question))
+                .ToList() ?? [];
+        }
+        catch
+        {
+            return [];
+        }
+    }
+
+    private static string? ExtractJsonObject(string text)
+    {
+        var start = text.IndexOf('{');
+        var end = text.LastIndexOf('}');
+        if (start < 0 || end <= start)
+        {
+            return null;
+        }
+
+        return text[start..(end + 1)];
+    }
+
+    private static string Sanitize(string text, int maxLength)
+    {
+        var normalized = (text ?? string.Empty).Replace("\n", " ").Trim();
+        if (normalized.Length <= maxLength)
+        {
+            return normalized;
+        }
+
+        return normalized[..maxLength].Trim();
+    }
+
+    private static string CondenseText(string text, int maxLength)
+    {
+        var flattened = string.Join(" ", (text ?? string.Empty)
+            .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        if (flattened.Length <= maxLength)
+        {
+            return flattened;
+        }
+
+        return flattened[..maxLength].Trim();
+    }
+
+    private List<ConversationTurn> GetRelevantFollowUpHistory()
+        => _sessionTurns
+            .Where(turn => !string.Equals(turn.Speaker, "ai", StringComparison.OrdinalIgnoreCase))
+            .Where(turn => !string.IsNullOrWhiteSpace(turn.Text))
+            .TakeLast(AppConfig.FollowUpContextTurns)
+            .Select(turn => new ConversationTurn
+            {
+                Timestamp = turn.Timestamp,
+                Speaker = turn.Speaker,
+                Text = turn.Text,
+                Category = turn.Category,
+                AiResponse = turn.AiResponse
+            })
+            .ToList();
+
+    private int EstimateTokens(string text, string? detectedLanguage = null)
     {
         if (string.IsNullOrWhiteSpace(text))
         {
             return 0;
         }
 
-        var words = text.Split(new[] { ' ', '\r', '\n', '\t' }, StringSplitOptions.RemoveEmptyEntries).Length;
-        return (int)Math.Max(1, words * 1.33);
+        var normalizedLanguage = NormalizeLanguageCode(detectedLanguage);
+        double divisor = normalizedLanguage switch
+        {
+            "zh" or "ja" or "ko" => 1.5,
+            "ar" or "bn" or "hi" or "ru" => 2.2,
+            _ => 4.0,
+        };
+
+        return Math.Max(1, (int)Math.Ceiling(text.Length / divisor));
     }
 
     private double EstimateCost(int inputTokens, int outputTokens, string model)
     {
-        double inputRate = 0.075 / 1_000_000;
-        double outputRate = 0.30 / 1_000_000;
-
-        if (model.Contains("pro", StringComparison.OrdinalIgnoreCase))
+        (double inputRate, double outputRate) = model.ToLowerInvariant() switch
         {
-            inputRate = 3.50 / 1_000_000;
-            outputRate = 10.50 / 1_000_000;
-        }
+            var value when value.Contains("gemini-2.5-pro") || value.Contains("gemini-3.0-pro") => (1.25 / 1_000_000, 5.00 / 1_000_000),
+            var value when value.Contains("gemini-2.0-flash") => (0.10 / 1_000_000, 0.40 / 1_000_000),
+            _ => (0.075 / 1_000_000, 0.30 / 1_000_000),
+        };
 
         return (inputTokens * inputRate) + (outputTokens * outputRate);
+    }
+
+    private static string NormalizeLanguageCode(string? language)
+    {
+        if (string.IsNullOrWhiteSpace(language))
+        {
+            return WhisperService.GetCurrentLanguageCode();
+        }
+
+        return language.Trim().ToLowerInvariant() switch
+        {
+            "english" => "en",
+            "spanish" => "es",
+            "french" => "fr",
+            "german" => "de",
+            "japanese" => "ja",
+            "chinese" or "chinese (simplified)" => "zh",
+            "hindi" => "hi",
+            "portuguese" => "pt",
+            "arabic" => "ar",
+            "korean" => "ko",
+            "italian" => "it",
+            "dutch" => "nl",
+            "russian" => "ru",
+            "turkish" => "tr",
+            "polish" => "pl",
+            "swedish" => "sv",
+            "danish" => "da",
+            "norwegian" => "no",
+            "finnish" => "fi",
+            "bengali" => "bn",
+            var code => code,
+        };
+    }
+
+    private static string ResolveBillingModel(string selectedModel)
+    {
+        return selectedModel?.Trim() switch
+        {
+            null or "" => "gemini-2.5-flash",
+            var value => value,
+        };
     }
 
     public void Dispose()

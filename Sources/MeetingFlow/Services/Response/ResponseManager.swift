@@ -52,6 +52,9 @@ public final class ResponseManager: ObservableObject {
     private var outputTokensThisSession = 0
     private var latestInterviewerTurn: ConversationTurn?
 
+    private static let cjkLanguageCodes: Set<String> = ["zh", "ja", "ko"]
+    private static let denseLanguageCodes: Set<String> = ["ar", "bn", "hi", "ru"]
+
     // MARK: - Setup
     
     public func setupOnce() {
@@ -66,6 +69,9 @@ public final class ResponseManager: ObservableObject {
             guard let self else { return }
             Task { @MainActor in
                 self.context.addTurn(turn)
+                Task {
+                    await PrefetchManager.shared.invalidateCurrentSuggestions()
+                }
                 
                 // If candidate speaks, cancel active AI generation to avoid talking over them
                 if turn.speaker == .candidate && self.isGenerating {
@@ -131,6 +137,7 @@ public final class ResponseManager: ObservableObject {
                     temperature: min(temperature + 0.08, 1.0),
                     maxOutputTokens: profile.length.maxOutputTokens
                 )
+                let usage = await apiClient.consumeLatestTokenUsage()
                 
                 let response = AIResponse(
                     id: responseId,
@@ -138,6 +145,8 @@ public final class ResponseManager: ObservableObject {
                     model: model,
                     confidence: 0.85,
                     questionCategory: lastTurn.questionCategory,
+                    inputTokens: usage?.promptTokenCount ?? 0,
+                    outputTokens: usage?.candidatesTokenCount ?? 0,
                     latencyMs: Int(Date().timeIntervalSince(start) * 1000)
                 )
                 
@@ -265,11 +274,13 @@ public final class ResponseManager: ObservableObject {
                 return
             }
 
+            let usage = await apiClient.consumeLatestTokenUsage()
+
             let latencyMs = Int(Date().timeIntervalSince(start) * 1000)
-            let estimatedInput = prompt.count / 4
-            let estimatedOutput = fullText.count / 4
-            inputTokensThisSession  += estimatedInput
-            outputTokensThisSession += estimatedOutput
+            let inputTokens = usage?.promptTokenCount ?? Self.estimateTokens(in: prompt, languageCode: turn.detectedLanguage)
+            let outputTokens = usage?.candidatesTokenCount ?? Self.estimateTokens(in: fullText, languageCode: turn.detectedLanguage)
+            inputTokensThisSession  += inputTokens
+            outputTokensThisSession += outputTokens
 
             let response = AIResponse(
                 id: responseId,
@@ -278,8 +289,8 @@ public final class ResponseManager: ObservableObject {
                 model: model,
                 confidence: 0.85,
                 questionCategory: turn.questionCategory,
-                inputTokens: estimatedInput,
-                outputTokens: estimatedOutput,
+                inputTokens: inputTokens,
+                outputTokens: outputTokens,
                 latencyMs: latencyMs
             )
 
@@ -301,19 +312,6 @@ public final class ResponseManager: ObservableObject {
             if Self.shouldAutoGenerateAlternatives(for: turn.questionCategory) {
                 requestAlternativeGeneration(for: turn, primary: fullText)
             }
-
-            // Phase 4: Trigger intelligent prefetching for predicted follow-ups
-            let historySnapshot = context.history
-            let role = ProfileManager.shared.activeProfile.role
-            Task.detached(priority: .utility) {
-                await PrefetchManager.shared.prefetchFollowUps(
-                    for: turn.text,
-                    category: turn.questionCategory,
-                    history: historySnapshot,
-                    role: role
-                )
-            }
-
         } catch let error as AppError {
             AppLogger.logError(error, context: "ResponseManager.stream", logger: AppLogger.ai)
             if error.requiresOfflineFallback || !isOnline {
@@ -616,6 +614,22 @@ public final class ResponseManager: ObservableObject {
         sessionCost = inputCost + outputCost
     }
 
+    private static func estimateTokens(in text: String, languageCode: String?) -> Int {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return 0 }
+
+        let normalized = (languageCode ?? "en").lowercased()
+        let divisor: Double
+        if cjkLanguageCodes.contains(normalized) {
+            divisor = 1.5
+        } else if denseLanguageCodes.contains(normalized) {
+            divisor = 2.2
+        } else {
+            divisor = 4.0
+        }
+
+        return max(1, Int(ceil(Double(text.count) / divisor)))
+    }
+
     // MARK: - Session Management
 
     public func startNewSession() {
@@ -657,6 +671,9 @@ public final class ResponseManager: ObservableObject {
         sessionCost = 0
         questionsAnswered = 0
         generationTask?.cancel()
+        Task {
+            await PrefetchManager.shared.clearSuggestions()
+        }
         AppLogger.app.info("ResponseManager: new session started")
     }
 

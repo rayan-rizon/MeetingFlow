@@ -187,7 +187,7 @@ public actor WhisperEngine {
                 language: targetLangCode,
                 temperature: 0.0,
                 temperatureIncrementOnFallback: 0.2,
-                temperatureFallbackCount: 5,
+                temperatureFallbackCount: 2,
                 topK: 5,
                 usePrefillPrompt: false,
                 usePrefillCache: false,

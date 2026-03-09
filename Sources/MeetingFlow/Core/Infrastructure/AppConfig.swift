@@ -108,6 +108,16 @@ public enum AppConfig {
     public static let reducedMemoryBudgetBytes: Int = 128 * 1024 * 1024
     /// Maximum concurrent background prefetch requests.
     public static let prefetchMaxConcurrent: Int = 3
+    /// Dedicated low-cost model for follow-up question generation and answer prefetch.
+    public static let followUpGenerationModel: GeminiModel = .gemini25FlashLite
+    /// Number of recent turns included when generating contextual follow-up questions.
+    public static let followUpContextTurns: Int = 6
+    /// Maximum tokens for combined follow-up generation output.
+    public static let followUpGenerationMaxOutputTokens: Int = 480
+    /// TTL for cached follow-up suggestions keyed by conversation fingerprint.
+    public static let followUpSuggestionCacheTTLSeconds: TimeInterval = 180
+    /// How long the silence UI waits for AI follow-up suggestions before showing local fallback.
+    public static let followUpSuggestionAITimeoutSeconds: TimeInterval = 0.9
     /// Network latency threshold (ms) before warning the user.
     public static let networkLatencyWarningMs: Int = 200
     /// API latency threshold (ms) beyond which we auto-downgrade the model.

@@ -10,16 +10,25 @@ struct TranscriptPanelView: View {
     
     @AppStorage("transcriptFontSize") private var transcriptFontSize: Double = 13.0
     
+    @State private var showingOnlyPinned = false
+    
     private var hasInterviewerTranscript: Bool {
         !sttService.interviewerPartialTranscript.isEmpty
     }
 
-    /// History filtered by active search query.
+    /// History filtered by active search query and pinned state.
     private var filteredHistory: [ConversationTurn] {
-        guard isSearching, !searchQuery.isEmpty else { return contextManager.history }
-        return contextManager.history.filter {
-            $0.text.localizedCaseInsensitiveContains(searchQuery)
+        var results = contextManager.history
+        
+        if showingOnlyPinned {
+            results = results.filter { contextManager.pinnedTurnIDs.contains($0.id) }
         }
+        
+        if isSearching && !searchQuery.isEmpty {
+            results = results.filter { $0.text.localizedCaseInsensitiveContains(searchQuery) }
+        }
+        
+        return results
     }
 
     var body: some View {
@@ -36,27 +45,38 @@ struct TranscriptPanelView: View {
 
             // ── Pinned Turns Badge ─────────────────────────────────
             if !contextManager.pinnedTurnIDs.isEmpty && !isSearching {
-                HStack(spacing: 4) {
-                    Image(systemName: "pin.fill")
-                        .font(.system(size: 8))
-                        .foregroundStyle(.orange)
-                    Text("\(contextManager.pinnedTurnIDs.count) pinned")
-                        .font(.system(size: 9, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.orange.opacity(0.8))
-                    Spacer()
-                    Button {
-                        withAnimation(.spring(response: 0.3)) { isSearching = true }
-                        UnifiedWindowController.shared.activateForSearch()
-                    } label: {
-                        Image(systemName: "magnifyingglass")
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(.secondary)
+                Button(action: {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        showingOnlyPinned.toggle()
                     }
-                    .buttonStyle(.plain)
+                }) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "pin.fill")
+                            .font(.system(size: 8))
+                            .foregroundStyle(showingOnlyPinned ? Color(red: 1.0, green: 0.55, blue: 0.2) : Color.orange)
+                        Text("\(contextManager.pinnedTurnIDs.count) pinned")
+                            .font(.system(size: 9, weight: .semibold, design: .rounded))
+                            .foregroundStyle(showingOnlyPinned ? Color(red: 1.0, green: 0.55, blue: 0.2) : Color.orange.opacity(0.8))
+                            .contentTransition(.numericText())
+                        Spacer()
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 6)
+                    .background(
+                        ZStack {
+                            if showingOnlyPinned {
+                                RoundedRectangle(cornerRadius: 12)
+                                    .fill(Color.orange.opacity(0.12))
+                                RoundedRectangle(cornerRadius: 12)
+                                    .stroke(Color.orange.opacity(0.35), lineWidth: 1)
+                            } else {
+                                Color.orange.opacity(0.04)
+                            }
+                        }
+                    )
+                    .animation(.easeInOut(duration: 0.2), value: showingOnlyPinned)
                 }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 6)
-                .background(Color.orange.opacity(0.05))
+                .buttonStyle(.plain)
                 .transition(.opacity)
             }
 
@@ -118,6 +138,11 @@ struct TranscriptPanelView: View {
                 }
                 .onChange(of: sttService.interviewerPartialTranscript) { _ in
                     proxy.scrollTo("transcript-bottom", anchor: .bottom)
+                }
+                .onChange(of: contextManager.pinnedTurnIDs) { pinnedIDs in
+                    if pinnedIDs.isEmpty {
+                        showingOnlyPinned = false
+                    }
                 }
             }
         }

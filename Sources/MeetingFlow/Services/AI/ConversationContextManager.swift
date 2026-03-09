@@ -40,7 +40,7 @@ public final class ConversationContextManager: ObservableObject {
     private var cachedProfileHash: Int = 0
 
     private let crossSpeakerDeduplicationWindow: TimeInterval = 3.0
-    private let crossSpeakerSimilarityThreshold: Double = 0.72
+    private let crossSpeakerSimilarityThreshold: Double = 0.80
 
     // MARK: - Public API
 

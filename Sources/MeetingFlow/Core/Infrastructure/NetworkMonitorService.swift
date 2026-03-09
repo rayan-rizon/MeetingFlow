@@ -19,7 +19,7 @@ public final class NetworkMonitorService: @unchecked Sendable {
     // Latency probing
     private var latencyTimer: DispatchSourceTimer?
     private let probeURL = URL(string: "https://generativelanguage.googleapis.com")!
-    private let probeInterval: TimeInterval = 30  // Probe every 30 seconds
+    private let probeInterval: TimeInterval = 90  // Probe every 90 seconds to reduce quota impact
     
     private init() {
         monitor.pathUpdateHandler = { [weak self] path in

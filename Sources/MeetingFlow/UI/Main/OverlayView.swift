@@ -25,6 +25,8 @@ struct OverlayView: View {
     @State private var hovering      = false
     @State private var showReasoningHints = false
     @State private var cachedFollowUps: [String] = []
+    @State private var isLoadingFollowUps = false
+    @State private var followUpRequestID = UUID()
 
     // Transcript Search & Pin
     @State private var searchQuery: String = ""
@@ -135,9 +137,10 @@ struct OverlayView: View {
         .animation(.spring(response: 0.35, dampingFraction: 0.82), value: transcriptFontSize)
         .modifier(FollowUpCacheModifier(
             isProlongedSilence: sttService.isProlongedSilence,
-            responseManager: responseManager,
             contextManager: contextManager,
-            cachedFollowUps: $cachedFollowUps
+            cachedFollowUps: $cachedFollowUps,
+            isLoadingFollowUps: $isLoadingFollowUps,
+            followUpRequestID: $followUpRequestID
         ))
     }
 
@@ -475,7 +478,7 @@ struct OverlayView: View {
 
     @ViewBuilder
     private var silenceCoachSection: some View {
-        if sttService.isProlongedSilence && !responseManager.isGenerating {
+        if sttService.isProlongedSilence && !responseManager.isGenerating && (isLoadingFollowUps || !cachedFollowUps.isEmpty) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 6) {
                     Image(systemName: "ear")
@@ -487,27 +490,40 @@ struct OverlayView: View {
                         .tracking(1.2)
                 }
                 .padding(.horizontal, 22)
-                
-                ScrollView(.horizontal, showsIndicators: false) {
+
+                if isLoadingFollowUps && cachedFollowUps.isEmpty {
                     HStack(spacing: 8) {
-                        ForEach(cachedFollowUps, id: \.self) { suggestion in
-                            Text(suggestion)
-                                .font(.system(size: CGFloat(transcriptFontSize) - 1, weight: .medium, design: .rounded))
-                                .foregroundStyle(.primary.opacity(0.8))
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
-                                .background(
-                                    Capsule()
-                                        .fill(Color.purple.opacity(0.1))
-                                )
-                                .overlay(
-                                    Capsule()
-                                        .stroke(Color.purple.opacity(0.2), lineWidth: 1)
-                                )
-                        }
+                        ProgressView()
+                            .controlSize(.small)
+                            .tint(.purple)
+                        Text("Finding follow-up suggestions…")
+                            .font(.system(size: CGFloat(transcriptFontSize) - 1, weight: .medium, design: .rounded))
+                            .foregroundStyle(.secondary)
                     }
                     .padding(.horizontal, 22)
                     .padding(.bottom, 12)
+                } else {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(cachedFollowUps, id: \.self) { suggestion in
+                                Text(suggestion)
+                                    .font(.system(size: CGFloat(transcriptFontSize) - 1, weight: .medium, design: .rounded))
+                                    .foregroundStyle(.primary.opacity(0.8))
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 8)
+                                    .background(
+                                        Capsule()
+                                            .fill(Color.purple.opacity(0.1))
+                                    )
+                                    .overlay(
+                                        Capsule()
+                                            .stroke(Color.purple.opacity(0.2), lineWidth: 1)
+                                    )
+                            }
+                        }
+                        .padding(.horizontal, 22)
+                        .padding(.bottom, 12)
+                    }
                 }
             }
             .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -945,21 +961,40 @@ extension OverlayView {
     // We add this to OverlayView to handle the caching
     struct FollowUpCacheModifier: ViewModifier {
         let isProlongedSilence: Bool
-        let responseManager: ResponseManager
         let contextManager: ConversationContextManager
         @Binding var cachedFollowUps: [String]
+        @Binding var isLoadingFollowUps: Bool
+        @Binding var followUpRequestID: UUID
         
         func body(content: Content) -> some View {
             content
                 .onChange(of: isProlongedSilence) { newValue in
                     if newValue {
-                        let category = responseManager.currentResponse?.questionCategory ?? contextManager.history.last?.questionCategory ?? .unknown
-                        cachedFollowUps = FollowUpPredictor.shared.predict(
-                            category: category,
-                            history: contextManager.history,
-                            role: ProfileManager.shared.activeProfile.role,
-                            maxResults: 3
-                        )
+                        let requestID = UUID()
+                        followUpRequestID = requestID
+                        cachedFollowUps = []
+                        isLoadingFollowUps = true
+
+                        let profile = ProfileManager.shared.activeProfile
+                        let snapshot = FollowUpContextAnalyzer.snapshot(from: contextManager.history)
+
+                        Task {
+                            let suggestions = await PrefetchManager.shared.suggestionsForSilence(
+                                snapshot: snapshot,
+                                profile: profile,
+                                maxResults: 3
+                            )
+
+                            await MainActor.run {
+                                guard followUpRequestID == requestID else { return }
+                                cachedFollowUps = suggestions
+                                isLoadingFollowUps = false
+                            }
+                        }
+                    } else {
+                        followUpRequestID = UUID()
+                        cachedFollowUps = []
+                        isLoadingFollowUps = false
                     }
                 }
         }

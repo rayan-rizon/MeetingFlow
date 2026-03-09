@@ -1,112 +1,446 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 
 namespace MeetingFlow.Windows.Services;
 
 /// <summary>
-/// Generates context-aware follow-up questions from the candidate's perspective.
-/// Port of FollowUpPredictor.swift (macOS, 393 lines).
-///
-/// Prioritizes questions based on:
-/// 1. Conversation context (what was just discussed)
-/// 2. Candidate's role and industry
-/// 3. Fallback topic-appropriate questions
+/// Deterministic offline fallback for follow-up suggestions.
+/// Uses recent conversation turns, role, and meeting type so the app has
+/// grounded suggestions immediately, even before the lightweight LLM refresh returns.
 /// </summary>
 public sealed class FollowUpPredictor
 {
     public static readonly FollowUpPredictor Shared = new();
-    private readonly Random _rng = new();
+
+    private static readonly TextInfo TitleCase = CultureInfo.InvariantCulture.TextInfo;
+    private static readonly HashSet<string> StopWords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "a", "an", "and", "are", "be", "can", "did", "do", "for", "from", "how",
+        "i", "if", "in", "is", "it", "me", "my", "of", "on", "or", "the", "this",
+        "to", "we", "what", "when", "where", "who", "why", "with", "would", "you",
+        "your", "right", "now", "there", "their", "they", "them", "about"
+    };
+
+    private static readonly (string Phrase, string Anchor)[] PhraseAnchors =
+    [
+        ("right now", "current status"),
+        ("current status", "current status"),
+        ("next step", "next steps"),
+        ("next steps", "next steps"),
+        ("not replying", "response"),
+        ("no reply", "response"),
+        ("follow up", "follow-up"),
+        ("follow-up", "follow-up"),
+        ("timeline", "timeline"),
+        ("tomorrow", "tomorrow"),
+        ("today", "today"),
+        ("plan", "plan"),
+        ("priority", "priority"),
+        ("prioritize", "priority"),
+        ("reply", "response"),
+        ("respond", "response"),
+        ("status", "current status"),
+        ("team", "team"),
+        ("role", "role"),
+        ("project", "project"),
+        ("deadline", "deadline")
+    ];
+
+    private static readonly Dictionary<string, string> TopicQuestions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["react"] = "Is the frontend mostly React, or are other frameworks involved too?",
+        ["swift"] = "How much Swift modernization work is happening right now?",
+        ["python"] = "What parts of the workflow rely most on Python?",
+        ["java"] = "What kind of Java platform work would I be closest to?",
+        ["kubernetes"] = "How mature is the Kubernetes setup today?",
+        ["docker"] = "Is the environment fully containerized or only certain services?",
+        ["aws"] = "Which AWS services matter most in day-to-day work?",
+        ["azure"] = "How central is Azure to the current platform strategy?",
+        ["gcp"] = "What parts of the stack are currently on GCP?",
+        ["api"] = "How much ownership would this role have over API decisions?",
+        ["microservices"] = "How distributed is the system today versus a few core services?",
+        ["database"] = "What are the main database constraints the team works around?",
+        ["sql"] = "Are there any major data or query optimization efforts underway?",
+        ["architecture"] = "How much influence would I have on architecture decisions here?",
+        ["performance"] = "What performance targets matter most for this work?",
+        ["security"] = "How early does security get involved in delivery decisions?",
+        ["ci/cd"] = "What does the CI/CD flow look like from commit to release?",
+        ["agile"] = "How closely does the team actually follow Agile in practice?",
+        ["scrum"] = "How well is the current sprint rhythm working for the team?",
+        ["stakeholder"] = "How much direct stakeholder interaction would this role have?",
+        ["deadline"] = "How does the team handle tight deadlines without degrading quality?",
+        ["remote"] = "How does the team operate across remote or hybrid work?",
+    };
+
+    private static readonly Dictionary<string, string[]> MeetingTypeQuestions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Interview"] = new[]
+        {
+            "What does success look like in the first few months?",
+            "What tends to differentiate the strongest people in this role?",
+        },
+        ["Business Meeting"] = new[]
+        {
+            "Which outcome matters most from this discussion?",
+            "What risk should we de-risk first?",
+        },
+        ["Casual Conversation"] = new[]
+        {
+            "What part of this matters most to you?",
+            "What's the most useful next step from here?",
+        },
+        ["Presentation/Speech"] = new[]
+        {
+            "Which part would be most useful to go deeper on?",
+            "What usually creates the most follow-up questions here?",
+        },
+        ["Networking Event"] = new[]
+        {
+            "What kind of work are you most focused on lately?",
+            "What would be worth staying in touch about?",
+        },
+        ["Sales / Client Meeting"] = new[]
+        {
+            "What would make this feel like a successful outcome for you?",
+            "What's the main blocker you're trying to solve right now?",
+        },
+        ["Team Sync / Standup"] = new[]
+        {
+            "What's the highest-priority blocker we should resolve next?",
+            "Which decision needs alignment before we move?",
+        },
+        ["1:1 Meeting"] = new[]
+        {
+            "What's most important for us to align on today?",
+            "Where would feedback or support be most useful right now?",
+        },
+        ["Brainstorming / Ideation"] = new[]
+        {
+            "Which direction feels strongest to explore next?",
+            "What constraint should we optimize around first?",
+        },
+        ["Project Planning"] = new[]
+        {
+            "Which dependency is most likely to affect the timeline?",
+            "What should we lock down before execution starts?",
+        },
+        ["Training / Workshop"] = new[]
+        {
+            "Which part would be most helpful to practice live?",
+            "Where do people usually get stuck when applying this?",
+        },
+        ["Customer Support / Success"] = new[]
+        {
+            "What outcome would feel fully resolved for you?",
+            "Is there one part of the issue path we should verify next?",
+        },
+    };
 
     private FollowUpPredictor() { }
 
     /// <summary>
-    /// Predict 3 follow-up questions based on the conversation context.
+    /// Predict context-grounded follow-up questions without randomness.
     /// </summary>
-    public List<string> Predict(string lastTranscript, string lastResponse, string role)
+    public List<string> Predict(
+        IReadOnlyList<ConversationTurn> history,
+        string role,
+        string meetingType,
+        string companyName,
+        int maxResults = AppConfig.PrefetchMaxConcurrent)
+    {
+        var recentTurns = history
+            .Where(IsUsefulTurn)
+            .Where(turn => !SpeakerEquals(turn, "ai"))
+            .TakeLast(AppConfig.FollowUpContextTurns)
+            .ToList();
+
+        var questions = new List<string>();
+        var displayRole = ToDisplayRole(role);
+        var focusTurn = recentTurns.LastOrDefault();
+        var lastInterviewer = recentTurns.LastOrDefault(turn => SpeakerEquals(turn, "interviewer"))?.Text ?? string.Empty;
+        var lastCandidate = recentTurns.LastOrDefault(turn => SpeakerEquals(turn, "candidate"))?.Text ?? string.Empty;
+        var anchors = ExtractAnchorTerms(recentTurns);
+        var contextual = GenerateContextualQuestions(recentTurns, focusTurn, lastInterviewer, lastCandidate, displayRole, anchors);
+
+        questions.AddRange(contextual);
+        questions.AddRange(GetRoleSpecificQuestions(role));
+
+        var isThinContext = recentTurns.Count < 2 && anchors.Count == 0;
+        if (questions.Count == 0 && isThinContext)
+        {
+            questions.AddRange(GetMeetingTypeQuestions(meetingType, companyName));
+        }
+
+        if (questions.Count < maxResults && (isThinContext || contextual.Count == 0))
+        {
+            questions.AddRange(GetFallbackQuestions());
+        }
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        return questions
+            .Where(question => seen.Add(question))
+            .Take(maxResults)
+            .ToList();
+    }
+
+    private static List<string> GenerateContextualQuestions(
+        IReadOnlyList<ConversationTurn> recentTurns,
+        ConversationTurn? focusTurn,
+        string lastInterviewer,
+        string lastCandidate,
+        string displayRole,
+        IReadOnlyList<string> anchors)
     {
         var questions = new List<string>();
 
-        // 1. Extract conversation-based questions
-        var contextual = ExtractContextualQuestions(lastTranscript, lastResponse);
-        questions.AddRange(contextual.Take(2));
-
-        // 2. Role-specific questions
-        var roleQuestions = GetRoleSpecificQuestions(role);
-        var unused = roleQuestions.Where(q => !questions.Contains(q)).ToList();
-        Shuffle(unused);
-        questions.AddRange(unused.Take(3 - questions.Count));
-
-        // 3. Fallback generic questions
-        if (questions.Count < 3)
+        if (focusTurn is not null)
         {
-            var fallback = GetFallbackQuestions();
-            var unusedFallback = fallback.Where(q => !questions.Contains(q)).ToList();
-            Shuffle(unusedFallback);
-            questions.AddRange(unusedFallback.Take(3 - questions.Count));
-        }
-
-        return questions.Take(3).ToList();
-    }
-
-    // ── Contextual extraction ─────────────────────────────────
-
-    private List<string> ExtractContextualQuestions(string transcript, string response)
-    {
-        var results = new List<string>();
-        var lower = transcript.ToLowerInvariant();
-
-        // Pattern: mentioned a technology → ask about experience
-        var techKeywords = new[] { "python", "java", "react", "node", "aws", "docker",
-            "kubernetes", "sql", "machine learning", "api", "microservices", "cloud",
-            "ci/cd", "git", "agile", "scrum", "rest", "graphql", "typescript" };
-
-        foreach (var tech in techKeywords)
-        {
-            if (lower.Contains(tech))
+            if (SpeakerEquals(focusTurn, "candidate"))
             {
-                results.Add($"Could you walk me through your experience with {tech}?");
-                break;
+                questions.AddRange(GenerateCandidateLedQuestions(focusTurn.Text, displayRole, anchors));
+            }
+            else if (SpeakerEquals(focusTurn, "interviewer"))
+            {
+                questions.AddRange(GenerateConversationQuestions(lastInterviewer, lastCandidate, displayRole));
             }
         }
 
-        // Pattern: mentioned a project → ask about challenges
-        if (lower.Contains("project") || lower.Contains("built") || lower.Contains("developed"))
-            results.Add("What was the most challenging part of that project?");
+        questions.AddRange(GenerateTopicQuestions(recentTurns, displayRole, anchors));
+        return questions;
+    }
 
-        // Pattern: mentioned team → ask about collaboration
-        if (lower.Contains("team") || lower.Contains("collaborate") || lower.Contains("worked with"))
-            results.Add("How did you handle disagreements within the team?");
+    private static List<string> GenerateCandidateLedQuestions(string text, string displayRole, IReadOnlyList<string> anchors)
+    {
+        var lowered = (text ?? string.Empty).ToLowerInvariant();
+        var questions = new List<string>();
 
-        // Pattern: mentioned metrics → ask for details
-        if (lower.Contains("improved") || lower.Contains("increased") || lower.Contains("reduced") || lower.Contains("optimized"))
-            results.Add("Can you share specific metrics or outcomes from that improvement?");
+        if (ContainsAny(lowered, "when", "timeline", "tomorrow", "schedule", "next step", "next steps"))
+        {
+            questions.Add("What timeline should I expect from here?");
+            questions.Add("What would be the most useful thing to clarify about next steps?");
+        }
 
-        // Pattern: mentioned challenge → ask about learning
-        if (lower.Contains("challenge") || lower.Contains("difficult") || lower.Contains("problem"))
-            results.Add("What key takeaway did you learn from that experience?");
+        if (ContainsAny(lowered, "right now", "currently", "status", "doing"))
+        {
+            questions.Add("What is the current status from your side?");
+            questions.Add("What should I understand about what's happening right now?");
+        }
+
+        if (ContainsAny(lowered, "reply", "respond", "response", "follow up", "follow-up", "not replying"))
+        {
+            questions.Add("Is there any blocker preventing a response right now?");
+            questions.Add("What's the best way to follow up from here?");
+        }
+
+        if (ContainsAny(lowered, "plan", "approach", "handle", "work through"))
+        {
+            questions.Add("What would a good plan look like from here?");
+            questions.Add("Which step should come first?");
+        }
+
+        if (ContainsAny(lowered, "priority", "prioritize", "urgent"))
+        {
+            questions.Add("What should I prioritize first?");
+            questions.Add("Which item matters most to resolve next?");
+        }
+
+        if (ContainsAny(lowered, "team", "manager", "collaborat", "stakeholder"))
+        {
+            questions.Add("Who should I stay aligned with on this next?");
+            questions.Add("How should this be coordinated across the team?");
+        }
+
+        if (ContainsAny(lowered, "api", "system", "database", "architecture", "code", "deploy"))
+        {
+            questions.Add("Which technical constraint matters most for the next step?");
+            questions.Add($"How hands-on would I be with the implementation details as a {displayRole}?");
+        }
+
+        if (questions.Count == 0 && anchors.Count > 0)
+        {
+            questions.AddRange(AnchorDrivenQuestions(anchors[0], displayRole));
+        }
+
+        return questions;
+    }
+
+    private static List<string> AnchorDrivenQuestions(string anchor, string displayRole)
+        => anchor.ToLowerInvariant() switch
+        {
+            "tomorrow" or "today" or "timeline" or "next steps" =>
+            [
+                "What should I expect on the timeline from here?",
+                "What would be the most useful next step to clarify?"
+            ],
+            "current status" or "status" =>
+            [
+                "What is the current status from your side?",
+                "What should I understand about what's happening right now?"
+            ],
+            "response" or "reply" or "follow-up" =>
+            [
+                "Is there any blocker preventing a response right now?",
+                "What's the best way to follow up from here?"
+            ],
+            "plan" or "priority" =>
+            [
+                "What would a good plan look like from here?",
+                "Which step should I prioritize first?"
+            ],
+            "team" or "role" =>
+            [
+                "Who should I stay aligned with on this next?",
+                $"How does this fit into the broader {displayRole} role?"
+            ],
+            _ =>
+            [
+                $"What should I understand about {anchor} from here?",
+                $"What's the most useful next step around {anchor}?"
+            ]
+        };
+
+    private static List<string> GenerateConversationQuestions(string interviewerQuestion, string candidateAnswer, string displayRole)
+    {
+        var results = new List<string>();
+        if (string.IsNullOrWhiteSpace(interviewerQuestion))
+        {
+            return results;
+        }
+
+        var question = interviewerQuestion.ToLowerInvariant();
+        var answer = (candidateAnswer ?? string.Empty).ToLowerInvariant();
+
+        if (ContainsAny(question, "challenge", "difficult", "struggle", "hard time"))
+        {
+            results.Add($"What's the biggest challenge the {displayRole} team is facing right now?");
+            results.Add("How does the team usually handle unexpected setbacks?");
+        }
+
+        if (ContainsAny(question, "team", "collaborat", "cross-functional", "work with"))
+        {
+            results.Add($"How big is the {displayRole} team I'd be joining?");
+            results.Add("What does collaboration look like day to day here?");
+        }
+
+        if (ContainsAny(question, "lead", "manag", "direct", "oversee"))
+        {
+            results.Add($"What's the management style like on the {displayRole} team?");
+            results.Add($"How much autonomy would I have as a {displayRole}?");
+        }
+
+        if (ContainsAny(question, "fail", "mistake", "went wrong", "regret"))
+        {
+            results.Add("How does the team handle mistakes when something goes wrong?");
+            results.Add("What does the incident response process look like here?");
+        }
+
+        if (ContainsAny(question, "success", "proud", "achievement", "accomplish"))
+        {
+            results.Add($"What does success look like for a {displayRole} after six months?");
+            results.Add("How are strong outcomes recognized on the team?");
+        }
+
+        if (ContainsAny(question, "design", "architect", "build", "system", "implement"))
+        {
+            results.Add("What's the current stack or tooling I'd be working with?");
+            results.Add("Is there room to propose new tools or approaches when needed?");
+        }
+
+        if (question.Contains("why", StringComparison.OrdinalIgnoreCase) && ContainsAny(question, "role", "company", "position", "leaving"))
+        {
+            results.Add("What do people enjoy most about working here?");
+            results.Add($"What's the growth path for a {displayRole} here?");
+        }
+
+        if (ContainsAny(answer, "project", "built", "developed", "launched"))
+        {
+            results.Add($"Are there similar projects planned that I'd get to work on as a {displayRole}?");
+        }
+
+        if (ContainsAny(answer, "learn", "improve", "grow", "training"))
+        {
+            results.Add("How does the team support learning and skill development?");
+        }
+
+        if (ContainsAny(answer, "reduced", "increased", "improved", "percent", "%"))
+        {
+            results.Add("What metrics does the team track most closely?");
+        }
 
         return results;
     }
 
-    // ── Role-specific banks ───────────────────────────────────
-
-    private List<string> GetRoleSpecificQuestions(string role)
+    private static List<string> GenerateTopicQuestions(IReadOnlyList<ConversationTurn> history, string displayRole, IReadOnlyList<string> anchors)
     {
-        var lower = (role ?? "").ToLowerInvariant();
+        var combined = string.Join(" ", history
+            .Where(IsUsefulTurn)
+            .Select(turn => turn.Text.ToLowerInvariant()));
+
+        var questions = new List<string>();
+        foreach (var pair in TopicQuestions)
+        {
+            if (combined.Contains(pair.Key, StringComparison.OrdinalIgnoreCase))
+            {
+                questions.Add(pair.Value);
+            }
+        }
+
+        if (combined.Contains("architecture", StringComparison.OrdinalIgnoreCase)
+            || combined.Contains("api", StringComparison.OrdinalIgnoreCase)
+            || combined.Contains("database", StringComparison.OrdinalIgnoreCase))
+        {
+            questions.Add($"How much ownership would I have over core technical decisions as a {displayRole}?");
+        }
+
+        foreach (var anchor in anchors)
+        {
+            if (TopicQuestions.TryGetValue(anchor, out var question))
+            {
+                questions.Add(question);
+            }
+        }
+
+        return questions;
+    }
+
+    private static List<string> ExtractAnchorTerms(IReadOnlyList<ConversationTurn> turns)
+    {
+        var combined = string.Join(" ", turns.Select(turn => turn.Text)).ToLowerInvariant();
+        var anchors = new List<string>();
+
+        foreach (var (phrase, anchor) in PhraseAnchors)
+        {
+            if (combined.Contains(phrase, StringComparison.OrdinalIgnoreCase))
+            {
+                anchors.Add(anchor);
+            }
+        }
+
+        var focusText = turns.LastOrDefault()?.Text?.ToLowerInvariant() ?? combined;
+        var tokens = focusText
+            .Split([' ', '\t', '\r', '\n', '.', ',', ';', ':', '!', '?', '-', '/', '(', ')', '[', ']'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(token => token.Length >= 4)
+            .Where(token => !StopWords.Contains(token))
+            .Take(4);
+
+        anchors.AddRange(tokens);
+        return anchors
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private static List<string> GetRoleSpecificQuestions(string role)
+    {
+        var lower = (role ?? string.Empty).ToLowerInvariant();
 
         if (lower.Contains("software") || lower.Contains("developer") || lower.Contains("engineer"))
         {
             return new List<string>
             {
-                "How do you approach debugging complex production issues?",
-                "What's your process for code review and quality assurance?",
-                "How do you handle technical debt in your projects?",
-                "Can you describe your ideal development workflow?",
-                "How do you stay current with new technologies?",
-                "What's your approach to system design and architecture?",
-                "How do you handle competing priorities and deadlines?",
-                "What testing strategies do you prefer?",
+                "What does the code review process look like?",
+                "How often does the team ship to production?",
             };
         }
 
@@ -114,11 +448,8 @@ public sealed class FollowUpPredictor
         {
             return new List<string>
             {
-                "How do you handle messy or incomplete datasets?",
-                "What's your approach to communicating data insights to non-technical stakeholders?",
-                "Can you walk me through a data pipeline you've built?",
-                "How do you validate your models or analyses?",
-                "What tools and frameworks do you prefer for data work?",
+                "What data infrastructure does the team rely on most?",
+                "How are analyses or models evaluated in practice?",
             };
         }
 
@@ -126,11 +457,8 @@ public sealed class FollowUpPredictor
         {
             return new List<string>
             {
-                "How do you prioritize features when resources are limited?",
-                "Can you describe a product decision backed by data?",
-                "How do you handle stakeholder disagreements on product direction?",
-                "What's your approach to user research and feedback?",
-                "How do you measure product success?",
+                "How are product priorities decided here?",
+                "How much customer interaction would this role have?",
             };
         }
 
@@ -138,11 +466,8 @@ public sealed class FollowUpPredictor
         {
             return new List<string>
             {
-                "How do you balance user needs with business goals?",
-                "Can you walk me through your design process?",
-                "How do you incorporate accessibility into your designs?",
-                "What's your approach to user testing?",
-                "How do you handle feedback that contradicts your design instincts?",
+                "What does the design process look like here?",
+                "Is there an existing design system I'd be working within?",
             };
         }
 
@@ -150,11 +475,8 @@ public sealed class FollowUpPredictor
         {
             return new List<string>
             {
-                "How do you measure campaign ROI?",
-                "What's your approach to content strategy?",
-                "How do you stay ahead of algorithm changes?",
-                "Can you describe a campaign that exceeded expectations?",
-                "How do you balance organic and paid strategies?",
+                "Which marketing channels are performing best right now?",
+                "How does the team measure campaign success here?",
             };
         }
 
@@ -162,43 +484,68 @@ public sealed class FollowUpPredictor
         {
             return new List<string>
             {
-                "How do you stay current with emerging threats?",
-                "Can you describe an incident response you led?",
-                "What's your approach to security awareness training?",
-                "How do you balance security with usability?",
-                "What frameworks do you use for risk assessment?",
+                "How does the team handle incident response today?",
+                "What security frameworks or controls matter most here?",
             };
         }
 
-        // Generic
         return new List<string>
         {
-            "What motivates you in your professional life?",
-            "How do you handle feedback, both positive and constructive?",
-            "Can you describe a situation where you had to learn quickly?",
-            "What does success look like to you in this role?",
-            "How do you prioritize your work when everything feels urgent?",
+            "What does success look like in this role?",
+            "How does the team usually prioritize when everything feels urgent?",
         };
     }
 
-    private List<string> GetFallbackQuestions()
+    private static List<string> GetMeetingTypeQuestions(string meetingType, string companyName)
     {
-        return new List<string>
-        {
-            "What aspect of this role excites you the most?",
-            "How would your previous colleagues describe your work style?",
-            "What's a professional achievement you're most proud of?",
-            "How do you approach continuous learning?",
-            "Where do you see yourself growing in the next few years?",
-        };
-    }
+        var questions = MeetingTypeQuestions.TryGetValue(meetingType ?? string.Empty, out var items)
+            ? items.ToList()
+            : new List<string>();
 
-    private void Shuffle<T>(List<T> list)
-    {
-        for (int i = list.Count - 1; i > 0; i--)
+        if (!string.IsNullOrWhiteSpace(companyName))
         {
-            int j = _rng.Next(i + 1);
-            (list[i], list[j]) = (list[j], list[i]);
+            questions.Add($"How is the team thinking about the next stage at {companyName}?");
         }
+
+        return questions;
+    }
+
+    private static List<string> GetFallbackQuestions()
+    {
+        return new List<string>
+        {
+            "What would be the most useful next step from here?",
+            "What context would help move this conversation forward faster?",
+            "What should I understand about the team or process that isn't obvious yet?",
+        };
+    }
+
+    private static bool IsUsefulTurn(ConversationTurn turn)
+    {
+        var text = (turn.Text ?? string.Empty).Trim();
+        if (text.Length < 12)
+        {
+            return false;
+        }
+
+        return text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length >= 4
+            || TopicQuestions.Keys.Any(topic => text.Contains(topic, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static bool SpeakerEquals(ConversationTurn turn, string expected)
+        => string.Equals(turn.Speaker, expected, StringComparison.OrdinalIgnoreCase);
+
+    private static bool ContainsAny(string text, params string[] tokens)
+        => tokens.Any(token => text.Contains(token, StringComparison.OrdinalIgnoreCase));
+
+    private static string ToDisplayRole(string role)
+    {
+        var normalized = (role ?? string.Empty).Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(normalized))
+        {
+            return "team";
+        }
+
+        return TitleCase.ToTitleCase(normalized);
     }
 }

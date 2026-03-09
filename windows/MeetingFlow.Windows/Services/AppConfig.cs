@@ -53,6 +53,10 @@ public static class AppConfig
 
     // Performance
     public const int PrefetchMaxConcurrent = 3;
+    public const int FollowUpContextTurns = 6;
+    public const int FollowUpGenerationMaxOutputTokens = 480;
+    public const string FollowUpGenerationModel = "gemini-2.5-flash-lite";
+    public const double FollowUpSuggestionAITimeoutSeconds = 0.9;
     public const int NetworkLatencyWarningMs = 200;
     public const int AdaptiveModelLatencyThresholdMs = 300;
 

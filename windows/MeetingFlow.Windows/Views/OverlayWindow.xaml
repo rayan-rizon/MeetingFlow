@@ -833,6 +833,7 @@
                                     </Grid.Style>
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
                                         <RowDefinition Height="*" />
                                     </Grid.RowDefinitions>
 
@@ -861,7 +862,61 @@
                                         </Grid>
                                     </Border>
 
-                                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
+                                    <!-- Pinned Badge -->
+                                    <Border Grid.Row="1" Margin="8,0,8,8" Padding="12,6" CornerRadius="12" Cursor="Hand">
+                                        <Border.InputBindings>
+                                            <MouseBinding Gesture="LeftClick" Command="{Binding ToggleShowOnlyPinnedCommand}" />
+                                        </Border.InputBindings>
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Background" Value="#14F3A03C" />
+                                                <Setter Property="BorderBrush" Value="#32F3A03C" />
+                                                <Setter Property="BorderThickness" Value="1" />
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                <Style.Triggers>
+                                                    <MultiDataTrigger>
+                                                        <MultiDataTrigger.Conditions>
+                                                            <Condition Binding="{Binding HasPinnedItems}" Value="True" />
+                                                            <Condition Binding="{Binding IsSearching}" Value="False" />
+                                                        </MultiDataTrigger.Conditions>
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </MultiDataTrigger>
+                                                    <DataTrigger Binding="{Binding IsShowingOnlyPinned}" Value="True">
+                                                        <Setter Property="Background" Value="#1AF3A03C" />
+                                                        <Setter Property="BorderBrush" Value="#4DF3A03C" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE840;" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsShowingOnlyPinned}" Value="True">
+                                                                <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                            <TextBlock Text="{Binding PinnedCount, StringFormat='{}{0} pinned'}" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsShowingOnlyPinned}" Value="True">
+                                                                <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto"
                                                   HorizontalScrollBarVisibility="Disabled"
                                                   Padding="8,0,8,4">
                                         <StackPanel>
@@ -880,9 +935,10 @@
                                                                         </DataTrigger>
                                                                     </Style.Triggers>
                                                                 </Style>
-                                                            </Grid.Style>
+                                                             </Grid.Style>
 
-                                                                <Grid Margin="6,0,6,6">
+                                                             <StackPanel>
+                                                                 <Grid Margin="6,0,6,6">
                                                                     <Grid.ColumnDefinitions>
                                                                         <ColumnDefinition Width="*" />
                                                                         <ColumnDefinition Width="Auto" />
@@ -1164,12 +1220,17 @@
 
                         <StackPanel Grid.Row="2"
                                     Margin="0,14,0,0"
-                                    Visibility="{Binding HasFollowUps, Converter={StaticResource BoolToVis}}">
+                                Visibility="{Binding ShowFollowUpSection, Converter={StaticResource BoolToVis}}">
                             <TextBlock Text="YOU COULD ASK"
                                        FontSize="10"
                                        FontWeight="Bold"
                                        Foreground="{StaticResource MutedBrush}"
                                        Margin="8,0,0,8" />
+                            <TextBlock Text="Finding follow-up suggestions..."
+                                   FontSize="11"
+                                   Foreground="{StaticResource MutedBrush}"
+                                   Margin="8,0,0,8"
+                                   Visibility="{Binding IsLoadingFollowUps, Converter={StaticResource BoolToVis}}" />
                             <ItemsControl ItemsSource="{Binding FollowUpSuggestions}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>

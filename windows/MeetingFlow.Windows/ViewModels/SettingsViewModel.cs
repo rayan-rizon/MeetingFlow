@@ -5,6 +5,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Threading.Tasks;
 using System.Windows;
 using System.IO;
 using System.Windows.Input;
@@ -62,8 +63,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         _subscription.PropertyChanged += HandleSubscriptionStateChanged;
         LocalWebServer.Shared.PropertyChanged += HandleCompanionStateChanged;
 
-        RefreshSessionHistory();
-        RefreshSubscriptionPlanCards();
+        _ = LoadInitialDataAsync();
         if (SupabaseService.Shared.IsAuthenticated)
         {
             _ = _subscription.RefreshAsync();
@@ -831,6 +831,12 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(ProfileNames));
     }
 
+    private async Task LoadInitialDataAsync()
+    {
+        await RefreshSessionHistoryAsync();
+        RefreshSubscriptionPlanCards();
+    }
+
     private void RefreshSessionHistory()
     {
         SessionHistory.Clear();
@@ -842,6 +848,23 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(HasNoSessions));
         OnPropertyChanged(nameof(SessionCountText));
         OnPropertyChanged(nameof(SessionStatsText));
+    }
+
+    private async Task RefreshSessionHistoryAsync()
+    {
+        var sessions = await Task.Run(() => SessionStore.Shared.LoadAll().ToList());
+        await Application.Current.Dispatcher.InvokeAsync(() =>
+        {
+            SessionHistory.Clear();
+            foreach (var session in sessions)
+            {
+                SessionHistory.Add(session);
+            }
+
+            OnPropertyChanged(nameof(HasNoSessions));
+            OnPropertyChanged(nameof(SessionCountText));
+            OnPropertyChanged(nameof(SessionStatsText));
+        });
     }
 
     private void RefreshSubscriptionPlanCards()

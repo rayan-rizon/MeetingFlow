@@ -27,57 +27,82 @@ struct ControlBarView: View {
                 .foregroundStyle(colorScheme == .dark ? Color.black.opacity(0.6) : Color.white, LinearGradient(colors: [.yellow, .orange], startPoint: .topLeading, endPoint: .bottomTrailing))
                 .padding(.leading, 8)
             
-            if !authService.isAuthenticated {
-                // Sign In Button
-                Button(action: {
-                    if let appDelegate = NSApp.delegate as? AppDelegate {
-                        appDelegate.showAuthGate()
-                    }
-                }) {
+            ZStack {
+                if authService.isLoading {
+                    // Loading State
                     HStack(spacing: 8) {
-                        Image(systemName: "person.crop.circle.badge.plus")
-                            .font(.system(size: 14, weight: .bold))
-                        Text("Sign In")
+                        ProgressView()
+                            .controlSize(.small)
+                            .scaleEffect(0.7)
+                        Text("Connecting...")
                             .font(.system(size: 14, weight: .bold, design: .rounded))
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
                     .background(
                         Capsule()
-                            .fill(Color(red: 1.0, green: 0.62, blue: 0.04)) // Premium Vibrant Orange
+                            .fill(Color.gray.opacity(0.15))
                     )
-                    .foregroundColor(.white)
-                    .shadow(color: Color.orange.opacity(0.15), radius: 6, y: 3)
-                }
-                .buttonStyle(.plain)
-                .onHover { h in isHoveringSignIn = h }
-                .fixedSize(horizontal: true, vertical: false)
-            } else {
-                // Start/Stop Interview Button
-                Button(action: toggleInterview) {
-                    HStack(spacing: 8) {
-                        Image(systemName: sttService.isListening ? "waveform" : "mic.fill")
-                            .font(.system(size: 14, weight: .bold))
-                        Text(sttService.isListening ? "Stop Interview" : "Start Interview")
-                            .font(.system(size: 14, weight: .bold, design: .rounded))
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .transition(.opacity.combined(with: .scale(scale: 0.95)))
+                } else if !authService.isAuthenticated {
+                    // Sign In Button
+                    Button(action: {
+                        if let appDelegate = NSApp.delegate as? AppDelegate {
+                            appDelegate.showAuthGate()
+                        }
+                    }) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "person.crop.circle.badge.plus")
+                                .font(.system(size: 14, weight: .bold))
+                            Text("Sign In")
+                                .font(.system(size: 14, weight: .bold, design: .rounded))
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        .background(
+                            Capsule()
+                                .fill(Color(red: 1.0, green: 0.62, blue: 0.04)) // Premium Vibrant Orange
+                        )
+                        .foregroundColor(.white)
+                        .shadow(color: Color.orange.opacity(0.15), radius: 6, y: 3)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
-                    .background(
-                        Capsule()
-                            .fill(sttService.isListening 
-                                ? LinearGradient(colors: [Color.red, Color.red.opacity(0.8)], startPoint: .top, endPoint: .bottom)
-                                : LinearGradient(colors: [Color.orange, Color(hue: 0.1, saturation: 0.9, brightness: 0.9)], startPoint: .top, endPoint: .bottom))
-                    )
-                    .foregroundColor(.white)
-                    .shadow(color: (sttService.isListening ? Color.red : Color.orange).opacity(0.15), radius: 6, y: 3)
-                }
-                .buttonStyle(.plain)
-                .fixedSize(horizontal: true, vertical: false)
-                .onHover { h in 
-                    isHoveringStart = h
+                    .buttonStyle(.plain)
+                    .onHover { h in isHoveringSignIn = h }
+                    .fixedSize(horizontal: true, vertical: false)
+                    .transition(.opacity.combined(with: .scale(scale: 0.95)))
+                } else {
+                    // Start/Stop Interview Button
+                    Button(action: toggleInterview) {
+                        HStack(spacing: 8) {
+                            Image(systemName: sttService.isListening ? "waveform" : "mic.fill")
+                                .font(.system(size: 14, weight: .bold))
+                            Text(sttService.isListening ? "Stop Interview" : "Start Interview")
+                                .font(.system(size: 14, weight: .bold, design: .rounded))
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        .background(
+                            Capsule()
+                                .fill(sttService.isListening 
+                                    ? LinearGradient(colors: [Color.red, Color.red.opacity(0.8)], startPoint: .top, endPoint: .bottom)
+                                    : LinearGradient(colors: [Color.orange, Color(hue: 0.1, saturation: 0.9, brightness: 0.9)], startPoint: .top, endPoint: .bottom))
+                        )
+                        .foregroundColor(.white)
+                        .shadow(color: (sttService.isListening ? Color.red : Color.orange).opacity(0.15), radius: 6, y: 3)
+                    }
+                    .buttonStyle(.plain)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .onHover { h in 
+                        isHoveringStart = h
+                    }
+                    .transition(.opacity.combined(with: .scale(scale: 0.95)))
                 }
             }
+            .animation(.spring(response: 0.35, dampingFraction: 0.8), value: authService.isLoading)
+            .animation(.spring(response: 0.35, dampingFraction: 0.8), value: authService.isAuthenticated)
+            .animation(.spring(response: 0.35, dampingFraction: 0.8), value: sttService.isListening)
             
             Divider()
                 .frame(height: 20)

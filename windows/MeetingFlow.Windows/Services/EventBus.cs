@@ -37,6 +37,9 @@ public sealed class EventBus
     /// <summary>AI response fully generated.</summary>
     public event Action<ResponseCompleteEvent>? OnResponseComplete;
 
+    /// <summary>Follow-up suggestions updated after background generation completes.</summary>
+    public event Action<FollowUpSuggestionsEvent>? OnFollowUpSuggestionsUpdated;
+
     /// <summary>Error occurred in any service.</summary>
     public event Action<ErrorEvent>? OnError;
 
@@ -68,6 +71,9 @@ public sealed class EventBus
 
     public void PublishResponseComplete(ResponseCompleteEvent evt)
         => DispatchUI(() => OnResponseComplete?.Invoke(evt));
+
+    public void PublishFollowUpSuggestionsUpdated(FollowUpSuggestionsEvent evt)
+        => DispatchUI(() => OnFollowUpSuggestionsUpdated?.Invoke(evt));
 
     public void PublishError(ErrorEvent evt)
         => DispatchUI(() => OnError?.Invoke(evt));
@@ -129,7 +135,13 @@ public record ResponseCompleteEvent(
     double LatencyMs,
     int EstimatedInputTokens,
     int EstimatedOutputTokens,
-    IReadOnlyList<string> AlternativeTexts);
+    IReadOnlyList<string> AlternativeTexts,
+    IReadOnlyList<string> FollowUpSuggestions);
+
+/// <summary>Follow-up suggestions refreshed after the main response completes.</summary>
+public record FollowUpSuggestionsEvent(
+    Guid ResponseId,
+    IReadOnlyList<string> Suggestions);
 
 /// <summary>An error from any service layer.</summary>
 public record ErrorEvent(

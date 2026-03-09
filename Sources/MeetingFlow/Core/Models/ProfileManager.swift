@@ -91,10 +91,12 @@ public final class ProfileManager: ObservableObject {
     public func debouncedSaveProfile(_ profile: UserProfile) {
         pendingProfile = profile
         saveDebounceTimer?.invalidate()
+        saveDebounceTimer = nil
         saveDebounceTimer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: false) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self, let profile = self.pendingProfile else { return }
                 self.pendingProfile = nil
+                self.saveDebounceTimer = nil
                 self.saveProfile(profile)
             }
         }

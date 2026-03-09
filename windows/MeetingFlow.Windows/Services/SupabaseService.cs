@@ -296,6 +296,43 @@ public sealed class SupabaseService : INotifyPropertyChanged
 
     public static string GetAnonKeyValue() => AnonKey;
 
+    public async Task<string> GetAccessTokenAsync(bool forceRefresh = false)
+    {
+        if (forceRefresh)
+        {
+            await RefreshSessionAsync();
+        }
+
+        if (_accessToken is null)
+        {
+            throw new SupabaseException("Not authenticated");
+        }
+
+        return _accessToken;
+    }
+
+    public async Task<bool> RefreshAccessTokenIfPossibleAsync()
+    {
+        if (_refreshToken is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            await RefreshSessionAsync();
+            return _accessToken is not null;
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Auth.Warning($"Token refresh failed: {ex.Message}");
+            ClearSession();
+            CurrentUser = null;
+            IsAuthenticated = false;
+            return false;
+        }
+    }
+
     // ── Database Queries ──────────────────────────────────
     public async Task<List<PlanRow>> FetchPlansAsync()
     {
