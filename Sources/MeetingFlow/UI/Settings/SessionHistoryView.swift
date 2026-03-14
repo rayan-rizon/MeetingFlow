@@ -16,7 +16,7 @@ struct SessionHistoryView: View {
                     Text("No session history yet.")
                         .font(.system(size: 16, weight: .medium))
                         .foregroundStyle(.secondary)
-                    Text("Completed interviews will appear here.")
+                    Text("Completed meetings will appear here.")
                         .font(.system(size: 13))
                         .foregroundStyle(.tertiary)
                 }

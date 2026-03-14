@@ -260,6 +260,68 @@ public actor GeminiAPIClient {
         }
     }
 
+    // MARK: - Vision (Multimodal) Response
+
+    /// Generates a non-streaming response with both text and image input (Gemini Vision).
+    /// Routes through the same Supabase ai-proxy, adding image_base64 and image_mime_type fields.
+    /// Used for screenshot analysis and screen context reading.
+    public func generateVisionResponse(
+        prompt: String,
+        imageBase64: String,
+        mimeType: String = "image/jpeg",
+        systemInstruction: String? = nil,
+        model: GeminiModel = .gemini25Flash,
+        temperature: Double = 0.2,
+        maxOutputTokens: Int? = 1024
+    ) async throws -> String {
+        try await rateLimiter.waitForAvailableSlot()
+
+        var request = try await buildProxyRequest(
+            prompt: prompt,
+            systemInstruction: systemInstruction,
+            model: model,
+            temperature: temperature,
+            maxOutputTokens: maxOutputTokens,
+            requestType: "gemini_vision"
+        )
+
+        // Rebuild the body to include image data for the proxy
+        var body: [String: Any] = [
+            "prompt": prompt,
+            "temperature": temperature,
+            "image_base64": imageBase64,
+            "image_mime_type": mimeType,
+        ]
+        if let sys = systemInstruction { body["system_instruction"] = sys }
+        if let maxTokens = maxOutputTokens { body["max_output_tokens"] = maxTokens }
+
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        request.timeoutInterval = 30.0 // Vision requests may take longer
+
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let httpResponse = response as? HTTPURLResponse else {
+                throw AppError.apiResponseMalformed
+            }
+
+            await rateLimiter.recordRequest()
+            extractRateLimitHeaders(httpResponse)
+            try validateHTTPResponse(httpResponse)
+
+            let parsed = try parseNonStreamingResponse(data)
+            latestTokenUsage = parsed.usage
+            return parsed.text
+        } catch let error as AppError {
+            throw error
+        } catch {
+            let nsError = error as NSError
+            if nsError.domain == NSURLErrorDomain, nsError.code == NSURLErrorCancelled {
+                throw CancellationError()
+            }
+            throw error
+        }
+    }
+
     public func consumeLatestTokenUsage() -> GeminiTokenUsage? {
         let usage = latestTokenUsage
         latestTokenUsage = nil

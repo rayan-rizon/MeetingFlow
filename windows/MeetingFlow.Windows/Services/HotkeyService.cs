@@ -23,6 +23,7 @@ public sealed class HotkeyService : IDisposable
     public const int HotkeyMoveUp        = 7;
     public const int HotkeyMoveDown      = 8;
     public const int HotkeyNewSession    = 9;
+    public const int HotkeyCaptureScreen = 10; // Ctrl+Alt+S — mirrors ⌥⌘S on macOS
 
     private readonly Window _window;
     private IntPtr _hwnd;
@@ -60,6 +61,9 @@ public sealed class HotkeyService : IDisposable
 
         // Ctrl+N → New Session
         Register(HotkeyNewSession, ModifierKeys.Ctrl, Key.N, () => OnNewSession?.Invoke());
+
+        // Ctrl+Alt+S → Capture Screen (mirrors ⌥⌘S on macOS)
+        Register(HotkeyCaptureScreen, ModifierKeys.Ctrl | ModifierKeys.Alt, Key.S, () => OnCaptureScreen?.Invoke());
     }
 
     // ── Events ───────────────────────────────────────────────
@@ -70,6 +74,7 @@ public sealed class HotkeyService : IDisposable
     public event Action? OnPrevResponse;
     public event Action<int>? OnMoveOverlay;
     public event Action? OnNewSession;
+    public event Action? OnCaptureScreen;
 
     private void ToggleOverlay() => OnToggleOverlay?.Invoke();
     private void StopCapture()   => OnStopCapture?.Invoke();

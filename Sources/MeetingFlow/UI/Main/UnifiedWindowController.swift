@@ -15,6 +15,7 @@ public class UnifiedWindowController: NSWindowController {
     private var hotKeyRefRight: EventHotKeyRef?
     private var hotKeyRefUp: EventHotKeyRef?
     private var hotKeyRefDown: EventHotKeyRef?
+    private var hotKeyRefCapture: EventHotKeyRef?
     private var eventHandlerRef: EventHandlerRef?
     private var cancellables = Set<AnyCancellable>()
     
@@ -50,7 +51,7 @@ public class UnifiedWindowController: NSWindowController {
         panel.level = .floating
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        panel.hasShadow = true // Native AppKit shadows are hardware accelerated
+        panel.hasShadow = false // Disable native shadow to remove the rectangular box frame
         panel.isMovableByWindowBackground = true
         panel.preservesContentDuringLiveResize = true
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
@@ -139,6 +140,9 @@ public class UnifiedWindowController: NSWindowController {
                         UnifiedWindowController.shared.toggleTranscript()
                     } else if hotKeyID.id >= 3 && hotKeyID.id <= 6 {
                         UnifiedWindowController.shared.moveOverlay(direction: hotKeyID.id)
+                    } else if hotKeyID.id == 7 {
+                        // Screen Capture: ⌥⌘S
+                        EventBus.shared.publish(.screenCaptureRequested)
                     }
                 }
             }
@@ -176,7 +180,11 @@ public class UnifiedWindowController: NSWindowController {
         let idDown = EventHotKeyID(signature: 0x4D4F5636, id: 6)
         RegisterEventHotKey(UInt32(125), moveModifiers, idDown, GetApplicationEventTarget(), 0, &hotKeyRefDown)
 
-        AppLogger.ui.info("Unified hotkeys registered using Carbon: ⌥Space, ⌥⌘+Arrows")
+        // Screen Capture: ⌥⌘S (kVK_ANSI_S = 1)
+        let idCapture = EventHotKeyID(signature: 0x4D465343 /* MFSC */, id: 7)
+        RegisterEventHotKey(UInt32(1), moveModifiers, idCapture, GetApplicationEventTarget(), 0, &hotKeyRefCapture)
+
+        AppLogger.ui.info("Unified hotkeys registered using Carbon: ⌥Space, ⌥⌘+Arrows, ⌥⌘S")
     }
     
     // direction IDs: 3 = Left, 4 = Right, 5 = Up, 6 = Down

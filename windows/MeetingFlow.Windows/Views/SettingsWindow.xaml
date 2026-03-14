@@ -390,7 +390,7 @@
 
                         <StackPanel x:Name="TabAudio" Visibility="Collapsed">
                             <TextBlock Text="Audio" Style="{StaticResource SectionTitleStyle}" FontSize="17" Margin="0,0,0,2" />
-                            <TextBlock Text="Choose transcription engine, Whisper model, and interviewer attribution behavior." Style="{StaticResource BodyTextStyle}" Margin="0,0,0,16" />
+                            <TextBlock Text="Choose transcription engine, Whisper model, and speaker attribution behavior." Style="{StaticResource BodyTextStyle}" Margin="0,0,0,16" />
 
                             <Border Style="{StaticResource SectionCard}">
                                 <StackPanel>
@@ -445,14 +445,14 @@
                                     </StackPanel>
                                     
                                     <TextBlock Text="{Binding SelectedSTTEngineDescription}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="4,0,0,12" FontSize="11" />
-                                    <CheckBox Content="Capture system audio for interviewer attribution" IsChecked="{Binding EnableSystemAudio}" />
+                                    <CheckBox Content="Capture system audio for speaker attribution" IsChecked="{Binding EnableSystemAudio}" />
                                 </StackPanel>
                             </Border>
                         </StackPanel>
 
                         <StackPanel x:Name="TabHistory" Visibility="Collapsed">
                             <TextBlock Text="History" Style="{StaticResource SectionTitleStyle}" FontSize="17" Margin="0,0,0,2" />
-                            <TextBlock Text="Review previous interview sessions and remove entries you no longer want stored." Style="{StaticResource BodyTextStyle}" Margin="0,0,0,16" />
+                            <TextBlock Text="Review previous meeting sessions and remove entries you no longer want stored." Style="{StaticResource BodyTextStyle}" Margin="0,0,0,16" />
 
                             <Border Style="{StaticResource SectionCard}">
                                 <StackPanel>

@@ -52,6 +52,15 @@ public sealed class EventBus
     /// <summary>Session lifecycle events.</summary>
     public event Action<SessionEvent>? OnSessionEvent;
 
+    /// <summary>Manual screen capture has been requested (hotkey or button).</summary>
+    public event Action? OnScreenCaptureRequested;
+
+    /// <summary>Screen context text updated after a successful capture analysis.</summary>
+    public event Action<string>? OnScreenContextUpdated;
+
+    /// <summary>Code analysis complete; bool indicates whether code was detected.</summary>
+    public event Action<bool>? OnCodeAnalysisComplete;
+
     // ── Publish Methods ───────────────────────────────────────
 
     public void PublishTranscription(TranscriptionEvent evt)
@@ -86,6 +95,15 @@ public sealed class EventBus
 
     public void PublishSessionEvent(SessionEvent evt)
         => DispatchUI(() => OnSessionEvent?.Invoke(evt));
+
+    public void PublishScreenCaptureRequested()
+        => DispatchUI(() => OnScreenCaptureRequested?.Invoke());
+
+    public void PublishScreenContextUpdated(string context)
+        => DispatchUI(() => OnScreenContextUpdated?.Invoke(context));
+
+    public void PublishCodeAnalysisComplete(bool containsCode)
+        => DispatchUI(() => OnCodeAnalysisComplete?.Invoke(containsCode));
 
     // ── Dispatcher ────────────────────────────────────────────
 
@@ -161,7 +179,7 @@ public record SessionEvent(SessionEventType Type);
 /// <summary>Speaker label for transcription attribution.</summary>
 public enum SpeakerLabel
 {
-    Interviewer,
+    Speaker,
     Candidate,
     Ai,
     Unknown

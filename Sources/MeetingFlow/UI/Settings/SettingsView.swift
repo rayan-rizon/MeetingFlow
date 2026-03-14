@@ -25,7 +25,7 @@ struct SettingsView: View {
     @AppStorage("isTeleprompterMode")       private var isTeleprompterMode: Bool = false
     @AppStorage("isMetronomeEnabled")       private var isMetronomeEnabled: Bool = true
 
-    enum SettingsTab: String, CaseIterable {
+    public enum SettingsTab: String, CaseIterable {
         case jobProfile    = "Profile"
         case subscription  = "Subscription"
         case aiResponse    = "AI & Response"
@@ -49,7 +49,11 @@ struct SettingsView: View {
         }
     }
 
-    @State private var selectedTab: SettingsTab = .jobProfile
+    @State private var selectedTab: SettingsTab
+    
+    init(initialTab: SettingsTab = .jobProfile) {
+        _selectedTab = State(initialValue: initialTab)
+    }
     @State private var isClearingCache = false
     @State private var showWipeConfirm = false
     @State private var cacheCleared = false
@@ -90,6 +94,14 @@ struct SettingsView: View {
         }
         .onChange(of: selectedWhisper) { newValue in
             handleModelSizeChange(newValue)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .settingsTabChange)) { note in
+            if let tabRaw = note.object as? String,
+               let tab = SettingsTab(rawValue: tabRaw) {
+                withAnimation {
+                    selectedTab = tab
+                }
+            }
         }
     }
 
@@ -412,7 +424,7 @@ struct SettingsView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("System Audio")
                                 .font(.system(size: 13, weight: .semibold))
-                            Text("Interviewer's voice (Zoom/Meet/Teams)")
+                            Text("Speaker's voice (Zoom/Meet/Teams)")
                                 .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
                         }
@@ -440,7 +452,7 @@ struct SettingsView: View {
                             .font(.system(size: 11))
                             .foregroundStyle(.blue.opacity(0.8))
                             .padding(.top, 1)
-                        Text("System audio captures the interviewer's voice for accurate speaker detection. Requires Screen Recording permission.")
+                        Text("System audio captures the speaker's voice for accurate speaker detection. Requires Screen Recording permission.")
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                             .lineSpacing(2)

@@ -101,7 +101,7 @@ public sealed class SystemAudioService : IDisposable
         float rms = VADProcessor.ComputeRMS(resampled);
         CurrentLevel = rms;
 
-        OnAudioChunk?.Invoke(new AudioChunk(resampled, rms, SpeakerLabel.Interviewer));
+        OnAudioChunk?.Invoke(new AudioChunk(resampled, rms, SpeakerLabel.Speaker));
     }
 
     private void OnRecordingStopped(object? sender, StoppedEventArgs e)

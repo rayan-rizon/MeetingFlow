@@ -22,6 +22,19 @@
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
 
+    <!-- URL Types -->
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>com.meetingflow.app</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>meetingflow</string>
+            </array>
+        </dict>
+    </array>
+
     <!-- macOS Deployment -->
     <key>LSMinimumSystemVersion</key>
     <string>13.0</string>

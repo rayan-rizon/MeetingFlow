@@ -18,20 +18,20 @@ public enum AudioSource: String, Sendable {
 /// Speech-to-Text coordinator with dual-pipeline support:
 ///
 /// **Microphone pipeline**: Candidate's voice → labeled `.candidate`
-/// **System audio pipeline**: Interviewer's voice from Zoom/Meet → labeled `.interviewer`
+/// **System audio pipeline**: Speaker's voice from Zoom/Meet → labeled `.speaker`
 ///
 /// **Speaker attribution strategy** (when system audio capture is active):
 ///
 /// 1. **Energy tracking** — Every system audio chunk's RMS energy is tracked in
-///    real-time (no VAD delay). When system audio has energy, we know the interviewer
+///    real-time (no VAD delay). When system audio has energy, we know the speaker
 ///    is currently speaking through the system speakers.
 ///
 /// 2. **Mic suppression** — While system audio has energy, the microphone pipeline
-///    is suppressed because any mic audio is speaker bleed-through (the interviewer's
+///    is suppressed because any mic audio is speaker bleed-through (the speaker's
 ///    voice picked up by the Mac mic). The system audio pipeline handles transcription.
 ///
 /// 3. **Fallback re-labeling** — If a mic transcription slips through during active
-///    system audio, it is re-labeled as `.interviewer` instead of `.candidate`.
+///    system audio, it is re-labeled as `.speaker` instead of `.candidate`.
 ///
 /// 4. **Text de-duplication** — Prevents duplicate entries when both pipelines
 ///    produce transcriptions for the same speech.
@@ -41,8 +41,10 @@ public final class STTService: ObservableObject {
     // MARK: - Published State
 
     @Published public private(set) var isListening       = false
+    @Published public var errorMessage: String?          = nil
+    @Published public var warningMessage: String?       = nil
     @Published public private(set) var partialTranscript = ""
-    @Published public private(set) var interviewerPartialTranscript = ""
+    @Published public private(set) var speakerPartialTranscript = ""
     @Published public private(set) var currentLanguage   = "en"
     @Published public private(set) var isSpeechDetected  = false
     @Published public private(set) var isModelLoading      = false
@@ -56,8 +58,8 @@ public final class STTService: ObservableObject {
     /// Drives the live audio level bars in the candidate transcript bubble.
     @Published public private(set) var micLevel: Float = 0.0
     /// True when the system audio pipeline has active VAD speech or energy within the 2s window.
-    /// Allows the interviewer bubble to appear before the first partial word arrives.
-    @Published public private(set) var isInterviewerSpeechActive: Bool = false
+    /// Allows the speaker bubble to appear before the first partial word arrives.
+    @Published public private(set) var isSpeakerSpeechActive: Bool = false
     
     /// Current state of the candidate's speech delivery (pace and tone).
     public enum DeliveryState: String, Sendable {
@@ -79,7 +81,7 @@ public final class STTService: ObservableObject {
         set { micTurn.confirmedText = newValue }
     }
 
-    private var confirmedInterviewerTranscript: String {
+    private var confirmedSpeakerTranscript: String {
         get { systemTurn.confirmedText }
         set { systemTurn.confirmedText = newValue }
     }
@@ -87,7 +89,7 @@ public final class STTService: ObservableObject {
     /// Timer that commits the accumulated turn after a silence period.
     /// If speech resumes before it fires, the turn continues.
     private var turnCommitTimer: Timer?
-    private var interviewerTurnCommitTimer: Timer?
+    private var speakerTurnCommitTimer: Timer?
 
     // MARK: - Deferred Commit Flags (P0 race-condition fix)
 
@@ -100,7 +102,7 @@ public final class STTService: ObservableObject {
         set { micTurn.deferredCommitRequestID = newValue ? micTurn.requestID : nil }
     }
 
-    private var interviewerCommitDeferredPending: Bool {
+    private var speakerCommitDeferredPending: Bool {
         get { systemTurn.deferredCommitRequestID != nil }
         set { systemTurn.deferredCommitRequestID = newValue ? systemTurn.requestID : nil }
     }
@@ -109,7 +111,7 @@ public final class STTService: ObservableObject {
     /// If new speech starts within `continuationWindow` of the last segment end,
     /// it's treated as a continuation of the same turn (no transcript reset).
     private var lastMicSpeechEndTime: Date?
-    private var lastInterviewerSpeechEndTime: Date?
+    private var lastSpeakerSpeechEndTime: Date?
 
     /// Window within which new speech is considered a continuation of the previous turn.
     private let continuationWindow: TimeInterval = 5.0
@@ -131,7 +133,7 @@ public final class STTService: ObservableObject {
 
     /// When the system audio pipeline last had a chunk with non-trivial energy.
     /// Updated on EVERY system audio chunk — no VAD delay.
-    /// This is the primary signal for "the interviewer is currently speaking."
+    /// This is the primary signal for "the speaker is currently speaking."
     private var lastSystemAudioEnergyTime: Date?
 
     /// Minimum RMS energy to consider system audio "active" (not silence/noise).
@@ -140,13 +142,13 @@ public final class STTService: ObservableObject {
     private let systemAudioEnergyThreshold: Float = AppConfig.systemAudioEnergyThreshold
 
     /// How long after the last energetic system audio chunk we consider
-    /// the interviewer as "still speaking" (covers natural word pauses).
+    /// the speaker as "still speaking" (covers natural word pauses).
     private let systemAudioActiveWindow: TimeInterval = 2.0
 
     /// Narrower attribution window used to decide whether mic text is bleed-through.
     private let systemAudioAttributionWindow: TimeInterval = 0.45
 
-    /// Whether system audio is currently playing (interviewer is speaking).
+    /// Whether system audio is currently playing (speaker is speaking).
     /// Based on raw energy tracking — fires within milliseconds, no VAD delay.
     private var isSystemAudioPlayingNow: Bool {
         guard isSystemAudioServiceRunning,
@@ -224,7 +226,7 @@ public final class STTService: ObservableObject {
         isSystemAudioServiceRunning = false
         lastSystemAudioSpeechTime = nil
         lastSystemAudioEnergyTime = nil
-        isInterviewerSpeechActive = false
+        isSpeakerSpeechActive = false
         systemAudioConsecutiveActiveChunks = 0
         lastSystemAudioTranscription = nil
         lastMicTranscription = nil
@@ -306,17 +308,19 @@ public final class STTService: ObservableObject {
         systemPipeline.reset()
         totalSystemAudioChunks = 0
         partialTranscript = ""
-        interviewerPartialTranscript = ""
+        speakerPartialTranscript = ""
+        errorMessage = nil
+        warningMessage = nil
         micTurn.reset()
         systemTurn.reset()
         cancelTurnCommitTimers()
         isSpeechDetected  = false
         refreshCloudTranscribing()
         micLevel = 0.0
-        isInterviewerSpeechActive = false
+        isSpeakerSpeechActive = false
         systemAudioConsecutiveActiveChunks = 0
         lastMicSpeechEndTime = nil
-        lastInterviewerSpeechEndTime = nil
+        lastSpeakerSpeechEndTime = nil
         lastApplePartialUpdateTime.removeAll()
 
         // Subscribe to microphone audio
@@ -374,7 +378,7 @@ public final class STTService: ObservableObject {
         isListening      = false
         isSpeechDetected = false
         micLevel = 0.0
-        isInterviewerSpeechActive = false
+        isSpeakerSpeechActive = false
         systemAudioConsecutiveActiveChunks = 0
         cancellables.removeAll()
         micPipeline.reset()
@@ -386,11 +390,11 @@ public final class STTService: ObservableObject {
         lastSystemAudioTranscription = nil
         lastMicTranscription = nil
         partialTranscript = ""
-        interviewerPartialTranscript = ""
+        speakerPartialTranscript = ""
         cancelTurnCommitTimers()
         systemAudioLevel = 0.0
         lastMicSpeechEndTime = nil
-        lastInterviewerSpeechEndTime = nil
+        lastSpeakerSpeechEndTime = nil
         refreshCloudTranscribing()
         stopSilenceTimer()
         AppLogger.stt.info("STTService: stopped listening")
@@ -536,14 +540,14 @@ public final class STTService: ObservableObject {
                 if totalSystemAudioChunks <= 5 {
                     systemAudioDiagnostic = "Chunks flowing (\(totalSystemAudioChunks)) — no energy yet"
                 }
+                        // Update speaker-speech-active state for UI (drives bubble visibility).
+                // Mirrors isSystemAudioPlayingNow so the bubble appears before text arrives.
+                let speakerActive = systemPipeline.isSpeechDetected || isSystemAudioPlayingNow
+                if isSpeakerSpeechActive != speakerActive {
+                    isSpeakerSpeechActive = speakerActive
+                }
             }
 
-            // Update interviewer-speech-active state for UI (drives bubble visibility).
-            // Mirrors isSystemAudioPlayingNow so the bubble appears before text arrives.
-            let interviewerActive = systemPipeline.isSpeechDetected || isSystemAudioPlayingNow
-            if isInterviewerSpeechActive != interviewerActive {
-                isInterviewerSpeechActive = interviewerActive
-            }
         }
 
         // ════════════════════════════════════════════════════════════════
@@ -616,9 +620,9 @@ public final class STTService: ObservableObject {
                     // Otherwise it's a new turn — but DON'T clear here; let commit timer handle it.
                     // The confirmed transcript persists until committed.
                 } else {
-                    interviewerTurnCommitTimer?.invalidate()
-                    interviewerTurnCommitTimer = nil
-                    interviewerCommitDeferredPending = false
+                    speakerTurnCommitTimer?.invalidate()
+                    speakerTurnCommitTimer = nil
+                    speakerCommitDeferredPending = false
                 }
             }
             pipeline.isSpeechDetected = true
@@ -691,7 +695,7 @@ public final class STTService: ObservableObject {
                     self.voiceDeliveryState = .good
                 }
             } else {
-                lastInterviewerSpeechEndTime = Date()
+                lastSpeakerSpeechEndTime = Date()
             }
 
             let finalSamples = pipeline.speechFrames
@@ -743,7 +747,7 @@ public final class STTService: ObservableObject {
                         self.isSystemTranscribing = false
                         if self.systemTurn.deferredCommitRequestID == generation {
                             self.systemTurn.deferredCommitRequestID = nil
-                            AppLogger.stt.info("⚡ Interviewer: Deferred commit triggered at task end")
+                            AppLogger.stt.info("⚡ Speaker: late transcription arrived after deferred commit — committing immediately")
                             self.commitPendingTurn(source: .systemAudio)
                         }
                     }
@@ -770,12 +774,12 @@ public final class STTService: ObservableObject {
             if isProlongedSilence { isProlongedSilence = false }
         }
 
-        // Refresh interviewer-active state after VAD has processed this chunk.
+        // Refresh speaker-active state after VAD has processed this chunk.
         // systemPipeline.isSpeechDetected may have changed above, so re-sync the published flag.
         if source == .systemAudio {
             let nowActive = systemPipeline.isSpeechDetected || isSystemAudioPlayingNow
-            if isInterviewerSpeechActive != nowActive {
-                isInterviewerSpeechActive = nowActive
+            if isSpeakerSpeechActive != nowActive {
+                isSpeakerSpeechActive = nowActive
             }
         }
     }
@@ -998,12 +1002,12 @@ public final class STTService: ObservableObject {
 
                     if turn.deferredCommitRequestID == generation {
                         turn.deferredCommitRequestID = nil
-                        AppLogger.stt.info("⚡ Interviewer: late transcription arrived after deferred commit — committing immediately")
+                        AppLogger.stt.info("⚡ Speaker: late transcription arrived after deferred commit — committing immediately")
                         commitPendingTurn(source: .systemAudio)
                         return
                     }
 
-                    // ── Post-final commit acceleration (interviewer) ───────────────
+                    // ── Post-final commit acceleration (speaker) ───────────────
                     scheduleTurnCommit(source: .systemAudio, delayOverride: AppConfig.postTranscriptionCommitDelay)
                 }
                 turn.finalState = .finalReady
@@ -1055,7 +1059,7 @@ public final class STTService: ObservableObject {
             // Don't emit the turn here — defer to turn commit timer.
             // The turn text will be the full accumulated transcript when committed.
             // But update the last known speaker/category for the commit.
-            AppLogger.stt.info("📝 \(srcName) Segment appended to accumulated transcript (\(source == .microphone ? self.confirmedMicTranscript.count : self.confirmedInterviewerTranscript.count) chars total)")
+            AppLogger.stt.info("📝 \(srcName) Segment appended to accumulated transcript (\(source == .microphone ? self.confirmedMicTranscript.count : self.confirmedSpeakerTranscript.count) chars total)")
 
             // NOTE: partialTranscript stays visible with accumulated text
             // (no clearing here — commit timer handles final clearing)
@@ -1088,16 +1092,16 @@ public final class STTService: ObservableObject {
     }
 
     private func partialTranscript(for source: AudioSource) -> String {
-        source == .microphone ? partialTranscript : interviewerPartialTranscript
+        source == .microphone ? partialTranscript : speakerPartialTranscript
     }
 
     private func setPartialTranscript(_ text: String, for source: AudioSource) {
         if source == .microphone {
             // ── Energy-based mic suppression ──────────────────────────────────
-            // When system audio is actively playing (interviewer speaking through
+            // When system audio is actively playing (speaker speaking through
             // speakers), the mic picks up bleed-through. Suppress ALL mic partials
             // unless the mic level is significantly stronger than system audio
-            // (indicating the user is deliberately speaking over the interviewer).
+            // (indicating the user is deliberately speaking over the speaker).
             // This is language-agnostic and more reliable than text-similarity matching.
             if isSystemAudioServiceRunning && isSystemAudioPlayingNow && !text.isEmpty {
                 let micIsLouder = micLevel > systemAudioLevel * 2.5
@@ -1113,7 +1117,7 @@ public final class STTService: ObservableObject {
             if isSystemAudioServiceRunning && !text.isEmpty {
                 let isBleed = Self.shouldSuppressMicDuplicateInterviewer(
                     micText: text,
-                    systemTexts: [interviewerPartialTranscript] + liveSystemTranscriptCandidates(),
+                    systemTexts: [speakerPartialTranscript] + liveSystemTranscriptCandidates(),
                     systemAudioEnabled: true,
                     recentSystemActivity: true
                 )
@@ -1124,7 +1128,7 @@ public final class STTService: ObservableObject {
             }
             partialTranscript = text
         } else {
-            interviewerPartialTranscript = text
+            speakerPartialTranscript = text
         }
     }
 
@@ -1354,8 +1358,8 @@ public final class STTService: ObservableObject {
 
     private func liveSystemTranscriptCandidates() -> [String] {
         var texts: [String] = []
-        texts.append(interviewerPartialTranscript)
-        texts.append(confirmedInterviewerTranscript)
+        texts.append(speakerPartialTranscript)
+        texts.append(confirmedSpeakerTranscript)
         if let lastSystemAudioTranscription {
             texts.append(lastSystemAudioTranscription.text)
         }
@@ -1479,8 +1483,8 @@ public final class STTService: ObservableObject {
                 Task { @MainActor in self.commitPendingTurn(source: .microphone) }
             }
         } else {
-            interviewerTurnCommitTimer?.invalidate()
-            interviewerTurnCommitTimer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [weak self] _ in
+            speakerTurnCommitTimer?.invalidate()
+            speakerTurnCommitTimer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [weak self] _ in
                 guard let self else { return }
                 Task { @MainActor in self.commitPendingTurn(source: .systemAudio) }
             }
@@ -1503,10 +1507,10 @@ public final class STTService: ObservableObject {
             turnCommitTimer?.invalidate()
             turnCommitTimer = nil
         } else {
-            text = confirmedInterviewerTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
-            confirmedInterviewerTranscript = ""
-            interviewerTurnCommitTimer?.invalidate()
-            interviewerTurnCommitTimer = nil
+            text = confirmedSpeakerTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
+            confirmedSpeakerTranscript = ""
+            speakerTurnCommitTimer?.invalidate()
+            speakerTurnCommitTimer = nil
         }
 
         guard !text.isEmpty else {
@@ -1519,8 +1523,8 @@ public final class STTService: ObservableObject {
                 micCommitDeferredPending = true
                 AppLogger.stt.warning("⚠️ Mic commit timer fired with empty buffer — deferring until transcription arrives")
             } else {
-                interviewerCommitDeferredPending = true
-                AppLogger.stt.warning("⚠️ Interviewer commit timer fired with empty buffer — deferring until transcription arrives")
+                speakerCommitDeferredPending = true
+                AppLogger.stt.warning("⚠️ Speaker commit timer fired with empty buffer — deferring until transcription arrives")
             }
             return
         }
@@ -1531,12 +1535,12 @@ public final class STTService: ObservableObject {
                 micText: text,
                 systemTexts: liveSystemTranscriptCandidates(),
                 systemAudioEnabled: isSystemAudioServiceRunning,
-                recentSystemActivity: isSystemAudioRecentlyActiveForAttribution || isSystemAudioFlowing || isInterviewerSpeechActive
+                recentSystemActivity: isSystemAudioRecentlyActiveForAttribution || isSystemAudioFlowing || isSpeakerSpeechActive
            ) {
             partialTranscript = ""
             turn.speakerOverride = .interviewer
             turn.finalState = .committed
-            AppLogger.stt.info("🔇 Suppressed mic turn that overlaps live interviewer/system transcript")
+            AppLogger.stt.info("🔇 Suppressed mic turn that overlaps live speaker/system transcript")
             return
         }
 
@@ -1561,7 +1565,7 @@ public final class STTService: ObservableObject {
             utteranceIntent: analysis.intent
         )
 
-        let speakerName = speaker == .interviewer ? "INTERVIEWER" : "CANDIDATE"
+        let speakerName = speaker == .interviewer ? "SPEAKER" : "CANDIDATE"
         let srcName = source == .microphone ? "🎤" : "🔊"
         AppLogger.stt.info("📢 \(srcName) COMMITTED Turn: \"\(conversationTurn.text.prefix(60), privacy: .public)…\" speaker=\(speakerName, privacy: .public)")
         EventBus.shared.publish(.transcriptionFinal(conversationTurn))
@@ -1576,7 +1580,7 @@ public final class STTService: ObservableObject {
         if source == .microphone {
             self.partialTranscript = ""
         } else {
-            self.interviewerPartialTranscript = ""
+            self.speakerPartialTranscript = ""
         }
         turnAssembly(for: source).speakerOverride = nil
         turnAssembly(for: source).finalState = .committed
@@ -1587,8 +1591,8 @@ public final class STTService: ObservableObject {
     private func cancelTurnCommitTimers() {
         turnCommitTimer?.invalidate()
         turnCommitTimer = nil
-        interviewerTurnCommitTimer?.invalidate()
-        interviewerTurnCommitTimer = nil
+        speakerTurnCommitTimer?.invalidate()
+        speakerTurnCommitTimer = nil
     }
 
     nonisolated static func commitDelay(engine: TranscriptionEngine, hasConfirmedText: Bool) -> TimeInterval {
@@ -1617,7 +1621,7 @@ public final class STTService: ObservableObject {
         }
 
         // Hardware-based speaker separation:
-        // Mic = you (candidate), System Audio = other person (interviewer).
+        // Mic = you (candidate), System Audio = other person (speaker).
         // When system audio is OFF (mic-only mode), all speech is labeled as candidate.
         // The user can manually trigger AI responses via hotkey (⌥Space) in mic-only mode.
         return source == .systemAudio ? .interviewer : .candidate

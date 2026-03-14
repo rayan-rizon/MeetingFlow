@@ -81,7 +81,7 @@ internal sealed class WindowsResponseManager : IDisposable
         TurnAnalysis? analysis = null;
         var category = "General";
 
-        if (evt.Speaker == SpeakerLabel.Interviewer)
+        if (evt.Speaker == SpeakerLabel.Speaker)
         {
             var classifiedCategory = _contextManager.Classify(evt.Text).ToDisplayCategory();
             analysis = AnalyzeTurn(evt.Text, classifiedCategory);
@@ -103,7 +103,7 @@ internal sealed class WindowsResponseManager : IDisposable
             Category = category
         });
 
-        if (evt.Speaker != SpeakerLabel.Interviewer)
+        if (evt.Speaker != SpeakerLabel.Speaker)
         {
             CancelPendingWork();
             return;
@@ -434,7 +434,7 @@ internal sealed class WindowsResponseManager : IDisposable
             SessionCost += EstimateCost(inputTokens, outputTokens, ResolveBillingModel(billingModel ?? _preferences.SelectedModel));
         }
 
-        AttachResponseToLatestInterviewerTurn(responseText, category);
+        AttachResponseToLatestSpeakerTurn(responseText, category);
 
         EventBus.Shared.PublishResponseComplete(new ResponseCompleteEvent(
             responseId,
@@ -621,7 +621,7 @@ internal sealed class WindowsResponseManager : IDisposable
             .TakeLast(AppConfig.FollowUpContextTurns)
             .Select(turn => turn.Speaker.ToLowerInvariant() switch
             {
-                "interviewer" => $"Interviewer: {turn.Text}",
+                "speaker" => $"Speaker: {turn.Text}",
                 "candidate" => $"You: {turn.Text}",
                 _ => turn.Text
             }));
@@ -646,7 +646,7 @@ Active Profile:
 {string.Join("\n", profileLines)}
 
 Current Question Category: {category}
-Current Interviewer Question: {question}
+Current Speaker Question: {question}
 
 Recent Conversation:
 {(string.IsNullOrWhiteSpace(recentHistory) ? "No recent history." : recentHistory)}
@@ -666,7 +666,7 @@ Recent Conversation:
         if (relevantTurns.Count > 0)
         {
             var lastTurn = relevantTurns[^1];
-            if (string.Equals(lastTurn.Speaker, "interviewer", StringComparison.OrdinalIgnoreCase) &&
+            if (string.Equals(lastTurn.Speaker, "speaker", StringComparison.OrdinalIgnoreCase) &&
                 string.Equals(lastTurn.Text, currentQuestion, StringComparison.Ordinal))
             {
                 relevantTurns.RemoveAt(relevantTurns.Count - 1);
@@ -675,7 +675,7 @@ Recent Conversation:
 
         if (relevantTurns.Count == 0)
         {
-            return "=== Start of Interview ===";
+            return "=== Start of Session ===";
         }
 
         int retainedTurns = Math.Min(relevantTurns.Count, AppConfig.SummarizedHistoryRetentionTurns);
@@ -693,9 +693,9 @@ Recent Conversation:
             sections.Add("=== Earlier Conversation Summary ===\n" + summary);
         }
 
-        var lines = recentTurns.Select(turn => turn.Speaker switch
+        var lines = recentTurns.Select(turn => turn.Speaker.ToLowerInvariant() switch
         {
-            "interviewer" => $"Interviewer: {turn.Text}",
+            "speaker" or "interviewer" => $"Speaker: {turn.Text}",
             "candidate" => $"You: {turn.Text}",
             _ => turn.Text
         });
@@ -707,7 +707,7 @@ Recent Conversation:
 
         return sections.Count > 0
             ? string.Join("\n\n", sections)
-            : "=== Start of Interview ===";
+            : "=== Start of Session ===";
     }
 
     private string BuildHistorySection(string currentQuestion)
@@ -764,6 +764,14 @@ Recent Conversation:
             prompt.AppendLine(ClampProfileText(profile.ExtraContext, AppConfig.PromptExtraContextMaxCharacters));
             prompt.AppendLine();
         }
+
+        var screenContext = ViewModels.WindowsScreenContextBridge.SharedContext;
+        if (!string.IsNullOrWhiteSpace(screenContext))
+        {
+            prompt.AppendLine("ACTIVE SCREEN CONTEXT (User's Screen content right now):");
+            prompt.AppendLine(ClampProfileText(screenContext, 500));
+            prompt.AppendLine();
+        }
         
         prompt.AppendLine("HARD RULES - follow these without exception:");
         prompt.AppendLine("1. Never use placeholders like [Company Name] or [Insert Topic]. Make up a realistic sounding detail if forced to.");
@@ -786,7 +794,7 @@ Recent Conversation:
     {
         return (meetingType?.ToLowerInvariant() ?? "") switch
         {
-            "interview" => "You are a job candidate in a real interview. You are not an AI. Treat the 'Interviewer' as the hiring manager or recruiter evaluating you. Provide specific, compelling answers about your experience.\nNarrate your experience as a story. Structure your thoughts clearly, but do not announce frameworks like 'STAR'. Start with your core point, explain what you did, and end with the outcome.",
+            "interview" => "You are a participant in a real professional session. You are not an AI. Treat the 'Speaker' as the person evaluating or interviewing you. Provide specific, compelling answers about your experience.\nNarrate your experience as a story. Structure your thoughts clearly, but do not announce frameworks like 'STAR'. Start with your core point, explain what you did, and end with the outcome.",
             "business_meeting" or "businessmeeting" => "You are a credible, informed colleague in a business meeting. You understand the business context and speak directly to goals, risks, and next steps. You expect back-and-forth discussion.",
             "casual" => "You are chatting casually. You are relaxed, friendly, and natural. You don't need to sound polished or rehearsed. Feel free to think out loud.",
             "presentation" or "training" => "You are the expert in the room delivering a presentation or training session. You are authoritative but accessible. Your goal is clarity, ensuring the audience walks away with key takeaways.",
@@ -1501,11 +1509,12 @@ Recent Conversation:
         return flattened[..maxLength].Trim();
     }
 
-    private void AttachResponseToLatestInterviewerTurn(string responseText, string category)
+    private void AttachResponseToLatestSpeakerTurn(string responseText, string category)
     {
         for (int index = _sessionTurns.Count - 1; index >= 0; index--)
         {
-            if (!string.Equals(_sessionTurns[index].Speaker, "interviewer", StringComparison.OrdinalIgnoreCase))
+            var s = _sessionTurns[index].Speaker.ToLowerInvariant();
+            if (s != "speaker" && s != "interviewer")
             {
                 continue;
             }
@@ -1518,7 +1527,7 @@ Recent Conversation:
         _sessionTurns.Add(new ConversationTurn
         {
             Timestamp = DateTime.UtcNow,
-            Speaker = "interviewer",
+            Speaker = "speaker",
             Text = string.Empty,
             Category = category,
             AiResponse = responseText

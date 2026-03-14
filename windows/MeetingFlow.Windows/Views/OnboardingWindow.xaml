@@ -112,14 +112,14 @@
                             <Border Style="{StaticResource SecondarySectionCardStyle}">
                                 <StackPanel>
                                     <TextBlock Text="System Audio" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,8" />
-                                    <TextBlock Text="Enable system-audio capture later in Settings if you want interviewer attribution from loopback audio." Style="{StaticResource BodyTextStyle}" />
+                                    <TextBlock Text="Enable system-audio capture later in Settings if you want speaker attribution from loopback audio." Style="{StaticResource BodyTextStyle}" />
                                 </StackPanel>
                             </Border>
                         </StackPanel>
 
                         <StackPanel Visibility="{Binding IsStep2, Converter={StaticResource BoolToVis}}" Margin="0,0,0,24">
                             <TextBlock Text="Set up your account." Style="{StaticResource PageTitleStyle}" Margin="0,0,0,12" />
-                            <TextBlock Text="Sign in or sign up to securely pair your settings and sync interview history." Style="{StaticResource PageSubtitleStyle}" Margin="18,0,18,28" />
+                            <TextBlock Text="Sign in or sign up to securely pair your settings and sync session history." Style="{StaticResource PageSubtitleStyle}" Margin="18,0,18,28" />
 
                             <Border Style="{StaticResource SecondarySectionCardStyle}" Padding="2" Margin="0,0,0,20">
                                 <Grid>
@@ -196,7 +196,7 @@
                                                         </DataTrigger>
                                                     </Style.Triggers>
                                                 </Style>
-                                            </Button.Style>
+                                        </Button.Style>
                                         </Button>
                                     </StackPanel>
 
@@ -268,7 +268,7 @@
 
                         <StackPanel Visibility="{Binding IsStep5, Converter={StaticResource BoolToVis}}">
                             <TextBlock Text="Learn the hotkeys." Style="{StaticResource PageTitleStyle}" Margin="0,0,0,12" />
-                            <TextBlock Text="Keep the overlay compact while the interview runs, then expand it only when you need transcript and answer detail." Style="{StaticResource PageSubtitleStyle}" Margin="18,0,18,28" />
+                            <TextBlock Text="Keep the overlay compact while the session runs, then expand it only when you need transcript and answer detail." Style="{StaticResource PageSubtitleStyle}" Margin="18,0,18,28" />
 
                             <Border Style="{StaticResource SectionCardStyle}">
                                 <StackPanel>
@@ -304,7 +304,7 @@
                                 <StackPanel>
                                     <TextBlock Text="What happens next" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,10" />
                                     <TextBlock Text="The overlay starts in a compact top-centered bar and expands downward when you open transcript mode." Style="{StaticResource BodyTextStyle}" Margin="0,0,0,10" />
-                                    <TextBlock Text="The active profile, interview language, and Whisper default are already saved." Style="{StaticResource BodyTextStyle}" Margin="0,0,0,10" />
+                                    <TextBlock Text="The active profile, meeting language, and Whisper default are already saved." Style="{StaticResource BodyTextStyle}" Margin="0,0,0,10" />
                                     <TextBlock Text="AI controls, privacy settings, and history management now live in Settings." Style="{StaticResource BodyTextStyle}" />
                                 </StackPanel>
                             </Border>

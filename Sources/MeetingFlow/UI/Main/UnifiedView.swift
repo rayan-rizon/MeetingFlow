@@ -11,6 +11,13 @@ struct UnifiedView: View {
     
     var body: some View {
         VStack(spacing: 0) {
+            // ── Error/Warning Banner ──────────────────────────
+            if let error = sttService.errorMessage {
+                WarningBannerView(message: error, isError: true)
+            } else if let warning = sttService.warningMessage {
+                WarningBannerView(message: warning, isError: false)
+            }
+
             // ── Top Control Bar ──────────────────────────────────
             ControlBarView()
                 .zIndex(1) // Keep bar on top
@@ -28,41 +35,48 @@ struct UnifiedView: View {
                     .fill(isResizing ? Color.primary.opacity(0.15) : Color.clear)
                 
                 if !isResizing {
-                    backgroundShape
-                        .fill(colorScheme == .dark ? Color.black.opacity(0.15) : Color.white.opacity(0.4))
-                    
-                    backgroundShape
-                        .fill(.ultraThinMaterial)
-                    
-                    // Subtle premium gradient for depth
-                    backgroundShape
-                        .fill(
-                            LinearGradient(
-                                colors: [
-                                    Color.adaptiveHighlight,
-                                    Color.primary.opacity(0.02)
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
+                    if colorScheme == .dark {
+                        // Deep, dark liquid
+                        backgroundShape
+                            .fill(Color.black.opacity(0.85))
+                        backgroundShape
+                            .fill(.thickMaterial)
+                    } else {
+                        // Clean liquid white, no gradient
+                        backgroundShape
+                            .fill(Color.white.opacity(0.85))
+                        backgroundShape
+                            .fill(.thinMaterial)
+                    }
                 }
             }
         )
         .clipShape(backgroundShape)
         .overlay(
-            backgroundShape
-                .stroke(
-                    LinearGradient(
-                        colors: [
-                            Color.adaptiveStroke,
-                            Color.primary.opacity(0.05)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 0.5
-                )
+            Group {
+                if showTranscript {
+                    if colorScheme == .dark {
+                        backgroundShape
+                            .stroke(
+                                LinearGradient(
+                                    colors: [
+                                        Color.white.opacity(0.18),
+                                        Color.clear,
+                                        Color.white.opacity(0.05)
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                ),
+                                lineWidth: 0.8
+                            )
+                    } else {
+                        // Pure liquid white edge
+                        backgroundShape
+                            .stroke(Color.white, lineWidth: 1.5)
+                            .shadow(color: Color.black.opacity(0.05), radius: 1, x: 0, y: 1)
+                    }
+                }
+            }
         )
         .onReceive(NotificationCenter.default.publisher(for: .toggleTranscript)) { _ in
             withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
@@ -138,10 +152,6 @@ struct ResizeHandle: View {
 
 // Removed ResizeCursorModifier as cursor is now handled by NSView layer
 
-extension Notification.Name {
-    static let toggleTranscript = Notification.Name("toggleTranscript")
-    static let showTranscript = Notification.Name("showTranscript")
-}
 
 // MARK: - AppKit Resize Handle
 

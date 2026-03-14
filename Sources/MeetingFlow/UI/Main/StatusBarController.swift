@@ -69,7 +69,7 @@ public final class StatusBarController {
 
         // Toggle interview — directly calls STTService + AudioCaptureService
         let listenItem = NSMenuItem(
-            title: "Start Interview",
+            title: "Start Meeting",
             action: #selector(toggleInterview),
             keyEquivalent: "l"
         )
@@ -246,7 +246,7 @@ public final class StatusBarController {
     // MARK: - State Updates
 
     public func updateInterviewState(_ isListening: Bool) {
-        let title = isListening ? "Stop Interview" : "Start Interview"
+        let title = isListening ? "Stop Meeting" : "Start Meeting"
         interviewMenuItem?.title = title
 
         let iconName = isListening ? "waveform.circle.fill" : "waveform.circle"

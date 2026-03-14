@@ -1,0 +1,72 @@
+import SwiftUI
+
+/// A premium, actionable banner for displaying pervasive errors or warnings at the top of the Unified interface.
+struct WarningBannerView: View {
+    let message: String
+    let isError: Bool
+    
+    var body: some View {
+        HStack(spacing: 12) {
+            // Icon with subtle glow
+            ZStack {
+                Circle()
+                    .fill((isError ? Color.red : Color.orange).opacity(0.15))
+                    .frame(width: 28, height: 28)
+                
+                Image(systemName: isError ? "exclamationmark.octagon.fill" : "exclamationmark.triangle.fill")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(isError ? Color.red : Color.orange)
+            }
+            
+            Text(message)
+                .font(.system(size: 13, weight: .medium, design: .rounded))
+                .foregroundColor(.primary)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+            
+            Spacer()
+            
+            // Action Button
+            Button(action: {
+                EventBus.shared.publish(.settingsOpenRequested(tab: "Audio"))
+            }) {
+                HStack(spacing: 4) {
+                    Text("Settings")
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .bold))
+                }
+                .font(.system(size: 11, weight: .bold, design: .rounded))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(
+                    Capsule()
+                        .fill(Color.primary.opacity(0.05))
+                )
+                .overlay(
+                    Capsule()
+                        .stroke(Color.primary.opacity(0.1), lineWidth: 0.5)
+                )
+            }
+            .buttonStyle(.plain)
+            .help("Open Settings to resolve this issue")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(
+            ZStack {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(.ultraThinMaterial)
+                
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill((isError ? Color.red : Color.orange).opacity(0.05))
+            }
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke((isError ? Color.red : Color.orange).opacity(0.15), lineWidth: 0.5)
+        )
+        .padding(.horizontal, 8)
+        .padding(.top, 8)
+        .transition(.move(edge: .top).combined(with: .opacity))
+    }
+}

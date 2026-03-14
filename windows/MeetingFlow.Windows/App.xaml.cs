@@ -179,7 +179,7 @@ public partial class App : Application
         menu.Items.Add(_statsItem);
         menu.Items.Add(new System.Windows.Controls.Separator());
 
-        _toggleInterviewItem = new System.Windows.Controls.MenuItem { Header = "Start Interview" };
+        _toggleInterviewItem = new System.Windows.Controls.MenuItem { Header = "Start Meeting" };
         _toggleInterviewItem.Click += (_, _) => ToggleInterview();
         menu.Items.Add(_toggleInterviewItem);
 
@@ -227,6 +227,11 @@ public partial class App : Application
         _hotkeys.OnNextResponse += () => _overlayViewModel?.NextResponseCommand.Execute(null);
         _hotkeys.OnPrevResponse += () => _overlayViewModel?.PrevResponseCommand.Execute(null);
         _hotkeys.OnNewSession += () => _overlayViewModel?.ClearHistoryCommand.Execute(null);
+        _hotkeys.OnCaptureScreen += () =>
+        {
+            EventBus.Shared.PublishScreenCaptureRequested();
+            _ = ViewModels.ScreenCaptureViewModel.Shared.TriggerCaptureAsync();
+        };
     }
 
     private void MoveOverlayWindow(int direction)
@@ -318,7 +323,7 @@ public partial class App : Application
 
         if (_toggleInterviewItem is not null && _session is not null)
         {
-            _toggleInterviewItem.Header = _session.IsSessionActive ? "Stop Interview" : "Start Interview";
+            _toggleInterviewItem.Header = _session.IsSessionActive ? "Stop Meeting" : "Start Meeting";
         }
     }
 

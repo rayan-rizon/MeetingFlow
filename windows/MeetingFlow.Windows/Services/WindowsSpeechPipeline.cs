@@ -28,7 +28,7 @@ internal sealed class WindowsSpeechPipeline : IDisposable
     private CancellationTokenSource? _systemCommitCts;
 
     private string _lastCandidatePartial = string.Empty;
-    private string _lastInterviewerPartial = string.Empty;
+    private string _lastSpeakerPartial = string.Empty;
     private (string Text, SpeakerLabel Speaker, DateTime Timestamp)? _lastCommittedTurn;
     private DateTime _lastSystemSpeechAt = DateTime.MinValue;
     private bool _systemAudioEnabled;
@@ -90,7 +90,7 @@ internal sealed class WindowsSpeechPipeline : IDisposable
         }
 
         _lastCandidatePartial = string.Empty;
-        _lastInterviewerPartial = string.Empty;
+        _lastSpeakerPartial = string.Empty;
         _lastCommittedTurn = null;
         _lastSystemSpeechAt = DateTime.MinValue;
         IsListening = false;
@@ -109,7 +109,7 @@ internal sealed class WindowsSpeechPipeline : IDisposable
         _micVad.Reset();
         _systemVad.Reset();
         _lastCandidatePartial = string.Empty;
-        _lastInterviewerPartial = string.Empty;
+        _lastSpeakerPartial = string.Empty;
         _lastCommittedTurn = null;
         _lastSystemSpeechAt = DateTime.MinValue;
         SpeechConfidenceAnalyzer.Shared.Reset();
@@ -162,7 +162,7 @@ internal sealed class WindowsSpeechPipeline : IDisposable
         }
 
         var vad = _systemVad.Process(chunk.Samples);
-        EventBus.Shared.PublishSpeechDetection(new SpeechDetectionEvent(vad.IsSpeech, SpeakerLabel.Interviewer, vad.Energy));
+        EventBus.Shared.PublishSpeechDetection(new SpeechDetectionEvent(vad.IsSpeech, SpeakerLabel.Speaker, vad.Energy));
 
         if (!vad.IsSpeech)
         {
@@ -177,8 +177,8 @@ internal sealed class WindowsSpeechPipeline : IDisposable
             TrimBuffer(_systemBuffer);
         }
 
-        _ = PublishPartialAsync(SpeakerLabel.Interviewer);
-        ScheduleCommit(SpeakerLabel.Interviewer);
+        _ = PublishPartialAsync(SpeakerLabel.Speaker);
+        ScheduleCommit(SpeakerLabel.Speaker);
     }
 
     private bool IsSystemAudioDominant(float micEnergy)
@@ -257,11 +257,11 @@ internal sealed class WindowsSpeechPipeline : IDisposable
             }
             else
             {
-                if (text == _lastInterviewerPartial)
+                if (text == _lastSpeakerPartial)
                 {
                     return;
                 }
-                _lastInterviewerPartial = text;
+                _lastSpeakerPartial = text;
             }
 
             EventBus.Shared.PublishPartialTranscription(new PartialTranscriptionEvent(text, speaker, true));
@@ -327,7 +327,7 @@ internal sealed class WindowsSpeechPipeline : IDisposable
             }
             else
             {
-                _lastInterviewerPartial = string.Empty;
+                _lastSpeakerPartial = string.Empty;
             }
 
             var evt = new TranscriptionEvent(text, speaker, confidence, language);

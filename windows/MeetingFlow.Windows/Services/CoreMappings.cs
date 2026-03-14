@@ -50,14 +50,14 @@ internal static class CoreMappings
 
     public static CoreSpeakerLabel ToCoreSpeaker(this SpeakerLabel speaker) => speaker switch
     {
-        SpeakerLabel.Interviewer => CoreSpeakerLabel.Interviewer,
+        SpeakerLabel.Speaker => CoreSpeakerLabel.Interviewer,
         SpeakerLabel.Candidate => CoreSpeakerLabel.Candidate,
         _ => CoreSpeakerLabel.Unknown,
     };
 
     public static string ToSessionSpeaker(this SpeakerLabel speaker) => speaker switch
     {
-        SpeakerLabel.Interviewer => "interviewer",
+        SpeakerLabel.Speaker => "speaker",
         SpeakerLabel.Candidate => "candidate",
         _ => "unknown",
     };

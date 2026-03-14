@@ -68,6 +68,7 @@ public sealed class AudioCaptureService : IDisposable
         {
             AppLogger.Audio.Error("Microphone start failed", ex);
             OnError?.Invoke($"Microphone start failed: {ex.Message}");
+            throw; // Re-throw so upstream can handle UI state changes
         }
 
         return Task.CompletedTask;

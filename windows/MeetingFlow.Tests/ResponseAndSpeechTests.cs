@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using MeetingFlow.Windows.Services;
+using MeetingFlow.Windows.ViewModels;
 using Xunit;
 
 namespace MeetingFlow.Tests;
@@ -96,6 +97,31 @@ public sealed class WindowsResponseManagerPromptTests
 
         Assert.Contains("Turn Intent: Statement", prompt);
         Assert.Contains("Your natural reply:", prompt);
+    }
+}
+
+public sealed class OverlayTranscriptVisibilityTests
+{
+    [Fact]
+    public void ShouldShowCandidateLiveBubble_HidesCandidateSideWhenOnlyListening()
+    {
+        Assert.False(OverlayViewModel.ShouldShowCandidateLiveBubble(
+            isListening: true,
+            hasCandidatePartialTranscript: false,
+            isCandidateTranscribing: false,
+            isCandidateCloudTranscribing: false,
+            isSpeechDetected: false));
+    }
+
+    [Fact]
+    public void ShouldShowCandidateLiveBubble_ShowsCandidateSideWhenCandidateIsActive()
+    {
+        Assert.True(OverlayViewModel.ShouldShowCandidateLiveBubble(
+            isListening: true,
+            hasCandidatePartialTranscript: false,
+            isCandidateTranscribing: false,
+            isCandidateCloudTranscribing: false,
+            isSpeechDetected: true));
     }
 }
 

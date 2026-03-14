@@ -199,8 +199,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         EventBus.shared.subscribe(filter: {
             if case .settingsOpenRequested = $0 { return true }
             return false
-        }) { [weak self] _ in
-            Task { @MainActor in self?.showSettings() }
+        }) { [weak self] event in
+            if case .settingsOpenRequested(let tab) = event {
+                Task { @MainActor in self?.showSettings(tabIdentifier: tab) }
+            }
         }
         .store(in: &cancellables)
 
@@ -260,6 +262,38 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         // NOTE: Overlay events (.overlayToggleRequested, .overlayShowRequested, .overlayHideRequested)
         // are handled exclusively by OverlayWindowController.subscribeToEvents().
         // Do NOT subscribe here — duplicate subscriptions cause toggle() to fire twice (show → hide → invisible).
+    }
+
+    // MARK: - URL Handling
+
+    public func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls {
+            handleIncomingURL(url)
+        }
+    }
+
+    private func handleIncomingURL(_ url: URL) {
+        guard url.scheme == "meetingflow" else { return }
+        
+        AppLogger.app.info("Received URL: \(url.absoluteString, privacy: .public)")
+        
+        if url.host == "subscription" {
+            if url.path == "/success" || url.path.hasPrefix("/success") {
+                AppLogger.app.info("Subscription successful, refreshing state...")
+                Task { @MainActor in
+                    await SubscriptionService.shared.refresh()
+                    self.showSettings(tabIdentifier: "billing")
+                }
+            } else if url.path == "/cancel" || url.path.hasPrefix("/cancel") {
+                AppLogger.app.info("Subscription checkout cancelled.")
+                Task { @MainActor in
+                    self.showSettings(tabIdentifier: "billing")
+                }
+            }
+        } else if url.host == "settings" {
+            let tab = url.path.replacingOccurrences(of: "/", with: "")
+            showSettings(tabIdentifier: tab.isEmpty ? nil : tab)
+        }
     }
 
     private func startServicesAsync() {
@@ -324,6 +358,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                 let granted = await capture.requestMicrophonePermission()
                 guard granted else {
                     AppLogger.audio.warning("⚠️ Microphone permission denied at startup")
+                    await MainActor.run { STTService.shared.errorMessage = "⚠️ Microphone access denied." }
                     return
                 }
 
@@ -331,25 +366,30 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                 // User previously denied — show guidance, don't trigger system dialog
                 AppLogger.audio.warning("⚠️ Microphone permission \(currentStatus == .denied ? "denied" : "restricted") — cannot start capture")
                 EventBus.shared.publish(.errorOccurred(.audioPermissionDenied))
+                await MainActor.run { STTService.shared.errorMessage = "⚠️ Microphone access denied. Check System Settings > Privacy & Security." }
                 return
 
             @unknown default:
                 AppLogger.audio.warning("⚠️ Unknown microphone authorization status")
+                await MainActor.run { STTService.shared.errorMessage = "⚠️ Unknown microphone authorization status." }
                 return
             }
 
             do {
                 try capture.startCapture()
-                STTService.shared.startListening()
+                await MainActor.run { STTService.shared.startListening() }
                 
                 // Restart system audio if it's enabled in Settings
                 if UserDefaults.standard.bool(forKey: "enableSystemAudio") {
                     await self.startSystemAudioCapture()
+                } else {
+                    await MainActor.run { STTService.shared.warningMessage = "⚠️ No System Audio — enable in Settings to capture Speaker." }
                 }
                 
                 AppLogger.audio.info("✅ Audio pipeline started — isCapturing=\(capture.isCapturing) isListening=\(STTService.shared.isListening)")
             } catch {
                 AppLogger.logError(error, context: "AppDelegate.startCapture", logger: AppLogger.audio)
+                await MainActor.run { STTService.shared.errorMessage = "⚠️ Failed to start microphone: \(error.localizedDescription)" }
             }
         }
     }
@@ -357,6 +397,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Stops the full audio capture → STT pipeline.
     public func stopAudioPipeline() {
         STTService.shared.stopListening()
+        STTService.shared.errorMessage = nil
+        STTService.shared.warningMessage = nil
         audioCaptureService?.stopCapture()
         audioCaptureService = nil
         
@@ -460,14 +502,19 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         override var canBecomeMain: Bool { true }
     }
 
-    public func showSettings() {
+    public func showSettings(tabIdentifier: String? = nil) {
         if let existing = settingsWindow, existing.isVisible {
             existing.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
+            // Push tab change if window is already open
+            if let tabIdentifier = tabIdentifier {
+                NotificationCenter.default.post(name: .settingsTabChange, object: tabIdentifier)
+            }
             return
         }
 
-        let hosting = NSHostingController(rootView: SettingsView())
+        let initialTab = SettingsView.SettingsTab(rawValue: tabIdentifier ?? "") ?? .jobProfile
+        let hosting = NSHostingController(rootView: SettingsView(initialTab: initialTab))
         let window = SettingsWindow(contentViewController: hosting)
         window.title = "Meeting Flow Settings"
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]

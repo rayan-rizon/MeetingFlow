@@ -13,7 +13,15 @@ struct TranscriptPanelView: View {
     @State private var showingOnlyPinned = false
     
     private var hasInterviewerTranscript: Bool {
-        !sttService.interviewerPartialTranscript.isEmpty
+        !sttService.speakerPartialTranscript.isEmpty
+    }
+
+    private var hasCandidateLiveActivity: Bool {
+        !sttService.partialTranscript.isEmpty ||
+        sttService.isSpeechDetected ||
+        sttService.isModelLoading ||
+        sttService.isMicCloudTranscribing ||
+        sttService.isMicTranscribing
     }
 
     /// History filtered by active search query and pinned state.
@@ -96,10 +104,10 @@ struct TranscriptPanelView: View {
                         }
 
                         // 1.5) Live Interviewer Partial Transcript
-                        if sttService.isListening && (hasInterviewerTranscript || sttService.isInterviewerSpeechActive || sttService.isSystemCloudTranscribing || sttService.isSystemTranscribing) {
+                        if sttService.isListening && (hasInterviewerTranscript || sttService.isSpeakerSpeechActive || sttService.isSystemCloudTranscribing || sttService.isSystemTranscribing) {
                             LiveTranscriptBubble(
                                 speaker: .interviewer,
-                                text: sttService.interviewerPartialTranscript,
+                                text: sttService.speakerPartialTranscript,
                                 fontSize: CGFloat(transcriptFontSize),
                                 level: sttService.systemAudioLevel,
                                 isCloudProcessing: sttService.isSystemCloudTranscribing || sttService.isSystemTranscribing
@@ -109,7 +117,7 @@ struct TranscriptPanelView: View {
                         }
 
                         // 2) Live Partial Transcript (Candidate)
-                        if sttService.isListening {
+                        if sttService.isListening && hasCandidateLiveActivity {
                             LiveTranscriptBubble(
                                 speaker: .candidate,
                                 text: sttService.partialTranscript,
@@ -136,7 +144,7 @@ struct TranscriptPanelView: View {
                 .onChange(of: sttService.partialTranscript) { _ in
                     proxy.scrollTo("transcript-bottom", anchor: .bottom)
                 }
-                .onChange(of: sttService.interviewerPartialTranscript) { _ in
+                .onChange(of: sttService.speakerPartialTranscript) { _ in
                     proxy.scrollTo("transcript-bottom", anchor: .bottom)
                 }
                 .onChange(of: contextManager.pinnedTurnIDs) { pinnedIDs in
@@ -194,7 +202,7 @@ private struct TranscriptBubble: View {
                             .font(.system(size: 8, weight: .bold))
                             .foregroundStyle(Color.blue.opacity(0.8))
                     }
-                    Text("INTERVIEWER")
+                    Text("SPEAKER")
                 } else {
                     Text("YOU")
                     ZStack {
@@ -305,7 +313,7 @@ private struct LiveTranscriptBubble: View {
     private var labelText: String {
         if isModelLoading    { return "LOADING MODEL..." }
         if isCloudProcessing { return "TRANSCRIBING..." }
-        if isInterviewer     { return "INTERVIEWER" }
+        if isInterviewer     { return "SPEAKER" }
         return hasText ? "LIVE TRANSCRIPT" : "LISTENING"
     }
 

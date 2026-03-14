@@ -88,7 +88,7 @@ public struct ProfileHeaderView: View {
             Text("New Profile Name")
                 .font(.headline)
             
-            TextField("e.g. Google SWE Interview", text: $newProfileName)
+            TextField("e.g. Google SWE Meeting", text: $newProfileName)
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 250)
             

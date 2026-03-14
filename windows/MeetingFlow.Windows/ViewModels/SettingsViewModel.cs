@@ -23,6 +23,11 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
     public const int ProfileTabIndex = 0;
     public const int SubscriptionTabIndex = 1;
     public const int AiTabIndex = 2;
+    public const int GeneralTabIndex = 3;
+    public const int AudioTabIndex = 4;
+    public const int HistoryTabIndex = 5;
+    public const int MobileSyncTabIndex = 6;
+    public const int PrivacyTabIndex = 7;
     private static readonly List<DisplayOption> AllModelOptions =
     [
         new("gemini-2.5-flash", "Gemini 2.5 Flash"),

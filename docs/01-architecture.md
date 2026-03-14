@@ -32,7 +32,7 @@ Meeting Flow is built on a **modular client-server style architecture** running 
                               External APIs
                     ┌───────────────┼───────────────┐
                     ▼               ▼               ▼
-             Gemini 1.5 Pro     Supabase      OpenAI (via proxy)
+             Gemini 2.5 Pro     Supabase      OpenAI (via proxy)
 ```
 
 ---

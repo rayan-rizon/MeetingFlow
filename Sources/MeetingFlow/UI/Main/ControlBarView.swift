@@ -14,7 +14,6 @@ struct ControlBarView: View {
     @State private var isHoveringStart = false
     @State private var isHoveringSignIn = false
 
-    
     var body: some View {
         HStack(spacing: 16) {
             
@@ -56,41 +55,55 @@ struct ControlBarView: View {
                         HStack(spacing: 8) {
                             Image(systemName: "person.crop.circle.badge.plus")
                                 .font(.system(size: 14, weight: .bold))
+                                .symbolEffect(.bounce, value: isHoveringSignIn)
                             Text("Sign In")
                                 .font(.system(size: 14, weight: .bold, design: .rounded))
                         }
                         .padding(.horizontal, 16)
                         .padding(.vertical, 8)
                         .background(
-                            Capsule()
-                                .fill(Color(red: 1.0, green: 0.62, blue: 0.04)) // Premium Vibrant Orange
+                            ZStack {
+                                Capsule()
+                                    .fill(LinearGradient(colors: [Color.orange, Color(red: 1.0, green: 0.45, blue: 0.1)], startPoint: .top, endPoint: .bottom))
+                                
+                                Capsule()
+                                    .stroke(Color.white.opacity(0.2), lineWidth: 0.5)
+                            }
                         )
                         .foregroundColor(.white)
-                        .shadow(color: Color.orange.opacity(0.15), radius: 6, y: 3)
+                        .shadow(color: Color.orange.opacity(0.3), radius: isHoveringSignIn ? 12 : 6, y: isHoveringSignIn ? 4 : 2)
+                        .scaleEffect(isHoveringSignIn ? 1.03 : 1.0)
                     }
                     .buttonStyle(.plain)
                     .onHover { h in isHoveringSignIn = h }
                     .fixedSize(horizontal: true, vertical: false)
                     .transition(.opacity.combined(with: .scale(scale: 0.95)))
                 } else {
-                    // Start/Stop Interview Button
-                    Button(action: toggleInterview) {
+                    // Start/Stop Meeting Button
+                    Button(action: toggleMeeting) {
                         HStack(spacing: 8) {
                             Image(systemName: sttService.isListening ? "waveform" : "mic.fill")
                                 .font(.system(size: 14, weight: .bold))
-                            Text(sttService.isListening ? "Stop Interview" : "Start Interview")
+                            Text(sttService.isListening ? "Stop Meeting" : "Start Meeting")
                                 .font(.system(size: 14, weight: .bold, design: .rounded))
                         }
                         .padding(.horizontal, 16)
                         .padding(.vertical, 8)
                         .background(
-                            Capsule()
-                                .fill(sttService.isListening 
-                                    ? LinearGradient(colors: [Color.red, Color.red.opacity(0.8)], startPoint: .top, endPoint: .bottom)
-                                    : LinearGradient(colors: [Color.orange, Color(hue: 0.1, saturation: 0.9, brightness: 0.9)], startPoint: .top, endPoint: .bottom))
+                            ZStack {
+                                Capsule()
+                                    .fill(sttService.isListening 
+                                        ? LinearGradient(colors: [Color.red, Color(red: 0.8, green: 0, blue: 0.1)], startPoint: .top, endPoint: .bottom)
+                                        : LinearGradient(colors: [Color.orange, Color(red: 1.0, green: 0.45, blue: 0.1)], startPoint: .top, endPoint: .bottom))
+                                
+                                // Subtle inner glow
+                                Capsule()
+                                    .stroke(Color.white.opacity(0.2), lineWidth: 0.5)
+                            }
                         )
                         .foregroundColor(.white)
-                        .shadow(color: (sttService.isListening ? Color.red : Color.orange).opacity(0.15), radius: 6, y: 3)
+                        .shadow(color: (sttService.isListening ? Color.red : Color.orange).opacity(0.3), radius: isHoveringStart ? 12 : 6, y: isHoveringStart ? 4 : 2)
+                        .scaleEffect(isHoveringStart ? 1.03 : 1.0)
                     }
                     .buttonStyle(.plain)
                     .fixedSize(horizontal: true, vertical: false)
@@ -100,9 +113,9 @@ struct ControlBarView: View {
                     .transition(.opacity.combined(with: .scale(scale: 0.95)))
                 }
             }
-            .animation(.spring(response: 0.35, dampingFraction: 0.8), value: authService.isLoading)
-            .animation(.spring(response: 0.35, dampingFraction: 0.8), value: authService.isAuthenticated)
-            .animation(.spring(response: 0.35, dampingFraction: 0.8), value: sttService.isListening)
+            .animation(.spring(response: 0.35, dampingFraction: 0.82), value: authService.isLoading)
+            .animation(.spring(response: 0.35, dampingFraction: 0.82), value: authService.isAuthenticated)
+            .animation(.spring(response: 0.35, dampingFraction: 0.82), value: sttService.isListening)
             
             Divider()
                 .frame(height: 20)
@@ -110,7 +123,11 @@ struct ControlBarView: View {
             
             // Clear Transcript
             controlButton(title: "New Session", icon: "plus.circle.fill", hint1: "⌘", hint2: "N") {
-                ResponseManager.shared.startNewSession()
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
+                    ResponseManager.shared.startNewSession()
+                }
+                // Ensure the transcript area is shown to reveal the empty state
+                NotificationCenter.default.post(name: .showTranscript, object: nil)
             }
             
             // Show/Hide
@@ -135,7 +152,7 @@ struct ControlBarView: View {
         // Background and border moved to UnifiedView
     }
     
-    private func toggleInterview() {
+    private func toggleMeeting() {
         guard let appDelegate = NSApp.delegate as? AppDelegate else { return }
 
         // Auth check — if not signed in, show the auth gate
@@ -168,15 +185,25 @@ struct ControlActionButton: View {
     let action: () -> Void
     
     @State private var isHovered = false
+    @State private var isAnimatingClick = false
     
     var body: some View {
-        Button(action: action) {
+        Button(action: {
+            withAnimation(.spring(response: 0.2, dampingFraction: 0.5)) {
+                isAnimatingClick = true
+            }
+            action()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                withAnimation { isAnimatingClick = false }
+            }
+        }) {
             HStack(spacing: 12) {
                 // Icon + Text
                 HStack(spacing: 8) {
                     Image(systemName: icon)
                         .font(.system(size: 13, weight: .bold))
                         .foregroundStyle(isHovered ? Color.primary : Color.primary.opacity(0.8))
+                        .symbolEffect(.bounce, value: isHovered || isAnimatingClick)
                     
                     Text(title)
                         .font(.system(size: 13, weight: .bold, design: .rounded))
@@ -185,32 +212,48 @@ struct ControlActionButton: View {
                 
                 // Keyboard Hints
                 HStack(spacing: 3) {
-                    Text(hint1)
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 2)
-                        .background(RoundedRectangle(cornerRadius: 4).stroke(isHovered ? Color.primary.opacity(0.4) : Color.secondary.opacity(0.4)))
-                    Text(hint2)
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 2)
-                        .background(RoundedRectangle(cornerRadius: 4).stroke(isHovered ? Color.primary.opacity(0.4) : Color.secondary.opacity(0.4)))
+                    keyboardHint(title: hint1)
+                    keyboardHint(title: hint2)
                 }
                 .foregroundStyle(isHovered ? Color.primary : Color.secondary)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
             .background(
-                RoundedRectangle(cornerRadius: 10)
-                    .fill(isHovered ? Color.primary.opacity(0.08) : Color.clear)
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10)
+                        .fill(isHovered ? Color.primary.opacity(0.08) : Color.clear)
+                    
+                    if isHovered {
+                        RoundedRectangle(cornerRadius: 10)
+                            .stroke(Color.primary.opacity(0.1), lineWidth: 0.5)
+                    }
+                }
             )
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .fixedSize(horizontal: true, vertical: false)
+        .scaleEffect(isAnimatingClick ? 0.95 : (isHovered ? 1.02 : 1.0))
+        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: isHovered)
         .onHover { h in
             isHovered = h
         }
+    }
+    
+    private func keyboardHint(title: String) -> some View {
+        Text(title)
+            .font(.system(size: 10, weight: .bold, design: .monospaced))
+            .padding(.horizontal, 4)
+            .padding(.vertical, 2)
+            .background(
+                RoundedRectangle(cornerRadius: 4)
+                    .fill(isHovered ? Color.primary.opacity(0.1) : Color.primary.opacity(0.05))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 4)
+                    .stroke(isHovered ? Color.primary.opacity(0.3) : Color.secondary.opacity(0.2), lineWidth: 0.5)
+            )
     }
 }
 

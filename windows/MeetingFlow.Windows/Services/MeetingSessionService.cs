@@ -78,16 +78,26 @@ public sealed class MeetingSessionService : IDisposable
 
         if (!SupabaseService.Shared.IsAuthenticated)
         {
-            var message = "Sign in to start an interview.";
+            var message = "Sign in to start a session.";
             OnError?.Invoke(message);
             EventBus.Shared.PublishError(new ErrorEvent("Session", message));
             return;
         }
 
-        await InitializeAsync();
-        _networkMonitor.CheckConnectivity();
-        await _speechPipeline.StartAsync(enableSystemAudio || AppPreferences.Shared.EnableSystemAudio);
-        EventBus.Shared.PublishSessionEvent(new SessionEvent(SessionEventType.Started));
+        try
+        {
+            await InitializeAsync();
+            _networkMonitor.CheckConnectivity();
+            await _speechPipeline.StartAsync(enableSystemAudio || AppPreferences.Shared.EnableSystemAudio);
+            EventBus.Shared.PublishSessionEvent(new SessionEvent(SessionEventType.Started));
+        }
+        catch (Exception ex)
+        {
+            var message = $"Failed to start session: {ex.Message}";
+            OnError?.Invoke(message);
+            EventBus.Shared.PublishError(new ErrorEvent("SessionStartup", message));
+            EventBus.Shared.PublishSessionEvent(new SessionEvent(SessionEventType.Stopped));
+        }
     }
 
     public void StopSession()

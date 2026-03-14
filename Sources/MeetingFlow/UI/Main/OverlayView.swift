@@ -20,6 +20,7 @@ struct OverlayView: View {
     @ObservedObject private var responseManager = ResponseManager.shared
     @ObservedObject private var sttService      = STTService.shared
     @ObservedObject private var contextManager  = ConversationContextManager.shared
+    @StateObject    private var captureVM        = ScreenCaptureViewModel()
     @State private var copyConfirm   = false
     @State private var clearConfirm  = false
     @State private var hovering      = false
@@ -59,7 +60,7 @@ struct OverlayView: View {
         !sttService.partialTranscript.isEmpty
     }
     private var hasInterviewerTranscript: Bool {
-        !sttService.interviewerPartialTranscript.isEmpty
+        !sttService.speakerPartialTranscript.isEmpty
     }
     private var hasResponse: Bool {
         !responseManager.streamingText.isEmpty || 
@@ -123,6 +124,13 @@ struct OverlayView: View {
 
                 Spacer(minLength: 0)
                 
+                // ── Code Panel (Screen Capture) ───────────────────
+                if captureVM.showCodePanel {
+                    CodePanelView(viewModel: captureVM)
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, 6)
+                }
+
                 // ── Silence Coach ──────────────────────────────────
                 silenceCoachSection
 
@@ -175,6 +183,12 @@ struct OverlayView: View {
             // Live Confidence Coach — appears when delivery quality drops
             ConfidenceCoachView(isListening: sttService.isListening)
 
+            // Screen context badge
+            if !captureVM.screenContext.isEmpty {
+                ScreenContextBadge(context: captureVM.screenContext)
+                    .transition(.opacity.combined(with: .scale))
+            }
+
             Spacer()
 
             HStack(spacing: 8) {
@@ -207,6 +221,16 @@ struct OverlayView: View {
                                      tooltip: "Copy response",
                                      action: { copyResponse() })
 
+                // Screen Capture button (paid users only)
+                if captureVM.isPremiumUser {
+                    TranscriptActionButton(
+                        icon: captureVM.isCapturing || captureVM.isAnalyzing ? "camera.fill" : "camera",
+                        color: captureVM.isCapturing || captureVM.isAnalyzing ? .cyan : .secondary,
+                        tooltip: "Capture screen (⌥⌘S)",
+                        action: { captureVM.captureAndAnalyze() }
+                    )
+                }
+
                 if isStealthMode {
                     TranscriptActionButton(icon: "xmark",
                                          color: .secondary,
@@ -238,7 +262,7 @@ struct OverlayView: View {
             }
         } else if sttService.isListening {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Listening…")
+                Text(sttService.isSystemAudioServiceRunning ? "Listening…" : "Listening (Mic only)")
                 if sttService.isSystemAudioServiceRunning {
                     HStack(spacing: 4) {
                         SystemAudioIndicator(sttService: sttService)
@@ -246,10 +270,6 @@ struct OverlayView: View {
                             .font(.system(size: 8, design: .rounded))
                             .foregroundStyle(.secondary)
                     }
-                } else {
-                    Text("⚠️ No Sys Audio — ⌥Space for AI")
-                        .font(.system(size: 8, weight: .medium, design: .rounded))
-                        .foregroundStyle(.orange.opacity(0.8))
                 }
             }
         } else if !responseManager.isOnline {
@@ -263,9 +283,6 @@ struct OverlayView: View {
                     .font(.system(size: 10, weight: .bold))
                 Text("TRANSCRIPT")
                     .tracking(1.0)
-                Text("·")
-                Text("⌥SPACE")
-                    .opacity(0.6)
             }
             .font(.system(size: 10, weight: .bold, design: .rounded))
         }

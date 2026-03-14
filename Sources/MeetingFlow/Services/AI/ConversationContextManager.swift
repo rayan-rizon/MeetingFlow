@@ -20,6 +20,8 @@ public final class ConversationContextManager: ObservableObject {
     @Published public private(set) var estimatedTokensUsed: Int = 0
     /// IDs of user-pinned transcript turns. Pinned text is injected into prompts.
     @Published public var pinnedTurnIDs: Set<UUID> = []
+    /// Screen context from captured screenshots — injected into system instruction.
+    @Published public var screenContext: String = ""
 
     // MARK: - Singleton
 
@@ -106,12 +108,20 @@ public final class ConversationContextManager: ObservableObject {
     public func buildSystemInstruction() -> String {
         let profile = ProfileManager.shared.activeProfile
         let profileHash = profile.hashValue
-        if let cached = cachedSystemPrompt, profileHash == cachedProfileHash {
-            return cached
+        var prompt: String
+        if let cached = cachedSystemPrompt, profileHash == cachedProfileHash, screenContext.isEmpty {
+            prompt = cached
+        } else {
+            prompt = buildSystemPrompt()
+            cachedSystemPrompt = prompt
+            cachedProfileHash = profileHash
         }
-        let prompt = buildSystemPrompt()
-        cachedSystemPrompt = prompt
-        cachedProfileHash = profileHash
+
+        // Inject screen context if available (from screen capture)
+        if !screenContext.isEmpty {
+            prompt += "\n\n[SCREEN CONTEXT — The interviewer is currently showing the following on their screen. Use this to inform your responses:]\n\(screenContext)"
+        }
+
         return prompt
     }
 

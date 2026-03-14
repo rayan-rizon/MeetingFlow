@@ -30,7 +30,7 @@ public enum AppEvent: Sendable {
     case overlayToggleRequested
     case overlayShowRequested
     case overlayHideRequested
-    case settingsOpenRequested
+    case settingsOpenRequested(tab: String? = nil)
     case newSessionRequested
 
     // System
@@ -46,6 +46,11 @@ public enum AppEvent: Sendable {
 
     // Audio Visualizer
     case systemAudioLevel(rms: Float)
+
+    // Screen Capture & Code Analysis
+    case screenCaptureRequested
+    case screenContextUpdated(context: String)
+    case codeAnalysisComplete(containsCode: Bool)
 }
 
 // MARK: - EventBus
