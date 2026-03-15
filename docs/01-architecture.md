@@ -1,161 +1,102 @@
-# System Architecture — Meeting Flow
+# Meeting Flow Architecture
 
 ## Overview
 
-Meeting Flow is built on a **modular client-server style architecture** running native desktop clients on macOS and Windows, interfacing with a centralized **Supabase cloud backend**. Each desktop component operates as an independent module communicating via internal message buses or WebSockets, ensuring loose coupling and testability while leveraging the cloud for authentication, payments, and AI capabilities.
+Meeting Flow is a multi-client desktop application with three major layers:
 
----
+1. Native application shells for macOS and Windows.
+2. Shared domain/runtime pieces in Rust plus generated bindings.
+3. External services for auth, subscriptions, AI proxying, and cloud transcription access.
 
-## High-Level Architecture Diagram
+The codebase is not a pure shared-core app. Both desktop clients still own substantial platform-native behavior for windows, audio capture, persistence, and UI state.
 
-```
-┌──────────────────────────────────────────────────────────────────────────┐
-│                      Native Client (macOS / Windows)                     │
-│                                                                          │
-│  ┌──────────────┐    ┌───────────────┐    ┌──────────────────────────┐   │
-│  │ Audio Capture│───▶│ Audio Resampler───▶│      OpenAI Proxy        │   │
-│  │(Core Audio / │    │   (Format)    │    │ (via Supabase Edge Func) │   │
-│  │   WASAPI)    │    └───────────────┘    └──────────┬───────────────┘   │
-│  └──────────────┘                                    │                   │
-│                                                      ▼                   │
-│  ┌──────────────┐    ┌───────────────┐    ┌──────────────────────────┐   │
-│  │  UI Overlay  │◀───│ Response Mgr  │◀───│   AI Processing Module   │   │
-│  │(SwiftUI/WPF) │    │(Ranker+Cache) │    │  (Gemini API Client)     │   │
-│  └──────────────┘    └───────────────┘    └──────────────────────────┘   │
-│                                                                          │
-│  ┌──────────────────────────────────────────────────────────────────┐    │
-│  │                    Infrastructure Layer                          │    │
-│  │  Keychain/DPAPI │ SQLite Cache │ Auth (Supabase) │ EventBus      │    │
-│  └──────────────────────────────────────────────────────────────────┘    │
-└──────────────────────────────────────────────────────────────────────────┘
-                                    │
-                              External APIs
-                    ┌───────────────┼───────────────┐
-                    ▼               ▼               ▼
-             Gemini 2.5 Pro     Supabase      OpenAI (via proxy)
-```
+## Repository Split
 
----
+### macOS app
 
-## Core Modules
+- `Sources/MeetingFlow/Core/` contains app bootstrapping, infrastructure, security, and shared app models.
+- `Sources/MeetingFlow/Services/` contains AI, STT, response, auth, subscription, audio, and capture services.
+- `Sources/MeetingFlow/UI/` contains the SwiftUI/AppKit presentation layer.
 
-### 1. Audio Capture Module
+### Windows app
 
-**Technology:** Core Audio (`AVAudioEngine`) on macOS / WASAPI (`NAudio`) on Windows.
-**Responsibilities:**
-- Tap system audio AND microphone simultaneously
-- Export raw PCM frames at 16kHz/16-bit for STT engine
-- Isolate audio stream to prevent feedback loops
+- `windows/MeetingFlow.Windows/` contains the WPF shell, services, views, and view models.
+- `windows/MeetingFlow.Core/` contains shared Windows-side support code referenced by the app and tests.
+- `windows/MeetingFlow.Tests/` covers Windows integration and service-level tests.
 
-**Audio Pipeline Flow:**
-```
-Microphone + System Audio
-       │
-  Hardware API (CoreAudio / WASAPI)
-       │
-  Noise Gate → Chunked PCM Buffer
-       │
-  STT Engine API Request
+### Shared Rust core
+
+- `shared/crates/core/` contains Rust modules for config, context handling, Gemini client logic, question classification, rate limiting, and VAD.
+- `shared/bindings/swift/` and `shared/bindings/csharp/` hold generated bindings consumed by the platform clients.
+
+## Runtime Shape
+
+```text
+Desktop shell
+  -> platform audio capture
+  -> STT orchestration
+  -> prompt/context assembly
+  -> Gemini response generation through Supabase proxy
+  -> response presentation in overlay/control surfaces
+  -> local persistence, subscription-aware limits, optional phone companion sync
 ```
 
----
+## macOS Lifecycle
 
-### 2. Speech-to-Text Engine (`OpenAITranscriptionService`)
+- Entry starts in `Sources/MeetingFlow/Core/App/main.swift`.
+- `AppDelegate` sets up the main menu, status bar controller, auth state subscriptions, the unified main window, and startup services.
+- The app runs as an AppKit-first shell because it needs explicit window behavior, tray-style control, and non-standard overlay management.
+- Core singleton services include `STTService`, `ResponseManager`, `SubscriptionService`, `ProfileManager`, `SessionStore`, `LocalWebServer`, and `SupabaseService`.
 
-**Cloud Transcription:** `gpt-4o-mini-transcribe` via Supabase Edge Function (`ai-proxy`)
+## Windows Lifecycle
 
-The application transcodes audio into a fast, compressed WAV format and streams it to a secure edge function, which then handles communication with OpenAI.
+- Entry starts in `windows/MeetingFlow.Windows/App.xaml.cs`.
+- The WPF app composes runtime services, creates tray/menu infrastructure, sets up hotkeys, shows onboarding when needed, and starts the overlay window.
+- The Windows shell owns platform-specific implementations for credential storage, audio capture, overlay management, and theming while following the same broad product model as macOS.
 
-**Configuration & Payload:**
-- Audio format: 16-bit PCM, 16kHz, mono.
-- Headers: `x-model`, `x-request-type`, `Bearer` JWT Token for authentication.
-- Limits: Clips to a rolling 240,000 samples to keep API payloads optimal.
+## Shared Core Role and Limits
 
----
+The Rust core is real and shipped, but it is not the single source of truth for all runtime behavior.
 
-### 3. Context Tracker (`ConversationContextManager`)
+- Shared core currently covers reusable domain logic such as context handling, model enums, rate limiting, Gemini client support, and VAD primitives.
+- Generated bindings are present for both Swift and C# consumers.
+- The platform apps still keep significant native implementations for request flow orchestration, persistence, UI presentation, and OS integrations.
+- On macOS, `RustCoreCoordinator` exists as a bridge/facade, but the live app still routes major behavior through native services such as `GeminiAPIClient`, `STTService`, and `ResponseManager`.
 
-Maintains a rolling **conversation history** window passed to Gemini to ensure context-aware responses.
+## Major Subsystems
 
-**Question Categories (auto-detected via regex + classifier):**
-- `behavioral` — "Tell me about a time when…"
-- `technical` — "How does X work?", "Implement Y"
-- `situational` — "What would you do if…"
-- `competency` — "What are your strengths/weaknesses?"
-- `roleplay` — Scenario-based prompts
-- `unknown` — Fallback
+### Audio and STT
 
----
+- Dual-source capture supports microphone and system audio paths.
+- `STTService` manages per-source turn assembly, speech detection, attribution, and transcription coordination.
+- Local transcription is handled by Whisper-based and Apple speech components on macOS, with corresponding local services on Windows.
+- Cloud transcription uses the OpenAI transcription model through the Supabase `ai-proxy` edge endpoint when the user is authenticated and allowed to spend usage.
 
-### 4. AI Processing Module (`GeminiAPIClient`)
+### AI response generation
 
-**Model:** `gemini-1.5-pro-latest` (primary), `gemini-1.5-flash` (fast mode)  
-**Transport:** HTTPS REST + WebSocket streaming (via Server-Sent Events)
+- `ResponseManager` owns interview response generation and session-level orchestration.
+- `GeminiAPIClient` streams responses over SSE through the Supabase proxy rather than exposing third-party AI keys in the client.
+- Model choice is constrained by subscription state, app config, adaptive selection, and fallback policy.
 
-**Response Generation Pipeline:**
-```
-Question Detected
-       │
-  Build System Prompt (role + context + format rules)
-       │
-  Inject Conversation History (last N turns)
-       │
-  Gemini API Request (streaming, REST)
-       │
-  Stream → UI Update
-```
+### Auth and subscriptions
 
----
+- `SupabaseService` manages sign-in, session restoration, and authenticated API requests.
+- `SubscriptionService` loads plans, current subscription state, usage summaries, and model allowances.
+- Subscription state directly affects rate limits, model availability, and billable request gating.
 
-### 5. Response Manager & UI Overlay
+### Local persistence
 
-Handles the display of responses (macOS SwiftUI `NSPanel` floating window, Windows `Window` AllowsTransparency overlay).
-Both are designed to be stealthy, floating above the screen and auto-dismissing after displaying the AI context.
+- Tokens live in OS credential stores.
+- Profiles, cache data, and session history are scoped per authenticated account rather than stored in one global bucket.
+- Session and profile persistence are file-backed on macOS; equivalent app-data storage is used on Windows.
 
----
+### Mobile Sync
 
-## User Data & Subscription Architecture
+- `LocalWebServer` serves the bundled browser companion page and upgrades local WebSocket connections.
+- This feature is local-network only and intended to mirror live AI hints to another device on the same network.
 
-```
-┌─────────────────────────────────┐
-│     Supabase Authentication     │ ← User emails, passwords, OAuth
-├─────────────────────────────────┤
-│     Postgres Database           │ ← User Profiles, Plan Definitions
-├─────────────────────────────────┤
-│     Edge Functions (Deno)       │ ← Stripe Webhook, proxy routes
-└─────────────────────────────────┘
-```
+## Practical Boundaries
 
-**Workflow:**
-- App requests user login via email/pwd. Supabase returns JWT.
-- Subscription limits are managed via `users_metadata` / server-side validations.
-- Billing is handled by Stripe. A Supabase webhook Edge Function processes Stripe events to maintain user tier assignments.
-
----
-
-## Data Storage Strategy
-
-**Client-Side:**  
-- **macOS:** Keychain for secure tokens (Supabase API keys/JWTs).
-- **Windows:** DPAPI (Windows Credential Manager) for secure tokens.
-- **Cache:** Local SQLite caches for short-term response storage.
-
-**Server-Side (Supabase):**  
-- Managed securely under Postgres RLS (Row Level Security).
-- Only the authenticated user can read/write their own metadata or usage history.
-
----
-
-## Cross-Platform Layer Strategy
-
-The core business logic is isolated and implemented natively using platform-specific technologies while strictly following the same architecture, structure, and variable naming conventions.
-
-```
-┌─────────────────────────────────┐
-│     Platform Layer (macOS/Win)  │ ← Audio capture (CoreAudio/NAudio), UI (SwiftUI/WPF)
-├─────────────────────────────────┤
-│     Infrastructure Layer        │ ← Networking (URLSession/HttpClient), Keychain/DPAPI
-├─────────────────────────────────┤
-│     Domain / Use Case Layer     │ ← STT Proxy Calls, Models, Context
-└─────────────────────────────────┘
-```
+- Meeting Flow depends on hosted services for login, subscription truth, and cloud AI access.
+- The desktop apps still need platform-native maintenance because the shared Rust layer does not replace UI and OS integrations.
+- Documentation for speculative platform expansion has been intentionally removed from the maintained docs set; this file describes only the current implementation shape.

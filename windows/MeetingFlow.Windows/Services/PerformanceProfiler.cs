@@ -27,7 +27,11 @@ public sealed class PerformanceProfiler
         ApiLatency,
         EndToEndLatency,
         CacheHitLatency,
-        PrefetchLatency
+        PrefetchLatency,
+        Ttft,
+        ResponseQuality,
+        ProxyOverhead,
+        TokenGenerationRate
     }
 
     // ── Snapshot ────────────────────────────────────────────────
@@ -52,6 +56,10 @@ public sealed class PerformanceProfiler
     private int _prefetchHits;
     private int _prefetchTotal;
     private int _totalRequests;
+    private int _cleanStreamCompletions;
+    private int _totalStreamAttempts;
+    private int _speculativeHits;
+    private int _speculativeAttempts;
 
     // ── Recording ──────────────────────────────────────────────
 
@@ -91,6 +99,45 @@ public sealed class PerformanceProfiler
         Interlocked.Increment(ref _prefetchTotal);
         if (hit) Interlocked.Increment(ref _prefetchHits);
     }
+
+    /// <summary>Record a stream completion result.</summary>
+    public void RecordStreamCompletion(bool clean)
+    {
+        Interlocked.Increment(ref _totalStreamAttempts);
+        if (clean) Interlocked.Increment(ref _cleanStreamCompletions);
+    }
+
+    /// <summary>Record a speculative generation result.</summary>
+    public void RecordSpeculativeResult(bool hit)
+    {
+        Interlocked.Increment(ref _speculativeAttempts);
+        if (hit) Interlocked.Increment(ref _speculativeHits);
+    }
+
+    /// <summary>Stream completion rate as a percentage (0-100).</summary>
+    public double StreamCompletionRate
+    {
+        get
+        {
+            var total = _totalStreamAttempts;
+            return total > 0 ? (double)_cleanStreamCompletions / total * 100.0 : 100;
+        }
+    }
+
+    /// <summary>Speculative response hit rate as a percentage (0-100).</summary>
+    public double SpeculativeHitRate
+    {
+        get
+        {
+            var total = _speculativeAttempts;
+            return total > 0 ? (double)_speculativeHits / total * 100.0 : 0;
+        }
+    }
+
+    /// <summary>Whether speculative generation should be attempted based on rolling hit rate.</summary>
+    public bool ShouldAllowSpeculation =>
+        _speculativeAttempts < AppConfig.SpeculativeMinAttemptsBeforeGating ||
+        SpeculativeHitRate >= AppConfig.SpeculativeMinHitRatePercent;
 
     // ── Querying ───────────────────────────────────────────────
 
@@ -168,5 +215,9 @@ public sealed class PerformanceProfiler
         _prefetchHits = 0;
         _prefetchTotal = 0;
         _totalRequests = 0;
+        _cleanStreamCompletions = 0;
+        _totalStreamAttempts = 0;
+        _speculativeHits = 0;
+        _speculativeAttempts = 0;
     }
 }

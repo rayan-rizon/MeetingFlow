@@ -311,15 +311,32 @@ struct SettingsView: View {
                             }
                         }
                         Spacer()
-                        Picker("", selection: $transcriptionEngine) {
-                            ForEach(TranscriptionEngine.allCases, id: \.rawValue) { engine in
-                                Text(engine.displayName).tag(engine.rawValue)
+                        VStack(alignment: .trailing, spacing: 4) {
+                            Picker("", selection: $transcriptionEngine) {
+                                ForEach(TranscriptionEngine.allCases, id: \.rawValue) { engine in
+                                    Text(engine.displayName).tag(engine.rawValue)
+                                }
+                            }
+                            .labelsHidden()
+                            .pickerStyle(.menu)
+                            .controlSize(.large)
+                            .frame(width: 220)
+                            
+                            if transcriptionEngine != TranscriptionEngine.whisper.rawValue,
+                               let engine = TranscriptionEngine(rawValue: transcriptionEngine) {
+                                HStack(spacing: 12) {
+                                    Label(String(format: "Accuracy: %.0f%%", engine.accuracy * 100), systemImage: "target")
+                                        .font(.system(size: 11, weight: .medium))
+                                        .foregroundStyle(.green)
+                                    
+                                    Label("Latency: ~\(engine.expectedLatencyMs)ms", systemImage: "bolt.fill")
+                                        .font(.system(size: 11, weight: .medium))
+                                        .foregroundStyle(.orange)
+                                }
+                                .padding(.top, 2)
+                                .padding(.trailing, 4)
                             }
                         }
-                        .labelsHidden()
-                        .pickerStyle(.menu)
-                        .controlSize(.large)
-                        .frame(width: 220)
                     }
 
                     if transcriptionEngine == TranscriptionEngine.whisper.rawValue {

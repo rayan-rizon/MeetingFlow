@@ -53,6 +53,9 @@ public final class ResponseManager: ObservableObject {
     private var generationTask: Task<Void, Never>?
     private var alternativesTask: Task<Void, Never>?
     private var usageRefreshTask: Task<Void, Never>?
+    private var speculativeTask: Task<Void, Never>?
+    private var speculativePartialText: String?
+    private var speculativeResponse: String?
     private var alternativesRequestID: Int = 0
     private var inputTokensThisSession  = 0
     private var outputTokensThisSession = 0
@@ -67,6 +70,7 @@ public final class ResponseManager: ObservableObject {
         guard !isSetup else { return }
         isSetup = true
         subscribeToTranscriptions()
+        subscribeToPartialTranscriptions()
         monitorNetworkStatus()
     }
 
@@ -91,6 +95,135 @@ public final class ResponseManager: ObservableObject {
             }
         }
         .store(in: &cancellables)
+    }
+
+    /// Subscribe to partial transcriptions for speculative response generation.
+    /// When a partial transcription looks like a question (8+ words, question pattern),
+    /// start generating a response early. If the final transcription is similar enough,
+    /// reuse the speculative response to shave 1-3s off perceived latency.
+    private func subscribeToPartialTranscriptions() {
+        EventBus.shared.subscribe(filter: {
+            if case .transcriptionPartial = $0 { return true }
+            return false
+        }) { [weak self] event in
+            guard let self else { return }
+            if case .transcriptionPartial(let text, _) = event {
+                Task { @MainActor in
+                    self.handlePartialTranscription(text)
+                }
+            }
+        }
+        .store(in: &cancellables)
+    }
+
+    private func handlePartialTranscription(_ text: String) {
+        let words = text.split(whereSeparator: { $0.isWhitespace })
+        guard words.count >= AppConfig.speculativeMinWords else { return }
+        guard !isGenerating else { return }
+        guard isOnline else { return }
+
+        // Cost guard: disable speculation when hit rate is too low
+        speculativeTask = Task { [weak self] in
+            guard let self else { return }
+            let allowed = await PerformanceProfiler.shared.shouldAllowSpeculation
+            guard allowed else {
+                AppLogger.ai.debug("Speculative generation skipped: hit rate below threshold")
+                return
+            }
+            await MainActor.run {
+                self.performSpeculativeGeneration(text)
+            }
+        }
+    }
+
+    private func performSpeculativeGeneration(_ text: String) {
+
+        // Check if partial looks like a question
+        let lowered = text.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        let questionLeads = ["who", "what", "when", "where", "why", "how", "can", "could", "would", "should", "do", "does", "did", "is", "are", "was", "were", "tell", "describe", "explain", "walk"]
+        let isLikelyQuestion = text.contains("?") || questionLeads.contains(where: { lowered.hasPrefix($0 + " ") })
+
+        guard isLikelyQuestion else { return }
+
+        // Cancel any previous speculative task
+        speculativeTask?.cancel()
+        speculativePartialText = text
+        speculativeResponse = nil
+
+        speculativeTask = Task { [weak self] in
+            guard let self else { return }
+            let profile = ProfileManager.shared.activeProfile
+            let turn = ConversationTurn(
+                speaker: .interviewer,
+                text: text,
+                confidence: 0.6,
+                questionCategory: .unknown,
+                utteranceIntent: .question
+            )
+
+            // Use short band to limit speculative cost
+            let policy = AdaptiveResponsePolicy.resolve(for: turn, profile: profile)
+            let systemInstruction = self.context.buildSystemInstruction(for: turn, policy: policy)
+            let prompt = self.context.buildPrompt(for: turn)
+            let temperature = Self.temperatureForMeetingType(profile.meetingType)
+
+            do {
+                guard SubscriptionService.shared.canStartBillableRequest else { return }
+                let response = try await self.apiClient.generateResponse(
+                    prompt: prompt,
+                    systemInstruction: systemInstruction,
+                    model: AppConfig.fallbackGeminiModel, // Use cheaper model for speculation
+                    temperature: temperature,
+                    maxOutputTokens: min(policy.maxOutputTokens, 320) // Cap speculative output
+                )
+                guard !Task.isCancelled else { return }
+                await MainActor.run {
+                    self.speculativeResponse = response
+                    AppLogger.ai.info("Speculative response ready (\(response.count) chars)")
+                }
+            } catch {
+                // Non-critical — speculative failure is fine, we'll generate fresh
+            }
+        }
+    }
+
+    /// Check if a speculative response can be reused for the final transcription.
+    private func consumeSpeculativeResponse(for finalText: String) -> String? {
+        guard let partialText = speculativePartialText,
+              let response = speculativeResponse else {
+            return nil
+        }
+
+        let similarity = Self.jaccardWordSimilarity(partialText, finalText)
+        let isHit = similarity >= AppConfig.speculativeSimilarityThreshold
+
+        // Track speculative ROI
+        Task {
+            await PerformanceProfiler.shared.recordSpeculativeResult(hit: isHit)
+        }
+
+        speculativePartialText = nil
+        speculativeResponse = nil
+        speculativeTask?.cancel()
+        speculativeTask = nil
+
+        if isHit {
+            AppLogger.ai.info("Reusing speculative response (similarity=\(String(format: "%.2f", similarity)))")
+            return response
+        }
+
+        AppLogger.ai.info("Speculative response discarded (similarity=\(String(format: "%.2f", similarity)))")
+        return nil
+    }
+
+    /// Jaccard similarity between word sets of two strings.
+    private nonisolated static func jaccardWordSimilarity(_ a: String, _ b: String) -> Double {
+        let wordsA = Set(a.lowercased().split(whereSeparator: { $0.isWhitespace }).map(String.init))
+        let wordsB = Set(b.lowercased().split(whereSeparator: { $0.isWhitespace }).map(String.init))
+        guard !wordsA.isEmpty || !wordsB.isEmpty else { return 0 }
+        let intersection = wordsA.intersection(wordsB).count
+        let union = wordsA.union(wordsB).count
+        return Double(intersection) / Double(union)
     }
 
     private func monitorNetworkStatus() {
@@ -231,7 +364,23 @@ public final class ResponseManager: ObservableObject {
             }
             await PerformanceProfiler.shared.recordCacheAccess(hit: false)
 
-            // 2. Offline template fallback
+            // 2. Speculative response check (generated from partial transcription)
+            if let speculative = consumeSpeculativeResponse(for: turn.text) {
+                let response = AIResponse(
+                    id: responseId,
+                    text: speculative,
+                    questionText: turn.text,
+                    model: AppConfig.fallbackGeminiModel,
+                    confidence: 0.75,
+                    questionCategory: turn.questionCategory,
+                    latencyMs: Int(Date().timeIntervalSince(start) * 1000)
+                )
+                await deliver(response: response, streaming: false)
+                AppLogger.ai.info("Speculative HIT — response delivered from partial transcription")
+                return
+            }
+
+            // 3. Offline template fallback
             if !isOnline {
                 await deliverTemplateResponse(for: turn, responseId: responseId, start: start)
                 return
@@ -271,6 +420,12 @@ public final class ResponseManager: ObservableObject {
         let temperature = Self.temperatureForMeetingType(profile.meetingType)
         var fullText = ""
         var finishedCleanly = false
+        var streamTimedOut = false
+        var streamDegenerate = false
+        var lastTokenTime = Date()
+        var tokenBuffer = ""
+        var lastFlushTime = Date()
+        var lastHealthCheckLength = 0
 
         do {
             let model = selectedPrimaryModel()
@@ -280,22 +435,122 @@ public final class ResponseManager: ObservableObject {
                 systemInstruction: systemInstruction,
                 model: model,
                 temperature: temperature,
-                maxOutputTokens: policy.maxOutputTokens
+                maxOutputTokens: policy.maxOutputTokens,
+                topP: policy.topP,
+                topK: policy.topK
             )
+
+            let abortDeadline = Date().addingTimeInterval(AppConfig.streamAbortTimeoutSeconds)
+
+            // Monitor for stream idle and abort timeouts in a parallel task
+            let streamMonitor = Task { [weak self] in
+                while !Task.isCancelled {
+                    try await Task.sleep(for: .milliseconds(500))
+                    guard let self, self.isGenerating else { break }
+
+                    let now = Date()
+                    let idleElapsed = now.timeIntervalSince(lastTokenTime)
+                    let textLength = fullText.count
+
+                    // Stream idle: no token for streamIdleTimeoutSeconds and we have some content
+                    if idleElapsed >= AppConfig.streamIdleTimeoutSeconds && textLength >= 20 {
+                        AppLogger.ai.warning("Stream idle timeout (\(Int(idleElapsed))s). Delivering partial response (\(textLength) chars).")
+                        streamTimedOut = true
+                        break
+                    }
+
+                    // Stream abort: total stream time exceeded
+                    if now > abortDeadline && textLength >= 20 {
+                        AppLogger.ai.warning("Stream abort timeout. Delivering partial response (\(textLength) chars).")
+                        streamTimedOut = true
+                        break
+                    }
+                }
+            }
 
             for try await event in stream {
                 try Task.checkCancellation()
+                if streamTimedOut || streamDegenerate { break }
                 switch event {
                 case .token(let token):
                     fullText += token
-                    streamingText = fullText
-                    EventBus.shared.publish(.responseToken(token: token, responseId: responseId))
+                    tokenBuffer += token
+                    lastTokenTime = Date()
+
+                    // Mid-stream health check every N accumulated characters
+                    let checkInterval = AppConfig.streamHealthCheckIntervalChars
+                    if fullText.count - lastHealthCheckLength >= checkInterval {
+                        lastHealthCheckLength = fullText.count
+                        let health = ResponseQualityValidator.streamCheckpoint(
+                            fullText,
+                            question: turn.text,
+                            expectedLanguage: turn.detectedLanguage
+                        )
+                        if health == .degenerate {
+                            AppLogger.ai.warning("Stream health: degenerate output detected at \(fullText.count) chars. Aborting stream.")
+                            streamDegenerate = true
+                            break
+                        }
+                    }
+
+                    // Flush token buffer every 50ms to smooth UI re-renders
+                    let now = Date()
+                    if now.timeIntervalSince(lastFlushTime) >= 0.05 {
+                        streamingText = fullText
+                        EventBus.shared.publish(.responseToken(token: tokenBuffer, responseId: responseId))
+                        tokenBuffer = ""
+                        lastFlushTime = now
+                    }
                 case .completed(let clean):
                     finishedCleanly = clean
                 }
             }
 
-            if !Self.shouldAcceptCompletedStream(fullText: fullText, finishedCleanly: finishedCleanly) {
+            // Flush any remaining buffered tokens
+            if !tokenBuffer.isEmpty {
+                streamingText = fullText
+                EventBus.shared.publish(.responseToken(token: tokenBuffer, responseId: responseId))
+            }
+
+            streamMonitor.cancel()
+
+            // If stream timed out, truncate to last complete sentence
+            if streamTimedOut {
+                fullText = Self.truncateToLastCompleteSentence(fullText)
+                finishedCleanly = true // treat as acceptable
+            }
+
+            // If mid-stream health check detected degenerate output, truncate and handle
+            if streamDegenerate {
+                fullText = Self.truncateToLastCompleteSentence(fullText)
+                let words = fullText.split(whereSeparator: { $0.isWhitespace })
+                if words.count >= 40 {
+                    // Enough content to deliver as partial response
+                    finishedCleanly = true
+                    streamTimedOut = true // use lower confidence path
+                    AppLogger.ai.info("Degenerate stream: delivering partial (\(words.count) words)")
+                } else {
+                    // Not enough content — try lightweight retry on fallback model
+                    AppLogger.ai.info("Degenerate stream: insufficient content (\(words.count) words), attempting quality retry")
+                    if let retried = await qualityRetry(
+                        prompt: prompt,
+                        systemInstruction: systemInstruction,
+                        turn: turn,
+                        policy: policy,
+                        temperature: temperature,
+                        start: start,
+                        responseId: responseId
+                    ) {
+                        fullText = retried
+                        finishedCleanly = true
+                    } else {
+                        await deliverTemplateResponse(for: turn, responseId: responseId, start: start)
+                        return
+                    }
+                }
+            }
+
+            if !streamTimedOut && !streamDegenerate && !Self.shouldAcceptCompletedStream(fullText: fullText, finishedCleanly: finishedCleanly) {
                 AppLogger.ai.warning("Gemini stream ended without terminal marker. Retrying once with non-streaming generation.")
                 guard let recovered = try await recoverIncompleteStream(
                     prompt: prompt,
@@ -323,35 +578,95 @@ public final class ResponseManager: ObservableObject {
             inputTokensThisSession  += inputTokens
             outputTokensThisSession += outputTokens
 
+            // Post-generation quality validation
+            let baseConfidence: Float = streamTimedOut ? 0.70 : 0.85
+            var quality = ResponseQualityValidator.validate(
+                fullText,
+                question: turn.text,
+                policy: policy,
+                expectedLanguage: turn.detectedLanguage,
+                baseConfidence: baseConfidence
+            )
+
+            // Session coherence check: penalize if response repeats earlier answers
+            let recentResponses = responseHistory.suffix(3).map(\.text)
+            let coherencePenalty = ResponseQualityValidator.checkSessionCoherence(
+                newResponse: fullText,
+                previousResponses: Array(recentResponses)
+            )
+            if coherencePenalty > 0 {
+                quality = ResponseQualityScore(
+                    baseConfidence: quality.baseConfidence,
+                    lengthAdherencePenalty: quality.lengthAdherencePenalty,
+                    fillerPenalty: quality.fillerPenalty,
+                    placeholderPenalty: quality.placeholderPenalty,
+                    questionEchoPenalty: quality.questionEchoPenalty,
+                    substancePenalty: quality.substancePenalty,
+                    languageMismatchPenalty: quality.languageMismatchPenalty,
+                    coherencePenalty: coherencePenalty
+                )
+            }
+
+            // Auto-fix common issues if quality is borderline
+            if quality.fillerPenalty > 0 || quality.placeholderPenalty > 0 {
+                let cleaned = ResponseQualityValidator.autoFix(fullText)
+                if !cleaned.isEmpty { fullText = cleaned }
+            }
+
+            // If quality is too low after fixes, try lightweight retry before template fallback
+            if quality.requiresReplacement {
+                AppLogger.ai.warning("Response quality too low (confidence=\(quality.adjustedConfidence)). Attempting quality retry on fallback model.")
+                if let retried = await qualityRetry(
+                    prompt: prompt,
+                    systemInstruction: systemInstruction,
+                    turn: turn,
+                    policy: policy,
+                    temperature: temperature,
+                    start: start,
+                    responseId: responseId
+                ) {
+                    fullText = retried
+                } else {
+                    await deliverTemplateResponse(for: turn, responseId: responseId, start: start)
+                    return
+                }
+            }
+
+            let confidence = quality.requiresReplacement ? Float(0.65) : quality.adjustedConfidence
+
             let response = AIResponse(
                 id: responseId,
                 text: fullText,
                 questionText: turn.text,
                 model: model,
-                confidence: 0.85,
+                confidence: confidence,
                 questionCategory: turn.questionCategory,
                 inputTokens: inputTokens,
                 outputTokens: outputTokens,
                 latencyMs: latencyMs
             )
 
-            // Cache the result
-            await cache.set(
-                question: turn.text,
-                profile: profile,
-                category: turn.questionCategory,
-                policy: policy,
-                answer: fullText,
-                model: model,
-                confidence: 0.85,
-                storedCategory: turn.questionCategory
-            )
+            // Cache the result (skip caching partial/timed-out or low-quality responses)
+            if !streamTimedOut && confidence >= 0.60 {
+                await cache.set(
+                    question: turn.text,
+                    profile: profile,
+                    category: turn.questionCategory,
+                    policy: policy,
+                    answer: fullText,
+                    model: model,
+                    confidence: confidence,
+                    storedCategory: turn.questionCategory
+                )
+            }
 
             await deliver(response: response, streaming: false)
 
-            // Phase 4: Record end-to-end latency
+            // Record performance metrics
             await PerformanceProfiler.shared.record(.endToEndLatency, valueMs: Double(latencyMs))
             await PerformanceProfiler.shared.record(.apiLatency, valueMs: Double(latencyMs))
+            await PerformanceProfiler.shared.record(.responseQuality, valueMs: Double(confidence) * 100)
+            await PerformanceProfiler.shared.recordStreamCompletion(clean: !streamTimedOut)
         } catch is CancellationError {
             isGenerating = false
             streamingText = ""
@@ -361,6 +676,21 @@ public final class ResponseManager: ObservableObject {
             let appError = AppError.requestFailed(statusCode: 0, body: error.localizedDescription)
             await handlePrimaryError(appError, for: turn, responseId: responseId, start: start, context: "ResponseManager.stream")
         }
+    }
+
+    /// Truncate text to the last complete sentence for clean partial delivery.
+    private nonisolated static func truncateToLastCompleteSentence(_ text: String) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return trimmed }
+
+        // Find last sentence-ending punctuation
+        let sentenceEnders: [Character] = [".", "!", "?"]
+        if let lastIndex = trimmed.lastIndex(where: { sentenceEnders.contains($0) }) {
+            return String(trimmed[...lastIndex])
+        }
+
+        // No sentence ender found — return as-is
+        return trimmed
     }
 
     private func recoverIncompleteStream(
@@ -380,6 +710,71 @@ public final class ResponseManager: ObservableObject {
         )
 
         return recovered.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : recovered
+    }
+
+    /// Lightweight quality retry on the fallback (cheaper) model.
+    /// Called when the primary response fails quality validation, before falling back to template.
+    /// Returns the retried response text, or nil if the retry also fails.
+    private func qualityRetry(
+        prompt: String,
+        systemInstruction: String,
+        turn: ConversationTurn,
+        policy: AdaptiveResponsePolicy,
+        temperature: Double,
+        start: Date,
+        responseId: UUID
+    ) async -> String? {
+        let retryTokens = max(64, Int(Double(policy.maxOutputTokens) * AppConfig.qualityRetryMaxOutputTokensMultiplier))
+
+        // Append a corrective hint based on detected issues
+        let languageHint: String
+        if turn.detectedLanguage != "en" {
+            languageHint = " Respond in the language with code: \(turn.detectedLanguage)."
+        } else {
+            languageHint = ""
+        }
+        let retryPrompt = prompt + "\n\n(Be concise and directly answer the question.\(languageHint))"
+
+        do {
+            primaryRequestsThisSession += 1
+            let retried = try await apiClient.generateResponse(
+                prompt: retryPrompt,
+                systemInstruction: systemInstruction,
+                model: AppConfig.fallbackGeminiModel,
+                temperature: min(temperature + 0.05, 1.0),
+                maxOutputTokens: retryTokens
+            )
+
+            let trimmed = retried.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return nil }
+
+            // Validate the retry
+            let retryQuality = ResponseQualityValidator.validate(
+                trimmed,
+                question: turn.text,
+                policy: policy,
+                expectedLanguage: turn.detectedLanguage,
+                baseConfidence: 0.75
+            )
+
+            if retryQuality.requiresReplacement {
+                AppLogger.ai.warning("Quality retry also failed (confidence=\(retryQuality.adjustedConfidence))")
+                return nil
+            }
+
+            // Auto-fix the retried response too
+            var fixedText = trimmed
+            if retryQuality.fillerPenalty > 0 || retryQuality.placeholderPenalty > 0 {
+                let cleaned = ResponseQualityValidator.autoFix(fixedText)
+                if !cleaned.isEmpty { fixedText = cleaned }
+            }
+
+            AppLogger.ai.info("Quality retry succeeded (confidence=\(retryQuality.adjustedConfidence))")
+            return fixedText
+        } catch {
+            AppLogger.ai.warning("Quality retry failed: \(error.localizedDescription)")
+            return nil
+        }
     }
 
     private func handlePrimaryError(

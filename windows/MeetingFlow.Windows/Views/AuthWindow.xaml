@@ -19,15 +19,46 @@
     </WindowChrome.WindowChrome>
 
     <Grid Background="{DynamicResource PageBackgroundBrush}">
-        <Ellipse Width="260" Height="260" Fill="#22E09333" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-110,-90,0" IsHitTestVisible="False">
-            <Ellipse.Effect>
-                <BlurEffect Radius="120" />
-            </Ellipse.Effect>
+        <!-- Animated glow orbs matching macOS AuthGlowView -->
+        <Ellipse Width="280" Height="280" Fill="#22FF9E0A" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-110,-90,0" IsHitTestVisible="False">
+            <Ellipse.Effect><BlurEffect Radius="120" /></Ellipse.Effect>
+            <Ellipse.RenderTransform><TranslateTransform x:Name="AuthGlow1" /></Ellipse.RenderTransform>
+            <Ellipse.Triggers>
+                <EventTrigger RoutedEvent="Loaded">
+                    <BeginStoryboard>
+                        <Storyboard RepeatBehavior="Forever" AutoReverse="True">
+                            <DoubleAnimation Storyboard.TargetName="AuthGlow1" Storyboard.TargetProperty="X" To="-15" Duration="0:0:5">
+                                <DoubleAnimation.EasingFunction><SineEase EasingMode="EaseInOut" /></DoubleAnimation.EasingFunction>
+                            </DoubleAnimation>
+                            <DoubleAnimation Storyboard.TargetName="AuthGlow1" Storyboard.TargetProperty="Y" To="12" Duration="0:0:4">
+                                <DoubleAnimation.EasingFunction><SineEase EasingMode="EaseInOut" /></DoubleAnimation.EasingFunction>
+                            </DoubleAnimation>
+                        </Storyboard>
+                    </BeginStoryboard>
+                </EventTrigger>
+            </Ellipse.Triggers>
         </Ellipse>
-        <Ellipse Width="240" Height="240" Fill="#1547A4FF" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="-70,0,0,-90" IsHitTestVisible="False">
-            <Ellipse.Effect>
-                <BlurEffect Radius="120" />
-            </Ellipse.Effect>
+        <Ellipse Width="260" Height="260" Fill="#1547A4FF" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="-70,0,0,-90" IsHitTestVisible="False">
+            <Ellipse.Effect><BlurEffect Radius="120" /></Ellipse.Effect>
+            <Ellipse.RenderTransform><TranslateTransform x:Name="AuthGlow2" /></Ellipse.RenderTransform>
+            <Ellipse.Triggers>
+                <EventTrigger RoutedEvent="Loaded">
+                    <BeginStoryboard>
+                        <Storyboard RepeatBehavior="Forever" AutoReverse="True">
+                            <DoubleAnimation Storyboard.TargetName="AuthGlow2" Storyboard.TargetProperty="X" To="18" Duration="0:0:4">
+                                <DoubleAnimation.EasingFunction><SineEase EasingMode="EaseInOut" /></DoubleAnimation.EasingFunction>
+                            </DoubleAnimation>
+                            <DoubleAnimation Storyboard.TargetName="AuthGlow2" Storyboard.TargetProperty="Y" To="-10" Duration="0:0:5">
+                                <DoubleAnimation.EasingFunction><SineEase EasingMode="EaseInOut" /></DoubleAnimation.EasingFunction>
+                            </DoubleAnimation>
+                        </Storyboard>
+                    </BeginStoryboard>
+                </EventTrigger>
+            </Ellipse.Triggers>
+        </Ellipse>
+        <!-- Subtle purple middle glow -->
+        <Ellipse Width="200" Height="200" Fill="#0E7B61FF" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-60,0,0" IsHitTestVisible="False">
+            <Ellipse.Effect><BlurEffect Radius="100" /></Ellipse.Effect>
         </Ellipse>
 
         <Border Background="Transparent">
@@ -38,7 +69,25 @@
                 </Grid.RowDefinitions>
 
                 <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                    <StackPanel Margin="32,24,32,32">
+                    <StackPanel Margin="32,24,32,32" RenderTransformOrigin="0.5,0.3">
+                        <StackPanel.RenderTransform>
+                            <ScaleTransform x:Name="AuthContentScale" ScaleX="0.92" ScaleY="0.92" />
+                        </StackPanel.RenderTransform>
+                        <StackPanel.Triggers>
+                            <EventTrigger RoutedEvent="Loaded">
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="AuthContentScale" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.5">
+                                            <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                        <DoubleAnimation Storyboard.TargetName="AuthContentScale" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.5">
+                                            <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </EventTrigger>
+                        </StackPanel.Triggers>
+
                         <!-- App Icon (Brand Logo) -->
                         <Grid Width="46" Height="46" HorizontalAlignment="Center" Margin="0,0,0,16">
                             <Ellipse Fill="{DynamicResource AccentBrush}" />
@@ -106,7 +155,7 @@
                                 </Grid>
                             </Border>
 
-                            <Border Style="{StaticResource SectionCardStyle}">
+                            <Border Style="{StaticResource GlassCardStyle}" Padding="20">
                                 <StackPanel>
                                     <StackPanel Visibility="{Binding IsSignUp, Converter={StaticResource BoolToVis}}" Margin="0,0,0,12">
                                         <TextBlock Text="Full Name" Style="{StaticResource FieldLabelStyle}" />

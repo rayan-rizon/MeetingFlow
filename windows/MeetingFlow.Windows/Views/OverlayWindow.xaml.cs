@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using MeetingFlow.Windows.Services;
 using MeetingFlow.Windows.ViewModels;
 
@@ -93,10 +94,26 @@ public partial class OverlayWindow : Window
         _isApplyingLayout = true;
         ResizeMode = ResizeMode.NoResize;
         MinHeight = expanded ? ExpandedMinimumHeight : CollapsedHeight;
-        Height = expanded
+
+        double targetHeight = expanded
             ? Math.Max(AppPreferences.Shared.OverlayHeight, ExpandedMinimumHeight)
             : CollapsedHeight;
-        _isApplyingLayout = false;
+
+        // Animate height transition if the window is loaded
+        if (IsLoaded && Math.Abs(Height - targetHeight) > 1)
+        {
+            var anim = new DoubleAnimation(targetHeight, new Duration(TimeSpan.FromSeconds(0.3)))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            };
+            anim.Completed += (_, _) => _isApplyingLayout = false;
+            BeginAnimation(HeightProperty, anim);
+        }
+        else
+        {
+            Height = targetHeight;
+            _isApplyingLayout = false;
+        }
     }
 
     private void SaveGeometry()
@@ -120,7 +137,19 @@ public partial class OverlayWindow : Window
             return;
         }
 
-        Width = Math.Max(MinWidth, Width + e.HorizontalChange);
-        Height = Math.Max(MinHeight, Height + e.VerticalChange);
+        const double maxWidth = 1200;
+        const double maxHeight = 800;
+        Width = Math.Clamp(Width + e.HorizontalChange, MinWidth, maxWidth);
+        Height = Math.Clamp(Height + e.VerticalChange, MinHeight, maxHeight);
+    }
+
+    private void CodePanel_DismissRequested(object sender, RoutedEventArgs e)
+    {
+        _viewModel.DismissCodePanelCommand.Execute(null);
+    }
+
+    private void SearchBar_Closed(object sender, RoutedEventArgs e)
+    {
+        _viewModel.IsSearching = false;
     }
 }

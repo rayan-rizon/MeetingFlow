@@ -241,8 +241,14 @@ public sealed class ResponseCache
                 return;
             }
 
+            // Quality-aware eviction: higher score = more evictable
+            var now = DateTime.UtcNow;
             var toRemove = _cache.Values
-                .OrderBy(entry => entry.LastAccessedAt)
+                .OrderByDescending(entry =>
+                {
+                    var daysSinceAccess = (now - entry.LastAccessedAt).TotalDays;
+                    return daysSinceAccess - (2.0 * entry.Confidence) - (0.5 * entry.AccessCount);
+                })
                 .Take(overflow + 10)
                 .Select(entry => entry.Key)
                 .ToList();
@@ -435,4 +441,5 @@ public class CacheEntry
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime LastAccessedAt { get; set; } = DateTime.UtcNow;
     public int AccessCount { get; set; }
+    public float Confidence { get; set; } = 0.85f;
 }

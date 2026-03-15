@@ -1,88 +1,83 @@
-# Meeting Flow — macOS & Windows Interview Assistance Application
+# Meeting Flow
 
-> **⚠️ Ethical Notice:** This tool is intended strictly for legal practice sessions, mock interviews, and study purposes. Users are responsible for ensuring their use complies with the policies of any platform, employer, or institution involved.
+Meeting Flow is a desktop interview-assistance application with native macOS and Windows clients. This repository is aimed at contributors and maintainers working on the current codebase, not a product roadmap or marketing site.
 
----
+> Intended use is limited to lawful practice, mock interviews, and study scenarios. Users are responsible for complying with the rules of any platform, employer, or institution involved.
 
-## Overview
+## Current Product Shape
 
-Meeting Flow is a powerful, real-time AI assistant designed specifically for interviews. It transcribes conversations from multiple sources (microphone, system audio from Zoom/Meet/Teams) using fast cloud-based OpenAI transcription and provides contextual AI-generated hints and suggestions to help you perform your best. It features a robust multi-platform structure backed by Supabase.
+- macOS app built with Swift, AppKit, and SwiftUI.
+- Windows app built with .NET 8, WPF, and MVVM-style services/view models.
+- Shared Rust core exposed through generated Swift and C# bindings.
+- Hybrid speech pipeline combining local transcription and cloud transcription.
+- Supabase-backed authentication, subscription state, and AI proxy access.
+- LAN-based Mobile Sync that mirrors hints to a phone browser through a local companion server.
 
-## Key Capabilities
+## Maintained Docs
 
-| Feature | Description |
-|---|---|
-| Platforms | macOS 13+ (Native Swift), Windows 10/11 (.NET 8 WPF) |
-| Transcription | OpenAI `gpt-4o-mini-transcribe` via Supabase Edge Function Proxy |
-| Backend & Auth | Supabase (Authentication, Metadata, Subscriptions) |
-| UI Overlay | Stealthy, customizable floating window overlay |
+- [Architecture](docs/01-architecture.md)
+- [Runtime Flows](docs/02-runtime-flows.md)
+- [Security and Privacy](docs/03-security-and-privacy.md)
+- [Development Workflow](docs/04-development-workflow.md)
 
----
+## Repository Layout
 
-## Documentation Index
-
-| Document | Description |
-|---|---|
-| [Architecture](docs/01-architecture.md) | System design, component interaction, cloud infrastructure |
-| [API Integration](docs/02-api-integration.md) | Supabase auth, OpenAI proxies, Gemini API, error handling |
-| [Security](docs/03-security.md) | Supabase JWTs, Keychain/DPAPI, anti-detection, privacy |
-| [Performance](docs/04-performance.md) | Transcription latency, caching, optimization |
-| [Cost Analysis](docs/05-cost-analysis.md) | API usage, OpenAI STT pricing, Supabase infra, subscription tiers |
-| [Testing](docs/06-testing.md) | Unit, integration (Supabase/Edge Functions), stealth frameworks |
-| [Deployment](docs/07-deployment.md) | macOS code signing/notarization, Windows MSIX packaging |
-| [Platform Migration](docs/08-platform-migration.md) | Windows port (Completed), Chrome extension, web app guides |
-| [Development Phases](docs/09-development-phases.md) | Updated roadmap with milestones and deliverables |
-| [UI/UX Rules](docs/10-ui-ux-rules.md) | Design rules covering macOS and Windows UI/UX |
-
----
-
-## Tech Stack
-
-```
-├── Backend / APIs        — Supabase Auth/DB, Edge Functions (OpenAI/Stripe), Gemini
-├── macOS (Swift/SwiftUI) — Native macOS UI & system integration
-├── Windows (C#/.NET 8)   — Native Windows WPF UI (MVVM)
-├── Audio Capture         — Core Audio (macOS) / NAudio WASAPI (Windows)
-└── AI Flow               — OpenAI STT Proxy -> Gemini Context / Prompts -> UI
+```text
+Sources/MeetingFlow/           macOS app code
+Tests/MeetingFlowTests/        macOS Swift test suite
+windows/MeetingFlow.Windows/   Windows WPF app
+windows/MeetingFlow.Tests/     Windows test project
+windows/MeetingFlow.Core/      Shared Windows-side support library
+shared/crates/core/            Rust shared core
+shared/bindings/               Generated Swift and C# bindings
+docs/                          Maintained contributor documentation
 ```
 
----
+## Platform Requirements
 
-## Quick Start (Development)
+### macOS
 
-This project features native UI implementations for both macOS and Windows communicating with a common Supabase backend.
+- macOS 14 runtime target
+- Xcode Command Line Tools
+- Swift 5.9+ / SwiftPM
 
-### 1. Prerequisites (All Platforms)
-- A Supabase project set up.
-- You need the corresponding URL and Anon Key set up in your local configuration.
+### Windows
 
-### 2. macOS App (Native Swift)
+- Windows 10/11
+- .NET 8 SDK
+- Visual Studio 2022 or equivalent Windows build environment for WPF work
+
+## Common Contributor Tasks
+
+### macOS
+
 ```bash
-# Prerequisites: Xcode Command Line Tools, Swift 5.9+
-make help    # See all available commands
-make run     # Build and launch .app bundle (Recommended)
+make help
+make run
+make test
+make whisper-model
 ```
 
-### 3. Windows App (.NET 8 WPF)
+Notes:
+
+- `make run` builds a `.app` bundle and launches it.
+- `make bundle` is the safer choice when you want to preserve macOS permission prompts across rebuilds.
+- `make whisper-model` downloads the bundled local Whisper model if it is missing.
+
+### Windows
+
 ```powershell
-# Prerequisites: .NET 8 SDK, Visual Studio Build Tools
-./run.bat    # Build and launch the Windows app
+dotnet build windows/MeetingFlow.sln
+dotnet test windows/MeetingFlow.Tests/MeetingFlow.Tests.csproj
 ```
 
----
+Notes:
 
-## Development Phases Summary
+- The old `run.bat` path referenced by earlier docs does not exist in this repository.
+- For interactive Windows development, open `windows/MeetingFlow.sln` in Visual Studio or run the WPF project directly from your normal .NET tooling.
 
-| Phase | Focus | Status |
-|---|---|---|
-| 1 | Core macOS app + Local STT | ✅ Completed |
-| 2 | Cloud Infra (Supabase, OpenAI Transcription, Subscriptions) | ✅ Completed |
-| 3 | Windows Platform Expansion (.NET 8 WPF) | ✅ Completed |
-| 4 | Video platform integrations + Stealth UI adjustments | In Progress |
-| 5 | Security hardening + Anti-detection | Planned |
+## Working Assumptions
 
----
-
-## License
-
-Proprietary. All rights reserved.
+- Authenticated AI and subscription flows depend on the configured Supabase project and network access.
+- Some runtime behavior is platform-specific even where the repo also contains shared Rust abstractions.
+- `islands-dark/` is unrelated to the Meeting Flow app itself and is not part of the maintained app docs set.

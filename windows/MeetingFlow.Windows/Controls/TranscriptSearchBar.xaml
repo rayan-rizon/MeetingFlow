@@ -1,0 +1,110 @@
+<UserControl x:Class="MeetingFlow.Windows.Controls.TranscriptSearchBar"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Name="SearchBarRoot">
+    <!--
+        Compact transcript search bar matching macOS TranscriptSearchBar.swift.
+        Slides in at the top of the transcript panel with magnifying glass, clear, pin count, and Done button.
+    -->
+    <Border CornerRadius="10"
+            Background="{DynamicResource GlassBackgroundBrush}"
+            BorderBrush="{DynamicResource AdaptiveStrokeBrush}"
+            BorderThickness="0.5"
+            Padding="14,8"
+            Margin="16,8,16,0"
+            RenderTransformOrigin="0.5,0">
+        <Border.RenderTransform>
+            <TranslateTransform x:Name="SlideTransform" Y="-8" />
+        </Border.RenderTransform>
+        <Border.Triggers>
+            <EventTrigger RoutedEvent="Loaded">
+                <BeginStoryboard>
+                    <Storyboard>
+                        <DoubleAnimation Storyboard.TargetName="SlideTransform"
+                                         Storyboard.TargetProperty="Y"
+                                         From="-8" To="0" Duration="0:0:0.2">
+                            <DoubleAnimation.EasingFunction>
+                                <CubicEase EasingMode="EaseOut" />
+                            </DoubleAnimation.EasingFunction>
+                        </DoubleAnimation>
+                        <DoubleAnimation Storyboard.TargetName="SearchBarRoot"
+                                         Storyboard.TargetProperty="Opacity"
+                                         From="0" To="1" Duration="0:0:0.15" />
+                    </Storyboard>
+                </BeginStoryboard>
+            </EventTrigger>
+        </Border.Triggers>
+
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Magnifying glass icon -->
+            <TextBlock Grid.Column="0"
+                       Text="&#xE721;"
+                       FontFamily="Segoe MDL2 Assets"
+                       FontSize="10"
+                       Foreground="{DynamicResource TextSecondaryBrush}"
+                       VerticalAlignment="Center"
+                       Margin="0,0,8,0" />
+
+            <!-- Search text field -->
+            <TextBox Grid.Column="1"
+                     x:Name="SearchField"
+                     Text="{Binding SearchQuery, ElementName=SearchBarRoot, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                     Background="Transparent"
+                     BorderThickness="0"
+                     FontSize="12"
+                     FontWeight="Medium"
+                     VerticalAlignment="Center"
+                     Padding="0">
+                <!-- Placeholder handled via style -->
+            </TextBox>
+
+            <!-- Clear (X) button -->
+            <Button Grid.Column="2"
+                    Visibility="{Binding SearchQuery, ElementName=SearchBarRoot, Converter={StaticResource StringToVis}}"
+                    Click="ClearSearch_Click"
+                    Background="Transparent" BorderThickness="0" Cursor="Hand"
+                    Padding="4,2" Margin="4,0,0,0">
+                <TextBlock Text="&#xE711;"
+                           FontFamily="Segoe MDL2 Assets"
+                           FontSize="10"
+                           Foreground="{DynamicResource TextSecondaryBrush}" />
+            </Button>
+
+            <!-- Pin count -->
+            <StackPanel Grid.Column="3" Orientation="Horizontal"
+                        Visibility="{Binding HasPins, ElementName=SearchBarRoot, Converter={StaticResource BoolToVis}}"
+                        Margin="8,0,0,0">
+                <Border Width="1" Background="{DynamicResource AdaptiveStrokeBrush}"
+                        Margin="0,2,8,2" />
+                <TextBlock Text="&#xE718;"
+                           FontFamily="Segoe MDL2 Assets"
+                           FontSize="8"
+                           Foreground="{DynamicResource PinActiveBrush}"
+                           VerticalAlignment="Center"
+                           Margin="0,0,3,0" />
+                <TextBlock Text="{Binding PinnedCount, ElementName=SearchBarRoot}"
+                           FontSize="10" FontWeight="Bold"
+                           Foreground="{DynamicResource PinActiveBrush}"
+                           VerticalAlignment="Center" />
+            </StackPanel>
+
+            <!-- Done button -->
+            <Button Grid.Column="4"
+                    Click="Done_Click"
+                    Background="Transparent" BorderThickness="0" Cursor="Hand"
+                    Padding="4,2" Margin="8,0,0,0">
+                <TextBlock Text="Done"
+                           FontSize="10" FontWeight="SemiBold"
+                           Foreground="{DynamicResource AccentBlueBrush}" />
+            </Button>
+        </Grid>
+    </Border>
+</UserControl>

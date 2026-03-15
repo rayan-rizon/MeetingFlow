@@ -34,17 +34,21 @@ public static class AppConfig
     public const bool EnableModelFallback = true;
     public const int MaxOutputTokens = 2048;
     public const double GenerationTemperature = 0.4;
-    public const int MaxContextTokens = 6_000;
+    public const int MaxContextTokens = 12_000;
     public const int MaxHistoryTurns = 20;
-    public const double ApiTimeoutSeconds = 12.0;
+    public const double ApiTimeoutSeconds = 8.0;
     /// <summary>Max seconds to wait for first SSE data line after connection is established.</summary>
-    public const double SseFirstTokenTimeoutSeconds = 15.0;
+    public const double SseFirstTokenTimeoutSeconds = 6.0;
+    /// <summary>Abort stream and deliver partial content after this many seconds.</summary>
+    public const double StreamAbortTimeoutSeconds = 10.0;
+    /// <summary>If no new token arrives for this duration mid-stream, treat as complete.</summary>
+    public const double StreamIdleTimeoutSeconds = 3.0;
     public const int SummarizedHistoryRetentionTurns = 12;
     public const int HistorySummaryMaxItems = 6;
     public const int PromptCompanyNameMaxCharacters = 120;
-    public const int PromptJobDescriptionMaxCharacters = 1_200;
-    public const int PromptResumeMaxCharacters = 1_600;
-    public const int PromptExtraContextMaxCharacters = 700;
+    public const int PromptJobDescriptionMaxCharacters = 1_800;
+    public const int PromptResumeMaxCharacters = 2_400;
+    public const int PromptExtraContextMaxCharacters = 1_200;
     public const bool AutoGenerateAlternativesByDefault = false;
     /// <summary>Debounce window before refreshing subscription usage after a response.</summary>
     public const double UsageRefreshDebounceSeconds = 1.5;
@@ -82,6 +86,24 @@ public static class AppConfig
     public const double FollowUpSuggestionIdleDelaySeconds = 2.0;
     /// <summary>How long the silence UI waits for AI follow-up suggestions before showing local fallback.</summary>
     public const double FollowUpSuggestionAITimeoutSeconds = 2.5;
+    /// <summary>Number of most recent conversation turns to keep verbatim in prompts.</summary>
+    public const int VerbatimHistoryTurns = 3;
+    /// <summary>Maximum sentences to retain per compressed (non-verbatim) history turn.</summary>
+    public const int CompressedHistoryMaxSentences = 2;
+    /// <summary>Minimum words in partial transcription before speculative generation.</summary>
+    public const int SpeculativeMinWords = 8;
+    /// <summary>Jaccard word similarity threshold for reusing speculative responses.</summary>
+    public const double SpeculativeSimilarityThreshold = 0.7;
+    /// <summary>Rolling speculative hit rate threshold (%). Below this, speculation is disabled.</summary>
+    public const double SpeculativeMinHitRatePercent = 30.0;
+    /// <summary>Warm-up period: allow this many speculative attempts before gating on hit rate.</summary>
+    public const int SpeculativeMinAttemptsBeforeGating = 5;
+    /// <summary>Interval (in accumulated characters) between mid-stream health checks.</summary>
+    public const int StreamHealthCheckIntervalChars = 200;
+    /// <summary>Jaccard character similarity threshold for repetition detection in stream.</summary>
+    public const double StreamRepetitionThreshold = 0.85;
+    /// <summary>Multiplier for maxOutputTokens when retrying after quality failure.</summary>
+    public const double QualityRetryMaxOutputTokensMultiplier = 0.5;
     public const int NetworkLatencyWarningMs = 200;
     public const int AdaptiveModelLatencyThresholdMs = 300;
     /// <summary>Dead letter queue entry expiry in seconds.</summary>

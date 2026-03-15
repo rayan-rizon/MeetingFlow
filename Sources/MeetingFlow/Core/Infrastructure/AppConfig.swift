@@ -66,14 +66,21 @@ public enum AppConfig {
     /// Default generation temperature.
     public static let generationTemperature: Double = 0.4
     /// Maximum conversation history tokens sent to Gemini.
-    public static let maxContextTokens: Int = 6_000
+    public static let maxContextTokens: Int = 12_000
     /// Number of conversation turns to keep before summarizing.
     public static let maxHistoryTurns: Int = 20
     /// Request timeout in seconds.
-    public static let apiTimeoutSeconds: Double = 12.0
+    public static let apiTimeoutSeconds: Double = 8.0
     /// Maximum seconds to wait for the first SSE data line after connection is established.
     /// Catches hung streams where the server accepts but never sends data.
-    public static let sseFirstTokenTimeoutSeconds: Double = 15.0
+    /// Gemini Flash TTFT is typically 300-800ms; 6s provides 8-20x margin.
+    public static let sseFirstTokenTimeoutSeconds: Double = 6.0
+    /// Abort stream and deliver partial content after this many seconds.
+    /// In real-time coaching, a partial good answer in 4s beats a perfect answer in 12s.
+    public static let streamAbortTimeoutSeconds: Double = 10.0
+    /// If no new token arrives for this duration mid-stream, treat as complete.
+    /// Catches stalled streams where the server stops sending without a [DONE] marker.
+    public static let streamIdleTimeoutSeconds: Double = 3.0
     /// Debounce window before refreshing subscription usage after a response.
     public static let usageRefreshDebounceSeconds: Double = 1.5
     /// Whether alternatives should be generated automatically after the primary answer.
@@ -84,9 +91,9 @@ public enum AppConfig {
     public static let historySummaryMaxItems = 6
     /// Character budgets for prompt profile sections.
     public static let promptCompanyNameMaxCharacters = 120
-    public static let promptJobDescriptionMaxCharacters = 1_200
-    public static let promptResumeMaxCharacters = 1_600
-    public static let promptExtraContextMaxCharacters = 700
+    public static let promptJobDescriptionMaxCharacters = 1_800
+    public static let promptResumeMaxCharacters = 2_400
+    public static let promptExtraContextMaxCharacters = 1_200
 
     // MARK: Rate Limiting
     /// Requests per minute ceiling (free tier safe default).
@@ -136,6 +143,26 @@ public enum AppConfig {
     public static let followUpSuggestionCacheTTLSeconds: TimeInterval = 180
     /// How long the silence UI waits for AI follow-up suggestions before showing local fallback.
     public static let followUpSuggestionAITimeoutSeconds: TimeInterval = 2.5
+    /// Number of most recent conversation turns to keep verbatim in prompts.
+    /// Older turns within the history window are compressed to save input tokens.
+    public static let verbatimHistoryTurns: Int = 3
+    /// Maximum sentences to retain per compressed (non-verbatim) history turn.
+    public static let compressedHistoryMaxSentences: Int = 2
+    /// Minimum words in a partial transcription before triggering speculative generation.
+    public static let speculativeMinWords: Int = 8
+    /// Jaccard word similarity threshold between partial and final transcription.
+    /// Above this, the speculative response is reused instead of regenerating.
+    public static let speculativeSimilarityThreshold: Double = 0.7
+    /// Rolling speculative hit rate threshold (%). Below this, speculation is disabled.
+    public static let speculativeMinHitRatePercent: Double = 30.0
+    /// Warm-up period: allow this many speculative attempts before gating on hit rate.
+    public static let speculativeMinAttemptsBeforeGating: Int = 5
+    /// Interval (in accumulated characters) between mid-stream health checks.
+    public static let streamHealthCheckIntervalChars: Int = 200
+    /// Jaccard character similarity threshold for repetition detection in stream.
+    public static let streamRepetitionThreshold: Double = 0.85
+    /// Multiplier for maxOutputTokens when retrying after quality failure (uses cheaper model).
+    public static let qualityRetryMaxOutputTokensMultiplier: Double = 0.5
     /// Network latency threshold (ms) before warning the user.
     public static let networkLatencyWarningMs: Int = 200
     /// API latency threshold (ms) beyond which we auto-downgrade the model.

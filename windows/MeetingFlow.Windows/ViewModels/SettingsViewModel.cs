@@ -372,6 +372,9 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
             OnPropertyChanged();
             OnPropertyChanged(nameof(SelectedSTTEngineDescription));
             OnPropertyChanged(nameof(ShowWhisperModelSelector));
+            OnPropertyChanged(nameof(ShowEngineStats));
+            OnPropertyChanged(nameof(SelectedSTTEngineAccuracy));
+            OnPropertyChanged(nameof(SelectedSTTEngineLatency));
 
             if (string.Equals(value, "whisper", StringComparison.OrdinalIgnoreCase))
             {
@@ -387,6 +390,23 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
     };
 
     public bool ShowWhisperModelSelector => string.Equals(SelectedSTTEngine, "whisper", StringComparison.OrdinalIgnoreCase);
+
+    public bool ShowEngineStats => !ShowWhisperModelSelector;
+
+    public string SelectedSTTEngineAccuracy => SelectedSTTEngine switch
+    {
+        "apple_dictation" => "90%",
+        "gpt4o_mini_transcribe" => "98%",
+        _ => "0%"
+    };
+
+    public string SelectedSTTEngineLatency => SelectedSTTEngine switch
+    {
+        "apple_dictation" => "50",
+        "gpt4o_mini_transcribe" => "800",
+        _ => "0"
+    };
+
     private double _whisperDownloadProgress;
     private bool _isDownloadingWhisper;
 
@@ -549,6 +569,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
     public string AccountStatusText => IsAuthenticated
         ? "Connected | API keys are managed securely on the server"
         : "Not signed in | sign in to use AI, billing, and cloud features";
+    public bool HasPaymentFailure => _subscription.HasPaymentFailure;
     public string CurrentPlanName => _subscription.CurrentPlan?.Name ?? "Free";
     public string CurrentPlanPrice => _subscription.IsFreePlan
         ? "Free"
@@ -1000,6 +1021,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(IsAuthenticated));
         OnPropertyChanged(nameof(CurrentUserEmail));
         OnPropertyChanged(nameof(AccountStatusText));
+        OnPropertyChanged(nameof(HasPaymentFailure));
         OnPropertyChanged(nameof(CurrentPlanName));
         OnPropertyChanged(nameof(CurrentPlanPrice));
         OnPropertyChanged(nameof(CurrentPlanRenewalText));

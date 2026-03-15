@@ -15,8 +15,9 @@
         <conv:InverseBooleanToVisibilityConverter x:Key="InverseBoolToVis" />
         <conv:StringToVisibilityConverter x:Key="StringToVis" />
 
-        <Style x:Key="SectionCard" TargetType="Border" BasedOn="{StaticResource SectionCardStyle}">
+        <Style x:Key="SectionCard" TargetType="Border" BasedOn="{StaticResource GlassCardStyle}">
             <Setter Property="Margin" Value="0,0,0,20" />
+            <Setter Property="Padding" Value="20,16" />
         </Style>
     </Window.Resources>
 
@@ -25,15 +26,11 @@
     </WindowChrome.WindowChrome>
 
     <Grid Background="{DynamicResource PageBackgroundBrush}">
-        <Ellipse Width="340" Height="340" Fill="#16E09333" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-110,-150,0,0" IsHitTestVisible="False">
-            <Ellipse.Effect>
-                <BlurEffect Radius="120" />
-            </Ellipse.Effect>
+        <Ellipse Width="340" Height="340" Fill="#16FF9E0A" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-110,-150,0,0" IsHitTestVisible="False">
+            <Ellipse.Effect><BlurEffect Radius="120" /></Ellipse.Effect>
         </Ellipse>
         <Ellipse Width="300" Height="300" Fill="#1247A4FF" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-100,-120" IsHitTestVisible="False">
-            <Ellipse.Effect>
-                <BlurEffect Radius="120" />
-            </Ellipse.Effect>
+            <Ellipse.Effect><BlurEffect Radius="120" /></Ellipse.Effect>
         </Ellipse>
 
         <Border Background="Transparent">
@@ -201,6 +198,18 @@
                             <TextBlock Text="Subscription" Style="{StaticResource SectionTitleStyle}" FontSize="17" Margin="0,0,0,2" />
                             <TextBlock Text="Manage plan, usage, authentication, and billing access from one place." Style="{StaticResource BodyTextStyle}" Margin="0,0,0,16" />
 
+                            <!-- Payment failure banner -->
+                            <Border Background="#22E65C5C" BorderBrush="#44E65C5C" BorderThickness="1" CornerRadius="10" Padding="14,10" Margin="0,0,0,16"
+                                    Visibility="{Binding HasPaymentFailure, Converter={StaticResource BoolToVis}}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE7BA;" FontSize="16" Foreground="#E65C5C" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                    <StackPanel>
+                                        <TextBlock Text="Payment failed" Foreground="#E65C5C" FontWeight="Bold" FontSize="13" />
+                                        <TextBlock Text="Your last payment didn't go through. Update your billing info to keep your plan active." Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
                             <Border Style="{StaticResource SectionCard}">
                                 <StackPanel>
                                     <TextBlock Text="{Binding CurrentPlanName}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="24" FontWeight="SemiBold" />
@@ -306,17 +315,27 @@
                             <TextBlock Text="AI &amp; Response" Style="{StaticResource SectionTitleStyle}" FontSize="17" Margin="0,0,0,2" />
                             <TextBlock Text="Tune tone, length, language complexity, and the base intelligence model." Style="{StaticResource BodyTextStyle}" Margin="0,0,0,16" />
 
+                            <!-- Quick Setup -->
                             <Border Style="{StaticResource SectionCard}">
                                 <StackPanel>
+                                    <TextBlock Text="Quick Setup" Style="{StaticResource SectionTitleStyle}" FontSize="15" Margin="0,0,0,10" />
                                     <TextBlock Text="Response Tone" Style="{StaticResource FieldLabelStyle}" />
                                     <ComboBox SelectedItem="{Binding Tone}" ItemsSource="{Binding ToneOptions}" Margin="0,0,0,12" MinHeight="36" />
                                     <TextBlock Text="Response Length" Style="{StaticResource FieldLabelStyle}" />
-                                    <ComboBox SelectedItem="{Binding ResponseLength}" ItemsSource="{Binding ResponseLengthOptions}" Margin="0,0,0,12" MinHeight="36" />
-                                    <CheckBox Content="Use bullet points" IsChecked="{Binding UseBulletPoints}" Margin="0,0,0,16" />
-                                    <CheckBox Content="Use simpler language" IsChecked="{Binding SimpleLanguage}" Margin="0,0,0,14" />
-                                    <TextBlock Text="Extra Context / Instructions" Style="{StaticResource FieldLabelStyle}" />
-                                    <TextBox Text="{Binding ExtraContext, UpdateSourceTrigger=PropertyChanged}" Height="96" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" />
+                                    <ComboBox SelectedItem="{Binding ResponseLength}" ItemsSource="{Binding ResponseLengthOptions}" MinHeight="36" />
                                 </StackPanel>
+                            </Border>
+
+                            <!-- Advanced -->
+                            <Border Style="{StaticResource SectionCard}">
+                                <Expander Header="Advanced" IsExpanded="False" Foreground="{DynamicResource TextPrimaryBrush}">
+                                    <StackPanel Margin="0,12,0,0">
+                                        <CheckBox Content="Use bullet points" IsChecked="{Binding UseBulletPoints}" Margin="0,0,0,14" />
+                                        <CheckBox Content="Use simpler language" IsChecked="{Binding SimpleLanguage}" Margin="0,0,0,14" />
+                                        <TextBlock Text="Extra Context / Instructions" Style="{StaticResource FieldLabelStyle}" />
+                                        <TextBox Text="{Binding ExtraContext, UpdateSourceTrigger=PropertyChanged}" Height="96" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" />
+                                    </StackPanel>
+                                </Expander>
                             </Border>
 
                             <Border Style="{StaticResource SectionCard}">
@@ -409,6 +428,28 @@
                                         </ComboBox.ItemTemplate>
                                     </ComboBox>
                                     
+                                    <!-- Technical Specs (collapsed by default) -->
+                                    <Expander Header="Technical specs" IsExpanded="False" Margin="4,0,0,12"
+                                              Visibility="{Binding ShowEngineStats, Converter={StaticResource BoolToVis}}">
+                                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                            <StackPanel Orientation="Horizontal" Margin="0,0,16,0">
+                                                <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE91C;" FontSize="12" Foreground="ForestGreen" VerticalAlignment="Center" Margin="0,0,4,0" />
+                                                <TextBlock Foreground="ForestGreen" FontSize="11" FontWeight="SemiBold">
+                                                    <Run Text="Accuracy: " />
+                                                    <Run Text="{Binding SelectedSTTEngineAccuracy}" />
+                                                </TextBlock>
+                                            </StackPanel>
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE945;" FontSize="12" Foreground="DarkOrange" VerticalAlignment="Center" Margin="0,0,4,0" />
+                                                <TextBlock Foreground="DarkOrange" FontSize="11" FontWeight="SemiBold">
+                                                    <Run Text="Latency: ~" />
+                                                    <Run Text="{Binding SelectedSTTEngineLatency}" />
+                                                    <Run Text="ms" />
+                                                </TextBlock>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Expander>
+                                    
                                     <StackPanel Visibility="{Binding ShowWhisperModelSelector, Converter={StaticResource BoolToVis}}">
                                         <StackPanel Orientation="Horizontal" Margin="0,4,0,8">
                                             <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE950;" FontSize="14" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
@@ -418,24 +459,26 @@
                                                   ItemsSource="{Binding WhisperModelOptions}" 
                                                   Margin="0,0,0,8" MinHeight="36" />
                                         
-                                        <!-- Accuracy & Latency Indicators -->
-                                        <StackPanel Orientation="Horizontal" Margin="4,0,0,8">
-                                            <StackPanel Orientation="Horizontal" Margin="0,0,16,0">
-                                                <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE91C;" FontSize="12" Foreground="ForestGreen" VerticalAlignment="Center" Margin="0,0,4,0" />
-                                                <TextBlock Foreground="ForestGreen" FontSize="11" FontWeight="SemiBold">
-                                                    <Run Text="Accuracy: " />
-                                                    <Run Text="{Binding SelectedWhisperMetadata.Accuracy, StringFormat={}{0:P0}, FallbackValue='0%'}" />
-                                                </TextBlock>
+                                        <!-- Technical Specs (collapsed by default) -->
+                                        <Expander Header="Technical specs" IsExpanded="False" Margin="4,0,0,8">
+                                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                                <StackPanel Orientation="Horizontal" Margin="0,0,16,0">
+                                                    <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE91C;" FontSize="12" Foreground="ForestGreen" VerticalAlignment="Center" Margin="0,0,4,0" />
+                                                    <TextBlock Foreground="ForestGreen" FontSize="11" FontWeight="SemiBold">
+                                                        <Run Text="Accuracy: " />
+                                                        <Run Text="{Binding SelectedWhisperMetadata.Accuracy, StringFormat={}{0:P0}, FallbackValue='0%'}" />
+                                                    </TextBlock>
+                                                </StackPanel>
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE945;" FontSize="12" Foreground="DarkOrange" VerticalAlignment="Center" Margin="0,0,4,0" />
+                                                    <TextBlock Foreground="DarkOrange" FontSize="11" FontWeight="SemiBold">
+                                                        <Run Text="Latency: ~" />
+                                                        <Run Text="{Binding SelectedWhisperMetadata.LatencyMs, FallbackValue='0'}" />
+                                                        <Run Text="ms" />
+                                                    </TextBlock>
+                                                </StackPanel>
                                             </StackPanel>
-                                            <StackPanel Orientation="Horizontal">
-                                                <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE945;" FontSize="12" Foreground="DarkOrange" VerticalAlignment="Center" Margin="0,0,4,0" />
-                                                <TextBlock Foreground="DarkOrange" FontSize="11" FontWeight="SemiBold">
-                                                    <Run Text="Latency: ~" />
-                                                    <Run Text="{Binding SelectedWhisperMetadata.LatencyMs, FallbackValue='0'}" />
-                                                    <Run Text="ms" />
-                                                </TextBlock>
-                                            </StackPanel>
-                                        </StackPanel>
+                                        </Expander>
 
                                         <!-- Download Progress -->
                                         <StackPanel Visibility="{Binding IsDownloadingWhisper, Converter={StaticResource BoolToVis}}" Margin="4,0,0,12">

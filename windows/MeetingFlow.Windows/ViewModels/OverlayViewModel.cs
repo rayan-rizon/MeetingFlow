@@ -7,6 +7,8 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Threading;
+using MeetingFlow.Windows.Controls;
 using MeetingFlow.Windows.Services;
 
 namespace MeetingFlow.Windows.ViewModels;
@@ -45,13 +47,20 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     private bool _isSearching = false;
     private Guid _activeResponseId = Guid.Empty;
     private string _errorMessage = string.Empty;
+    private bool _showNewSessionConfirm;
+    private string _meetingDuration = string.Empty;
+    private DateTime _meetingStartTime;
+    private DispatcherTimer? _meetingTimer;
+    private string _usageRemainingText = string.Empty;
 
     public OverlayViewModel(MeetingSessionService session)
     {
         _session = session;
 
         ToggleListeningCommand = new RelayCommand(ToggleListening);
-        ClearHistoryCommand = new RelayCommand(ClearHistory);
+        ClearHistoryCommand = new RelayCommand(RequestClearHistory);
+        ConfirmNewSessionCommand = new RelayCommand(ConfirmNewSession);
+        CancelNewSessionCommand = new RelayCommand(() => ShowNewSessionConfirm = false);
         NextResponseCommand = new RelayCommand(NextResponse, () => _currentResponseIndex < _responseHistory.Count - 1);
         PrevResponseCommand = new RelayCommand(PrevResponse, () => _currentResponseIndex > 0);
         ToggleExpandedCommand = new RelayCommand(() => IsExpanded = !IsExpanded);
@@ -170,6 +179,24 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
 
+    public bool ShowNewSessionConfirm
+    {
+        get => _showNewSessionConfirm;
+        set => SetField(ref _showNewSessionConfirm, value);
+    }
+
+    public string MeetingDuration
+    {
+        get => _meetingDuration;
+        set => SetField(ref _meetingDuration, value);
+    }
+
+    public string UsageRemainingText
+    {
+        get => _usageRemainingText;
+        set => SetField(ref _usageRemainingText, value);
+    }
+
     public string CandidatePartialTranscript
     {
         get => _candidatePartialTranscript;
@@ -263,6 +290,27 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    /// <summary>Returns the streaming buffer only during active generation (for typewriter display).</summary>
+    public string ActiveStreamingBuffer => IsGenerating ? _streamingBuffer : string.Empty;
+
+    /// <summary>Returns the completed/finalized response text (for formatted markdown display).</summary>
+    public string CompletedResponseText =>
+        !IsGenerating && _currentResponseIndex >= 0 && _currentResponseIndex < _responseHistory.Count
+            ? _responseHistory[_currentResponseIndex].Text
+            : string.Empty;
+
+    /// <summary>Current question text that triggered the response.</summary>
+    public string CurrentQuestion => _currentResponseIndex >= 0 ? string.Empty : string.Empty; // TODO: wire from event
+
+    /// <summary>Maps overlay state to PulsingOrb visual state.</summary>
+    public PulsingOrb.OrbStateEnum OrbState =>
+        !IsOnline ? PulsingOrb.OrbStateEnum.Offline :
+        HasError ? PulsingOrb.OrbStateEnum.Error :
+        IsGenerating ? PulsingOrb.OrbStateEnum.Processing :
+        IsSpeechDetected ? PulsingOrb.OrbStateEnum.Listening :
+        IsListening ? PulsingOrb.OrbStateEnum.Listening :
+        PulsingOrb.OrbStateEnum.Idle;
+
     public bool HasResponse => _currentResponseIndex >= 0 || !string.IsNullOrWhiteSpace(_streamingBuffer) || IsGenerating;
     public bool HasMultipleResponses => _responseHistory.Count > 1;
     public bool HasFollowUps => FollowUpSuggestions.Count > 0;
@@ -282,6 +330,9 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             NotifyOverlayStateChanged();
             OnPropertyChanged(nameof(StatusHeadline));
             OnPropertyChanged(nameof(StatusSupportingText));
+            OnPropertyChanged(nameof(OrbState));
+            OnPropertyChanged(nameof(ActiveStreamingBuffer));
+            OnPropertyChanged(nameof(CompletedResponseText));
         }
     }
 
@@ -449,6 +500,15 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             OnPropertyChanged(nameof(EmptyStateSubtitle));
             OnPropertyChanged(nameof(ShowSpeakerLiveBubble));
             OnPropertyChanged(nameof(ShowCandidateLiveBubble));
+
+            if (value)
+            {
+                StartMeetingTimer();
+            }
+            else
+            {
+                StopMeetingTimer();
+            }
         }
     }
 
@@ -496,6 +556,8 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     public ICommand ToggleListeningCommand { get; }
     public ICommand ClearHistoryCommand { get; }
+    public ICommand ConfirmNewSessionCommand { get; }
+    public ICommand CancelNewSessionCommand { get; }
     public ICommand NextResponseCommand { get; }
     public ICommand PrevResponseCommand { get; }
     public ICommand ToggleExpandedCommand { get; }
@@ -552,6 +614,23 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         StatusText = IsListening ? "Listening..." : "Failed to start";
     }
 
+    private void RequestClearHistory()
+    {
+        if (IsListening)
+        {
+            ShowNewSessionConfirm = true;
+            return;
+        }
+
+        ClearHistory();
+    }
+
+    private void ConfirmNewSession()
+    {
+        ShowNewSessionConfirm = false;
+        ClearHistory();
+    }
+
     private void ClearHistory()
     {
         TranscriptItems.Clear();
@@ -573,6 +652,44 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(HasFollowUps));
         OnPropertyChanged(nameof(QuestionsAnsweredText));
         OnPropertyChanged(nameof(ShowFooter));
+    }
+
+    private void StartMeetingTimer()
+    {
+        _meetingStartTime = DateTime.Now;
+        MeetingDuration = "0:00";
+        _meetingTimer?.Stop();
+        _meetingTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _meetingTimer.Tick += (_, _) =>
+        {
+            var elapsed = DateTime.Now - _meetingStartTime;
+            MeetingDuration = elapsed.TotalHours >= 1
+                ? $"{(int)elapsed.TotalHours}:{elapsed.Minutes:D2}:{elapsed.Seconds:D2}"
+                : $"{elapsed.Minutes}:{elapsed.Seconds:D2}";
+        };
+        _meetingTimer.Start();
+        UpdateUsageRemaining();
+    }
+
+    private void StopMeetingTimer()
+    {
+        _meetingTimer?.Stop();
+        _meetingTimer = null;
+    }
+
+    private void UpdateUsageRemaining()
+    {
+        var sub = SubscriptionService.Shared;
+        if (sub.MinutesLimit <= 0)
+        {
+            UsageRemainingText = string.Empty;
+            return;
+        }
+
+        var remaining = Math.Max(0, sub.MinutesLimit - sub.MinutesUsed);
+        UsageRemainingText = remaining >= 60
+            ? $"{(int)(remaining / 60)}h {(int)(remaining % 60)}m left"
+            : $"{(int)remaining} min left";
     }
 
     private void NextResponse()
@@ -699,6 +816,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     {
         _streamingBuffer += token;
         OnPropertyChanged(nameof(CurrentResponseText));
+        OnPropertyChanged(nameof(ActiveStreamingBuffer));
         OnPropertyChanged(nameof(HasResponse));
         OnPropertyChanged(nameof(ShowFooter));
     }
@@ -738,9 +856,12 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         IsLoadingFollowUps = evt.FollowUpSuggestions.Count == 0 && IsAuthenticated && IsOnline;
 
         NotifyResponseChanged();
+        OnPropertyChanged(nameof(CompletedResponseText));
+        OnPropertyChanged(nameof(ActiveStreamingBuffer));
         ReplaceFollowUpSuggestions(evt.FollowUpSuggestions);
         OnPropertyChanged(nameof(QuestionsAnsweredText));
         OnPropertyChanged(nameof(ShowFooter));
+        UpdateUsageRemaining();
     }
 
     private void HandleFollowUpSuggestionsUpdated(FollowUpSuggestionsEvent evt)
@@ -850,6 +971,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     {
         OnPropertyChanged(nameof(HasTranscriptContent));
         OnPropertyChanged(nameof(ShowEmptyState));
+        OnPropertyChanged(nameof(OrbState));
     }
 
     private void HandleTranscriptItemsChanged(object? sender, NotifyCollectionChangedEventArgs e)
@@ -899,6 +1021,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     public void Dispose()
     {
+        StopMeetingTimer();
         EventBus.Shared.OnTranscriptionComplete -= HandleTranscription;
         EventBus.Shared.OnPartialTranscription -= HandlePartialTranscription;
         EventBus.Shared.OnResponseToken -= HandleResponseToken;

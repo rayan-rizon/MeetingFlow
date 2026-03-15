@@ -36,6 +36,26 @@ public sealed class AdaptiveResponsePolicy
 
     public bool IsBrief => Band <= AdaptiveResponseBand.Short;
 
+    /// <summary>Per-band nucleus sampling probability.</summary>
+    public double TopP => Band switch
+    {
+        AdaptiveResponseBand.Micro => 0.85,
+        AdaptiveResponseBand.Short => 0.88,
+        AdaptiveResponseBand.Standard => 0.90,
+        AdaptiveResponseBand.Expanded => 0.92,
+        _ => 0.90,
+    };
+
+    /// <summary>Per-band top-K sampling.</summary>
+    public int TopK => Band switch
+    {
+        AdaptiveResponseBand.Micro => 20,
+        AdaptiveResponseBand.Short => 25,
+        AdaptiveResponseBand.Standard => 30,
+        AdaptiveResponseBand.Expanded => 35,
+        _ => 30,
+    };
+
     public int AlternativeMaxOutputTokens => Math.Min(MaxOutputTokens * 2 + 32, 960);
 
     public string CacheVariantKey => string.Join("|",

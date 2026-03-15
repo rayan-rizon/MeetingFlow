@@ -2,6 +2,8 @@ using System;
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
 using MeetingFlow.Windows.ViewModels;
 using MeetingFlow.Windows.Services;
 
@@ -78,7 +80,27 @@ public partial class SettingsWindow : Window
 
         for (int i = 0; i < _tabs.Length; i++)
         {
-            _tabs[i].Visibility = i == index ? Visibility.Visible : Visibility.Collapsed;
+            if (i == index)
+            {
+                _tabs[i].Visibility = Visibility.Visible;
+                // Crossfade + subtle slide-in animation
+                _tabs[i].Opacity = 0;
+                _tabs[i].RenderTransform = new TranslateTransform(6, 0);
+                var fadeIn = new DoubleAnimation(0, 1, new Duration(TimeSpan.FromSeconds(0.15)))
+                {
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                };
+                var slideIn = new DoubleAnimation(6, 0, new Duration(TimeSpan.FromSeconds(0.15)))
+                {
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                };
+                _tabs[i].BeginAnimation(OpacityProperty, fadeIn);
+                _tabs[i].RenderTransform.BeginAnimation(TranslateTransform.XProperty, slideIn);
+            }
+            else
+            {
+                _tabs[i].Visibility = Visibility.Collapsed;
+            }
         }
     }
 

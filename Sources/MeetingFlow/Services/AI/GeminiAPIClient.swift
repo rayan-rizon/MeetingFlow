@@ -37,6 +37,7 @@ public actor GeminiAPIClient {
     // MARK: - Dependencies
 
     private let rateLimiter = RateLimitManager()
+    private let circuitBreaker = CircuitBreaker()
     private var latestTokenUsage: GeminiTokenUsage?
 
     /// Stable device fingerprint for concurrent session detection.
@@ -57,15 +58,34 @@ public actor GeminiAPIClient {
         let planRPM = await MainActor.run { SubscriptionService.shared.maxRPM }
         await rateLimiter.setMaxRequestsPerMinute(planRPM)
     }
-    // Phase 4: Optimized URLSession with HTTP/2 connection pooling
+
+    /// Pre-warm the connection pool and Supabase Edge Function container.
+    /// Call on app launch and after network reconnection to eliminate cold-start latency
+    /// (typically 300-500ms) from the first real AI request.
+    public func warmConnection() async {
+        let url = SupabaseService.proxyURL
+        var request = URLRequest(url: url)
+        request.httpMethod = "HEAD"
+        request.timeoutInterval = 3.0
+        do {
+            let _ = try await session.data(for: request)
+            AppLogger.network.info("Proxy connection warmed successfully")
+        } catch {
+            // Non-critical — warm-up failure doesn't affect functionality
+            AppLogger.network.debug("Proxy warm-up failed (non-critical): \(error.localizedDescription, privacy: .public)")
+        }
+    }
+    // Optimized URLSession with HTTP/2 connection pooling and pipelining
     private lazy var session: URLSession = {
         let config = URLSessionConfiguration.default
         config.timeoutIntervalForRequest  = AppConfig.apiTimeoutSeconds
         config.timeoutIntervalForResource = AppConfig.apiTimeoutSeconds * 2
         config.httpMaximumConnectionsPerHost = 3        // HTTP/2 multiplexing
+        config.httpShouldUsePipelining = true
         config.waitsForConnectivity = true
         config.tlsMinimumSupportedProtocolVersion = .TLSv13
         config.allowsCellularAccess = true
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
         return URLSession(configuration: config)
     }()
 
@@ -83,6 +103,8 @@ public actor GeminiAPIClient {
         model: GeminiModel = AppConfig.primaryGeminiModel,
         temperature: Double = AppConfig.generationTemperature,
         maxOutputTokens: Int? = nil,
+        topP: Double? = nil,
+        topK: Int? = nil,
         useAdaptiveModel: Bool? = nil
     ) -> AsyncThrowingStream<String, Error> {
         let eventStream = streamResponseEvents(
@@ -91,6 +113,8 @@ public actor GeminiAPIClient {
             model: model,
             temperature: temperature,
             maxOutputTokens: maxOutputTokens,
+            topP: topP,
+            topK: topK,
             useAdaptiveModel: useAdaptiveModel
         )
 
@@ -116,6 +140,8 @@ public actor GeminiAPIClient {
         model: GeminiModel = AppConfig.primaryGeminiModel,
         temperature: Double = AppConfig.generationTemperature,
         maxOutputTokens: Int? = nil,
+        topP: Double? = nil,
+        topK: Int? = nil,
         useAdaptiveModel: Bool? = nil
     ) -> AsyncThrowingStream<GeminiStreamEvent, Error> {
         let traceId = AppLogger.newTraceId()
@@ -126,7 +152,7 @@ public actor GeminiAPIClient {
         return AsyncThrowingStream { continuation in
             Task {
                 // Resolve adaptive model inside the async context
-                let resolvedModel: GeminiModel
+                var resolvedModel: GeminiModel
                 if shouldAdapt {
                     await AdaptiveModelSelector.shared.setUserPreference(effectiveModel)
                     resolvedModel = await AdaptiveModelSelector.shared.selectModel()
@@ -135,6 +161,14 @@ public actor GeminiAPIClient {
                     }
                 } else {
                     resolvedModel = effectiveModel
+                }
+
+                // Circuit breaker: skip primary if circuit is open
+                let fallback = AppConfig.fallbackGeminiModel
+                let circuitAllows = await self.circuitBreaker.shouldAllowRequest()
+                if !circuitAllows && resolvedModel != fallback {
+                    AppLogger.network.info("CircuitBreaker open: routing to fallback model \(fallback.rawValue, privacy: .public)")
+                    resolvedModel = fallback
                 }
                 let startTime = Date()
                 do {
@@ -174,6 +208,7 @@ public actor GeminiAPIClient {
                     )
 
                     await rateLimiter.recordSuccess()
+                    await self.circuitBreaker.recordSuccess()
                     continuation.yield(.completed(cleanly: sawDoneMarker))
                     continuation.finish()
 
@@ -181,6 +216,7 @@ public actor GeminiAPIClient {
                     continuation.finish()
                 } catch let appError as AppError {
                     await rateLimiter.recordError()
+                    await self.circuitBreaker.recordFailure()
 
                     // Model fallback: retry once with cheaper model on overload/rate-limit
                     let isRetriable: Bool = {
@@ -207,6 +243,7 @@ public actor GeminiAPIClient {
                                 traceId: traceId, startTime: startTime,
                                 modelName: fallback.rawValue, applyFirstTokenTimeout: false
                             )
+                            await self.circuitBreaker.recordSuccess()
                             continuation.yield(.completed(cleanly: fbSawDone))
                             continuation.finish()
                             return
@@ -451,7 +488,9 @@ public actor GeminiAPIClient {
         prompt: String,
         systemInstruction: String? = nil,
         temperature: Double,
-        maxOutputTokens: Int? = nil
+        maxOutputTokens: Int? = nil,
+        topP: Double? = nil,
+        topK: Int? = nil
     ) throws -> Data {
         var body: [String: Any] = [
             "contents": [
@@ -459,8 +498,8 @@ public actor GeminiAPIClient {
             ],
             "generationConfig": [
                 "temperature": temperature,
-                "topP": 0.95,
-                "topK": 40,
+                "topP": topP ?? 0.90,
+                "topK": topK ?? 30,
                 "maxOutputTokens": maxOutputTokens ?? AppConfig.maxOutputTokens,
                 "candidateCount": 1,
             ],
@@ -540,6 +579,7 @@ public actor GeminiAPIClient {
                 let latencyMs = Int(Date().timeIntervalSince(startTime) * 1000)
                 AppLogger.network.info("[trace=\(traceId, privacy: .public)] Gemini first token: \(latencyMs, privacy: .public)ms model=\(modelName, privacy: .public)")
                 firstTokenLogged = true
+                await PerformanceProfiler.shared.record(.ttft, valueMs: Double(latencyMs))
             }
 
             continuation.yield(.token(parsed.text))

@@ -104,6 +104,22 @@ public enum TranscriptionEngine: String, CaseIterable, Sendable {
             return "Cloud-based transcription via OpenAI. High accuracy, requires internet and OpenAI API key."
         }
     }
+
+    public var expectedLatencyMs: Int {
+        switch self {
+        case .whisper: return 130
+        case .appleDictation: return 50
+        case .gpt4oMiniTranscribe: return 800
+        }
+    }
+
+    public var accuracy: Double {
+        switch self {
+        case .whisper: return 0.89
+        case .appleDictation: return 0.90
+        case .gpt4oMiniTranscribe: return 0.98
+        }
+    }
 }
 
 

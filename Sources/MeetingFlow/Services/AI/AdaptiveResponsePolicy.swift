@@ -37,6 +37,26 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
         band <= .short
     }
 
+    /// Per-band nucleus sampling probability. Tighter for micro/short, broader for expanded.
+    public var topP: Double {
+        switch band {
+        case .micro:    return 0.85
+        case .short:    return 0.88
+        case .standard: return 0.90
+        case .expanded: return 0.92
+        }
+    }
+
+    /// Per-band top-K sampling. Fewer candidates for fast micro replies, more for complex answers.
+    public var topK: Int {
+        switch band {
+        case .micro:    return 20
+        case .short:    return 25
+        case .standard: return 30
+        case .expanded: return 35
+        }
+    }
+
     public var alternativeMaxOutputTokens: Int {
         min(maxOutputTokens * 2 + 32, 960)
     }

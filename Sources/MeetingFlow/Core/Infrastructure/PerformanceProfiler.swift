@@ -20,6 +20,10 @@ public actor PerformanceProfiler {
         case endToEndLatency     = "e2e_latency_ms"
         case cacheHitLatency     = "cache_hit_latency_ms"
         case prefetchLatency     = "prefetch_latency_ms"
+        case ttft                = "time_to_first_token_ms"
+        case responseQuality     = "response_quality_score"
+        case proxyOverhead       = "proxy_overhead_ms"
+        case tokenGenerationRate = "tokens_per_second"
     }
 
     // MARK: - Snapshot
@@ -47,6 +51,10 @@ public actor PerformanceProfiler {
     private var prefetchHits: Int = 0
     private var prefetchTotal: Int = 0
     private var totalRequests: Int = 0
+    private var cleanStreamCompletions: Int = 0
+    private var totalStreamAttempts: Int = 0
+    private var speculativeHits: Int = 0
+    private var speculativeAttempts: Int = 0
 
     // MARK: - Recording
 
@@ -69,6 +77,37 @@ public actor PerformanceProfiler {
     public func recordPrefetchResult(hit: Bool) {
         prefetchTotal += 1
         if hit { prefetchHits += 1 }
+    }
+
+    /// Record a stream completion result (clean vs. truncated/failed).
+    public func recordStreamCompletion(clean: Bool) {
+        totalStreamAttempts += 1
+        if clean { cleanStreamCompletions += 1 }
+    }
+
+    /// Record a speculative generation result.
+    public func recordSpeculativeResult(hit: Bool) {
+        speculativeAttempts += 1
+        if hit { speculativeHits += 1 }
+    }
+
+    /// Stream completion rate as a percentage (0–100).
+    public var streamCompletionRate: Double {
+        guard totalStreamAttempts > 0 else { return 100 }
+        return Double(cleanStreamCompletions) / Double(totalStreamAttempts) * 100.0
+    }
+
+    /// Speculative response hit rate as a percentage (0–100).
+    public var speculativeHitRate: Double {
+        guard speculativeAttempts > 0 else { return 0 }
+        return Double(speculativeHits) / Double(speculativeAttempts) * 100.0
+    }
+
+    /// Whether speculative generation should be attempted based on rolling hit rate.
+    /// Allows unconditional speculation during the warm-up period, then gates on performance.
+    public var shouldAllowSpeculation: Bool {
+        speculativeAttempts < AppConfig.speculativeMinAttemptsBeforeGating ||
+        speculativeHitRate >= AppConfig.speculativeMinHitRatePercent
     }
 
     // MARK: - Querying
@@ -148,5 +187,9 @@ public actor PerformanceProfiler {
         prefetchHits = 0
         prefetchTotal = 0
         totalRequests = 0
+        cleanStreamCompletions = 0
+        totalStreamAttempts = 0
+        speculativeHits = 0
+        speculativeAttempts = 0
     }
 }

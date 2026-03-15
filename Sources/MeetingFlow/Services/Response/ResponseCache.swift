@@ -407,10 +407,30 @@ public actor ResponseCache {
 
     private func evictIfOverCapacity() {
         while memoryCache.count > AppConfig.cacheMaxItems {
-            // Find the least recently used key (oldest timestamp)
-            guard let lruKey = accessTimestamps.min(by: { $0.value < $1.value })?.key else { break }
-            evictFromMemory(lruKey)
+            // Quality-aware eviction: score each entry and evict the worst candidate.
+            // Higher score = more evictable (older, lower quality, fewer hits).
+            guard let evictKey = memoryCache.keys.max(by: { a, b in
+                evictionScore(for: a) < evictionScore(for: b)
+            }) else { break }
+            evictFromMemory(evictKey)
         }
+    }
+
+    /// Compute an eviction score for a cache entry. Higher = more evictable.
+    private func evictionScore(for key: String) -> Double {
+        let now = Date()
+        let lastAccess = accessTimestamps[key] ?? now
+        let daysSinceAccess = now.timeIntervalSince(lastAccess) / 86400.0
+
+        guard let entry = memoryCache[key] else {
+            return Double.greatestFiniteMagnitude // evict orphaned keys first
+        }
+
+        let confidence = Double(entry.confidence)
+        let hitCount = Double(entry.hitCount)
+
+        // Score: older + lower quality + fewer hits → higher score → evict first
+        return daysSinceAccess - (2.0 * confidence) - (0.5 * hitCount)
     }
 
     // MARK: - Database Operations

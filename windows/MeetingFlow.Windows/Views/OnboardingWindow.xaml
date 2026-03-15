@@ -13,11 +13,16 @@
         <BooleanToVisibilityConverter x:Key="BoolToVis" />
         <conv:InverseBooleanToVisibilityConverter x:Key="InverseBoolToVis" />
 
-        <Style x:Key="StepDotStyle" TargetType="Ellipse">
+        <Style x:Key="StepDotStyle" TargetType="Border">
             <Setter Property="Width" Value="10" />
             <Setter Property="Height" Value="10" />
-            <Setter Property="Margin" Value="6,0" />
-            <Setter Property="Fill" Value="{DynamicResource ControlBorderBrush}" />
+            <Setter Property="Margin" Value="4,0" />
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="Background" Value="{DynamicResource ControlBorderBrush}" />
+        </Style>
+        <Style x:Key="StepDotActiveStyle" TargetType="Border" BasedOn="{StaticResource StepDotStyle}">
+            <Setter Property="Width" Value="24" />
+            <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
         </Style>
 
         <Style x:Key="KeycapStyle" TargetType="Border">
@@ -40,8 +45,47 @@
     </WindowChrome.WindowChrome>
 
     <Grid Background="{DynamicResource PageBackgroundBrush}">
-        <Ellipse Width="260" Height="260" Fill="#22E09333" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-70,-110,0,0" IsHitTestVisible="False" />
-        <Ellipse Width="320" Height="320" Fill="#1247A4FF" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-100,-140" IsHitTestVisible="False" />
+        <!-- Animated glow background matching macOS LiquidBackground -->
+        <Ellipse Width="260" Height="260" Fill="#22FF9E0A" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-70,-110,0,0" IsHitTestVisible="False">
+            <Ellipse.Effect><BlurEffect Radius="100" /></Ellipse.Effect>
+            <Ellipse.RenderTransform><TranslateTransform x:Name="GlowTopTranslate" /></Ellipse.RenderTransform>
+            <Ellipse.Triggers>
+                <EventTrigger RoutedEvent="Loaded">
+                    <BeginStoryboard>
+                        <Storyboard RepeatBehavior="Forever" AutoReverse="True">
+                            <DoubleAnimation Storyboard.TargetName="GlowTopTranslate" Storyboard.TargetProperty="X" To="20" Duration="0:0:4">
+                                <DoubleAnimation.EasingFunction><SineEase EasingMode="EaseInOut" /></DoubleAnimation.EasingFunction>
+                            </DoubleAnimation>
+                            <DoubleAnimation Storyboard.TargetName="GlowTopTranslate" Storyboard.TargetProperty="Y" To="15" Duration="0:0:5">
+                                <DoubleAnimation.EasingFunction><SineEase EasingMode="EaseInOut" /></DoubleAnimation.EasingFunction>
+                            </DoubleAnimation>
+                        </Storyboard>
+                    </BeginStoryboard>
+                </EventTrigger>
+            </Ellipse.Triggers>
+        </Ellipse>
+        <Ellipse Width="320" Height="320" Fill="#1247A4FF" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-100,-140" IsHitTestVisible="False">
+            <Ellipse.Effect><BlurEffect Radius="100" /></Ellipse.Effect>
+            <Ellipse.RenderTransform><TranslateTransform x:Name="GlowBottomTranslate" /></Ellipse.RenderTransform>
+            <Ellipse.Triggers>
+                <EventTrigger RoutedEvent="Loaded">
+                    <BeginStoryboard>
+                        <Storyboard RepeatBehavior="Forever" AutoReverse="True">
+                            <DoubleAnimation Storyboard.TargetName="GlowBottomTranslate" Storyboard.TargetProperty="X" To="-18" Duration="0:0:5">
+                                <DoubleAnimation.EasingFunction><SineEase EasingMode="EaseInOut" /></DoubleAnimation.EasingFunction>
+                            </DoubleAnimation>
+                            <DoubleAnimation Storyboard.TargetName="GlowBottomTranslate" Storyboard.TargetProperty="Y" To="-12" Duration="0:0:4">
+                                <DoubleAnimation.EasingFunction><SineEase EasingMode="EaseInOut" /></DoubleAnimation.EasingFunction>
+                            </DoubleAnimation>
+                        </Storyboard>
+                    </BeginStoryboard>
+                </EventTrigger>
+            </Ellipse.Triggers>
+        </Ellipse>
+        <!-- Subtle amber glow -->
+        <Ellipse Width="200" Height="200" Fill="#14FF9E0A" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
+            <Ellipse.Effect><BlurEffect Radius="80" /></Ellipse.Effect>
+        </Ellipse>
 
         <Border Background="Transparent" CornerRadius="12">
             <Grid>
@@ -58,41 +102,48 @@
                                FontWeight="SemiBold"
                                HorizontalAlignment="Center" />
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,18,0,0">
-                        <Ellipse>
-                            <Ellipse.Style>
-                                <Style TargetType="Ellipse" BasedOn="{StaticResource StepDotStyle}">
-                                    <Style.Triggers><DataTrigger Binding="{Binding IsStep1}" Value="True"><Setter Property="Fill" Value="{DynamicResource AccentBrush}" /></DataTrigger></Style.Triggers>
+                        <Border>
+                            <Border.Style>
+                                <Style TargetType="Border" BasedOn="{StaticResource StepDotStyle}">
+                                    <Style.Triggers><DataTrigger Binding="{Binding IsStep1}" Value="True"><Setter Property="Width" Value="24" /><Setter Property="Background" Value="{DynamicResource AccentBrush}" /></DataTrigger></Style.Triggers>
                                 </Style>
-                            </Ellipse.Style>
-                        </Ellipse>
-                        <Ellipse>
-                            <Ellipse.Style>
-                                <Style TargetType="Ellipse" BasedOn="{StaticResource StepDotStyle}">
-                                    <Style.Triggers><DataTrigger Binding="{Binding IsStep2}" Value="True"><Setter Property="Fill" Value="{DynamicResource AccentBrush}" /></DataTrigger></Style.Triggers>
+                            </Border.Style>
+                        </Border>
+                        <Border>
+                            <Border.Style>
+                                <Style TargetType="Border" BasedOn="{StaticResource StepDotStyle}">
+                                    <Style.Triggers><DataTrigger Binding="{Binding IsStep2}" Value="True"><Setter Property="Width" Value="24" /><Setter Property="Background" Value="{DynamicResource AccentBrush}" /></DataTrigger></Style.Triggers>
                                 </Style>
-                            </Ellipse.Style>
-                        </Ellipse>
-                        <Ellipse>
-                            <Ellipse.Style>
-                                <Style TargetType="Ellipse" BasedOn="{StaticResource StepDotStyle}">
-                                    <Style.Triggers><DataTrigger Binding="{Binding IsStep3}" Value="True"><Setter Property="Fill" Value="{DynamicResource AccentBrush}" /></DataTrigger></Style.Triggers>
+                            </Border.Style>
+                        </Border>
+                        <Border>
+                            <Border.Style>
+                                <Style TargetType="Border" BasedOn="{StaticResource StepDotStyle}">
+                                    <Style.Triggers><DataTrigger Binding="{Binding IsStep3}" Value="True"><Setter Property="Width" Value="24" /><Setter Property="Background" Value="{DynamicResource AccentBrush}" /></DataTrigger></Style.Triggers>
                                 </Style>
-                            </Ellipse.Style>
-                        </Ellipse>
-                        <Ellipse>
-                            <Ellipse.Style>
-                                <Style TargetType="Ellipse" BasedOn="{StaticResource StepDotStyle}">
-                                    <Style.Triggers><DataTrigger Binding="{Binding IsStep4}" Value="True"><Setter Property="Fill" Value="{DynamicResource AccentBrush}" /></DataTrigger></Style.Triggers>
+                            </Border.Style>
+                        </Border>
+                        <Border>
+                            <Border.Style>
+                                <Style TargetType="Border" BasedOn="{StaticResource StepDotStyle}">
+                                    <Style.Triggers><DataTrigger Binding="{Binding IsStep4}" Value="True"><Setter Property="Width" Value="24" /><Setter Property="Background" Value="{DynamicResource AccentBrush}" /></DataTrigger></Style.Triggers>
                                 </Style>
-                            </Ellipse.Style>
-                        </Ellipse>
-                        <Ellipse>
-                            <Ellipse.Style>
-                                <Style TargetType="Ellipse" BasedOn="{StaticResource StepDotStyle}">
-                                    <Style.Triggers><DataTrigger Binding="{Binding IsStep5}" Value="True"><Setter Property="Fill" Value="{DynamicResource AccentBrush}" /></DataTrigger></Style.Triggers>
+                            </Border.Style>
+                        </Border>
+                        <Border>
+                            <Border.Style>
+                                <Style TargetType="Border" BasedOn="{StaticResource StepDotStyle}">
+                                    <Style.Triggers><DataTrigger Binding="{Binding IsStep5}" Value="True"><Setter Property="Width" Value="24" /><Setter Property="Background" Value="{DynamicResource AccentBrush}" /></DataTrigger></Style.Triggers>
                                 </Style>
-                            </Ellipse.Style>
-                        </Ellipse>
+                            </Border.Style>
+                        </Border>
+                        <Border>
+                            <Border.Style>
+                                <Style TargetType="Border" BasedOn="{StaticResource StepDotStyle}">
+                                    <Style.Triggers><DataTrigger Binding="{Binding IsStep6}" Value="True"><Setter Property="Width" Value="24" /><Setter Property="Background" Value="{DynamicResource AccentBrush}" /></DataTrigger></Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                        </Border>
                     </StackPanel>
                 </StackPanel>
 
@@ -231,6 +282,14 @@
                                     </Button>
                                 </StackPanel>
                             </Border>
+
+                            <!-- Skip for now hint -->
+                            <TextBlock Text="You can skip this step and sign in later from the overlay."
+                                       Foreground="{DynamicResource TextTertiaryBrush}"
+                                       FontSize="11"
+                                       TextAlignment="Center"
+                                       Margin="0,12,0,0"
+                                       Visibility="{Binding ShowAuthSkipHint, Converter={StaticResource BoolToVis}}" />
                         </StackPanel>
 
                         <StackPanel Visibility="{Binding IsStep3, Converter={StaticResource BoolToVis}}">

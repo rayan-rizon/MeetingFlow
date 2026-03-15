@@ -216,8 +216,9 @@ public final class SubscriptionService: ObservableObject {
             hasLoadedInitialData = true
             isUsingCachedData = false
 
-            // Sync rate limiter to plan RPM
+            // Sync rate limiter to plan RPM and warm the proxy connection
             await GeminiAPIClient.shared.syncRateLimitToSubscription()
+            Task { await GeminiAPIClient.shared.warmConnection() }
 
             // Persist for offline grace period
             persistToCache()

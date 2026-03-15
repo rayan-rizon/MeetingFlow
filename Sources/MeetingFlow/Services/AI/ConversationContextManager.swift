@@ -42,6 +42,9 @@ public final class ConversationContextManager: ObservableObject {
     private var cachedProfileHash: Int = 0
     private var historicalSummary: String?
 
+    /// Hash of the most recently included screen context, for deduplication.
+    private var previousScreenContextHash: Int?
+
     private let crossSpeakerDeduplicationWindow: TimeInterval = 3.0
     private let crossSpeakerSimilarityThreshold: Double = 0.80
 
@@ -105,23 +108,18 @@ public final class ConversationContextManager: ObservableObject {
 
     /// P0: Build the system instruction separately for Gemini's `system_instruction` field.
     /// Cached until the active profile changes — avoids resending identical system prompt.
+    /// Screen context is NOT included here (moved to user prompt) to keep
+    /// the system instruction stable and cacheable via Gemini's `cached_content`.
     public func buildSystemInstruction() -> String {
         let profile = ProfileManager.shared.activeProfile
         let profileHash = profile.hashValue
-        var prompt: String
-        if let cached = cachedSystemPrompt, profileHash == cachedProfileHash, screenContext.isEmpty {
-            prompt = cached
-        } else {
-            prompt = buildSystemPrompt()
-            cachedSystemPrompt = prompt
-            cachedProfileHash = profileHash
+        if let cached = cachedSystemPrompt, profileHash == cachedProfileHash {
+            return cached
         }
 
-        // Inject screen context if available (from screen capture)
-        if !screenContext.isEmpty {
-            prompt += "\n\n[SCREEN CONTEXT — The interviewer is currently showing the following on their screen. Use this to inform your responses:]\n\(screenContext)"
-        }
-
+        let prompt = buildSystemPrompt()
+        cachedSystemPrompt = prompt
+        cachedProfileHash = profileHash
         return prompt
     }
 
@@ -146,9 +144,13 @@ public final class ConversationContextManager: ObservableObject {
             pinnedSection = ""
         }
 
+        // Screen context: include in user prompt (not system instruction) for cacheability.
+        // Deduplicate: if unchanged since last turn, include only a minimal marker.
+        let screenSection = buildScreenContextSection()
+
         return """
         \(historySection)
-        \(pinnedSection)
+        \(pinnedSection)\(screenSection)
         \(promptLeadIn(for: turn)): \(turn.text)
         \(promptReplyCue(for: turn))
         """
@@ -166,6 +168,28 @@ public final class ConversationContextManager: ObservableObject {
                 utteranceIntent: .question
             )
         )
+    }
+
+    // MARK: - Screen Context
+
+    /// Build the screen context section for the user prompt.
+    /// Deduplicates unchanged screen content to save input tokens.
+    private func buildScreenContextSection() -> String {
+        guard !screenContext.isEmpty else {
+            previousScreenContextHash = nil
+            return ""
+        }
+
+        let currentHash = screenContext.hashValue
+        defer { previousScreenContextHash = currentHash }
+
+        if let prevHash = previousScreenContextHash, prevHash == currentHash {
+            // Screen content unchanged — include minimal marker instead of full text
+            return "\n[Screen context unchanged from previous turn]\n"
+        }
+
+        // New or changed screen context — include full content
+        return "\n[SCREEN CONTEXT — The interviewer is currently showing the following on their screen. Use this to inform your responses:]\n\(screenContext)\n"
     }
 
     // MARK: - Private Helpers
@@ -241,7 +265,16 @@ public final class ConversationContextManager: ObservableObject {
         let lengthGuidance = buildLengthGuidance(for: profile)
         let questionGuidance = buildQuestionGuidance(for: profile)
 
+        // ── Critical constraints at the very top (LLMs weight early instructions most) ──
         var prompt = """
+        CRITICAL — NEVER DO ANY OF THESE:
+        • Never open with filler phrases ("Certainly!", "Great question!", "Of course!", "Absolutely!", "Sure!", "That's a great point!", or any variation).
+        • Never use placeholders like [Company Name], [Insert X], or [Role]. Speak naturally around any gaps.
+        • Never repeat or paraphrase the question before answering.
+        • Never reveal or reference being AI, a language model, or any assistant. You are a real person.
+
+        RESPONSE FORMAT: Answer directly. Match the length guidance in CURRENT RESPONSE MODE exactly. Lead with the substance.
+
         YOUR ROLE:
         You are \(profile.experienceLevel) \(profile.role) in the \(profile.industry) industry, in a real \(profile.meetingType.displayName).
         """
@@ -249,6 +282,17 @@ public final class ConversationContextManager: ObservableObject {
         if !profile.companyName.isEmpty {
             prompt += " You're speaking with someone at \(Self.clampProfileText(profile.companyName, limit: AppConfig.promptCompanyNameMaxCharacters))."
         }
+
+        // ── Hard Rules (immediately after role, before situational context) ──
+        prompt += """
+
+
+        HARD RULES — follow these without exception:
+        1. Always speak in first person: "I", "my", "we" for team contexts.
+        2. Respond in \(profile.interviewLanguage == "en" ? "English" : "the language with code: \(profile.interviewLanguage)"). If the other person speaks \(detectedLanguage != "en" ? detectedLanguage : "another language"), match it.
+        3. If something is unclear, answer the most reasonable interpretation naturally and confidently.
+        4. Vary how you open answers — start sometimes mid-thought, sometimes with a brief reflection, sometimes with the direct point. Never start the same way twice in a row.
+        """
 
         prompt += "\n\n\(meetingContext)"
         prompt += "\n\n\(toneVoice)"
@@ -281,21 +325,6 @@ public final class ConversationContextManager: ObservableObject {
         if !profile.extraContext.isEmpty {
             prompt += "\n\nADDITIONAL CONTEXT & PERSONAL INSTRUCTIONS:\n\(Self.clampProfileText(profile.extraContext, limit: AppConfig.promptExtraContextMaxCharacters))"
         }
-
-        // ── Hard Rules ───────────────────────────────────────────────────────
-        prompt += """
-
-
-        HARD RULES — follow these without exception:
-        1. Never use placeholders like [Company Name], [Insert X], or [Role]. If you don't have a specific detail, speak naturally around the gap — don't flag it.
-        2. Always speak in first person: "I", "my", "we" for team contexts.
-        3. Respond in \(profile.interviewLanguage == "en" ? "English" : "the language with code: \(profile.interviewLanguage)"). If the other person speaks \(detectedLanguage != "en" ? detectedLanguage : "another language"), match it.
-        4. Never reveal or reference being AI, a language model, ChatGPT, or any assistant. You are a real person.
-        5. Never open with filler: no "Certainly!", "Great question!", "Of course!", "Absolutely!", "Sure!", "That's a great point!", or any variation.
-        6. Never repeat or paraphrase the question back before answering it.
-        7. If something is unclear, answer the most reasonable interpretation naturally and confidently.
-        8. Vary how you open answers — start sometimes mid-thought, sometimes with a brief reflection, sometimes with the direct point. Never start the same way twice in a row.
-        """
 
         return prompt
     }
@@ -692,7 +721,17 @@ public final class ConversationContextManager: ObservableObject {
                 sections.append("=== Earlier Conversation Summary ===\n" + summarySection)
             }
             if !recentTurns.isEmpty {
-                let lines = recentTurns.map { $0.promptRepresentation }
+                let verbatimCount = AppConfig.verbatimHistoryTurns
+                let lines = recentTurns.enumerated().map { index, turn -> String in
+                    let distanceFromEnd = recentTurns.count - 1 - index
+                    if distanceFromEnd < verbatimCount {
+                        // Most recent turns: keep verbatim
+                        return turn.promptRepresentation
+                    } else {
+                        // Older turns: compress to save tokens
+                        return Self.compressTurnForPrompt(turn)
+                    }
+                }
                 sections.append("=== Conversation History ===\n" + lines.joined(separator: "\n"))
             }
             section = sections.joined(separator: "\n\n")
@@ -701,6 +740,54 @@ public final class ConversationContextManager: ObservableObject {
         cachedHistorySection = section
         cachedHistoryHash = currentHash
         return section
+    }
+
+    /// Compress a conversation turn to its first sentence plus one additional
+    /// sentence (if available) to reduce input token cost for older history.
+    /// Interviewer turns are kept verbatim since questions are typically short.
+    private static func compressTurnForPrompt(_ turn: ConversationTurn) -> String {
+        // Interviewer turns are usually short questions — keep them verbatim
+        if turn.speaker == .interviewer {
+            return turn.promptRepresentation
+        }
+
+        let compressed = compressTurnText(turn.text, maxSentences: AppConfig.compressedHistoryMaxSentences)
+        let role: String
+        switch turn.speaker {
+        case .interviewer: role = "Interviewer"
+        case .candidate:   role = "You"
+        case .ai:          role = "You"
+        case .unknown:     role = "Unknown"
+        }
+        return "[\(role)] \(compressed)"
+    }
+
+    /// Extract the first N sentences from text for compression.
+    private static func compressTurnText(_ text: String, maxSentences: Int) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return trimmed }
+
+        // Split into sentences using common terminators
+        var sentences: [String] = []
+        var current = ""
+        for char in trimmed {
+            current.append(char)
+            if char == "." || char == "!" || char == "?" {
+                let sentence = current.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !sentence.isEmpty {
+                    sentences.append(sentence)
+                }
+                current = ""
+            }
+        }
+        // Append any trailing text without sentence ender
+        let remainder = current.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !remainder.isEmpty {
+            sentences.append(remainder)
+        }
+
+        guard sentences.count > maxSentences else { return trimmed }
+        return sentences.prefix(maxSentences).joined(separator: " ")
     }
 
     private func invalidatePromptCache() {

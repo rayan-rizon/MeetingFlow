@@ -153,11 +153,14 @@ public sealed class OnboardingViewModel : INotifyPropertyChanged
     public bool CanGoNext => CurrentStep switch
     {
         0 => true,
-        1 => SupabaseService.Shared.IsAuthenticated,
+        1 => true, // Allow skipping auth — enforce at first "Start Meeting" click
         2 => !string.IsNullOrWhiteSpace(OutputLanguage) && !string.IsNullOrWhiteSpace(MeetingAudioLanguage),
         3 => !string.IsNullOrWhiteSpace(ResolvedRole) && !string.IsNullOrWhiteSpace(YearsOfExperience),
         _ => true
     };
+
+    /// <summary>True when auth step is active but user isn't signed in (shows "Skip for now" hint).</summary>
+    public bool ShowAuthSkipHint => CurrentStep == 1 && !SupabaseService.Shared.IsAuthenticated;
 
     public string NextButtonText => CurrentStep switch
     {

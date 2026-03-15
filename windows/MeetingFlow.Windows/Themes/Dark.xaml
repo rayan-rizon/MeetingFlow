@@ -21,10 +21,63 @@
     <SolidColorBrush x:Key="TextPrimaryBrush" Color="#F4F7FA" />
     <SolidColorBrush x:Key="TextSecondaryBrush" Color="#A7B4C3" />
     <SolidColorBrush x:Key="TextTertiaryBrush" Color="#7D8B9B" />
-    <SolidColorBrush x:Key="AccentBrush" Color="#E09333" />
+    <SolidColorBrush x:Key="AccentBrush" Color="#FF9E0A" />
     <SolidColorBrush x:Key="AccentForegroundBrush" Color="#FFFDFB" />
     <SolidColorBrush x:Key="SelectionBrush" Color="#382A1A" />
     <SolidColorBrush x:Key="ProgressTrackBrush" Color="#203040" />
     <SolidColorBrush x:Key="SuccessBrush" Color="#62D089" />
     <SolidColorBrush x:Key="ErrorBrush" Color="#FF8787" />
+
+    <!-- Brand colors (matching macOS) -->
+    <SolidColorBrush x:Key="BrandOrangeBrush" Color="#FF9E0A" />
+    <SolidColorBrush x:Key="AccentBlueBrush" Color="#5B9BFF" />
+    <SolidColorBrush x:Key="AccentGreenBrush" Color="#62CF91" />
+
+    <!-- Transcript speaker colors -->
+    <SolidColorBrush x:Key="TranscriptCandidateBrush" Color="#36C77F" />
+    <SolidColorBrush x:Key="TranscriptInterviewerBrush" Color="#5B9BFF" />
+    <SolidColorBrush x:Key="TranscriptCandidateBorderBrush" Color="#1436C77F" />
+    <SolidColorBrush x:Key="TranscriptInterviewerBorderBrush" Color="#145B9BFF" />
+
+    <!-- Response panel -->
+    <SolidColorBrush x:Key="ResponsePanelBrush" Color="#0D7AA8FF" />
+    <SolidColorBrush x:Key="ResponseBorderBrush" Color="#597AA8FF" />
+
+    <!-- Overlay shell (adaptive) -->
+    <SolidColorBrush x:Key="ShellBaseBrush" Color="#D9000000" />
+    <SolidColorBrush x:Key="ShellLightOverlayBrush" Color="#0CFFFFFF" />
+
+    <!-- Glass card -->
+    <SolidColorBrush x:Key="GlassBackgroundBrush" Color="#0CFFFFFF" />
+    <SolidColorBrush x:Key="GlassHighlightBrush" Color="#12FFFFFF" />
+    <SolidColorBrush x:Key="GlassBorderBrush" Color="#14FFFFFF" />
+
+    <!-- Adaptive colors (matching macOS Color+Theme.swift) -->
+    <SolidColorBrush x:Key="AdaptiveHighlightBrush" Color="#14FFFFFF" />
+    <SolidColorBrush x:Key="AdaptiveBackgroundBrush" Color="#0DFFFFFF" />
+    <SolidColorBrush x:Key="AdaptiveStrokeBrush" Color="#1FFFFFFF" />
+    <SolidColorBrush x:Key="AdaptiveInteractiveBrush" Color="#26FFFFFF" />
+
+    <!-- Orb state colors -->
+    <Color x:Key="OrbIdleColor">#808080</Color>
+    <Color x:Key="OrbListeningColor">#38C978</Color>
+    <Color x:Key="OrbProcessingColor">#5BA0F2</Color>
+    <Color x:Key="OrbErrorColor">#E65C5C</Color>
+    <Color x:Key="OrbOfflineColor">#D9A44A</Color>
+
+    <!-- Category badge colors -->
+    <SolidColorBrush x:Key="CategoryTechnicalBrush" Color="#2196F3" />
+    <SolidColorBrush x:Key="CategoryBehavioralBrush" Color="#9C27B0" />
+    <SolidColorBrush x:Key="CategorySituationalBrush" Color="#FF9800" />
+    <SolidColorBrush x:Key="CategoryCultureFitBrush" Color="#4CAF50" />
+    <SolidColorBrush x:Key="CategorySystemDesignBrush" Color="#00BCD4" />
+    <SolidColorBrush x:Key="CategoryDefaultBrush" Color="#607D8B" />
+
+    <!-- Shimmer -->
+    <Color x:Key="ShimmerBaseColor">#1AFFFFFF</Color>
+    <Color x:Key="ShimmerHighlightColor">#33FFFFFF</Color>
+
+    <!-- Pin highlight -->
+    <SolidColorBrush x:Key="PinActiveBrush" Color="#FF9E0A" />
+    <SolidColorBrush x:Key="PinInactiveBrush" Color="#4DFFFFFF" />
 </ResourceDictionary>
