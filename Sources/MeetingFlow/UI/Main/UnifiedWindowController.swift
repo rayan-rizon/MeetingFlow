@@ -269,7 +269,7 @@ public class UnifiedWindowController: NSWindowController {
         let savedWidth = UserDefaults.standard.double(forKey: "overlayWidth")
         var width: CGFloat = savedWidth > 400 ? CGFloat(savedWidth) : 540
         if width > 600 { width = 540 } // Re-force compact width for existing users
-        let height: CGFloat = 68 // Fixed altura for the control bar on startup
+        let height: CGFloat = 56 // Fixed altura for the control bar on startup
         
         // Explicitly calculate the Y coordinate relative to the top of the visible area
         // screenFrame.maxY is the top edge (just below menu bar)

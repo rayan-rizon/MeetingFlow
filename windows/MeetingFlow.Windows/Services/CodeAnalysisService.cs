@@ -57,7 +57,7 @@ public sealed class CodeAnalysisService
     private CodeAnalysisService() { }
 
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(45) };
-    private const string ProxyUrl = "https://rapewbvtyyscdjrmpqxc.supabase.co/functions/v1/ai-proxy";
+    private const string ProxyUrl = SupabaseService.ProxyUrl;
     private const string VisionModel = "gemini-2.5-flash";
     private const string SolutionModel = "gemini-2.5-flash";
 

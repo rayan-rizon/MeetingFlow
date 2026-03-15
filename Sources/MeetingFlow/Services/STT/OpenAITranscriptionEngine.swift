@@ -207,9 +207,7 @@ public actor OpenAITranscriptionEngine {
     /// Build a request to the Supabase ai-proxy Edge Function for OpenAI STT.
     /// The proxy handles the actual OpenAI API key and forwards the audio data.
     private func buildProxyRequest(audioData: Data, token: String, model: String, durationSec: TimeInterval) throws -> URLRequest {
-        guard let url = URL(string: "https://rapewbvtyyscdjrmpqxc.supabase.co/functions/v1/ai-proxy") else {
-            throw AppError.transcriptionFailed(reason: "Invalid proxy URL")
-        }
+        let url = SupabaseService.proxyURL
 
         var request = URLRequest(url: url)
         request.httpMethod = "POST"

@@ -40,10 +40,11 @@ public actor RateLimitManager {
         backoffDelay = AppConfig.initialBackoffSeconds
     }
 
-    /// Record an error — increments backoff.
+    /// Record an error — increments backoff with jitter to avoid thundering herd.
     public func recordError() {
         consecutiveErrors += 1
-        backoffDelay = min(backoffDelay * 2, AppConfig.maxBackoffSeconds)
+        let jitter = Double.random(in: 0.75...1.25)
+        backoffDelay = min(backoffDelay * 2 * jitter, AppConfig.maxBackoffSeconds)
         AppLogger.network.warning("Rate limit backoff: \(self.backoffDelay, privacy: .public)s after \(self.consecutiveErrors, privacy: .public) errors")
     }
 

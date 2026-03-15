@@ -61,6 +61,9 @@ public sealed class EventBus
     /// <summary>Code analysis complete; bool indicates whether code was detected.</summary>
     public event Action<bool>? OnCodeAnalysisComplete;
 
+    /// <summary>Usage warning when approaching monthly limits (0.8, 0.9, 1.0).</summary>
+    public event Action<double>? OnUsageWarning;
+
     // ── Publish Methods ───────────────────────────────────────
 
     public void PublishTranscription(TranscriptionEvent evt)
@@ -104,6 +107,9 @@ public sealed class EventBus
 
     public void PublishCodeAnalysisComplete(bool containsCode)
         => DispatchUI(() => OnCodeAnalysisComplete?.Invoke(containsCode));
+
+    public void PublishUsageWarning(double percent)
+        => DispatchUI(() => OnUsageWarning?.Invoke(percent));
 
     // ── Dispatcher ────────────────────────────────────────────
 

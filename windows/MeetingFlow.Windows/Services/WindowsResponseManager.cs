@@ -61,7 +61,7 @@ internal sealed class WindowsResponseManager : IDisposable
     private CancellationTokenSource? _followUpRefreshCts;
     private int _generationSequence;
 
-    private const string ProxyUrl = "https://rapewbvtyyscdjrmpqxc.supabase.co/functions/v1/ai-proxy";
+    private const string ProxyUrl = SupabaseService.ProxyUrl;
 
     public WindowsResponseManager(CredentialService credentials, NetworkMonitor networkMonitor)
     {
@@ -256,13 +256,21 @@ internal sealed class WindowsResponseManager : IDisposable
 
             var baseTemp = GetTemperatureForTurn(profile.MeetingType, analysis.Intent);
             PrimaryRequestsThisSession += 1;
-            var streamResult = await StreamViaProxyAsync(
-                prompt,
-                systemPrompt,
-                selectedModelRaw,
-                baseTemp,
-                maxTokens,
-                generation.Token);
+            ProxyGenerationResult streamResult;
+            try
+            {
+                streamResult = await StreamViaProxyAsync(
+                    prompt, systemPrompt, selectedModelRaw, baseTemp, maxTokens, generation.Token);
+            }
+            catch (HttpRequestException ex) when (
+                AppConfig.EnableModelFallback &&
+                selectedModelRaw != AppConfig.FallbackGeminiModel &&
+                ((int)(ex.StatusCode ?? 0) == 429 || (int)(ex.StatusCode ?? 0) >= 500))
+            {
+                AppLogger.Shared.Warning($"Primary model {selectedModelRaw} unavailable, falling back to {AppConfig.FallbackGeminiModel}");
+                streamResult = await StreamViaProxyAsync(
+                    prompt, systemPrompt, AppConfig.FallbackGeminiModel, baseTemp, maxTokens, generation.Token);
+            }
             var responseText = streamResult.Text;
             generation.Token.ThrowIfCancellationRequested();
             if (string.IsNullOrWhiteSpace(responseText))
@@ -1179,13 +1187,20 @@ Recent Conversation:
         using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
         using var reader = new StreamReader(stream);
 
-        while (await reader.ReadLineAsync(cancellationToken) is { } line)
+        // First-token timeout: cancel if no data line arrives within the deadline
+        var firstTokenReceived = false;
+        using var firstTokenCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        firstTokenCts.CancelAfter(TimeSpan.FromSeconds(AppConfig.SseFirstTokenTimeoutSeconds));
+
+        while (await reader.ReadLineAsync(firstTokenReceived ? cancellationToken : firstTokenCts.Token) is { } line)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (!line.StartsWith("data: ", StringComparison.Ordinal))
             {
                 continue;
             }
+
+            firstTokenReceived = true;
 
             var jsonStr = line[6..];
             if (jsonStr == "[DONE]")

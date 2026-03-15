@@ -98,7 +98,8 @@ internal sealed class RateLimitManager
         lock (_lock)
         {
             _consecutiveErrors++;
-            _backoffDelay = Math.Min(_backoffDelay * 2, AppConfig.MaxBackoffSeconds);
+            var jitter = 0.75 + Random.Shared.NextDouble() * 0.5; // 0.75..1.25
+            _backoffDelay = Math.Min(_backoffDelay * 2 * jitter, AppConfig.MaxBackoffSeconds);
         }
     }
 

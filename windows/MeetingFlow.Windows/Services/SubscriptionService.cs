@@ -124,11 +124,35 @@ public sealed class SubscriptionService : INotifyPropertyChanged
         }
     }
 
+    // ── Usage Alerts ────────────────────────────────────────
+    public bool IsNearLimit => UsagePercent >= 0.80;
+    public bool IsApproachingLimit => UsagePercent >= 0.90;
+    public bool IsAtLimit => UsagePercent >= 1.0;
+    private double _lastWarningThreshold;
+    private string? _lastKnownPeriodStart;
+
     /// <summary>Record optimistic local minutes before server confirms (e.g., STT audio duration).</summary>
     public void AddPendingMinutes(double minutes)
     {
         System.Threading.Interlocked.Exchange(ref _pendingLocalMinutes,
             _pendingLocalMinutes + minutes);
+        CheckUsageThresholds();
+    }
+
+    private void CheckUsageThresholds()
+    {
+        var percent = UsagePercent;
+        double[] thresholds = [1.0, 0.9, 0.8];
+        foreach (var threshold in thresholds)
+        {
+            if (percent >= threshold && _lastWarningThreshold < threshold)
+            {
+                _lastWarningThreshold = threshold;
+                AppLogger.Shared.Warning($"Usage alert: {(int)(threshold * 100)}% of monthly limit reached");
+                EventBus.Shared.PublishUsageWarning(threshold);
+                break;
+            }
+        }
     }
 
     /// <summary>
@@ -138,10 +162,28 @@ public sealed class SubscriptionService : INotifyPropertyChanged
     {
         get
         {
-            var region = RegionInfo.CurrentRegion;
-            return region.TwoLetterISORegionName == "BD";
+            // Match macOS logic: check timezone, currency, and region for reliability
+            if (TimeZoneInfo.Local.Id == "Bangladesh Standard Time") return true;
+
+            try
+            {
+                var region = RegionInfo.CurrentRegion;
+                if (region.ISOCurrencySymbol == "BDT") return true;
+                if (region.TwoLetterISORegionName == "BD") return true;
+            }
+            catch { /* RegionInfo may throw on some configurations */ }
+
+            return false;
         }
     }
+
+    // ── Offline Grace Period ────────────────────────────────
+    public bool IsUsingCachedData { get; private set; }
+    private const string CachedPlansKey = "subscription_cached_plans";
+    private const string CachedSubKey = "subscription_cached_sub";
+    private const string CachedDateKey = "subscription_cached_date";
+    private const double GracePeriodHours = 24;
+    private const double MaxGracePeriodHours = 72;
 
     // ── Init ──────────────────────────────────────────────
     private SubscriptionService() { }
@@ -154,6 +196,7 @@ public sealed class SubscriptionService : INotifyPropertyChanged
         AllPlans = new List<PlanRow>();
         IsLoading = false;
         HasLoadedInitialData = false;
+        IsUsingCachedData = false;
         System.Threading.Interlocked.Exchange(ref _pendingLocalMinutes, 0);
     }
 
@@ -168,19 +211,91 @@ public sealed class SubscriptionService : INotifyPropertyChanged
             AllPlans = await SupabaseService.Shared.FetchPlansAsync();
             Subscription = await SupabaseService.Shared.FetchSubscriptionAsync();
             CurrentPlan = AllPlans.Find(p => p.Id == PlanId);
-            UsageSummary = await SupabaseService.Shared.FetchUsageSummaryAsync();
+            UsageSummary = await SupabaseService.Shared.FetchUsageSummaryAsync(Subscription?.CurrentPeriodStart);
+
+            // Reset usage warning threshold when billing period changes
+            if (UsageSummary?.PeriodStart is { } newPeriod && newPeriod != _lastKnownPeriodStart)
+            {
+                _lastWarningThreshold = 0;
+                _lastKnownPeriodStart = newPeriod;
+            }
 
             // Server data is now authoritative — clear optimistic local estimate
             System.Threading.Interlocked.Exchange(ref _pendingLocalMinutes, 0);
             HasLoadedInitialData = true;
+            IsUsingCachedData = false;
+
+            // Persist for offline grace period
+            PersistToCache();
         }
         catch (Exception ex)
         {
             AppLogger.Net.Error($"SubscriptionService refresh failed: {ex.Message}");
+            if (!RestoreFromCache())
+            {
+                // No cache available — keep whatever state we have
+            }
             HasLoadedInitialData = true;
         }
 
         IsLoading = false;
+    }
+
+    private static string CacheFilePath => Path.Combine(AppConfig.AppDataDirectory, "subscription_cache.json");
+
+    private void PersistToCache()
+    {
+        try
+        {
+            Directory.CreateDirectory(AppConfig.AppDataDirectory);
+            var cache = new SubscriptionCacheData
+            {
+                Plans = AllPlans,
+                Subscription = Subscription,
+                UsageSummary = UsageSummary,
+                CachedAtUnix = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
+            };
+            File.WriteAllText(CacheFilePath, JsonSerializer.Serialize(cache));
+        }
+        catch { /* non-critical */ }
+    }
+
+    private bool RestoreFromCache()
+    {
+        try
+        {
+            if (!File.Exists(CacheFilePath)) return false;
+            var cache = JsonSerializer.Deserialize<SubscriptionCacheData>(File.ReadAllText(CacheFilePath));
+            if (cache == null) return false;
+
+            var age = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - cache.CachedAtUnix;
+            if (age > MaxGracePeriodHours * 3600)
+            {
+                AppLogger.Net.Warning("Cached subscription data expired — defaulting to free tier");
+                return false;
+            }
+
+            if (cache.Plans?.Count > 0) AllPlans = cache.Plans;
+            Subscription = cache.Subscription;
+            UsageSummary = cache.UsageSummary;
+            CurrentPlan = AllPlans.Find(p => p.Id == PlanId);
+            IsUsingCachedData = true;
+
+            if (age > GracePeriodHours * 3600)
+                AppLogger.Net.Warning("Cached subscription data is >24h old — features may be inaccurate");
+
+            AppLogger.Net.Info("Using cached subscription data (offline grace period)");
+            return true;
+        }
+        catch { return false; }
+    }
+
+    private sealed class SubscriptionCacheData
+    {
+        public List<PlanRow>? Plans { get; set; }
+        public UserSubscriptionRow? Subscription { get; set; }
+        public UsageSummaryRow? UsageSummary { get; set; }
+        public long CachedAtUnix { get; set; }
     }
 
     // ── Checkout ──────────────────────────────────────────
@@ -189,6 +304,7 @@ public sealed class SubscriptionService : INotifyPropertyChanged
         var body = new Dictionary<string, object>
         {
             ["plan_id"] = planId,
+            ["currency"] = IsBangladeshi ? "BDT" : "USD",
             ["success_url"] = "meetingflow://subscription/success",
             ["cancel_url"] = "meetingflow://subscription/cancel",
         };
@@ -215,7 +331,7 @@ public sealed class SubscriptionService : INotifyPropertyChanged
         var userId = SupabaseService.Shared.CurrentUser?.Id ?? "";
         var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
         var request = new HttpRequestMessage(HttpMethod.Post,
-            $"https://rapewbvtyyscdjrmpqxc.supabase.co/rest/v1/rpc/validate_promo_code");
+            $"{SupabaseService.RestUrl}/rpc/validate_promo_code");
 
         var token = SupabaseService.Shared.GetAccessToken();
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -232,12 +348,36 @@ public sealed class SubscriptionService : INotifyPropertyChanged
     }
 
     // ── Price Formatting ──────────────────────────────────
+    // Known BDT fallback prices keyed by USD cents
+    private static readonly Dictionary<int, int> BdtFallbackPrices = new()
+    {
+        [499] = 49900,
+        [1499] = 79900,
+        [2000] = 149900
+    };
+
     public string FormatPrice(int usdCents, int bdtCents)
     {
         if (IsBangladeshi)
         {
-            var amount = bdtCents / 100.0;
-            return $"৳{(int)amount}";
+            var actualBdtCents = bdtCents;
+
+            // Fallback logic: if Supabase bdtCents is 0 but it's a paid plan, use local fallback
+            if (bdtCents == 0 && usdCents > 0)
+            {
+                if (BdtFallbackPrices.TryGetValue(usdCents, out var fallback))
+                {
+                    actualBdtCents = fallback;
+                }
+                else
+                {
+                    // Exchange-rate fallback (~120 BDT per USD)
+                    actualBdtCents = (int)(usdCents * 1.20);
+                }
+            }
+
+            var amount = (int)(actualBdtCents / 100.0);
+            return $"৳{amount}";
         }
         else
         {

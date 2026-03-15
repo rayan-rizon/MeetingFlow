@@ -55,7 +55,9 @@ public enum AppConfig {
     /// Primary model for response generation.
     public static let primaryGeminiModel: GeminiModel = .gemini25Flash
     /// Fallback model when primary fails or is slow.
-    public static let fallbackGeminiModel: GeminiModel = .gemini25Flash
+    public static let fallbackGeminiModel: GeminiModel = .gemini25FlashLite
+    /// Whether to automatically retry with fallback model on 503/429 errors.
+    public static let enableModelFallback: Bool = true
     /// Max output tokens per response.
     /// 2048 accommodates non-English languages (Bengali, Hindi, Arabic) which use
     /// 2-3x more tokens per word. The per-ResponseLength adaptive limit in AppModels
@@ -69,6 +71,9 @@ public enum AppConfig {
     public static let maxHistoryTurns: Int = 20
     /// Request timeout in seconds.
     public static let apiTimeoutSeconds: Double = 12.0
+    /// Maximum seconds to wait for the first SSE data line after connection is established.
+    /// Catches hung streams where the server accepts but never sends data.
+    public static let sseFirstTokenTimeoutSeconds: Double = 15.0
     /// Debounce window before refreshing subscription usage after a response.
     public static let usageRefreshDebounceSeconds: Double = 1.5
     /// Whether alternatives should be generated automatically after the primary answer.
@@ -130,7 +135,7 @@ public enum AppConfig {
     /// TTL for cached follow-up suggestions keyed by conversation fingerprint.
     public static let followUpSuggestionCacheTTLSeconds: TimeInterval = 180
     /// How long the silence UI waits for AI follow-up suggestions before showing local fallback.
-    public static let followUpSuggestionAITimeoutSeconds: TimeInterval = 0.9
+    public static let followUpSuggestionAITimeoutSeconds: TimeInterval = 2.5
     /// Network latency threshold (ms) before warning the user.
     public static let networkLatencyWarningMs: Int = 200
     /// API latency threshold (ms) beyond which we auto-downgrade the model.

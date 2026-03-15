@@ -27,11 +27,16 @@ public static class AppConfig
     public const float CloudMinRmsThreshold = 0.005f;
 
     // AI / generation
+    public const string PrimaryGeminiModel = "gemini-2.5-flash";
+    public const string FallbackGeminiModel = "gemini-2.5-flash-lite";
+    public const bool EnableModelFallback = true;
     public const int MaxOutputTokens = 2048;
     public const double GenerationTemperature = 0.4;
     public const int MaxContextTokens = 6_000;
     public const int MaxHistoryTurns = 20;
     public const double ApiTimeoutSeconds = 12.0;
+    /// <summary>Max seconds to wait for first SSE data line after connection is established.</summary>
+    public const double SseFirstTokenTimeoutSeconds = 15.0;
     public const int SummarizedHistoryRetentionTurns = 12;
     public const int HistorySummaryMaxItems = 6;
     public const int PromptCompanyNameMaxCharacters = 120;
@@ -64,7 +69,7 @@ public static class AppConfig
     public const int FollowUpContextTurns = 6;
     public const int FollowUpGenerationMaxOutputTokens = 480;
     public const string FollowUpGenerationModel = "gemini-2.5-flash-lite";
-    public const double FollowUpSuggestionAITimeoutSeconds = 0.9;
+    public const double FollowUpSuggestionAITimeoutSeconds = 2.5;
     public const int NetworkLatencyWarningMs = 200;
     public const int AdaptiveModelLatencyThresholdMs = 300;
 

@@ -14,6 +14,10 @@ public enum MemoryPressureLevel: String, Sendable {
 /// Responds to macOS memory pressure notifications to protect system stability.
 /// - `.warning` → trim response cache to 128MB, pause prefetching
 /// - `.critical` → clear cache entirely, unload Whisper model
+///
+/// Thread safety: All mutable state (`isHandlingPressure`, `currentLevel`) is
+/// protected by `cleanupQueue` (serial). The GCD memory pressure source dispatches
+/// on `.global(qos: .utility)`, but state mutations always go through `cleanupQueue`.
 public final class MemoryPressureHandler: @unchecked Sendable {
 
     // MARK: - Singleton
@@ -25,7 +29,12 @@ public final class MemoryPressureHandler: @unchecked Sendable {
     private var source: DispatchSourceMemoryPressure?
     private let cleanupQueue = DispatchQueue(label: "com.meetingflow.memorypressure.cleanup")
     private var isHandlingPressure = false
-    public private(set) var currentLevel: MemoryPressureLevel = .normal
+    private var _currentLevel: MemoryPressureLevel = .normal
+
+    /// Current memory pressure level (thread-safe read).
+    public var currentLevel: MemoryPressureLevel {
+        cleanupQueue.sync { _currentLevel }
+    }
 
     // MARK: - Init
 
@@ -66,8 +75,7 @@ public final class MemoryPressureHandler: @unchecked Sendable {
     // MARK: - Handlers
 
     private func handleWarning() {
-        guard beginHandlingPressure() else { return }
-        currentLevel = .warning
+        guard beginHandlingPressure(level: .warning) else { return }
         AppLogger.app.warning("Memory pressure: WARNING — trimming cache")
 
         EventBus.shared.publish(.memoryPressureChanged(level: .warning))
@@ -80,8 +88,7 @@ public final class MemoryPressureHandler: @unchecked Sendable {
     }
 
     private func handleCritical() {
-        guard beginHandlingPressure() else { return }
-        currentLevel = .critical
+        guard beginHandlingPressure(level: .critical) else { return }
         AppLogger.app.error("Memory pressure: CRITICAL — clearing cache and unloading model")
 
         EventBus.shared.publish(.memoryPressureChanged(level: .critical))
@@ -94,13 +101,14 @@ public final class MemoryPressureHandler: @unchecked Sendable {
         }
     }
 
-    private func beginHandlingPressure() -> Bool {
+    private func beginHandlingPressure(level: MemoryPressureLevel) -> Bool {
         cleanupQueue.sync {
             guard !isHandlingPressure else {
                 AppLogger.app.debug("Memory pressure cleanup already in progress")
                 return false
             }
             isHandlingPressure = true
+            _currentLevel = level
             return true
         }
     }

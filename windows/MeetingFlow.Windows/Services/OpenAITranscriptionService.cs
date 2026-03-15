@@ -15,7 +15,7 @@ public sealed class OpenAITranscriptionService
 {
     public static readonly OpenAITranscriptionService Shared = new();
 
-    private const string ProxyUrl = "https://rapewbvtyyscdjrmpqxc.supabase.co/functions/v1/ai-proxy";
+    private const string ProxyUrl = SupabaseService.ProxyUrl;
     private const string Model = "gpt-4o-mini-transcribe";
     private readonly HttpClient _httpClient = new() { Timeout = TimeSpan.FromSeconds(AppConfig.OpenAITranscriptionTimeoutSeconds) };
 

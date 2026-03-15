@@ -681,7 +681,7 @@ public final class ConversationContextManager: ObservableObject {
         }
 
         let summarySection = buildSummarySection()
-        let summaryTokens = summarySection.map { Self.estimateTokens(in: $0) } ?? 0
+        let summaryTokens = summarySection.map { Self.estimateTokens(in: $0, languageCode: detectedLanguage) } ?? 0
         let recentTurns = recentHistoryWithinBudget(reservedTokens: summaryTokens)
         let section: String
         if recentTurns.isEmpty && summarySection == nil {
@@ -740,7 +740,7 @@ public final class ConversationContextManager: ObservableObject {
     }
 
     private func recalculateTokenEstimate() {
-        let summaryTokens = historicalSummary.map(Self.estimateTokens(in:)) ?? 0
+        let summaryTokens = historicalSummary.map { Self.estimateTokens(in: $0, languageCode: detectedLanguage) } ?? 0
         estimatedTokensUsed = history.reduce(summaryTokens) { $0 + $1.estimatedTokens }
     }
 
@@ -819,7 +819,23 @@ public final class ConversationContextManager: ObservableObject {
         return flattened[..<index].trimmingCharacters(in: .whitespacesAndNewlines) + "..."
     }
 
-    private static func estimateTokens(in text: String) -> Int {
-        max(1, text.count / 4)
+    /// Language-aware token estimation. CJK and dense scripts produce more tokens per character.
+    private static func estimateTokens(in text: String, languageCode: String? = nil) -> Int {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return 0 }
+
+        let normalized = (languageCode ?? "en").lowercased()
+        let cjk: Set<String> = ["zh", "ja", "ko", "zh-hans", "zh-hant"]
+        let dense: Set<String> = ["ar", "bn", "hi", "ru", "th", "he", "fa", "ur", "ka", "my"]
+
+        let divisor: Double
+        if cjk.contains(normalized) {
+            divisor = 1.5
+        } else if dense.contains(normalized) {
+            divisor = 2.2
+        } else {
+            divisor = 4.0
+        }
+
+        return max(1, Int(ceil(Double(text.count) / divisor)))
     }
 }

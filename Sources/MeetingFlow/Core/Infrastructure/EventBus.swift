@@ -51,12 +51,21 @@ public enum AppEvent: Sendable {
     case screenCaptureRequested
     case screenContextUpdated(context: String)
     case codeAnalysisComplete(containsCode: Bool)
+
+    // Subscription
+    case usageWarning(percent: Double)
 }
 
 // MARK: - EventBus
 
 /// A thread-safe, typed publish-subscribe event bus for decoupled module communication.
 /// Uses `PassthroughSubject` internally and routes events on appropriate queues.
+///
+/// Thread safety rationale for `@unchecked Sendable`:
+/// - `subject` (`PassthroughSubject`) is documented as thread-safe for `send()`.
+/// - `cancellables` is only mutated from `subscribe` calls which are always called
+///   during setup (single-threaded init). The set is append-only after initialization.
+/// - The singleton pattern ensures a single instance.
 public final class EventBus: @unchecked Sendable {
 
     // MARK: - Singleton

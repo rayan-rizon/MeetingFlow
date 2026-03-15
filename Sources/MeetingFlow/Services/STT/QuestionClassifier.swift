@@ -139,6 +139,13 @@ public final class QuestionClassifier: Sendable {
 
     private let compiledPatterns: [(category: QuestionCategory, regex: [NSRegularExpression])]
 
+    // Pre-compiled intent patterns (avoid recompiling on every classifyIntent call)
+    private let compiledAcknowledgement: [NSRegularExpression]
+    private let compiledCheckIn: [NSRegularExpression]
+    private let compiledInstruction: [NSRegularExpression]
+    private let compiledScheduling: [NSRegularExpression]
+    private let compiledQuestionLead: [NSRegularExpression]
+
     // MARK: - Singleton (avoid recompiling 40+ regex on every call)
 
     public static let shared = QuestionClassifier()
@@ -152,6 +159,16 @@ public final class QuestionClassifier: Sendable {
             }
             return (entry.category, regexes)
         }
+
+        // Pre-compile intent patterns once at init
+        func compile(_ patterns: [String]) -> [NSRegularExpression] {
+            patterns.compactMap { try? NSRegularExpression(pattern: $0, options: [.caseInsensitive]) }
+        }
+        compiledAcknowledgement = compile(Self.acknowledgementPatterns)
+        compiledCheckIn = compile(Self.checkInPatterns)
+        compiledInstruction = compile(Self.instructionPatterns)
+        compiledScheduling = compile(Self.schedulingPatterns)
+        compiledQuestionLead = compile(Self.questionLeadPatterns)
     }
 
     // MARK: - Classification
@@ -188,19 +205,19 @@ public final class QuestionClassifier: Sendable {
             return .filler
         }
 
-        if matchesAny(of: Self.checkInPatterns, in: normalized) {
+        if matchesAnyCompiled(compiledCheckIn, in: normalized) {
             return .checkIn
         }
 
-        if matchesAny(of: Self.schedulingPatterns, in: normalized) {
+        if matchesAnyCompiled(compiledScheduling, in: normalized) {
             return .scheduling
         }
 
-        if matchesAny(of: Self.instructionPatterns, in: normalized) {
+        if matchesAnyCompiled(compiledInstruction, in: normalized) {
             return .instruction
         }
 
-        if matchesAny(of: Self.acknowledgementPatterns, in: normalized), !looksLikeFullQuestion(normalized) {
+        if matchesAnyCompiled(compiledAcknowledgement, in: normalized), !looksLikeFullQuestion(normalized) {
             return .acknowledgement
         }
 
@@ -268,17 +285,12 @@ public final class QuestionClassifier: Sendable {
             return true
         }
 
-        return matchesAny(of: Self.questionLeadPatterns, in: text)
+        return matchesAnyCompiled(compiledQuestionLead, in: text)
     }
 
-    private func matchesAny(of patterns: [String], in text: String) -> Bool {
+    private func matchesAnyCompiled(_ regexes: [NSRegularExpression], in text: String) -> Bool {
         let range = NSRange(text.startIndex..., in: text)
-        return patterns.contains { pattern in
-            guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else {
-                return false
-            }
-            return regex.firstMatch(in: text, range: range) != nil
-        }
+        return regexes.contains { $0.firstMatch(in: text, range: range) != nil }
     }
 
     private func normalize(_ text: String) -> String {

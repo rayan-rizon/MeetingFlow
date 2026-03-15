@@ -28,6 +28,11 @@ public sealed class SupabaseService : INotifyPropertyChanged
     private const string AnonKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJhcGV3YnZ0eXlzY2Rqcm1wcXhjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI4MDc0ODcsImV4cCI6MjA4ODM4MzQ4N30.Xgzchz_WJf7Wen6HSvtIutkgjx3uCMmNc_IRsNphsyY";
     private const string RedirectURL = "meetingflow://auth/callback";
 
+    /// <summary>Canonical proxy endpoint for AI requests (Gemini, OpenAI STT).</summary>
+    public const string ProxyUrl = ProjectURL + "/functions/v1/ai-proxy";
+    /// <summary>Canonical REST API base URL for direct Supabase table/RPC queries.</summary>
+    public const string RestUrl = ProjectURL + "/rest/v1";
+
     private const string AccessTokenKey = "SupabaseAccessToken";
     private const string RefreshTokenKey = "SupabaseRefreshToken";
     private const string PendingOAuthStateKey = "SupabasePendingOAuthState";
@@ -391,7 +396,7 @@ public sealed class SupabaseService : INotifyPropertyChanged
 
     public async Task<UserSubscriptionRow?> FetchSubscriptionAsync()
     {
-        var json = await GetJsonArrayAsync("/rest/v1/user_subscriptions?select=plan_id,status,current_period_end,cancel_at_period_end&limit=1", authenticated: true);
+        var json = await GetJsonArrayAsync("/rest/v1/user_subscriptions?select=plan_id,status,current_period_end,current_period_start,cancel_at_period_end&limit=1", authenticated: true);
         foreach (var item in json.EnumerateArray())
         {
             return UserSubscriptionRow.FromJson(item);
@@ -399,10 +404,18 @@ public sealed class SupabaseService : INotifyPropertyChanged
         return null;
     }
 
-    public async Task<UsageSummaryRow?> FetchUsageSummaryAsync()
+    public async Task<UsageSummaryRow?> FetchUsageSummaryAsync(string? subscriptionPeriodStart = null)
     {
-        var now = DateTime.UtcNow;
-        var periodStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc).ToString("o");
+        string periodStart;
+        if (!string.IsNullOrEmpty(subscriptionPeriodStart))
+        {
+            periodStart = subscriptionPeriodStart;
+        }
+        else
+        {
+            var now = DateTime.UtcNow;
+            periodStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc).ToString("o");
+        }
         var userId = CurrentUser?.Id ?? "";
         var json = await GetJsonArrayAsync($"/rest/v1/usage_summaries?user_id=eq.{userId}&period_start=gte.{periodStart}&order=period_start.desc&limit=1", authenticated: true);
         foreach (var item in json.EnumerateArray())
@@ -548,7 +561,8 @@ public record PlanRow(
     string Id, string Name, int PriceUsdCents, int PriceBdtCents,
     int UsageLimitMinutes, int MaxRpm, List<string> AllowedModels,
     int MaxLanguages, int MaxHistorySessions, int SortOrder,
-    string? StripePriceIdUsd, string? StripePriceIdBdt)
+    string? StripePriceIdUsd, string? StripePriceIdBdt,
+    Dictionary<string, bool>? Features)
 {
     public static PlanRow FromJson(JsonElement json)
     {
@@ -556,6 +570,17 @@ public record PlanRow(
         if (json.TryGetProperty("allowed_models", out var modelsArr) && modelsArr.ValueKind == JsonValueKind.Array)
             foreach (var m in modelsArr.EnumerateArray())
                 models.Add(m.GetString() ?? "");
+
+        Dictionary<string, bool>? features = null;
+        if (json.TryGetProperty("features", out var featObj) && featObj.ValueKind == JsonValueKind.Object)
+        {
+            features = new Dictionary<string, bool>();
+            foreach (var prop in featObj.EnumerateObject())
+            {
+                if (prop.Value.ValueKind == JsonValueKind.True || prop.Value.ValueKind == JsonValueKind.False)
+                    features[prop.Name] = prop.Value.GetBoolean();
+            }
+        }
 
         return new PlanRow(
             json.GetProperty("id").GetString() ?? "",
@@ -569,12 +594,13 @@ public record PlanRow(
             json.TryGetProperty("max_history_sessions", out var hist) ? hist.GetInt32() : 3,
             json.TryGetProperty("sort_order", out var sort) ? sort.GetInt32() : 0,
             json.TryGetProperty("stripe_price_id_usd", out var spusd) ? spusd.GetString() : null,
-            json.TryGetProperty("stripe_price_id_bdt", out var spbdt) ? spbdt.GetString() : null
+            json.TryGetProperty("stripe_price_id_bdt", out var spbdt) ? spbdt.GetString() : null,
+            features
         );
     }
 }
 
-public record UserSubscriptionRow(string PlanId, string Status, string? CurrentPeriodEnd, bool CancelAtPeriodEnd)
+public record UserSubscriptionRow(string PlanId, string Status, string? CurrentPeriodEnd, string? CurrentPeriodStart, bool CancelAtPeriodEnd)
 {
     public static UserSubscriptionRow FromJson(JsonElement json)
     {
@@ -582,6 +608,7 @@ public record UserSubscriptionRow(string PlanId, string Status, string? CurrentP
             json.GetProperty("plan_id").GetString() ?? "free",
             json.GetProperty("status").GetString() ?? "active",
             json.TryGetProperty("current_period_end", out var pe) ? pe.GetString() : null,
+            json.TryGetProperty("current_period_start", out var ps) ? ps.GetString() : null,
             json.TryGetProperty("cancel_at_period_end", out var cap) && cap.GetBoolean()
         );
     }

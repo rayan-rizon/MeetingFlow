@@ -5,6 +5,10 @@ import os.log
 
 /// Privacy-safe structured logger using Apple's unified logging system.
 /// Conversation content is NEVER logged — only metadata and operational events.
+///
+/// Thread safety rationale for `@unchecked Sendable`:
+/// This type is stateless — it only holds `static let` logger instances which are
+/// immutable after initialization. Apple's `Logger` is itself thread-safe.
 public final class AppLogger: @unchecked Sendable {
 
     // MARK: - Subsystems
@@ -17,6 +21,13 @@ public final class AppLogger: @unchecked Sendable {
     public static let security = Logger(subsystem: AppConfig.bundleIdentifier, category: "Security")
     public static let network  = Logger(subsystem: AppConfig.bundleIdentifier, category: "Network")
     public static let app      = Logger(subsystem: AppConfig.bundleIdentifier, category: "App")
+
+    // MARK: - Trace IDs
+
+    /// Generate a short trace ID for correlating log lines across a single request pipeline.
+    public static func newTraceId() -> String {
+        String(UUID().uuidString.prefix(8))
+    }
 
     // MARK: - Convenience Logging
 

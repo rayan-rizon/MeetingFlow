@@ -29,6 +29,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     public func applicationDidFinishLaunching(_ notification: Notification) {
         AppLogger.app.info("Meeting Flow starting up…")
 
+        // Register default fallback preferences (persisted user settings override these)
+        UserDefaults.standard.register(defaults: [
+            "isStealthMode": true
+        ])
+
         // Setup core services first (menu, status bar, events)
         setupMainMenu()
         setupStatusBar()

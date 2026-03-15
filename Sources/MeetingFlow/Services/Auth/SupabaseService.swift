@@ -19,9 +19,14 @@ public final class SupabaseService: ObservableObject, @unchecked Sendable {
 
     // MARK: - Configuration
 
-    private static let projectURL = "https://rapewbvtyyscdjrmpqxc.supabase.co"
+    static let projectURL = "https://rapewbvtyyscdjrmpqxc.supabase.co"
     private static let anonKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJhcGV3YnZ0eXlzY2Rqcm1wcXhjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI4MDc0ODcsImV4cCI6MjA4ODM4MzQ4N30.Xgzchz_WJf7Wen6HSvtIutkgjx3uCMmNc_IRsNphsyY"
     private static let redirectURL = "meetingflow://auth/callback"
+
+    /// Canonical proxy endpoint for AI requests (Gemini, OpenAI STT).
+    static let proxyURL = URL(string: "\(projectURL)/functions/v1/ai-proxy")!
+    /// Canonical REST API base URL for direct Supabase table/RPC queries.
+    static let restURL = "\(projectURL)/rest/v1"
 
     // MARK: - Published State
 
@@ -348,8 +353,13 @@ public final class SupabaseService: ObservableObject, @unchecked Sendable {
         )
     }
 
-    public func fetchUsageSummary() async throws -> [UsageSummaryRow] {
-        let periodStart = ISO8601DateFormatter().string(from: Calendar.current.date(from: Calendar.current.dateComponents([.year, .month], from: Date()))!)
+    public func fetchUsageSummary(subscriptionPeriodStart: String? = nil) async throws -> [UsageSummaryRow] {
+        let periodStart: String
+        if let subStart = subscriptionPeriodStart {
+            periodStart = subStart
+        } else {
+            periodStart = ISO8601DateFormatter().string(from: Calendar.current.date(from: Calendar.current.dateComponents([.year, .month], from: Date()))!)
+        }
         return try await get(
             path: "/rest/v1/usage_summaries?user_id=eq.\(currentUser?.id ?? "")&period_start=gte.\(periodStart)&order=period_start.desc&limit=1",
             authenticated: true
@@ -541,6 +551,7 @@ public struct UserSubscriptionResponse: Codable {
     public let plan_id: String
     public let status: String
     public let current_period_end: String?
+    public let current_period_start: String?
     public let cancel_at_period_end: Bool?
 }
 

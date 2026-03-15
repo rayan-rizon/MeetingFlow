@@ -107,7 +107,7 @@ struct UnifiedView: View {
     
     @ViewBuilder
     private var backgroundShape: some Shape {
-        RoundedRectangle(cornerRadius: showTranscript ? 22 : 34, style: .continuous)
+        RoundedRectangle(cornerRadius: showTranscript ? 22 : 28, style: .continuous)
     }
 }
 

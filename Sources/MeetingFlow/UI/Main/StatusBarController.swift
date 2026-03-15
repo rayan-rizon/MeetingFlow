@@ -15,7 +15,6 @@ public final class StatusBarController {
     // MARK: - Properties
 
     private var statusItem: NSStatusItem?
-    private var interviewMenuItem: NSMenuItem?
     private var statsMenuItem: NSMenuItem?
     private var authMenuItem: NSMenuItem?
 
@@ -57,40 +56,13 @@ public final class StatusBarController {
         let statsItem = NSMenuItem()
         statsItem.isEnabled = false
         
-        let hostingView = NSHostingView(rootView: MenuUsageStatsView())
+        let hostingView = NSHostingView(rootView: MenuUsageStatsWrapper())
         // Standard menu width is around 220-250. This fits well.
         hostingView.frame = NSRect(x: 0, y: 0, width: 230, height: 52)
         
         statsItem.view = hostingView
         self.statsMenuItem = statsItem
         menu.addItem(statsItem)
-
-        menu.addItem(.separator())
-
-        // Toggle interview — directly calls STTService + AudioCaptureService
-        let listenItem = NSMenuItem(
-            title: "Start Meeting",
-            action: #selector(toggleInterview),
-            keyEquivalent: "l"
-        )
-        listenItem.keyEquivalentModifierMask = [.command]
-        listenItem.target = self
-        menu.addItem(listenItem)
-        self.interviewMenuItem = listenItem
-
-
-
-        menu.addItem(.separator())
-
-        // New session — directly resets ResponseManager
-        let newSessionItem = NSMenuItem(
-            title: "New Session",
-            action: #selector(newSession),
-            keyEquivalent: "n"
-        )
-        newSessionItem.keyEquivalentModifierMask = [.command]
-        newSessionItem.target = self
-        menu.addItem(newSessionItem)
 
         menu.addItem(.separator())
 
@@ -246,9 +218,6 @@ public final class StatusBarController {
     // MARK: - State Updates
 
     public func updateInterviewState(_ isListening: Bool) {
-        let title = isListening ? "Stop Meeting" : "Start Meeting"
-        interviewMenuItem?.title = title
-
         let iconName = isListening ? "waveform.circle.fill" : "waveform.circle"
         statusItem?.button?.image = NSImage(systemSymbolName: iconName,
                                             accessibilityDescription: "Meeting Flow")
@@ -262,6 +231,16 @@ public final class StatusBarController {
 }
 
 // MARK: - Menu Components
+
+/// Wraps the usage stats to apply stealth mode at the menu-window level.
+struct MenuUsageStatsWrapper: View {
+    @AppStorage("isStealthMode") private var isStealthMode: Bool = true
+    
+    var body: some View {
+        MenuUsageStatsView()
+            .stealthModeWindow(isStealthMode: isStealthMode)
+    }
+}
 
 /// A premium, compact usage dashboard for the status bar menu.
 struct MenuUsageStatsView: View {

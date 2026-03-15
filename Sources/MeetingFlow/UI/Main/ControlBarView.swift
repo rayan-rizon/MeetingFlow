@@ -25,6 +25,8 @@ struct ControlBarView: View {
                 .symbolRenderingMode(.palette)
                 .foregroundStyle(colorScheme == .dark ? Color.black.opacity(0.6) : Color.white, LinearGradient(colors: [.yellow, .orange], startPoint: .topLeading, endPoint: .bottomTrailing))
                 .padding(.leading, 8)
+                .accessibilityLabel("Meeting Flow")
+                .accessibilityHidden(true)
             
             ZStack {
                 if authService.isLoading {
@@ -37,7 +39,7 @@ struct ControlBarView: View {
                             .font(.system(size: 14, weight: .bold, design: .rounded))
                     }
                     .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
+                    .padding(.vertical, 6)
                     .background(
                         Capsule()
                             .fill(Color.gray.opacity(0.15))
@@ -60,7 +62,7 @@ struct ControlBarView: View {
                                 .font(.system(size: 14, weight: .bold, design: .rounded))
                         }
                         .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
+                        .padding(.vertical, 6)
                         .background(
                             ZStack {
                                 Capsule()
@@ -88,7 +90,7 @@ struct ControlBarView: View {
                                 .font(.system(size: 14, weight: .bold, design: .rounded))
                         }
                         .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
+                        .padding(.vertical, 6)
                         .background(
                             ZStack {
                                 Capsule()
@@ -107,9 +109,11 @@ struct ControlBarView: View {
                     }
                     .buttonStyle(.plain)
                     .fixedSize(horizontal: true, vertical: false)
-                    .onHover { h in 
+                    .onHover { h in
                         isHoveringStart = h
                     }
+                    .accessibilityLabel(sttService.isListening ? "Stop Meeting" : "Start Meeting")
+                    .accessibilityHint(sttService.isListening ? "Stops the current meeting session" : "Starts a new meeting session")
                     .transition(.opacity.combined(with: .scale(scale: 0.95)))
                 }
             }
@@ -140,15 +144,25 @@ struct ControlBarView: View {
                 Image(systemName: "gearshape.fill")
                     .font(.system(size: 15))
                     .foregroundStyle(isHoveringSettings ? .primary : .secondary)
+                    .rotationEffect(.degrees(isHoveringSettings ? 45 : 0))
+                    .scaleEffect(isHoveringSettings ? 1.15 : 1.0)
+                    .animation(.spring(response: 0.35, dampingFraction: 0.6), value: isHoveringSettings)
+                    .frame(minWidth: 36, minHeight: 36)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .onHover { hovering in
+                isHoveringSettings = hovering
+            }
             .padding(.trailing, 8)
+            .accessibilityLabel("Settings")
+            .accessibilityHint("Opens settings menu")
             .popover(isPresented: $showSettingsPopover, arrowEdge: .bottom) {
                 ControlBarSettingsPopover()
             }
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 8)
+        .padding(.vertical, 4)
         // Background and border moved to UnifiedView
     }
     
@@ -218,7 +232,7 @@ struct ControlActionButton: View {
                 .foregroundStyle(isHovered ? Color.primary : Color.secondary)
             }
             .padding(.horizontal, 10)
-            .padding(.vertical, 8)
+            .padding(.vertical, 6)
             .background(
                 ZStack {
                     RoundedRectangle(cornerRadius: 10)

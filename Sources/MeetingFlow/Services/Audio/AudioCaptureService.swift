@@ -1,3 +1,4 @@
+import Accelerate
 @preconcurrency import AVFoundation
 import Combine
 import Foundation
@@ -156,7 +157,8 @@ public final class AudioCaptureService: ObservableObject {
         guard !samples.isEmpty else { return }
 
         // Update level meter (RMS)
-        let rms = sqrt(samples.reduce(0) { $0 + $1 * $1 } / Float(max(1, samples.count)))
+        var rms: Float = 0
+        vDSP_rmsqv(samples, 1, &rms, vDSP_Length(samples.count))
         let level = min(1.0, rms * 10)
         
         // Zero-Crossing Rate for pitch estimation

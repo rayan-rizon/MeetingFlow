@@ -20,7 +20,7 @@ public actor ResponseCache {
     // MARK: - Properties
 
     private var memoryCache: [String: CacheEntry] = [:]
-    private var accessOrder: [String] = []           // LRU tracking (tail = MRU)
+    private var accessTimestamps: [String: Date] = [:]  // O(1) LRU tracking
     private var database: Connection?
     private var currentScopeID = LocalDataScope.signedOutScope
 
@@ -93,14 +93,33 @@ public actor ResponseCache {
 
         currentScopeID = scopeID
         memoryCache.removeAll()
-        accessOrder.removeAll()
+        accessTimestamps.removeAll()
         database = nil
         setupDatabase()
     }
 
+    /// Evict memory cache entries whose keys don't match the current profile hash.
+    /// Called when the user edits their profile (name, resume, job description, etc.).
+    public func invalidateStaleProfileEntries(currentProfile: UserProfile) {
+        let currentHash = Self.sha256(currentProfile.cacheFingerprintSource)
+        let staleKeys = memoryCache.keys.filter { key in
+            // Cache keys are: normalizedQ_category_policy_profileHash
+            let components = key.components(separatedBy: Self.scopeSeparator)
+            guard components.count >= 4 else { return false }
+            return components.last != currentHash
+        }
+        for key in staleKeys {
+            memoryCache.removeValue(forKey: key)
+            accessTimestamps.removeValue(forKey: key)
+        }
+        if !staleKeys.isEmpty {
+            AppLogger.cache.debug("Evicted \(staleKeys.count) stale cache entries after profile change")
+        }
+    }
+
     public func wipeAllData() {
         memoryCache.removeAll()
-        accessOrder.removeAll()
+        accessTimestamps.removeAll()
         database = nil
 
         let fileManager = FileManager.default
@@ -240,7 +259,7 @@ public actor ResponseCache {
     /// Wipe all cached responses (called on "Clear Data").
     public func clearAll() {
         memoryCache.removeAll()
-        accessOrder.removeAll()
+        accessTimestamps.removeAll()
         Task {
             _ = try? database?.run(table.delete())
             AppLogger.cache.info("ResponseCache: all entries cleared")
@@ -262,7 +281,7 @@ public actor ResponseCache {
     /// Called by `MemoryPressureHandler` when the system reports memory pressure.
     public func trimToSize(_ targetBytes: Int) {
         while estimatedMemoryBytes > targetBytes {
-            guard let lruKey = accessOrder.first else { break }
+            guard let lruKey = accessTimestamps.min(by: { $0.value < $1.value })?.key else { break }
             evictFromMemory(lruKey)
         }
         AppLogger.cache.info("ResponseCache: trimmed to \(self.memoryCache.count, privacy: .public) entries (\(self.estimatedMemoryBytes, privacy: .public) bytes)")
@@ -337,8 +356,15 @@ public actor ResponseCache {
 
     /// Find a semantic match in the memory cache using NLEmbedding.
     /// Only checks in-memory entries to keep lookup fast.
+    /// Detects language from the query text and uses the appropriate embedding.
     private func semanticLookup(key: String) -> CacheEntry? {
-        guard let embedding = NLEmbedding.sentenceEmbedding(for: .english) else {
+        // Detect language from query text, fall back to English
+        let recognizer = NLLanguageRecognizer()
+        recognizer.processString(key)
+        let detectedLang = recognizer.dominantLanguage ?? .english
+
+        guard let embedding = NLEmbedding.sentenceEmbedding(for: detectedLang)
+                ?? NLEmbedding.sentenceEmbedding(for: .english) else {
             return nil
         }
 
@@ -366,8 +392,7 @@ public actor ResponseCache {
     // MARK: - LRU Helpers
 
     private func touchLRU(_ key: String) {
-        accessOrder.removeAll { $0 == key }
-        accessOrder.append(key)
+        accessTimestamps[key] = Date()
     }
 
     private func insertToMemory(_ entry: CacheEntry) {
@@ -377,12 +402,13 @@ public actor ResponseCache {
 
     private func evictFromMemory(_ key: String) {
         memoryCache.removeValue(forKey: key)
-        accessOrder.removeAll { $0 == key }
+        accessTimestamps.removeValue(forKey: key)
     }
 
     private func evictIfOverCapacity() {
         while memoryCache.count > AppConfig.cacheMaxItems {
-            guard let lruKey = accessOrder.first else { break }
+            // Find the least recently used key (oldest timestamp)
+            guard let lruKey = accessTimestamps.min(by: { $0.value < $1.value })?.key else { break }
             evictFromMemory(lruKey)
         }
     }

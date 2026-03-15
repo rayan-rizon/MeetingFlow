@@ -13,7 +13,7 @@ namespace MeetingFlow.Windows.Services;
 /// </summary>
 public sealed class ResumeParsingService
 {
-    private const string ProxyUrl = "https://rapewbvtyyscdjrmpqxc.supabase.co/functions/v1/ai-proxy";
+    private const string ProxyUrl = SupabaseService.ProxyUrl;
     private readonly HttpClient _httpClient = new() { Timeout = TimeSpan.FromSeconds(45) };
 
     public static readonly ResumeParsingService Shared = new();

@@ -98,6 +98,7 @@ public actor GeminiAPIClient {
         maxOutputTokens: Int? = nil,
         useAdaptiveModel: Bool? = nil
     ) -> AsyncThrowingStream<GeminiStreamEvent, Error> {
+        let traceId = AppLogger.newTraceId()
         // Phase 4: Adaptive model selection based on network quality
         // Must capture the effective model synchronously before returning the stream
         let effectiveModel: GeminiModel = model
@@ -115,6 +116,7 @@ public actor GeminiAPIClient {
                 } else {
                     resolvedModel = effectiveModel
                 }
+                let startTime = Date()
                 do {
                     self.latestTokenUsage = nil
                     // Enforce client-side rate limit as a courtesy
@@ -133,7 +135,6 @@ public actor GeminiAPIClient {
                     request.timeoutInterval = AppConfig.apiTimeoutSeconds
 
                     await rateLimiter.recordRequest()
-                    let startTime = Date()
 
                     let (bytes, response) = try await session.bytes(for: request)
 
@@ -146,35 +147,11 @@ public actor GeminiAPIClient {
                     self.extractRateLimitHeaders(httpResponse)
                     await self.storeCachedContentIfPresent(httpResponse, systemInstruction: systemInstruction)
 
-                    // Parse SSE stream
-                    var firstTokenLogged = false
-                    var sawDoneMarker = false
-
-                    for try await line in bytes.lines {
-                        try Task.checkCancellation()
-
-                        guard line.hasPrefix("data: ") else { continue }
-                        let jsonString = String(line.dropFirst(6))
-
-                        if jsonString == "[DONE]" {
-                            sawDoneMarker = true
-                            break
-                        }
-
-                        guard let parsed = parseSSEChunk(jsonString) else { continue }
-                        if let usage = parsed.usage {
-                            self.latestTokenUsage = usage
-                        }
-                        guard !parsed.text.isEmpty else { continue }
-
-                        if !firstTokenLogged {
-                            let latencyMs = Int(Date().timeIntervalSince(startTime) * 1000)
-                            AppLogger.network.info("Gemini first token: \(latencyMs, privacy: .public)ms model=\(resolvedModel.rawValue, privacy: .public)")
-                            firstTokenLogged = true
-                        }
-
-                        continuation.yield(.token(parsed.text))
-                    }
+                    let sawDoneMarker = try await self.processSSEStream(
+                        bytes: bytes, continuation: continuation,
+                        traceId: traceId, startTime: startTime,
+                        modelName: resolvedModel.rawValue, applyFirstTokenTimeout: true
+                    )
 
                     await rateLimiter.recordSuccess()
                     continuation.yield(.completed(cleanly: sawDoneMarker))
@@ -184,6 +161,40 @@ public actor GeminiAPIClient {
                     continuation.finish()
                 } catch let appError as AppError {
                     await rateLimiter.recordError()
+
+                    // Model fallback: retry once with cheaper model on overload/rate-limit
+                    let isRetriable: Bool = {
+                        if case .modelOverloaded = appError { return true }
+                        if case .rateLimitExceeded = appError { return true }
+                        return false
+                    }()
+                    let fallback = AppConfig.fallbackGeminiModel
+                    if isRetriable && AppConfig.enableModelFallback && resolvedModel != fallback {
+                        AppLogger.ai.warning("Primary model \(resolvedModel.rawValue, privacy: .public) unavailable, falling back to \(fallback.rawValue, privacy: .public)")
+                        do {
+                            let fallbackRequest = try await self.buildProxyRequest(
+                                prompt: prompt, systemInstruction: systemInstruction,
+                                model: fallback, temperature: temperature,
+                                maxOutputTokens: maxOutputTokens, requestType: "gemini_stream"
+                            )
+                            let (fbBytes, fbResponse) = try await session.bytes(for: fallbackRequest)
+                            guard let fbHttp = fbResponse as? HTTPURLResponse else {
+                                throw AppError.apiResponseMalformed
+                            }
+                            try validateHTTPResponse(fbHttp)
+                            let fbSawDone = try await self.processSSEStream(
+                                bytes: fbBytes, continuation: continuation,
+                                traceId: traceId, startTime: startTime,
+                                modelName: fallback.rawValue, applyFirstTokenTimeout: false
+                            )
+                            continuation.yield(.completed(cleanly: fbSawDone))
+                            continuation.finish()
+                            return
+                        } catch {
+                            AppLogger.ai.error("Fallback model also failed: \(error.localizedDescription, privacy: .public)")
+                        }
+                    }
+
                     AppLogger.logError(appError, context: "GeminiAPIClient.stream", logger: AppLogger.ai)
                     // Phase 4: Enqueue to dead letter queue on transient network failures
                     if appError.requiresOfflineFallback {
@@ -340,7 +351,7 @@ public actor GeminiAPIClient {
         maxOutputTokens: Int?,
         requestType: String
     ) async throws -> URLRequest {
-        let proxyURL = URL(string: "https://rapewbvtyyscdjrmpqxc.supabase.co/functions/v1/ai-proxy")!
+        let proxyURL = SupabaseService.proxyURL
         let token = try await SupabaseService.shared.getAccessToken()
 
         var request = URLRequest(url: proxyURL)
@@ -463,6 +474,57 @@ public actor GeminiAPIClient {
                 await rateLimiter.updateDetectedLimit(limit)
             }
         }
+    }
+
+    // MARK: - SSE Stream Processing
+
+    /// Shared SSE stream processor used by both primary and fallback paths.
+    /// Returns whether a [DONE] marker was seen.
+    private func processSSEStream(
+        bytes: URLSession.AsyncBytes,
+        continuation: AsyncThrowingStream<GeminiStreamEvent, Error>.Continuation,
+        traceId: String,
+        startTime: Date,
+        modelName: String,
+        applyFirstTokenTimeout: Bool
+    ) async throws -> Bool {
+        var firstTokenLogged = false
+        var sawDoneMarker = false
+        let firstTokenDeadline = applyFirstTokenTimeout
+            ? Date().addingTimeInterval(AppConfig.sseFirstTokenTimeoutSeconds)
+            : Date.distantFuture
+
+        for try await line in bytes.lines {
+            try Task.checkCancellation()
+
+            if !firstTokenLogged && Date() > firstTokenDeadline {
+                throw AppError.requestFailed(statusCode: 0, body: "Stream timeout: no data received within \(Int(AppConfig.sseFirstTokenTimeoutSeconds))s")
+            }
+
+            guard line.hasPrefix("data: ") else { continue }
+            let jsonString = String(line.dropFirst(6))
+
+            if jsonString == "[DONE]" {
+                sawDoneMarker = true
+                break
+            }
+
+            guard let parsed = parseSSEChunk(jsonString) else { continue }
+            if let usage = parsed.usage {
+                self.latestTokenUsage = usage
+            }
+            guard !parsed.text.isEmpty else { continue }
+
+            if !firstTokenLogged {
+                let latencyMs = Int(Date().timeIntervalSince(startTime) * 1000)
+                AppLogger.network.info("[trace=\(traceId, privacy: .public)] Gemini first token: \(latencyMs, privacy: .public)ms model=\(modelName, privacy: .public)")
+                firstTokenLogged = true
+            }
+
+            continuation.yield(.token(parsed.text))
+        }
+
+        return sawDoneMarker
     }
 
     // MARK: - Response Parsing

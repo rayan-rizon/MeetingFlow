@@ -278,7 +278,6 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
             $"Content-Length: {body.Length}",
             "Connection: close",
             "Cache-Control: no-store",
-            "Access-Control-Allow-Origin: *",
             "X-Content-Type-Options: nosniff",
             "",
             "");

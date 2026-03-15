@@ -154,7 +154,6 @@ public final class LocalWebServer: ObservableObject {
             "Content-Length: \(body.count)",
             "Connection: close",
             "Cache-Control: no-store",
-            "Access-Control-Allow-Origin: *",
             "X-Content-Type-Options: nosniff",
             "",  // blank line = end of headers
             ""

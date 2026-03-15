@@ -306,6 +306,11 @@ struct SubscriptionView: View {
                     .padding(8)
                     .background(Color.white.opacity(0.06))
                     .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .onChange(of: promoCode) { _ in
+                        // Clear validation when user edits the code
+                        promoIsValid = nil
+                        promoMessage = nil
+                    }
 
                 Button(action: checkPromo) {
                     Text(isCheckingPromo ? "..." : "Apply")

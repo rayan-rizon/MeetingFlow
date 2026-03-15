@@ -16,7 +16,7 @@ namespace MeetingFlow.Windows.Services;
 public class NetworkMonitor
 {
     public static NetworkMonitor Shared { get; } = new();
-    private const string ProxyProbeUrl = "https://rapewbvtyyscdjrmpqxc.supabase.co/functions/v1/ai-proxy";
+    private const string ProxyProbeUrl = SupabaseService.ProxyUrl;
     private readonly HttpClient _httpClient = new() { Timeout = TimeSpan.FromSeconds(5) };
 
     public bool IsConnected { get; private set; } = true;

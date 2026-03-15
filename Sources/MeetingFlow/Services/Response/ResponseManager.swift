@@ -526,7 +526,7 @@ public final class ResponseManager: ObservableObject {
         )
 
         var alts: [AIResponse] = []
-        let parts = parseAlternatives(response)
+        let parts = validateAlternatives(parseAlternatives(response))
 
         for altText in parts where !altText.isEmpty && altText != primary {
             let alt = AIResponse(
@@ -655,6 +655,39 @@ public final class ResponseManager: ObservableObject {
             return [response.trimmingCharacters(in: .whitespacesAndNewlines)]
         }
         return []
+    }
+
+    /// Validate and deduplicate parsed alternatives.
+    /// Removes alternatives that are too short or near-duplicates of each other.
+    private func validateAlternatives(_ alternatives: [String], minimumLength: Int = 20) -> [String] {
+        var validated: [String] = []
+        for alt in alternatives {
+            // Skip too-short alternatives
+            guard alt.count >= minimumLength else { continue }
+
+            // Skip near-duplicates: check character overlap with already-accepted alternatives
+            let isDuplicate = validated.contains { existing in
+                let overlap = Self.characterOverlapRatio(existing, alt)
+                return overlap > 0.90
+            }
+            if !isDuplicate {
+                validated.append(alt)
+            }
+        }
+        return validated
+    }
+
+    /// Simple character overlap ratio between two strings (0.0 to 1.0).
+    private static func characterOverlapRatio(_ a: String, _ b: String) -> Double {
+        let shorter = min(a.count, b.count)
+        let longer = max(a.count, b.count)
+        guard longer > 0 else { return 1.0 }
+
+        // Use common prefix + suffix as a fast approximation
+        let commonPrefix = a.commonPrefix(with: b).count
+        let commonSuffix = String(a.reversed()).commonPrefix(with: String(b.reversed())).count
+        let overlap = min(commonPrefix + commonSuffix, shorter)
+        return Double(overlap) / Double(longer)
     }
 
     // MARK: - P2: Carousel Navigation

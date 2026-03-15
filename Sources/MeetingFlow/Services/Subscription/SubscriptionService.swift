@@ -63,9 +63,56 @@ public final class SubscriptionService: ObservableObject {
         return (usageSummary.total_minutes + pendingLocalMinutes) < Double(currentPlan.usage_limit_minutes)
     }
 
+    /// Usage threshold alerts.
+    public var isNearLimit: Bool { usagePercent >= 0.80 }
+    public var isApproachingLimit: Bool { usagePercent >= 0.90 }
+    public var isAtLimit: Bool { usagePercent >= 1.0 }
+
+    /// Tracks the last warning threshold fired to avoid duplicate alerts.
+    private var lastWarningThreshold: Double = 0
+
+    /// Tracks the last known billing period start to detect period changes.
+    private var lastKnownPeriodStart: String?
+
     /// Record optimistic local minutes before server confirms (e.g., STT audio duration).
     public func addPendingMinutes(_ minutes: Double) {
         pendingLocalMinutes += minutes
+        checkUsageThresholds()
+    }
+
+    /// Publish usage warning events when crossing 80%, 90%, or 100% thresholds.
+    private func checkUsageThresholds() {
+        let percent = usagePercent
+        let thresholds: [Double] = [1.0, 0.9, 0.8]
+        for threshold in thresholds {
+            if percent >= threshold && lastWarningThreshold < threshold {
+                lastWarningThreshold = threshold
+                let pct = Int(threshold * 100)
+                AppLogger.app.warning("Usage alert: \(pct, privacy: .public)% of monthly limit reached")
+                EventBus.shared.publish(.usageWarning(percent: threshold))
+                break
+            }
+        }
+    }
+
+    // MARK: - Per-Session Usage
+
+    /// Minutes consumed in the current session (reset on new session).
+    @Published public var sessionMinutes: Double = 0
+
+    /// AI requests made in the current session.
+    @Published public var sessionRequestCount: Int = 0
+
+    /// Reset per-session counters (called when starting a new session).
+    public func resetSessionUsage() {
+        sessionMinutes = 0
+        sessionRequestCount = 0
+    }
+
+    /// Record usage for the current session.
+    public func recordSessionUsage(minutes: Double, requests: Int = 1) {
+        sessionMinutes += minutes
+        sessionRequestCount += requests
     }
 
     /// Whether user is in Bangladesh (for BDT pricing).
@@ -84,11 +131,25 @@ public final class SubscriptionService: ObservableObject {
     // MARK: - Fallback Data
 
     private let fallbackPlans: [PlanRow] = [
-        PlanRow(id: "free", name: "Free", price_usd_cents: 0, price_bdt_cents: 0, usage_limit_minutes: 20, max_rpm: 8, allowed_models: ["gemini-2.5-flash-lite", "gpt-4o-mini"], max_languages: 1, max_history_sessions: 3, features: nil, stripe_price_id_usd: nil, stripe_price_id_bdt: nil, sort_order: 0),
-        PlanRow(id: "starter", name: "Starter", price_usd_cents: 499, price_bdt_cents: 49900, usage_limit_minutes: 120, max_rpm: 15, allowed_models: ["gemini-2.5-flash-lite", "gpt-4o-mini", "gpt-4o"], max_languages: 3, max_history_sessions: 10, features: nil, stripe_price_id_usd: nil, stripe_price_id_bdt: nil, sort_order: 1),
-        PlanRow(id: "pro", name: "Pro", price_usd_cents: 1499, price_bdt_cents: 79900, usage_limit_minutes: 600, max_rpm: 30, allowed_models: ["gemini-2.5-flash-lite", "gpt-4o-mini", "gpt-4o", "gemini-1.5-pro"], max_languages: 10, max_history_sessions: 50, features: nil, stripe_price_id_usd: nil, stripe_price_id_bdt: nil, sort_order: 2),
-        PlanRow(id: "unlimited", name: "Premium", price_usd_cents: 2000, price_bdt_cents: 149900, usage_limit_minutes: 1200, max_rpm: 60, allowed_models: ["gemini-2.5-flash-lite", "gpt-4o-mini", "gpt-4o", "gemini-1.5-pro", "gpt-4-turbo"], max_languages: -1, max_history_sessions: -1, features: nil, stripe_price_id_usd: nil, stripe_price_id_bdt: nil, sort_order: 3)
+        PlanRow(id: "free", name: "Free", price_usd_cents: 0, price_bdt_cents: 0, usage_limit_minutes: 20, max_rpm: 8, allowed_models: ["gemini-2.5-flash-lite"], max_languages: 1, max_history_sessions: 3, features: nil, stripe_price_id_usd: nil, stripe_price_id_bdt: nil, sort_order: 0),
+        PlanRow(id: "starter", name: "Starter", price_usd_cents: 499, price_bdt_cents: 49900, usage_limit_minutes: 120, max_rpm: 15, allowed_models: ["gemini-2.5-flash-lite", "gemini-2.5-flash"], max_languages: 3, max_history_sessions: 10, features: nil, stripe_price_id_usd: nil, stripe_price_id_bdt: nil, sort_order: 1),
+        PlanRow(id: "pro", name: "Pro", price_usd_cents: 1499, price_bdt_cents: 79900, usage_limit_minutes: 600, max_rpm: 30, allowed_models: ["gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.5-pro"], max_languages: 10, max_history_sessions: 50, features: nil, stripe_price_id_usd: nil, stripe_price_id_bdt: nil, sort_order: 2),
+        PlanRow(id: "unlimited", name: "Premium", price_usd_cents: 2000, price_bdt_cents: 149900, usage_limit_minutes: 1200, max_rpm: 60, allowed_models: ["gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.5-pro", "gemini-3.0-flash", "gemini-3.0-pro"], max_languages: -1, max_history_sessions: -1, features: nil, stripe_price_id_usd: nil, stripe_price_id_bdt: nil, sort_order: 3)
     ]
+
+    // MARK: - Offline Grace Period
+
+    /// Whether we're running on cached subscription data (network unavailable).
+    @Published public var isUsingCachedData = false
+
+    private static let cachedPlansKey = "subscription_cached_plans"
+    private static let cachedSubscriptionKey = "subscription_cached_sub"
+    private static let cachedUsageKey = "subscription_cached_usage"
+    private static let cachedRefreshDateKey = "subscription_cached_date"
+    /// Trust cached subscription data for 24 hours without warning.
+    private static let gracePeriodSeconds: TimeInterval = 24 * 3600
+    /// Degrade to free tier after 72 hours offline.
+    private static let maxGracePeriodSeconds: TimeInterval = 72 * 3600
 
     // MARK: - Init
 
@@ -102,6 +163,7 @@ public final class SubscriptionService: ObservableObject {
         isLoading = false
         hasLoadedInitialData = false
         pendingLocalMinutes = 0
+        isUsingCachedData = false
     }
 
     // MARK: - Data Loading
@@ -123,27 +185,103 @@ public final class SubscriptionService: ObservableObject {
             // Set current plan (default to free if not found)
             currentPlan = allPlans.first(where: { $0.id == planId }) ?? allPlans.first(where: { $0.id == "free" })
 
-            // Fetch usage
-            let usageArray = try await SupabaseService.shared.fetchUsageSummary()
+            // Fetch usage — use subscription billing period if available, else calendar month
+            let usageArray = try await SupabaseService.shared.fetchUsageSummary(subscriptionPeriodStart: subscription?.current_period_start)
             usageSummary = usageArray.first
+
+            // Reset usage warning threshold when billing period changes
+            if let newPeriod = usageSummary?.period_start, newPeriod != lastKnownPeriodStart {
+                lastWarningThreshold = 0
+                lastKnownPeriodStart = newPeriod
+            }
 
             // Server data is now authoritative — clear optimistic local estimate
             pendingLocalMinutes = 0
             hasLoadedInitialData = true
+            isUsingCachedData = false
+
+            // Persist for offline grace period
+            persistToCache()
         } catch {
             AppLogger.network.error("SubscriptionService refresh failed: \(error.localizedDescription, privacy: .public)")
-            // Use defaults on error to keep app usable
-            if allPlans.isEmpty { allPlans = fallbackPlans }
-            if currentPlan == nil { currentPlan = allPlans.first(where: { $0.id == "free" }) }
+            // Try loading from cache instead of falling back to free tier
+            if restoreFromCache() {
+                AppLogger.network.info("Using cached subscription data (offline grace period)")
+            } else {
+                // No cache available — use hardcoded fallbacks
+                if allPlans.isEmpty { allPlans = fallbackPlans }
+                if currentPlan == nil { currentPlan = allPlans.first(where: { $0.id == "free" }) }
+            }
             hasLoadedInitialData = true
         }
 
         isLoading = false
     }
 
+    // MARK: - Cache Persistence
+
+    private func persistToCache() {
+        let defaults = UserDefaults.standard
+        if let plansData = try? JSONEncoder().encode(allPlans) {
+            defaults.set(plansData, forKey: Self.cachedPlansKey)
+        }
+        if let subData = try? JSONEncoder().encode(subscription) {
+            defaults.set(subData, forKey: Self.cachedSubscriptionKey)
+        }
+        if let usageData = try? JSONEncoder().encode(usageSummary) {
+            defaults.set(usageData, forKey: Self.cachedUsageKey)
+        }
+        defaults.set(Date().timeIntervalSince1970, forKey: Self.cachedRefreshDateKey)
+    }
+
+    /// Attempt to restore subscription state from disk cache.
+    /// Returns `true` if cached data was successfully loaded and is within the grace period.
+    private func restoreFromCache() -> Bool {
+        let defaults = UserDefaults.standard
+        let cachedTimestamp = defaults.double(forKey: Self.cachedRefreshDateKey)
+        guard cachedTimestamp > 0 else { return false }
+
+        let age = Date().timeIntervalSince1970 - cachedTimestamp
+
+        // Beyond max grace period — force free tier
+        if age > Self.maxGracePeriodSeconds {
+            AppLogger.network.warning("Cached subscription data expired (>\(Int(Self.maxGracePeriodSeconds / 3600))h) — defaulting to free tier")
+            return false
+        }
+
+        // Restore plans
+        if let plansData = defaults.data(forKey: Self.cachedPlansKey),
+           let plans = try? JSONDecoder().decode([PlanRow].self, from: plansData), !plans.isEmpty {
+            allPlans = plans
+        } else {
+            allPlans = fallbackPlans
+        }
+
+        // Restore subscription
+        if let subData = defaults.data(forKey: Self.cachedSubscriptionKey),
+           let sub = try? JSONDecoder().decode(UserSubscriptionResponse.self, from: subData) {
+            subscription = sub
+        }
+
+        // Restore usage summary to prevent offline quota bypass
+        if let usageData = defaults.data(forKey: Self.cachedUsageKey),
+           let usage = try? JSONDecoder().decode(UsageSummaryRow.self, from: usageData) {
+            usageSummary = usage
+        }
+
+        currentPlan = allPlans.first(where: { $0.id == planId }) ?? allPlans.first(where: { $0.id == "free" })
+        isUsingCachedData = true
+
+        if age > Self.gracePeriodSeconds {
+            AppLogger.network.warning("Cached subscription data is >\(Int(Self.gracePeriodSeconds / 3600))h old — features may be inaccurate")
+        }
+
+        return true
+    }
+
     private func fetchSubscriptionArray() async throws -> [UserSubscriptionResponse] {
         let token = try await SupabaseService.shared.getAccessToken()
-        let url = URL(string: "https://rapewbvtyyscdjrmpqxc.supabase.co/rest/v1/user_subscriptions?select=plan_id,status,current_period_end,cancel_at_period_end&limit=1")!
+        let url = URL(string: "\(SupabaseService.restURL)/user_subscriptions?select=plan_id,status,current_period_end,current_period_start,cancel_at_period_end&limit=1")!
         var request = URLRequest(url: url)
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue(SupabaseService.getAnonKey(), forHTTPHeaderField: "apikey")
@@ -159,6 +297,7 @@ public final class SubscriptionService: ObservableObject {
     public func createCheckout(planId: String, promoCode: String? = nil) async throws -> URL {
         var body: [String: Any] = [
             "plan_id": planId,
+            "currency": isBangladeshi ? "BDT" : "USD",
             "success_url": "meetingflow://subscription/success",
             "cancel_url": "meetingflow://subscription/cancel",
         ]
@@ -196,7 +335,7 @@ public final class SubscriptionService: ObservableObject {
         }
 
         let token = try await SupabaseService.shared.getAccessToken()
-        let url = URL(string: "https://rapewbvtyyscdjrmpqxc.supabase.co/rest/v1/rpc/validate_promo_code")!
+        let url = URL(string: "\(SupabaseService.restURL)/rpc/validate_promo_code")!
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -228,6 +367,9 @@ public final class SubscriptionService: ObservableObject {
                     actualBdtCents = 79900
                 } else if usdCents == 2000 {
                     actualBdtCents = 149900
+                } else {
+                    // Exchange-rate fallback (~120 BDT per USD)
+                    actualBdtCents = Int(Double(usdCents) * 1.20)
                 }
             }
             
