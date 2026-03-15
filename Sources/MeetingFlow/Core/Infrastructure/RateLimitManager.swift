@@ -9,7 +9,7 @@ public actor RateLimitManager {
 
     // MARK: - Properties
 
-    private let maxRequestsPerMinute: Int
+    private var maxRequestsPerMinute: Int
     private var requestTimestamps: [Date] = []
     private var backoffDelay: TimeInterval
     private var consecutiveErrors: Int = 0
@@ -89,6 +89,16 @@ public actor RateLimitManager {
             return detected
         }
         return maxRequestsPerMinute
+    }
+
+    /// Sync the rate limit to the user's subscription plan RPM.
+    /// Called after subscription data loads to enforce per-plan limits.
+    public func setMaxRequestsPerMinute(_ limit: Int) {
+        let newLimit = max(1, limit)
+        if newLimit != maxRequestsPerMinute {
+            AppLogger.network.info("RateLimitManager: plan RPM updated \(self.maxRequestsPerMinute, privacy: .public) → \(newLimit, privacy: .public)")
+            maxRequestsPerMinute = newLimit
+        }
     }
 
     /// Update the rate limit based on auto-detected API response headers.

@@ -14,12 +14,14 @@ public static class AppConfig
     public const int VadSilenceHangoverMs = 1200;
     public const int VadSpeechOnsetMs = 100;
     public const double TurnCommitDelay = 1.5;
-    public const double CloudTurnCommitDelay = 5.0;
+    public const double CloudTurnCommitDelay = 8.0;
     public const double PostTranscriptionCommitDelay = 0.8;
     public const double MaxPartialAudioSeconds = 15.0;
     public const double MinPartialAudioSeconds = 0.3;
 
     // STT
+    /// <summary>Default Whisper model to use.</summary>
+    public const string DefaultWhisperModel = "base.en";
     public const double MaxWhisperContextSeconds = 30.0;
     public const double StreamingInterval = 0.3;
     public const double OpenAITranscriptionTimeoutSeconds = 10.0;
@@ -44,10 +46,11 @@ public static class AppConfig
     public const int PromptResumeMaxCharacters = 1_600;
     public const int PromptExtraContextMaxCharacters = 700;
     public const bool AutoGenerateAlternativesByDefault = false;
-    public const double FollowUpSuggestionIdleDelaySeconds = 2.0;
+    /// <summary>Debounce window before refreshing subscription usage after a response.</summary>
+    public const double UsageRefreshDebounceSeconds = 1.5;
 
     // Rate limiting
-    public const int MaxRequestsPerMinute = 14;
+    public const int MaxRequestsPerMinute = 8;
     public const double InitialBackoffSeconds = 1.0;
     public const double MaxBackoffSeconds = 30.0;
 
@@ -65,13 +68,26 @@ public static class AppConfig
     public const double ResponseDelayMax = 0.7;
 
     // Performance
+    /// <summary>Target memory budget in bytes (512 MB active working set).</summary>
+    public const int TargetMemoryBudgetBytes = 512 * 1024 * 1024;
+    /// <summary>Reduced memory budget under pressure (128 MB).</summary>
+    public const int ReducedMemoryBudgetBytes = 128 * 1024 * 1024;
     public const int PrefetchMaxConcurrent = 3;
     public const int FollowUpContextTurns = 6;
     public const int FollowUpGenerationMaxOutputTokens = 480;
     public const string FollowUpGenerationModel = "gemini-2.5-flash-lite";
+    /// <summary>TTL for cached follow-up suggestions keyed by conversation fingerprint.</summary>
+    public const double FollowUpSuggestionCacheTTLSeconds = 180;
+    /// <summary>Idle delay before generating follow-up suggestions.</summary>
+    public const double FollowUpSuggestionIdleDelaySeconds = 2.0;
+    /// <summary>How long the silence UI waits for AI follow-up suggestions before showing local fallback.</summary>
     public const double FollowUpSuggestionAITimeoutSeconds = 2.5;
     public const int NetworkLatencyWarningMs = 200;
     public const int AdaptiveModelLatencyThresholdMs = 300;
+    /// <summary>Dead letter queue entry expiry in seconds.</summary>
+    public const double DeadLetterExpirySeconds = 60;
+    /// <summary>Maximum retry attempts for dead letter queue items.</summary>
+    public const int DeadLetterMaxRetries = 3;
 
     // System audio / speaker suppression
     public const float SystemAudioEnergyThreshold = 0.004f;

@@ -29,6 +29,12 @@ public final class SubscriptionService: ObservableObject {
     public var isFreePlan: Bool { planId == "free" }
     public var isPro: Bool { planId == "pro" || planId == "unlimited" }
 
+    /// Whether the subscription has a payment failure (past_due or unpaid status from Stripe).
+    public var hasPaymentFailure: Bool {
+        guard let status = subscription?.status else { return false }
+        return status == "past_due" || status == "unpaid"
+    }
+
     /// Minutes used this billing period.
     public var minutesUsed: Double { usageSummary?.total_minutes ?? 0 }
 
@@ -74,9 +80,19 @@ public final class SubscriptionService: ObservableObject {
     /// Tracks the last known billing period start to detect period changes.
     private var lastKnownPeriodStart: String?
 
+    /// Minute multiplier for expensive models — Pro models cost 16x more per token,
+    /// so their usage counts as 3x minutes to protect margins.
+    public static func modelMinuteMultiplier(for modelRawValue: String) -> Double {
+        if modelRawValue.contains("pro") { return 3.0 }
+        if modelRawValue.contains("3.0") { return 1.5 }
+        return 1.0
+    }
+
     /// Record optimistic local minutes before server confirms (e.g., STT audio duration).
-    public func addPendingMinutes(_ minutes: Double) {
-        pendingLocalMinutes += minutes
+    /// Pass the model's raw value to apply cost-weighted multiplier for expensive models.
+    public func addPendingMinutes(_ minutes: Double, model: String? = nil) {
+        let multiplier = model.map(Self.modelMinuteMultiplier(for:)) ?? 1.0
+        pendingLocalMinutes += minutes * multiplier
         checkUsageThresholds()
     }
 
@@ -131,10 +147,10 @@ public final class SubscriptionService: ObservableObject {
     // MARK: - Fallback Data
 
     private let fallbackPlans: [PlanRow] = [
-        PlanRow(id: "free", name: "Free", price_usd_cents: 0, price_bdt_cents: 0, usage_limit_minutes: 20, max_rpm: 8, allowed_models: ["gemini-2.5-flash-lite"], max_languages: 1, max_history_sessions: 3, features: nil, stripe_price_id_usd: nil, stripe_price_id_bdt: nil, sort_order: 0),
-        PlanRow(id: "starter", name: "Starter", price_usd_cents: 499, price_bdt_cents: 49900, usage_limit_minutes: 120, max_rpm: 15, allowed_models: ["gemini-2.5-flash-lite", "gemini-2.5-flash"], max_languages: 3, max_history_sessions: 10, features: nil, stripe_price_id_usd: nil, stripe_price_id_bdt: nil, sort_order: 1),
-        PlanRow(id: "pro", name: "Pro", price_usd_cents: 1499, price_bdt_cents: 79900, usage_limit_minutes: 600, max_rpm: 30, allowed_models: ["gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.5-pro"], max_languages: 10, max_history_sessions: 50, features: nil, stripe_price_id_usd: nil, stripe_price_id_bdt: nil, sort_order: 2),
-        PlanRow(id: "unlimited", name: "Premium", price_usd_cents: 2000, price_bdt_cents: 149900, usage_limit_minutes: 1200, max_rpm: 60, allowed_models: ["gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.5-pro", "gemini-3.0-flash", "gemini-3.0-pro"], max_languages: -1, max_history_sessions: -1, features: nil, stripe_price_id_usd: nil, stripe_price_id_bdt: nil, sort_order: 3)
+        PlanRow(id: "free", name: "Free", price_usd_cents: 0, price_bdt_cents: 0, usage_limit_minutes: 20, max_rpm: 8, allowed_models: ["gemini-2.5-flash-lite"], max_languages: 1, max_history_sessions: 3, features: nil, stripe_price_id_usd: nil, stripe_price_id_bdt: nil, stripe_price_id_usd_annual: nil, stripe_price_id_bdt_annual: nil, sort_order: 0),
+        PlanRow(id: "starter", name: "Starter", price_usd_cents: 499, price_bdt_cents: 49900, usage_limit_minutes: 120, max_rpm: 15, allowed_models: ["gemini-2.5-flash-lite", "gemini-2.5-flash"], max_languages: 3, max_history_sessions: 10, features: nil, stripe_price_id_usd: nil, stripe_price_id_bdt: nil, stripe_price_id_usd_annual: nil, stripe_price_id_bdt_annual: nil, sort_order: 1),
+        PlanRow(id: "pro", name: "Pro", price_usd_cents: 1499, price_bdt_cents: 79900, usage_limit_minutes: 600, max_rpm: 30, allowed_models: ["gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.5-pro"], max_languages: 10, max_history_sessions: 50, features: nil, stripe_price_id_usd: nil, stripe_price_id_bdt: nil, stripe_price_id_usd_annual: nil, stripe_price_id_bdt_annual: nil, sort_order: 2),
+        PlanRow(id: "unlimited", name: "Premium", price_usd_cents: 2000, price_bdt_cents: 149900, usage_limit_minutes: 1200, max_rpm: 60, allowed_models: ["gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.5-pro", "gemini-3.0-flash", "gemini-3.0-pro"], max_languages: -1, max_history_sessions: -1, features: nil, stripe_price_id_usd: nil, stripe_price_id_bdt: nil, stripe_price_id_usd_annual: nil, stripe_price_id_bdt_annual: nil, sort_order: 3)
     ]
 
     // MARK: - Offline Grace Period
@@ -199,6 +215,9 @@ public final class SubscriptionService: ObservableObject {
             pendingLocalMinutes = 0
             hasLoadedInitialData = true
             isUsingCachedData = false
+
+            // Sync rate limiter to plan RPM
+            await GeminiAPIClient.shared.syncRateLimitToSubscription()
 
             // Persist for offline grace period
             persistToCache()
@@ -294,10 +313,12 @@ public final class SubscriptionService: ObservableObject {
     // MARK: - Checkout
 
     /// Create a Stripe Checkout session and return the URL.
-    public func createCheckout(planId: String, promoCode: String? = nil) async throws -> URL {
+    /// - Parameter billingInterval: "monthly" (default) or "annual".
+    public func createCheckout(planId: String, promoCode: String? = nil, billingInterval: String = "monthly") async throws -> URL {
         var body: [String: Any] = [
             "plan_id": planId,
             "currency": isBangladeshi ? "BDT" : "USD",
+            "billing_interval": billingInterval,
             "success_url": "meetingflow://subscription/success",
             "cancel_url": "meetingflow://subscription/cancel",
         ]
@@ -343,7 +364,8 @@ public final class SubscriptionService: ObservableObject {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject: [
             "p_code": code.uppercased().trimmingCharacters(in: .whitespaces),
-            "p_user_id": userId
+            "p_user_id": userId,
+            "p_currency": isBangladeshi ? "BDT" : "USD"
         ])
 
         let (data, _) = try await URLSession.shared.data(for: request)
@@ -390,6 +412,20 @@ public final class SubscriptionService: ObservableObject {
             result = result.replacingOccurrences(of: digit, with: banglaDigits[index])
         }
         return result
+    }
+
+    /// Format an annual price for display (per-year total with 15% discount).
+    public func formatAnnualPrice(usdCents: Int, bdtCents: Int) -> String {
+        let annualUsd = Int(Double(usdCents * 12) * 0.85)
+        let annualBdt = Int(Double(bdtCents * 12) * 0.85)
+        return formatPrice(usdCents: annualUsd, bdtCents: annualBdt)
+    }
+
+    /// Format the effective monthly price when billed annually (annual / 12).
+    public func formatAnnualMonthlyPrice(usdCents: Int, bdtCents: Int) -> String {
+        let monthlyUsd = Int(Double(usdCents * 12) * 0.85 / 12.0)
+        let monthlyBdt = Int(Double(bdtCents * 12) * 0.85 / 12.0)
+        return formatPrice(usdCents: monthlyUsd, bdtCents: monthlyBdt)
     }
 
     public func effectiveModel(from rawValue: String?) -> GeminiModel {

@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -83,6 +84,17 @@ public sealed class SubscriptionService : INotifyPropertyChanged
     public bool IsFreePlan => PlanId == "free";
     public bool IsPro => PlanId == "pro" || PlanId == "unlimited";
 
+    /// <summary>Whether the subscription has a payment failure (past_due or unpaid status from Stripe).</summary>
+    public bool HasPaymentFailure
+    {
+        get
+        {
+            var status = Subscription?.Status;
+            if (string.IsNullOrEmpty(status)) return false;
+            return status == "past_due" || status == "unpaid";
+        }
+    }
+
     public double MinutesUsed => UsageSummary?.TotalMinutes ?? 0;
     public int MinutesLimit => CurrentPlan?.UsageLimitMinutes ?? 20;
 
@@ -131,11 +143,23 @@ public sealed class SubscriptionService : INotifyPropertyChanged
     private double _lastWarningThreshold;
     private string? _lastKnownPeriodStart;
 
-    /// <summary>Record optimistic local minutes before server confirms (e.g., STT audio duration).</summary>
-    public void AddPendingMinutes(double minutes)
+    /// <summary>
+    /// Minute multiplier for expensive models — Pro models cost 16x more per token,
+    /// so their usage counts as 3x minutes to protect margins.
+    /// </summary>
+    public static double ModelMinuteMultiplier(string modelRawValue)
     {
+        if (modelRawValue.Contains("pro", StringComparison.OrdinalIgnoreCase)) return 3.0;
+        if (modelRawValue.Contains("3.0", StringComparison.Ordinal)) return 1.5;
+        return 1.0;
+    }
+
+    /// <summary>Record optimistic local minutes before server confirms. Pass model for cost-weighted multiplier.</summary>
+    public void AddPendingMinutes(double minutes, string? model = null)
+    {
+        var multiplier = model is not null ? ModelMinuteMultiplier(model) : 1.0;
         System.Threading.Interlocked.Exchange(ref _pendingLocalMinutes,
-            _pendingLocalMinutes + minutes);
+            _pendingLocalMinutes + minutes * multiplier);
         CheckUsageThresholds();
     }
 
@@ -255,7 +279,9 @@ public sealed class SubscriptionService : INotifyPropertyChanged
                 UsageSummary = UsageSummary,
                 CachedAtUnix = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
             };
-            File.WriteAllText(CacheFilePath, JsonSerializer.Serialize(cache));
+            var jsonBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(cache));
+            var protectedBytes = ProtectedData.Protect(jsonBytes, null, DataProtectionScope.CurrentUser);
+            File.WriteAllBytes(CacheFilePath, protectedBytes);
         }
         catch { /* non-critical */ }
     }
@@ -265,7 +291,9 @@ public sealed class SubscriptionService : INotifyPropertyChanged
         try
         {
             if (!File.Exists(CacheFilePath)) return false;
-            var cache = JsonSerializer.Deserialize<SubscriptionCacheData>(File.ReadAllText(CacheFilePath));
+            var protectedBytes = File.ReadAllBytes(CacheFilePath);
+            var jsonBytes = ProtectedData.Unprotect(protectedBytes, null, DataProtectionScope.CurrentUser);
+            var cache = JsonSerializer.Deserialize<SubscriptionCacheData>(Encoding.UTF8.GetString(jsonBytes));
             if (cache == null) return false;
 
             var age = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - cache.CachedAtUnix;
@@ -299,12 +327,13 @@ public sealed class SubscriptionService : INotifyPropertyChanged
     }
 
     // ── Checkout ──────────────────────────────────────────
-    public async Task<string> CreateCheckoutUrlAsync(string planId, string? promoCode = null)
+    public async Task<string> CreateCheckoutUrlAsync(string planId, string? promoCode = null, string billingInterval = "monthly")
     {
         var body = new Dictionary<string, object>
         {
             ["plan_id"] = planId,
             ["currency"] = IsBangladeshi ? "BDT" : "USD",
+            ["billing_interval"] = billingInterval,
             ["success_url"] = "meetingflow://subscription/success",
             ["cancel_url"] = "meetingflow://subscription/cancel",
         };
@@ -336,8 +365,9 @@ public sealed class SubscriptionService : INotifyPropertyChanged
         var token = SupabaseService.Shared.GetAccessToken();
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         request.Headers.Add("apikey", SupabaseService.GetAnonKeyValue());
+        var currency = IsBangladeshi ? "BDT" : "USD";
         request.Content = new StringContent(
-            JsonSerializer.Serialize(new { p_code = code.Trim().ToUpperInvariant(), p_user_id = userId }),
+            JsonSerializer.Serialize(new { p_code = code.Trim().ToUpperInvariant(), p_user_id = userId, p_currency = currency }),
             Encoding.UTF8, "application/json");
 
         var response = await client.SendAsync(request);
@@ -384,6 +414,22 @@ public sealed class SubscriptionService : INotifyPropertyChanged
             var amount = usdCents / 100.0;
             return $"${amount:F2}";
         }
+    }
+
+    /// <summary>Format annual price (per-year total with 15% discount).</summary>
+    public string FormatAnnualPrice(int usdCents, int bdtCents)
+    {
+        var annualUsd = (int)(usdCents * 12 * 0.85);
+        var annualBdt = (int)(bdtCents * 12 * 0.85);
+        return FormatPrice(annualUsd, annualBdt);
+    }
+
+    /// <summary>Format effective monthly price when billed annually (annual / 12).</summary>
+    public string FormatAnnualMonthlyPrice(int usdCents, int bdtCents)
+    {
+        var monthlyUsd = (int)(usdCents * 12 * 0.85 / 12.0);
+        var monthlyBdt = (int)(bdtCents * 12 * 0.85 / 12.0);
+        return FormatPrice(monthlyUsd, monthlyBdt);
     }
 
     public string ClampModelSelection(string? preferredModel)

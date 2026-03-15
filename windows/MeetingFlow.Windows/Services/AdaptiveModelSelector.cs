@@ -24,6 +24,17 @@ public sealed class AdaptiveModelSelector
         };
     }
 
+    /// <summary>
+    /// Called by NetworkMonitor when latency is measured.
+    /// Stores the latest latency for model selection decisions.
+    /// </summary>
+    public void UpdateNetworkLatency(int latencyMs)
+    {
+        _lastKnownLatencyMs = latencyMs;
+    }
+
+    private int _lastKnownLatencyMs;
+
     private static string DowngradeToFlash(string preferredModel)
     {
         return preferredModel.Contains("pro")

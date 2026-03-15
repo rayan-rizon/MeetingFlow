@@ -576,7 +576,21 @@ public struct PlanRow: Codable {
     public let features: [String: Bool]?
     public let stripe_price_id_usd: String?
     public let stripe_price_id_bdt: String?
+    public let stripe_price_id_usd_annual: String?
+    public let stripe_price_id_bdt_annual: String?
     public let sort_order: Int
+
+    /// Annual price in USD cents (typically ~15% discount vs monthly × 12).
+    public var annualPriceUsdCents: Int {
+        // If we had a server-side annual price, we'd use it here.
+        // For now, compute as monthly × 12 minus 15% discount.
+        Int(Double(price_usd_cents * 12) * 0.85)
+    }
+
+    /// Annual price in BDT cents.
+    public var annualPriceBdtCents: Int {
+        Int(Double(price_bdt_cents * 12) * 0.85)
+    }
 }
 
 // MARK: - Errors

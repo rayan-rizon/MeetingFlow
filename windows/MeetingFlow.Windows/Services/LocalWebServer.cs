@@ -36,6 +36,8 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
 
     private string _pendingTokens = string.Empty;
     private CancellationTokenSource? _flushCts;
+    private Timer? _heartbeatTimer;
+    private const int HeartbeatIntervalMs = 15_000;
 
     private LocalWebServer()
     {
@@ -86,6 +88,12 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
             EventBus.Shared.OnResponseComplete += HandleResponseComplete;
 
             _ = Task.Run(() => AcceptLoopAsync(_serverCts.Token));
+
+            // Start heartbeat pings to detect dead connections
+            _heartbeatTimer = new Timer(_ => SendHeartbeatPings(), null,
+                TimeSpan.FromMilliseconds(HeartbeatIntervalMs),
+                TimeSpan.FromMilliseconds(HeartbeatIntervalMs));
+
             AppLogger.UI.Info($"Local companion server listening at {LocalUrl}");
         }
         catch (Exception ex)
@@ -97,6 +105,9 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
 
     public void Stop()
     {
+        _heartbeatTimer?.Dispose();
+        _heartbeatTimer = null;
+
         EventBus.Shared.OnResponseToken -= HandleResponseToken;
         EventBus.Shared.OnResponseGenerationStarted -= HandleResponseStarted;
         EventBus.Shared.OnResponseComplete -= HandleResponseComplete;
@@ -449,6 +460,43 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
 
         frame.Write(payload, 0, payload.Length);
         return frame.ToArray();
+    }
+
+    /// <summary>
+    /// Send WebSocket ping frames (RFC 6455 opcode 0x89) to detect dead connections.
+    /// Matches macOS heartbeat behavior (every 15 seconds).
+    /// </summary>
+    private void SendHeartbeatPings()
+    {
+        WebSocketClient[] snapshot;
+        lock (_clientsLock)
+        {
+            snapshot = _clients.ToArray();
+        }
+
+        if (snapshot.Length == 0) return;
+
+        // RFC 6455 ping frame: FIN + opcode 0x9, zero-length payload
+        var pingFrame = new byte[] { 0x89, 0x00 };
+        var deadClients = new List<WebSocketClient>();
+
+        foreach (var client in snapshot)
+        {
+            try
+            {
+                client.Stream.Write(pingFrame, 0, pingFrame.Length);
+                client.Stream.Flush();
+            }
+            catch
+            {
+                deadClients.Add(client);
+            }
+        }
+
+        foreach (var dead in deadClients)
+        {
+            RemoveClient(dead);
+        }
     }
 
     private void HandleResponseToken(string token)

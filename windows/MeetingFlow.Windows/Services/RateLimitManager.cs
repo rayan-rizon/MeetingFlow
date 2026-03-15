@@ -142,6 +142,22 @@ internal sealed class RateLimitManager
     }
 
     /// <summary>
+    /// Sync the rate limit to the user's subscription plan RPM.
+    /// </summary>
+    public void SetMaxRequestsPerMinute(int limit)
+    {
+        lock (_lock)
+        {
+            var newLimit = Math.Max(1, limit);
+            if (newLimit != _maxRequestsPerMinute)
+            {
+                AppLogger.AI.Info($"RateLimitManager: plan RPM updated {_maxRequestsPerMinute} → {newLimit}");
+                _maxRequestsPerMinute = newLimit;
+            }
+        }
+    }
+
+    /// <summary>
     /// Update the detected rate limit from API response headers (auto-upgrade).
     /// </summary>
     public void UpdateDetectedLimit(int limit)

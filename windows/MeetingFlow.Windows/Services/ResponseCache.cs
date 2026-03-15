@@ -11,12 +11,16 @@ using System.Text.RegularExpressions;
 namespace MeetingFlow.Windows.Services;
 
 /// <summary>
-/// In-memory cache with incremental per-entry disk persistence.
-/// Avoids rewriting the full cache on every insert.
+/// Two-tier LRU response cache:
+/// - L1: in-memory ConcurrentDictionary for instant access (warmed with most recent entries)
+/// - L2: per-entry JSON files on disk for cross-session recall
+/// Port architecture matches macOS ResponseCache (actor-isolated in-memory + SQLite).
 /// </summary>
 public sealed class ResponseCache
 {
     public static readonly ResponseCache Shared = new();
+
+    private const int WarmLimit = 100;
 
     private readonly ConcurrentDictionary<string, CacheEntry> _cache = new();
     private readonly object _cleanupLock = new();
@@ -30,21 +34,37 @@ public sealed class ResponseCache
     public CachedResponse? Get(string question, string? scopeKey = null)
     {
         var key = ComputeKey(question, scopeKey);
-        if (!_cache.TryGetValue(key, out var entry))
+
+        // L1: in-memory lookup
+        if (_cache.TryGetValue(key, out var entry))
         {
-            return null;
+            if ((DateTime.UtcNow - entry.CreatedAt).TotalSeconds > AppConfig.CacheExpirySeconds)
+            {
+                RemoveEntry(key);
+                return null;
+            }
+
+            entry.LastAccessedAt = DateTime.UtcNow;
+            entry.AccessCount++;
+            _ = System.Threading.Tasks.Task.Run(() => PersistEntry(entry));
+            return entry.Response;
         }
 
-        if ((DateTime.UtcNow - entry.CreatedAt).TotalSeconds > AppConfig.CacheExpirySeconds)
+        // L2: disk fallback for cold entries not warmed into L1
+        var diskEntry = LoadEntryFromDisk(key);
+        if (diskEntry == null) return null;
+
+        if ((DateTime.UtcNow - diskEntry.CreatedAt).TotalSeconds > AppConfig.CacheExpirySeconds)
         {
             RemoveEntry(key);
             return null;
         }
 
-        entry.LastAccessedAt = DateTime.UtcNow;
-        entry.AccessCount++;
-        _ = System.Threading.Tasks.Task.Run(() => PersistEntry(entry));
-        return entry.Response;
+        diskEntry.LastAccessedAt = DateTime.UtcNow;
+        diskEntry.AccessCount++;
+        _cache[key] = diskEntry; // Promote to L1
+        _ = System.Threading.Tasks.Task.Run(() => PersistEntry(diskEntry));
+        return diskEntry.Response;
     }
 
     public void Put(string question, CachedResponse response, string? scopeKey = null)
@@ -90,6 +110,57 @@ public sealed class ResponseCache
         }
 
         AppLogger.Core.Info("Response cache cleared");
+    }
+
+    /// <summary>
+    /// Trim cache to fit within the given byte budget by evicting LRU entries.
+    /// </summary>
+    public void TrimToSize(int maxBytes)
+    {
+        lock (_cleanupLock)
+        {
+            while (EstimatedSizeBytes > maxBytes && _cache.Count > 0)
+            {
+                var oldest = _cache.Values
+                    .OrderBy(e => e.LastAccessedAt)
+                    .FirstOrDefault();
+
+                if (oldest != null)
+                {
+                    RemoveEntry(oldest.Key);
+                }
+                else
+                {
+                    break;
+                }
+            }
+        }
+
+        AppLogger.Core.Info($"Response cache trimmed to {_cache.Count} entries ({EstimatedSizeBytes / 1024}KB)");
+    }
+
+    /// <summary>
+    /// Evict L1 memory entries that were generated with a different user profile.
+    /// Called when the user edits their profile (name, resume, job description, etc.).
+    /// Port of macOS invalidateStaleProfileEntries().
+    /// </summary>
+    public void InvalidateStaleProfileEntries(string currentProfileHash)
+    {
+        if (string.IsNullOrWhiteSpace(currentProfileHash)) return;
+
+        var staleKeys = _cache.Keys
+            .Where(k => !k.EndsWith(currentProfileHash, StringComparison.Ordinal))
+            .ToList();
+
+        foreach (var key in staleKeys)
+        {
+            _cache.TryRemove(key, out _);
+        }
+
+        if (staleKeys.Count > 0)
+        {
+            AppLogger.Core.Debug($"ResponseCache: evicted {staleKeys.Count} stale profile entries");
+        }
     }
 
     public int Count => _cache.Count;
@@ -235,10 +306,7 @@ public sealed class ResponseCache
         {
             if (Directory.Exists(CacheEntriesDirectory))
             {
-                foreach (var file in Directory.EnumerateFiles(CacheEntriesDirectory, "*.json", SearchOption.TopDirectoryOnly))
-                {
-                    LoadEntryFile(file);
-                }
+                WarmMemoryCache();
                 return;
             }
 
@@ -250,27 +318,65 @@ public sealed class ResponseCache
         }
     }
 
-    private void LoadEntryFile(string file)
+    /// <summary>
+    /// Warm L1 memory cache with the most recently accessed entries from disk (L2).
+    /// Matches macOS warmMemoryCache() which loads top 100 by access time.
+    /// </summary>
+    private void WarmMemoryCache()
+    {
+        if (!Directory.Exists(CacheEntriesDirectory)) return;
+
+        var entries = new List<(CacheEntry Entry, string File)>();
+
+        foreach (var file in Directory.EnumerateFiles(CacheEntriesDirectory, "*.json", SearchOption.TopDirectoryOnly))
+        {
+            try
+            {
+                var json = System.IO.File.ReadAllText(file);
+                var entry = JsonSerializer.Deserialize<CacheEntry>(json);
+                if (entry == null) continue;
+
+                if ((DateTime.UtcNow - entry.CreatedAt).TotalSeconds > AppConfig.CacheExpirySeconds)
+                {
+                    System.IO.File.Delete(file);
+                    continue;
+                }
+
+                entries.Add((entry, file));
+            }
+            catch { }
+        }
+
+        // Only warm the most recently accessed entries into L1
+        var warmEntries = entries
+            .OrderByDescending(e => e.Entry.LastAccessedAt)
+            .Take(WarmLimit);
+
+        foreach (var (entry, _) in warmEntries)
+        {
+            _cache[entry.Key] = entry;
+        }
+
+        AppLogger.Core.Info($"ResponseCache: warmed {_cache.Count} entries from disk ({entries.Count} total on disk)");
+    }
+
+    /// <summary>
+    /// L2 disk fallback: load a single entry by key from disk.
+    /// Called when L1 memory cache misses.
+    /// </summary>
+    private CacheEntry? LoadEntryFromDisk(string key)
     {
         try
         {
-            var json = File.ReadAllText(file);
-            var entry = JsonSerializer.Deserialize<CacheEntry>(json);
-            if (entry == null)
-            {
-                return;
-            }
+            var path = CacheEntryPath(key);
+            if (!File.Exists(path)) return null;
 
-            if ((DateTime.UtcNow - entry.CreatedAt).TotalSeconds > AppConfig.CacheExpirySeconds)
-            {
-                File.Delete(file);
-                return;
-            }
-
-            _cache[entry.Key] = entry;
+            var json = File.ReadAllText(path);
+            return JsonSerializer.Deserialize<CacheEntry>(json);
         }
         catch
         {
+            return null;
         }
     }
 

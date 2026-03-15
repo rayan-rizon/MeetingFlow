@@ -260,3 +260,44 @@ public static class WindowsScreenContextBridge
 {
     public static string SharedContext { get; set; } = string.Empty;
 }
+
+/// <summary>
+/// Static bridge for pinned transcript turns so WindowsResponseManager
+/// can inject them into prompts without circular ViewModel references.
+/// Port of macOS ConversationContextManager.pinnedTurnIDs.
+/// </summary>
+public static class WindowsPinnedTurnsBridge
+{
+    private static readonly object Lock = new();
+    private static readonly List<(string Speaker, string Text)> PinnedTurns = [];
+
+    /// <summary>Set the current list of pinned turns from the ViewModel.</summary>
+    public static void Update(IEnumerable<(string Speaker, string Text)> turns)
+    {
+        lock (Lock)
+        {
+            PinnedTurns.Clear();
+            PinnedTurns.AddRange(turns);
+        }
+    }
+
+    /// <summary>Get the pinned turns section for prompt injection.</summary>
+    public static string BuildPinnedSection()
+    {
+        lock (Lock)
+        {
+            if (PinnedTurns.Count == 0) return string.Empty;
+
+            var lines = PinnedTurns
+                .Select(t => $"[{t.Speaker}] {t.Text}");
+            return "\nPINNED KEY MOMENTS (reference these when relevant):\n" +
+                   string.Join("\n", lines) + "\n";
+        }
+    }
+
+    /// <summary>Clear all pinned turns.</summary>
+    public static void Clear()
+    {
+        lock (Lock) { PinnedTurns.Clear(); }
+    }
+}

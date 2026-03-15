@@ -14,9 +14,15 @@ struct SubscriptionView: View {
     @State private var promoIsValid: Bool?
     @State private var isCheckingPromo = false
     @State private var upgradingPlanId: String? = nil
+    @State private var isAnnualBilling = false
 
     var body: some View {
         VStack(spacing: 24) {
+            // Payment failure banner
+            if subscriptionService.hasPaymentFailure {
+                paymentFailureBanner
+            }
+
             // Current Plan Card
             currentPlanCard
 
@@ -202,8 +208,42 @@ struct SubscriptionView: View {
 
     private var planComparisonSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Available Plans")
-                .font(.system(size: 13, weight: .semibold))
+            HStack {
+                Text("Available Plans")
+                    .font(.system(size: 13, weight: .semibold))
+
+                Spacer()
+
+                // Monthly / Annual toggle
+                HStack(spacing: 0) {
+                    Button(action: { isAnnualBilling = false }) {
+                        Text("Monthly")
+                            .font(.system(size: 10, weight: .semibold))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(isAnnualBilling ? Color.clear : Color.white.opacity(0.12))
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                    }
+                    .buttonStyle(.plain)
+
+                    Button(action: { isAnnualBilling = true }) {
+                        HStack(spacing: 3) {
+                            Text("Annual")
+                                .font(.system(size: 10, weight: .semibold))
+                            Text("-15%")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundColor(.green)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(isAnnualBilling ? Color.white.opacity(0.12) : Color.clear)
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                    }
+                    .buttonStyle(.plain)
+                }
+                .background(Color.white.opacity(0.04))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+            }
 
             ForEach(subscriptionService.allPlans, id: \.id) { plan in
                 planCard(plan)
@@ -251,13 +291,20 @@ struct SubscriptionView: View {
             Spacer()
 
             VStack(alignment: .trailing, spacing: 4) {
-                Text(subscriptionService.formatPrice(usdCents: plan.price_usd_cents, bdtCents: plan.price_bdt_cents))
-                    .font(.system(size: 16, weight: .bold))
-
-                if plan.price_usd_cents > 0 {
-                    Text("/month")
+                if isAnnualBilling && plan.price_usd_cents > 0 {
+                    Text(subscriptionService.formatAnnualMonthlyPrice(usdCents: plan.price_usd_cents, bdtCents: plan.price_bdt_cents))
+                        .font(.system(size: 16, weight: .bold))
+                    Text("/mo billed annually")
                         .font(.system(size: 10))
                         .foregroundStyle(.secondary)
+                } else {
+                    Text(subscriptionService.formatPrice(usdCents: plan.price_usd_cents, bdtCents: plan.price_bdt_cents))
+                        .font(.system(size: 16, weight: .bold))
+                    if plan.price_usd_cents > 0 {
+                        Text("/month")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                    }
                 }
 
                 if canUpgrade && !isCurrent {
@@ -342,6 +389,48 @@ struct SubscriptionView: View {
         )
     }
 
+    // MARK: - Payment Failure Banner
+
+    private var paymentFailureBanner: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 16))
+                .foregroundColor(.red)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Payment Failed")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(.red)
+                Text("Your subscription payment could not be processed. Please update your billing info to avoid service interruption.")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+
+            Spacer()
+
+            Button(action: openPortal) {
+                Text("Update")
+                    .font(.system(size: 11, weight: .semibold))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(Color.red)
+                    .foregroundColor(.white)
+                    .clipShape(Capsule())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(12)
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(Color.red.opacity(0.1))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12)
+                        .stroke(Color.red.opacity(0.3), lineWidth: 1)
+                )
+        )
+    }
+
     // MARK: - Billing
 
     private var billingSection: some View {
@@ -421,7 +510,8 @@ struct SubscriptionView: View {
             do {
                 let url = try await subscriptionService.createCheckout(
                     planId: plan.id,
-                    promoCode: promoIsValid == true ? promoCode : nil
+                    promoCode: promoIsValid == true ? promoCode : nil,
+                    billingInterval: isAnnualBilling ? "annual" : "monthly"
                 )
                 #if canImport(AppKit)
                 NSWorkspace.shared.open(url)

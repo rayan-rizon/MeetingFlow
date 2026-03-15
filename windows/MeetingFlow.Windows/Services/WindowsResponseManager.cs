@@ -53,9 +53,23 @@ internal sealed class WindowsResponseManager : IDisposable
     private readonly AppPreferences _preferences = AppPreferences.Shared;
     private readonly ContextManager _contextManager = new();
     private readonly List<ConversationTurn> _sessionTurns = [];
-    private readonly HttpClient _httpClient = new() { Timeout = TimeSpan.FromSeconds(30) };
+    private readonly HttpClient _httpClient = CreateOptimizedHttpClient();
     private readonly RateLimitManager _rateLimiter = new();
     private readonly object _requestLock = new();
+
+    /// Stable device fingerprint for concurrent session detection.
+    private static readonly string DeviceFingerprint = GetDeviceFingerprint();
+    private static string GetDeviceFingerprint()
+    {
+        try
+        {
+            using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Cryptography");
+            var id = key?.GetValue("MachineGuid")?.ToString();
+            if (!string.IsNullOrEmpty(id)) return id;
+        }
+        catch { /* fallback */ }
+        return Guid.NewGuid().ToString();
+    }
 
     private CancellationTokenSource? _activeGenerationCts;
     private CancellationTokenSource? _followUpRefreshCts;
@@ -180,6 +194,9 @@ internal sealed class WindowsResponseManager : IDisposable
             }
         }
 
+        // Sync rate limiter to the plan's actual RPM
+        _rateLimiter.SetMaxRequestsPerMinute(SubscriptionService.Shared.MaxRPM);
+
         var canUseBillableAi = SubscriptionService.Shared.CanStartBillableRequest;
         var shouldAwaitFollowUps = allowFollowUps && _networkMonitor.IsConnected && SupabaseService.Shared.IsAuthenticated && canUseBillableAi;
 
@@ -245,14 +262,15 @@ internal sealed class WindowsResponseManager : IDisposable
             }
 
             var systemPrompt = BuildSystemPrompt(profile, detectedLanguage, analysis);
-            var prompt = BuildPrompt(question, category, detectedLanguage, profile, analysis);
+            var prompt = BuildPrompt(question, category, detectedLanguage, profile, analysis, policy);
             var selectedModelRaw = AdaptiveModelSelector.Shared.SelectModel(
                 SubscriptionService.Shared.EffectiveModel(_preferences.SelectedModel),
                 _networkMonitor,
                 _preferences.AdaptiveModelSelection);
             selectedModelRaw = SubscriptionService.Shared.ClampModelSelection(selectedModelRaw);
             
-            var maxTokens = GetMaxTokensForTurn(profile.ResponseLength, detectedLanguage, question, category, analysis.Intent);
+            var policy = AdaptiveResponsePolicy.Resolve(question, analysis.Intent.ToString(), category, profile);
+            var maxTokens = policy.MaxOutputTokens;
 
             var baseTemp = GetTemperatureForTurn(profile.MeetingType, analysis.Intent);
             PrimaryRequestsThisSession += 1;
@@ -316,6 +334,12 @@ internal sealed class WindowsResponseManager : IDisposable
         }
         catch (OperationCanceledException)
         {
+        }
+        catch (HttpRequestException ex) when (IsTransientNetworkError(ex))
+        {
+            DeadLetterQueue.Shared.Enqueue(prompt, systemPrompt, selectedModelRaw, baseTemp, maxTokens);
+            AppLogger.AI.Warning($"Transient network error, enqueued to dead letter queue: {ex.Message}");
+            EventBus.Shared.PublishError(new ErrorEvent("AI", ex.Message, ex));
         }
         catch (Exception ex)
         {
@@ -580,11 +604,11 @@ internal sealed class WindowsResponseManager : IDisposable
         }
     }
 
-    private string BuildPrompt(string question, string category, string detectedLanguage, UserProfileModel profile, TurnAnalysis analysis)
+    private string BuildPrompt(string question, string category, string detectedLanguage, UserProfileModel profile, TurnAnalysis analysis, AdaptiveResponsePolicy? policy = null)
     {
         var historySection = BuildHistorySection(question);
 
-        return BuildPromptText(historySection, question, category, profile, analysis);
+        return BuildPromptText(historySection, question, category, profile, analysis, policy);
     }
 
     internal static string DetectIntentLabel(string text)
@@ -1014,10 +1038,20 @@ Recent Conversation:
     private static string NormalizeQuestionCategory(string category)
         => string.IsNullOrWhiteSpace(category) ? "General" : category;
 
-    private static string BuildPromptText(string historySection, string utterance, string category, UserProfileModel profile, TurnAnalysis analysis)
+    private static string BuildPromptText(string historySection, string utterance, string category, UserProfileModel profile, TurnAnalysis analysis, AdaptiveResponsePolicy? policy = null)
     {
+        policy ??= AdaptiveResponsePolicy.Resolve(utterance, analysis.Intent.ToString(), category, profile);
+
         var prompt = new StringBuilder();
         prompt.Append(historySection);
+
+        // Inject pinned turns (user-selected key moments)
+        var pinnedSection = ViewModels.WindowsPinnedTurnsBridge.BuildPinnedSection();
+        if (!string.IsNullOrEmpty(pinnedSection))
+        {
+            prompt.Append(pinnedSection);
+        }
+
         prompt.AppendLine();
         prompt.AppendLine();
         prompt.AppendLine($"{ResolveConversationPartnerLabel(profile.MeetingType)} just said: {utterance}");
@@ -1029,6 +1063,12 @@ Recent Conversation:
         }
 
         prompt.AppendLine($"Reply Guidance: {BuildPromptIntentGuidance(analysis.Intent, category)}");
+        prompt.AppendLine($"Response Band: {policy.Band} ({policy.MinWords}-{policy.MaxWords} words, {policy.MinSentences}-{policy.MaxSentences} sentences)");
+        prompt.AppendLine($"Speakability: {policy.SpeakabilityHint}");
+        if (policy.PrefersBullets)
+            prompt.AppendLine("Format: Use bullet points for clarity.");
+        if (policy.ShouldLeadWithDirectAnswer)
+            prompt.AppendLine("Lead with the direct answer first.");
         prompt.Append(BuildReplyCue(analysis.Intent));
         prompt.Append(':');
         return prompt.ToString();
@@ -1400,6 +1440,7 @@ Recent Conversation:
         request.Headers.Add("apikey", SupabaseService.GetAnonKeyValue());
         request.Headers.Add("x-request-type", requestType);
         request.Headers.Add("x-model", model);
+        request.Headers.Add("x-device-id", DeviceFingerprint);
 
         if (requestType == "gemini_stream")
         {
@@ -1428,6 +1469,29 @@ Recent Conversation:
         return request;
     }
 
+    /// <summary>
+    /// Creates an HttpClient optimized for HTTP/2 with connection pooling,
+    /// matching macOS URLSession configuration (3 connections per host, TLS 1.3).
+    /// </summary>
+    private static HttpClient CreateOptimizedHttpClient()
+    {
+        var handler = new SocketsHttpHandler
+        {
+            EnableMultipleHttp2Connections = true,
+            MaxConnectionsPerServer = 3,
+            SslOptions = { EnabledSslProtocols = System.Security.Authentication.SslProtocols.Tls13 | System.Security.Authentication.SslProtocols.Tls12 },
+            PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+            PooledConnectionIdleTimeout = TimeSpan.FromMinutes(2),
+        };
+
+        return new HttpClient(handler)
+        {
+            Timeout = TimeSpan.FromSeconds(30),
+            DefaultRequestVersion = HttpVersion.Version20,
+            DefaultVersionPolicy = HttpVersionPolicy.RequestVersionOrLower,
+        };
+    }
+
     private void ExtractRateLimitHeaders(HttpResponseMessage response)
     {
         if (response.Headers.TryGetValues("x-ratelimit-limit", out var values))
@@ -1438,6 +1502,23 @@ Recent Conversation:
                 _rateLimiter.UpdateDetectedLimit(limit);
             }
         }
+    }
+
+    /// <summary>
+    /// Returns true for transient network errors that should be queued for retry.
+    /// Matches macOS behavior: DNS, timeout, connection refused, no network.
+    /// </summary>
+    private static bool IsTransientNetworkError(HttpRequestException ex)
+    {
+        // Server errors (5xx) are transient
+        if (ex.StatusCode.HasValue && (int)ex.StatusCode.Value >= 500)
+            return true;
+
+        // Connection-level failures (no status code) are transient
+        if (!ex.StatusCode.HasValue)
+            return true;
+
+        return false;
     }
 
     private static double ParseRetryAfterSeconds(HttpResponseMessage response)

@@ -1,4 +1,5 @@
 import Foundation
+import IOKit
 
 public struct GeminiTokenUsage: Sendable {
     public let promptTokenCount: Int
@@ -37,6 +38,25 @@ public actor GeminiAPIClient {
 
     private let rateLimiter = RateLimitManager()
     private var latestTokenUsage: GeminiTokenUsage?
+
+    /// Stable device fingerprint for concurrent session detection.
+    /// Uses the hardware UUID on macOS (persists across app reinstalls).
+    private static let deviceFingerprint: String = {
+        #if os(macOS)
+        let service = IOServiceGetMatchingService(kIOMasterPortDefault, IOServiceMatching("IOPlatformExpertDevice"))
+        defer { IOObjectRelease(service) }
+        if let uuid = IORegistryEntryCreateCFProperty(service, "IOPlatformUUID" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? String {
+            return uuid
+        }
+        #endif
+        return UUID().uuidString // fallback
+    }()
+
+    /// Sync the rate limiter to the user's subscription plan RPM.
+    public func syncRateLimitToSubscription() async {
+        let planRPM = await MainActor.run { SubscriptionService.shared.maxRPM }
+        await rateLimiter.setMaxRequestsPerMinute(planRPM)
+    }
     // Phase 4: Optimized URLSession with HTTP/2 connection pooling
     private lazy var session: URLSession = {
         let config = URLSessionConfiguration.default
@@ -361,6 +381,7 @@ public actor GeminiAPIClient {
         request.setValue(SupabaseService.getAnonKey(), forHTTPHeaderField: "apikey")
         request.setValue(requestType, forHTTPHeaderField: "x-request-type")
         request.setValue(model.rawValue, forHTTPHeaderField: "x-model")
+        request.setValue(Self.deviceFingerprint, forHTTPHeaderField: "x-device-id")
 
         if requestType == "gemini_stream" {
             request.setValue("text/event-stream", forHTTPHeaderField: "Accept")

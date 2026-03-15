@@ -562,7 +562,14 @@ public record PlanRow(
     int UsageLimitMinutes, int MaxRpm, List<string> AllowedModels,
     int MaxLanguages, int MaxHistorySessions, int SortOrder,
     string? StripePriceIdUsd, string? StripePriceIdBdt,
+    string? StripePriceIdUsdAnnual, string? StripePriceIdBdtAnnual,
     Dictionary<string, bool>? Features)
+{
+    /// <summary>Annual price in USD cents (15% discount vs monthly × 12).</summary>
+    public int AnnualPriceUsdCents => (int)(PriceUsdCents * 12 * 0.85);
+    /// <summary>Annual price in BDT cents (15% discount vs monthly × 12).</summary>
+    public int AnnualPriceBdtCents => (int)(PriceBdtCents * 12 * 0.85);
+}
 {
     public static PlanRow FromJson(JsonElement json)
     {
@@ -595,6 +602,8 @@ public record PlanRow(
             json.TryGetProperty("sort_order", out var sort) ? sort.GetInt32() : 0,
             json.TryGetProperty("stripe_price_id_usd", out var spusd) ? spusd.GetString() : null,
             json.TryGetProperty("stripe_price_id_bdt", out var spbdt) ? spbdt.GetString() : null,
+            json.TryGetProperty("stripe_price_id_usd_annual", out var spusdA) ? spusdA.GetString() : null,
+            json.TryGetProperty("stripe_price_id_bdt_annual", out var spbdtA) ? spbdtA.GetString() : null,
             features
         );
     }

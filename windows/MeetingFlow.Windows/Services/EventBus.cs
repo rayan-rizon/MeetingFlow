@@ -64,6 +64,45 @@ public sealed class EventBus
     /// <summary>Usage warning when approaching monthly limits (0.8, 0.9, 1.0).</summary>
     public event Action<double>? OnUsageWarning;
 
+    /// <summary>Network quality tier changed (good/fair/poor/offline).</summary>
+    public event Action<NetworkQualityTier>? OnNetworkQualityChanged;
+
+    /// <summary>Memory pressure level changed.</summary>
+    public event Action<MemoryPressureLevel>? OnMemoryPressureChanged;
+
+    /// <summary>Speech started (VAD detected speech onset).</summary>
+    public event Action? OnSpeechStarted;
+
+    /// <summary>Speech ended with duration in seconds.</summary>
+    public event Action<double>? OnSpeechEnded;
+
+    /// <summary>Audio level (RMS) for UI meters.</summary>
+    public event Action<float>? OnAudioLevel;
+
+    /// <summary>System audio level (RMS) for speaker detection meters.</summary>
+    public event Action<float>? OnSystemAudioLevel;
+
+    /// <summary>Audio pitch data for confidence coach.</summary>
+    public event Action<float>? OnAudioPitchReady;
+
+    /// <summary>Overlay toggle requested (hotkey or system event).</summary>
+    public event Action? OnOverlayToggleRequested;
+
+    /// <summary>Settings open requested with optional tab name.</summary>
+    public event Action<string?>? OnSettingsOpenRequested;
+
+    /// <summary>New session requested.</summary>
+    public event Action? OnNewSessionRequested;
+
+    /// <summary>App is about to terminate.</summary>
+    public event Action? OnAppWillTerminate;
+
+    /// <summary>Prefetch started for a question key.</summary>
+    public event Action<string>? OnPrefetchStarted;
+
+    /// <summary>Prefetch completed for a question key (hit = was already cached).</summary>
+    public event Action<string, bool>? OnPrefetchCompleted;
+
     // ── Publish Methods ───────────────────────────────────────
 
     public void PublishTranscription(TranscriptionEvent evt)
@@ -110,6 +149,45 @@ public sealed class EventBus
 
     public void PublishUsageWarning(double percent)
         => DispatchUI(() => OnUsageWarning?.Invoke(percent));
+
+    public void PublishNetworkQualityChanged(NetworkQualityTier tier)
+        => DispatchUI(() => OnNetworkQualityChanged?.Invoke(tier));
+
+    public void PublishMemoryPressureChanged(MemoryPressureLevel level)
+        => DispatchUI(() => OnMemoryPressureChanged?.Invoke(level));
+
+    public void PublishSpeechStarted()
+        => DispatchUI(() => OnSpeechStarted?.Invoke());
+
+    public void PublishSpeechEnded(double durationSeconds)
+        => DispatchUI(() => OnSpeechEnded?.Invoke(durationSeconds));
+
+    public void PublishAudioLevel(float rms)
+        => DispatchUI(() => OnAudioLevel?.Invoke(rms));
+
+    public void PublishSystemAudioLevel(float rms)
+        => DispatchUI(() => OnSystemAudioLevel?.Invoke(rms));
+
+    public void PublishAudioPitchReady(float pitch)
+        => DispatchUI(() => OnAudioPitchReady?.Invoke(pitch));
+
+    public void PublishOverlayToggleRequested()
+        => DispatchUI(() => OnOverlayToggleRequested?.Invoke());
+
+    public void PublishSettingsOpenRequested(string? tab = null)
+        => DispatchUI(() => OnSettingsOpenRequested?.Invoke(tab));
+
+    public void PublishNewSessionRequested()
+        => DispatchUI(() => OnNewSessionRequested?.Invoke());
+
+    public void PublishAppWillTerminate()
+        => DispatchUI(() => OnAppWillTerminate?.Invoke());
+
+    public void PublishPrefetchStarted(string questionKey)
+        => DispatchUI(() => OnPrefetchStarted?.Invoke(questionKey));
+
+    public void PublishPrefetchCompleted(string questionKey, bool hit)
+        => DispatchUI(() => OnPrefetchCompleted?.Invoke(questionKey, hit));
 
     // ── Dispatcher ────────────────────────────────────────────
 
@@ -199,4 +277,12 @@ public enum SessionEventType
     Paused,
     Resumed,
     Cleared
+}
+
+/// <summary>Memory pressure levels for resource management.</summary>
+public enum MemoryPressureLevel
+{
+    Normal,
+    Warning,
+    Critical
 }

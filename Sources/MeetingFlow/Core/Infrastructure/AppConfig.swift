@@ -90,7 +90,7 @@ public enum AppConfig {
 
     // MARK: Rate Limiting
     /// Requests per minute ceiling (free tier safe default).
-    public static let maxRequestsPerMinute: Int = 14
+    public static let maxRequestsPerMinute: Int = 8
     /// Initial backoff delay in seconds.
     public static let initialBackoffSeconds: Double = 1.0
     /// Maximum backoff ceiling.

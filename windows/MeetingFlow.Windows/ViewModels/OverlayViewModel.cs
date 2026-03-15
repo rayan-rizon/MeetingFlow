@@ -91,6 +91,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
                 UpdateFilteredTranscripts();
                 OnPropertyChanged(nameof(PinnedCount));
                 OnPropertyChanged(nameof(HasPinnedItems));
+                SyncPinnedTurnsBridge();
             }
         });
         ToggleSearchCommand = new RelayCommand(ToggleSearch);
@@ -856,6 +857,14 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         _ = e;
         Application.Current?.Dispatcher.Invoke(() => UpdateFilteredTranscripts());
         NotifyOverlayStateChanged();
+    }
+
+    private void SyncPinnedTurnsBridge()
+    {
+        var pinned = TranscriptItems
+            .Where(i => i.IsPinned)
+            .Select(i => (i.IsSpeaker ? "Interviewer" : "You", i.Text));
+        WindowsPinnedTurnsBridge.Update(pinned);
     }
 
     private void UpdateFilteredTranscripts()
