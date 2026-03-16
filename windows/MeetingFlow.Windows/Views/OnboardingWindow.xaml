@@ -137,13 +137,6 @@
                                 </Style>
                             </Border.Style>
                         </Border>
-                        <Border>
-                            <Border.Style>
-                                <Style TargetType="Border" BasedOn="{StaticResource StepDotStyle}">
-                                    <Style.Triggers><DataTrigger Binding="{Binding IsStep6}" Value="True"><Setter Property="Width" Value="24" /><Setter Property="Background" Value="{DynamicResource AccentBrush}" /></DataTrigger></Style.Triggers>
-                                </Style>
-                            </Border.Style>
-                        </Border>
                     </StackPanel>
                 </StackPanel>
 
@@ -292,11 +285,12 @@
                                        Visibility="{Binding ShowAuthSkipHint, Converter={StaticResource BoolToVis}}" />
                         </StackPanel>
 
+                        <!-- Step 3: Personalize (merged language + role) -->
                         <StackPanel Visibility="{Binding IsStep3, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Text="Tailor the assistant." Style="{StaticResource PageTitleStyle}" Margin="0,0,0,12" />
-                            <TextBlock Text="These settings drive prompt language and Whisper model defaults. You can revise them later in Settings." Style="{StaticResource PageSubtitleStyle}" Margin="18,0,18,28" />
+                            <TextBlock Text="Personalize your assistant." Style="{StaticResource PageTitleStyle}" Margin="0,0,0,12" />
+                            <TextBlock Text="Configure language and role so we can tailor your experience." Style="{StaticResource PageSubtitleStyle}" Margin="18,0,18,28" />
 
-                            <Border Style="{StaticResource SectionCardStyle}">
+                            <Border Style="{StaticResource SectionCardStyle}" Margin="0,0,0,16">
                                 <StackPanel>
                                     <TextBlock Text="Output language" Style="{StaticResource FieldLabelStyle}" />
                                     <ComboBox SelectedItem="{Binding OutputLanguage}" ItemsSource="{Binding OutputLanguageOptions}" Margin="0,0,0,18" MinHeight="46" />
@@ -305,11 +299,6 @@
                                     <ComboBox SelectedItem="{Binding MeetingAudioLanguage}" ItemsSource="{Binding MeetingAudioLanguageOptions}" MinHeight="46" />
                                 </StackPanel>
                             </Border>
-                        </StackPanel>
-
-                        <StackPanel Visibility="{Binding IsStep4, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Text="Add role details." Style="{StaticResource PageTitleStyle}" Margin="0,0,0,12" />
-                            <TextBlock Text="The active profile will use this role and experience level to shape hints and follow-ups." Style="{StaticResource PageSubtitleStyle}" Margin="18,0,18,28" />
 
                             <Border Style="{StaticResource SectionCardStyle}">
                                 <StackPanel>
@@ -325,7 +314,8 @@
                             </Border>
                         </StackPanel>
 
-                        <StackPanel Visibility="{Binding IsStep5, Converter={StaticResource BoolToVis}}">
+                        <!-- Step 4: Hotkey -->
+                        <StackPanel Visibility="{Binding IsStep4, Converter={StaticResource BoolToVis}}">
                             <TextBlock Text="Learn the hotkeys." Style="{StaticResource PageTitleStyle}" Margin="0,0,0,12" />
                             <TextBlock Text="Keep the overlay compact while the session runs, then expand it only when you need transcript and answer detail." Style="{StaticResource PageSubtitleStyle}" Margin="18,0,18,28" />
 
@@ -355,6 +345,30 @@
                             </Border>
                         </StackPanel>
 
+                        <!-- Step 5: Preview (How it works) -->
+                        <StackPanel Visibility="{Binding IsStep5, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="How it works" Style="{StaticResource PageTitleStyle}" Margin="0,0,0,12" />
+                            <TextBlock Text="When you start a meeting, the overlay shows a live transcript and AI-generated answers in real time." Style="{StaticResource PageSubtitleStyle}" Margin="18,0,18,28" />
+
+                            <Border Style="{StaticResource SectionCardStyle}">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource BodyTextStyle}" Margin="0,0,0,10">
+                                        <Run FontWeight="Bold" Foreground="{DynamicResource AccentBrush}">1.</Run>
+                                        <Run> Click </Run><Run FontWeight="Bold">Start Meeting</Run><Run> in the control bar</Run>
+                                    </TextBlock>
+                                    <TextBlock Style="{StaticResource BodyTextStyle}" Margin="0,0,0,10">
+                                        <Run FontWeight="Bold" Foreground="{DynamicResource AccentBrush}">2.</Run>
+                                        <Run> Speak naturally — AI answers appear automatically</Run>
+                                    </TextBlock>
+                                    <TextBlock Style="{StaticResource BodyTextStyle}">
+                                        <Run FontWeight="Bold" Foreground="{DynamicResource AccentBrush}">3.</Run>
+                                        <Run> Press </Run><Run FontWeight="Bold">Ctrl+Shift+Space</Run><Run> to show/hide the overlay anytime</Run>
+                                    </TextBlock>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+
+                        <!-- Step 6: Done -->
                         <StackPanel Visibility="{Binding IsStep6, Converter={StaticResource BoolToVis}}">
                             <TextBlock Text="Windows setup is ready." Style="{StaticResource PageTitleStyle}" Margin="0,0,0,12" />
                             <TextBlock Text="The tray-first shell is configured. Sign in when you are ready, then review AI, billing, and privacy controls in Settings before starting a live session." Style="{StaticResource PageSubtitleStyle}" Margin="18,0,18,28" />

@@ -17,12 +17,16 @@ import SwiftUI
 @MainActor
 struct OverlayView: View {
 
-    @ObservedObject private var responseManager = ResponseManager.shared
-    @ObservedObject private var sttService      = STTService.shared
-    @ObservedObject private var contextManager  = ConversationContextManager.shared
+    @ObservedObject private var responseManager    = ResponseManager.shared
+    @ObservedObject private var sttService        = STTService.shared
+    @ObservedObject private var contextManager    = ConversationContextManager.shared
+    @ObservedObject private var subscriptionService = SubscriptionService.shared
     @StateObject    private var captureVM        = ScreenCaptureViewModel()
     @State private var copyConfirm   = false
     @State private var clearConfirm  = false
+    @State private var showUndoToast = false
+    @State private var undoSnapshot: (history: [ConversationTurn], responses: [AIResponse])? = nil
+    @State private var undoDismissTask: DispatchWorkItem? = nil
     @State private var hovering      = false
     @State private var showReasoningHints = false
     @State private var cachedFollowUps: [SilenceSuggestion] = []
@@ -72,9 +76,9 @@ struct OverlayView: View {
     }
     private var silenceCoachHeading: String {
         if cachedFollowUps.allSatisfy({ $0.kind == .question }) {
-            return "SILENCE DETECTED — YOU COULD ASK"
+            return "SUGGESTED FOLLOW-UPS"
         }
-        return "SILENCE DETECTED — YOU COULD SAY"
+        return "YOU MIGHT EXPLORE"
     }
 
     var body: some View {
@@ -83,6 +87,58 @@ struct OverlayView: View {
                     .padding(.horizontal, 14)
                     .padding(.top, 12)
                     .padding(.bottom, 8)
+
+                // ── Undo Toast ──────────────────────────────────
+                if showUndoToast {
+                    HStack(spacing: 8) {
+                        Image(systemName: "arrow.uturn.backward.circle.fill")
+                            .font(.system(size: 12, weight: .semibold))
+                        Text("Session cleared")
+                            .font(.system(size: 11, weight: .medium, design: .rounded))
+                        Spacer()
+                        Button(action: undoClear) {
+                            Text("Undo")
+                                .font(.system(size: 11, weight: .bold, design: .rounded))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 4)
+                                .background(Capsule().fill(Color.blue.opacity(0.7)))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Color.primary.opacity(0.06))
+                    )
+                    .padding(.horizontal, 12)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                }
+
+                // ── Usage Limit Warning ─────────────────────────
+                if subscriptionService.isApproachingLimit && !subscriptionService.isAtLimit {
+                    HStack(spacing: 6) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.system(size: 10))
+                        Text("Low on minutes — upgrade for uninterrupted sessions")
+                            .font(.system(size: 10, weight: .medium))
+                    }
+                    .foregroundStyle(.orange)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 6)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.orange.opacity(0.08))
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                } else if subscriptionService.isNearLimit && !subscriptionService.isApproachingLimit {
+                    let remaining = max(0, subscriptionService.minutesLimit - Int(subscriptionService.minutesUsed))
+                    Text("~\(remaining) min remaining")
+                        .font(.system(size: 9, weight: .medium, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 2)
+                }
 
                 // ── Main Content Area (Side-by-Side) ──────────────
                 HStack(alignment: .top, spacing: 0) {
@@ -147,6 +203,9 @@ struct OverlayView: View {
         .frame(minWidth: 540, maxWidth: 1000, minHeight: 250, maxHeight: 1000)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hovering = h } }
+        .onReceive(NotificationCenter.default.publisher(for: .newSessionRequested)) { _ in
+            clearTranscript()
+        }
         .animation(.spring(response: 0.35, dampingFraction: 0.82), value: hasTranscript)
         .animation(.spring(response: 0.35, dampingFraction: 0.82), value: hasResponse)
         .animation(.spring(response: 0.35, dampingFraction: 0.82), value: transcriptFontSize)
@@ -195,6 +254,7 @@ struct OverlayView: View {
                 TranscriptActionButton(icon: isFocusMode ? "eye.fill" : "eye",
                                      color: isFocusMode ? .blue : .secondary,
                                      tooltip: "Focus Mode (Enlarge text)",
+                                     isActive: isFocusMode,
                                      action: {
                                          withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) {
                                              isFocusMode.toggle()
@@ -204,6 +264,7 @@ struct OverlayView: View {
                 TranscriptActionButton(icon: "magnifyingglass",
                                      color: isSearching ? .blue : .secondary,
                                      tooltip: "Search transcript",
+                                     isActive: false, // User requested to skip active state for search
                                      action: {
                                          withAnimation(.spring(response: 0.3)) { isSearching.toggle() }
                                          if isSearching {
@@ -214,33 +275,35 @@ struct OverlayView: View {
                 TranscriptActionButton(icon: clearConfirm ? "trash.fill" : "trash",
                                      color: clearConfirm ? .red : .secondary,
                                      tooltip: "Clear transcript",
+                                     isActive: false,
                                      action: { clearTranscript() })
 
                 TranscriptActionButton(icon: copyConfirm ? "checkmark" : "doc.on.doc",
                                      color: copyConfirm ? .green : .secondary,
                                      tooltip: "Copy response",
+                                     isActive: copyConfirm,
                                      action: { copyResponse() })
 
-                // Screen Capture button (paid users only)
+                // Screen Capture button (greyed for free users with Pro badge)
                 if captureVM.isPremiumUser {
                     TranscriptActionButton(
                         icon: captureVM.isCapturing || captureVM.isAnalyzing ? "camera.fill" : "camera",
                         color: captureVM.isCapturing || captureVM.isAnalyzing ? .cyan : .secondary,
                         tooltip: "Capture screen (⌥⌘S)",
+                        isActive: captureVM.isCapturing || captureVM.isAnalyzing,
                         action: { captureVM.captureAndAnalyze() }
                     )
-                }
-
-                if isStealthMode {
-                    TranscriptActionButton(icon: "xmark",
-                                         color: .secondary,
-                                         tooltip: "Hide (⌥Space)",
-                                         action: {
-                        NotificationCenter.default.post(name: .toggleTranscript, object: nil)
-                    })
+                } else {
+                    TranscriptActionButton(
+                        icon: "camera",
+                        color: .secondary.opacity(0.4),
+                        tooltip: "Screen capture — available on Pro",
+                        isActive: false,
+                        action: { EventBus.shared.publish(.settingsOpenRequested(tab: "Subscription")) }
+                    )
                 }
             }
-            .opacity(hovering ? 1.0 : 0.6)
+            .opacity(hovering ? 1.0 : 0.75)
         }
     }
 
@@ -248,7 +311,7 @@ struct OverlayView: View {
         switch orbState {
         case .listening: return Color(hue: 0.36, saturation: 0.75, brightness: 0.85)
         case .processing: return Color(hue: 0.60, saturation: 0.70, brightness: 0.95)
-        case .offline: return Color(hue: 0.08, saturation: 0.60, brightness: 0.90)
+        case .offline: return Color(red: 0.65, green: 0.62, blue: 0.58)
         default: return .clear
         }
     }
@@ -365,7 +428,7 @@ struct OverlayView: View {
             .animation(.easeInOut(duration: 0.3), value: streamingText.isEmpty)
         }
         .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(Color.primary.opacity(0.06))
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
@@ -373,11 +436,14 @@ struct OverlayView: View {
     }
 
     private var responseHistoryList: some View {
-        ForEach(Array(responseManager.responseHistory.dropLast().enumerated()), id: \.element.id) { index, pastResponse in
+        let history = responseManager.responseHistory.dropLast()
+        let isStreamingOrDisplayed = !responseManager.streamingText.isEmpty || responseManager.isGenerating || responseManager.displayedResponse != nil
+        
+        return ForEach(Array(history.enumerated()), id: \.element.id) { index, pastResponse in
             ResponseCard(
                 response: pastResponse,
-                isLatest: index == responseManager.responseHistory.dropLast().count - 1,
-                fontSize: CGFloat(transcriptFontSize) + (isFocusMode ? 5.0 : 0.0)
+                isLatest: index == history.count - 1 && !isStreamingOrDisplayed,
+                fontSize: CGFloat(transcriptFontSize) + (isFocusMode ? 8.0 : 0.0)
             )
         }
     }
@@ -423,7 +489,7 @@ struct OverlayView: View {
     private var activeResponseBlock: some View {
         StreamingResponseView(
             responseManager: responseManager,
-            fontSize: CGFloat(transcriptFontSize) + (isFocusMode ? 5.0 : 0.0)
+            fontSize: CGFloat(transcriptFontSize) + (isFocusMode ? 8.0 : 0.0)
         )
     }
 
@@ -578,12 +644,19 @@ struct OverlayView: View {
                 Text(sttService.isListening ? "Listening for your question..." : "Ready to start")
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
                     .foregroundStyle(.primary.opacity(0.7))
-                
-                Text(sttService.isListening ? "Speak naturally to generate real-time AI answers" : "Click 'Start Session' to begin transcription")
+
+                Text(sttService.isListening ? "Speak naturally to generate real-time AI answers" : "Click 'Start Meeting' above to begin transcription")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary.opacity(0.6))
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 40)
+
+                if !sttService.isListening {
+                    Text("Tip: Use ⌥Space to show/hide this overlay")
+                        .font(.system(size: 10, design: .rounded))
+                        .foregroundStyle(.secondary.opacity(0.4))
+                        .padding(.top, 4)
+                }
             }
         }
         .frame(maxWidth: .infinity)
@@ -616,70 +689,21 @@ struct OverlayView: View {
         HStack(spacing: 8) {
             if let response = responseManager.currentResponse {
                 CategoryBadge(category: response.questionCategory)
-                ConfidencePill(confidence: response.confidence)
-                
-                if sttService.currentLanguage != "en" {
-                    LanguageBadge(languageCode: sttService.currentLanguage)
-                }
-                
+
                 Spacer()
 
+                // More responses button (consolidates alternatives + regenerate)
                 if !responseManager.alternatives.isEmpty {
-                    HStack(spacing: 2) {
-                        Button {
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                responseManager.cycleToPreviousAlternative()
-                            }
-                        } label: {
-                            Image(systemName: "chevron.left")
-                                .font(.system(size: 9, weight: .semibold))
-                                .foregroundStyle(.secondary)
-                                .frame(width: 20, height: 20)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-
-                        Text("\(responseManager.selectedAlternativeIndex + 1)/\(responseManager.alternatives.count + 1)")
-                            .font(.system(size: 9, weight: .medium, design: .monospaced))
-                            .foregroundStyle(.secondary)
-
-                        Button {
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                responseManager.cycleToNextAlternative()
-                            }
-                        } label: {
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 9, weight: .semibold))
-                                .foregroundStyle(.secondary)
-                                .frame(width: 20, height: 20)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(Color.primary.opacity(0.04))
-                    .clipShape(Capsule())
-                } else if let alternativeError = responseManager.alternativeErrorMessage {
-                    HStack(spacing: 4) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .font(.system(size: 9, weight: .semibold))
-                            .foregroundStyle(.orange)
-                        Text(alternativeError)
-                            .font(.system(size: 9, weight: .medium, design: .rounded))
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Color.orange.opacity(0.08))
-                    .clipShape(Capsule())
-
                     Button {
-                        responseManager.loadAlternativesForCurrentResponse()
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            responseManager.cycleToNextAlternative()
+                        }
                     } label: {
                         HStack(spacing: 4) {
-                            Image(systemName: "arrow.clockwise")
-                            Text("Retry Alternatives")
+                            Image(systemName: "square.stack.3d.up")
+                            Text("More responses")
+                            Text("(\(responseManager.selectedAlternativeIndex + 1)/\(responseManager.alternatives.count + 1))")
+                                .foregroundStyle(.tertiary)
                         }
                         .font(.system(size: 10, weight: .medium, design: .rounded))
                         .foregroundStyle(.secondary)
@@ -708,7 +732,7 @@ struct OverlayView: View {
                     } label: {
                         HStack(spacing: 4) {
                             Image(systemName: "square.stack.3d.up")
-                            Text("Alternatives")
+                            Text("More responses")
                         }
                         .font(.system(size: 10, weight: .medium, design: .rounded))
                         .foregroundStyle(.secondary)
@@ -719,27 +743,20 @@ struct OverlayView: View {
                     }
                     .buttonStyle(.plain)
                 }
-                
-                // Regenerate Button
+
+                // Copy button
                 Button {
-                    responseManager.regenerateLastResponse()
+                    copyResponse()
                 } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "arrow.clockwise")
-                        Text("Regenerate")
-                    }
-                    .font(.system(size: 10, weight: .medium, design: .rounded))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Color.primary.opacity(0.06))
-                    .clipShape(Capsule())
+                    Image(systemName: copyConfirm ? "checkmark" : "doc.on.doc")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(copyConfirm ? .green : .secondary)
+                        .scaleEffect(copyConfirm ? 1.2 : 1.0)
+                        .animation(.spring(response: 0.25, dampingFraction: 0.6), value: copyConfirm)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                
-                Text("\(response.latencyMs)ms")
-                    .font(.system(size: 9, weight: .medium, design: .monospaced))
-                    .foregroundStyle(.quaternary)
             } else if responseManager.isGenerating {
                 HStack(spacing: 4) {
                     ProgressView().scaleEffect(0.5).tint(.secondary)
@@ -765,11 +782,14 @@ struct OverlayView: View {
     // ── Helpers ───────────────────────────────────────────────────────
 
     private func copyResponse() {
-        let textToCopy = streamingText.isEmpty ? (responseManager.currentResponse?.text ?? "") : streamingText
+        // Find best text to copy: current streaming or last successful history item
+        let textToCopy = !streamingText.isEmpty ? streamingText : (responseManager.currentResponse?.text ?? responseManager.responseHistory.last?.text ?? "")
+        
         guard !textToCopy.isEmpty else { return }
         
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(textToCopy, forType: .string)
+        
         withAnimation(.spring(response: 0.25)) { copyConfirm = true }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
             withAnimation { copyConfirm = false }
@@ -777,12 +797,45 @@ struct OverlayView: View {
     }
 
     private func clearTranscript() {
-        withAnimation(.spring(response: 0.25)) { clearConfirm = true }
+        // Store snapshot for undo
+        undoSnapshot = (
+            history: contextManager.history,
+            responses: responseManager.responseHistory
+        )
+
+        withAnimation(.spring(response: 0.25)) {
+            clearConfirm = true
+            showUndoToast = true
+        }
         ResponseManager.shared.startNewSession()
-        
-        // Brief visual indicator
+
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
             withAnimation { clearConfirm = false }
+        }
+
+        // Auto-dismiss undo toast after 5 seconds
+        undoDismissTask?.cancel()
+        let dismissTask = DispatchWorkItem { [self] in
+            withAnimation(.easeOut(duration: 0.3)) {
+                showUndoToast = false
+                undoSnapshot = nil
+            }
+        }
+        undoDismissTask = dismissTask
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5.0, execute: dismissTask)
+    }
+
+    private func undoClear() {
+        guard let snapshot = undoSnapshot else { return }
+        undoDismissTask?.cancel()
+
+        // Restore history and responses
+        contextManager.restoreHistory(snapshot.history)
+        responseManager.restoreResponses(snapshot.responses)
+
+        withAnimation(.spring(response: 0.3)) {
+            showUndoToast = false
+            undoSnapshot = nil
         }
     }
 
@@ -809,28 +862,45 @@ struct OverlayView: View {
 
 // MARK: - Specialized Components
 
+struct TranscriptActionButtonStyle: ButtonStyle {
+    let color: Color
+    let isHovered: Bool
+    let isActive: Bool
+    @Environment(\.colorScheme) var colorScheme
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.92 : (isHovered ? 1.05 : 1.0))
+            .animation(.spring(response: 0.25, dampingFraction: 0.6), value: isHovered)
+            .animation(.spring(response: 0.2, dampingFraction: 0.6), value: configuration.isPressed)
+    }
+}
+
 struct TranscriptActionButton: View {
     let icon: String
     let color: Color
     let tooltip: String
+    let isActive: Bool
     let action: () -> Void
     
     @State private var isHovered = false
+    @Environment(\.colorScheme) var colorScheme
     
     var body: some View {
         Button(action: action) {
             ZStack {
                 Circle()
-                    .fill(isHovered ? color.opacity(0.12) : Color.primary.opacity(0.04))
+                    .fill(isActive ? color.opacity(0.25) : (isHovered ? color.opacity(0.15) : (colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.05))))
                     .frame(width: 28, height: 28)
                 
                 Image(systemName: icon)
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(isHovered ? color : color.opacity(0.8))
+                    .font(.system(size: 12, weight: isActive ? .bold : .medium))
+                    .foregroundStyle(isActive ? color : (isHovered ? color : (colorScheme == .dark ? Color.white.opacity(0.7) : Color.black.opacity(0.6))))
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TranscriptActionButtonStyle(color: color, isHovered: isHovered, isActive: isActive))
         .help(tooltip)
+        .accessibilityLabel(tooltip)
         .onHover { isHovered = $0 }
     }
 }

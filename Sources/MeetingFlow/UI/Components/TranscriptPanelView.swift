@@ -9,7 +9,7 @@ struct TranscriptPanelView: View {
     @Binding var isSearching: Bool
     
     @AppStorage("transcriptFontSize") private var transcriptFontSize: Double = 13.0
-    
+
     @State private var showingOnlyPinned = false
     
     private var hasInterviewerTranscript: Bool {
@@ -92,6 +92,38 @@ struct TranscriptPanelView: View {
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 16) {
                         // 1) Persistent History (filtered by search when active)
+                        if filteredHistory.isEmpty && isSearching && !searchQuery.isEmpty {
+                            VStack(spacing: 8) {
+                                Image(systemName: "magnifyingglass")
+                                    .font(.system(size: 20))
+                                    .foregroundStyle(.secondary.opacity(0.4))
+                                Text("No matches found")
+                                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                                    .foregroundStyle(.secondary.opacity(0.6))
+                                Button(action: {
+                                    withAnimation { searchQuery = ""; isSearching = false }
+                                }) {
+                                    Text("Clear search")
+                                        .font(.system(size: 10, weight: .semibold, design: .rounded))
+                                        .foregroundStyle(.blue)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 24)
+                        } else if filteredHistory.isEmpty && showingOnlyPinned {
+                            VStack(spacing: 8) {
+                                Image(systemName: "pin.slash")
+                                    .font(.system(size: 20))
+                                    .foregroundStyle(.secondary.opacity(0.4))
+                                Text("No pinned items")
+                                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                                    .foregroundStyle(.secondary.opacity(0.6))
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 24)
+                        }
+
                         ForEach(filteredHistory) { turn in
                             TranscriptBubble(
                                 turn: turn,
@@ -130,14 +162,14 @@ struct TranscriptPanelView: View {
                             .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .trailing)))
                         }
 
-                        // Persistent anchor for auto-scroll
+                        // Scroll anchor
                         Color.clear.frame(height: 1).id("transcript-bottom")
                     }
                     .padding(.horizontal, 20)
                     .padding(.vertical, 16)
                 }
                 .onChange(of: contextManager.history.count) { _ in
-                    withAnimation(.spring(response: 0.4, dampingFraction: 0.82)) {
+                    withAnimation(.linear(duration: 0.1)) {
                         proxy.scrollTo("transcript-bottom", anchor: .bottom)
                     }
                 }
@@ -215,11 +247,11 @@ private struct TranscriptBubble: View {
                     }
                 }
 
-                if isPinned {
-                    Image(systemName: "pin.fill")
-                        .font(.system(size: 7))
-                        .foregroundStyle(.orange)
-                }
+                // Relative timestamp — always in layout, visible on hover only
+                Text(turn.timestamp.relativeDescription)
+                    .font(.system(size: 9, weight: .medium, design: .rounded))
+                    .foregroundStyle(.primary.opacity(0.6))
+                    .opacity(isHovered ? 1.0 : 0.8)
 
                 if isInterviewer {
                     Spacer()
@@ -239,7 +271,7 @@ private struct TranscriptBubble: View {
                     }
                 }
             }
-            .font(.system(size: 8.5, weight: .bold, design: .rounded))
+            .font(.system(size: 9, weight: .bold, design: .rounded))
             .foregroundStyle(isInterviewer ? Color.blue.opacity(0.6) : Color.green.opacity(0.6))
             .tracking(0.5)
             .padding(.horizontal, 4)
@@ -254,15 +286,15 @@ private struct TranscriptBubble: View {
                 .padding(.vertical, 12)
                 .background(
                     ZStack {
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
                             .fill(isInterviewer ? Color.blue.opacity(0.12) : Color.green.opacity(0.12))
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
                             .fill(.ultraThinMaterial)
                             .opacity(0.4)
                     }
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .strokeBorder(
                             isPinned
                                 ? Color.orange.opacity(0.45)
@@ -282,18 +314,37 @@ private struct TranscriptBubble: View {
         .animation(.easeOut(duration: 0.15), value: isHovered)
     }
 
-    /// Returns Text with search matches highlighted in yellow.
+    /// Returns Text with all search matches highlighted in yellow.
     @ViewBuilder
     private func highlightedText(_ text: String) -> some View {
-        if let query = searchHighlight, !query.isEmpty,
-           let range = text.range(of: query, options: .caseInsensitive) {
-            let before = String(text[text.startIndex..<range.lowerBound])
-            let match  = String(text[range])
-            let after  = String(text[range.upperBound...])
-            (Text(before) + Text(match).bold().foregroundColor(.yellow) + Text(after))
+        if let query = searchHighlight, !query.isEmpty {
+            highlightAllMatches(in: text, query: query)
         } else {
             Text(text)
         }
+    }
+
+    private func highlightAllMatches(in text: String, query: String) -> Text {
+        var result = Text("")
+        var searchStart = text.startIndex
+
+        while searchStart < text.endIndex,
+              let range = text.range(of: query, options: .caseInsensitive, range: searchStart..<text.endIndex) {
+            // Add text before the match
+            if searchStart < range.lowerBound {
+                result = result + Text(String(text[searchStart..<range.lowerBound]))
+            }
+            // Add highlighted match
+            result = result + Text(String(text[range])).bold().foregroundColor(.yellow)
+            searchStart = range.upperBound
+        }
+
+        // Add remaining text after last match
+        if searchStart < text.endIndex {
+            result = result + Text(String(text[searchStart..<text.endIndex]))
+        }
+
+        return result
     }
 }
 
@@ -355,7 +406,7 @@ private struct LiveTranscriptBubble: View {
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 12)
-                    .background(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .fill(Color.orange.opacity(0.04)))
 
                 } else if isCloudProcessing && !hasText {
@@ -366,7 +417,7 @@ private struct LiveTranscriptBubble: View {
                     }
                     .padding(.horizontal, 22)
                     .padding(.vertical, 14)
-                    .background(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .fill(accentColor.opacity(0.04)))
 
                 } else {
@@ -400,21 +451,21 @@ private struct LiveTranscriptBubble: View {
                     .frame(minHeight: 44)
                     .background(
                         ZStack {
-                            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
                                 .fill(accentColor.opacity(0.08))
-                            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
                                 .fill(.ultraThinMaterial)
                                 .opacity(0.15)
                         }
                     )
                     .overlay(
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
                             .strokeBorder(
                                 hasText ? accentColor.opacity(0.3) : Color.primary.opacity(0.1),
                                 lineWidth: hasText ? 1.5 : 1
                             )
                     )
-                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     // Animate container sizing smoothly as text changes, but NO crossfade
                     .animation(.easeOut(duration: 0.15), value: text)
                     .animation(.easeOut(duration: 0.15), value: hasText)
@@ -429,5 +480,19 @@ private struct LiveTranscriptBubble: View {
         .padding(.horizontal, isInterviewer ? 0 : 20)
         .padding(.leading, isInterviewer ? 0 : 40)
         .padding(.trailing, isInterviewer ? 40 : 0)
+    }
+}
+
+// MARK: - Relative Date
+
+extension Date {
+    var relativeDescription: String {
+        let seconds = Int(-self.timeIntervalSinceNow)
+        if seconds < 5 { return "just now" }
+        if seconds < 60 { return "\(seconds)s ago" }
+        let minutes = seconds / 60
+        if minutes < 60 { return "\(minutes)m ago" }
+        let hours = minutes / 60
+        return "\(hours)h ago"
     }
 }

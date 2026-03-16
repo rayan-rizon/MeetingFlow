@@ -18,18 +18,29 @@ struct PulsingOrb: View {
 
         var primaryColor: Color {
             switch self {
-            case .idle:       return .gray
-            case .listening:  return Color(hue: 0.36, saturation: 0.75, brightness: 0.85)  // Vibrant green
-            case .processing: return Color(hue: 0.60, saturation: 0.70, brightness: 0.95)  // Electric blue
-            case .error:      return Color(hue: 0.02, saturation: 0.75, brightness: 0.90)  // Warm red
-            case .offline:    return Color(hue: 0.08, saturation: 0.60, brightness: 0.90)  // Amber
+            case .idle:       return .gray.opacity(0.8)
+            case .listening:  return Color(red: 0.2, green: 0.9, blue: 0.45) // Vibrant Emerald
+            case .processing: return Color(red: 0.3, green: 0.5, blue: 1.0)  // Electric AI Blue
+            case .error:      return Color(red: 0.95, green: 0.3, blue: 0.3)  // Clear Red — actionable error
+            case .offline:    return Color(red: 0.65, green: 0.62, blue: 0.58) // Muted Warm Gray — passive/informational
             }
         }
 
         var isAnimating: Bool {
             switch self {
-            case .listening, .processing: return true
+            case .listening: return true
+            case .processing: return false // Static dot during generation to reduce visual noise
             default: return false
+            }
+        }
+
+        var accessibilityDescription: String {
+            switch self {
+            case .idle:       return "Status: Idle"
+            case .listening:  return "Status: Listening to audio"
+            case .processing: return "Status: Generating AI response"
+            case .error:      return "Status: Error occurred"
+            case .offline:    return "Status: Offline"
             }
         }
     }
@@ -69,6 +80,8 @@ struct PulsingOrb: View {
             if state.isAnimating { startBreathing() }
         }
         .animation(.easeInOut(duration: 0.4), value: state.primaryColor)
+        .accessibilityLabel(state.accessibilityDescription)
+        .accessibilityAddTraits(.updatesFrequently)
     }
 
     private func startBreathing() {

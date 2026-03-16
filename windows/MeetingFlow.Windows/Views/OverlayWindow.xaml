@@ -4,9 +4,10 @@
         xmlns:conv="clr-namespace:MeetingFlow.Windows.Converters"
         xmlns:controls="clr-namespace:MeetingFlow.Windows.Controls"
         Title="Meeting Flow"
-        Width="780"
-        Height="430"
-        MinWidth="720"
+        Width="600"
+        Height="320"
+        MinWidth="540"
+        MinHeight="250"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
@@ -50,7 +51,7 @@
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
             <Setter Property="Padding" Value="0" />
-            <Setter Property="Height" Value="32" />
+            <Setter Property="Height" Value="28" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -124,16 +125,16 @@
         </Style>
 
         <Style x:Key="ToolbarIconButton" TargetType="Button" BasedOn="{StaticResource ChromeButton}">
-            <Setter Property="Width" Value="32" />
-            <Setter Property="Height" Value="32" />
+            <Setter Property="Width" Value="28" />
+            <Setter Property="Height" Value="28" />
             <Setter Property="Background" Value="#0BFFFFFF" />
             <Setter Property="BorderBrush" Value="#14FFFFFF" />
             <Setter Property="BorderThickness" Value="1" />
         </Style>
 
         <Style x:Key="InlineIconButton" TargetType="Button" BasedOn="{StaticResource ChromeButton}">
-            <Setter Property="Width" Value="32" />
-            <Setter Property="Height" Value="32" />
+            <Setter Property="Width" Value="28" />
+            <Setter Property="Height" Value="28" />
             <Setter Property="Margin" Value="0,0,8,0" />
             <Setter Property="Background" Value="#0BFFFFFF" />
             <Setter Property="BorderBrush" Value="#14FFFFFF" />
@@ -341,12 +342,12 @@
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock FontFamily="Segoe MDL2 Assets"
                                                Text="&#xE720;"
-                                               FontSize="14"
+                                               FontSize="12"
                                                Foreground="White"
                                                VerticalAlignment="Center"
                                                Margin="0,0,8,0" />
                                     <TextBlock Text="{Binding ToggleButtonText}"
-                                               FontSize="14"
+                                               FontSize="13"
                                                FontWeight="Bold"
                                                Foreground="White" />
                                 </StackPanel>
@@ -452,7 +453,7 @@
                                 Command="{Binding ToggleSettingsPopupCommand}">
                             <TextBlock FontFamily="Segoe MDL2 Assets"
                                        Text="&#xE713;"
-                                       FontSize="15"
+                                       FontSize="12"
                                        Foreground="{StaticResource TextBrush}"
                                        HorizontalAlignment="Center"
                                        VerticalAlignment="Center" />
@@ -594,6 +595,7 @@
                     <Grid Grid.Row="1"
                           Visibility="{Binding IsExpanded, Converter={StaticResource BoolToVis}}">
                         <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" /> <!-- Usage warning -->
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
                             <RowDefinition Height="Auto" />
@@ -601,7 +603,34 @@
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
-                        <Grid Grid.Row="0" Margin="4,2,4,14">
+                        <!-- Usage limit warning banner -->
+                        <Border Grid.Row="0" Margin="4,0,4,6"
+                                Background="#14FF9800"
+                                CornerRadius="6"
+                                Padding="8,4"
+                                Visibility="{Binding ShowUsageApproachingLimitBanner, Converter={StaticResource BoolToVis}}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock FontFamily="Segoe MDL2 Assets"
+                                           Text="&#xE7BA;"
+                                           FontSize="10"
+                                           Foreground="#FF9800"
+                                           VerticalAlignment="Center"
+                                           Margin="0,0,6,0" />
+                                <TextBlock Text="Low on minutes — upgrade for uninterrupted sessions"
+                                           FontSize="10"
+                                           FontWeight="Medium"
+                                           Foreground="#FF9800" />
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock Grid.Row="0" Margin="8,0,0,4"
+                                   Text="{Binding UsageRemainingText, StringFormat='~{0}'}"
+                                   FontSize="9"
+                                   FontWeight="Medium"
+                                   Foreground="{StaticResource MutedBrush}"
+                                   Visibility="{Binding ShowUsageNearLimitHint, Converter={StaticResource BoolToVis}}" />
+
+                        <Grid Grid.Row="1" Margin="4,2,4,14">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
@@ -801,31 +830,76 @@
                             </StackPanel>
                         </Grid>
 
-                        <Grid Grid.Row="1">
+                        <Grid Grid.Row="2">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="*" />
                             </Grid.RowDefinitions>
 
-                            <!-- Error Banner -->
+                            <!-- Undo Toast (session cleared) -->
                             <Border Grid.Row="0" Margin="4,0,4,8"
-                                    Background="#22E36F6F"
-                                    BorderBrush="#55E36F6F"
+                                    Background="#222D6BE8"
+                                    BorderBrush="#555B9BFF"
+                                    BorderThickness="1"
+                                    CornerRadius="12"
+                                    Padding="12,9"
+                                    Cursor="Hand"
+                                    Visibility="{Binding ShowUndoToast, Converter={StaticResource BoolToVis}}">
+                                <Border.InputBindings>
+                                    <MouseBinding Gesture="LeftClick" Command="{Binding UndoClearCommand}" />
+                                </Border.InputBindings>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock FontFamily="Segoe MDL2 Assets"
+                                               Text="&#xE7A7;"
+                                               FontSize="13"
+                                               Foreground="{StaticResource BlueBrush}"
+                                               VerticalAlignment="Center"
+                                               Margin="0,0,10,0" />
+                                    <TextBlock Grid.Column="1"
+                                               Text="Session cleared."
+                                               FontSize="12"
+                                               FontWeight="SemiBold"
+                                               Foreground="{StaticResource TextBrush}"
+                                               VerticalAlignment="Center" />
+                                    <Border Grid.Column="2"
+                                            Background="#22FFFFFF"
+                                            BorderBrush="#30FFFFFF"
+                                            BorderThickness="1"
+                                            CornerRadius="8"
+                                            Padding="8,3"
+                                            Margin="10,0,0,0">
+                                        <TextBlock Text="Undo"
+                                                   FontSize="11"
+                                                   FontWeight="Bold"
+                                                   Foreground="{StaticResource BlueBrush}" />
+                                    </Border>
+                                </Grid>
+                            </Border>
+
+                            <!-- Error Banner (amber for transient, less alarming) -->
+                            <Border Grid.Row="0" Margin="4,0,4,8"
+                                    Background="#22D9A44A"
+                                    BorderBrush="#55D9A44A"
                                     BorderThickness="1"
                                     CornerRadius="12"
                                     Padding="12,10"
                                     Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock FontFamily="Segoe MDL2 Assets"
-                                               Text="&#xEA39;"
+                                               Text="&#xE7BA;"
                                                FontSize="14"
-                                               Foreground="{StaticResource RedBrush}"
+                                               Foreground="#D9A44A"
                                                VerticalAlignment="Center"
                                                Margin="0,0,10,0" />
                                     <TextBlock Text="{Binding ErrorMessage}"
                                                FontSize="12"
                                                FontWeight="SemiBold"
-                                               Foreground="{StaticResource RedBrush}"
+                                               Foreground="#D9A44A"
                                                VerticalAlignment="Center"
                                                TextWrapping="Wrap" />
                                 </StackPanel>
@@ -1030,7 +1104,8 @@
                                         </StackPanel>
                                     </Border>
 
-                                    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto"
+                                    <ScrollViewer x:Name="TranscriptScrollViewer"
+                                                  Grid.Row="2" VerticalScrollBarVisibility="Auto"
                                                   HorizontalScrollBarVisibility="Disabled"
                                                   Padding="8,0,8,4">
                                         <StackPanel>
@@ -1058,22 +1133,31 @@
                                                                         <ColumnDefinition Width="Auto" />
                                                                     </Grid.ColumnDefinitions>
                                                                     
-                                                                    <TextBlock FontSize="9"
-                                                                               FontWeight="Bold"
-                                                                               VerticalAlignment="Center">
-                                                                        <TextBlock.Style>
-                                                                            <Style TargetType="TextBlock">
-                                                                                <Setter Property="Text" Value="YOU" />
-                                                                                <Setter Property="Foreground" Value="{StaticResource GreenBrush}" />
-                                                                                <Style.Triggers>
-                                                                                    <DataTrigger Binding="{Binding IsSpeaker}" Value="True">
-                                                                                        <Setter Property="Text" Value="SPEAKER" />
-                                                                                        <Setter Property="Foreground" Value="{StaticResource BlueBrush}" />
-                                                                                    </DataTrigger>
-                                                                                </Style.Triggers>
-                                                                            </Style>
-                                                                        </TextBlock.Style>
-                                                                    </TextBlock>
+                                                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                                        <TextBlock FontSize="9"
+                                                                                   FontWeight="Bold"
+                                                                                   VerticalAlignment="Center">
+                                                                            <TextBlock.Style>
+                                                                                <Style TargetType="TextBlock">
+                                                                                    <Setter Property="Text" Value="YOU" />
+                                                                                    <Setter Property="Foreground" Value="{StaticResource GreenBrush}" />
+                                                                                    <Style.Triggers>
+                                                                                        <DataTrigger Binding="{Binding IsSpeaker}" Value="True">
+                                                                                            <Setter Property="Text" Value="SPEAKER" />
+                                                                                            <Setter Property="Foreground" Value="{StaticResource BlueBrush}" />
+                                                                                        </DataTrigger>
+                                                                                    </Style.Triggers>
+                                                                                </Style>
+                                                                            </TextBlock.Style>
+                                                                        </TextBlock>
+
+                                                                        <TextBlock Text="{Binding TimestampText}"
+                                                                                   FontSize="9"
+                                                                                   Foreground="{StaticResource SecondaryBrush}"
+                                                                                   Opacity="0.8"
+                                                                                   Margin="8,0,0,0"
+                                                                                   VerticalAlignment="Center" />
+                                                                    </StackPanel>
                                                                     
                                                                     <Button Grid.Column="1" 
                                                                             Style="{StaticResource PinButtonStyle}"
@@ -1259,27 +1343,21 @@
                                             <RowDefinition Height="*" />
                                         </Grid.RowDefinitions>
 
-                                        <StackPanel Orientation="Horizontal" Margin="14,4,14,12">
-                                            <TextBlock Text="AI RESPONSE"
-                                                       FontSize="10"
-                                                       FontWeight="Bold"
-                                                       Foreground="{StaticResource MutedBrush}" />
-                                        </StackPanel>
-
                                         <controls:StreamingResponseView Grid.Row="1"
                                                                         StreamingBuffer="{Binding ActiveStreamingBuffer}"
                                                                         CompletedResponse="{Binding CompletedResponseText}"
                                                                         IsGenerating="{Binding IsGenerating}"
+                                                                        Question="{Binding StreamingQuestion}"
                                                                         ResponseFontSize="14" />
                                     </Grid>
                                 </Grid>
                             </Grid>
                         </Grid>
 
-                        <StackPanel Grid.Row="2"
+                        <StackPanel Grid.Row="3"
                                     Margin="0,14,0,0"
                                 Visibility="{Binding ShowFollowUpSection, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Text="YOU COULD ASK"
+                            <TextBlock Text="SUGGESTED FOLLOW-UPS"
                                        FontSize="10"
                                        FontWeight="Bold"
                                        Foreground="{StaticResource MutedBrush}"
@@ -1310,9 +1388,9 @@
                         </StackPanel>
 
                         <!-- ═══════════════════════════════════════════════════════════ -->
-                        <!-- CODE PANEL  (Grid.Row="3" — visible when code detected)    -->
+                        <!-- CODE PANEL  (Grid.Row="4" — visible when code detected)    -->
                         <!-- ═══════════════════════════════════════════════════════════ -->
-                        <controls:CodePanelView Grid.Row="3"
+                        <controls:CodePanelView Grid.Row="4"
                                                 Margin="0,14,0,0"
                                                 Visibility="{Binding ScreenCaptureVM.IsCodePanelVisible, Converter={StaticResource BoolToVis}}"
                                                 ProblemType="{Binding ScreenCaptureVM.AnalysisResult.ProblemType}"
@@ -1329,8 +1407,8 @@
                                                 IsSolving="{Binding ScreenCaptureVM.IsSolvingCode}"
                                                 DismissRequested="CodePanel_DismissRequested" />
 
-                        <!-- Footer chips (Grid.Row="4" — was row 3) -->
-                        <Grid x:Name="FooterContainer" Grid.Row="4"
+                        <!-- Footer chips (Grid.Row="5") -->
+                        <Grid x:Name="FooterContainer" Grid.Row="5"
                               Margin="0,14,0,0"
                               Visibility="{Binding ShowFooter, Converter={StaticResource BoolToVis}}">
                             <Grid.RowDefinitions>
@@ -1339,159 +1417,55 @@
                             </Grid.RowDefinitions>
 
                             <!-- Action buttons row (always visible) -->
-                            <WrapPanel Grid.Row="0">
-                                <Button Style="{StaticResource ChromeButton}"
-                                        Command="{Binding PrevResponseCommand}"
-                                        AutomationProperties.Name="Previous response"
-                                        Visibility="{Binding HasMultipleResponses, Converter={StaticResource BoolToVis}}"
-                                        Padding="10,5"
-                                        Margin="0,0,8,8"
-                                        Background="#10FFFFFF"
-                                        BorderBrush="#16FFFFFF"
-                                        BorderThickness="1">
-                                    <TextBlock Text="Prev"
-                                               FontSize="10"
-                                               FontWeight="SemiBold"
-                                               Foreground="{StaticResource TextBrush}" />
-                                </Button>
-
-                                <Border Style="{StaticResource FooterChipStyle}"
-                                        Visibility="{Binding HasMultipleResponses, Converter={StaticResource BoolToVis}}">
-                                    <TextBlock Text="{Binding ResponseIndexText}"
-                                               FontSize="11"
-                                               FontWeight="SemiBold"
-                                               Foreground="{StaticResource MutedBrush}" />
-                                </Border>
-
+                            <StackPanel Grid.Row="0" Orientation="Horizontal">
                                 <Button Style="{StaticResource ChromeButton}"
                                         Command="{Binding NextResponseCommand}"
-                                        AutomationProperties.Name="Next response"
+                                        AutomationProperties.Name="More responses"
                                         Visibility="{Binding HasMultipleResponses, Converter={StaticResource BoolToVis}}"
                                         Padding="10,5"
                                         Margin="0,0,8,8"
                                         Background="#10FFFFFF"
                                         BorderBrush="#16FFFFFF"
                                         BorderThickness="1">
-                                    <TextBlock Text="Next"
-                                               FontSize="10"
-                                               FontWeight="SemiBold"
-                                               Foreground="{StaticResource TextBrush}" />
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock FontFamily="Segoe MDL2 Assets"
+                                                   Text="&#xE8C6;"
+                                                   FontSize="10"
+                                                   Margin="0,0,4,0"
+                                                   Foreground="{StaticResource TextBrush}"
+                                                   VerticalAlignment="Center"/>
+                                        <TextBlock Text="More responses"
+                                                   FontSize="10"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{StaticResource TextBrush}" />
+                                    </StackPanel>
                                 </Button>
 
-                                <Border Style="{StaticResource FooterChipStyle}">
-                                    <TextBlock Text="{Binding QuestionsAnsweredText}"
-                                               FontSize="11"
-                                               FontWeight="SemiBold"
-                                               Foreground="{StaticResource MutedBrush}" />
-                                </Border>
-                            </WrapPanel>
+                                <Button Style="{StaticResource ChromeButton}"
+                                        Command="{Binding CopyResponseCommand}"
+                                        AutomationProperties.Name="Copy response"
+                                        Visibility="{Binding HasResponse, Converter={StaticResource BoolToVis}}"
+                                        Padding="10,5"
+                                        Margin="0,0,8,8"
+                                        Background="#10FFFFFF"
+                                        BorderBrush="#16FFFFFF"
+                                        BorderThickness="1">
+                                    <TextBlock FontFamily="Segoe MDL2 Assets"
+                                               Text="&#xE8C8;"
+                                               FontSize="10"
+                                               Foreground="{StaticResource TextBrush}" />
+                                </Button>
+                            </StackPanel>
 
-                            <!-- Metadata row (hidden by default, visible on hover) -->
-                            <WrapPanel x:Name="FooterMetadata" Grid.Row="1" Opacity="0">
-                                <WrapPanel.Style>
-                                    <Style TargetType="WrapPanel">
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsMouseOver, ElementName=FooterContainer}" Value="True">
-                                                <DataTrigger.EnterActions>
-                                                    <BeginStoryboard>
-                                                        <Storyboard>
-                                                            <DoubleAnimation Storyboard.TargetProperty="Opacity"
-                                                                             To="1" Duration="0:0:0.2" />
-                                                        </Storyboard>
-                                                    </BeginStoryboard>
-                                                </DataTrigger.EnterActions>
-                                                <DataTrigger.ExitActions>
-                                                    <BeginStoryboard>
-                                                        <Storyboard>
-                                                            <DoubleAnimation Storyboard.TargetProperty="Opacity"
-                                                                             To="0" Duration="0:0:0.3" />
-                                                        </Storyboard>
-                                                    </BeginStoryboard>
-                                                </DataTrigger.ExitActions>
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </WrapPanel.Style>
-
+                            <!-- Category badge row (always visible when response exists) -->
+                            <WrapPanel Grid.Row="1">
                                 <controls:CategoryBadge Category="{Binding QuestionCategory}"
                                                          Visibility="{Binding HasResponse, Converter={StaticResource BoolToVis}}"
                                                          Margin="0,0,8,8" />
-
-                                <Border Style="{StaticResource FooterChipStyle}"
-                                        Visibility="{Binding ShowLanguageBadge, Converter={StaticResource BoolToVis}}">
-                                    <StackPanel Orientation="Horizontal">
-                                        <TextBlock FontFamily="Segoe MDL2 Assets"
-                                                   Text="&#xE128;"
-                                                   FontSize="10"
-                                                   Margin="0,0,4,0"
-                                                   Foreground="{StaticResource MutedBrush}"
-                                                   VerticalAlignment="Center"/>
-                                        <TextBlock Text="{Binding MeetingAudioLanguageCode}"
-                                                   FontSize="11"
-                                                   FontWeight="SemiBold"
-                                                   Foreground="{StaticResource MutedBrush}"
-                                                   VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                </Border>
-
-                                <Border Style="{StaticResource FooterChipStyle}">
-                                    <TextBlock Text="{Binding ModelName}"
-                                               FontSize="11"
-                                               FontWeight="SemiBold"
-                                               Foreground="{StaticResource MutedBrush}" />
-                                </Border>
-
-                                <Border Style="{StaticResource FooterChipStyle}"
-                                        Visibility="{Binding LatencyText, Converter={StaticResource StringToVis}}">
-                                    <TextBlock Text="{Binding LatencyText}"
-                                               FontSize="11"
-                                               FontWeight="SemiBold"
-                                               Foreground="{StaticResource MutedBrush}" />
-                                </Border>
-
-                                <Border Style="{StaticResource FooterChipStyle}"
-                                        Visibility="{Binding TokenCountText, Converter={StaticResource StringToVis}}">
-                                    <TextBlock Text="{Binding TokenCountText}"
-                                               FontSize="11"
-                                               FontWeight="SemiBold"
-                                               Foreground="{StaticResource MutedBrush}" />
-                                </Border>
-
-                                <Border Style="{StaticResource FooterChipStyle}"
-                                        Visibility="{Binding SystemAudioEnabled, Converter={StaticResource BoolToVis}}">
-                                    <TextBlock Text="Meeting Audio"
-                                               FontSize="11"
-                                               FontWeight="SemiBold"
-                                               Foreground="{StaticResource BlueBrush}" />
-                                </Border>
-
-                                <Border Style="{StaticResource FooterChipStyle}"
-                                        Visibility="{Binding TeleprompterEnabled, Converter={StaticResource BoolToVis}}">
-                                    <TextBlock Text="Teleprompter"
-                                               FontSize="11"
-                                               FontWeight="SemiBold"
-                                               Foreground="{StaticResource MutedBrush}" />
-                                </Border>
-
-                                <Border Style="{StaticResource FooterChipStyle}"
-                                        Visibility="{Binding MetronomeEnabled, Converter={StaticResource BoolToVis}}">
-                                    <TextBlock Text="Metronome"
-                                               FontSize="11"
-                                               FontWeight="SemiBold"
-                                               Foreground="{StaticResource MutedBrush}" />
-                                </Border>
-
-                                <Border Style="{StaticResource FooterChipStyle}"
-                                        Visibility="{Binding StealthEnabled, Converter={StaticResource BoolToVis}}">
-                                    <TextBlock Text="Stealth"
-                                               FontSize="11"
-                                               FontWeight="SemiBold"
-                                               Foreground="{StaticResource MutedBrush}" />
-                                </Border>
                             </WrapPanel>
                         </Grid>
 
-                        <Thumb Grid.RowSpan="4"
+                        <Thumb Grid.RowSpan="6"
                                HorizontalAlignment="Right"
                                VerticalAlignment="Bottom"
                                Margin="0,0,2,2"

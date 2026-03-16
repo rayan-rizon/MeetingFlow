@@ -131,7 +131,7 @@ struct SubscriptionView: View {
                     .font(.system(size: 9, weight: .bold))
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
-                    .background(Color.purple)
+                    .background(LinearGradient(colors: [Color(red: 0.85, green: 0.65, blue: 0.15), Color(red: 0.95, green: 0.75, blue: 0.25)], startPoint: .leading, endPoint: .trailing))
                     .foregroundColor(.white)
                     .clipShape(Capsule())
             default:
@@ -309,13 +309,22 @@ struct SubscriptionView: View {
 
                 if canUpgrade && !isCurrent {
                     Button(action: { upgradeAction(plan) }) {
-                        Text(upgradingPlanId == plan.id ? "..." : "Upgrade")
-                            .font(.system(size: 11, weight: .semibold))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 5)
-                            .background(Color(red: 1.0, green: 0.62, blue: 0.04))
-                            .foregroundColor(.black)
-                            .clipShape(Capsule())
+                        HStack(spacing: 4) {
+                            if upgradingPlanId == plan.id {
+                                ProgressView()
+                                    .controlSize(.mini)
+                                    .scaleEffect(0.6)
+                                Text("Opening checkout…")
+                            } else {
+                                Text("Upgrade")
+                            }
+                        }
+                        .font(.system(size: 11, weight: .semibold))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 5)
+                        .background(Color(red: 1.0, green: 0.62, blue: 0.04))
+                        .foregroundColor(.black)
+                        .clipShape(Capsule())
                     }
                     .buttonStyle(.plain)
                     .disabled(upgradingPlanId != nil)

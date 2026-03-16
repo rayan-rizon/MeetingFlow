@@ -196,7 +196,7 @@ class ResizeHandleNSView: NSView {
     override func mouseEntered(with event: NSEvent) {
         onHoverChanged?(true)
         if !isCursorPushed {
-            NSCursor.pointingHand.push()
+            NSCursor.crosshair.push() // Diagonal resize indicator
             isCursorPushed = true
         }
     }

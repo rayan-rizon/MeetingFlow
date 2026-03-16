@@ -16,6 +16,7 @@ public final class ResponseManager: ObservableObject {
 
     @Published public private(set) var currentResponse: AIResponse?
     @Published public private(set) var streamingText: String = ""
+    @Published public private(set) var streamingQuestionText: String?
     @Published public private(set) var isGenerating: Bool = false
     @Published public private(set) var responseHistory: [AIResponse] = []
     @Published public private(set) var alternatives: [AIResponse] = []
@@ -88,6 +89,7 @@ public final class ResponseManager: ObservableObject {
                     AppLogger.ai.info("🛑 Candidate spoke. Cancelling active generation.")
                     self.generationTask?.cancel()
                     self.isGenerating = false
+                    self.streamingQuestionText = nil
                     self.streamingText = ""
                 }
                 
@@ -306,6 +308,7 @@ public final class ResponseManager: ObservableObject {
             } catch is CancellationError {
                 await MainActor.run {
                     self.isGenerating = false
+                    self.streamingQuestionText = nil
                     self.streamingText = ""
                 }
             } catch let error as AppError {
@@ -329,6 +332,7 @@ public final class ResponseManager: ObservableObject {
 
         isGenerating = true
         streamingText = ""
+        streamingQuestionText = turn.text
         currentResponse = nil // Fix: clear previous response from UI immediately
         resetAlternatives()
 
@@ -397,7 +401,8 @@ public final class ResponseManager: ObservableObject {
             await streamFromGemini(for: turn, responseId: responseId, start: start, profile: profile, policy: policy)
 
         } catch is CancellationError {
-            isGenerating = false
+            self.isGenerating = false
+            self.streamingQuestionText = nil
         } catch let error as AppError {
             await handlePrimaryError(error, for: turn, responseId: responseId, start: start, context: "ResponseManager.generate")
         } catch {
@@ -668,8 +673,9 @@ public final class ResponseManager: ObservableObject {
             await PerformanceProfiler.shared.record(.responseQuality, valueMs: Double(confidence) * 100)
             await PerformanceProfiler.shared.recordStreamCompletion(clean: !streamTimedOut)
         } catch is CancellationError {
-            isGenerating = false
-            streamingText = ""
+            self.isGenerating = false
+            self.streamingQuestionText = nil
+            self.streamingText = ""
         } catch let error as AppError {
             await handlePrimaryError(error, for: turn, responseId: responseId, start: start, context: "ResponseManager.stream")
         } catch {
@@ -844,6 +850,7 @@ public final class ResponseManager: ObservableObject {
         responseHistory.append(response)
         streamingText = ""
         isGenerating = false
+        streamingQuestionText = nil
         selectedAlternativeIndex = 0
         questionsAnswered += 1
         updateCostEstimate()
@@ -1219,6 +1226,7 @@ public final class ResponseManager: ObservableObject {
         streamingText = ""
         resetAlternatives()
         isGenerating = false
+        streamingQuestionText = nil
         inputTokensThisSession = 0
         outputTokensThisSession = 0
         primaryRequestsThisSession = 0
@@ -1232,6 +1240,15 @@ public final class ResponseManager: ObservableObject {
             await PrefetchManager.shared.clearSuggestions()
         }
         AppLogger.app.info("ResponseManager: new session started")
+    }
+
+    /// Restore responses from a snapshot (undo support).
+    public func restoreResponses(_ responses: [AIResponse]) {
+        responseHistory = responses
+        currentResponse = responses.last
+        questionsAnswered = responses.count
+        selectedAlternativeIndex = 0
+        AppLogger.app.info("ResponseManager: restored \(responses.count) responses")
     }
 
     private func scheduleUsageRefresh() {

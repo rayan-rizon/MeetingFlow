@@ -22,7 +22,21 @@ public partial class OverlayWindow : Window
         _viewModel = viewModel;
         DataContext = viewModel;
         _viewModel.ExpansionChanged += ApplyExpansionState;
-        Loaded += (_, _) => ApplyWindowPreferences();
+        Loaded += (_, _) =>
+        {
+            ApplyWindowPreferences();
+            // Auto-scroll transcript to bottom whenever items change
+            _viewModel.FilteredTranscriptItems.CollectionChanged += (_, _) =>
+                TranscriptScrollViewer?.ScrollToBottom();
+            _viewModel.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName is nameof(OverlayViewModel.CandidatePartialTranscript)
+                    or nameof(OverlayViewModel.SpeakerPartialTranscript))
+                {
+                    TranscriptScrollViewer?.ScrollToBottom();
+                }
+            };
+        };
         LocationChanged += (_, _) => SaveGeometry();
         SizeChanged += (_, _) => SaveGeometry();
     }

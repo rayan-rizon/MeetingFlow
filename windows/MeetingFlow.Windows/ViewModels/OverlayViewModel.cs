@@ -48,6 +48,11 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     private Guid _activeResponseId = Guid.Empty;
     private string _errorMessage = string.Empty;
     private bool _showNewSessionConfirm;
+    private bool _isShowingOnlyPinned;
+    private string _streamingQuestion = string.Empty;
+    private bool _showUndoToast;
+    private DispatcherTimer? _undoTimer;
+    private (List<TranscriptItem> items, List<ResponseHistoryItem> responses, string question)? _undoSnapshot;
     private string _meetingDuration = string.Empty;
     private DateTime _meetingStartTime;
     private DispatcherTimer? _meetingTimer;
@@ -61,6 +66,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         ClearHistoryCommand = new RelayCommand(RequestClearHistory);
         ConfirmNewSessionCommand = new RelayCommand(ConfirmNewSession);
         CancelNewSessionCommand = new RelayCommand(() => ShowNewSessionConfirm = false);
+        UndoClearCommand = new RelayCommand(UndoClear);
         NextResponseCommand = new RelayCommand(NextResponse, () => _currentResponseIndex < _responseHistory.Count - 1);
         PrevResponseCommand = new RelayCommand(PrevResponse, () => _currentResponseIndex > 0);
         ToggleExpandedCommand = new RelayCommand(() => IsExpanded = !IsExpanded);
@@ -183,6 +189,32 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     {
         get => _showNewSessionConfirm;
         set => SetField(ref _showNewSessionConfirm, value);
+    }
+
+    public bool IsShowingOnlyPinned
+    {
+        get => _isShowingOnlyPinned;
+        set
+        {
+            if (SetField(ref _isShowingOnlyPinned, value))
+            {
+                UpdateFilteredTranscripts();
+            }
+        }
+    }
+
+    /// <summary>Text of the last Speaker question — shown above streaming/completed response.</summary>
+    public string StreamingQuestion
+    {
+        get => _streamingQuestion;
+        private set => SetField(ref _streamingQuestion, value);
+    }
+
+    /// <summary>True while the 5-second undo toast is visible after a session clear.</summary>
+    public bool ShowUndoToast
+    {
+        get => _showUndoToast;
+        private set => SetField(ref _showUndoToast, value);
     }
 
     public string MeetingDuration
@@ -570,6 +602,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public ICommand TogglePinCommand { get; }
     public ICommand ToggleSearchCommand { get; }
     public ICommand ToggleShowOnlyPinnedCommand { get; }
+    public ICommand UndoClearCommand { get; }
 
     // ── Screen Capture Commands ────────────────────────────────
     public ICommand CaptureScreenCommand { get; }
@@ -618,17 +651,74 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     {
         if (IsListening)
         {
+            // Confirm dialog for active sessions (more disruptive)
             ShowNewSessionConfirm = true;
             return;
         }
 
-        ClearHistory();
+        PerformClearWithUndo();
     }
 
     private void ConfirmNewSession()
     {
         ShowNewSessionConfirm = false;
+        PerformClearWithUndo();
+    }
+
+    private void PerformClearWithUndo()
+    {
+        _undoSnapshot = (
+            items: [.. TranscriptItems],
+            responses: [.. _responseHistory],
+            question: _streamingQuestion
+        );
         ClearHistory();
+        ShowUndoToastImpl();
+    }
+
+    private void ShowUndoToastImpl()
+    {
+        _undoTimer?.Stop();
+        ShowUndoToast = true;
+        _undoTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+        _undoTimer.Tick += (_, _) =>
+        {
+            _undoTimer?.Stop();
+            _undoTimer = null;
+            ShowUndoToast = false;
+            _undoSnapshot = null;
+        };
+        _undoTimer.Start();
+    }
+
+    private void UndoClear()
+    {
+        if (_undoSnapshot is not { } snapshot)
+        {
+            return;
+        }
+
+        _undoTimer?.Stop();
+        _undoTimer = null;
+        ShowUndoToast = false;
+        _undoSnapshot = null;
+
+        TranscriptItems.Clear();
+        foreach (var item in snapshot.items)
+        {
+            TranscriptItems.Add(item);
+        }
+
+        _responseHistory.Clear();
+        _responseHistory.AddRange(snapshot.responses);
+        _currentResponseIndex = _responseHistory.Count - 1;
+        StreamingQuestion = snapshot.question;
+        _streamingBuffer = _currentResponseIndex >= 0 ? string.Empty : _streamingBuffer;
+
+        NotifyResponseChanged();
+        UpdateFilteredTranscripts();
+        OnPropertyChanged(nameof(PinnedCount));
+        OnPropertyChanged(nameof(HasPinnedItems));
     }
 
     private void ClearHistory()
@@ -637,6 +727,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         _responseHistory.Clear();
         _currentResponseIndex = -1;
         _streamingBuffer = string.Empty;
+        StreamingQuestion = string.Empty;
         IsGenerating = false;
         IsLoadingFollowUps = false;
         CandidatePartialTranscript = string.Empty;
@@ -683,6 +774,8 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         if (sub.MinutesLimit <= 0)
         {
             UsageRemainingText = string.Empty;
+            ShowUsageNearLimitHint = false;
+            ShowUsageApproachingLimitBanner = false;
             return;
         }
 
@@ -690,6 +783,24 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         UsageRemainingText = remaining >= 60
             ? $"{(int)(remaining / 60)}h {(int)(remaining % 60)}m left"
             : $"{(int)remaining} min left";
+
+        var percent = sub.MinutesLimit > 0 ? sub.MinutesUsed / sub.MinutesLimit : 0.0;
+        ShowUsageApproachingLimitBanner = percent >= 0.90 && percent < 1.0;
+        ShowUsageNearLimitHint = percent >= 0.80 && percent < 0.90;
+    }
+
+    private bool _showUsageNearLimitHint;
+    public bool ShowUsageNearLimitHint
+    {
+        get => _showUsageNearLimitHint;
+        set => SetField(ref _showUsageNearLimitHint, value);
+    }
+
+    private bool _showUsageApproachingLimitBanner;
+    public bool ShowUsageApproachingLimitBanner
+    {
+        get => _showUsageApproachingLimitBanner;
+        set => SetField(ref _showUsageApproachingLimitBanner, value);
     }
 
     private void NextResponse()
@@ -767,6 +878,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         }
         else if (evt.Speaker == SpeakerLabel.Speaker)
         {
+            StreamingQuestion = evt.Text; // Track last question for response header
             SpeakerPartialTranscript = string.Empty;
         }
 
@@ -1061,6 +1173,17 @@ public class TranscriptItem : INotifyPropertyChanged
     public string Text { get; set; } = string.Empty;
     public SpeakerLabel Speaker { get; set; } = SpeakerLabel.Candidate;
     public DateTime Timestamp { get; set; } = DateTime.Now;
+    public string TimestampText
+    {
+        get
+        {
+            var delta = DateTime.Now - Timestamp;
+            if (delta.TotalSeconds < 5) return "just now";
+            if (delta.TotalSeconds < 60) return $"{(int)delta.TotalSeconds}s ago";
+            if (delta.TotalMinutes < 60) return $"{(int)delta.TotalMinutes}m ago";
+            return $"{(int)delta.TotalHours}h ago";
+        }
+    }
     public bool IsSpeaker => Speaker == SpeakerLabel.Speaker;
 
     public bool IsPinned

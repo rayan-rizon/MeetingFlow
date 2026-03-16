@@ -88,6 +88,14 @@ public partial class StreamingResponseView : UserControl
         bool hasStreamText = !string.IsNullOrEmpty(StreamingBuffer);
         bool hasCompleted = !string.IsNullOrEmpty(CompletedResponse);
         bool hasQuestion = !string.IsNullOrEmpty(Question);
+        bool isVisible = hasStreamText || hasCompleted || IsGenerating;
+
+        // Generating badge in header
+        GeneratingBadge.Visibility = IsGenerating ? Visibility.Visible : Visibility.Collapsed;
+
+        // Question section
+        QuestionSection.Visibility = hasQuestion ? Visibility.Visible : Visibility.Collapsed;
+        if (hasQuestion) QuestionText.Text = Question;
 
         if (hasStreamText)
         {
@@ -97,10 +105,6 @@ public partial class StreamingResponseView : UserControl
             StreamingText.Visibility = Visibility.Visible;
             ResponseText.Visibility = Visibility.Collapsed;
             StreamingText.AnimatedText = StreamingBuffer;
-
-            // Show question if available
-            QuestionPanel.Visibility = hasQuestion ? Visibility.Visible : Visibility.Collapsed;
-            if (hasQuestion) QuestionText.Text = Question;
         }
         else if (hasCompleted)
         {
@@ -111,9 +115,6 @@ public partial class StreamingResponseView : UserControl
             ResponseText.Visibility = Visibility.Visible;
             ResponseText.MarkdownText = CompletedResponse;
             ResponseText.ResponseFontSize = ResponseFontSize;
-
-            QuestionPanel.Visibility = hasQuestion ? Visibility.Visible : Visibility.Collapsed;
-            if (hasQuestion) QuestionText.Text = Question;
         }
         else if (IsGenerating)
         {
@@ -129,8 +130,6 @@ public partial class StreamingResponseView : UserControl
         }
 
         // Visibility of entire control
-        ResponseBorder.Visibility = (hasStreamText || hasCompleted || IsGenerating)
-            ? Visibility.Visible
-            : Visibility.Collapsed;
+        ResponseBorder.Visibility = isVisible ? Visibility.Visible : Visibility.Collapsed;
     }
 }

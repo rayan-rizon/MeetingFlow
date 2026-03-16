@@ -127,10 +127,8 @@ struct ControlBarView: View {
             
             // Clear Transcript
             controlButton(title: "New Session", icon: "plus.circle.fill", hint1: "⌘", hint2: "N") {
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
-                    ResponseManager.shared.startNewSession()
-                }
-                // Ensure the transcript area is shown to reveal the empty state
+                // Route through OverlayView so the undo toast is shown before clearing
+                NotificationCenter.default.post(name: .newSessionRequested, object: nil)
                 NotificationCenter.default.post(name: .showTranscript, object: nil)
             }
             

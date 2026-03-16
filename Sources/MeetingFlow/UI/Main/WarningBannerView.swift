@@ -4,6 +4,7 @@ import SwiftUI
 struct WarningBannerView: View {
     let message: String
     let isError: Bool
+    var settingsTab: String = "Audio"
     
     var body: some View {
         HStack(spacing: 12) {
@@ -28,7 +29,7 @@ struct WarningBannerView: View {
             
             // Action Button
             Button(action: {
-                EventBus.shared.publish(.settingsOpenRequested(tab: "Audio"))
+                EventBus.shared.publish(.settingsOpenRequested(tab: settingsTab))
             }) {
                 HStack(spacing: 4) {
                     Text("Settings")
@@ -54,15 +55,15 @@ struct WarningBannerView: View {
         .padding(.vertical, 10)
         .background(
             ZStack {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .fill(.ultraThinMaterial)
                 
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .fill((isError ? Color.red : Color.orange).opacity(0.05))
             }
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .stroke((isError ? Color.red : Color.orange).opacity(0.15), lineWidth: 0.5)
         )
         .padding(.horizontal, 8)

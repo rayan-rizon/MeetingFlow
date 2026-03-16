@@ -133,7 +133,6 @@ public sealed class OnboardingViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(IsStep3));
             OnPropertyChanged(nameof(IsStep4));
             OnPropertyChanged(nameof(IsStep5));
-            OnPropertyChanged(nameof(IsStep6));
             OnPropertyChanged(nameof(CanGoBack));
             OnPropertyChanged(nameof(CanGoNext));
             OnPropertyChanged(nameof(NextButtonText));
@@ -142,20 +141,21 @@ public sealed class OnboardingViewModel : INotifyPropertyChanged
 
     public AuthViewModel AuthVM { get; } = new AuthViewModel();
 
+    // Steps: 0=Permissions, 1=Auth, 2=Personalize (language+role), 3=Hotkey, 4=Preview, 5=Done
     public bool IsStep1 => CurrentStep == 0;
     public bool IsStep2 => CurrentStep == 1;
-    public bool IsStep3 => CurrentStep == 2;
-    public bool IsStep4 => CurrentStep == 3;
-    public bool IsStep5 => CurrentStep == 4;
-    public bool IsStep6 => CurrentStep == 5;
+    public bool IsStep3 => CurrentStep == 2; // Personalize (merged language + role)
+    public bool IsStep4 => CurrentStep == 3; // Hotkey
+    public bool IsStep5 => CurrentStep == 4; // Preview (how it works)
+    public bool IsStep6 => CurrentStep == 5; // Done
     public bool CanGoBack => CurrentStep > 0;
 
     public bool CanGoNext => CurrentStep switch
     {
         0 => true,
         1 => true, // Allow skipping auth — enforce at first "Start Meeting" click
-        2 => !string.IsNullOrWhiteSpace(OutputLanguage) && !string.IsNullOrWhiteSpace(MeetingAudioLanguage),
-        3 => !string.IsNullOrWhiteSpace(ResolvedRole) && !string.IsNullOrWhiteSpace(YearsOfExperience),
+        2 => !string.IsNullOrWhiteSpace(OutputLanguage) && !string.IsNullOrWhiteSpace(MeetingAudioLanguage)
+             && !string.IsNullOrWhiteSpace(ResolvedRole) && !string.IsNullOrWhiteSpace(YearsOfExperience),
         _ => true
     };
 

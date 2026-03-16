@@ -11,58 +11,131 @@ struct StreamingResponseView: View {
     @ObservedObject var responseManager: ResponseManager
     let fontSize: CGFloat
 
+    @State private var generatingPulse = false
+
     private var streamingText: String { responseManager.streamingText }
     private var displayedResponse: AIResponse? { responseManager.displayedResponse }
+    private var isVisible: Bool {
+        !streamingText.isEmpty || responseManager.isGenerating || displayedResponse != nil
+    }
+
+    /// Question text shown in the header — prefer live streaming question, fall back to completed response.
+    private var activeQuestionText: String? {
+        if let q = responseManager.streamingQuestionText, !q.isEmpty { return q }
+        return displayedResponse?.questionText
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if !streamingText.isEmpty {
-                StreamingTextView(
-                    text: streamingText,
-                    isStreaming: responseManager.isGenerating,
-                    fontSize: fontSize,
-                    weight: .medium
-                )
-                .lineSpacing(5)
-                .padding(16)
-            } else if let response = displayedResponse {
-                VStack(alignment: .leading, spacing: 8) {
-                    if let questionText = response.questionText, !questionText.isEmpty {
-                        HStack(alignment: .top, spacing: 6) {
-                            Text("Q:")
-                                .font(.system(size: max(10, fontSize - 2), weight: .bold, design: .rounded))
-                                .foregroundStyle(.blue)
-                            Text(questionText)
-                                .font(.system(size: max(10, fontSize - 2), weight: .medium, design: .default))
-                                .foregroundStyle(.primary.opacity(0.8))
-                                .italic()
-                        }
-                        .padding(.bottom, 2)
-                    }
+            // ── Card header: label + generating status ─────────────────────
+            HStack(spacing: 6) {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(Color.blue.opacity(0.6))
+                Text("AI RESPONSE")
+                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                    .foregroundStyle(.secondary.opacity(0.55))
+                    .tracking(0.6)
 
+                Spacer()
+
+                if responseManager.isGenerating {
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(Color.blue)
+                            .frame(width: 5, height: 5)
+                            .scaleEffect(generatingPulse ? 1.3 : 0.85)
+                            .opacity(generatingPulse ? 1.0 : 0.5)
+                            .animation(.easeInOut(duration: 0.65).repeatForever(autoreverses: true), value: generatingPulse)
+                        Text("Generating")
+                            .font(.system(size: 9, weight: .semibold, design: .rounded))
+                            .foregroundStyle(Color.blue.opacity(0.75))
+                    }
+                    .onAppear { generatingPulse = true }
+                    .onDisappear { generatingPulse = false }
+                    .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, 10)
+            .padding(.bottom, 7)
+
+            // ── Question context ───────────────────────────────────────────
+            if let q = activeQuestionText, !q.isEmpty {
+                HStack(alignment: .top, spacing: 8) {
+                    Text("Q")
+                        .font(.system(size: 9, weight: .black, design: .rounded))
+                        .foregroundStyle(.white)
+                        .frame(width: 17, height: 17)
+                        .background(Circle().fill(Color.blue.opacity(0.65)))
+                    Text(q)
+                        .font(.system(size: max(10, fontSize - 2), weight: .medium))
+                        .foregroundStyle(.primary.opacity(0.65))
+                        .italic()
+                        .lineLimit(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, 14)
+                .padding(.bottom, 9)
+                .transition(.opacity)
+
+                // Thin divider between Q and answer
+                Rectangle()
+                    .fill(Color.blue.opacity(0.13))
+                    .frame(height: 1)
+                    .padding(.horizontal, 10)
+            }
+
+            // ── Answer content ─────────────────────────────────────────────
+            Group {
+                if !streamingText.isEmpty {
+                    StreamingTextView(
+                        text: streamingText,
+                        isStreaming: responseManager.isGenerating,
+                        fontSize: fontSize,
+                        weight: .medium
+                    )
+                    .lineSpacing(5)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                } else if let response = displayedResponse {
                     FormattedResponseText(text: response.text, fontSize: fontSize)
                         .lineSpacing(5)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 12)
+                } else if responseManager.isGenerating {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ShimmerLine(width: 280)
+                        ShimmerLine(width: 220)
+                        ShimmerLine(width: 250)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                    .transition(.opacity)
                 }
-                .padding(16)
-            } else if responseManager.isGenerating && streamingText.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    ShimmerLine(width: 320)
-                    ShimmerLine(width: 260)
-                    ShimmerLine(width: 290)
-                }
-                .padding(16)
-                .transition(.opacity)
             }
         }
         .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color.blue.opacity(0.05))
+            ZStack {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(LinearGradient(
+                        colors: [Color.blue.opacity(0.09), Color.blue.opacity(0.04)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ))
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(.ultraThinMaterial)
+                    .opacity(0.18)
+            }
         )
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(Color.blue.opacity(0.35), lineWidth: 1)
+                .strokeBorder(Color.blue.opacity(0.28), lineWidth: 1)
         )
+        .shadow(color: Color.blue.opacity(0.08), radius: 10, x: 0, y: 4)
         .padding(.bottom, 12)
-        .opacity((!streamingText.isEmpty || responseManager.isGenerating || displayedResponse != nil) ? 1 : 0)
+        .opacity(isVisible ? 1 : 0)
+        .animation(.easeOut(duration: 0.2), value: responseManager.isGenerating)
+        .animation(.easeOut(duration: 0.2), value: activeQuestionText != nil)
     }
 }

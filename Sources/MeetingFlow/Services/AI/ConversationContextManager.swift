@@ -85,6 +85,14 @@ public final class ConversationContextManager: ObservableObject {
         AppLogger.ai.info("Conversation context cleared for new session")
     }
 
+    /// Restore conversation history from a snapshot (undo support).
+    public func restoreHistory(_ turns: [ConversationTurn]) {
+        history = turns
+        recalculateTokenEstimate()
+        invalidatePromptCache()
+        AppLogger.ai.info("Conversation context restored (\(turns.count) turns)")
+    }
+
     /// Toggle pin state for a transcript turn.
     public func togglePin(_ turnID: UUID) {
         if pinnedTurnIDs.contains(turnID) {
