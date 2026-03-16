@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 
 namespace MeetingFlow.Windows.Controls;
@@ -11,6 +12,9 @@ namespace MeetingFlow.Windows.Controls;
 public partial class CodePanelView : UserControl
 {
     private bool _isProblemTab = true;
+    private bool _isResizing;
+    private Point _resizeStartPoint;
+    private double _resizeStartMaxHeight;
 
     #region Dependency Properties
 
@@ -145,6 +149,18 @@ public partial class CodePanelView : UserControl
     {
         InitializeComponent();
         UpdateTabs();
+
+        // Restore persisted code panel height
+        Loaded += (_, _) =>
+        {
+            var sv = FindContentScrollViewer();
+            if (sv != null)
+            {
+                var saved = Services.AppPreferences.Shared.CodePanelHeight;
+                if (saved >= 150 && saved <= 600)
+                    sv.MaxHeight = saved;
+            }
+        };
     }
 
     private void ProblemTab_Click(object sender, RoutedEventArgs e)
@@ -205,5 +221,63 @@ public partial class CodePanelView : UserControl
     {
         if (!string.IsNullOrEmpty(SolutionCode))
             Clipboard.SetText(SolutionCode);
+    }
+
+    // ── Resize Handle ─────────────────────────────────────────
+
+    private void ResizeHandle_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.LeftButton != MouseButtonState.Pressed) return;
+
+        _isResizing = true;
+        _resizeStartPoint = e.GetPosition(this);
+
+        // Find the content ScrollViewer (Grid.Row=3)
+        var sv = FindContentScrollViewer();
+        _resizeStartMaxHeight = sv?.MaxHeight ?? 350;
+
+        ((UIElement)sender).CaptureMouse();
+        e.Handled = true;
+    }
+
+    private void ResizeHandle_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (!_isResizing) return;
+
+        var current = e.GetPosition(this);
+        // Dragging up (negative delta) = increase panel height
+        double delta = _resizeStartPoint.Y - current.Y;
+        double newHeight = Math.Clamp(_resizeStartMaxHeight + delta, 150, 600);
+
+        var sv = FindContentScrollViewer();
+        if (sv != null)
+            sv.MaxHeight = newHeight;
+    }
+
+    private void ResizeHandle_MouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!_isResizing) return;
+
+        _isResizing = false;
+        ((UIElement)sender).ReleaseMouseCapture();
+
+        // Persist the preferred height
+        var sv = FindContentScrollViewer();
+        if (sv != null)
+            Services.AppPreferences.Shared.CodePanelHeight = sv.MaxHeight;
+    }
+
+    private ScrollViewer? FindContentScrollViewer()
+    {
+        // The ScrollViewer is at Grid.Row="3" inside the root Border > Grid
+        if (Content is Border border && border.Child is Grid grid)
+        {
+            foreach (UIElement child in grid.Children)
+            {
+                if (child is ScrollViewer sv && Grid.GetRow(sv) == 3)
+                    return sv;
+            }
+        }
+        return null;
     }
 }

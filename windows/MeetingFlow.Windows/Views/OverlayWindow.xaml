@@ -19,6 +19,9 @@
         <BooleanToVisibilityConverter x:Key="BoolToVis" />
         <conv:InverseBooleanToVisibilityConverter x:Key="InverseBoolToVis" />
         <conv:StringToVisibilityConverter x:Key="StringToVis" />
+        <conv:ConfidenceScoreToForegroundConverter x:Key="ScoreToForeground" />
+        <conv:ConfidenceScoreToBackgroundConverter x:Key="ScoreToBackground" />
+        <conv:ConfidenceScoreToBorderConverter x:Key="ScoreToBorder" />
 
         <SolidColorBrush x:Key="ShellBaseBrush" Color="#D9000000" />
         <SolidColorBrush x:Key="ShellOverlayBrush" Color="Transparent" />
@@ -85,7 +88,7 @@
 
         <Style x:Key="PrimaryInterviewButton" TargetType="Button" BasedOn="{StaticResource ChromeButton}">
             <Setter Property="Padding" Value="18,0" />
-            <Setter Property="Height" Value="36" />
+            <Setter Property="Height" Value="32" />
             <Setter Property="Background" Value="{StaticResource PrimaryButtonBrush}" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -94,7 +97,7 @@
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="Transparent"
                                 BorderThickness="0"
-                                CornerRadius="18">
+                                CornerRadius="16">
                             <ContentPresenter Margin="{TemplateBinding Padding}"
                                               HorizontalAlignment="Center"
                                               VerticalAlignment="Center" />
@@ -120,7 +123,7 @@
 
         <Style x:Key="ToolbarActionButton" TargetType="Button" BasedOn="{StaticResource ChromeButton}">
             <Setter Property="Padding" Value="14,0" />
-            <Setter Property="Height" Value="32" />
+            <Setter Property="Height" Value="28" />
             <Setter Property="Margin" Value="0,0,8,0" />
         </Style>
 
@@ -349,7 +352,19 @@
                                     <TextBlock Text="{Binding ToggleButtonText}"
                                                FontSize="13"
                                                FontWeight="Bold"
-                                               Foreground="White" />
+                                               Foreground="White"
+                                               Margin="0,0,8,0" />
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Opacity="0.7">
+                                        <Border Style="{StaticResource KeyCapStyle}" BorderBrush="#55FFFFFF">
+                                            <TextBlock Text="Ctrl" FontSize="9" FontWeight="Bold" Foreground="#CCFFFFFF" />
+                                        </Border>
+                                        <Border Style="{StaticResource KeyCapStyle}" BorderBrush="#55FFFFFF">
+                                            <TextBlock Text="Shift" FontSize="9" FontWeight="Bold" Foreground="#CCFFFFFF" />
+                                        </Border>
+                                        <Border Style="{StaticResource KeyCapStyle}" BorderBrush="#55FFFFFF" Margin="0">
+                                            <TextBlock Text="Space" FontSize="9" FontWeight="Bold" Foreground="#CCFFFFFF" />
+                                        </Border>
+                                    </StackPanel>
                                 </StackPanel>
                             </Button>
 
@@ -656,12 +671,12 @@
                                            Foreground="{StaticResource MutedBrush}"
                                            VerticalAlignment="Center" />
 
-                                <!-- Confidence Coach View -->
-                                <Border Background="#1F36C77F" 
-                                        BorderBrush="#4054DA94" 
-                                        BorderThickness="1" 
-                                        CornerRadius="12" 
-                                        Margin="12,0,0,0" 
+                                <!-- Confidence Coach View (dynamic colors per score level) -->
+                                <Border Background="{Binding SpeechCoach.ConfidenceScore, Converter={StaticResource ScoreToBackground}}"
+                                        BorderBrush="{Binding SpeechCoach.ConfidenceScore, Converter={StaticResource ScoreToBorder}}"
+                                        BorderThickness="1"
+                                        CornerRadius="12"
+                                        Margin="12,0,0,0"
                                         Padding="8,2"
                                         VerticalAlignment="Center">
                                     <Border.Style>
@@ -679,17 +694,17 @@
                                         </Style>
                                     </Border.Style>
                                     <StackPanel Orientation="Horizontal">
-                                        <TextBlock FontFamily="Segoe MDL2 Assets" 
-                                                   Text="{Binding SpeechCoach.ScoreIcon}" 
-                                                   FontSize="10" 
-                                                   FontWeight="Bold" 
-                                                   Foreground="{StaticResource GreenBrush}" 
-                                                   VerticalAlignment="Center" 
+                                        <TextBlock FontFamily="Segoe MDL2 Assets"
+                                                   Text="{Binding SpeechCoach.ScoreIcon}"
+                                                   FontSize="10"
+                                                   FontWeight="Bold"
+                                                   Foreground="{Binding SpeechCoach.ConfidenceScore, Converter={StaticResource ScoreToForeground}}"
+                                                   VerticalAlignment="Center"
                                                    Margin="0,0,4,0"/>
-                                        <TextBlock Text="{Binding SpeechCoach.ScoreText}" 
-                                                   FontSize="10" 
-                                                   FontWeight="SemiBold" 
-                                                   Foreground="{StaticResource GreenBrush}" 
+                                        <TextBlock Text="{Binding SpeechCoach.ScoreText}"
+                                                   FontSize="10"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{Binding SpeechCoach.ConfidenceScore, Converter={StaticResource ScoreToForeground}}"
                                                    VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Border>
@@ -771,6 +786,50 @@
                                         </TextBlock>
                                     </Grid>
                                 </Button>
+
+                                <!-- Capture status badge -->
+                                <Border CornerRadius="8" Padding="8,4" Margin="4,0"
+                                        BorderThickness="1"
+                                        BorderBrush="#3300BCD4"
+                                        Visibility="{Binding ScreenCaptureVM.IsBusy, Converter={StaticResource BoolToVis}}">
+                                    <Border.Background>
+                                        <SolidColorBrush Color="#1A00BCD4" />
+                                    </Border.Background>
+                                    <StackPanel Orientation="Horizontal">
+                                        <!-- Step dots -->
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,6,0" VerticalAlignment="Center">
+                                            <Ellipse Width="5" Height="5" Margin="0,0,3,0">
+                                                <Ellipse.Style>
+                                                    <Style TargetType="Ellipse">
+                                                        <Setter Property="Fill" Value="#4400BCD4" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding ScreenCaptureVM.IsAnalyzing}" Value="True">
+                                                                <Setter Property="Fill" Value="#00BCD4" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Ellipse.Style>
+                                            </Ellipse>
+                                            <Ellipse Width="5" Height="5" Margin="0,0,3,0">
+                                                <Ellipse.Style>
+                                                    <Style TargetType="Ellipse">
+                                                        <Setter Property="Fill" Value="#4400BCD4" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding ScreenCaptureVM.IsSolvingCode}" Value="True">
+                                                                <Setter Property="Fill" Value="#00BCD4" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Ellipse.Style>
+                                            </Ellipse>
+                                            <Ellipse Width="5" Height="5" Fill="#4400BCD4" />
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding ScreenCaptureVM.StatusText}"
+                                                   FontSize="9" FontWeight="SemiBold"
+                                                   Foreground="#00BCD4"
+                                                   VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Border>
 
                                 <Button Style="{StaticResource InlineIconButton}"
                                         Command="{Binding ToggleSearchCommand}"
@@ -1168,7 +1227,9 @@
                                                                 </Grid>
 
                                                                 <Border Style="{StaticResource TranscriptBubbleBorderStyle}">
-                                                                    <TextBlock Text="{Binding Text}"
+                                                                    <controls:HighlightTextBlock
+                                                                               FullText="{Binding Text}"
+                                                                               HighlightTerm="{Binding DataContext.SearchQuery, RelativeSource={RelativeSource AncestorType=Window}}"
                                                                                TextWrapping="Wrap"
                                                                                Foreground="{StaticResource TextBrush}"
                                                                                FontSize="{Binding DataContext.TranscriptFontSize, RelativeSource={RelativeSource AncestorType=Window}}"
@@ -1414,6 +1475,7 @@
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
 
                             <!-- Action buttons row (always visible) -->
@@ -1462,6 +1524,36 @@
                                 <controls:CategoryBadge Category="{Binding QuestionCategory}"
                                                          Visibility="{Binding HasResponse, Converter={StaticResource BoolToVis}}"
                                                          Margin="0,0,8,8" />
+                            </WrapPanel>
+
+                            <!-- Response metadata chips (confidence, model, latency, tokens) -->
+                            <WrapPanel Grid.Row="2"
+                                       Visibility="{Binding HasResponse, Converter={StaticResource BoolToVis}}">
+                                <Border Style="{StaticResource FooterChipStyle}">
+                                    <TextBlock FontSize="10" FontWeight="SemiBold"
+                                               Foreground="{StaticResource MutedBrush}">
+                                        <Run Text="{Binding ResponseConfidence, StringFormat='{}{0:F0}%', Mode=OneWay}" />
+                                        <Run Text=" Confidence" />
+                                    </TextBlock>
+                                </Border>
+                                <Border Style="{StaticResource FooterChipStyle}"
+                                        Visibility="{Binding ModelName, Converter={StaticResource StringToVis}}">
+                                    <TextBlock Text="{Binding ModelName}"
+                                               FontSize="10" FontWeight="SemiBold"
+                                               Foreground="{StaticResource MutedBrush}" />
+                                </Border>
+                                <Border Style="{StaticResource FooterChipStyle}"
+                                        Visibility="{Binding LatencyText, Converter={StaticResource StringToVis}}">
+                                    <TextBlock Text="{Binding LatencyText}"
+                                               FontSize="10" FontWeight="SemiBold"
+                                               Foreground="{StaticResource MutedBrush}" />
+                                </Border>
+                                <Border Style="{StaticResource FooterChipStyle}"
+                                        Visibility="{Binding TokenCountText, Converter={StaticResource StringToVis}}">
+                                    <TextBlock Text="{Binding TokenCountText}"
+                                               FontSize="10" FontWeight="SemiBold"
+                                               Foreground="{StaticResource MutedBrush}" />
+                                </Border>
                             </WrapPanel>
                         </Grid>
 

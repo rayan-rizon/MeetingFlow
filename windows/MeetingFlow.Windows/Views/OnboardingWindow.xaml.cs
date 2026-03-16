@@ -1,4 +1,5 @@
 using System.Windows;
+using MeetingFlow.Windows.Services;
 using MeetingFlow.Windows.ViewModels;
 
 namespace MeetingFlow.Windows.Views;
@@ -10,6 +11,7 @@ public partial class OnboardingWindow : Window
         InitializeComponent();
         viewModel.OnComplete += () => DialogResult = true;
         DataContext = viewModel;
+        Loaded += (_, _) => WindowStealthManager.Apply(this, AppPreferences.Shared.StealthMode);
     }
 
     private void OnMinimizeClick(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;

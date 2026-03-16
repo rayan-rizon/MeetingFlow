@@ -129,6 +129,15 @@ public partial class App : Application
         EventBus.Shared.OnResponseComplete += _ => UpdateTrayStats();
         EventBus.Shared.OnSessionEvent += HandleSessionEvent;
         SupabaseService.Shared.PropertyChanged += HandleSupabaseStateChanged;
+
+        // Reactively apply stealth mode to all windows when the preference changes
+        AppPreferences.Shared.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(AppPreferences.StealthMode))
+            {
+                Dispatcher.InvokeAsync(() => WindowStealthManager.ApplyToAll());
+            }
+        };
     }
 
     private void ShowOverlay()

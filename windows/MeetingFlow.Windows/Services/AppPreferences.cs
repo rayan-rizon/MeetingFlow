@@ -1,5 +1,7 @@
 using System;
+using System.ComponentModel;
 using System.IO;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 
 namespace MeetingFlow.Windows.Services;
@@ -7,9 +9,12 @@ namespace MeetingFlow.Windows.Services;
 /// <summary>
 /// Lightweight JSON-backed preferences store for the Windows app.
 /// Mirrors the AppStorage / UserDefaults usage on macOS.
+/// Implements INotifyPropertyChanged so consumers (e.g. App.xaml.cs)
+/// can react to preference changes like stealth mode toggling.
 /// </summary>
-public sealed class AppPreferences
+public sealed class AppPreferences : INotifyPropertyChanged
 {
+    public event PropertyChangedEventHandler? PropertyChanged;
     public static readonly AppPreferences Shared = new();
 
     private readonly object _lock = new();
@@ -38,6 +43,12 @@ public sealed class AppPreferences
     {
         get => _data.OverlayHeight;
         set => Update(d => d.OverlayHeight = value);
+    }
+
+    public double CodePanelHeight
+    {
+        get => _data.CodePanelHeight;
+        set => Update(d => d.CodePanelHeight = value);
     }
 
     public bool OverlayExpanded
@@ -157,13 +168,15 @@ public sealed class AppPreferences
         }
     }
 
-    private void Update(Action<AppPreferencesData> mutator)
+    private void Update(Action<AppPreferencesData> mutator, [CallerMemberName] string? propertyName = null)
     {
         lock (_lock)
         {
             mutator(_data);
             Persist();
         }
+
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
     }
 
     private AppPreferencesData Load()
@@ -205,6 +218,7 @@ public sealed class AppPreferences
         public bool OnboardingComplete { get; set; }
         public double OverlayWidth { get; set; } = 720;
         public double OverlayHeight { get; set; } = 360;
+        public double CodePanelHeight { get; set; } = 350;
         public bool OverlayExpanded { get; set; }
         public double OverlayOpacity { get; set; } = 0.95;
         public double TranscriptFontSize { get; set; } = 13.0;

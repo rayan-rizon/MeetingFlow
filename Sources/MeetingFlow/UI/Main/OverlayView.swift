@@ -178,13 +178,15 @@ struct OverlayView: View {
                     emptyState
                 }
 
-                Spacer(minLength: 0)
-                
                 // ── Code Panel (Screen Capture) ───────────────────
                 if captureVM.showCodePanel {
+                    Spacer(minLength: 4).frame(maxHeight: 8)
+
                     CodePanelView(viewModel: captureVM)
                         .padding(.horizontal, 12)
                         .padding(.bottom, 6)
+                } else {
+                    Spacer(minLength: 0)
                 }
 
                 // ── Silence Coach ──────────────────────────────────
@@ -287,10 +289,10 @@ struct OverlayView: View {
                 // Screen Capture button (greyed for free users with Pro badge)
                 if captureVM.isPremiumUser {
                     TranscriptActionButton(
-                        icon: captureVM.isCapturing || captureVM.isAnalyzing ? "camera.fill" : "camera",
-                        color: captureVM.isCapturing || captureVM.isAnalyzing ? .cyan : .secondary,
+                        icon: captureVM.isCapturing || captureVM.isAnalyzing || captureVM.isSolving ? "camera.fill" : "camera",
+                        color: captureVM.isCapturing || captureVM.isAnalyzing || captureVM.isSolving ? .cyan : .secondary,
                         tooltip: "Capture screen (⌥⌘S)",
-                        isActive: captureVM.isCapturing || captureVM.isAnalyzing,
+                        isActive: captureVM.isCapturing || captureVM.isAnalyzing || captureVM.isSolving,
                         action: { captureVM.captureAndAnalyze() }
                     )
                 } else {
@@ -301,6 +303,15 @@ struct OverlayView: View {
                         isActive: false,
                         action: { EventBus.shared.publish(.settingsOpenRequested(tab: "Subscription")) }
                     )
+                }
+
+                // Capture status badge
+                if !captureVM.captureStatus.isEmpty {
+                    CaptureStatusBadge(
+                        status: captureVM.captureStatus,
+                        isBusy: captureVM.isCapturing || captureVM.isAnalyzing || captureVM.isSolving
+                    )
+                    .transition(.opacity.combined(with: .scale))
                 }
             }
             .opacity(hovering ? 1.0 : 0.75)
@@ -905,6 +916,72 @@ struct TranscriptActionButton: View {
     }
 }
 
+// MARK: - Capture Status Badge
+
+/// Stepper-style badge showing the screen capture pipeline progress.
+/// Shows phase dots + icon + label so the user always knows the current step.
+struct CaptureStatusBadge: View {
+    let status: String
+    let isBusy: Bool
+
+    /// Current step index: 0 = capture, 1 = analyze, 2 = generate, 3 = done, -1 = other.
+    private var currentStep: Int {
+        if status.contains("Capturing") { return 0 }
+        if status.contains("Analyzing") { return 1 }
+        if status.contains("Generating") { return 2 }
+        if status.contains("Done") { return 3 }
+        return -1
+    }
+
+    private let stepIcons = ["camera.fill", "sparkle.magnifyingglass", "cpu", "checkmark.circle.fill"]
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if currentStep >= 0, currentStep < 3 {
+                // Step dots — filled = completed, pulsing = current, dim = pending
+                HStack(spacing: 3) {
+                    ForEach(0..<3, id: \.self) { i in
+                        Circle()
+                            .fill(i < currentStep ? Color.cyan : (i == currentStep ? Color.cyan : Color.primary.opacity(0.15)))
+                            .frame(width: 5, height: 5)
+                            .overlay(
+                                Circle()
+                                    .stroke(Color.cyan.opacity(0.5), lineWidth: 1)
+                                    .frame(width: 9, height: 9)
+                                    .opacity(i == currentStep ? 1 : 0)
+                            )
+                            .scaleEffect(i == currentStep ? 1.3 : 1.0)
+                            .animation(.easeInOut(duration: 0.3), value: currentStep)
+                    }
+                }
+
+                Image(systemName: stepIcons[currentStep])
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(.cyan)
+            } else if currentStep == 3 {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(.green)
+            }
+
+            Text(status)
+                .font(.system(size: 9, weight: .semibold, design: .rounded))
+                .foregroundStyle(isBusy ? .cyan : .green)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill((isBusy ? Color.cyan : Color.green).opacity(0.1))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .stroke((isBusy ? Color.cyan : Color.green).opacity(0.2), lineWidth: 1)
+                )
+        )
+        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: status)
+    }
+}
 
 // MARK: - System Audio Indicator (Confidence Spikes)
 

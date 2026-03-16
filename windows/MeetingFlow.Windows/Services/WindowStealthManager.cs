@@ -14,17 +14,24 @@ internal static class WindowStealthManager
     {
         try
         {
-            var handle = new WindowInteropHelper(window).Handle;
+            var helper = new WindowInteropHelper(window);
+            var handle = helper.EnsureHandle();
             if (handle == IntPtr.Zero)
             {
+                AppLogger.UI.Warning("Stealth mode: unable to obtain window handle");
                 return;
             }
 
-            SetWindowDisplayAffinity(handle, enabled ? WdaExcludeFromCapture : WdaNone);
+            bool success = SetWindowDisplayAffinity(handle, enabled ? WdaExcludeFromCapture : WdaNone);
+            if (!success)
+            {
+                int error = Marshal.GetLastWin32Error();
+                AppLogger.UI.Warning($"SetWindowDisplayAffinity failed with Win32 error {error} (stealth={enabled})");
+            }
         }
         catch (Exception ex)
         {
-            AppLogger.UI.Debug($"Stealth mode unavailable: {ex.Message}");
+            AppLogger.UI.Warning($"Stealth mode unavailable: {ex.Message}");
         }
     }
 
@@ -43,6 +50,6 @@ internal static class WindowStealthManager
         }
     }
 
-    [DllImport("user32.dll")]
+    [DllImport("user32.dll", SetLastError = true)]
     private static extern bool SetWindowDisplayAffinity(IntPtr hWnd, uint dwAffinity);
 }

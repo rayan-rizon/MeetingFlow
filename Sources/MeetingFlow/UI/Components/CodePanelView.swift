@@ -9,15 +9,21 @@ struct CodePanelView: View {
 
     @State private var copiedProblem = false
     @State private var copiedSolution = false
+    @AppStorage("codePanelHeight") private var codePanelHeight: Double = 350
+    @State private var isResizeHovered = false
+    @State private var dragStartHeight: Double = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            // Drag-to-resize handle
+            resizeHandle
+
             // Header with tabs and dismiss
             codeHeader
 
             Divider().opacity(0.15)
 
-            // Content area
+            // Content area with user-resizable height
             Group {
                 switch viewModel.selectedTab {
                 case .problem:
@@ -26,7 +32,7 @@ struct CodePanelView: View {
                     solutionTab
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, maxHeight: codePanelHeight, alignment: .leading)
         }
         .background(Material.ultraThinMaterial)
         .clipShape(RoundedRectangle(cornerRadius: 10))
@@ -35,6 +41,40 @@ struct CodePanelView: View {
                 .stroke(Color.primary.opacity(0.06), lineWidth: 1)
         )
         .transition(.move(edge: .bottom).combined(with: .opacity))
+    }
+
+    // MARK: - Resize Handle
+
+    private var resizeHandle: some View {
+        VStack(spacing: 0) {
+            Capsule()
+                .fill(Color.primary.opacity(isResizeHovered ? 0.35 : 0.15))
+                .frame(width: 40, height: 4)
+                .animation(.easeInOut(duration: 0.15), value: isResizeHovered)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 14)
+        .contentShape(Rectangle())
+        .onHover { hovering in
+            isResizeHovered = hovering
+            if hovering {
+                NSCursor.resizeUpDown.push()
+            } else {
+                NSCursor.pop()
+            }
+        }
+        .gesture(
+            DragGesture()
+                .onChanged { value in
+                    if dragStartHeight == 0 { dragStartHeight = codePanelHeight }
+                    // Dragging up (negative y) = larger panel
+                    let newHeight = dragStartHeight - value.translation.height
+                    codePanelHeight = min(max(newHeight, 150), 600)
+                }
+                .onEnded { _ in
+                    dragStartHeight = 0
+                }
+        )
     }
 
     // MARK: - Header
@@ -128,7 +168,7 @@ struct CodePanelView: View {
     // MARK: - Problem Tab
 
     private var problemTab: some View {
-        ScrollView(.vertical, showsIndicators: false) {
+        ScrollView(.vertical, showsIndicators: true) {
             VStack(alignment: .leading, spacing: 10) {
                 if let result = viewModel.analysisResult {
                     // Problem statement
@@ -136,16 +176,17 @@ struct CodePanelView: View {
                         VStack(alignment: .leading, spacing: 6) {
                             HStack {
                                 Text("PROBLEM")
-                                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                                    .font(.system(size: 10, weight: .bold, design: .rounded))
                                     .foregroundStyle(.secondary)
                                 Spacer()
                                 copyButton(text: result.problemStatement, copied: $copiedProblem)
                             }
 
                             Text(result.problemStatement)
-                                .font(.system(size: 12, weight: .regular))
+                                .font(.system(size: 13, weight: .regular))
                                 .foregroundStyle(.primary.opacity(0.9))
                                 .textSelection(.enabled)
+                                .lineSpacing(3)
                         }
                     }
 
@@ -153,7 +194,7 @@ struct CodePanelView: View {
                     if !result.extractedCode.isEmpty, result.extractedCode != "none" {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("CODE")
-                                .font(.system(size: 9, weight: .bold, design: .rounded))
+                                .font(.system(size: 10, weight: .bold, design: .rounded))
                                 .foregroundStyle(.secondary)
 
                             SyntaxHighlightedCodeView(
@@ -167,11 +208,11 @@ struct CodePanelView: View {
                     if !result.constraints.isEmpty {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("CONSTRAINTS")
-                                .font(.system(size: 9, weight: .bold, design: .rounded))
+                                .font(.system(size: 10, weight: .bold, design: .rounded))
                                 .foregroundStyle(.secondary)
 
                             Text(result.constraints)
-                                .font(.system(size: 11, weight: .regular, design: .monospaced))
+                                .font(.system(size: 12, weight: .regular, design: .monospaced))
                                 .foregroundStyle(.yellow.opacity(0.8))
                         }
                     }
@@ -182,24 +223,24 @@ struct CodePanelView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
         }
-        .frame(maxHeight: 200)
     }
 
     // MARK: - Solution Tab
 
     private var solutionTab: some View {
-        ScrollView(.vertical, showsIndicators: false) {
+        ScrollView(.vertical, showsIndicators: true) {
             VStack(alignment: .leading, spacing: 10) {
                 if let sol = viewModel.solution {
                     // Approach
                     if !sol.approach.isEmpty {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("APPROACH")
-                                .font(.system(size: 9, weight: .bold, design: .rounded))
+                                .font(.system(size: 10, weight: .bold, design: .rounded))
                                 .foregroundStyle(.secondary)
                             Text(sol.approach)
-                                .font(.system(size: 12, weight: .regular))
+                                .font(.system(size: 13, weight: .regular))
                                 .foregroundStyle(.primary.opacity(0.9))
+                                .lineSpacing(3)
                         }
                     }
 
@@ -218,7 +259,7 @@ struct CodePanelView: View {
                         VStack(alignment: .leading, spacing: 6) {
                             HStack {
                                 Text("SOLUTION")
-                                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                                    .font(.system(size: 10, weight: .bold, design: .rounded))
                                     .foregroundStyle(.secondary)
                                 Spacer()
                                 copyButton(text: sol.code, copied: $copiedSolution)
@@ -235,11 +276,12 @@ struct CodePanelView: View {
                     if !sol.explanation.isEmpty {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("EXPLANATION")
-                                .font(.system(size: 9, weight: .bold, design: .rounded))
+                                .font(.system(size: 10, weight: .bold, design: .rounded))
                                 .foregroundStyle(.secondary)
                             Text(sol.explanation)
-                                .font(.system(size: 11, weight: .regular))
+                                .font(.system(size: 12, weight: .regular))
                                 .foregroundStyle(.primary.opacity(0.85))
+                                .lineSpacing(2)
                         }
                     }
                 } else if viewModel.isSolving {
@@ -253,7 +295,6 @@ struct CodePanelView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
         }
-        .frame(maxHeight: 200)
     }
 
     // MARK: - Helpers
@@ -326,11 +367,12 @@ struct SyntaxHighlightedCodeView: View {
     let language: String
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        ScrollView([.horizontal, .vertical], showsIndicators: true) {
             Text(attributedCode)
-                .font(.system(size: 11, weight: .regular, design: .monospaced))
+                .font(.system(size: 12, weight: .regular, design: .monospaced))
                 .textSelection(.enabled)
-                .padding(10)
+                .lineSpacing(3)
+                .padding(12)
         }
         .background(Color.black.opacity(0.35))
         .clipShape(RoundedRectangle(cornerRadius: 8))

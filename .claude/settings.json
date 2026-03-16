@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Read(//Users/rayanrizon/Desktop/New\\\\ Project/Meeting\\\\ Flow/windows/MeetingFlow.Windows/Views/**)",
+      "Read(//Users/rayanrizon/Desktop/New\\\\ Project/Meeting\\\\ Flow/windows/MeetingFlow.Windows/**)",
+      "Read(//Users/rayanrizon/Desktop/New\\\\ Project/Meeting\\\\ Flow/Sources/MeetingFlow/UI/Extensions/**)",
+      "Bash(find '/Users/rayanrizon/Desktop/New Project/Meeting Flow/windows' -name *.csproj)"
+    ]
+  }
+}
