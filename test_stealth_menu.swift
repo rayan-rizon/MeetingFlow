@@ -1,3 +1,0 @@
-import AppKit
-
-print("Testing")

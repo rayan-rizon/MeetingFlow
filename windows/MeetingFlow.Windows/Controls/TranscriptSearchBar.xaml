@@ -1,7 +1,13 @@
 <UserControl x:Class="MeetingFlow.Windows.Controls.TranscriptSearchBar"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:conv="clr-namespace:MeetingFlow.Windows.Converters"
              x:Name="SearchBarRoot">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
+        <conv:StringToVisibilityConverter x:Key="StringToVis" />
+    </UserControl.Resources>
+    
     <!--
         Compact transcript search bar matching macOS TranscriptSearchBar.swift.
         Slides in at the top of the transcript panel with magnifying glass, clear, pin count, and Done button.
@@ -47,7 +53,7 @@
             <!-- Magnifying glass icon -->
             <TextBlock Grid.Column="0"
                        Text="&#xE721;"
-                       FontFamily="Segoe MDL2 Assets"
+                       FontFamily="Segoe Fluent Icons"
                        FontSize="10"
                        Foreground="{DynamicResource TextSecondaryBrush}"
                        VerticalAlignment="Center"
@@ -73,7 +79,7 @@
                     Background="Transparent" BorderThickness="0" Cursor="Hand"
                     Padding="4,2" Margin="4,0,0,0">
                 <TextBlock Text="&#xE711;"
-                           FontFamily="Segoe MDL2 Assets"
+                           FontFamily="Segoe Fluent Icons"
                            FontSize="10"
                            Foreground="{DynamicResource TextSecondaryBrush}" />
             </Button>
@@ -85,7 +91,7 @@
                 <Border Width="1" Background="{DynamicResource AdaptiveStrokeBrush}"
                         Margin="0,2,8,2" />
                 <TextBlock Text="&#xE718;"
-                           FontFamily="Segoe MDL2 Assets"
+                           FontFamily="Segoe Fluent Icons"
                            FontSize="8"
                            Foreground="{DynamicResource PinActiveBrush}"
                            VerticalAlignment="Center"

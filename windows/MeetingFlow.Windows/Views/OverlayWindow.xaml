@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:conv="clr-namespace:MeetingFlow.Windows.Converters"
         xmlns:controls="clr-namespace:MeetingFlow.Windows.Controls"
+    xmlns:iconPacks="http://metro.mahapps.com/winfx/xaml/iconpacks"
         Title="Meeting Flow"
         Width="600"
         Height="320"
@@ -22,6 +23,8 @@
         <conv:ConfidenceScoreToForegroundConverter x:Key="ScoreToForeground" />
         <conv:ConfidenceScoreToBackgroundConverter x:Key="ScoreToBackground" />
         <conv:ConfidenceScoreToBorderConverter x:Key="ScoreToBorder" />
+        <conv:BoolToFocusModeColorConverter x:Key="BoolToFocusModeColorConverter" />
+        <conv:FocusModeFontSizeConverter x:Key="FocusModeFontSizeConverter" />
 
         <SolidColorBrush x:Key="ShellBaseBrush" Color="#D9000000" />
         <SolidColorBrush x:Key="ShellOverlayBrush" Color="Transparent" />
@@ -196,7 +199,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border Background="{TemplateBinding Background}">
-                            <TextBlock FontFamily="Segoe MDL2 Assets" 
+                            <TextBlock FontFamily="Segoe Fluent Icons" 
                                        Text="&#xE718;" 
                                        FontSize="12" 
                                        Foreground="{TemplateBinding Foreground}"/>
@@ -214,7 +217,7 @@
                         <Setter.Value>
                             <ControlTemplate TargetType="Button">
                                 <Border Background="{TemplateBinding Background}">
-                                    <TextBlock FontFamily="Segoe MDL2 Assets" 
+                                    <TextBlock FontFamily="Segoe Fluent Icons" 
                                                Text="&#xE840;" 
                                                FontSize="12" 
                                                Foreground="{TemplateBinding Foreground}"/>
@@ -326,7 +329,8 @@
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Grid Width="24" Height="24" Margin="0,0,10,0">
+                            <!-- App Icon + Label -->
+                            <Grid Width="24" Height="24" Margin="0,0,4,0">
                                 <Ellipse>
                                     <Ellipse.Fill>
                                         <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
@@ -338,43 +342,99 @@
                                 <Control Style="{StaticResource WavingBarsControl}" Foreground="#FFFDF4E6" Margin="0,1,0,0" />
                             </Grid>
 
-                            <Button Style="{StaticResource PrimaryInterviewButton}"
-                                    Command="{Binding ToggleListeningCommand}"
-                                    AutomationProperties.Name="{Binding ToggleButtonText}"
-                                    Margin="0,0,10,0">
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock FontFamily="Segoe MDL2 Assets"
-                                               Text="&#xE720;"
-                                               FontSize="12"
-                                               Foreground="White"
-                                               VerticalAlignment="Center"
-                                               Margin="0,0,8,0" />
-                                    <TextBlock Text="{Binding ToggleButtonText}"
-                                               FontSize="13"
-                                               FontWeight="Bold"
-                                               Foreground="White"
-                                               Margin="0,0,8,0" />
-                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Opacity="0.7">
-                                        <Border Style="{StaticResource KeyCapStyle}" BorderBrush="#55FFFFFF">
-                                            <TextBlock Text="Ctrl" FontSize="9" FontWeight="Bold" Foreground="#CCFFFFFF" />
-                                        </Border>
-                                        <Border Style="{StaticResource KeyCapStyle}" BorderBrush="#55FFFFFF">
-                                            <TextBlock Text="Shift" FontSize="9" FontWeight="Bold" Foreground="#CCFFFFFF" />
-                                        </Border>
-                                        <Border Style="{StaticResource KeyCapStyle}" BorderBrush="#55FFFFFF" Margin="0">
-                                            <TextBlock Text="Space" FontSize="9" FontWeight="Bold" Foreground="#CCFFFFFF" />
-                                        </Border>
-                                    </StackPanel>
-                                </StackPanel>
-                            </Button>
+                            <TextBlock Text="Meeting Flow"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Foreground="{StaticResource SecondaryBrush}"
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,8,0" />
 
-                            <!-- Meeting Duration Timer -->
+                            <!-- Auth/Start control state area -->
+                            <Grid VerticalAlignment="Center">
+                                <!-- Connecting state -->
+                                <Border Background="#14FFFFFF"
+                                        BorderBrush="#20FFFFFF"
+                                        BorderThickness="1"
+                                        CornerRadius="14"
+                                        Padding="10,5"
+                                        Visibility="{Binding IsAuthLoading, Converter={StaticResource BoolToVis}}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="Connecting..."
+                                                   FontSize="12"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{StaticResource TextBrush}" />
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Sign in state -->
+                                <Button Command="{Binding SignInCommand}"
+                                        AutomationProperties.Name="Sign In"
+                                        Margin="0">
+                                    <Button.Style>
+                                        <Style TargetType="Button" BasedOn="{StaticResource PrimaryInterviewButton}">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <MultiDataTrigger>
+                                                    <MultiDataTrigger.Conditions>
+                                                        <Condition Binding="{Binding IsAuthenticated}" Value="False" />
+                                                        <Condition Binding="{Binding IsAuthLoading}" Value="False" />
+                                                    </MultiDataTrigger.Conditions>
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </MultiDataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                    <StackPanel Orientation="Horizontal">
+                                        <iconPacks:PackIconMaterial Kind="Login"
+                                                                    Width="12" Height="12"
+                                                                    Foreground="White"
+                                                                    VerticalAlignment="Center"
+                                                                    Margin="0,0,6,0" />
+                                        <TextBlock Text="Sign In"
+                                                   FontSize="13"
+                                                   FontWeight="Bold"
+                                                   Foreground="White" />
+                                    </StackPanel>
+                                </Button>
+
+                                <!-- Start/Stop state -->
+                                <Button Command="{Binding ToggleListeningCommand}"
+                                        AutomationProperties.Name="{Binding ToggleButtonText}"
+                                        Margin="0">
+                                    <Button.Style>
+                                        <Style TargetType="Button" BasedOn="{StaticResource PrimaryInterviewButton}">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <MultiDataTrigger>
+                                                    <MultiDataTrigger.Conditions>
+                                                        <Condition Binding="{Binding IsAuthenticated}" Value="True" />
+                                                        <Condition Binding="{Binding IsAuthLoading}" Value="False" />
+                                                    </MultiDataTrigger.Conditions>
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </MultiDataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                    <StackPanel Orientation="Horizontal">
+                                        <iconPacks:PackIconMaterial Kind="Microphone"
+                                                                    Width="12" Height="12"
+                                                                    Foreground="White"
+                                                                    VerticalAlignment="Center"
+                                                                    Margin="0,0,6,0" />
+                                        <TextBlock Text="{Binding ToggleButtonText}"
+                                                   FontSize="13"
+                                                   FontWeight="Bold"
+                                                   Foreground="White" />
+                                    </StackPanel>
+                                </Button>
+                            </Grid>
+
                             <Border Background="#11FFFFFF"
                                     BorderBrush="#20FFFFFF"
                                     BorderThickness="1"
                                     CornerRadius="12"
                                     Padding="8,4"
-                                    Margin="0,0,10,0"
+                                    Margin="6,0,0,0"
                                     VerticalAlignment="Center"
                                     Visibility="{Binding IsListening, Converter={StaticResource BoolToVis}}">
                                 <StackPanel Orientation="Horizontal">
@@ -387,91 +447,51 @@
                                 </StackPanel>
                             </Border>
 
-                            <!-- Divider between primary button and actions -->
-                            <Rectangle Width="1" Height="20" Fill="#30FFFFFF" Margin="4,0,10,0" VerticalAlignment="Center" />
+                            <Rectangle Width="1" Height="20" Fill="#30FFFFFF" Margin="8,0,8,0" VerticalAlignment="Center" />
 
+                            <!-- macOS parity: New Session + Show/Hide -->
                             <Button Style="{StaticResource ToolbarActionButton}"
                                     Command="{Binding ClearHistoryCommand}"
-                                    AutomationProperties.Name="New Session">
+                                    ToolTip="New session">
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBlock FontFamily="Segoe MDL2 Assets"
-                                               Text="&#xE710;"
-                                               FontSize="13"
-                                               Foreground="{StaticResource TextBrush}"
-                                               VerticalAlignment="Center"
-                                               Margin="0,0,8,0" />
+                                    <iconPacks:PackIconMaterial Kind="PlusCircleOutline"
+                                                                Width="12" Height="12"
+                                                                Margin="0,0,6,0"
+                                                                Foreground="{StaticResource TextBrush}" />
                                     <TextBlock Text="New Session"
-                                               FontSize="13"
+                                               FontSize="12"
                                                FontWeight="SemiBold"
-                                               Foreground="{StaticResource TextBrush}"
-                                               Margin="0,0,10,0" />
-                                    <StackPanel Orientation="Horizontal">
-                                        <Border Style="{StaticResource KeyCapStyle}">
-                                            <TextBlock Text="Ctrl"
-                                                       FontSize="10"
-                                                       FontWeight="Bold"
-                                                       Foreground="{StaticResource MutedBrush}" />
-                                        </Border>
-                                        <Border Style="{StaticResource KeyCapStyle}" Margin="0">
-                                            <TextBlock Text="N"
-                                                       FontSize="10"
-                                                       FontWeight="Bold"
-                                                       Foreground="{StaticResource MutedBrush}" />
-                                        </Border>
-                                    </StackPanel>
+                                               Foreground="{StaticResource TextBrush}" />
                                 </StackPanel>
                             </Button>
 
                             <Button Style="{StaticResource ToolbarActionButton}"
                                     Command="{Binding ToggleExpandedCommand}"
-                                    AutomationProperties.Name="Toggle expanded view"
-                                    Margin="0">
+                                    ToolTip="Show or hide transcript">
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBlock FontFamily="Segoe MDL2 Assets"
-                                               Text="&#xE78B;"
-                                               FontSize="13"
-                                               Foreground="{StaticResource TextBrush}"
-                                               VerticalAlignment="Center"
-                                               Margin="0,0,8,0" />
+                                    <iconPacks:PackIconMaterial Kind="EyeOutline"
+                                                                Width="12" Height="12"
+                                                                Margin="0,0,6,0"
+                                                                Foreground="{StaticResource TextBrush}" />
                                     <TextBlock Text="Show/Hide"
-                                               FontSize="13"
+                                               FontSize="12"
                                                FontWeight="SemiBold"
-                                               Foreground="{StaticResource TextBrush}"
-                                               Margin="0,0,10,0" />
-                                    <StackPanel Orientation="Horizontal">
-                                        <Border Style="{StaticResource KeyCapStyle}">
-                                            <TextBlock Text="Ctrl"
-                                                       FontSize="10"
-                                                       FontWeight="Bold"
-                                                       Foreground="{StaticResource MutedBrush}" />
-                                        </Border>
-                                        <Border Style="{StaticResource KeyCapStyle}">
-                                            <TextBlock Text="Shift"
-                                                       FontSize="10"
-                                                       FontWeight="Bold"
-                                                       Foreground="{StaticResource MutedBrush}" />
-                                        </Border>
-                                        <Border Style="{StaticResource KeyCapStyle}" Margin="0">
-                                            <TextBlock Text="Space"
-                                                       FontSize="10"
-                                                       FontWeight="Bold"
-                                                       Foreground="{StaticResource MutedBrush}" />
-                                        </Border>
-                                    </StackPanel>
+                                               Foreground="{StaticResource TextBrush}" />
                                 </StackPanel>
                             </Button>
+
+
                         </StackPanel>
 
                         <Button x:Name="SettingsGearButton"
                                 Grid.Column="1"
                                 Style="{StaticResource ToolbarIconButton}"
                                 Command="{Binding ToggleSettingsPopupCommand}">
-                            <TextBlock FontFamily="Segoe MDL2 Assets"
-                                       Text="&#xE713;"
-                                       FontSize="12"
-                                       Foreground="{StaticResource TextBrush}"
-                                       HorizontalAlignment="Center"
-                                       VerticalAlignment="Center" />
+                            <iconPacks:PackIconMaterial Kind="CogOutline"
+                                                        Width="12" Height="12"
+                                                        Foreground="{StaticResource TextBrush}"
+                                                        HorizontalAlignment="Center"
+                                                        VerticalAlignment="Center" />
                         </Button>
 
                         <!-- Settings Popover Popup -->
@@ -540,7 +560,7 @@
                                                 HorizontalContentAlignment="Left"
                                                 Padding="10,5">
                                             <StackPanel Orientation="Horizontal">
-                                                <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE713;"
+                                                <TextBlock FontFamily="Segoe Fluent Icons" Text="&#xE713;"
                                                            FontSize="12" Foreground="{StaticResource TextBrush}"
                                                            VerticalAlignment="Center" Margin="0,0,8,0" />
                                                 <TextBlock Text="Full Settings" FontSize="13"
@@ -555,7 +575,7 @@
                                                 HorizontalContentAlignment="Left"
                                                 Padding="10,5">
                                             <StackPanel Orientation="Horizontal">
-                                                <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE7E8;"
+                                                <TextBlock FontFamily="Segoe Fluent Icons" Text="&#xE7E8;"
                                                            FontSize="12" Foreground="{StaticResource MutedBrush}"
                                                            VerticalAlignment="Center" Margin="0,0,8,0" />
                                                 <TextBlock Text="Quit Meeting Flow" FontSize="13"
@@ -580,7 +600,7 @@
                                                     HorizontalContentAlignment="Left"
                                                     Padding="10,5">
                                                 <StackPanel Orientation="Horizontal">
-                                                    <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE748;"
+                                                    <TextBlock FontFamily="Segoe Fluent Icons" Text="&#xE748;"
                                                                FontSize="12" Foreground="#FF8787"
                                                                VerticalAlignment="Center" Margin="0,0,8,0" />
                                                     <TextBlock Text="Sign Out" FontSize="13" Foreground="#FF8787" />
@@ -594,7 +614,7 @@
                                                     HorizontalContentAlignment="Left"
                                                     Padding="10,5">
                                                 <StackPanel Orientation="Horizontal">
-                                                    <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE77B;"
+                                                    <TextBlock FontFamily="Segoe Fluent Icons" Text="&#xE77B;"
                                                                FontSize="12" Foreground="{StaticResource AccentBrush}"
                                                                VerticalAlignment="Center" Margin="0,0,8,0" />
                                                     <TextBlock Text="Sign In" FontSize="13" Foreground="{StaticResource AccentBrush}" />
@@ -625,7 +645,7 @@
                                 Padding="8,4"
                                 Visibility="{Binding ShowUsageApproachingLimitBanner, Converter={StaticResource BoolToVis}}">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock FontFamily="Segoe MDL2 Assets"
+                                <TextBlock FontFamily="Segoe Fluent Icons"
                                            Text="&#xE7BA;"
                                            FontSize="10"
                                            Foreground="#FF9800"
@@ -694,7 +714,7 @@
                                         </Style>
                                     </Border.Style>
                                     <StackPanel Orientation="Horizontal">
-                                        <TextBlock FontFamily="Segoe MDL2 Assets"
+                                        <TextBlock FontFamily="Segoe Fluent Icons"
                                                    Text="{Binding SpeechCoach.ScoreIcon}"
                                                    FontSize="10"
                                                    FontWeight="Bold"
@@ -721,7 +741,7 @@
                                         VerticalAlignment="Center"
                                         Visibility="{Binding UsageRemainingText, Converter={StaticResource StringToVis}}">
                                     <StackPanel Orientation="Horizontal">
-                                        <TextBlock FontFamily="Segoe MDL2 Assets"
+                                        <TextBlock FontFamily="Segoe Fluent Icons"
                                                    Text="&#xE916;"
                                                    FontSize="9"
                                                    Foreground="{StaticResource AccentBrush}"
@@ -745,7 +765,7 @@
                                         Visibility="{Binding HasScreenContext, Converter={StaticResource BoolToVis}}"
                                         VerticalAlignment="Center">
                                     <StackPanel Orientation="Horizontal">
-                                        <TextBlock FontFamily="Segoe MDL2 Assets"
+                                        <TextBlock FontFamily="Segoe Fluent Icons"
                                                    Text="&#xE77B;"
                                                    FontSize="9"
                                                    Foreground="{StaticResource BlueBrush}"
@@ -765,7 +785,7 @@
                                         AutomationProperties.Name="Capture screen for code analysis"
                                         ToolTip="Capture Screen for Code Analysis (Ctrl+Alt+S)">
                                     <Grid Width="18" Height="18">
-                                        <TextBlock FontFamily="Segoe MDL2 Assets"
+                                        <TextBlock FontFamily="Segoe Fluent Icons"
                                                    Text="&#xE722;"
                                                    FontSize="14"
                                                    HorizontalAlignment="Center"
@@ -832,10 +852,11 @@
                                 </Border>
 
                                 <Button Style="{StaticResource InlineIconButton}"
-                                        Command="{Binding ToggleSearchCommand}"
-                                        AutomationProperties.Name="Search transcript">
-                                    <TextBlock FontFamily="Segoe MDL2 Assets"
-                                               Text="&#xE721;"
+                                        Command="{Binding ToggleFocusCommand}"
+                                        AutomationProperties.Name="Focus Mode (Enlarge text)"
+                                        ToolTip="Focus Mode">
+                                    <TextBlock FontFamily="Segoe Fluent Icons"
+                                               Text="&#xE71B;"
                                                FontSize="14"
                                                HorizontalAlignment="Center"
                                                VerticalAlignment="Center">
@@ -843,7 +864,7 @@
                                             <Style TargetType="TextBlock">
                                                 <Setter Property="Foreground" Value="{StaticResource SecondaryBrush}" />
                                                 <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsSearching}" Value="True">
+                                                    <DataTrigger Binding="{Binding FocusMode}" Value="True">
                                                         <Setter Property="Foreground" Value="{StaticResource BlueBrush}" />
                                                     </DataTrigger>
                                                 </Style.Triggers>
@@ -853,38 +874,55 @@
                                 </Button>
 
                                 <Button Style="{StaticResource InlineIconButton}"
+                                        Command="{Binding ToggleSearchCommand}"
+                                        AutomationProperties.Name="Search transcript">
+                                    <iconPacks:PackIconMaterial Kind="Magnify"
+                                                                Width="14" Height="14"
+                                                                HorizontalAlignment="Center"
+                                                                VerticalAlignment="Center">
+                                        <iconPacks:PackIconMaterial.Style>
+                                            <Style TargetType="iconPacks:PackIconMaterial">
+                                                <Setter Property="Foreground" Value="{StaticResource SecondaryBrush}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsSearching}" Value="True">
+                                                        <Setter Property="Foreground" Value="{StaticResource BlueBrush}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </iconPacks:PackIconMaterial.Style>
+                                    </iconPacks:PackIconMaterial>
+                                </Button>
+
+                                <Button Style="{StaticResource InlineIconButton}"
                                         Command="{Binding ClearHistoryCommand}"
                                         AutomationProperties.Name="Clear transcript history">
-                                    <TextBlock FontFamily="Segoe MDL2 Assets"
-                                               Text="&#xE74D;"
-                                               FontSize="14"
-                                               Foreground="{StaticResource SecondaryBrush}"
-                                               HorizontalAlignment="Center"
-                                               VerticalAlignment="Center" />
+                                    <iconPacks:PackIconMaterial Kind="DeleteOutline"
+                                                                Width="14" Height="14"
+                                                                Foreground="{StaticResource SecondaryBrush}"
+                                                                HorizontalAlignment="Center"
+                                                                VerticalAlignment="Center" />
                                 </Button>
 
                                 <Button Style="{StaticResource InlineIconButton}"
                                         Command="{Binding CopyResponseCommand}"
                                         AutomationProperties.Name="Copy response"
                                         IsEnabled="{Binding HasResponse}">
-                                    <TextBlock FontFamily="Segoe MDL2 Assets"
-                                               Text="&#xE8C8;"
-                                               FontSize="14"
-                                               Foreground="{StaticResource SecondaryBrush}"
-                                               HorizontalAlignment="Center"
-                                               VerticalAlignment="Center" />
+                                    <iconPacks:PackIconMaterial Kind="ContentCopy"
+                                                                Width="14" Height="14"
+                                                                Foreground="{StaticResource SecondaryBrush}"
+                                                                HorizontalAlignment="Center"
+                                                                VerticalAlignment="Center" />
                                 </Button>
 
                                 <Button Style="{StaticResource InlineIconButton}"
                                         Click="OnCloseClick"
                                         AutomationProperties.Name="Close overlay"
                                         Margin="0">
-                                    <TextBlock FontFamily="Segoe MDL2 Assets"
-                                               Text="&#xE711;"
-                                               FontSize="14"
-                                               Foreground="{StaticResource SecondaryBrush}"
-                                               HorizontalAlignment="Center"
-                                               VerticalAlignment="Center" />
+                                    <iconPacks:PackIconMaterial Kind="Close"
+                                                                Width="14" Height="14"
+                                                                Foreground="{StaticResource SecondaryBrush}"
+                                                                HorizontalAlignment="Center"
+                                                                VerticalAlignment="Center" />
                                 </Button>
                             </StackPanel>
                         </Grid>
@@ -913,7 +951,7 @@
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock FontFamily="Segoe MDL2 Assets"
+                                    <TextBlock FontFamily="Segoe Fluent Icons"
                                                Text="&#xE7A7;"
                                                FontSize="13"
                                                Foreground="{StaticResource BlueBrush}"
@@ -949,7 +987,7 @@
                                     Padding="12,10"
                                     Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}">
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBlock FontFamily="Segoe MDL2 Assets"
+                                    <TextBlock FontFamily="Segoe Fluent Icons"
                                                Text="&#xE7BA;"
                                                FontSize="14"
                                                Foreground="#D9A44A"
@@ -977,7 +1015,7 @@
                                                  StrokeThickness="1"
                                                  Fill="#12F3A03C" />
                                         <TextBlock Text="&#xE720;"
-                                                   FontFamily="Segoe MDL2 Assets"
+                                                   FontFamily="Segoe Fluent Icons"
                                                    FontSize="26"
                                                    Foreground="#80F0F0EF"
                                                    HorizontalAlignment="Center"
@@ -1013,7 +1051,7 @@
                                         <Border Width="36" Height="36" CornerRadius="18"
                                                 Background="#11FFFFFF" BorderBrush="#18FFFFFF"
                                                 BorderThickness="1" Margin="0,0,14,0">
-                                            <TextBlock FontFamily="Segoe MDL2 Assets"
+                                            <TextBlock FontFamily="Segoe Fluent Icons"
                                                        Text="&#xE714;"
                                                        FontSize="16"
                                                        Foreground="{StaticResource BlueBrush}"
@@ -1035,7 +1073,7 @@
                                         <Border Width="36" Height="36" CornerRadius="18"
                                                 Background="#11FFFFFF" BorderBrush="#18FFFFFF"
                                                 BorderThickness="1" Margin="0,0,14,0">
-                                            <TextBlock FontFamily="Segoe MDL2 Assets"
+                                            <TextBlock FontFamily="Segoe Fluent Icons"
                                                        Text="&#xE720;"
                                                        FontSize="16"
                                                        Foreground="{StaticResource AccentBrush}"
@@ -1057,7 +1095,7 @@
                                         <Border Width="36" Height="36" CornerRadius="18"
                                                 Background="#11FFFFFF" BorderBrush="#18FFFFFF"
                                                 BorderThickness="1" Margin="0,0,14,0">
-                                            <TextBlock FontFamily="Segoe MDL2 Assets"
+                                            <TextBlock FontFamily="Segoe Fluent Icons"
                                                        Text="&#xE945;"
                                                        FontSize="16"
                                                        Foreground="{StaticResource GreenBrush}"
@@ -1136,7 +1174,7 @@
                                             </Style>
                                         </Border.Style>
                                         <StackPanel Orientation="Horizontal">
-                                            <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE840;" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0">
+                                            <TextBlock FontFamily="Segoe Fluent Icons" Text="&#xE840;" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0">
                                                 <TextBlock.Style>
                                                     <Style TargetType="TextBlock">
                                                         <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
@@ -1232,7 +1270,7 @@
                                                                                HighlightTerm="{Binding DataContext.SearchQuery, RelativeSource={RelativeSource AncestorType=Window}}"
                                                                                TextWrapping="Wrap"
                                                                                Foreground="{StaticResource TextBrush}"
-                                                                               FontSize="{Binding DataContext.TranscriptFontSize, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                               FontSize="{Binding DataContext.AdjustedTranscriptFontSize, RelativeSource={RelativeSource AncestorType=Window}}"
                                                                                LineHeight="22" />
                                                                 </Border>
                                                             </StackPanel>
@@ -1273,7 +1311,7 @@
                                                                    TextWrapping="Wrap"
                                                                    FontStyle="Italic"
                                                                    Foreground="{StaticResource TextBrush}"
-                                                                   FontSize="{Binding DataContext.TranscriptFontSize, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                   FontSize="{Binding DataContext.AdjustedTranscriptFontSize, RelativeSource={RelativeSource AncestorType=Window}}"
                                                                    LineHeight="22" />
                                                     </Border>
                                                 </StackPanel>
@@ -1339,7 +1377,7 @@
                                                         </Border.Style>
 
                                                         <TextBlock TextWrapping="Wrap"
-                                                                   FontSize="{Binding DataContext.TranscriptFontSize, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                   FontSize="{Binding DataContext.AdjustedTranscriptFontSize, RelativeSource={RelativeSource AncestorType=Window}}"
                                                                    LineHeight="22">
                                                             <TextBlock.Style>
                                                                 <Style TargetType="TextBlock">
@@ -1490,7 +1528,7 @@
                                         BorderBrush="#16FFFFFF"
                                         BorderThickness="1">
                                     <StackPanel Orientation="Horizontal">
-                                        <TextBlock FontFamily="Segoe MDL2 Assets"
+                                        <TextBlock FontFamily="Segoe Fluent Icons"
                                                    Text="&#xE8C6;"
                                                    FontSize="10"
                                                    Margin="0,0,4,0"
@@ -1512,7 +1550,7 @@
                                         Background="#10FFFFFF"
                                         BorderBrush="#16FFFFFF"
                                         BorderThickness="1">
-                                    <TextBlock FontFamily="Segoe MDL2 Assets"
+                                    <TextBlock FontFamily="Segoe Fluent Icons"
                                                Text="&#xE8C8;"
                                                FontSize="10"
                                                Foreground="{StaticResource TextBrush}" />
@@ -1600,7 +1638,7 @@
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="320">
                 <Grid Width="56" Height="56" Margin="0,0,0,16">
                     <Ellipse Fill="#22F3A03C" />
-                    <TextBlock FontFamily="Segoe MDL2 Assets"
+                    <TextBlock FontFamily="Segoe Fluent Icons"
                                Text="&#xE7BA;"
                                FontSize="24"
                                Foreground="{StaticResource AccentBrush}"

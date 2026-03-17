@@ -9,6 +9,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MeetingFlow.Core", "Meeting
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MeetingFlow.Tests", "MeetingFlow.Tests\MeetingFlow.Tests.csproj", "{8972627E-04AD-42B3-A263-1562018D5C9D}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MeetingFlow.WinUI", "MeetingFlow.WinUI\MeetingFlow.WinUI.csproj", "{B781F5E3-DF8D-4E32-BD57-8A7A1461C75A}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -30,5 +32,9 @@ Global
 		{8972627E-04AD-42B3-A263-1562018D5C9D}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{8972627E-04AD-42B3-A263-1562018D5C9D}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{8972627E-04AD-42B3-A263-1562018D5C9D}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B781F5E3-DF8D-4E32-BD57-8A7A1461C75A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B781F5E3-DF8D-4E32-BD57-8A7A1461C75A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B781F5E3-DF8D-4E32-BD57-8A7A1461C75A}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B781F5E3-DF8D-4E32-BD57-8A7A1461C75A}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal

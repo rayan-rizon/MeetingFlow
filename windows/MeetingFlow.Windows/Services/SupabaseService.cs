@@ -569,8 +569,7 @@ public record PlanRow(
     public int AnnualPriceUsdCents => (int)(PriceUsdCents * 12 * 0.85);
     /// <summary>Annual price in BDT cents (15% discount vs monthly × 12).</summary>
     public int AnnualPriceBdtCents => (int)(PriceBdtCents * 12 * 0.85);
-}
-{
+
     public static PlanRow FromJson(JsonElement json)
     {
         var models = new List<string>();

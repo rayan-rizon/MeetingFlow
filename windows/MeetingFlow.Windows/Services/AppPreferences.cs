@@ -99,6 +99,12 @@ public sealed class AppPreferences : INotifyPropertyChanged
         set => Update(d => d.MetronomeEnabled = value);
     }
 
+    public bool FocusMode
+    {
+        get => _data.FocusMode;
+        set => Update(d => d.FocusMode = value);
+    }
+
     public bool AdaptiveModelSelection
     {
         get => _data.AdaptiveModelSelection;
@@ -157,6 +163,13 @@ public sealed class AppPreferences : INotifyPropertyChanged
     {
         get => _data.MeetingAudioLanguage;
         set => Update(d => d.MeetingAudioLanguage = value);
+    }
+
+    /// <summary>User's theme preference: "system" (follow Windows), "light", or "dark".</summary>
+    public string Theme
+    {
+        get => _data.Theme;
+        set => Update(d => d.Theme = value);
     }
 
     public void ResetAll()
@@ -227,6 +240,7 @@ public sealed class AppPreferences : INotifyPropertyChanged
         public bool EnableSystemAudio { get; set; }
         public bool TeleprompterMode { get; set; }
         public bool MetronomeEnabled { get; set; } = true;
+        public bool FocusMode { get; set; }
         public bool AdaptiveModelSelection { get; set; }
         public bool CompanionModeEnabled { get; set; }
         public bool EnableProcessDisguise { get; set; }
@@ -237,6 +251,7 @@ public sealed class AppPreferences : INotifyPropertyChanged
         public string TranscriptionEngine { get; set; } = "whisper";
         public bool MobileSyncEnabled { get; set; }
         public string MeetingAudioLanguage { get; set; } = "English (recommended)";
+        public string Theme { get; set; } = "system"; // "system", "light", or "dark"
     }
 }
 

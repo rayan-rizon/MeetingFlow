@@ -263,7 +263,7 @@ public record SessionEvent(SessionEventType Type);
 /// <summary>Speaker label for transcription attribution.</summary>
 public enum SpeakerLabel
 {
-    Speaker,
+    Interviewer,
     Candidate,
     Ai,
     Unknown

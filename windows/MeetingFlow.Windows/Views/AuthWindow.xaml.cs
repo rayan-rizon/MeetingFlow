@@ -12,13 +12,13 @@ public partial class AuthWindow : Window
     {
         InitializeComponent();
         DataContext = viewModel;
+        Loaded += (_, _) => WindowStealthManager.Apply(this, AppPreferences.Shared.StealthMode);
     }
 
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
         WindowHelper.ApplyModernWindowStyle(this);
-        WindowStealthManager.Apply(this, AppPreferences.Shared.StealthMode);
     }
 
     protected override void OnClosing(CancelEventArgs e)

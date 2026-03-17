@@ -10,6 +10,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
 using System.Linq;
+using System.IO;
 
 namespace MeetingFlow.Windows.Services;
 
@@ -172,7 +173,7 @@ public sealed class SubscriptionService : INotifyPropertyChanged
             if (percent >= threshold && _lastWarningThreshold < threshold)
             {
                 _lastWarningThreshold = threshold;
-                AppLogger.Shared.Warning($"Usage alert: {(int)(threshold * 100)}% of monthly limit reached");
+                AppLogger.Core.Warning($"Usage alert: {(int)(threshold * 100)}% of monthly limit reached");
                 EventBus.Shared.PublishUsageWarning(threshold);
                 break;
             }

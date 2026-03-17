@@ -31,9 +31,9 @@ public sealed class ResponseCache
         LoadFromDisk();
     }
 
-    public CachedResponse? Get(string question, string? scopeKey = null)
+    public CachedResponse? Get(string question, string? scopeKey = null, string? policyVariant = null)
     {
-        var key = ComputeKey(question, scopeKey);
+        var key = ComputeKey(question, scopeKey, policyVariant);
 
         // L1: in-memory lookup
         if (_cache.TryGetValue(key, out var entry))
@@ -67,9 +67,9 @@ public sealed class ResponseCache
         return diskEntry.Response;
     }
 
-    public void Put(string question, CachedResponse response, string? scopeKey = null)
+    public void Put(string question, CachedResponse response, string? scopeKey = null, string? policyVariant = null)
     {
-        var key = ComputeKey(question, scopeKey);
+        var key = ComputeKey(question, scopeKey, policyVariant);
         var entry = new CacheEntry
         {
             Key = key,
@@ -220,13 +220,17 @@ public sealed class ResponseCache
         }
     }
 
-    private static string ComputeKey(string question, string? scopeKey = null)
+    private static string ComputeKey(string question, string? scopeKey = null, string? policyVariant = null)
     {
         var normalizedQuestion = Regex.Replace((question ?? string.Empty).Trim().ToLowerInvariant(), @"\s+", " ");
         var normalizedScope = Regex.Replace((scopeKey ?? string.Empty).Trim().ToLowerInvariant(), @"\s+", " ");
-        var source = string.IsNullOrWhiteSpace(normalizedScope)
-            ? normalizedQuestion
-            : normalizedScope + "\n" + normalizedQuestion;
+        var normalizedPolicy = Regex.Replace((policyVariant ?? string.Empty).Trim().ToLowerInvariant(), @"\s+", " ");
+        
+        var parts = new[] { normalizedQuestion, normalizedScope, normalizedPolicy }
+            .Where(p => !string.IsNullOrWhiteSpace(p))
+            .ToList();
+        var source = string.Join("\n", parts);
+        
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(source));
         return Convert.ToHexString(hash)[..16];
     }

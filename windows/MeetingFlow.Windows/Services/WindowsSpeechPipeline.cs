@@ -162,7 +162,7 @@ internal sealed class WindowsSpeechPipeline : IDisposable
         }
 
         var vad = _systemVad.Process(chunk.Samples);
-        EventBus.Shared.PublishSpeechDetection(new SpeechDetectionEvent(vad.IsSpeech, SpeakerLabel.Speaker, vad.Energy));
+        EventBus.Shared.PublishSpeechDetection(new SpeechDetectionEvent(vad.IsSpeech, SpeakerLabel.Interviewer, vad.Energy));
 
         if (!vad.IsSpeech)
         {
@@ -177,8 +177,8 @@ internal sealed class WindowsSpeechPipeline : IDisposable
             TrimBuffer(_systemBuffer);
         }
 
-        _ = PublishPartialAsync(SpeakerLabel.Speaker);
-        ScheduleCommit(SpeakerLabel.Speaker);
+        _ = PublishPartialAsync(SpeakerLabel.Interviewer);
+        ScheduleCommit(SpeakerLabel.Interviewer);
     }
 
     private bool IsSystemAudioDominant(float micEnergy)

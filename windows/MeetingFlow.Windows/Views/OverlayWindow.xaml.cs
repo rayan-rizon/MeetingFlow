@@ -24,6 +24,7 @@ public partial class OverlayWindow : Window
         _viewModel.ExpansionChanged += ApplyExpansionState;
         Loaded += (_, _) =>
         {
+            WindowStealthManager.Apply(this, AppPreferences.Shared.StealthMode);
             ApplyWindowPreferences();
             // Auto-scroll transcript to bottom whenever items change
             _viewModel.FilteredTranscriptItems.CollectionChanged += (_, _) =>

@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using MeetingFlow.Windows.Services;
 
 namespace MeetingFlow.Windows.ViewModels;
 

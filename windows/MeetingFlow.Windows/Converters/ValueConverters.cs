@@ -117,3 +117,34 @@ public class ConfidenceScoreToBorderConverter : IValueConverter
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
         => DependencyProperty.UnsetValue;
 }
+
+/// <summary>Converts bool FocusMode → SolidColorBrush (blue when true, default when false).</summary>
+[ValueConversion(typeof(bool), typeof(SolidColorBrush))]
+public class BoolToFocusModeColorConverter : IValueConverter
+{
+    private static readonly SolidColorBrush BlueBrush = new(Color.FromRgb(0x5B, 0x9B, 0xFF));
+    private static readonly SolidColorBrush DefaultBrush = new(Color.FromRgb(0xF4, 0xF7, 0xFA));
+
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+        => value is true ? BlueBrush : DefaultBrush;
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+        => DependencyProperty.UnsetValue;
+}
+
+/// <summary>Converts (double fontSize, bool focusMode) → adjusted font size (adds 8pt when FocusMode=true).</summary>
+[ValueConversion(typeof(object[]), typeof(double))]
+public class FocusModeFontSizeConverter : IMultiValueConverter
+{
+    public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+    {
+        if (values.Length == 2 && values[0] is double fontSize && values[1] is bool focusMode)
+        {
+            return focusMode ? fontSize + 8.0 : fontSize;
+        }
+        return values.Length > 0 && values[0] is double fs ? fs : 13.0;
+    }
+
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
+        => [DependencyProperty.UnsetValue, DependencyProperty.UnsetValue];
+}

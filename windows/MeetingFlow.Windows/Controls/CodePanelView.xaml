@@ -54,7 +54,7 @@
                         Margin="0,0,6,0"
                         Visibility="{Binding ProblemType, ElementName=CodePanelRoot, Converter={StaticResource StringToVis}}">
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xE950;" FontFamily="Segoe MDL2 Assets"
+                        <TextBlock Text="&#xE950;" FontFamily="Segoe Fluent Icons"
                                    FontSize="9" FontWeight="Bold" Foreground="#00BCD4"
                                    VerticalAlignment="Center" Margin="0,0,4,0" />
                         <TextBlock x:Name="ProblemTypeText"
@@ -115,7 +115,7 @@
                         Background="Transparent" BorderThickness="0" Cursor="Hand"
                         Padding="4" Margin="0,0,4,0" ToolTip="Regenerate solution"
                         Visibility="{Binding ShowRegenerate, ElementName=CodePanelRoot, Converter={StaticResource BoolToVis}}">
-                    <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets"
+                    <TextBlock Text="&#xE72C;" FontFamily="Segoe Fluent Icons"
                                FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" />
                 </Button>
 
@@ -128,7 +128,7 @@
                             <Border x:Name="DismissBg" CornerRadius="10"
                                     Background="{DynamicResource GlassBackgroundBrush}"
                                     Width="20" Height="20">
-                                <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets"
+                                <TextBlock Text="&#xE711;" FontFamily="Segoe Fluent Icons"
                                            FontSize="9" FontWeight="Bold"
                                            Foreground="{DynamicResource TextSecondaryBrush}"
                                            HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -168,7 +168,7 @@
                                                     Padding="6,3">
                                                 <StackPanel Orientation="Horizontal">
                                                     <TextBlock x:Name="CopyProblemIcon" Text="&#xE8C8;"
-                                                               FontFamily="Segoe MDL2 Assets" FontSize="9" FontWeight="Bold"
+                                                               FontFamily="Segoe Fluent Icons" FontSize="9" FontWeight="Bold"
                                                                Foreground="{DynamicResource TextSecondaryBrush}"
                                                                Margin="0,0,3,0" />
                                                     <TextBlock x:Name="CopyProblemLabel" Text="Copy" FontSize="9"
@@ -216,7 +216,7 @@
                         <StackPanel x:Name="AnalyzingIndicator" Visibility="Collapsed"
                                     Margin="0,8">
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                                <TextBlock Text="&#xE895;" FontFamily="Segoe MDL2 Assets"
+                                <TextBlock Text="&#xE895;" FontFamily="Segoe Fluent Icons"
                                            FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"
                                            Margin="0,0,6,0" />
                                 <TextBlock Text="Analyzing screenshot..."
@@ -280,7 +280,7 @@
                                             <Border CornerRadius="8" Background="{DynamicResource GlassBackgroundBrush}"
                                                     Padding="6,3">
                                                 <StackPanel Orientation="Horizontal">
-                                                    <TextBlock Text="&#xE8C8;" FontFamily="Segoe MDL2 Assets"
+                                                    <TextBlock Text="&#xE8C8;" FontFamily="Segoe Fluent Icons"
                                                                FontSize="9" FontWeight="Bold"
                                                                Foreground="{DynamicResource TextSecondaryBrush}"
                                                                Margin="0,0,3,0" />
@@ -315,7 +315,7 @@
                         <!-- Solving state -->
                         <StackPanel x:Name="SolvingIndicator" Visibility="Collapsed" Margin="0,8">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="&#xE895;" FontFamily="Segoe MDL2 Assets"
+                                <TextBlock Text="&#xE895;" FontFamily="Segoe Fluent Icons"
                                            FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"
                                            Margin="0,0,6,0" />
                                 <TextBlock Text="Generating solution..."

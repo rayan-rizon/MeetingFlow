@@ -422,9 +422,6 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
         private set => SetField(ref _isDownloadingWhisper, value);
     }
 
-    public WhisperModelMetadata? SelectedWhisperMetadata => 
-        WhisperModelMetadata.Get(SelectedWhisperModel);
-
     public string SelectedWhisperModel
     {
         get => _preferences.SelectedWhisperModel;
@@ -434,7 +431,6 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
 
             _preferences.SelectedWhisperModel = value;
             OnPropertyChanged();
-            OnPropertyChanged(nameof(SelectedWhisperMetadata));
 
             if (ShowWhisperModelSelector)
             {
@@ -491,6 +487,17 @@ public sealed class SettingsViewModel : INotifyPropertyChanged
             _preferences.StealthMode = value;
             OnPropertyChanged();
             WindowStealthManager.ApplyToAll();
+        }
+    }
+
+    public string Theme
+    {
+        get => _preferences.Theme;
+        set
+        {
+            _preferences.Theme = value;
+            OnPropertyChanged();
+            ThemeManager.SetTheme(value);
         }
     }
 

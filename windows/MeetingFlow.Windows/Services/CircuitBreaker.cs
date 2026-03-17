@@ -56,7 +56,7 @@ public sealed class CircuitBreaker
                     if (DateTime.UtcNow - _openedAt >= _recoveryTimeout)
                     {
                         _state = BreakerState.HalfOpen;
-                        AppLogger.Info("CircuitBreaker: Open -> Half-Open (recovery probe)");
+                        AppLogger.Core.Info("CircuitBreaker: Open -> Half-Open (recovery probe)");
                         return true;
                     }
                     return false;
@@ -82,7 +82,7 @@ public sealed class CircuitBreaker
             _state = BreakerState.Closed;
 
             if (previous != BreakerState.Closed)
-                AppLogger.Info($"CircuitBreaker: {previous} -> Closed (success)");
+                AppLogger.Core.Info($"CircuitBreaker: {previous} -> Closed (success)");
         }
     }
 
@@ -127,7 +127,7 @@ public sealed class CircuitBreaker
             _state = BreakerState.Closed;
             _consecutiveFailures = 0;
             _failureTimestamps.Clear();
-            AppLogger.Info("CircuitBreaker: Reset to Closed");
+            AppLogger.Core.Info("CircuitBreaker: Reset to Closed");
         }
     }
 
@@ -135,6 +135,6 @@ public sealed class CircuitBreaker
     {
         _state = BreakerState.Open;
         _openedAt = DateTime.UtcNow;
-        AppLogger.Warning($"CircuitBreaker: -> Open ({reason})");
+        AppLogger.Core.Warning($"CircuitBreaker: -> Open ({reason})");
     }
 }

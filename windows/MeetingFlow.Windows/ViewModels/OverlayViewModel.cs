@@ -47,6 +47,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     private bool _isSearching = false;
     private Guid _activeResponseId = Guid.Empty;
     private string _errorMessage = string.Empty;
+    private bool _focusMode = AppPreferences.Shared.FocusMode;
     private bool _showNewSessionConfirm;
     private bool _isShowingOnlyPinned;
     private string _streamingQuestion = string.Empty;
@@ -94,9 +95,9 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             await SupabaseService.Shared.SignOutAsync();
             IsSettingsPopupOpen = false;
         });
-        TogglePinCommand = new RelayCommand<TranscriptItem>(item =>
+        TogglePinCommand = new RelayCommand(obj =>
         {
-            if (item != null)
+            if (obj is TranscriptItem item)
             {
                 item.IsPinned = !item.IsPinned;
                 if (!item.IsPinned && PinnedCount == 0)
@@ -111,6 +112,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         });
         ToggleSearchCommand = new RelayCommand(ToggleSearch);
         ToggleShowOnlyPinnedCommand = new RelayCommand(() => IsShowingOnlyPinned = !IsShowingOnlyPinned);
+        ToggleFocusCommand = new RelayCommand(() => FocusMode = !FocusMode);
 
         EventBus.Shared.OnTranscriptionComplete += HandleTranscription;
         EventBus.Shared.OnPartialTranscription += HandlePartialTranscription;
@@ -349,6 +351,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public bool ShowFollowUpSection => HasFollowUps || IsLoadingFollowUps;
     public bool IsOnline => _isOnline;
     public bool IsAuthenticated => SupabaseService.Shared.IsAuthenticated;
+    public bool IsAuthLoading => SupabaseService.Shared.IsLoading;
     public bool IsGenerating
     {
         get => _isGenerating;
@@ -385,8 +388,22 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public bool SystemAudioEnabled => AppPreferences.Shared.EnableSystemAudio;
     public bool TeleprompterEnabled => AppPreferences.Shared.TeleprompterMode;
     public bool MetronomeEnabled => AppPreferences.Shared.MetronomeEnabled;
+    public bool FocusMode
+    {
+        get => AppPreferences.Shared.FocusMode;
+        set
+        {
+            if (AppPreferences.Shared.FocusMode != value)
+            {
+                AppPreferences.Shared.FocusMode = value;
+                OnPropertyChanged(nameof(FocusMode));
+                OnPropertyChanged(nameof(AdjustedTranscriptFontSize));
+            }
+        }
+    }
     public bool StealthEnabled => AppPreferences.Shared.StealthMode;
     public double TranscriptFontSize => AppPreferences.Shared.TranscriptFontSize;
+    public double AdjustedTranscriptFontSize => TranscriptFontSize + (FocusMode ? 8.0 : 0.0);
 
     public string MeetingAudioLanguageCode
     {
@@ -602,6 +619,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public ICommand TogglePinCommand { get; }
     public ICommand ToggleSearchCommand { get; }
     public ICommand ToggleShowOnlyPinnedCommand { get; }
+    public ICommand ToggleFocusCommand { get; }
     public ICommand UndoClearCommand { get; }
 
     // ── Screen Capture Commands ────────────────────────────────
@@ -876,18 +894,18 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         {
             CandidatePartialTranscript = string.Empty;
         }
-        else if (evt.Speaker == SpeakerLabel.Speaker)
+        else if (evt.Speaker == SpeakerLabel.Interviewer)
         {
             StreamingQuestion = evt.Text; // Track last question for response header
             SpeakerPartialTranscript = string.Empty;
         }
 
-        StatusText = evt.Speaker == SpeakerLabel.Speaker ? "Generating response..." : "Listening...";
+        StatusText = evt.Speaker == SpeakerLabel.Interviewer ? "Generating response..." : "Listening...";
     }
 
     private void HandlePartialTranscription(PartialTranscriptionEvent evt)
     {
-        if (evt.Speaker == SpeakerLabel.Speaker)
+        if (evt.Speaker == SpeakerLabel.Interviewer)
         {
             SpeakerPartialTranscript = evt.Text;
         }
@@ -899,7 +917,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     private void HandleTranscriptionState(TranscriptionStateEvent evt)
     {
-        if (evt.Speaker == SpeakerLabel.Speaker)
+        if (evt.Speaker == SpeakerLabel.Interviewer)
         {
             IsSpeakerTranscribing = evt.IsTranscribing;
             IsSpeakerCloudTranscribing = evt.IsCloudProcessing;
@@ -1043,12 +1061,17 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     private void HandleAuthStateChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (!string.IsNullOrEmpty(e.PropertyName) && e.PropertyName != nameof(SupabaseService.IsAuthenticated))
+        if (!string.IsNullOrEmpty(e.PropertyName) &&
+            e.PropertyName != nameof(SupabaseService.IsAuthenticated) &&
+            e.PropertyName != nameof(SupabaseService.IsLoading) &&
+            e.PropertyName != nameof(SupabaseService.CurrentUser))
         {
             return;
         }
 
         OnPropertyChanged(nameof(IsAuthenticated));
+        OnPropertyChanged(nameof(IsAuthLoading));
+        OnPropertyChanged(nameof(CurrentUserEmail));
         OnPropertyChanged(nameof(ToggleButtonText));
         OnPropertyChanged(nameof(StatusHeadline));
         OnPropertyChanged(nameof(StatusSupportingText));
@@ -1184,7 +1207,7 @@ public class TranscriptItem : INotifyPropertyChanged
             return $"{(int)delta.TotalHours}h ago";
         }
     }
-    public bool IsSpeaker => Speaker == SpeakerLabel.Speaker;
+    public bool IsSpeaker => Speaker == SpeakerLabel.Interviewer;
 
     public bool IsPinned
     {

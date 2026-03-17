@@ -42,8 +42,14 @@ public sealed class AudioCaptureService : IDisposable
 
         try
         {
+            if (WaveIn.DeviceCount == 0)
+            {
+                throw new InvalidOperationException("No recording devices (microphones) found on this system.");
+            }
+
             var waveIn = new WaveInEvent
             {
+                DeviceNumber = 0, // Default to first device
                 WaveFormat = new WaveFormat(SampleRate, 16, 1), // 16kHz mono 16-bit
                 BufferMilliseconds = ChunkMs
             };

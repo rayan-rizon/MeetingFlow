@@ -12,8 +12,9 @@ namespace MeetingFlow.Windows.Services;
 /// Captures the primary screen and returns a base64-encoded JPEG.
 /// Windows equivalent of ScreenCaptureService.swift (macOS).
 ///
-/// Respects stealth mode by temporarily hiding the overlay before capture
-/// then re-showing it, matching the macOS ScreenCaptureKit implementation.
+/// Note: Stealth mode protection is handled at the window level via WindowStealthManager.Apply()
+/// using SetWindowDisplayAffinity(). The stealth mode setting is applied to all application
+/// windows and causes them to be excluded from screen captures automatically.
 /// </summary>
 public sealed class ScreenCaptureService
 {

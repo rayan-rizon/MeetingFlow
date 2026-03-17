@@ -95,7 +95,7 @@ internal sealed class WindowsResponseManager : IDisposable
         TurnAnalysis? analysis = null;
         var category = "General";
 
-        if (evt.Speaker == SpeakerLabel.Speaker)
+        if (evt.Speaker == SpeakerLabel.Interviewer)
         {
             var classifiedCategory = _contextManager.Classify(evt.Text).ToDisplayCategory();
             analysis = AnalyzeTurn(evt.Text, classifiedCategory);
@@ -117,7 +117,7 @@ internal sealed class WindowsResponseManager : IDisposable
             Category = category
         });
 
-        if (evt.Speaker != SpeakerLabel.Speaker)
+        if (evt.Speaker != SpeakerLabel.Interviewer)
         {
             CancelPendingWork();
             return;
@@ -200,6 +200,13 @@ internal sealed class WindowsResponseManager : IDisposable
         var canUseBillableAi = SubscriptionService.Shared.CanStartBillableRequest;
         var shouldAwaitFollowUps = allowFollowUps && _networkMonitor.IsConnected && SupabaseService.Shared.IsAuthenticated && canUseBillableAi;
 
+        // Initialize variables that will be used in catch blocks
+        string prompt = "";
+        string systemPrompt = "";
+        string selectedModelRaw = AppConfig.PrimaryGeminiModel;
+        double baseTemp = 0.4;
+        int maxTokens = AppConfig.MaxOutputTokens;
+
         try
         {
             if (ResponseCache.Shared.Get(question, cacheScope) is { } cached)
@@ -261,18 +268,18 @@ internal sealed class WindowsResponseManager : IDisposable
                 return;
             }
 
-            var systemPrompt = BuildSystemPrompt(profile, detectedLanguage, analysis);
-            var prompt = BuildPrompt(question, category, detectedLanguage, profile, analysis, policy);
-            var selectedModelRaw = AdaptiveModelSelector.Shared.SelectModel(
+            var policy = AdaptiveResponsePolicy.Resolve(question, analysis.Intent.ToString(), category, profile);
+            systemPrompt = BuildSystemPrompt(profile, detectedLanguage, analysis);
+            prompt = BuildPrompt(question, category, detectedLanguage, profile, analysis, policy);
+            selectedModelRaw = AdaptiveModelSelector.Shared.SelectModel(
                 SubscriptionService.Shared.EffectiveModel(_preferences.SelectedModel),
                 _networkMonitor,
                 _preferences.AdaptiveModelSelection);
             selectedModelRaw = SubscriptionService.Shared.ClampModelSelection(selectedModelRaw);
             
-            var policy = AdaptiveResponsePolicy.Resolve(question, analysis.Intent.ToString(), category, profile);
-            var maxTokens = policy.MaxOutputTokens;
+            maxTokens = policy.MaxOutputTokens;
 
-            var baseTemp = GetTemperatureForTurn(profile.MeetingType, analysis.Intent);
+            baseTemp = GetTemperatureForTurn(profile.MeetingType, analysis.Intent);
             PrimaryRequestsThisSession += 1;
             ProxyGenerationResult streamResult;
             try
@@ -285,7 +292,7 @@ internal sealed class WindowsResponseManager : IDisposable
                 selectedModelRaw != AppConfig.FallbackGeminiModel &&
                 ((int)(ex.StatusCode ?? 0) == 429 || (int)(ex.StatusCode ?? 0) >= 500))
             {
-                AppLogger.Shared.Warning($"Primary model {selectedModelRaw} unavailable, falling back to {AppConfig.FallbackGeminiModel}");
+                AppLogger.AI.Warning($"Primary model {selectedModelRaw} unavailable, falling back to {AppConfig.FallbackGeminiModel}");
                 streamResult = await StreamViaProxyAsync(
                     prompt, systemPrompt, AppConfig.FallbackGeminiModel, baseTemp, maxTokens, generation.Token);
             }
@@ -658,8 +665,10 @@ internal sealed class WindowsResponseManager : IDisposable
                 _ => turn.Text
             }));
 
-        return $"""
-Generate exactly {AppConfig.PrefetchMaxConcurrent} follow-up questions the user could naturally ask next in this real conversation.
+        var profileText = string.Join("\n", profileLines);
+        var recentText = string.IsNullOrWhiteSpace(recentHistory) ? "No recent history." : recentHistory;
+
+        return @$"Generate exactly {AppConfig.PrefetchMaxConcurrent} follow-up questions the user could naturally ask next in this real conversation.
 
 Requirements:
 - Base every question on the actual conversation context below.
@@ -672,17 +681,16 @@ Requirements:
 - Suggested answers must be 1-2 sentences.
 
 Return strict JSON only:
-{{"suggestions":[{{"question":"...","answer":"..."}}]}}
+{{""suggestions"":[{{""question"":""..."",""answer"":""...""}}]}}
 
 Active Profile:
-{string.Join("\n", profileLines)}
+{profileText}
 
 Current Question Category: {category}
 Current Speaker Question: {question}
 
 Recent Conversation:
-{(string.IsNullOrWhiteSpace(recentHistory) ? "No recent history." : recentHistory)}
-""";
+{recentText}";
     }
 
     private static string BuildFollowUpSystemPrompt(string meetingType)

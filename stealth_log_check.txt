@@ -1,0 +1,20 @@
+﻿[02:21:36.958] [UI] [INFO] Local companion server listening at http://192.168.50.183:48443/?pair=JK8UXgxh1n_X7yes7QO9gMcglJCbjs0-
+[02:22:32.866] [STT] [INFO] Whisper initialized with model 'base.en' and language 'en'
+[02:22:33.183] [AUDIO] [ERROR] Microphone start failed: No recording devices (microphones) found on this system.
+[02:22:46.344] [AUDIO] [ERROR] Microphone start failed: No recording devices (microphones) found on this system.
+[02:22:54.229] [AUDIO] [ERROR] Microphone start failed: No recording devices (microphones) found on this system.
+[02:23:21.635] [AUDIO] [ERROR] Microphone start failed: No recording devices (microphones) found on this system.
+[02:24:12.586] [AUDIO] [ERROR] Microphone start failed: No recording devices (microphones) found on this system.
+[02:24:22.868] [AUDIO] [ERROR] Microphone start failed: No recording devices (microphones) found on this system.
+[02:32:46.875] [CORE] [INFO] Logger initialized
+[02:32:47.231] [CORE] [INFO] ProfileManager initialized with 1 profiles
+[02:32:47.235] [CORE] [INFO] Profile manager scope switched to signed_out
+[02:32:48.337] [UI] [INFO] Stealth mode enabled for OverlayWindow. Success: False
+[02:32:48.380] [CORE] [INFO] Profile manager scope switched to 911684de-b7dd-4b86-aa2f-12938fce69ac
+[02:32:48.380] [CORE] [INFO] Session store scope switched to 911684de-b7dd-4b86-aa2f-12938fce69ac
+[02:32:48.380] [CORE] [INFO] Response cache scope switched to 911684de-b7dd-4b86-aa2f-12938fce69ac
+[02:32:48.386] [CORE] [INFO] Profile manager scope switched to 911684de-b7dd-4b86-aa2f-12938fce69ac
+[02:32:48.386] [CORE] [INFO] Profile manager scope switched to 911684de-b7dd-4b86-aa2f-12938fce69ac
+[02:32:48.387] [CORE] [INFO] Profile manager scope switched to 911684de-b7dd-4b86-aa2f-12938fce69ac
+[02:32:49.102] [UI] [INFO] Local companion server listening at http://192.168.50.183:65357/?pair=bhRLixGN1id3ttrCPkJlpXNPKwmSFu6f
+[02:32:49.175] [UI] [INFO] Local companion server listening at http://192.168.50.183:65358/?pair=MI2tAofzMMN19NOqlH--Xo8xX2vfnFkG

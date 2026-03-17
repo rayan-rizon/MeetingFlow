@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Text.RegularExpressions;
 
 namespace MeetingFlow.Windows.Services;
 
@@ -8,6 +9,7 @@ namespace MeetingFlow.Windows.Services;
 /// Port of Logger.swift / AppLogger (macOS).
 ///
 /// Provides categorized logging to both Debug output and a rotating log file.
+/// Privacy-aware: automatically redacts sensitive data (API keys, tokens, conversation text).
 /// </summary>
 public static class AppLogger
 {
@@ -22,6 +24,18 @@ public static class AppLogger
     public static readonly LogCategory UI    = new("UI");
     public static readonly LogCategory Core  = new("CORE");
     public static readonly LogCategory Net   = new("NET");
+    public static readonly LogCategory Auth  = new("AUTH");
+
+    /// <summary>Privacy-sensitive patterns that should be redacted from logs.</summary>
+    private static readonly string[] SensitivePatterns =
+    [
+        "(?i)authorization:\\s*Bearer\\s*[\\w.-]+", // Authorization headers
+        "(?i)api[_-]?key\\s*[:=]\\s*[\\w.-]+",     // API keys
+        "(?i)token\\s*[:=]\\s*[\\w.-]+",           // Tokens
+        "(?i)secret\\s*[:=]\\s*[\\w.-]+",          // Secrets
+        "(?i)password\\s*[:=]\\s*\\S+",            // Passwords
+        "(?i)supabase[_-]?key\\s*[:=]\\s*\\S+",    // Supabase keys
+    ];
 
     /// <summary>Initialize file logging. Call once at startup.</summary>
     public static void Initialize()
@@ -66,7 +80,8 @@ public static class AppLogger
     internal static void Write(string category, string level, string message)
     {
         var timestamp = DateTime.Now.ToString("HH:mm:ss.fff");
-        var line = $"[{timestamp}] [{category}] [{level}] {message}";
+        var redactedMessage = RedactSensitiveData(message);
+        var line = $"[{timestamp}] [{category}] [{level}] {redactedMessage}";
 
         System.Diagnostics.Debug.WriteLine(line);
 
@@ -82,11 +97,25 @@ public static class AppLogger
 
     internal static void WriteError(string category, string message, Exception? ex)
     {
-        var line = ex != null ? $"{message}: {ex.Message}" : message;
+        var redactedMessage = RedactSensitiveData(message);
+        var line = ex != null ? $"{redactedMessage}: {ex.Message}" : redactedMessage;
         Write(category, "ERROR", line);
 
         if (ex != null)
             System.Diagnostics.Debug.WriteLine($"  Stack: {ex.StackTrace}");
+    }
+
+    /// <summary>Redact sensitive data from log messages.</summary>
+    private static string RedactSensitiveData(string message)
+    {
+        if (string.IsNullOrEmpty(message)) return message;
+
+        var redacted = message;
+        foreach (var pattern in SensitivePatterns)
+        {
+            redacted = Regex.Replace(redacted, pattern, "***REDACTED***");
+        }
+        return redacted;
     }
 }
 

@@ -222,10 +222,10 @@
 
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" WindowChrome.IsHitTestVisibleInChrome="True">
             <Button Style="{StaticResource CaptionButtonStyle}" Click="OnMinimizeClick">
-                <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE921;" FontSize="10" />
+                <TextBlock FontFamily="Segoe Fluent Icons" Text="&#xE921;" FontSize="10" />
             </Button>
             <Button Style="{StaticResource CloseButtonStyle}" Click="OnCloseClick">
-                <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE8BB;" FontSize="10" />
+                <TextBlock FontFamily="Segoe Fluent Icons" Text="&#xE8BB;" FontSize="10" />
             </Button>
         </StackPanel>
     </Grid>
