@@ -1,0 +1,491 @@
+<!-- OverlayWindow.xaml — WinUI 3 Overlay matching macOS OverlayView -->
+<Window
+    x:Class="MeetingFlow.WinUI.Views.OverlayWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:MeetingFlow.WinUI.Views"
+    xmlns:vm="using:MeetingFlow.WinUI.ViewModels"
+    Title="Meeting Flow">
+
+    <Grid Background="Transparent">
+        <Grid.Resources>
+            <!-- Theme colors as resources -->
+            <SolidColorBrush x:Key="OverlayBackground" Color="#E6181A20"/>
+            <SolidColorBrush x:Key="CardBackground" Color="#80262833"/>
+            <SolidColorBrush x:Key="CardBorder" Color="#3DFFFFFF"/>
+            <SolidColorBrush x:Key="TextPrimary" Color="#F0F0F0"/>
+            <SolidColorBrush x:Key="TextSecondary" Color="#99FFFFFF"/>
+            <SolidColorBrush x:Key="TextDimmed" Color="#66FFFFFF"/>
+            <SolidColorBrush x:Key="AccentGreen" Color="#62CF91"/>
+            <SolidColorBrush x:Key="AccentBlue" Color="#5B9BFF"/>
+            <SolidColorBrush x:Key="AccentAmber" Color="#FF9E0A"/>
+            <SolidColorBrush x:Key="AccentRed" Color="#FF5F56"/>
+            <SolidColorBrush x:Key="SpeakerBubble" Color="#332979FF"/>
+            <SolidColorBrush x:Key="CandidateBubble" Color="#3362CF91"/>
+            <CornerRadius x:Key="CardRadius">12</CornerRadius>
+            <CornerRadius x:Key="SmallCardRadius">8</CornerRadius>
+            <CornerRadius x:Key="PillRadius">20</CornerRadius>
+        </Grid.Resources>
+
+        <!-- Main overlay container with dark glass effect -->
+        <Border Background="{StaticResource OverlayBackground}"
+                CornerRadius="{StaticResource CardRadius}"
+                Padding="16">
+
+            <Grid RowSpacing="8">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>    <!-- Header bar -->
+                    <RowDefinition Height="*"/>        <!-- Content area -->
+                    <RowDefinition Height="Auto"/>    <!-- Footer / metadata -->
+                </Grid.RowDefinitions>
+
+                <!-- ═══ HEADER BAR ═══ -->
+                <Grid Grid.Row="0" Margin="0,0,0,4">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Left: Orb + Status -->
+                    <StackPanel Grid.Column="0"
+                                Orientation="Horizontal"
+                                Spacing="10"
+                                VerticalAlignment="Center">
+                        <!-- Pulsing Orb indicator -->
+                        <Ellipse x:Name="StatusOrb"
+                                 Width="10" Height="10"
+                                 Fill="{StaticResource AccentGreen}"
+                                 VerticalAlignment="Center"/>
+                        <StackPanel Spacing="0">
+                            <TextBlock x:Name="StatusHeadlineText"
+                                       Text="{x:Bind ViewModel.StatusHeadline, Mode=OneWay}"
+                                       Foreground="{StaticResource TextPrimary}"
+                                       FontSize="13"
+                                       FontWeight="SemiBold"/>
+                            <TextBlock x:Name="StatusSupportingText"
+                                       Text="{x:Bind ViewModel.StatusSupportingText, Mode=OneWay}"
+                                       Foreground="{StaticResource TextDimmed}"
+                                       FontSize="11"/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- Center: Controls -->
+                    <StackPanel Grid.Column="1"
+                                Orientation="Horizontal"
+                                HorizontalAlignment="Center"
+                                Spacing="6">
+                        <!-- Toggle Expanded -->
+                        <Button x:Name="ToggleExpandBtn"
+                                Content="{x:Bind ViewModel.TranscriptToggleText, Mode=OneWay}"
+                                Command="{x:Bind ViewModel.ToggleExpandedCommand}"
+                                Style="{StaticResource DefaultButtonStyle}"
+                                FontSize="11"
+                                Padding="10,4"
+                                CornerRadius="{StaticResource PillRadius}"/>
+                        <!-- Focus Mode -->
+                        <ToggleButton x:Name="FocusModeBtn"
+                                      IsChecked="{x:Bind ViewModel.FocusMode, Mode=TwoWay}"
+                                      Content="Focus"
+                                      FontSize="11"
+                                      Padding="10,4"
+                                      CornerRadius="{StaticResource PillRadius}"/>
+                        <!-- Search -->
+                        <Button Command="{x:Bind ViewModel.ToggleSearchCommand}"
+                                FontSize="11"
+                                Padding="8,4"
+                                CornerRadius="{StaticResource PillRadius}">
+                            <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE721;" FontSize="14"/>
+                        </Button>
+                        <!-- New Session -->
+                        <Button Command="{x:Bind ViewModel.ClearHistoryCommand}"
+                                FontSize="11"
+                                Padding="8,4"
+                                CornerRadius="{StaticResource PillRadius}">
+                            <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE710;" FontSize="14"/>
+                        </Button>
+                        <!-- Copy -->
+                        <Button Command="{x:Bind ViewModel.CopyResponseCommand}"
+                                FontSize="11"
+                                Padding="8,4"
+                                CornerRadius="{StaticResource PillRadius}">
+                            <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8C8;" FontSize="14"/>
+                        </Button>
+                    </StackPanel>
+
+                    <!-- Right: Timer + Settings -->
+                    <StackPanel Grid.Column="2"
+                                Orientation="Horizontal"
+                                Spacing="8"
+                                VerticalAlignment="Center">
+                        <!-- Meeting Duration -->
+                        <Border Background="{StaticResource CardBackground}"
+                                CornerRadius="{StaticResource PillRadius}"
+                                Padding="10,4"
+                                Visibility="{x:Bind ViewModel.IsListening, Mode=OneWay}">
+                            <TextBlock Text="{x:Bind ViewModel.MeetingDuration, Mode=OneWay}"
+                                       Foreground="{StaticResource TextPrimary}"
+                                       FontSize="12"/>
+                        </Border>
+                        <!-- Settings gear -->
+                        <Button Command="{x:Bind ViewModel.ToggleSettingsPopupCommand}"
+                                Padding="6,4"
+                                CornerRadius="{StaticResource PillRadius}">
+                            <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE713;" FontSize="14"/>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+
+                <!-- ═══ SEARCH BAR (conditional) ═══ -->
+                <Border Grid.Row="0"
+                        Margin="0,36,0,0"
+                        Visibility="{x:Bind ViewModel.IsSearching, Mode=OneWay}"
+                        Background="{StaticResource CardBackground}"
+                        CornerRadius="{StaticResource SmallCardRadius}"
+                        Padding="8,4">
+                    <TextBox x:Name="SearchBox"
+                             PlaceholderText="Search transcripts..."
+                             Text="{x:Bind ViewModel.SearchQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                             BorderThickness="0"
+                             Background="Transparent"/>
+                </Border>
+
+                <!-- ═══ CONTENT AREA ═══ -->
+                <Grid Grid.Row="1">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Left Column: Transcript Panel -->
+                    <Border Grid.Column="0"
+                            Visibility="{x:Bind ViewModel.IsExpanded, Mode=OneWay}"
+                            Background="{StaticResource CardBackground}"
+                            BorderBrush="{StaticResource CardBorder}"
+                            BorderThickness="1"
+                            CornerRadius="{StaticResource CardRadius}"
+                            Margin="0,0,6,0"
+                            Padding="12">
+                        <Grid RowSpacing="8">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+
+                            <!-- Transcript header -->
+                            <StackPanel Grid.Row="0"
+                                        Orientation="Horizontal"
+                                        Spacing="8">
+                                <TextBlock Text="TRANSCRIPT"
+                                           Foreground="{StaticResource TextSecondary}"
+                                           FontSize="11"
+                                           FontWeight="SemiBold"/>
+                                <!-- Pinned filter -->
+                                <Button Visibility="{x:Bind ViewModel.HasPinnedItems, Mode=OneWay}"
+                                        Command="{x:Bind ViewModel.ToggleShowOnlyPinnedCommand}"
+                                        FontSize="10"
+                                        Padding="6,2"
+                                        CornerRadius="{StaticResource PillRadius}">
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE840;" FontSize="10"/>
+                                        <TextBlock Text="{x:Bind ViewModel.PinnedCount, Mode=OneWay}"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+
+                            <!-- Transcript items list -->
+                            <ListView Grid.Row="1"
+                                      x:Name="TranscriptList"
+                                      ItemsSource="{x:Bind ViewModel.FilteredTranscriptItems}"
+                                      SelectionMode="None"
+                                      Background="Transparent">
+                                <ListView.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:TranscriptItem">
+                                        <Grid Margin="0,2" Padding="8,6"
+                                              CornerRadius="8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Spacing="2">
+                                                <TextBlock Text="{x:Bind Speaker}"
+                                                           FontSize="10"
+                                                           FontWeight="Bold"
+                                                           Opacity="0.6"/>
+                                                <TextBlock Text="{x:Bind Text}"
+                                                           TextWrapping="Wrap"
+                                                           FontSize="13"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1"
+                                                        VerticalAlignment="Top"
+                                                        Spacing="4">
+                                                <TextBlock Text="{x:Bind TimestampText}"
+                                                           FontSize="10"
+                                                           Opacity="0.5"
+                                                           HorizontalAlignment="Right"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListView.ItemTemplate>
+                            </ListView>
+
+                            <!-- Live partial transcription bubbles -->
+                            <StackPanel Grid.Row="1"
+                                        VerticalAlignment="Bottom"
+                                        Spacing="4">
+                                <!-- Speaker live bubble -->
+                                <Border Visibility="{x:Bind ViewModel.ShowSpeakerLiveBubble, Mode=OneWay}"
+                                        Background="{StaticResource SpeakerBubble}"
+                                        CornerRadius="8"
+                                        Padding="10,6">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="SPEAKER" FontSize="10" FontWeight="Bold" Opacity="0.7"/>
+                                        <TextBlock Text="{x:Bind ViewModel.SpeakerPartialTranscript, Mode=OneWay}"
+                                                   TextWrapping="Wrap" FontSize="13" FontStyle="Italic" Opacity="0.8"/>
+                                    </StackPanel>
+                                </Border>
+                                <!-- Candidate live bubble -->
+                                <Border Visibility="{x:Bind ViewModel.ShowCandidateLiveBubble, Mode=OneWay}"
+                                        Background="{StaticResource CandidateBubble}"
+                                        CornerRadius="8"
+                                        Padding="10,6">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="YOU" FontSize="10" FontWeight="Bold" Opacity="0.7"/>
+                                        <TextBlock Text="{x:Bind ViewModel.CandidatePartialTranscript, Mode=OneWay}"
+                                                   TextWrapping="Wrap" FontSize="13" FontStyle="Italic" Opacity="0.8"/>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- Right Column: AI Response Panel -->
+                    <Border Grid.Column="1"
+                            Background="{StaticResource CardBackground}"
+                            BorderBrush="{StaticResource CardBorder}"
+                            BorderThickness="1"
+                            CornerRadius="{StaticResource CardRadius}"
+                            Margin="6,0,0,0"
+                            Padding="12">
+                        <Grid RowSpacing="8">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <!-- Response header with question + category badge -->
+                            <Grid Grid.Row="0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0"
+                                           Text="{x:Bind ViewModel.StreamingQuestion, Mode=OneWay}"
+                                           Foreground="{StaticResource TextSecondary}"
+                                           FontSize="12"
+                                           FontStyle="Italic"
+                                           TextTrimming="CharacterEllipsis"
+                                           MaxLines="2"/>
+                                <!-- Category badge -->
+                                <Border Grid.Column="1"
+                                        Background="{StaticResource AccentBlue}"
+                                        CornerRadius="{StaticResource PillRadius}"
+                                        Padding="8,2"
+                                        VerticalAlignment="Top">
+                                    <TextBlock Text="{x:Bind ViewModel.QuestionCategory, Mode=OneWay}"
+                                               Foreground="White"
+                                               FontSize="10"
+                                               FontWeight="SemiBold"/>
+                                </Border>
+                            </Grid>
+
+                            <!-- Response body — streaming text or completed response -->
+                            <ScrollViewer Grid.Row="1"
+                                          VerticalScrollBarVisibility="Auto">
+                                <StackPanel Spacing="8">
+                                    <!-- Empty state -->
+                                    <StackPanel Visibility="{x:Bind ViewModel.ShowEmptyState, Mode=OneWay}"
+                                                HorizontalAlignment="Center"
+                                                VerticalAlignment="Center"
+                                                Spacing="8"
+                                                Margin="0,40">
+                                        <FontIcon FontFamily="Segoe Fluent Icons"
+                                                  Glyph="&#xE768;"
+                                                  FontSize="32"
+                                                  Foreground="{StaticResource TextDimmed}"
+                                                  HorizontalAlignment="Center"/>
+                                        <TextBlock Text="{x:Bind ViewModel.EmptyStateTitle, Mode=OneWay}"
+                                                   Foreground="{StaticResource TextPrimary}"
+                                                   FontSize="16"
+                                                   FontWeight="SemiBold"
+                                                   HorizontalAlignment="Center"/>
+                                        <TextBlock Text="{x:Bind ViewModel.EmptyStateSubtitle, Mode=OneWay}"
+                                                   Foreground="{StaticResource TextSecondary}"
+                                                   FontSize="13"
+                                                   HorizontalAlignment="Center"
+                                                   TextAlignment="Center"/>
+                                    </StackPanel>
+
+                                    <!-- Streaming buffer (during generation) -->
+                                    <TextBlock x:Name="StreamingText"
+                                               Text="{x:Bind ViewModel.ActiveStreamingBuffer, Mode=OneWay}"
+                                               Visibility="{x:Bind ViewModel.IsGenerating, Mode=OneWay}"
+                                               TextWrapping="Wrap"
+                                               Foreground="{StaticResource TextPrimary}"
+                                               FontSize="14"
+                                               LineHeight="24"/>
+
+                                    <!-- Completed response -->
+                                    <TextBlock x:Name="CompletedText"
+                                               Text="{x:Bind ViewModel.CompletedResponseText, Mode=OneWay}"
+                                               TextWrapping="Wrap"
+                                               Foreground="{StaticResource TextPrimary}"
+                                               FontSize="14"
+                                               LineHeight="24"/>
+                                </StackPanel>
+                            </ScrollViewer>
+
+                            <!-- Response navigation + follow-ups -->
+                            <StackPanel Grid.Row="2" Spacing="8">
+                                <!-- Response navigation arrows -->
+                                <StackPanel Orientation="Horizontal"
+                                            Spacing="8"
+                                            HorizontalAlignment="Center"
+                                            Visibility="{x:Bind ViewModel.HasMultipleResponses, Mode=OneWay}">
+                                    <Button Command="{x:Bind ViewModel.PrevResponseCommand}"
+                                            Padding="8,4" CornerRadius="{StaticResource PillRadius}">
+                                        <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE76B;" FontSize="12"/>
+                                    </Button>
+                                    <TextBlock Text="{x:Bind ViewModel.ResponseIndexText, Mode=OneWay}"
+                                               Foreground="{StaticResource TextSecondary}"
+                                               FontSize="12"
+                                               VerticalAlignment="Center"/>
+                                    <Button Command="{x:Bind ViewModel.NextResponseCommand}"
+                                            Padding="8,4" CornerRadius="{StaticResource PillRadius}">
+                                        <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE76C;" FontSize="12"/>
+                                    </Button>
+                                </StackPanel>
+
+                                <!-- Follow-up suggestions -->
+                                <ItemsRepeater x:Name="FollowUpList"
+                                               ItemsSource="{x:Bind ViewModel.FollowUpSuggestions}"
+                                               Visibility="{x:Bind ViewModel.ShowFollowUpSection, Mode=OneWay}">
+                                    <ItemsRepeater.Layout>
+                                        <StackLayout Spacing="4"/>
+                                    </ItemsRepeater.Layout>
+                                    <ItemsRepeater.ItemTemplate>
+                                        <DataTemplate x:DataType="x:String">
+                                            <Border Background="{StaticResource CardBackground}"
+                                                    CornerRadius="{StaticResource SmallCardRadius}"
+                                                    Padding="10,6"
+                                                    BorderBrush="{StaticResource CardBorder}"
+                                                    BorderThickness="1">
+                                                <TextBlock Text="{x:Bind}"
+                                                           Foreground="{StaticResource TextSecondary}"
+                                                           FontSize="12"
+                                                           TextWrapping="Wrap"/>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsRepeater.ItemTemplate>
+                                </ItemsRepeater>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </Grid>
+
+                <!-- ═══ FOOTER BAR ═══ -->
+                <Grid Grid.Row="2"
+                      Visibility="{x:Bind ViewModel.ShowFooter, Mode=OneWay}"
+                      Margin="0,4,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Left: Metadata chips -->
+                    <StackPanel Grid.Column="0"
+                                Orientation="Horizontal"
+                                Spacing="6">
+                        <!-- Category chip -->
+                        <Border Background="{StaticResource CardBackground}"
+                                CornerRadius="{StaticResource PillRadius}"
+                                Padding="8,3">
+                            <TextBlock Text="{x:Bind ViewModel.QuestionCategory, Mode=OneWay}"
+                                       Foreground="{StaticResource AccentBlue}"
+                                       FontSize="11"/>
+                        </Border>
+                        <!-- Latency chip -->
+                        <Border Background="{StaticResource CardBackground}"
+                                CornerRadius="{StaticResource PillRadius}"
+                                Padding="8,3">
+                            <TextBlock Text="{x:Bind ViewModel.LatencyText, Mode=OneWay}"
+                                       Foreground="{StaticResource TextSecondary}"
+                                       FontSize="11"/>
+                        </Border>
+                        <!-- Token count chip -->
+                        <Border Background="{StaticResource CardBackground}"
+                                CornerRadius="{StaticResource PillRadius}"
+                                Padding="8,3">
+                            <TextBlock Text="{x:Bind ViewModel.TokenCountText, Mode=OneWay}"
+                                       Foreground="{StaticResource TextSecondary}"
+                                       FontSize="11"/>
+                        </Border>
+                        <!-- Model chip -->
+                        <Border Background="{StaticResource CardBackground}"
+                                CornerRadius="{StaticResource PillRadius}"
+                                Padding="8,3">
+                            <TextBlock Text="{x:Bind ViewModel.ModelName, Mode=OneWay}"
+                                       Foreground="{StaticResource TextSecondary}"
+                                       FontSize="11"/>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- Right: Questions answered -->
+                    <TextBlock Grid.Column="1"
+                               Text="{x:Bind ViewModel.QuestionsAnsweredText, Mode=OneWay}"
+                               Foreground="{StaticResource TextDimmed}"
+                               FontSize="11"
+                               VerticalAlignment="Center"/>
+                </Grid>
+
+                <!-- ═══ UNDO TOAST ═══ -->
+                <Border Grid.Row="2"
+                        Visibility="{x:Bind ViewModel.ShowUndoToast, Mode=OneWay}"
+                        Background="#CC2A2D35"
+                        CornerRadius="{StaticResource SmallCardRadius}"
+                        Padding="12,8"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Bottom"
+                        Margin="0,0,0,8">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <TextBlock Text="Session cleared"
+                                   Foreground="{StaticResource TextPrimary}"
+                                   FontSize="13"
+                                   VerticalAlignment="Center"/>
+                        <Button Content="Undo"
+                                Command="{x:Bind ViewModel.UndoClearCommand}"
+                                Foreground="{StaticResource AccentBlue}"
+                                FontSize="13"
+                                FontWeight="SemiBold"
+                                Padding="8,4"
+                                CornerRadius="{StaticResource PillRadius}"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- ═══ ERROR BANNER ═══ -->
+                <Border Grid.Row="0"
+                        Visibility="{x:Bind ViewModel.HasError, Mode=OneWay}"
+                        Background="#66FF5F56"
+                        CornerRadius="{StaticResource SmallCardRadius}"
+                        Padding="12,6"
+                        Margin="0,40,0,0">
+                    <TextBlock Text="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
+                               Foreground="White"
+                               FontSize="12"
+                               TextWrapping="Wrap"/>
+                </Border>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

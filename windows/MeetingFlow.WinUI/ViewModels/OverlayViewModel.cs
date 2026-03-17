@@ -1,0 +1,1036 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.Specialized;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Windows.Input;
+using Microsoft.UI.Xaml;
+using Windows.ApplicationModel.DataTransfer;
+using MeetingFlow.WinUI.Models;
+using MeetingFlow.WinUI.Services;
+
+namespace MeetingFlow.WinUI.ViewModels;
+
+/// <summary>
+/// ViewModel for the WinUI 3 overlay.
+/// Handles compact/expanded presentation, transcript state, streamed responses,
+/// follow-ups, footer metadata, and auth-aware session controls.
+/// Port of macOS OverlayView + WPF OverlayViewModel for full parity.
+/// </summary>
+public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
+{
+    private readonly List<ResponseHistoryItem> _responseHistory = [];
+    private int _currentResponseIndex = -1;
+    private string _streamingBuffer = string.Empty;
+    private string _candidatePartialTranscript = string.Empty;
+    private string _speakerPartialTranscript = string.Empty;
+    private bool _isCandidateTranscribing;
+    private bool _isSpeakerTranscribing;
+    private bool _isCandidateCloudTranscribing;
+    private bool _isSpeakerCloudTranscribing;
+    private string _questionCategory = "General";
+    private double _responseConfidence = 85;
+    private string _modelName = AppPreferences.Shared.SelectedModel;
+    private string _latencyText = string.Empty;
+    private string _tokenCountText = string.Empty;
+    private string _statusText = "Ready";
+    private bool _isListening;
+    private bool _isSpeechDetected;
+    private bool _isGenerating;
+    private bool _isLoadingFollowUps;
+    private bool _isOnline = true;
+    private bool _isExpanded = AppPreferences.Shared.OverlayExpanded;
+    private bool _isSettingsPopupOpen;
+    private string _searchQuery = string.Empty;
+    private bool _isSearching = false;
+    private Guid _activeResponseId = Guid.Empty;
+    private string _errorMessage = string.Empty;
+    private bool _focusMode = AppPreferences.Shared.FocusMode;
+    private bool _showNewSessionConfirm;
+    private bool _isShowingOnlyPinned;
+    private string _streamingQuestion = string.Empty;
+    private bool _showUndoToast;
+    private DispatcherTimer? _undoTimer;
+    private (List<TranscriptItem> items, List<ResponseHistoryItem> responses, string question)? _undoSnapshot;
+    private string _meetingDuration = string.Empty;
+    private DateTime _meetingStartTime;
+    private DispatcherTimer? _meetingTimer;
+    private string _usageRemainingText = string.Empty;
+    private bool _showUsageNearLimitHint;
+    private bool _showUsageApproachingLimitBanner;
+    private int _questionsAnswered;
+
+    public OverlayViewModel()
+    {
+        ToggleListeningCommand = new WinUIRelayCommand(ToggleListening);
+        ClearHistoryCommand = new WinUIRelayCommand(RequestClearHistory);
+        ConfirmNewSessionCommand = new WinUIRelayCommand(ConfirmNewSession);
+        CancelNewSessionCommand = new WinUIRelayCommand(() => ShowNewSessionConfirm = false);
+        UndoClearCommand = new WinUIRelayCommand(UndoClear);
+        NextResponseCommand = new WinUIRelayCommand(NextResponse);
+        PrevResponseCommand = new WinUIRelayCommand(PrevResponse);
+        ToggleExpandedCommand = new WinUIRelayCommand(() => IsExpanded = !IsExpanded);
+        CopyResponseCommand = new WinUIRelayCommand(CopyCurrentResponse);
+        ToggleSettingsPopupCommand = new WinUIRelayCommand(() => IsSettingsPopupOpen = !IsSettingsPopupOpen);
+        TogglePinCommand = new WinUIRelayCommand<TranscriptItem>(item =>
+        {
+            if (item is not null)
+            {
+                item.IsPinned = !item.IsPinned;
+                if (!item.IsPinned && PinnedCount == 0)
+                    IsShowingOnlyPinned = false;
+                UpdateFilteredTranscripts();
+                OnPropertyChanged(nameof(PinnedCount));
+                OnPropertyChanged(nameof(HasPinnedItems));
+            }
+        });
+        ToggleSearchCommand = new WinUIRelayCommand(ToggleSearch);
+        ToggleShowOnlyPinnedCommand = new WinUIRelayCommand(() => IsShowingOnlyPinned = !IsShowingOnlyPinned);
+        ToggleFocusCommand = new WinUIRelayCommand(() => FocusMode = !FocusMode);
+
+        // Subscribe to EventBus
+        EventBus.Shared.OnTranscriptionComplete += HandleTranscription;
+        EventBus.Shared.OnPartialTranscription += HandlePartialTranscription;
+        EventBus.Shared.OnTranscriptionState += HandleTranscriptionState;
+        EventBus.Shared.OnResponseToken += HandleResponseToken;
+        EventBus.Shared.OnResponseComplete += HandleResponseComplete;
+        EventBus.Shared.OnFollowUpSuggestionsUpdated += HandleFollowUpSuggestionsUpdated;
+        EventBus.Shared.OnResponseGenerationStarted += HandleResponseStarted;
+        EventBus.Shared.OnSpeechDetection += HandleSpeechDetection;
+        EventBus.Shared.OnError += HandleError;
+        EventBus.Shared.OnSessionEvent += HandleSessionEvent;
+        EventBus.Shared.OnNetworkStatusChanged += HandleNetworkStatusChanged;
+        TranscriptItems.CollectionChanged += HandleTranscriptItemsChanged;
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+    public event Action<bool>? ExpansionChanged;
+
+    // ── Observable Collections ───────────────────────────────
+
+    public ObservableCollection<TranscriptItem> TranscriptItems { get; } = [];
+    public ObservableCollection<TranscriptItem> FilteredTranscriptItems { get; } = [];
+    public ObservableCollection<string> FollowUpSuggestions { get; } = [];
+
+    // ── Search & Filter ──────────────────────────────────────
+
+    public string SearchQuery
+    {
+        get => _searchQuery;
+        set { if (SetField(ref _searchQuery, value)) UpdateFilteredTranscripts(); }
+    }
+
+    public bool IsSearching
+    {
+        get => _isSearching;
+        set => SetField(ref _isSearching, value);
+    }
+
+    // ── Error ────────────────────────────────────────────────
+
+    public string ErrorMessage
+    {
+        get => _errorMessage;
+        set { if (SetField(ref _errorMessage, value)) OnPropertyChanged(nameof(HasError)); }
+    }
+    public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
+
+    // ── Session Confirm ──────────────────────────────────────
+
+    public bool ShowNewSessionConfirm
+    {
+        get => _showNewSessionConfirm;
+        set => SetField(ref _showNewSessionConfirm, value);
+    }
+
+    // ── Pinning ──────────────────────────────────────────────
+
+    public bool IsShowingOnlyPinned
+    {
+        get => _isShowingOnlyPinned;
+        set { if (SetField(ref _isShowingOnlyPinned, value)) UpdateFilteredTranscripts(); }
+    }
+
+    // ── Streaming State ──────────────────────────────────────
+
+    public string StreamingQuestion
+    {
+        get => _streamingQuestion;
+        private set => SetField(ref _streamingQuestion, value);
+    }
+
+    public bool ShowUndoToast
+    {
+        get => _showUndoToast;
+        private set => SetField(ref _showUndoToast, value);
+    }
+
+    public string MeetingDuration
+    {
+        get => _meetingDuration;
+        set => SetField(ref _meetingDuration, value);
+    }
+
+    public string UsageRemainingText
+    {
+        get => _usageRemainingText;
+        set => SetField(ref _usageRemainingText, value);
+    }
+
+    // ── Partial Transcription ────────────────────────────────
+
+    public string CandidatePartialTranscript
+    {
+        get => _candidatePartialTranscript;
+        set
+        {
+            if (!SetField(ref _candidatePartialTranscript, value)) return;
+            OnPropertyChanged(nameof(HasCandidatePartialTranscript));
+            OnPropertyChanged(nameof(HasPartialTranscript));
+            OnPropertyChanged(nameof(PartialTranscript));
+            OnPropertyChanged(nameof(ShowCandidateLiveBubble));
+            NotifyOverlayStateChanged();
+        }
+    }
+
+    public string SpeakerPartialTranscript
+    {
+        get => _speakerPartialTranscript;
+        set
+        {
+            if (!SetField(ref _speakerPartialTranscript, value)) return;
+            OnPropertyChanged(nameof(HasSpeakerPartialTranscript));
+            OnPropertyChanged(nameof(HasPartialTranscript));
+            OnPropertyChanged(nameof(PartialTranscript));
+            OnPropertyChanged(nameof(ShowSpeakerLiveBubble));
+            NotifyOverlayStateChanged();
+        }
+    }
+
+    public string PartialTranscript =>
+        !string.IsNullOrWhiteSpace(CandidatePartialTranscript)
+            ? CandidatePartialTranscript
+            : SpeakerPartialTranscript;
+
+    // ── Transcription State ──────────────────────────────────
+
+    public bool IsCandidateTranscribing
+    {
+        get => _isCandidateTranscribing;
+        set => SetField(ref _isCandidateTranscribing, value);
+    }
+
+    public bool IsSpeakerTranscribing
+    {
+        get => _isSpeakerTranscribing;
+        set => SetField(ref _isSpeakerTranscribing, value);
+    }
+
+    public bool IsCandidateCloudTranscribing
+    {
+        get => _isCandidateCloudTranscribing;
+        set => SetField(ref _isCandidateCloudTranscribing, value);
+    }
+
+    public bool IsSpeakerCloudTranscribing
+    {
+        get => _isSpeakerCloudTranscribing;
+        set => SetField(ref _isSpeakerCloudTranscribing, value);
+    }
+
+    // ── Computed Booleans ────────────────────────────────────
+
+    public bool HasCandidatePartialTranscript => !string.IsNullOrWhiteSpace(CandidatePartialTranscript);
+    public bool HasSpeakerPartialTranscript => !string.IsNullOrWhiteSpace(SpeakerPartialTranscript);
+    public bool HasPartialTranscript => HasCandidatePartialTranscript || HasSpeakerPartialTranscript;
+    public bool HasTranscriptContent => TranscriptItems.Count > 0 || HasPartialTranscript || IsListening;
+    public bool ShowEmptyState => !HasTranscriptContent && !HasResponse;
+    public bool ShowSpeakerLiveBubble => IsListening && (HasSpeakerPartialTranscript || IsSpeakerTranscribing);
+    public bool ShowCandidateLiveBubble => IsListening && (
+        HasCandidatePartialTranscript || IsCandidateTranscribing ||
+        IsCandidateCloudTranscribing || IsSpeechDetected);
+    public int PinnedCount => TranscriptItems.Count(i => i.IsPinned);
+    public bool HasPinnedItems => PinnedCount > 0;
+
+    // ── Response ─────────────────────────────────────────────
+
+    public string CurrentResponseText
+    {
+        get
+        {
+            if (_currentResponseIndex >= 0 && _currentResponseIndex < _responseHistory.Count)
+                return _responseHistory[_currentResponseIndex].Text;
+            return _streamingBuffer;
+        }
+    }
+
+    public string ActiveStreamingBuffer => IsGenerating ? _streamingBuffer : string.Empty;
+
+    public string CompletedResponseText =>
+        !IsGenerating && _currentResponseIndex >= 0 && _currentResponseIndex < _responseHistory.Count
+            ? _responseHistory[_currentResponseIndex].Text
+            : string.Empty;
+
+    /// <summary>Maps overlay state to orb visual state string.</summary>
+    public string OrbState =>
+        !IsOnline ? "Offline" :
+        HasError ? "Error" :
+        IsGenerating ? "Processing" :
+        IsSpeechDetected ? "Listening" :
+        IsListening ? "Listening" :
+        "Idle";
+
+    public bool HasResponse => _currentResponseIndex >= 0 || !string.IsNullOrWhiteSpace(_streamingBuffer) || IsGenerating;
+    public bool HasMultipleResponses => _responseHistory.Count > 1;
+    public bool HasFollowUps => FollowUpSuggestions.Count > 0;
+    public bool ShowFollowUpSection => HasFollowUps || IsLoadingFollowUps;
+    public bool IsOnline => _isOnline;
+
+    // ── Generation State ─────────────────────────────────────
+
+    public bool IsGenerating
+    {
+        get => _isGenerating;
+        private set
+        {
+            if (!SetField(ref _isGenerating, value)) return;
+            NotifyOverlayStateChanged();
+            OnPropertyChanged(nameof(StatusHeadline));
+            OnPropertyChanged(nameof(StatusSupportingText));
+            OnPropertyChanged(nameof(OrbState));
+            OnPropertyChanged(nameof(ActiveStreamingBuffer));
+            OnPropertyChanged(nameof(CompletedResponseText));
+        }
+    }
+
+    public bool IsLoadingFollowUps
+    {
+        get => _isLoadingFollowUps;
+        private set { if (SetField(ref _isLoadingFollowUps, value)) OnPropertyChanged(nameof(ShowFollowUpSection)); }
+    }
+
+    // ── Preferences ──────────────────────────────────────────
+
+    public bool SystemAudioEnabled => AppPreferences.Shared.EnableSystemAudio;
+    public bool TeleprompterEnabled => AppPreferences.Shared.TeleprompterMode;
+    public bool MetronomeEnabled => AppPreferences.Shared.MetronomeEnabled;
+    public bool StealthEnabled => AppPreferences.Shared.StealthMode;
+    public double TranscriptFontSize => AppPreferences.Shared.TranscriptFontSize;
+    public double AdjustedTranscriptFontSize => TranscriptFontSize + (FocusMode ? 8.0 : 0.0);
+
+    public bool FocusMode
+    {
+        get => AppPreferences.Shared.FocusMode;
+        set
+        {
+            if (AppPreferences.Shared.FocusMode != value)
+            {
+                AppPreferences.Shared.FocusMode = value;
+                OnPropertyChanged(nameof(FocusMode));
+                OnPropertyChanged(nameof(AdjustedTranscriptFontSize));
+            }
+        }
+    }
+
+    public string MeetingAudioLanguageCode
+    {
+        get
+        {
+            var lang = AppPreferences.Shared.MeetingAudioLanguage;
+            if (string.IsNullOrEmpty(lang) || lang == "English" || lang == "Auto") return "EN";
+            return MapLanguageCode(lang).ToUpper();
+        }
+    }
+
+    public bool ShowLanguageBadge => MeetingAudioLanguageCode != "EN";
+
+    // ── Popover Settings ─────────────────────────────────────
+
+    public bool PopoverSystemAudioEnabled
+    {
+        get => AppPreferences.Shared.EnableSystemAudio;
+        set
+        {
+            AppPreferences.Shared.EnableSystemAudio = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(SystemAudioEnabled));
+        }
+    }
+
+    public bool PopoverStealthMode
+    {
+        get => AppPreferences.Shared.StealthMode;
+        set
+        {
+            AppPreferences.Shared.StealthMode = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(StealthEnabled));
+        }
+    }
+
+    public bool IsSettingsPopupOpen
+    {
+        get => _isSettingsPopupOpen;
+        set => SetField(ref _isSettingsPopupOpen, value);
+    }
+
+    // ── Session Status ───────────────────────────────────────
+
+    public bool ShowFooter => HasResponse || _questionsAnswered > 0;
+    public string TranscriptToggleText => IsExpanded ? "Hide" : "Show/Hide";
+    public string ToggleButtonText => IsListening ? "Stop Meeting" : "Start Meeting";
+    public string ToggleButtonIcon => IsListening ? "Pause" : "Play";
+    public string ResponseIndexText => _responseHistory.Count > 0 ? $"{_currentResponseIndex + 1}/{_responseHistory.Count}" : string.Empty;
+    public string QuestionsAnsweredText => $"{_questionsAnswered} answered";
+
+    public string StatusHeadline =>
+        IsGenerating ? "Generating" :
+        IsListening ? "Listening..." :
+        !IsOnline ? "Offline" :
+        "TRANSCRIPT";
+
+    public string StatusSupportingText =>
+        IsGenerating ? "Streaming response" :
+        IsListening ? (SystemAudioEnabled ? "Meeting Audio" : "Microphone only") :
+        !IsOnline ? "Check network" :
+        "CTRL+SHIFT+SPACE";
+
+    public string EmptyStateTitle => IsListening ? "Listening for your question..." : "Ready to start";
+    public string EmptyStateSubtitle => IsListening
+        ? "Speak naturally to generate real-time AI answers"
+        : "Click 'Start Meeting' to begin transcription";
+
+    // ── Response Metadata ────────────────────────────────────
+
+    public string QuestionCategory
+    {
+        get => _questionCategory;
+        set => SetField(ref _questionCategory, value);
+    }
+
+    public double ResponseConfidence
+    {
+        get => _responseConfidence;
+        set => SetField(ref _responseConfidence, value);
+    }
+
+    public string ModelName
+    {
+        get => _modelName;
+        set => SetField(ref _modelName, value);
+    }
+
+    public string LatencyText
+    {
+        get => _latencyText;
+        set => SetField(ref _latencyText, value);
+    }
+
+    public string TokenCountText
+    {
+        get => _tokenCountText;
+        set => SetField(ref _tokenCountText, value);
+    }
+
+    public string StatusText
+    {
+        get => _statusText;
+        set => SetField(ref _statusText, value);
+    }
+
+    // ── Listening / Speech ───────────────────────────────────
+
+    public bool IsListening
+    {
+        get => _isListening;
+        set
+        {
+            if (!SetField(ref _isListening, value)) return;
+            OnPropertyChanged(nameof(ToggleButtonText));
+            OnPropertyChanged(nameof(ToggleButtonIcon));
+            NotifyOverlayStateChanged();
+            OnPropertyChanged(nameof(StatusHeadline));
+            OnPropertyChanged(nameof(StatusSupportingText));
+            OnPropertyChanged(nameof(EmptyStateTitle));
+            OnPropertyChanged(nameof(EmptyStateSubtitle));
+            OnPropertyChanged(nameof(ShowSpeakerLiveBubble));
+            OnPropertyChanged(nameof(ShowCandidateLiveBubble));
+
+            if (value) StartMeetingTimer();
+            else StopMeetingTimer();
+        }
+    }
+
+    public bool IsSpeechDetected
+    {
+        get => _isSpeechDetected;
+        set { if (SetField(ref _isSpeechDetected, value)) OnPropertyChanged(nameof(ShowCandidateLiveBubble)); }
+    }
+
+    public bool IsExpanded
+    {
+        get => _isExpanded;
+        set
+        {
+            if (!SetField(ref _isExpanded, value)) return;
+            AppPreferences.Shared.OverlayExpanded = value;
+            OnPropertyChanged(nameof(TranscriptToggleText));
+            ExpansionChanged?.Invoke(value);
+        }
+    }
+
+    // ── Usage Limits ─────────────────────────────────────────
+
+    public bool ShowUsageNearLimitHint
+    {
+        get => _showUsageNearLimitHint;
+        set => SetField(ref _showUsageNearLimitHint, value);
+    }
+
+    public bool ShowUsageApproachingLimitBanner
+    {
+        get => _showUsageApproachingLimitBanner;
+        set => SetField(ref _showUsageApproachingLimitBanner, value);
+    }
+
+    // ── Commands ─────────────────────────────────────────────
+
+    public ICommand ToggleListeningCommand { get; }
+    public ICommand ClearHistoryCommand { get; }
+    public ICommand ConfirmNewSessionCommand { get; }
+    public ICommand CancelNewSessionCommand { get; }
+    public ICommand NextResponseCommand { get; }
+    public ICommand PrevResponseCommand { get; }
+    public ICommand ToggleExpandedCommand { get; }
+    public ICommand CopyResponseCommand { get; }
+    public ICommand ToggleSettingsPopupCommand { get; }
+    public ICommand TogglePinCommand { get; }
+    public ICommand ToggleSearchCommand { get; }
+    public ICommand ToggleShowOnlyPinnedCommand { get; }
+    public ICommand ToggleFocusCommand { get; }
+    public ICommand UndoClearCommand { get; }
+
+    // ── Command Handlers ─────────────────────────────────────
+
+    private void ToggleListening()
+    {
+        if (IsListening)
+        {
+            IsListening = false;
+            StatusText = "Stopped";
+            return;
+        }
+
+        IsListening = true;
+        StatusText = "Listening...";
+    }
+
+    private void RequestClearHistory()
+    {
+        if (IsListening)
+        {
+            ShowNewSessionConfirm = true;
+            return;
+        }
+        PerformClearWithUndo();
+    }
+
+    private void ConfirmNewSession()
+    {
+        ShowNewSessionConfirm = false;
+        PerformClearWithUndo();
+    }
+
+    private void PerformClearWithUndo()
+    {
+        _undoSnapshot = (
+            items: [.. TranscriptItems],
+            responses: [.. _responseHistory],
+            question: _streamingQuestion
+        );
+        ClearHistory();
+        ShowUndoToastImpl();
+    }
+
+    private void ShowUndoToastImpl()
+    {
+        _undoTimer?.Stop();
+        ShowUndoToast = true;
+        _undoTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+        _undoTimer.Tick += (_, _) =>
+        {
+            _undoTimer?.Stop();
+            _undoTimer = null;
+            ShowUndoToast = false;
+            _undoSnapshot = null;
+        };
+        _undoTimer.Start();
+    }
+
+    private void UndoClear()
+    {
+        if (_undoSnapshot is not { } snapshot) return;
+
+        _undoTimer?.Stop();
+        _undoTimer = null;
+        ShowUndoToast = false;
+        _undoSnapshot = null;
+
+        TranscriptItems.Clear();
+        foreach (var item in snapshot.items) TranscriptItems.Add(item);
+
+        _responseHistory.Clear();
+        _responseHistory.AddRange(snapshot.responses);
+        _currentResponseIndex = _responseHistory.Count - 1;
+        StreamingQuestion = snapshot.question;
+        _streamingBuffer = _currentResponseIndex >= 0 ? string.Empty : _streamingBuffer;
+
+        NotifyResponseChanged();
+        UpdateFilteredTranscripts();
+        OnPropertyChanged(nameof(PinnedCount));
+        OnPropertyChanged(nameof(HasPinnedItems));
+    }
+
+    private void ClearHistory()
+    {
+        TranscriptItems.Clear();
+        _responseHistory.Clear();
+        _currentResponseIndex = -1;
+        _streamingBuffer = string.Empty;
+        StreamingQuestion = string.Empty;
+        IsGenerating = false;
+        IsLoadingFollowUps = false;
+        CandidatePartialTranscript = string.Empty;
+        SpeakerPartialTranscript = string.Empty;
+        FollowUpSuggestions.Clear();
+        LatencyText = string.Empty;
+        TokenCountText = string.Empty;
+        QuestionCategory = "General";
+        _questionsAnswered = 0;
+        NotifyResponseChanged();
+        OnPropertyChanged(nameof(PinnedCount));
+        OnPropertyChanged(nameof(HasPinnedItems));
+        OnPropertyChanged(nameof(HasFollowUps));
+        OnPropertyChanged(nameof(QuestionsAnsweredText));
+        OnPropertyChanged(nameof(ShowFooter));
+    }
+
+    private void NextResponse()
+    {
+        if (_currentResponseIndex >= _responseHistory.Count - 1) return;
+        _currentResponseIndex += 1;
+        ApplyHistoryItem();
+    }
+
+    private void PrevResponse()
+    {
+        if (_currentResponseIndex <= 0) return;
+        _currentResponseIndex -= 1;
+        ApplyHistoryItem();
+    }
+
+    private void CopyCurrentResponse()
+    {
+        if (string.IsNullOrWhiteSpace(CurrentResponseText)) return;
+        var package = new DataPackage();
+        package.SetText(CurrentResponseText);
+        Clipboard.SetContent(package);
+        StatusText = "Response copied";
+    }
+
+    private void ToggleSearch()
+    {
+        IsSearching = !IsSearching;
+        if (!IsSearching) SearchQuery = string.Empty;
+    }
+
+    private void ApplyHistoryItem()
+    {
+        if (_currentResponseIndex < 0 || _currentResponseIndex >= _responseHistory.Count) return;
+        var item = _responseHistory[_currentResponseIndex];
+        QuestionCategory = item.Category;
+        LatencyText = $"{item.LatencyMs:F0} ms";
+        TokenCountText = $"{item.EstimatedTokens} tokens";
+        NotifyResponseChanged();
+    }
+
+    // ── Meeting Timer ────────────────────────────────────────
+
+    private void StartMeetingTimer()
+    {
+        _meetingStartTime = DateTime.Now;
+        MeetingDuration = "0:00";
+        _meetingTimer?.Stop();
+        _meetingTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _meetingTimer.Tick += (_, _) =>
+        {
+            var elapsed = DateTime.Now - _meetingStartTime;
+            MeetingDuration = elapsed.TotalHours >= 1
+                ? $"{(int)elapsed.TotalHours}:{elapsed.Minutes:D2}:{elapsed.Seconds:D2}"
+                : $"{elapsed.Minutes}:{elapsed.Seconds:D2}";
+        };
+        _meetingTimer.Start();
+    }
+
+    private void StopMeetingTimer()
+    {
+        _meetingTimer?.Stop();
+        _meetingTimer = null;
+    }
+
+    // ── EventBus Handlers ────────────────────────────────────
+
+    private void HandleTranscription(TranscriptionEvent evt)
+    {
+        TranscriptItems.Add(new TranscriptItem
+        {
+            Text = evt.Text,
+            Speaker = evt.Speaker,
+            Timestamp = DateTime.Now
+        });
+
+        if (evt.Speaker == SpeakerLabel.Candidate)
+            CandidatePartialTranscript = string.Empty;
+        else if (evt.Speaker == SpeakerLabel.Interviewer)
+        {
+            StreamingQuestion = evt.Text;
+            SpeakerPartialTranscript = string.Empty;
+        }
+
+        StatusText = evt.Speaker == SpeakerLabel.Interviewer ? "Generating response..." : "Listening...";
+    }
+
+    private void HandlePartialTranscription(PartialTranscriptionEvent evt)
+    {
+        if (evt.Speaker == SpeakerLabel.Interviewer)
+            SpeakerPartialTranscript = evt.Text;
+        else
+            CandidatePartialTranscript = evt.Text;
+    }
+
+    private void HandleTranscriptionState(TranscriptionStateEvent evt)
+    {
+        if (evt.Speaker == SpeakerLabel.Interviewer)
+        {
+            IsSpeakerTranscribing = evt.IsTranscribing;
+            IsSpeakerCloudTranscribing = evt.IsCloudProcessing;
+        }
+        else
+        {
+            IsCandidateTranscribing = evt.IsTranscribing;
+            IsCandidateCloudTranscribing = evt.IsCloudProcessing;
+        }
+        OnPropertyChanged(nameof(ShowSpeakerLiveBubble));
+        OnPropertyChanged(nameof(ShowCandidateLiveBubble));
+    }
+
+    private void HandleResponseStarted(Guid responseId)
+    {
+        _activeResponseId = responseId;
+        _streamingBuffer = string.Empty;
+        ReplaceFollowUpSuggestions([]);
+        IsLoadingFollowUps = false;
+        IsGenerating = true;
+        StatusText = "Generating response...";
+        NotifyResponseChanged();
+    }
+
+    private void HandleResponseToken(string token)
+    {
+        _streamingBuffer += token;
+        OnPropertyChanged(nameof(CurrentResponseText));
+        OnPropertyChanged(nameof(ActiveStreamingBuffer));
+        OnPropertyChanged(nameof(HasResponse));
+        OnPropertyChanged(nameof(ShowFooter));
+    }
+
+    private void HandleResponseComplete(ResponseCompleteEvent evt)
+    {
+        _activeResponseId = evt.ResponseId;
+        int mainIndex = _responseHistory.Count;
+
+        _responseHistory.Add(new ResponseHistoryItem
+        {
+            Text = evt.FullText,
+            Category = evt.QuestionCategory,
+            LatencyMs = evt.LatencyMs,
+            EstimatedTokens = evt.EstimatedOutputTokens
+        });
+
+        foreach (var alternative in evt.AlternativeTexts)
+        {
+            _responseHistory.Add(new ResponseHistoryItem
+            {
+                Text = alternative,
+                Category = evt.QuestionCategory,
+                LatencyMs = evt.LatencyMs,
+                EstimatedTokens = Math.Max(1, alternative.Length / 4)
+            });
+        }
+
+        _currentResponseIndex = mainIndex;
+        _streamingBuffer = string.Empty;
+        IsGenerating = false;
+        QuestionCategory = evt.QuestionCategory;
+        LatencyText = $"{evt.LatencyMs:F0} ms";
+        TokenCountText = $"{evt.EstimatedOutputTokens} tokens";
+        ModelName = AppPreferences.Shared.SelectedModel;
+        StatusText = "Listening...";
+        _questionsAnswered++;
+        IsLoadingFollowUps = evt.FollowUpSuggestions.Count == 0 && IsOnline;
+
+        NotifyResponseChanged();
+        OnPropertyChanged(nameof(CompletedResponseText));
+        OnPropertyChanged(nameof(ActiveStreamingBuffer));
+        ReplaceFollowUpSuggestions(evt.FollowUpSuggestions);
+        OnPropertyChanged(nameof(QuestionsAnsweredText));
+        OnPropertyChanged(nameof(ShowFooter));
+    }
+
+    private void HandleFollowUpSuggestionsUpdated(FollowUpSuggestionsEvent evt)
+    {
+        if (evt.ResponseId != _activeResponseId) return;
+        IsLoadingFollowUps = false;
+        ReplaceFollowUpSuggestions(evt.Suggestions);
+    }
+
+    private void HandleSpeechDetection(SpeechDetectionEvent evt)
+    {
+        if (evt.Speaker == SpeakerLabel.Candidate)
+            IsSpeechDetected = evt.IsSpeechActive;
+    }
+
+    private void HandleError(ErrorEvent evt)
+    {
+        IsGenerating = false;
+        IsLoadingFollowUps = false;
+        StatusText = $"Error: {evt.Message}";
+        ErrorMessage = evt.Message;
+    }
+
+    private void HandleSessionEvent(SessionEvent evt)
+    {
+        switch (evt.Type)
+        {
+            case SessionEventType.Started:
+                IsListening = true;
+                IsExpanded = true;
+                StatusText = "Listening...";
+                ErrorMessage = string.Empty;
+                break;
+            case SessionEventType.Stopped:
+                IsListening = false;
+                IsGenerating = false;
+                IsLoadingFollowUps = false;
+                IsSpeechDetected = false;
+                CandidatePartialTranscript = string.Empty;
+                SpeakerPartialTranscript = string.Empty;
+                StatusText = "Stopped";
+                break;
+            case SessionEventType.Cleared:
+                IsLoadingFollowUps = false;
+                StatusText = "New session";
+                ErrorMessage = string.Empty;
+                break;
+        }
+
+        OnPropertyChanged(nameof(QuestionsAnsweredText));
+        OnPropertyChanged(nameof(ShowFooter));
+    }
+
+    private void HandleNetworkStatusChanged(bool isOnline)
+    {
+        _isOnline = isOnline;
+        OnPropertyChanged(nameof(IsOnline));
+        OnPropertyChanged(nameof(StatusHeadline));
+        OnPropertyChanged(nameof(StatusSupportingText));
+    }
+
+    // ── Helpers ──────────────────────────────────────────────
+
+    private void ReplaceFollowUpSuggestions(IEnumerable<string> suggestions)
+    {
+        FollowUpSuggestions.Clear();
+        foreach (var suggestion in suggestions) FollowUpSuggestions.Add(suggestion);
+        OnPropertyChanged(nameof(HasFollowUps));
+        OnPropertyChanged(nameof(ShowFollowUpSection));
+    }
+
+    private void NotifyResponseChanged()
+    {
+        OnPropertyChanged(nameof(CurrentResponseText));
+        OnPropertyChanged(nameof(HasResponse));
+        OnPropertyChanged(nameof(HasMultipleResponses));
+        OnPropertyChanged(nameof(ResponseIndexText));
+        NotifyOverlayStateChanged();
+    }
+
+    private void NotifyOverlayStateChanged()
+    {
+        OnPropertyChanged(nameof(HasTranscriptContent));
+        OnPropertyChanged(nameof(ShowEmptyState));
+        OnPropertyChanged(nameof(OrbState));
+    }
+
+    private void HandleTranscriptItemsChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        UpdateFilteredTranscripts();
+        NotifyOverlayStateChanged();
+    }
+
+    private void UpdateFilteredTranscripts()
+    {
+        FilteredTranscriptItems.Clear();
+        foreach (var item in TranscriptItems)
+        {
+            if (IsShowingOnlyPinned && !item.IsPinned) continue;
+            bool matchesSearch = string.IsNullOrWhiteSpace(SearchQuery) ||
+                                item.Text.IndexOf(SearchQuery, StringComparison.OrdinalIgnoreCase) >= 0;
+
+            if (IsShowingOnlyPinned)
+            {
+                if (matchesSearch) FilteredTranscriptItems.Add(item);
+            }
+            else
+            {
+                if (matchesSearch || item.IsPinned) FilteredTranscriptItems.Add(item);
+            }
+        }
+    }
+
+    private static string MapLanguageCode(string languageName) => languageName switch
+    {
+        "Spanish" => "es", "French" => "fr", "German" => "de",
+        "Japanese" => "ja", "Chinese (Simplified)" => "zh", "Hindi" => "hi",
+        "Portuguese" => "pt", "Arabic" => "ar", "Korean" => "ko",
+        "Italian" => "it", "Dutch" => "nl", "Russian" => "ru",
+        "Turkish" => "tr", "Polish" => "pl", "Swedish" => "sv",
+        "Danish" => "da", "Norwegian" => "no", "Finnish" => "fi",
+        "Bengali" => "bn", _ => "en"
+    };
+
+    // ── INotifyPropertyChanged ───────────────────────────────
+
+    private void OnPropertyChanged([CallerMemberName] string? name = null)
+        => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+
+    private bool SetField<T>(ref T field, T value, [CallerMemberName] string? name = null)
+    {
+        if (EqualityComparer<T>.Default.Equals(field, value)) return false;
+        field = value;
+        OnPropertyChanged(name);
+        return true;
+    }
+
+    // ── Cleanup ──────────────────────────────────────────────
+
+    public void Dispose()
+    {
+        StopMeetingTimer();
+        EventBus.Shared.OnTranscriptionComplete -= HandleTranscription;
+        EventBus.Shared.OnPartialTranscription -= HandlePartialTranscription;
+        EventBus.Shared.OnResponseToken -= HandleResponseToken;
+        EventBus.Shared.OnResponseComplete -= HandleResponseComplete;
+        EventBus.Shared.OnFollowUpSuggestionsUpdated -= HandleFollowUpSuggestionsUpdated;
+        EventBus.Shared.OnResponseGenerationStarted -= HandleResponseStarted;
+        EventBus.Shared.OnSpeechDetection -= HandleSpeechDetection;
+        EventBus.Shared.OnError -= HandleError;
+        EventBus.Shared.OnSessionEvent -= HandleSessionEvent;
+        EventBus.Shared.OnNetworkStatusChanged -= HandleNetworkStatusChanged;
+        TranscriptItems.CollectionChanged -= HandleTranscriptItemsChanged;
+    }
+}
+
+// ── Supporting Types ─────────────────────────────────────────
+
+/// <summary>A single transcript entry displayed in the overlay.</summary>
+public class TranscriptItem : INotifyPropertyChanged
+{
+    private bool _isPinned;
+
+    public string Text { get; set; } = string.Empty;
+    public SpeakerLabel Speaker { get; set; } = SpeakerLabel.Candidate;
+    public DateTime Timestamp { get; set; } = DateTime.Now;
+
+    public string TimestampText
+    {
+        get
+        {
+            var delta = DateTime.Now - Timestamp;
+            if (delta.TotalSeconds < 5) return "just now";
+            if (delta.TotalSeconds < 60) return $"{(int)delta.TotalSeconds}s ago";
+            if (delta.TotalMinutes < 60) return $"{(int)delta.TotalMinutes}m ago";
+            return $"{(int)delta.TotalHours}h ago";
+        }
+    }
+
+    public bool IsSpeaker => Speaker == SpeakerLabel.Interviewer;
+
+    public bool IsPinned
+    {
+        get => _isPinned;
+        set
+        {
+            if (_isPinned != value)
+            {
+                _isPinned = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsPinned)));
+            }
+        }
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+}
+
+/// <summary>A historical AI response for response navigation.</summary>
+public class ResponseHistoryItem
+{
+    public string Text { get; set; } = string.Empty;
+    public string Category { get; set; } = "General";
+    public double LatencyMs { get; set; }
+    public int EstimatedTokens { get; set; }
+}
+
+/// <summary>Simple relay command implementation for WinUI 3 (no CommandManager).</summary>
+public class WinUIRelayCommand : ICommand
+{
+    private readonly Action<object?> _execute;
+    private readonly Predicate<object?>? _canExecute;
+
+    public WinUIRelayCommand(Action execute, Func<bool>? canExecute = null)
+        : this(_ => execute(), canExecute is null ? null : new Predicate<object?>(_ => canExecute()))
+    { }
+
+    public WinUIRelayCommand(Action<object?> execute, Predicate<object?>? canExecute = null)
+    {
+        _execute = execute;
+        _canExecute = canExecute;
+    }
+
+    public event EventHandler? CanExecuteChanged;
+
+    public bool CanExecute(object? parameter) => _canExecute?.Invoke(parameter) ?? true;
+    public void Execute(object? parameter) => _execute(parameter);
+    public void RaiseCanExecuteChanged() => CanExecuteChanged?.Invoke(this, EventArgs.Empty);
+}
+
+/// <summary>Generic typed relay command for WinUI 3.</summary>
+public class WinUIRelayCommand<T> : ICommand
+{
+    private readonly Action<T?> _execute;
+    private readonly Predicate<T?>? _canExecute;
+
+    public WinUIRelayCommand(Action<T?> execute, Predicate<T?>? canExecute = null)
+    {
+        _execute = execute;
+        _canExecute = canExecute;
+    }
+
+    public event EventHandler? CanExecuteChanged;
+
+    public bool CanExecute(object? parameter) => _canExecute?.Invoke((T?)parameter) ?? true;
+    public void Execute(object? parameter) => _execute((T?)parameter);
+    public void RaiseCanExecuteChanged() => CanExecuteChanged?.Invoke(this, EventArgs.Empty);
+}

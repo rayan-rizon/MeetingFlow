@@ -1,0 +1,156 @@
+<!-- AuthWindow.xaml — WinUI 3 Sign In / Sign Up -->
+<Window
+    x:Class="MeetingFlow.WinUI.Views.AuthWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:MeetingFlow.WinUI.Views"
+    Title="Sign In — Meeting Flow"
+    Width="440"
+    Height="560">
+
+    <Grid Background="#F0F4FA">
+        <Grid.Resources>
+            <SolidColorBrush x:Key="CardBg" Color="#FFFFFF"/>
+            <SolidColorBrush x:Key="AccentBlue" Color="#2563EB"/>
+            <SolidColorBrush x:Key="TextPrimary" Color="#111827"/>
+            <SolidColorBrush x:Key="TextSecondary" Color="#6B7280"/>
+            <SolidColorBrush x:Key="ErrorRed" Color="#EF4444"/>
+            <SolidColorBrush x:Key="SuccessGreen" Color="#22C55E"/>
+            <CornerRadius x:Key="CardRadius">16</CornerRadius>
+            <CornerRadius x:Key="InputRadius">8</CornerRadius>
+        </Grid.Resources>
+
+        <Border Background="{StaticResource CardBg}"
+                CornerRadius="{StaticResource CardRadius}"
+                Margin="32"
+                Padding="32,28">
+            <StackPanel Spacing="24" VerticalAlignment="Center">
+
+                <!-- Header -->
+                <StackPanel Spacing="8" HorizontalAlignment="Center">
+                    <FontIcon FontFamily="Segoe Fluent Icons"
+                              Glyph="&#xE768;"
+                              FontSize="40"
+                              Foreground="{StaticResource AccentBlue}"
+                              HorizontalAlignment="Center"/>
+                    <TextBlock Text="{x:Bind ViewModel.TitleText, Mode=OneWay}"
+                               FontSize="22" FontWeight="Bold"
+                               HorizontalAlignment="Center"
+                               Foreground="{StaticResource TextPrimary}"/>
+                    <TextBlock Text="{x:Bind ViewModel.SubtitleText, Mode=OneWay}"
+                               FontSize="13"
+                               HorizontalAlignment="Center"
+                               TextAlignment="Center"
+                               Foreground="{StaticResource TextSecondary}"
+                               TextWrapping="Wrap"/>
+                </StackPanel>
+
+                <!-- Form fields -->
+                <StackPanel Spacing="12">
+                    <!-- Full Name (sign up only) -->
+                    <TextBox x:Name="FullNameBox"
+                             Header="Full Name"
+                             PlaceholderText="Your full name"
+                             Text="{x:Bind ViewModel.FullName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                             Visibility="{x:Bind ViewModel.IsSignUp, Mode=OneWay}"
+                             CornerRadius="{StaticResource InputRadius}"/>
+
+                    <!-- Email -->
+                    <TextBox Header="Email"
+                             PlaceholderText="you@example.com"
+                             Text="{x:Bind ViewModel.Email, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                             InputScope="EmailSmtpAddress"
+                             CornerRadius="{StaticResource InputRadius}"/>
+
+                    <!-- Password -->
+                    <PasswordBox Header="Password"
+                                 PlaceholderText="Password"
+                                 Password="{x:Bind ViewModel.Password, Mode=TwoWay}"
+                                 CornerRadius="{StaticResource InputRadius}"/>
+
+                    <!-- Confirm Password (sign up only) -->
+                    <PasswordBox Header="Confirm Password"
+                                 PlaceholderText="Repeat your password"
+                                 Password="{x:Bind ViewModel.ConfirmPassword, Mode=TwoWay}"
+                                 Visibility="{x:Bind ViewModel.IsSignUp, Mode=OneWay}"
+                                 CornerRadius="{StaticResource InputRadius}"/>
+
+                    <!-- Forgot Password -->
+                    <HyperlinkButton Content="Forgot password?"
+                                     Command="{x:Bind ViewModel.ResetPasswordCommand}"
+                                     Visibility="{x:Bind IsNotSignUp, Mode=OneWay}"
+                                     HorizontalAlignment="Right"
+                                     FontSize="12"/>
+                </StackPanel>
+
+                <!-- Error / Success -->
+                <Border Background="#1FEF4444"
+                        CornerRadius="8"
+                        Padding="12,8"
+                        Visibility="{x:Bind ViewModel.HasError, Mode=OneWay}">
+                    <TextBlock Text="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
+                               Foreground="{StaticResource ErrorRed}"
+                               FontSize="13"
+                               TextWrapping="Wrap"/>
+                </Border>
+
+                <Border Background="#1F22C55E"
+                        CornerRadius="8"
+                        Padding="12,8"
+                        Visibility="{x:Bind ViewModel.HasSuccess, Mode=OneWay}">
+                    <TextBlock Text="{x:Bind ViewModel.SuccessMessage, Mode=OneWay}"
+                               Foreground="{StaticResource SuccessGreen}"
+                               FontSize="13"
+                               TextWrapping="Wrap"/>
+                </Border>
+
+                <!-- Submit button -->
+                <Button x:Name="SubmitBtn"
+                        Content="{x:Bind ViewModel.SubmitButtonText, Mode=OneWay}"
+                        Command="{x:Bind ViewModel.SubmitCommand}"
+                        IsEnabled="{x:Bind IsNotBusy, Mode=OneWay}"
+                        HorizontalAlignment="Stretch"
+                        Height="44"
+                        Background="{StaticResource AccentBlue}"
+                        Foreground="White"
+                        FontSize="15"
+                        FontWeight="SemiBold"
+                        CornerRadius="8"/>
+
+                <!-- Google sign in -->
+                <Button Command="{x:Bind ViewModel.GoogleCommand}"
+                        IsEnabled="{x:Bind IsNotBusy, Mode=OneWay}"
+                        HorizontalAlignment="Stretch"
+                        Height="44"
+                        CornerRadius="8">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xEB41;" FontSize="16"/>
+                        <TextBlock Text="Continue with Google" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+
+                <!-- Divider -->
+                <Border Height="1" Background="#E5E7EB" Margin="0,4"/>
+
+                <!-- Toggle Sign In / Sign Up -->
+                <StackPanel Orientation="Horizontal"
+                            HorizontalAlignment="Center"
+                            Spacing="4">
+                    <TextBlock Text="{x:Bind ViewModel.TogglePromptText, Mode=OneWay}"
+                               FontSize="13"
+                               Foreground="{StaticResource TextSecondary}"
+                               VerticalAlignment="Center"/>
+                    <HyperlinkButton Content="{x:Bind ViewModel.ToggleLinkText, Mode=OneWay}"
+                                     Command="{x:Bind ToggleSignUpCommand}"
+                                     FontSize="13"
+                                     FontWeight="SemiBold"/>
+                </StackPanel>
+
+                <!-- Loading indicator -->
+                <ProgressRing IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}"
+                              HorizontalAlignment="Center"
+                              Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay}"/>
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

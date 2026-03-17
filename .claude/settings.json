@@ -4,7 +4,8 @@
       "Read(//Users/rayanrizon/Desktop/New\\\\ Project/Meeting\\\\ Flow/windows/MeetingFlow.Windows/Views/**)",
       "Read(//Users/rayanrizon/Desktop/New\\\\ Project/Meeting\\\\ Flow/windows/MeetingFlow.Windows/**)",
       "Read(//Users/rayanrizon/Desktop/New\\\\ Project/Meeting\\\\ Flow/Sources/MeetingFlow/UI/Extensions/**)",
-      "Bash(find '/Users/rayanrizon/Desktop/New Project/Meeting Flow/windows' -name *.csproj)"
+      "Bash(find '/Users/rayanrizon/Desktop/New Project/Meeting Flow/windows' -name *.csproj)",
+      "Bash(wc -l \"/Users/rayanrizon/Desktop/New Project/Meeting Flow/windows/MeetingFlow.Windows/ViewModels/\"*.cs)"
     ]
   }
 }
