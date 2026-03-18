@@ -23,6 +23,7 @@ public class UnifiedWindowController: NSWindowController {
         super.init(window: nil)
         subscribeToEvents()
         subscribeToSettings()
+        subscribeToCodePanelToggle()
     }
 
     required init?(coder: NSCoder) {
@@ -277,6 +278,31 @@ public class UnifiedWindowController: NSWindowController {
         let yPos = screenFrame.maxY - height - 20 
         
         return NSRect(x: xPos, y: yPos, width: width, height: height)
+    }
+
+    /// Expands or shrinks the window so when the code panel appears, the transcript isn't compressed.
+    private func subscribeToCodePanelToggle() {
+        NotificationCenter.default.publisher(for: .codePanelToggled)
+            .compactMap { $0.object as? Bool }
+            .sink { [weak self] isShowing in
+                guard let self, let panel = self.panel else { return }
+                var frame = panel.frame
+                
+                // When showing, expand window by ~280 downwards. When hiding, shrink by ~280.
+                let adjustment: CGFloat = isShowing ? 280 : -280
+                let newHeight = max(56, min(1000, frame.height + adjustment))
+                let heightDelta = newHeight - frame.height
+                
+                frame.origin.y -= heightDelta
+                frame.size.height = newHeight
+                
+                NSAnimationContext.runAnimationGroup { context in
+                    context.duration = 0.3
+                    context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                    panel.animator().setFrame(frame, display: true)
+                }
+            }
+            .store(in: &cancellables)
     }
 }
 

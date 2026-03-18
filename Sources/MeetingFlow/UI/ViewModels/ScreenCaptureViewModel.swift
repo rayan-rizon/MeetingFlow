@@ -4,9 +4,12 @@ import Foundation
 // MARK: - ScreenCaptureViewModel
 
 /// Orchestrates the unified screen capture → analysis → solution pipeline.
-/// Single manual action: capture screen, analyze for context + code, generate solution if code found.
+/// Singleton so state persists across overlay show/hide cycles (the OverlayView
+/// is removed from the tree on hide, which would destroy @StateObject instances).
 @MainActor
 public final class ScreenCaptureViewModel: ObservableObject {
+
+    public static let shared = ScreenCaptureViewModel()
 
     // MARK: - Published State
 
@@ -17,9 +20,18 @@ public final class ScreenCaptureViewModel: ObservableObject {
     @Published public var solution: CodeSolution?
     @Published public var screenContext: String = ""
     @Published public var errorMessage: String?
-    @Published public var showCodePanel: Bool = false
+    @Published public var showCodePanel: Bool = false {
+        didSet {
+            if oldValue != showCodePanel {
+                NotificationCenter.default.post(name: .codePanelToggled, object: showCodePanel)
+            }
+        }
+    }
     @Published public var selectedTab: CodeTab = .problem
     @Published public var captureStatus: String = ""
+
+    /// Mirrors STTService.isListening so UI can gate the capture button.
+    @Published public var isMeetingActive: Bool = false
 
     public enum CodeTab: String, CaseIterable {
         case problem = "Problem"
@@ -34,9 +46,10 @@ public final class ScreenCaptureViewModel: ObservableObject {
 
     // MARK: - Init
 
-    public init() {
+    private init() {
         subscribeToEvents()
         bindAnalysisService()
+        bindSTTService()
     }
 
     private func subscribeToEvents() {
@@ -49,6 +62,13 @@ public final class ScreenCaptureViewModel: ObservableObject {
             }
         }
         .store(in: &cancellables)
+    }
+
+    /// Mirrors STTService.isListening so the camera button disables when no meeting is running.
+    private func bindSTTService() {
+        STTService.shared.$isListening
+            .receive(on: DispatchQueue.main)
+            .assign(to: &$isMeetingActive)
     }
 
     private func bindAnalysisService() {
@@ -80,6 +100,15 @@ public final class ScreenCaptureViewModel: ObservableObject {
     /// The single unified action: capture → analyze → solve (if code found).
     /// Called by ⌥⌘S hotkey or the capture button in the overlay header.
     public func captureAndAnalyze() {
+        // Meeting must be active — screenshots are only meaningful during a live session
+        guard isMeetingActive else {
+            captureStatus = "Start a meeting first"
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
+                if self?.captureStatus == "Start a meeting first" { self?.captureStatus = "" }
+            }
+            return
+        }
+
         // Premium gate check
         guard !SubscriptionService.shared.isFreePlan else {
             errorMessage = "Screen capture requires a Starter plan or above."

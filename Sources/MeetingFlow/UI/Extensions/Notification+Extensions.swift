@@ -10,4 +10,6 @@ extension Notification.Name {
     static let showTranscript = Notification.Name("showTranscript")
     /// Request a new session — intercepted by OverlayView so the undo toast can appear.
     static let newSessionRequested = Notification.Name("newSessionRequested")
+    /// Code panel visibility toggled — object is a Bool indicating shown/hidden.
+    static let codePanelToggled = Notification.Name("codePanelToggled")
 }

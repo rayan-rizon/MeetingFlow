@@ -21,7 +21,7 @@ struct OverlayView: View {
     @ObservedObject private var sttService        = STTService.shared
     @ObservedObject private var contextManager    = ConversationContextManager.shared
     @ObservedObject private var subscriptionService = SubscriptionService.shared
-    @StateObject    private var captureVM        = ScreenCaptureViewModel()
+    @ObservedObject private var captureVM        = ScreenCaptureViewModel.shared
     @State private var copyConfirm   = false
     @State private var clearConfirm  = false
     @State private var showUndoToast = false
@@ -70,6 +70,11 @@ struct OverlayView: View {
         !responseManager.streamingText.isEmpty || 
         responseManager.isGenerating || 
         !responseManager.responseHistory.isEmpty
+    }
+    
+    // Whether there is any content to clear
+    private var hasTranscriptContent: Bool {
+        hasPersistentHistory || hasTranscript || hasInterviewerTranscript || hasResponse || responseManager.currentResponse != nil
     }
     private var streamingText: String {
         responseManager.streamingText
@@ -174,11 +179,13 @@ struct OverlayView: View {
                 reasoningHintsSection
 
                 // ── Empty State ───────────────────────────────────
-                if !hasPersistentHistory && !hasTranscript && !hasResponse && !sttService.isListening {
+                if !hasPersistentHistory && !hasTranscript && !hasResponse && !sttService.isListening && !captureVM.showCodePanel {
                     emptyState
                 }
 
                 // ── Code Panel (Screen Capture) ───────────────────
+                // Rendered OUTSIDE the transcript/response area so it remains
+                // visible even when the overview transcript is hidden/empty.
                 if captureVM.showCodePanel {
                     Spacer(minLength: 4).frame(maxHeight: 8)
 
@@ -279,6 +286,8 @@ struct OverlayView: View {
                                      tooltip: "Clear transcript",
                                      isActive: false,
                                      action: { clearTranscript() })
+                .opacity(hasTranscriptContent ? 1.0 : 0.4)
+                .disabled(!hasTranscriptContent)
 
                 TranscriptActionButton(icon: copyConfirm ? "checkmark" : "doc.on.doc",
                                      color: copyConfirm ? .green : .secondary,
@@ -286,15 +295,20 @@ struct OverlayView: View {
                                      isActive: copyConfirm,
                                      action: { copyResponse() })
 
-                // Screen Capture button (greyed for free users with Pro badge)
+                // Screen Capture button — disabled unless meeting is active
                 if captureVM.isPremiumUser {
+                    let isBusy = captureVM.isCapturing || captureVM.isAnalyzing || captureVM.isSolving
+                    let meetingReady = captureVM.isMeetingActive
+
                     TranscriptActionButton(
-                        icon: captureVM.isCapturing || captureVM.isAnalyzing || captureVM.isSolving ? "camera.fill" : "camera",
-                        color: captureVM.isCapturing || captureVM.isAnalyzing || captureVM.isSolving ? .cyan : .secondary,
-                        tooltip: "Capture screen (⌥⌘S)",
-                        isActive: captureVM.isCapturing || captureVM.isAnalyzing || captureVM.isSolving,
+                        icon: isBusy ? "camera.fill" : "camera",
+                        color: isBusy ? .cyan : (meetingReady ? .secondary : .secondary),
+                        tooltip: meetingReady ? "Capture screen (⌥⌘S)" : "Start a meeting first to capture screen",
+                        isActive: isBusy,
                         action: { captureVM.captureAndAnalyze() }
                     )
+                    .opacity(meetingReady || isBusy ? 1.0 : 0.35)
+                    .disabled(!meetingReady && !isBusy)
                 } else {
                     TranscriptActionButton(
                         icon: "camera",
@@ -808,6 +822,15 @@ struct OverlayView: View {
     }
 
     private func clearTranscript() {
+        guard hasTranscriptContent else {
+            // Just a tiny visual bump if clicked while randomly active
+            withAnimation(.spring(response: 0.2)) { clearConfirm = true }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                withAnimation { clearConfirm = false }
+            }
+            return
+        }
+
         // Store snapshot for undo
         undoSnapshot = (
             history: contextManager.history,
@@ -924,6 +947,9 @@ struct CaptureStatusBadge: View {
     let status: String
     let isBusy: Bool
 
+    @State private var pulseState = false
+    @State private var spinState = 0.0
+
     /// Current step index: 0 = capture, 1 = analyze, 2 = generate, 3 = done, -1 = other.
     private var currentStep: Int {
         if status.contains("Capturing") { return 0 }
@@ -933,53 +959,97 @@ struct CaptureStatusBadge: View {
         return -1
     }
 
-    private let stepIcons = ["camera.fill", "sparkle.magnifyingglass", "cpu", "checkmark.circle.fill"]
+    private let stepIcons = ["camera.viewfinder", "sparkle.magnifyingglass", "cpu", "checkmark.circle.fill"]
 
     var body: some View {
-        HStack(spacing: 6) {
+        let activeColor = isBusy ? Color.cyan : Color.green
+
+        HStack(spacing: 8) {
             if currentStep >= 0, currentStep < 3 {
                 // Step dots — filled = completed, pulsing = current, dim = pending
-                HStack(spacing: 3) {
+                HStack(spacing: 4) {
                     ForEach(0..<3, id: \.self) { i in
                         Circle()
-                            .fill(i < currentStep ? Color.cyan : (i == currentStep ? Color.cyan : Color.primary.opacity(0.15)))
+                            .fill(i < currentStep ? activeColor : (i == currentStep ? activeColor : Color.primary.opacity(0.15)))
                             .frame(width: 5, height: 5)
                             .overlay(
                                 Circle()
-                                    .stroke(Color.cyan.opacity(0.5), lineWidth: 1)
+                                    .stroke(activeColor.opacity(0.5), lineWidth: 1)
                                     .frame(width: 9, height: 9)
-                                    .opacity(i == currentStep ? 1 : 0)
+                                    .scaleEffect(i == currentStep && pulseState ? 1.3 : 1.0)
+                                    .opacity(i == currentStep ? (pulseState ? 0.2 : 1) : 0)
                             )
-                            .scaleEffect(i == currentStep ? 1.3 : 1.0)
-                            .animation(.easeInOut(duration: 0.3), value: currentStep)
+                            .overlay(
+                                Circle()
+                                    .stroke(activeColor.opacity(1.0), lineWidth: 1)
+                                    .frame(width: 14, height: 14)
+                                    .scaleEffect(i == currentStep ? (pulseState ? 1.6 : 0.6) : 0.6)
+                                    .opacity(i == currentStep && pulseState ? 0.0 : (i == currentStep ? 0.5 : 0))
+                            )
                     }
                 }
+                .padding(.trailing, 2)
 
                 Image(systemName: stepIcons[currentStep])
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(.cyan)
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(activeColor)
+                    .scaleEffect(pulseState ? 1.05 : 0.95)
+                    .opacity(pulseState ? 0.8 : 1.0)
+                    .shadow(color: activeColor.opacity(pulseState ? 0.4 : 0), radius: 2)
             } else if currentStep == 3 {
-                Image(systemName: "checkmark.circle.fill")
+                Image(systemName: stepIcons[3])
                     .font(.system(size: 10, weight: .bold))
                     .foregroundStyle(.green)
+            } else {
+                Image(systemName: isBusy ? "arrow.triangle.2.circlepath" : "checkmark")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(activeColor)
+                    .rotationEffect(.degrees(isBusy ? spinState : 0))
             }
 
             Text(status)
-                .font(.system(size: 9, weight: .semibold, design: .rounded))
-                .foregroundStyle(isBusy ? .cyan : .green)
+                .font(.system(size: 10, weight: .bold, design: .rounded))
+                .foregroundStyle(activeColor)
                 .lineLimit(1)
+                .opacity(isBusy && pulseState ? 0.85 : 1.0)
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
         .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill((isBusy ? Color.cyan : Color.green).opacity(0.1))
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(activeColor.opacity(0.1))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .stroke((isBusy ? Color.cyan : Color.green).opacity(0.2), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(activeColor.opacity(pulseState ? 0.35 : 0.15), lineWidth: 1)
                 )
+                .shadow(color: activeColor.opacity(pulseState ? 0.3 : 0.05), radius: pulseState ? 5 : 2, x: 0, y: 0)
         )
-        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: status)
+        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: currentStep)
+        .onAppear {
+            if isBusy {
+                withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) {
+                    pulseState = true
+                }
+                withAnimation(.linear(duration: 1.5).repeatForever(autoreverses: false)) {
+                    spinState = 360
+                }
+            }
+        }
+        .onChange(of: isBusy) { _, newlyBusy in
+            if newlyBusy {
+                withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) {
+                    pulseState = true
+                }
+                withAnimation(.linear(duration: 1.5).repeatForever(autoreverses: false)) {
+                    spinState = 360
+                }
+            } else {
+                withAnimation {
+                    pulseState = false
+                    spinState = 0
+                }
+            }
+        }
     }
 }
 

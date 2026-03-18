@@ -9,9 +9,8 @@ struct CodePanelView: View {
 
     @State private var copiedProblem = false
     @State private var copiedSolution = false
-    @AppStorage("codePanelHeight") private var codePanelHeight: Double = 350
+    @AppStorage("codePanelHeight") private var codePanelHeight: Double = 420
     @State private var isResizeHovered = false
-    @State private var dragStartHeight: Double = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -23,7 +22,7 @@ struct CodePanelView: View {
 
             Divider().opacity(0.15)
 
-            // Content area with user-resizable height
+            // Content area with user-resizable height, expanded to fill
             Group {
                 switch viewModel.selectedTab {
                 case .problem:
@@ -32,13 +31,13 @@ struct CodePanelView: View {
                     solutionTab
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: codePanelHeight, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 200, maxHeight: codePanelHeight)
         }
         .background(Material.ultraThinMaterial)
         .clipShape(RoundedRectangle(cornerRadius: 10))
         .overlay(
             RoundedRectangle(cornerRadius: 10)
-                .stroke(Color.primary.opacity(0.06), lineWidth: 1)
+                .stroke(Color.primary.opacity(0.08), lineWidth: 1)
         )
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
@@ -46,35 +45,28 @@ struct CodePanelView: View {
     // MARK: - Resize Handle
 
     private var resizeHandle: some View {
-        VStack(spacing: 0) {
-            Capsule()
-                .fill(Color.primary.opacity(isResizeHovered ? 0.35 : 0.15))
-                .frame(width: 40, height: 4)
-                .animation(.easeInOut(duration: 0.15), value: isResizeHovered)
+        ZStack {
+            // Visual grip lines
+            VStack(spacing: 2) {
+                ForEach(0..<3, id: \.self) { _ in
+                    Capsule()
+                        .fill(Color.primary.opacity(isResizeHovered ? 0.45 : 0.18))
+                        .frame(width: 28, height: 2)
+                }
+            }
+            .allowsHitTesting(false) // Let the AppKit view underneath get all mouse events
+
+            // AppKit overlay fills the full hit area — handles drag & blocks window movement
+            CodePanelResizeHandleRepresentable(
+                height: $codePanelHeight,
+                onHoverChanged: { isResizeHovered = $0 }
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(maxWidth: .infinity)
         .frame(height: 14)
-        .contentShape(Rectangle())
-        .onHover { hovering in
-            isResizeHovered = hovering
-            if hovering {
-                NSCursor.resizeUpDown.push()
-            } else {
-                NSCursor.pop()
-            }
-        }
-        .gesture(
-            DragGesture()
-                .onChanged { value in
-                    if dragStartHeight == 0 { dragStartHeight = codePanelHeight }
-                    // Dragging up (negative y) = larger panel
-                    let newHeight = dragStartHeight - value.translation.height
-                    codePanelHeight = min(max(newHeight, 150), 600)
-                }
-                .onEnded { _ in
-                    dragStartHeight = 0
-                }
-        )
+        .padding(.top, 3)
+        .animation(.easeInOut(duration: 0.12), value: isResizeHovered)
     }
 
     // MARK: - Header
@@ -151,33 +143,37 @@ struct CodePanelView: View {
                     viewModel.dismiss()
                 }
             } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 20, height: 20)
-                    .background(Color.primary.opacity(0.06))
-                    .clipShape(Circle())
+                HStack(spacing: 4) {
+                    Text("Close")
+                        .font(.system(size: 9, weight: .bold))
+                    Image(systemName: "xmark")
+                        .font(.system(size: 9, weight: .bold))
+                }
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(Color.primary.opacity(0.06))
+                .clipShape(Capsule())
             }
             .buttonStyle(.plain)
-            .help("Dismiss code panel")
+            .help("Close code panel")
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.top, 2)
+        .padding(.bottom, 6)
     }
 
     // MARK: - Problem Tab
 
     private var problemTab: some View {
         ScrollView(.vertical, showsIndicators: true) {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 12) {
                 if let result = viewModel.analysisResult {
                     // Problem statement
                     if !result.problemStatement.isEmpty {
                         VStack(alignment: .leading, spacing: 6) {
                             HStack {
-                                Text("PROBLEM")
-                                    .font(.system(size: 10, weight: .bold, design: .rounded))
-                                    .foregroundStyle(.secondary)
+                                sectionLabel("PROBLEM")
                                 Spacer()
                                 copyButton(text: result.problemStatement, copied: $copiedProblem)
                             }
@@ -186,16 +182,15 @@ struct CodePanelView: View {
                                 .font(.system(size: 13, weight: .regular))
                                 .foregroundStyle(.primary.opacity(0.9))
                                 .textSelection(.enabled)
-                                .lineSpacing(3)
+                                .lineSpacing(4)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
 
                     // Extracted code
                     if !result.extractedCode.isEmpty, result.extractedCode != "none" {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("CODE")
-                                .font(.system(size: 10, weight: .bold, design: .rounded))
-                                .foregroundStyle(.secondary)
+                            sectionLabel("CODE")
 
                             SyntaxHighlightedCodeView(
                                 code: result.extractedCode,
@@ -207,21 +202,34 @@ struct CodePanelView: View {
                     // Constraints
                     if !result.constraints.isEmpty {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("CONSTRAINTS")
-                                .font(.system(size: 10, weight: .bold, design: .rounded))
-                                .foregroundStyle(.secondary)
+                            sectionLabel("CONSTRAINTS")
 
                             Text(result.constraints)
                                 .font(.system(size: 12, weight: .regular, design: .monospaced))
                                 .foregroundStyle(.yellow.opacity(0.8))
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 } else if viewModel.isAnalyzing {
                     loadingView(text: "Analyzing screenshot...")
+                } else {
+                    // Empty state when there's no result and not analyzing
+                    emptyStateView(icon: "doc.text.magnifyingglass", title: "No Code Found", message: "Take a screenshot of code or a programming problem to begin.")
                 }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
+            .padding(.horizontal, 14) // Provide padding around the whole stack
+            .padding(.vertical, 12)
+            
+            // Re-check after the stack padding to see if we actually showed anything empty.
+            // If the result IS present but empty, we can show an empty state instead.
+            if let result = viewModel.analysisResult, result.problemStatement.isEmpty && (result.extractedCode.isEmpty || result.extractedCode.lowercased() == "none") {
+                 VStack {
+                     Spacer(minLength: 40)
+                     emptyStateView(icon: "eye.slash.fill", title: "Nothing Found", message: "We couldn't detect any code or problem statement in the capture.")
+                     Spacer(minLength: 40)
+                 }
+                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
     }
 
@@ -229,18 +237,17 @@ struct CodePanelView: View {
 
     private var solutionTab: some View {
         ScrollView(.vertical, showsIndicators: true) {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 12) {
                 if let sol = viewModel.solution {
                     // Approach
                     if !sol.approach.isEmpty {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("APPROACH")
-                                .font(.system(size: 10, weight: .bold, design: .rounded))
-                                .foregroundStyle(.secondary)
+                            sectionLabel("APPROACH")
                             Text(sol.approach)
                                 .font(.system(size: 13, weight: .regular))
                                 .foregroundStyle(.primary.opacity(0.9))
-                                .lineSpacing(3)
+                                .lineSpacing(4)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
 
@@ -258,9 +265,7 @@ struct CodePanelView: View {
                     if !sol.code.isEmpty {
                         VStack(alignment: .leading, spacing: 6) {
                             HStack {
-                                Text("SOLUTION")
-                                    .font(.system(size: 10, weight: .bold, design: .rounded))
-                                    .foregroundStyle(.secondary)
+                                sectionLabel("SOLUTION")
                                 Spacer()
                                 copyButton(text: sol.code, copied: $copiedSolution)
                             }
@@ -275,29 +280,70 @@ struct CodePanelView: View {
                     // Explanation
                     if !sol.explanation.isEmpty {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("EXPLANATION")
-                                .font(.system(size: 10, weight: .bold, design: .rounded))
-                                .foregroundStyle(.secondary)
+                            sectionLabel("EXPLANATION")
                             Text(sol.explanation)
                                 .font(.system(size: 12, weight: .regular))
                                 .foregroundStyle(.primary.opacity(0.85))
-                                .lineSpacing(2)
+                                .lineSpacing(3)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 } else if viewModel.isSolving {
                     loadingView(text: "Generating solution...")
                 } else if viewModel.analysisResult != nil {
-                    Text("Waiting for analysis to complete...")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
+                     if let result = viewModel.analysisResult, result.problemStatement.isEmpty && (result.extractedCode.isEmpty || result.extractedCode.lowercased() == "none") {
+                         // No problem detected, therefore no solution to generate
+                     } else {
+                         Text("Waiting for analysis to complete...")
+                             .font(.system(size: 11))
+                             .foregroundStyle(.secondary)
+                     }
+                } else {
+                    emptyStateView(icon: "lightbulb.slash", title: "No Solution Yet", message: "A solution will be generated after capturing code.")
                 }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            
+            if let sol = viewModel.solution, sol.approach.isEmpty && sol.code.isEmpty {
+                 VStack {
+                     Spacer(minLength: 40)
+                     emptyStateView(icon: "lightbulb.slash", title: "No Ideas", message: "We couldn't generate a solution for the detected code.")
+                     Spacer(minLength: 40)
+                 }
+                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
     }
 
     // MARK: - Helpers
+
+    private func sectionLabel(_ title: String) -> some View {
+        Text(title)
+            .font(.system(size: 10, weight: .bold, design: .rounded))
+            .foregroundStyle(.secondary)
+            .tracking(0.8)
+    }
+
+    private func emptyStateView(icon: String, title: String, message: String) -> some View {
+        VStack(spacing: 8) {
+            Image(systemName: icon)
+                .font(.system(size: 24))
+                .foregroundStyle(.secondary.opacity(0.5))
+            
+            Text(title)
+                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                .foregroundStyle(.primary)
+
+            Text(message)
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 20)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 30)
+    }
 
     private func copyButton(text: String, copied: Binding<Bool>) -> some View {
         Button {
@@ -367,7 +413,7 @@ struct SyntaxHighlightedCodeView: View {
     let language: String
 
     var body: some View {
-        ScrollView([.horizontal, .vertical], showsIndicators: true) {
+        ScrollView(.horizontal, showsIndicators: true) {
             Text(attributedCode)
                 .font(.system(size: 12, weight: .regular, design: .monospaced))
                 .textSelection(.enabled)
@@ -455,8 +501,6 @@ struct SyntaxHighlightedCodeView: View {
 
         for match in matches {
             guard let range = Range(match.range, in: code) else { continue }
-            let attrRange = AttributedString(code[range]).startIndex ..< AttributedString(code[range]).endIndex
-
             // Find the range in the attributed string
             if let start = attr.index(attr.startIndex, offsetByCharacters: code.distance(from: code.startIndex, to: range.lowerBound)),
                let end = attr.index(attr.startIndex, offsetByCharacters: code.distance(from: code.startIndex, to: range.upperBound)) {
@@ -505,4 +549,102 @@ extension AttributedString {
         }
         return current
     }
+}
+
+// MARK: - Code Panel Resize Handle (AppKit)
+
+/// Uses an AppKit event-tracking loop to resize the code panel.
+/// Writes directly to UserDefaults so @AppStorage picks up changes via KVO
+/// even during the .eventTracking runloop mode.
+struct CodePanelResizeHandleRepresentable: NSViewRepresentable {
+    @Binding var height: Double
+    var onHoverChanged: (Bool) -> Void
+
+    func makeNSView(context: Context) -> CodePanelResizeNSView {
+        let view = CodePanelResizeNSView()
+        view.onHoverChanged = onHoverChanged
+        view.onHeightChanged = { newH in
+            DispatchQueue.main.async {
+                self.height = newH
+            }
+        }
+        return view
+    }
+
+    func updateNSView(_ nsView: CodePanelResizeNSView, context: Context) {
+        nsView.currentHeight = height
+    }
+}
+
+class CodePanelResizeNSView: NSView {
+    var currentHeight: Double = 420
+    var onHeightChanged: ((Double) -> Void)?
+    var onHoverChanged: ((Bool) -> Void)?
+
+    private var trackingArea: NSTrackingArea?
+    private var isCursorPushed = false
+
+    override var mouseDownCanMoveWindow: Bool { false }
+    
+    // Draw clear to ensure the entire bounds registers hit tests natively
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.clear.set()
+        dirtyRect.fill()
+    }
+
+    // MARK: Cursor tracking
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let t = trackingArea { removeTrackingArea(t) }
+        let opts: NSTrackingArea.Options = [.mouseEnteredAndExited, .activeAlways, .enabledDuringMouseDrag]
+        let t = NSTrackingArea(rect: bounds, options: opts, owner: self, userInfo: nil)
+        addTrackingArea(t)
+        trackingArea = t
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        onHoverChanged?(true)
+        if !isCursorPushed { NSCursor.resizeUpDown.push(); isCursorPushed = true }
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        onHoverChanged?(false)
+        if isCursorPushed { NSCursor.pop(); isCursorPushed = false }
+    }
+
+    deinit { if isCursorPushed { NSCursor.pop() } }
+
+    // MARK: Drag
+
+    override func mouseDown(with event: NSEvent) {
+        guard let window = self.window else { return }
+        let startY = NSEvent.mouseLocation.y
+        let startHeight = currentHeight
+
+        var keepGoing = true
+        while keepGoing {
+            guard let next = window.nextEvent(
+                matching: [.leftMouseUp, .leftMouseDragged],
+                until: .distantFuture,
+                inMode: .eventTracking,
+                dequeue: true
+            ) else { continue }
+
+            switch next.type {
+            case .leftMouseDragged:
+                let dy = NSEvent.mouseLocation.y - startY
+                // Dragging UP (positive dy on screen) = taller panel
+                let newH = min(max(startHeight + dy, 200), 700)
+                currentHeight = newH
+                onHeightChanged?(newH)
+            case .leftMouseUp:
+                keepGoing = false
+            default:
+                break
+            }
+        }
+    }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
