@@ -296,20 +296,44 @@ public enum AppError: Error, LocalizedError, Sendable {
         }
     }
 
-    /// Whether this error should trigger offline fallback mode.
+    /// Whether this error should trigger silent offline fallback mode (template response).
+    /// Only true for genuine connectivity failures where the user expects graceful degradation.
+    /// Rate limit / overload errors should show explicit error cards so users know what happened.
     public var requiresOfflineFallback: Bool {
         switch self {
-        case .networkUnavailable, .timeout, .rateLimitExceeded, .modelOverloaded:
+        case .networkUnavailable, .timeout:
             return true
         case .requestFailed(let statusCode, _):
             // HTTP 0 means transport-layer failure (DNS/socket/cancelled handshake)
-            // where falling back to template mode is preferable to surfacing raw errors.
-            return statusCode <= 0 || statusCode >= 500
-        case .invalidAPIKey, .contextWindowExceeded, .safetyFiltered, .apiResponseMalformed,
+            return statusCode <= 0
+        case .rateLimitExceeded, .modelOverloaded,
+             .invalidAPIKey, .contextWindowExceeded, .safetyFiltered, .apiResponseMalformed,
              .audioInputUnavailable, .audioPermissionDenied, .transcriptionFailed, .modelNotFound,
              .keychainAccessFailed, .databaseError, .cacheCorrupted,
              .hotkeyRegistrationFailed, .overlayCreationFailed:
             return false
+        }
+    }
+
+    /// User-displayable short description for error banners (no technical jargon).
+    public var userFacingMessage: String {
+        switch self {
+        case .rateLimitExceeded(_, let msg):
+            return msg ?? "Monthly AI credits exhausted. Upgrade your plan to continue."
+        case .modelOverloaded:
+            return "AI model is busy — retrying shortly."
+        case .networkUnavailable:
+            return "No internet connection. Check your network and try again."
+        case .timeout:
+            return "Request timed out — the AI took too long to respond."
+        case .invalidAPIKey:
+            return "API key issue — please sign out and back in."
+        case .requestFailed(let code, _) where code == 429:
+            return "Too many requests. Wait a moment before trying again."
+        case .requestFailed(let code, _) where code >= 500:
+            return "AI service temporarily unavailable. Try again in a few seconds."
+        default:
+            return localizedDescription
         }
     }
 }

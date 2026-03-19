@@ -84,8 +84,10 @@ public actor OpenAITranscriptionEngine {
             )
         }
 
-        // Optimistically track minutes locally before server confirms
-        await SubscriptionService.shared.addPendingMinutes(durationSec / 60.0)
+        // Optimistically track credits locally before server confirms.
+        // 1 credit per 60s of audio (AppConfig.creditCostSTTPerMinute).
+        let sttCredits = max(1.0, (durationSec / 60.0)) * Double(AppConfig.creditCostSTTPerMinute)
+        await SubscriptionService.shared.addPendingCredits(sttCredits)
 
         let wavData = floatSamplesToWAVData(cappedSamples)
         AppLogger.stt.info("📤 Sending \(wavData.count) bytes to OpenAI...")

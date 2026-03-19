@@ -34,8 +34,9 @@ public struct ResponseQualityScore: Sendable {
     }
 
     /// Whether the response quality is too low and should trigger regeneration or template fallback.
+    /// Threshold kept intentionally low (0.25) — only truly degenerate output should fall back.
     public var requiresReplacement: Bool {
-        adjustedConfidence < 0.40
+        adjustedConfidence < 0.25
     }
 }
 
@@ -107,7 +108,7 @@ public enum ResponseQualityValidator {
     /// Check if word count falls within the policy's min/max range.
     private static func checkLengthAdherence(wordCount: Int, policy: AdaptiveResponsePolicy) -> Float {
         if wordCount < policy.minWords || wordCount > policy.maxWords {
-            return 0.10
+            return 0.05  // Soft signal only — word count ranges are approximate targets
         }
         return 0.0
     }
@@ -274,33 +275,43 @@ public enum ResponseQualityValidator {
     // MARK: - Session Coherence
 
     /// Check if a new response is too similar to recent previous responses in the session.
-    /// Returns a penalty if the AI is repeating the same content across different questions.
+    /// Returns a penalty if the AI is repeating near-identical content across different questions.
+    /// Uses a high similarity threshold (0.82) because interview responses legitimately share vocabulary.
     public static func checkSessionCoherence(
         newResponse: String,
         previousResponses: [String]
     ) -> Float {
         guard !previousResponses.isEmpty else { return 0.0 }
 
+        // Filter out very common words that inflate false-positive similarity
+        let stopWords: Set<String> = ["the", "a", "an", "and", "or", "but", "in", "on", "at", "to", "for",
+                                      "of", "with", "it", "is", "i", "my", "was", "are", "be", "have",
+                                      "had", "do", "did", "that", "this", "we", "you", "they", "me",
+                                      "he", "she", "from", "by", "as", "not", "so", "if",  "can"]
+
         let newWords = Set(
             newResponse.lowercased()
                 .split(whereSeparator: { $0.isWhitespace })
                 .map(String.init)
+                .filter { $0.count >= 4 && !stopWords.contains($0) }  // Meaningful words only
         )
-        guard newWords.count >= 10 else { return 0.0 } // Skip very short responses
+        guard newWords.count >= 8 else { return 0.0 } // Too short to compare meaningfully
 
         for previous in previousResponses {
             let prevWords = Set(
                 previous.lowercased()
                     .split(whereSeparator: { $0.isWhitespace })
                     .map(String.init)
+                    .filter { $0.count >= 4 && !stopWords.contains($0) }
             )
-            guard !prevWords.isEmpty else { continue }
+            guard prevWords.count >= 8 else { continue }
             let intersection = newWords.intersection(prevWords).count
             let union = newWords.union(prevWords).count
             guard union > 0 else { continue }
             let similarity = Double(intersection) / Double(union)
-            if similarity > 0.60 {
-                return 0.10
+            // Only flag near-identical responses (82%+ overlap of meaningful words)
+            if similarity > 0.82 {
+                return 0.05   // Soft signal only — model will naturally diversify
             }
         }
         return 0.0

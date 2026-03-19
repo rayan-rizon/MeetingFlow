@@ -147,14 +147,15 @@ struct SubscriptionView: View {
             Text("Usage This Period")
                 .font(.system(size: 13, weight: .semibold))
 
-            // Minutes usage bar
+            // Credits usage bar
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Text("Minutes Used")
+                    Text("Credits Used")
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Text("\(String(format: "%.1f", subscriptionService.minutesUsed)) / \(subscriptionService.minutesLimit == -1 ? "∞" : "\(subscriptionService.minutesLimit)") min")
+                    let limitStr = subscriptionService.creditLimit == -1 ? "∞" : "\(subscriptionService.creditLimit)"
+                    Text("\(Int(subscriptionService.creditsUsed)) / \(limitStr) credits")
                         .font(.system(size: 11, weight: .semibold, design: .monospaced))
                 }
 
@@ -171,6 +172,16 @@ struct SubscriptionView: View {
                     }
                 }
                 .frame(height: 8)
+
+                // Estimated time remaining
+                let remaining = subscriptionService.creditLimit == -1
+                    ? "Unlimited"
+                    : estimatedTimeRemaining(
+                        credits: max(0, subscriptionService.creditLimit - Int(subscriptionService.creditsUsed))
+                      )
+                Text("≈ \(remaining) remaining")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.tertiary)
             }
 
             // Request count
@@ -192,6 +203,17 @@ struct SubscriptionView: View {
                         .stroke(Color.white.opacity(0.06), lineWidth: 1)
                 )
         )
+    }
+
+    private func estimatedTimeRemaining(credits: Int) -> String {
+        // Assumes ~5 credits/min as a reasonable average for mixed Flash/Pro usage
+        let minutes = credits / 5
+        if minutes >= 60 {
+            let h = minutes / 60
+            let m = minutes % 60
+            return m > 0 ? "\(h)h \(m)m" : "\(h)h"
+        }
+        return "\(minutes) min"
     }
 
     private var usageColor: Color {
@@ -343,9 +365,17 @@ struct SubscriptionView: View {
     }
 
     private func planDescription(_ plan: PlanRow) -> String {
-        let usage = plan.usage_limit_minutes == -1 ? "Unlimited" : "\(plan.usage_limit_minutes) min/mo"
-        let models = plan.allowed_models.count > 4 ? "All models" : "\(plan.allowed_models.count) models"
-        return "\(usage) • \(models)"
+        let credits: String
+        if plan.credit_limit == -1 {
+            credits = "Unlimited credits"
+        } else {
+            // Show credits + estimated time
+            let mins = plan.credit_limit / 5
+            let timeStr = mins >= 60 ? "≈ \(mins / 60)h" : "≈ \(mins) min"
+            credits = "\(plan.credit_limit) credits/mo (\(timeStr))"
+        }
+        let models = plan.allowed_models.count > 4 ? "All models" : "\(plan.allowed_models.count) model\(plan.allowed_models.count == 1 ? "" : "s")"
+        return "\(credits) • \(models)"
     }
 
     // MARK: - Promo Code

@@ -27,6 +27,8 @@ public final class ResponseManager: ObservableObject {
     @Published public private(set) var primaryRequestsThisSession: Int = 0
     @Published public private(set) var alternativeRequestsThisSession: Int = 0
     @Published public private(set) var alternativeErrorMessage: String?
+    /// User-facing error message for display in the overlay error banner (non-fatal errors).
+    @Published public private(set) var lastErrorMessage: String?
     /// P2: Tracks which alternative the user is currently viewing (0 = primary).
     @Published public var selectedAlternativeIndex: Int = 0
 
@@ -34,6 +36,9 @@ public final class ResponseManager: ObservableObject {
     public var alternativeResponse: AIResponse? { alternatives.first }
     public var latestPrimaryResponse: AIResponse? { responseHistory.last }
     public var displayedResponse: AIResponse? { currentResponse ?? latestPrimaryResponse }
+
+    /// Dismiss the error banner.
+    public func dismissError() { lastErrorMessage = nil }
 
     // MARK: - Singleton
 
@@ -791,10 +796,21 @@ public final class ResponseManager: ObservableObject {
         context: StaticString
     ) async {
         AppLogger.logError(error, context: String(describing: context), logger: AppLogger.ai)
+
         if Self.shouldUseTemplateFallback(for: error, isOnline: isOnline) {
+            // Genuine connectivity failure — silent template fallback is appropriate
             await deliverTemplateResponse(for: turn, responseId: responseId, start: start)
         } else {
+            // Non-connectivity error: show user-facing error card + banner
+            lastErrorMessage = error.userFacingMessage
             await deliverErrorResponse(for: turn, responseId: responseId, start: start, error: error)
+            // Auto-dismiss error banner after 8 seconds
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(8))
+                if self?.lastErrorMessage == error.userFacingMessage {
+                    self?.lastErrorMessage = nil
+                }
+            }
         }
     }
 
@@ -1254,12 +1270,18 @@ public final class ResponseManager: ObservableObject {
     private func scheduleUsageRefresh() {
         usageRefreshTask?.cancel()
         usageRefreshTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(AppConfig.usageRefreshDebounceSeconds))
+            // First refresh: catch fast DB writes (edge function usually completes in ~1s)
+            try? await Task.sleep(for: .seconds(2.5))
             guard let self, !Task.isCancelled else { return }
             await SubscriptionService.shared.refresh()
-            await MainActor.run {
-                guard self.usageRefreshTask?.isCancelled == false else { return }
-                self.usageRefreshTask = nil
+
+            // Second refresh: catch slow writes or cold-start edge function latency
+            try? await Task.sleep(for: .seconds(4.0))
+            guard !Task.isCancelled else { return }
+            await SubscriptionService.shared.refresh()
+
+            await MainActor.run { [weak self] in
+                self?.usageRefreshTask = nil
             }
         }
     }

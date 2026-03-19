@@ -122,12 +122,49 @@ struct OverlayView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
                 }
 
+                // ── AI Error Banner ──────────────────────────────
+                if let errorMsg = responseManager.lastErrorMessage {
+                    HStack(spacing: 8) {
+                        Image(systemName: "exclamationmark.circle.fill")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.red)
+                        Text(errorMsg)
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(.primary)
+                            .lineLimit(2)
+                        Spacer(minLength: 0)
+                        Button {
+                            withAnimation(.easeOut(duration: 0.2)) {
+                                responseManager.dismissError()
+                            }
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 16, height: 16)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .frame(maxWidth: .infinity)
+                    .background(Color.red.opacity(0.10))
+                    .overlay(
+                        Rectangle()
+                            .frame(height: 1)
+                            .foregroundStyle(Color.red.opacity(0.25)),
+                        alignment: .top
+                    )
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                }
+
                 // ── Usage Limit Warning ─────────────────────────
                 if subscriptionService.isApproachingLimit && !subscriptionService.isAtLimit {
                     HStack(spacing: 6) {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .font(.system(size: 10))
-                        Text("Low on minutes — upgrade for uninterrupted sessions")
+                        Text("Low on credits — upgrade for uninterrupted sessions")
                             .font(.system(size: 10, weight: .medium))
                     }
                     .foregroundStyle(.orange)
@@ -137,13 +174,14 @@ struct OverlayView: View {
                     .background(Color.orange.opacity(0.08))
                     .transition(.move(edge: .top).combined(with: .opacity))
                 } else if subscriptionService.isNearLimit && !subscriptionService.isApproachingLimit {
-                    let remaining = max(0, subscriptionService.minutesLimit - Int(subscriptionService.minutesUsed))
-                    Text("~\(remaining) min remaining")
+                    let remaining = max(0, subscriptionService.creditLimit - Int(subscriptionService.creditsUsed))
+                    Text("~\(remaining) credits remaining")
                         .font(.system(size: 9, weight: .medium, design: .monospaced))
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 2)
                 }
+
 
                 // ── Main Content Area (Side-by-Side) ──────────────
                 HStack(alignment: .top, spacing: 0) {
@@ -720,74 +758,88 @@ struct OverlayView: View {
                 // More responses button (consolidates alternatives + regenerate)
                 if !responseManager.alternatives.isEmpty {
                     Button {
-                        withAnimation(.easeInOut(duration: 0.2)) {
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {
                             responseManager.cycleToNextAlternative()
                         }
                     } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "square.stack.3d.up")
+                        HStack(spacing: 6) {
+                            ZStack {
+                                Circle()
+                                    .fill(Color.blue.opacity(0.12))
+                                    .frame(width: 18, height: 18)
+                                Image(systemName: "square.stack.3d.up.fill")
+                                    .font(.system(size: 8, weight: .bold))
+                                    .foregroundStyle(.blue)
+                            }
+                            
                             Text("More responses")
-                            Text("(\(responseManager.selectedAlternativeIndex + 1)/\(responseManager.alternatives.count + 1))")
-                                .foregroundStyle(.tertiary)
+                            
+                            Text("\(responseManager.selectedAlternativeIndex + 1)/\(responseManager.alternatives.count + 1)")
+                                .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                .foregroundStyle(.blue)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1.5)
+                                .background(Capsule().fill(Color.blue.opacity(0.08)))
                         }
-                        .font(.system(size: 10, weight: .medium, design: .rounded))
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 8)
+                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                        .foregroundStyle(.primary.opacity(0.85))
+                        .padding(.leading, 4)
+                        .padding(.trailing, 6)
                         .padding(.vertical, 4)
-                        .background(Color.primary.opacity(0.06))
-                        .clipShape(Capsule())
+                        .background(
+                            Capsule()
+                                .fill(Color.primary.opacity(0.06))
+                                .overlay(Capsule().stroke(Color.primary.opacity(0.08), lineWidth: 0.5))
+                        )
                     }
                     .buttonStyle(.plain)
+                    .help("View alternative AI responses")
                 } else if responseManager.isGeneratingAlternatives {
-                    HStack(spacing: 4) {
+                    HStack(spacing: 6) {
                         ProgressView()
                             .controlSize(.mini)
                             .scaleEffect(0.55)
-                        Text("Loading variants…")
-                            .font(.system(size: 9, weight: .medium, design: .rounded))
+                            .tint(.blue)
+                        Text("Exploring variants…")
+                            .font(.system(size: 9, weight: .bold, design: .rounded))
                             .foregroundStyle(.secondary)
                     }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Color.primary.opacity(0.04))
-                    .clipShape(Capsule())
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Capsule().fill(Color.primary.opacity(0.04)))
                 } else if responseManager.canLoadAlternativesOnDemand {
                     Button {
-                        responseManager.loadAlternativesForCurrentResponse()
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "square.stack.3d.up")
-                            Text("More responses")
+                        withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
+                            responseManager.loadAlternativesForCurrentResponse()
                         }
-                        .font(.system(size: 10, weight: .medium, design: .rounded))
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(Color.primary.opacity(0.06))
-                        .clipShape(Capsule())
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "sparkles")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(.blue)
+                            Text("Generate alternates")
+                                .font(.system(size: 10, weight: .bold, design: .rounded))
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(
+                            Capsule()
+                                .fill(Color.primary.opacity(0.05))
+                                .overlay(Capsule().stroke(Color.blue.opacity(0.15), lineWidth: 0.5))
+                        )
                     }
                     .buttonStyle(.plain)
                 }
-
-                // Copy button
-                Button {
-                    copyResponse()
-                } label: {
-                    Image(systemName: copyConfirm ? "checkmark" : "doc.on.doc")
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(copyConfirm ? .green : .secondary)
-                        .scaleEffect(copyConfirm ? 1.2 : 1.0)
-                        .animation(.spring(response: 0.25, dampingFraction: 0.6), value: copyConfirm)
-                        .frame(width: 24, height: 24)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
             } else if responseManager.isGenerating {
-                HStack(spacing: 4) {
-                    ProgressView().scaleEffect(0.5).tint(.secondary)
-                    Text("Generating response…")
-                        .font(.system(size: 10))
-                        .foregroundStyle(.tertiary)
+                HStack(spacing: 6) {
+                    ProgressView()
+                        .controlSize(.mini)
+                        .scaleEffect(0.6)
+                        .tint(.blue)
+                    Text("Architecting answer…")
+                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                        .foregroundStyle(.secondary.opacity(0.8))
                 }
                 Spacer()
             } else if streamingText.isEmpty && hasTranscript {

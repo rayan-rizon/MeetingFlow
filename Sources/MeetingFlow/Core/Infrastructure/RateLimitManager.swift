@@ -2,119 +2,125 @@ import Foundation
 
 // MARK: - RateLimitManager
 
-/// A token-bucket rate limiter for the Gemini API.
-/// Tracks requests within a rolling 60-second window and enforces per-minute limits.
-/// Uses exponential backoff when the limit is reached.
+/// Burst-protection rate limiter for the Gemini API.
+///
+/// The primary usage metering is now done via **credits** (monthly budget).
+/// This limiter acts as a **technical safeguard only** — catching runaway loops,
+/// bots, or accidental infinite retries, not normal meeting usage.
+///
+/// Limits are very generous (10–60/min, 40–400/hr) so a real interview user
+/// with 25 questions + regenerations never gets throttled.
+///
+/// Also provides exponential backoff for API error responses.
 public actor RateLimitManager {
 
     // MARK: - Properties
 
-    private var maxRequestsPerMinute: Int
-    private var requestTimestamps: [Date] = []
+    /// Per-minute burst cap. Indexed by plan sort_order (0=free, 1=starter, 2=pro, 3=premium).
+    private var burstLimitPerMinute: Int
+    /// Hourly soft cap. Indexed by plan sort_order.
+    private var hourlyLimit: Int
+
+    /// Rolling 60-second window timestamps.
+    private var minuteTimestamps: [Date] = []
+    /// Rolling 60-minute window timestamps.
+    private var hourTimestamps: [Date] = []
+
+    /// Exponential backoff state (only used on API errors, not burst hits).
     private var backoffDelay: TimeInterval
     private var consecutiveErrors: Int = 0
 
     // MARK: - Init
 
-    public init(maxRequestsPerMinute: Int = AppConfig.maxRequestsPerMinute) {
-        self.maxRequestsPerMinute = maxRequestsPerMinute
+    public init(planSortOrder: Int = 0) {
+        let idx = min(planSortOrder, AppConfig.burstLimitsPerMinute.count - 1)
+        self.burstLimitPerMinute = AppConfig.burstLimitsPerMinute[idx]
+        self.hourlyLimit = AppConfig.hourlyCaps[idx]
         self.backoffDelay = AppConfig.initialBackoffSeconds
     }
 
     // MARK: - Public API
 
-    /// Check whether a new request can be made immediately.
+    /// Check whether a new request can be made immediately without waiting.
     public func canMakeRequest() -> Bool {
-        pruneOldTimestamps()
-        return requestTimestamps.count < maxRequestsPerMinute
+        pruneTimestamps()
+        return minuteTimestamps.count < burstLimitPerMinute
+            && hourTimestamps.count < hourlyLimit
     }
 
     /// Record that a request was made (call immediately after sending).
     public func recordRequest() {
-        requestTimestamps.append(Date())
+        let now = Date()
+        minuteTimestamps.append(now)
+        hourTimestamps.append(now)
     }
 
-    /// Record a successful response — resets backoff.
+    /// Record a successful response — resets error backoff.
     public func recordSuccess() {
         consecutiveErrors = 0
         backoffDelay = AppConfig.initialBackoffSeconds
     }
 
-    /// Record an error — increments backoff with jitter to avoid thundering herd.
+    /// Record an API error — increments backoff with jitter to avoid thundering herd.
+    /// Only called on server-side errors (5xx/429), never on burst cap hits.
     public func recordError() {
         consecutiveErrors += 1
         let jitter = Double.random(in: 0.75...1.25)
         backoffDelay = min(backoffDelay * 2 * jitter, AppConfig.maxBackoffSeconds)
-        AppLogger.network.warning("Rate limit backoff: \(self.backoffDelay, privacy: .public)s after \(self.consecutiveErrors, privacy: .public) errors")
+        AppLogger.network.warning("API error backoff: \(self.backoffDelay, privacy: .public)s after \(self.consecutiveErrors, privacy: .public) errors")
     }
 
-    /// Wait until a request slot is available, observing exponential backoff.
-    /// Uses cooperative cancellation — will throw `CancellationError` on task cancel.
+    /// Wait until a burst slot is available. Cooperative cancellation supported.
+    /// In practice, normal users should never wait here — credits exhaust first.
     public func waitForAvailableSlot() async throws {
-        pruneOldTimestamps()
+        pruneTimestamps()
 
-        while requestTimestamps.count >= maxRequestsPerMinute {
-            AppLogger.network.info("Rate limit: waiting \(self.backoffDelay, privacy: .public)s for slot")
-            try await Task.sleep(for: .seconds(backoffDelay))
-            pruneOldTimestamps()
+        while minuteTimestamps.count >= burstLimitPerMinute || hourTimestamps.count >= hourlyLimit {
+            let isBurstHit = minuteTimestamps.count >= burstLimitPerMinute
+            let waitSeconds = isBurstHit ? secondsUntilBurstClears : 5.0
+            AppLogger.network.info("Burst protection: waiting \(waitSeconds, privacy: .public)s")
+            try await Task.sleep(for: .seconds(waitSeconds))
+            pruneTimestamps()
         }
     }
 
-    /// Current request count within the rolling window.
+    /// Current requests in the rolling 60-second window.
     public var requestsInCurrentWindow: Int {
-        pruneOldTimestamps()
-        return requestTimestamps.count
+        pruneTimestamps()
+        return minuteTimestamps.count
     }
 
-    /// Remaining slots before hitting the rate limit.
-    public var remainingSlots: Int {
-        max(0, effectiveLimit - requestsInCurrentWindow)
+    /// Remaining burst slots before hitting the per-minute cap.
+    public var remainingBurstSlots: Int {
+        max(0, burstLimitPerMinute - requestsInCurrentWindow)
     }
 
-    /// Seconds until the oldest request falls out of the 60s window.
-    public var secondsUntilNextSlot: TimeInterval {
-        guard let oldest = requestTimestamps.first else { return 0 }
-        let windowExpiry = oldest.addingTimeInterval(60)
-        return max(0, windowExpiry.timeIntervalSinceNow)
+    /// Seconds until the burst window clears.
+    public var secondsUntilBurstClears: TimeInterval {
+        guard let oldest = minuteTimestamps.first else { return 0 }
+        return max(0, oldest.addingTimeInterval(60).timeIntervalSinceNow)
     }
 
-    // MARK: - Auto-Detection (P2)
-
-    /// The detected limit from API headers, nil if not yet detected.
-    private var detectedLimit: Int?
-
-    /// Effective limit: use detected (from API headers) if available and higher.
-    private var effectiveLimit: Int {
-        if let detected = detectedLimit, detected > maxRequestsPerMinute {
-            return detected
-        }
-        return maxRequestsPerMinute
-    }
-
-    /// Sync the rate limit to the user's subscription plan RPM.
-    /// Called after subscription data loads to enforce per-plan limits.
-    public func setMaxRequestsPerMinute(_ limit: Int) {
-        let newLimit = max(1, limit)
-        if newLimit != maxRequestsPerMinute {
-            AppLogger.network.info("RateLimitManager: plan RPM updated \(self.maxRequestsPerMinute, privacy: .public) → \(newLimit, privacy: .public)")
-            maxRequestsPerMinute = newLimit
-        }
-    }
-
-    /// Update the rate limit based on auto-detected API response headers.
-    /// Only upgrades the limit (never downgrades below the configured default).
-    public func updateDetectedLimit(_ limit: Int) {
-        guard limit > maxRequestsPerMinute else { return }
-        if detectedLimit != limit {
-            detectedLimit = limit
-            AppLogger.network.info("RateLimitManager: auto-detected API tier limit: \(limit, privacy: .public) RPM (was \(self.maxRequestsPerMinute, privacy: .public))")
+    /// Update rate limits when the subscription plan changes.
+    /// planSortOrder: 0=free, 1=starter, 2=pro, 3=premium
+    public func updateForPlan(sortOrder: Int) {
+        let idx = min(sortOrder, AppConfig.burstLimitsPerMinute.count - 1)
+        let newBurst = AppConfig.burstLimitsPerMinute[idx]
+        let newHourly = AppConfig.hourlyCaps[idx]
+        if newBurst != burstLimitPerMinute || newHourly != hourlyLimit {
+            AppLogger.network.info(
+                "RateLimitManager: plan updated → burst=\(newBurst, privacy: .public)/min, hourly=\(newHourly, privacy: .public)/hr"
+            )
+            burstLimitPerMinute = newBurst
+            hourlyLimit = newHourly
         }
     }
 
     // MARK: - Private
 
-    private func pruneOldTimestamps() {
-        let cutoff = Date().addingTimeInterval(-60)
-        requestTimestamps = requestTimestamps.filter { $0 > cutoff }
+    private func pruneTimestamps() {
+        let now = Date()
+        minuteTimestamps = minuteTimestamps.filter { now.timeIntervalSince($0) < 60 }
+        hourTimestamps   = hourTimestamps.filter   { now.timeIntervalSince($0) < 3600 }
     }
 }

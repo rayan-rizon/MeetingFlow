@@ -53,10 +53,12 @@ public actor GeminiAPIClient {
         return UUID().uuidString // fallback
     }()
 
-    /// Sync the rate limiter to the user's subscription plan RPM.
-    public func syncRateLimitToSubscription() async {
-        let planRPM = await MainActor.run { SubscriptionService.shared.maxRPM }
-        await rateLimiter.setMaxRequestsPerMinute(planRPM)
+    /// Sync the burst-protection rate limiter to the user's subscription plan.
+    /// Called after subscription data loads. Uses plan sort_order to pick the correct
+    /// burst limit from AppConfig.burstLimitsPerMinute.
+    public func syncBurstLimitToSubscription() async {
+        let sortOrder = await MainActor.run { SubscriptionService.shared.currentPlan?.sort_order ?? 0 }
+        await rateLimiter.updateForPlan(sortOrder: sortOrder)
     }
 
     /// Pre-warm the connection pool and Supabase Edge Function container.
@@ -524,15 +526,12 @@ public actor GeminiAPIClient {
 
     // MARK: - Rate Limit Auto-Detection
 
-    /// Extract rate limit info from Gemini API response headers.
-    /// Updates RateLimitManager if a higher limit is detected (paid tier).
+    /// Extract rate limit info from Gemini API response headers (informational only).
+    /// Limits are now governed by plan-based burst caps in RateLimitManager, not auto-detected.
     private func extractRateLimitHeaders(_ response: HTTPURLResponse) {
-        // Google API rate limit headers
         if let limitStr = response.value(forHTTPHeaderField: "x-ratelimit-limit"),
            let limit = Int(limitStr), limit > 0 {
-            Task {
-                await rateLimiter.updateDetectedLimit(limit)
-            }
+            AppLogger.network.debug("Gemini reported rate limit header: \(limit, privacy: .public) rpm")
         }
     }
 

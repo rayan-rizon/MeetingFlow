@@ -95,12 +95,40 @@ public enum AppConfig {
     public static let promptResumeMaxCharacters = 2_400
     public static let promptExtraContextMaxCharacters = 1_200
 
-    // MARK: Rate Limiting
-    /// Requests per minute ceiling (free tier safe default).
-    public static let maxRequestsPerMinute: Int = 8
-    /// Initial backoff delay in seconds.
+    // MARK: - Credit Costs
+    /// Credits charged per AI response, keyed by model tier.
+    public static let creditCostFlashLite: Int = 1
+    public static let creditCostFlash: Int = 2
+    public static let creditCostPro: Int = 5
+    /// Credits for screen capture + vision analysis.
+    public static let creditCostVision: Int = 3
+    /// Credits per alternative batch (2 alternatives, uses Flash Lite).
+    public static let creditCostAlternatives: Int = 1
+    /// Credits per 60s of cloud STT audio.
+    public static let creditCostSTTPerMinute: Int = 1
+
+    // MARK: - Cooldowns [indexed by plan sort_order: free=0, starter=1, pro=2, premium=3]
+    /// Minimum seconds between regeneration requests per plan.
+    public static let regenerationCooldowns: [Double] = [5.0, 5.0, 3.0, 2.0]
+    /// Minimum seconds between screen captures per plan (0 = blocked).
+    public static let screenCaptureCooldowns: [Double] = [0, 3.0, 2.0, 1.0]
+
+    // MARK: - Burst Protection (per 60-second rolling window)
+    /// Very generous — a 1-hr interview averages ~1.25 req/min total.
+    /// These caps only catch runaway loops, bots, or accidental infinite triggers.
+    /// [free, starter, pro, premium]
+    public static let burstLimitsPerMinute: [Int] = [10, 20, 40, 60]
+
+    // MARK: - Hourly Soft Caps (rolling 60-minute window)
+    /// Catches sustained abuse. Normal power users never approach these.
+    /// Credits deplete the monthly budget long before hourly caps matter.
+    /// [free, starter, pro, premium]
+    public static let hourlyCaps: [Int] = [40, 100, 200, 400]
+
+    // MARK: - Backoff (for API errors only, not user-facing rate limits)
+    /// Initial backoff delay in seconds after an API error.
     public static let initialBackoffSeconds: Double = 1.0
-    /// Maximum backoff ceiling.
+    /// Maximum backoff ceiling in seconds.
     public static let maxBackoffSeconds: Double = 30.0
 
     // MARK: Cache

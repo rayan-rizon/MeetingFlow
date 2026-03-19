@@ -20,8 +20,8 @@ public final class SubscriptionService: ObservableObject {
     @Published public var isLoading = false
     @Published public var hasLoadedInitialData = false
 
-    /// Optimistic local estimate of minutes consumed but not yet reflected in server data.
-    public var pendingLocalMinutes: Double = 0
+    /// Optimistic local estimate of credits consumed but not yet confirmed by the server.
+    public var pendingLocalCredits: Double = 0
 
     // MARK: - Computed
 
@@ -35,16 +35,16 @@ public final class SubscriptionService: ObservableObject {
         return status == "past_due" || status == "unpaid"
     }
 
-    /// Minutes used this billing period.
-    public var minutesUsed: Double { usageSummary?.total_minutes ?? 0 }
+    /// Credits used this billing period (from server summary).
+    public var creditsUsed: Double { usageSummary?.total_credits ?? 0 }
 
-    /// Minutes allowed by current plan.
-    public var minutesLimit: Int { currentPlan?.usage_limit_minutes ?? 20 }
+    /// Credit limit for the current plan (-1 = unlimited).
+    public var creditLimit: Int { currentPlan?.credit_limit ?? 100 }
 
-    /// Percentage of usage consumed.
+    /// Percentage of credit budget consumed (0.0–1.0).
     public var usagePercent: Double {
-        guard minutesLimit > 0 else { return 0 }
-        return min(1.0, minutesUsed / Double(minutesLimit))
+        guard creditLimit > 0 else { return 0 }
+        return min(1.0, (creditsUsed + pendingLocalCredits) / Double(creditLimit))
     }
 
     /// Models the user is allowed to use.
@@ -65,8 +65,8 @@ public final class SubscriptionService: ObservableObject {
 
     public var canStartBillableRequest: Bool {
         guard let currentPlan, let usageSummary else { return false }
-        if currentPlan.usage_limit_minutes < 0 { return true }
-        return (usageSummary.total_minutes + pendingLocalMinutes) < Double(currentPlan.usage_limit_minutes)
+        if currentPlan.credit_limit < 0 { return true }  // unlimited plan
+        return (usageSummary.total_credits + pendingLocalCredits) < Double(currentPlan.credit_limit)
     }
 
     /// Usage threshold alerts.
@@ -80,20 +80,91 @@ public final class SubscriptionService: ObservableObject {
     /// Tracks the last known billing period start to detect period changes.
     private var lastKnownPeriodStart: String?
 
-    /// Minute multiplier for expensive models — Pro models cost 16x more per token,
-    /// so their usage counts as 3x minutes to protect margins.
-    public static func modelMinuteMultiplier(for modelRawValue: String) -> Double {
-        if modelRawValue.contains("pro") { return 3.0 }
-        if modelRawValue.contains("3.0") { return 1.5 }
-        return 1.0
+    /// Credit cost for a given model.
+    public static func creditCost(for model: GeminiModel) -> Int {
+        switch model {
+        case .gemini25FlashLite:
+            return AppConfig.creditCostFlashLite
+        case .gemini25Flash, .gemini2Flash, .gemini3Flash:
+            return AppConfig.creditCostFlash
+        case .gemini25Pro, .gemini3Pro:
+            return AppConfig.creditCostPro
+        }
     }
 
-    /// Record optimistic local minutes before server confirms (e.g., STT audio duration).
-    /// Pass the model's raw value to apply cost-weighted multiplier for expensive models.
-    public func addPendingMinutes(_ minutes: Double, model: String? = nil) {
-        let multiplier = model.map(Self.modelMinuteMultiplier(for:)) ?? 1.0
-        pendingLocalMinutes += minutes * multiplier
+    /// Record optimistic local credits before server confirms.
+    /// E.g., add credits when a request is sent, before the server usage_summaries row updates.
+    public func addPendingCredits(_ credits: Double) {
+        pendingLocalCredits += credits
         checkUsageThresholds()
+    }
+
+    // MARK: - Rolling-Window Abuse Prevention
+    // Tracks per-action timestamps in rolling 1-hour window.
+    // Only catches bots/loops — normal meeting users never hit these.
+
+    private var actionTimestamps: [String: [Date]] = [
+        "response": [], "regeneration": [], "capture": [], "alternatives": []
+    ]
+
+    /// Returns true if the action is allowed under the rolling-window hourly cap.
+    public func canPerformAction(_ action: String) -> Bool {
+        pruneActionTimestamps(for: action)
+        let idx = min(currentPlan?.sort_order ?? 0, AppConfig.hourlyCaps.count - 1)
+        let cap = AppConfig.hourlyCaps[idx]
+        return (actionTimestamps[action]?.count ?? 0) < cap
+    }
+
+    /// Record an action in the rolling-window tracker.
+    public func recordAction(_ action: String) {
+        actionTimestamps[action, default: []].append(Date())
+    }
+
+    private func pruneActionTimestamps(for action: String) {
+        let cutoff = Date().addingTimeInterval(-3600)
+        actionTimestamps[action] = actionTimestamps[action]?.filter { $0 > cutoff } ?? []
+    }
+
+    // MARK: - Regeneration Cooldown
+
+    private var lastRegenerationTime: Date?
+
+    /// Returns true if the cooldown period has elapsed since last regeneration.
+    public var canRegenerate: Bool {
+        let idx = min(currentPlan?.sort_order ?? 0, AppConfig.regenerationCooldowns.count - 1)
+        let cooldown = AppConfig.regenerationCooldowns[idx]
+        guard cooldown > 0, let last = lastRegenerationTime else { return true }
+        return Date().timeIntervalSince(last) >= cooldown
+    }
+
+    /// Remaining cooldown in seconds (0 if ready).
+    public var regenerationCooldownRemaining: Double {
+        let idx = min(currentPlan?.sort_order ?? 0, AppConfig.regenerationCooldowns.count - 1)
+        let cooldown = AppConfig.regenerationCooldowns[idx]
+        guard let last = lastRegenerationTime else { return 0 }
+        return max(0, cooldown - Date().timeIntervalSince(last))
+    }
+
+    /// Record that a regeneration was performed (updates cooldown timer).
+    public func recordRegeneration() {
+        lastRegenerationTime = Date()
+    }
+
+    // MARK: - Screen Capture Cooldown
+
+    private var lastCaptureTime: Date?
+
+    /// Returns true if the capture cooldown has elapsed since last capture.
+    public var canCapture: Bool {
+        let idx = min(currentPlan?.sort_order ?? 0, AppConfig.screenCaptureCooldowns.count - 1)
+        let cooldown = AppConfig.screenCaptureCooldowns[idx]
+        guard cooldown > 0, let last = lastCaptureTime else { return true }
+        return Date().timeIntervalSince(last) >= cooldown
+    }
+
+    /// Record that a screen capture was performed.
+    public func recordCapture() {
+        lastCaptureTime = Date()
     }
 
     /// Publish usage warning events when crossing 80%, 90%, or 100% thresholds.
@@ -113,21 +184,23 @@ public final class SubscriptionService: ObservableObject {
 
     // MARK: - Per-Session Usage
 
-    /// Minutes consumed in the current session (reset on new session).
-    @Published public var sessionMinutes: Double = 0
+    /// Credits used in the current session (reset on new session).
+    @Published public var sessionCredits: Double = 0
 
     /// AI requests made in the current session.
     @Published public var sessionRequestCount: Int = 0
 
-    /// Reset per-session counters (called when starting a new session).
+    /// Reset per-session counters.
     public func resetSessionUsage() {
-        sessionMinutes = 0
+        sessionCredits = 0
         sessionRequestCount = 0
+        lastRegenerationTime = nil
+        lastCaptureTime = nil
     }
 
     /// Record usage for the current session.
-    public func recordSessionUsage(minutes: Double, requests: Int = 1) {
-        sessionMinutes += minutes
+    public func recordSessionUsage(credits: Double, requests: Int = 1) {
+        sessionCredits += credits
         sessionRequestCount += requests
     }
 
@@ -147,10 +220,53 @@ public final class SubscriptionService: ObservableObject {
     // MARK: - Fallback Data
 
     private let fallbackPlans: [PlanRow] = [
-        PlanRow(id: "free", name: "Free", price_usd_cents: 0, price_bdt_cents: 0, usage_limit_minutes: 20, max_rpm: 8, allowed_models: ["gemini-2.5-flash-lite"], max_languages: 1, max_history_sessions: 3, features: nil, stripe_price_id_usd: nil, stripe_price_id_bdt: nil, stripe_price_id_usd_annual: nil, stripe_price_id_bdt_annual: nil, sort_order: 0),
-        PlanRow(id: "starter", name: "Starter", price_usd_cents: 499, price_bdt_cents: 49900, usage_limit_minutes: 120, max_rpm: 15, allowed_models: ["gemini-2.5-flash-lite", "gemini-2.5-flash"], max_languages: 3, max_history_sessions: 10, features: nil, stripe_price_id_usd: nil, stripe_price_id_bdt: nil, stripe_price_id_usd_annual: nil, stripe_price_id_bdt_annual: nil, sort_order: 1),
-        PlanRow(id: "pro", name: "Pro", price_usd_cents: 1499, price_bdt_cents: 79900, usage_limit_minutes: 600, max_rpm: 30, allowed_models: ["gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.5-pro"], max_languages: 10, max_history_sessions: 50, features: nil, stripe_price_id_usd: nil, stripe_price_id_bdt: nil, stripe_price_id_usd_annual: nil, stripe_price_id_bdt_annual: nil, sort_order: 2),
-        PlanRow(id: "unlimited", name: "Premium", price_usd_cents: 2000, price_bdt_cents: 149900, usage_limit_minutes: 1200, max_rpm: 60, allowed_models: ["gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.5-pro", "gemini-3.0-flash", "gemini-3.0-pro"], max_languages: -1, max_history_sessions: -1, features: nil, stripe_price_id_usd: nil, stripe_price_id_bdt: nil, stripe_price_id_usd_annual: nil, stripe_price_id_bdt_annual: nil, sort_order: 3)
+        PlanRow(
+            id: "free", name: "Free",
+            price_usd_cents: 0, price_bdt_cents: 0,
+            credit_limit: 100, usage_limit_minutes: 20,
+            max_rpm: 10, allowed_models: ["gemini-2.5-flash-lite"],
+            max_languages: 1, max_history_sessions: 3,
+            features: nil,
+            stripe_price_id_usd: nil, stripe_price_id_bdt: nil,
+            stripe_price_id_usd_annual: nil, stripe_price_id_bdt_annual: nil,
+            sort_order: 0
+        ),
+        PlanRow(
+            id: "starter", name: "Starter",
+            price_usd_cents: 999, price_bdt_cents: 49900,
+            credit_limit: 600, usage_limit_minutes: 120,
+            max_rpm: 20, allowed_models: ["gemini-2.5-flash-lite", "gemini-2.5-flash"],
+            max_languages: 3, max_history_sessions: 10,
+            features: nil,
+            stripe_price_id_usd: "price_1T82jO87jcnM05LFzQQPoEb7",
+            stripe_price_id_bdt: "price_1T82jP87jcnM05LFEonQI4ot",
+            stripe_price_id_usd_annual: nil, stripe_price_id_bdt_annual: nil,
+            sort_order: 1
+        ),
+        PlanRow(
+            id: "pro", name: "Pro",
+            price_usd_cents: 1499, price_bdt_cents: 79900,
+            credit_limit: 3000, usage_limit_minutes: 600,
+            max_rpm: 40, allowed_models: ["gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.5-pro"],
+            max_languages: 10, max_history_sessions: 50,
+            features: nil,
+            stripe_price_id_usd: "price_1T82jP87jcnM05LFYLuCGIv9",
+            stripe_price_id_bdt: "price_1T82jQ87jcnM05LFkUNH8Hr2",
+            stripe_price_id_usd_annual: nil, stripe_price_id_bdt_annual: nil,
+            sort_order: 2
+        ),
+        PlanRow(
+            id: "unlimited", name: "Premium",
+            price_usd_cents: 1999, price_bdt_cents: 149900,
+            credit_limit: 7000, usage_limit_minutes: 1200,
+            max_rpm: 60, allowed_models: ["gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.5-pro", "gemini-3.0-flash", "gemini-3.0-pro"],
+            max_languages: -1, max_history_sessions: -1,
+            features: nil,
+            stripe_price_id_usd: "price_1T82jR87jcnM05LFvwh96Cj8",
+            stripe_price_id_bdt: "price_1T82jR87jcnM05LFnGoARCTf",
+            stripe_price_id_usd_annual: nil, stripe_price_id_bdt_annual: nil,
+            sort_order: 3
+        )
     ]
 
     // MARK: - Offline Grace Period
@@ -178,8 +294,11 @@ public final class SubscriptionService: ObservableObject {
         allPlans = []
         isLoading = false
         hasLoadedInitialData = false
-        pendingLocalMinutes = 0
+        pendingLocalCredits = 0
         isUsingCachedData = false
+        lastRegenerationTime = nil
+        lastCaptureTime = nil
+        actionTimestamps = ["response": [], "regeneration": [], "capture": [], "alternatives": []]
     }
 
     // MARK: - Data Loading
@@ -212,12 +331,12 @@ public final class SubscriptionService: ObservableObject {
             }
 
             // Server data is now authoritative — clear optimistic local estimate
-            pendingLocalMinutes = 0
+            pendingLocalCredits = 0
             hasLoadedInitialData = true
             isUsingCachedData = false
 
             // Sync rate limiter to plan RPM and warm the proxy connection
-            await GeminiAPIClient.shared.syncRateLimitToSubscription()
+            await GeminiAPIClient.shared.syncBurstLimitToSubscription()
             Task { await GeminiAPIClient.shared.warmConnection() }
 
             // Persist for offline grace period
@@ -379,23 +498,24 @@ public final class SubscriptionService: ObservableObject {
     public func formatPrice(usdCents: Int, bdtCents: Int) -> String {
         if isBangladeshi {
             var actualBdtCents = bdtCents
-            
-            // Fallback logic: if Supabase bdtCents is 0 but it's a paid plan, use local fallback prices
+
+            // Fallback: if Supabase bdtCents is 0 but it's a paid plan, use local fallback prices
             if bdtCents == 0 && usdCents > 0 {
-                if let fallback = fallbackPlans.first(where: { $0.price_usd_cents == usdCents }), fallback.price_bdt_cents > 0 {
+                if let fallback = fallbackPlans.first(where: { $0.price_usd_cents == usdCents }),
+                   fallback.price_bdt_cents > 0 {
                     actualBdtCents = fallback.price_bdt_cents
-                } else if usdCents == 499 {
+                } else if usdCents == 999 {
                     actualBdtCents = 49900
                 } else if usdCents == 1499 {
                     actualBdtCents = 79900
-                } else if usdCents == 2000 {
+                } else if usdCents == 1999 {
                     actualBdtCents = 149900
                 } else {
                     // Exchange-rate fallback (~120 BDT per USD)
                     actualBdtCents = Int(Double(usdCents) * 1.20)
                 }
             }
-            
+
             let amount = Int(Double(actualBdtCents) / 100.0)
             return "৳\(toBanglaDigits(amount))"
         } else {

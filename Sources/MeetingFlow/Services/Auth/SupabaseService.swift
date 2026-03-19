@@ -557,10 +557,23 @@ public struct UserSubscriptionResponse: Codable {
 
 public struct UsageSummaryRow: Codable {
     public let total_minutes: Double
+    /// Total credits consumed this billing period.
+    /// Optional for backward compatibility with older DB rows that don't have this column yet.
+    public let total_credits: Double
     public let total_requests: Int
     public let total_tokens_in: Int64?
     public let total_tokens_out: Int64?
     public let period_start: String
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        total_minutes   = try c.decodeIfPresent(Double.self, forKey: .total_minutes) ?? 0
+        total_credits   = try c.decodeIfPresent(Double.self, forKey: .total_credits) ?? 0
+        total_requests  = try c.decodeIfPresent(Int.self,    forKey: .total_requests) ?? 0
+        total_tokens_in = try c.decodeIfPresent(Int64.self,  forKey: .total_tokens_in)
+        total_tokens_out = try c.decodeIfPresent(Int64.self, forKey: .total_tokens_out)
+        period_start    = try c.decode(String.self, forKey: .period_start)
+    }
 }
 
 public struct PlanRow: Codable {
@@ -568,6 +581,9 @@ public struct PlanRow: Codable {
     public let name: String
     public let price_usd_cents: Int
     public let price_bdt_cents: Int
+    /// Credit budget for this plan. -1 = unlimited.
+    /// Optional for backward compat — falls back to a minutes-derived estimate if absent.
+    public let credit_limit: Int
     public let usage_limit_minutes: Int
     public let max_rpm: Int
     public let allowed_models: [String]
@@ -580,10 +596,64 @@ public struct PlanRow: Codable {
     public let stripe_price_id_bdt_annual: String?
     public let sort_order: Int
 
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id                          = try c.decode(String.self,   forKey: .id)
+        name                        = try c.decode(String.self,   forKey: .name)
+        price_usd_cents             = try c.decode(Int.self,      forKey: .price_usd_cents)
+        price_bdt_cents             = try c.decode(Int.self,      forKey: .price_bdt_cents)
+        usage_limit_minutes         = try c.decode(Int.self,      forKey: .usage_limit_minutes)
+        max_rpm                     = try c.decodeIfPresent(Int.self, forKey: .max_rpm) ?? 10
+        allowed_models              = try c.decode([String].self, forKey: .allowed_models)
+        max_languages               = try c.decode(Int.self,      forKey: .max_languages)
+        max_history_sessions        = try c.decode(Int.self,      forKey: .max_history_sessions)
+        features                    = try c.decodeIfPresent([String: Bool].self, forKey: .features)
+        stripe_price_id_usd         = try c.decodeIfPresent(String.self, forKey: .stripe_price_id_usd)
+        stripe_price_id_bdt         = try c.decodeIfPresent(String.self, forKey: .stripe_price_id_bdt)
+        stripe_price_id_usd_annual  = try c.decodeIfPresent(String.self, forKey: .stripe_price_id_usd_annual)
+        stripe_price_id_bdt_annual  = try c.decodeIfPresent(String.self, forKey: .stripe_price_id_bdt_annual)
+        sort_order                  = try c.decodeIfPresent(Int.self, forKey: .sort_order) ?? 0
+        // credit_limit: use DB value if present, else derive from usage_limit_minutes
+        if let cl = try c.decodeIfPresent(Int.self, forKey: .credit_limit) {
+            credit_limit = cl
+        } else {
+            // Fallback mapping: 1 credit ≈ 5 min average
+            // Free=20min→1 credit, Starter=120→600, Pro=600→3000, Premium=1200→7000
+            switch id {
+            case "free":      credit_limit = 100
+            case "starter":   credit_limit = 600
+            case "pro":       credit_limit = 3000
+            case "unlimited": credit_limit = 7000
+            default:          credit_limit = usage_limit_minutes < 0 ? -1 : (usage_limit_minutes * 5)
+            }
+        }
+    }
+
+    // Memberwise init for fallback plan construction
+    public init(
+        id: String, name: String,
+        price_usd_cents: Int, price_bdt_cents: Int,
+        credit_limit: Int, usage_limit_minutes: Int,
+        max_rpm: Int, allowed_models: [String],
+        max_languages: Int, max_history_sessions: Int,
+        features: [String: Bool]?,
+        stripe_price_id_usd: String?, stripe_price_id_bdt: String?,
+        stripe_price_id_usd_annual: String?, stripe_price_id_bdt_annual: String?,
+        sort_order: Int
+    ) {
+        self.id = id; self.name = name
+        self.price_usd_cents = price_usd_cents; self.price_bdt_cents = price_bdt_cents
+        self.credit_limit = credit_limit; self.usage_limit_minutes = usage_limit_minutes
+        self.max_rpm = max_rpm; self.allowed_models = allowed_models
+        self.max_languages = max_languages; self.max_history_sessions = max_history_sessions
+        self.features = features
+        self.stripe_price_id_usd = stripe_price_id_usd; self.stripe_price_id_bdt = stripe_price_id_bdt
+        self.stripe_price_id_usd_annual = stripe_price_id_usd_annual; self.stripe_price_id_bdt_annual = stripe_price_id_bdt_annual
+        self.sort_order = sort_order
+    }
+
     /// Annual price in USD cents (typically ~15% discount vs monthly × 12).
     public var annualPriceUsdCents: Int {
-        // If we had a server-side annual price, we'd use it here.
-        // For now, compute as monthly × 12 minus 15% discount.
         Int(Double(price_usd_cents * 12) * 0.85)
     }
 

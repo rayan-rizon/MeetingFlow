@@ -288,12 +288,12 @@ struct MenuUsageStatsView: View {
     }
     
     private var usageText: String {
-        let used = ss.minutesUsed
-        let limit = ss.minutesLimit
+        let used = Int(ss.creditsUsed)
+        let limit = ss.creditLimit
         if limit == -1 {
-            return String(format: "%.1fm / ∞", used)
+            return "\(used) cr / ∞"
         } else {
-            return String(format: "%.1f / %dm", used, limit)
+            return "\(used) / \(limit) cr"
         }
     }
     

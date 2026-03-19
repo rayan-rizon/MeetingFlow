@@ -43,8 +43,25 @@ public final class ScreenCaptureService: ObservableObject {
         }
 
         guard SubscriptionService.shared.canStartBillableRequest else {
-            errorMessage = "Monthly AI usage exhausted for the current plan."
-            AppLogger.ai.warning("Screen capture blocked — usage exhausted.")
+            errorMessage = "Monthly AI credits exhausted. Upgrade to continue."
+            AppLogger.ai.warning("Screen capture blocked — credit limit reached.")
+            return nil
+        }
+
+        // Cooldown check — prevents rapid-fire captures
+        guard SubscriptionService.shared.canCapture else {
+            // Compute remaining time from the plan-based capture cooldown
+            let planIdx = min(SubscriptionService.shared.currentPlan?.sort_order ?? 0, AppConfig.screenCaptureCooldowns.count - 1)
+            let cooldown = AppConfig.screenCaptureCooldowns[planIdx]
+            errorMessage = "Screen capture on cooldown — ready in \(Int(cooldown))s."
+            AppLogger.ai.info("Screen capture cooldown active.")
+            return nil
+        }
+
+        // Hourly cap check — catches sustained abuse
+        guard SubscriptionService.shared.canPerformAction("capture") else {
+            errorMessage = "You've captured a lot this hour. Take a short break or upgrade."
+            AppLogger.ai.warning("Screen capture blocked — hourly cap reached.")
             return nil
         }
 
@@ -53,11 +70,14 @@ public final class ScreenCaptureService: ObservableObject {
 
         defer { isCapturing = false }
 
+        // Deduct credits and record action immediately (optimistic)
+        SubscriptionService.shared.addPendingCredits(Double(AppConfig.creditCostVision))
+        SubscriptionService.shared.recordCapture()
+        SubscriptionService.shared.recordAction("capture")
+
         // Capture full screen excluding our own window
-        // kCGWindowListOptionOnScreenOnly captures all visible windows
-        // We exclude the app's own floating panel by using below-window option
         guard let screenImage = CGWindowListCreateImage(
-            CGRect.null, // null = full screen
+            CGRect.null,
             .optionOnScreenOnly,
             kCGNullWindowID,
             [.bestResolution, .boundsIgnoreFraming]
