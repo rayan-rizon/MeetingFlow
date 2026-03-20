@@ -78,6 +78,46 @@ public enum UtteranceIntent: String, Codable, Sendable, CaseIterable, Hashable {
     }
 }
 
+// MARK: - Interaction Intent
+
+/// Intent-based "Tell Me More" interaction types.
+/// Presented as bubble buttons below each AI response.
+public enum InteractionIntent: String, CaseIterable, Identifiable, Sendable {
+    case elaborate    // Expand on the current response in more depth
+    case giveExample  // Provide a concrete example related to the response
+    case nextPoint    // Move to the next key point or angle
+
+    public var id: String { rawValue }
+
+    public var label: String {
+        switch self {
+        case .elaborate:   return "Elaborate"
+        case .giveExample: return "Give Example"
+        case .nextPoint:   return "Next Point"
+        }
+    }
+
+    public var icon: String {
+        switch self {
+        case .elaborate:   return "text.justify.leading"
+        case .giveExample: return "lightbulb"
+        case .nextPoint:   return "arrow.right"
+        }
+    }
+
+    /// Instruction appended to the AI prompt for this intent.
+    public var promptInstruction: String {
+        switch self {
+        case .elaborate:
+            return "Elaborate on your previous response with more depth, detail, and nuance. Expand on key points, add supporting reasoning, and provide a more comprehensive answer."
+        case .giveExample:
+            return "Provide a concrete, specific real-world example that illustrates the key point of your previous response. Make it vivid and relatable."
+        case .nextPoint:
+            return "Move on to the next important point, angle, or consideration related to the original question. Don't repeat what you already said — introduce a new dimension."
+        }
+    }
+}
+
 // MARK: - Transcription Engine
 
 /// Available Speech-to-Text engines.
@@ -342,20 +382,33 @@ public enum AppError: Error, LocalizedError, Sendable {
 
 public enum MeetingType: String, Codable, CaseIterable, Sendable {
     case interview = "Interview"
-    case businessMeeting = "Business Meeting"
+    case meeting = "Business Meeting"
+    case clientCall = "Client / Support Call"
+    case presentation = "Presentation / Workshop"
     case casual = "Casual Conversation"
-    case presentation = "Presentation/Speech"
-    case networking = "Networking Event"
-    case salesCall = "Sales / Client Meeting"
-    case teamSync = "Team Sync / Standup"
-    case oneOnOne = "1:1 Meeting"
     case brainstorming = "Brainstorming / Ideation"
-    case projectPlanning = "Project Planning"
-    case training = "Training / Workshop"
-    case customerSupport = "Customer Support / Success"
     case unknown = "General"
-    
+
     public var displayName: String { rawValue }
+
+    /// Decode legacy meeting type values from saved profiles
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let rawValue = try container.decode(String.self)
+        switch rawValue {
+        case "Interview": self = .interview
+        case "Business Meeting", "Team Sync / Standup", "1:1 Meeting", "Project Planning":
+            self = .meeting
+        case "Sales / Client Meeting", "Customer Support / Success":
+            self = .clientCall
+        case "Presentation/Speech", "Training / Workshop", "Presentation / Workshop":
+            self = .presentation
+        case "Casual Conversation", "Networking Event":
+            self = .casual
+        case "Brainstorming / Ideation": self = .brainstorming
+        default: self = .unknown
+        }
+    }
 }
 
 // MARK: - Tone & Length Preferences
@@ -380,15 +433,15 @@ public enum ResponseLength: String, Codable, CaseIterable, Sendable {
     /// Adaptive max output tokens — avoids over-generating for short responses.
     /// Non-English languages (especially non-Latin scripts like Bengali, Hindi, Arabic)
     /// use 2-3x more tokens per word, so we multiply by 2x for non-English.
-    /// Concise: 256 tokens (~40-70 words), Detailed: 512 (~80-150 words),
-    /// Comprehensive: 1024 (~150-250 words + STAR format).
+    /// Concise: 384 tokens (~50-90 words), Detailed: 768 (~100-180 words),
+    /// Comprehensive: 1536 (~180-320 words + STAR format).
     public var maxOutputTokens: Int {
         let isNonEnglish = WhisperModelResolver.currentLanguageCode() != "en"
         let multiplier = isNonEnglish ? 2 : 1
         switch self {
-        case .concise:       return 256 * multiplier
-        case .detailed:      return 512 * multiplier
-        case .comprehensive: return 1024 * multiplier
+        case .concise:       return 384 * multiplier
+        case .detailed:      return 768 * multiplier
+        case .comprehensive: return 1536 * multiplier
         }
     }
 }
@@ -482,5 +535,26 @@ public struct UserProfile: Codable, Identifiable, Equatable, Hashable, Sendable 
             jobPostURL,
             interviewLanguage
         ].joined(separator: "\u{241E}")
+    }
+}
+
+public extension UserProfile {
+    func evaluationVariant(
+        suiteName: String,
+        variantIndex: Int,
+        totalVariants: Int
+    ) -> UserProfile {
+        var variant = self
+        variant.id = UUID()
+        variant.profileName = "\(profileName)_\(suiteName)_v\(variantIndex)"
+
+        let suffix = "Evaluation variant \(variantIndex) of \(totalVariants) for \(suiteName)."
+        if variant.extraContext.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            variant.extraContext = suffix
+        } else {
+            variant.extraContext = variant.extraContext + " " + suffix
+        }
+
+        return variant
     }
 }

@@ -286,7 +286,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             if url.path == "/success" || url.path.hasPrefix("/success") {
                 AppLogger.app.info("Subscription successful, refreshing state...")
                 Task { @MainActor in
+                    // Brief delay for Stripe webhook to process
+                    try? await Task.sleep(nanoseconds: 1_500_000_000)
                     await SubscriptionService.shared.refresh()
+                    NotificationCenter.default.post(name: .subscriptionUpgraded, object: nil)
                     self.showSettings(tabIdentifier: "billing")
                 }
             } else if url.path == "/cancel" || url.path.hasPrefix("/cancel") {
@@ -518,7 +521,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
-        let initialTab = SettingsView.SettingsTab(rawValue: tabIdentifier ?? "") ?? .jobProfile
+        let initialTab = SettingsView.SettingsTab(rawValue: tabIdentifier ?? "") ?? .interviewSetup
         let hosting = NSHostingController(rootView: SettingsView(initialTab: initialTab))
         let window = SettingsWindow(contentViewController: hosting)
         window.title = "Meeting Flow Settings"

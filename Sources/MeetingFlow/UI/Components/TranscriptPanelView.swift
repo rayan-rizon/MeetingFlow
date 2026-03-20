@@ -202,6 +202,7 @@ private struct TranscriptBubble: View {
 
     var isInterviewer: Bool { turn.speaker == .interviewer }
     @State private var isHovered = false
+    @Environment(\.colorScheme) var colorScheme
 
     var body: some View {
         VStack(alignment: isInterviewer ? .leading : .trailing, spacing: 6) {
@@ -228,30 +229,30 @@ private struct TranscriptBubble: View {
                 if isInterviewer {
                     ZStack {
                         Circle()
-                            .fill(Color.blue.opacity(0.15))
+                            .fill(Color.blue.opacity(colorScheme == .light ? 0.25 : 0.15))
                             .frame(width: 16, height: 16)
                         Image(systemName: "person.fill")
                             .font(.system(size: 8, weight: .bold))
-                            .foregroundStyle(Color.blue.opacity(0.8))
+                            .foregroundStyle(colorScheme == .light ? Color(red: 0, green: 0.3, blue: 0.8) : Color.blue.opacity(0.8))
                     }
                     Text("SPEAKER")
                 } else {
                     Text("YOU")
                     ZStack {
                         Circle()
-                            .fill(Color.green.opacity(0.15))
+                            .fill(Color.green.opacity(colorScheme == .light ? 0.25 : 0.15))
                             .frame(width: 16, height: 16)
                         Image(systemName: "person.wave.2.fill")
                             .font(.system(size: 8, weight: .bold))
-                            .foregroundStyle(Color.green.opacity(0.8))
+                            .foregroundStyle(colorScheme == .light ? Color(red: 0, green: 0.6, blue: 0.2) : Color.green.opacity(0.8))
                     }
                 }
 
                 // Relative timestamp — always in layout, visible on hover only
                 Text(turn.timestamp.relativeDescription)
                     .font(.system(size: 9, weight: .medium, design: .rounded))
-                    .foregroundStyle(.primary.opacity(0.6))
-                    .opacity(isHovered ? 1.0 : 0.8)
+                    .foregroundStyle(colorScheme == .light ? Color.primary.opacity(0.8) : Color.primary.opacity(0.55))
+                    .opacity(isHovered ? 1.0 : (colorScheme == .light ? 0.9 : 0.7))
 
                 if isInterviewer {
                     Spacer()
@@ -272,7 +273,9 @@ private struct TranscriptBubble: View {
                 }
             }
             .font(.system(size: 9, weight: .bold, design: .rounded))
-            .foregroundStyle(isInterviewer ? Color.blue.opacity(0.6) : Color.green.opacity(0.6))
+            .foregroundStyle(isInterviewer 
+                ? (colorScheme == .light ? Color(red: 0, green: 0.35, blue: 0.8) : Color.blue.opacity(0.6)) 
+                : (colorScheme == .light ? Color(red: 0, green: 0.55, blue: 0.2) : Color.green.opacity(0.6)))
             .tracking(0.5)
             .padding(.horizontal, 4)
 
@@ -286,24 +289,61 @@ private struct TranscriptBubble: View {
                 .padding(.vertical, 12)
                 .background(
                     ZStack {
+                        // 1. Base vibrant tint layer
                         RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(isInterviewer ? Color.blue.opacity(0.12) : Color.green.opacity(0.12))
+                            .fill(isInterviewer 
+                                ? Color.blue.opacity(colorScheme == .light ? 0.08 : 0.12) 
+                                : Color.green.opacity(colorScheme == .light ? 0.12 : 0.10))
+                        
+                        // 2. Thick glass material
                         RoundedRectangle(cornerRadius: 14, style: .continuous)
                             .fill(.ultraThinMaterial)
-                            .opacity(0.4)
+                        
+                        // 3. Inner liquid highlight (top-left)
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        (isInterviewer ? Color.blue : Color.green).opacity(colorScheme == .light ? 0.08 : 0.05),
+                                        Color.clear
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .center
+                                )
+                            )
                     }
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .strokeBorder(
-                            isPinned
-                                ? Color.orange.opacity(0.45)
-                                : (isInterviewer ? Color.blue.opacity(0.18) : Color.green.opacity(0.18)),
-                            lineWidth: isPinned ? 1.5 : 1
-                        )
-                        .animation(.easeOut(duration: 0.2), value: isPinned)
+                    ZStack {
+                        // Liquid Specular Highlight (Top Edge)
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .stroke(
+                                LinearGradient(
+                                    colors: [
+                                        Color.white.opacity(colorScheme == .light ? 0.9 : 0.35),
+                                        Color.clear,
+                                        Color.white.opacity(0.1)
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                ),
+                                lineWidth: 1.0
+                            )
+                        
+                        // Tinted Border/Stroke
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .strokeBorder(
+                                isPinned
+                                    ? Color.orange.opacity(0.5)
+                                    : (isInterviewer 
+                                        ? Color.blue.opacity(colorScheme == .light ? 0.3 : 0.18) 
+                                        : Color.green.opacity(colorScheme == .light ? 0.4 : 0.18)),
+                                lineWidth: isPinned ? 1.5 : 1
+                            )
+                    }
                 )
-                .shadow(color: isPinned ? Color.orange.opacity(0.15) : Color.black.opacity(0.04), radius: isPinned ? 8 : 6, x: 0, y: isPinned ? 4 : 3)
+                .shadow(color: isPinned ? Color.orange.opacity(0.15) : Color.black.opacity(colorScheme == .light ? 0.04 : 0.1), 
+                        radius: isPinned ? 8 : 6, x: 0, y: isPinned ? 4 : 3)
                 .animation(.easeOut(duration: 0.2), value: isPinned)
         }
         .frame(maxWidth: .infinity, alignment: isInterviewer ? .leading : .trailing)
@@ -359,7 +399,14 @@ private struct LiveTranscriptBubble: View {
 
     var isInterviewer: Bool { speaker == .interviewer }
     var hasText: Bool { !text.isEmpty }
-    private var accentColor: Color { isInterviewer ? .blue : .green }
+    @Environment(\.colorScheme) var colorScheme
+    private var accentColor: Color {
+        if colorScheme == .light {
+            return isInterviewer ? Color(red: 0, green: 0.35, blue: 0.8) : Color(red: 0, green: 0.55, blue: 0.2)
+        } else {
+            return isInterviewer ? .blue : .green
+        }
+    }
 
     private var labelText: String {
         if isModelLoading    { return "LOADING MODEL..." }
@@ -369,9 +416,10 @@ private struct LiveTranscriptBubble: View {
     }
 
     private var labelColor: Color {
-        if isModelLoading    { return Color.orange.opacity(0.7) }
-        if isCloudProcessing { return accentColor.opacity(0.65) }
-        return accentColor.opacity(hasText ? 0.65 : 0.45)
+        let isLight = colorScheme == .light
+        if isModelLoading    { return Color.orange.opacity(isLight ? 0.9 : 0.7) }
+        if isCloudProcessing { return accentColor.opacity(isLight ? 0.9 : 0.65) }
+        return accentColor.opacity(hasText ? (isLight ? 0.9 : 0.65) : (isLight ? 0.75 : 0.45))
     }
 
     var body: some View {
@@ -452,7 +500,7 @@ private struct LiveTranscriptBubble: View {
                     .background(
                         ZStack {
                             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .fill(accentColor.opacity(0.08))
+                                .fill(accentColor.opacity(colorScheme == .light ? 0.12 : 0.08))
                             RoundedRectangle(cornerRadius: 14, style: .continuous)
                                 .fill(.ultraThinMaterial)
                                 .opacity(0.15)
@@ -461,7 +509,7 @@ private struct LiveTranscriptBubble: View {
                     .overlay(
                         RoundedRectangle(cornerRadius: 14, style: .continuous)
                             .strokeBorder(
-                                hasText ? accentColor.opacity(0.3) : Color.primary.opacity(0.1),
+                                hasText ? accentColor.opacity(colorScheme == .light ? 0.4 : 0.3) : Color.primary.opacity(0.1),
                                 lineWidth: hasText ? 1.5 : 1
                             )
                     )

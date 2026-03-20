@@ -104,7 +104,7 @@ public final class SubscriptionService: ObservableObject {
     // Only catches bots/loops — normal meeting users never hit these.
 
     private var actionTimestamps: [String: [Date]] = [
-        "response": [], "regeneration": [], "capture": [], "alternatives": []
+        "response": [], "regeneration": [], "capture": [], "alternatives": [], "intentBubble": []
     ]
 
     /// Returns true if the action is allowed under the rolling-window hourly cap.
@@ -167,6 +167,31 @@ public final class SubscriptionService: ObservableObject {
         lastCaptureTime = Date()
     }
 
+    // MARK: - Intent Bubble Cooldown
+
+    private var lastIntentBubbleTime: Date?
+
+    /// Returns true if the cooldown period has elapsed since last intent bubble tap.
+    public var canTapIntentBubble: Bool {
+        let idx = min(currentPlan?.sort_order ?? 0, AppConfig.intentBubbleCooldowns.count - 1)
+        let cooldown = AppConfig.intentBubbleCooldowns[idx]
+        guard cooldown > 0, let last = lastIntentBubbleTime else { return true }
+        return Date().timeIntervalSince(last) >= cooldown
+    }
+
+    /// Remaining cooldown in seconds (0 if ready).
+    public var intentBubbleCooldownRemaining: Double {
+        let idx = min(currentPlan?.sort_order ?? 0, AppConfig.intentBubbleCooldowns.count - 1)
+        let cooldown = AppConfig.intentBubbleCooldowns[idx]
+        guard let last = lastIntentBubbleTime else { return 0 }
+        return max(0, cooldown - Date().timeIntervalSince(last))
+    }
+
+    /// Record that an intent bubble was tapped (updates cooldown timer).
+    public func recordIntentBubbleTap() {
+        lastIntentBubbleTime = Date()
+    }
+
     /// Publish usage warning events when crossing 80%, 90%, or 100% thresholds.
     private func checkUsageThresholds() {
         let percent = usagePercent
@@ -196,6 +221,7 @@ public final class SubscriptionService: ObservableObject {
         sessionRequestCount = 0
         lastRegenerationTime = nil
         lastCaptureTime = nil
+        lastIntentBubbleTime = nil
     }
 
     /// Record usage for the current session.
@@ -240,7 +266,7 @@ public final class SubscriptionService: ObservableObject {
             features: nil,
             stripe_price_id_usd: "price_1T82jO87jcnM05LFzQQPoEb7",
             stripe_price_id_bdt: "price_1T82jP87jcnM05LFEonQI4ot",
-            stripe_price_id_usd_annual: nil, stripe_price_id_bdt_annual: nil,
+            stripe_price_id_usd_annual: "price_1TD2H487jcnM05LFP2HFYecK", stripe_price_id_bdt_annual: "price_1TD2H487jcnM05LF81IwsGsK",
             sort_order: 1
         ),
         PlanRow(
@@ -252,7 +278,7 @@ public final class SubscriptionService: ObservableObject {
             features: nil,
             stripe_price_id_usd: "price_1T82jP87jcnM05LFYLuCGIv9",
             stripe_price_id_bdt: "price_1T82jQ87jcnM05LFkUNH8Hr2",
-            stripe_price_id_usd_annual: nil, stripe_price_id_bdt_annual: nil,
+            stripe_price_id_usd_annual: "price_1TD2H487jcnM05LFmPQiXmQA", stripe_price_id_bdt_annual: "price_1TD2H587jcnM05LFM2NTV3Bj",
             sort_order: 2
         ),
         PlanRow(
@@ -264,7 +290,7 @@ public final class SubscriptionService: ObservableObject {
             features: nil,
             stripe_price_id_usd: "price_1T82jR87jcnM05LFvwh96Cj8",
             stripe_price_id_bdt: "price_1T82jR87jcnM05LFnGoARCTf",
-            stripe_price_id_usd_annual: nil, stripe_price_id_bdt_annual: nil,
+            stripe_price_id_usd_annual: "price_1TD2H587jcnM05LFZjtT6SvH", stripe_price_id_bdt_annual: "price_1TD2H687jcnM05LFa0Qvt8gN",
             sort_order: 3
         )
     ]
@@ -298,7 +324,7 @@ public final class SubscriptionService: ObservableObject {
         isUsingCachedData = false
         lastRegenerationTime = nil
         lastCaptureTime = nil
-        actionTimestamps = ["response": [], "regeneration": [], "capture": [], "alternatives": []]
+        actionTimestamps = ["response": [], "regeneration": [], "capture": [], "alternatives": [], "intentBubble": []]
     }
 
     // MARK: - Data Loading
@@ -426,7 +452,11 @@ public final class SubscriptionService: ObservableObject {
         request.setValue(SupabaseService.getAnonKey(), forHTTPHeaderField: "apikey")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
 
-        let (data, _) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        if let httpResponse = response as? HTTPURLResponse, !(200...299).contains(httpResponse.statusCode) {
+            AppLogger.network.error("fetchSubscriptionArray failed with HTTP \(httpResponse.statusCode)")
+            throw SupabaseError.apiError(statusCode: httpResponse.statusCode, message: String(data: data, encoding: .utf8) ?? "Unknown error")
+        }
         return try JSONDecoder().decode([UserSubscriptionResponse].self, from: data)
     }
 
@@ -535,17 +565,39 @@ public final class SubscriptionService: ObservableObject {
         return result
     }
 
-    /// Format an annual price for display (per-year total with 15% discount).
+    // MARK: - Annual Pricing (exact cents matching Stripe prices)
+
+    /// Map monthly USD cents → exact annual total USD cents (matching Stripe).
+    private func annualTotalUsdCents(fromMonthly usdCents: Int) -> Int {
+        switch usdCents {
+        case 999:  return 9999   // Starter: $99.99/yr
+        case 1499: return 14999  // Pro:     $149.99/yr
+        case 1999: return 19999  // Premium: $199.99/yr
+        default:   return Int(Double(usdCents * 12) * 0.84) // Fallback ~16% off
+        }
+    }
+
+    /// Map monthly BDT cents → exact annual total BDT cents (matching Stripe).
+    private func annualTotalBdtCents(fromMonthly bdtCents: Int) -> Int {
+        switch bdtCents {
+        case 49900:  return 499900   // Starter: ৳4,999/yr
+        case 79900:  return 799900   // Pro:     ৳7,999/yr
+        case 149900: return 1499900  // Premium: ৳14,999/yr
+        default:     return Int(Double(bdtCents * 12) * 0.84)
+        }
+    }
+
+    /// Format the annual total price for display.
     public func formatAnnualPrice(usdCents: Int, bdtCents: Int) -> String {
-        let annualUsd = Int(Double(usdCents * 12) * 0.85)
-        let annualBdt = Int(Double(bdtCents * 12) * 0.85)
+        let annualUsd = annualTotalUsdCents(fromMonthly: usdCents)
+        let annualBdt = annualTotalBdtCents(fromMonthly: bdtCents)
         return formatPrice(usdCents: annualUsd, bdtCents: annualBdt)
     }
 
     /// Format the effective monthly price when billed annually (annual / 12).
     public func formatAnnualMonthlyPrice(usdCents: Int, bdtCents: Int) -> String {
-        let monthlyUsd = Int(Double(usdCents * 12) * 0.85 / 12.0)
-        let monthlyBdt = Int(Double(bdtCents * 12) * 0.85 / 12.0)
+        let monthlyUsd = annualTotalUsdCents(fromMonthly: usdCents) / 12
+        let monthlyBdt = annualTotalBdtCents(fromMonthly: bdtCents) / 12
         return formatPrice(usdCents: monthlyUsd, bdtCents: monthlyBdt)
     }
 

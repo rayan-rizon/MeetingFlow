@@ -676,49 +676,25 @@ public final class FollowUpPredictor: Sendable {
             "What does success look like in this role after the first few months?",
             "What tends to differentiate the people who do best here?",
         ],
-        .businessMeeting: [
+        .meeting: [
             "Which outcome matters most from this discussion?",
             "What risks or dependencies should we resolve first?",
         ],
-        .casual: [
-            "What part of this topic matters most to you personally?",
-            "What's the most useful next step from here?",
+        .clientCall: [
+            "What would make this feel like a successful outcome for you?",
+            "What's the biggest blocker you're trying to solve right now?",
         ],
         .presentation: [
             "Which part would you like me to go deeper on?",
             "What questions usually come up after this kind of presentation?",
         ],
-        .networking: [
-            "What kind of work are you most focused on lately?",
-            "What would be useful for us to stay in touch about?",
-        ],
-        .salesCall: [
-            "What would make this feel like a successful outcome for you?",
-            "What's the biggest blocker you're trying to solve right now?",
-        ],
-        .teamSync: [
-            "What's the highest-priority blocker we should unblock next?",
-            "Which decision needs alignment before we move forward?",
-        ],
-        .oneOnOne: [
-            "What's the most important thing for us to align on today?",
-            "Where would feedback or support be most useful right now?",
+        .casual: [
+            "What part of this topic matters most to you personally?",
+            "What's the most useful next step from here?",
         ],
         .brainstorming: [
             "Which direction feels most promising to explore next?",
             "What constraint should we optimize around first?",
-        ],
-        .projectPlanning: [
-            "Which dependency is most likely to affect the timeline?",
-            "What should we lock down first before execution starts?",
-        ],
-        .training: [
-            "Which part would be most helpful to practice live?",
-            "What usually trips people up when applying this?",
-        ],
-        .customerSupport: [
-            "What outcome would feel fully resolved for you?",
-            "Is there any detail about the issue path we should verify next?",
         ],
         .unknown: [
             "What would be the most useful next step from here?",

@@ -44,7 +44,8 @@ struct OverlayView: View {
     @AppStorage("isTeleprompterMode")       private var isTeleprompterMode: Bool = false
     @AppStorage("isMetronomeEnabled")       private var isMetronomeEnabled: Bool = true
     @AppStorage("isFocusMode")              private var isFocusMode: Bool = false
-
+    @Environment(\.colorScheme) var colorScheme
+    
     @State private var teleprompterOffset: CGFloat = 0
     @State private var teleprompterTimer: Timer?
 
@@ -115,8 +116,16 @@ struct OverlayView: View {
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
                     .background(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(Color.primary.opacity(0.06))
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(Color.primary.opacity(0.04))
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(.ultraThinMaterial)
+                        }
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .stroke(Color.primary.opacity(0.08), lineWidth: 0.5)
+                        )
                     )
                     .padding(.horizontal, 12)
                     .transition(.move(edge: .top).combined(with: .opacity))
@@ -271,12 +280,12 @@ struct OverlayView: View {
     private var headerBar: some View {
         HStack(spacing: 10) {
             ZStack {
-                // Soft glow behind orb
+                // Liquid organic soft glow behind orb
                 Circle()
                     .fill(orbStateColor)
-                    .frame(width: 14, height: 14)
-                    .blur(radius: 6)
-                    .opacity(orbState == .idle ? 0 : 0.4)
+                    .frame(width: 16, height: 16)
+                    .blur(radius: 8)
+                    .opacity(orbState == .idle ? 0 : 0.6)
                 
                 PulsingOrb(state: orbState, size: 7)
                     .frame(width: 22, height: 22)
@@ -448,6 +457,14 @@ struct OverlayView: View {
                         VStack(alignment: .leading, spacing: 0) {
                             responseHistoryList
                             activeResponseBlock
+
+                            // Intent-based interaction bubbles (Elaborate / Give Example / Next Point)
+                            InteractionBubblesView(
+                                responseManager: responseManager,
+                                subscriptionService: SubscriptionService.shared
+                            )
+                            InteractionBubblesLoadingView(responseManager: responseManager)
+
                             Color.clear.frame(height: 1).id("response-bottom")
                         }
                         .padding(.horizontal, 22)
@@ -491,10 +508,14 @@ struct OverlayView: View {
             .animation(.easeInOut(duration: 0.3), value: streamingText.isEmpty)
         }
         .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color.primary.opacity(0.06))
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
+            ZStack {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(Color.primary.opacity(0.04))
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(.ultraThinMaterial)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
         )
     }
 
@@ -512,6 +533,7 @@ struct OverlayView: View {
     }
 
     private struct ResponseCard: View {
+        @Environment(\.colorScheme) var colorScheme
         let response: AIResponse
         let isLatest: Bool
         let fontSize: CGFloat
@@ -536,13 +558,63 @@ struct OverlayView: View {
             }
             .padding(16)
             .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(isLatest ? Color.blue.opacity(0.08) : Color.primary.opacity(0.05))
+                ZStack {
+                    // Base color tint
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(isLatest ? Color.blue.opacity(0.06) : Color.primary.opacity(0.02))
+                    
+                    // Glass material
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(.ultraThinMaterial)
+                    
+                    // Center Glow for floating feel
+                    if isLatest {
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(
+                                RadialGradient(
+                                    colors: [Color.blue.opacity(0.05), Color.clear],
+                                    center: .center,
+                                    startRadius: 0,
+                                    endRadius: 200
+                                )
+                            )
+                    }
+                }
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(isLatest ? Color.blue.opacity(0.4) : Color.primary.opacity(0.1), lineWidth: isLatest ? 1.5 : 1)
+                ZStack {
+                    // Liquid Specular Edge (Top-Left)
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .stroke(
+                            LinearGradient(
+                                colors: [
+                                    Color.white.opacity(colorScheme == .light ? 0.9 : 0.4),
+                                    Color.clear,
+                                    Color.white.opacity(0.1)
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: 1.0
+                        )
+                    
+                    // Main Border
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(
+                            isLatest 
+                                ? LinearGradient(
+                                    colors: [Color.blue.opacity(0.5), Color.blue.opacity(0.1)],
+                                    startPoint: .topLeading, endPoint: .bottomTrailing
+                                  )
+                                : LinearGradient(
+                                    colors: [Color.primary.opacity(0.1), Color.clear],
+                                    startPoint: .topLeading, endPoint: .bottomTrailing
+                                  ),
+                            lineWidth: isLatest ? 1.5 : 1
+                        )
+                }
             )
+            .shadow(color: Color.black.opacity(isLatest ? 0.08 : 0.04), radius: isLatest ? 8 : 4, x: 0, y: isLatest ? 4 : 2)
             .padding(.bottom, 12)
         }
     }
@@ -589,8 +661,12 @@ struct OverlayView: View {
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
                     .background(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(Color.orange.opacity(0.06))
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(Color.orange.opacity(0.04))
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(.ultraThinMaterial)
+                        }
                     )
                 }
                 .buttonStyle(.plain)
@@ -619,12 +695,19 @@ struct OverlayView: View {
                     .padding(.horizontal, 10)
                     .padding(.vertical, 8)
                     .background(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(Color.orange.opacity(0.04))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .stroke(Color.orange.opacity(0.08), lineWidth: 0.5)
-                            )
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(.ultraThinMaterial)
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(Color.orange.opacity(0.06))
+                        }
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .stroke(
+                                    LinearGradient(colors: [Color.orange.opacity(0.2), Color.clear], startPoint: .topLeading, endPoint: .bottomTrailing),
+                                    lineWidth: 0.5
+                                )
+                        )
                     )
                     .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
                 }
@@ -673,11 +756,11 @@ struct OverlayView: View {
                                     .padding(.vertical, 8)
                                     .background(
                                         Capsule()
-                                            .fill(Color.purple.opacity(0.1))
+                                            .fill(Color.purple.opacity(self.colorScheme == .light ? 0.15 : 0.1))
                                     )
                                     .overlay(
                                         Capsule()
-                                            .stroke(Color.purple.opacity(0.2), lineWidth: 1)
+                                            .stroke(Color.purple.opacity(self.colorScheme == .light ? 0.3 : 0.2), lineWidth: 1)
                                     )
                             }
                         }
@@ -787,9 +870,16 @@ struct OverlayView: View {
                         .padding(.trailing, 6)
                         .padding(.vertical, 4)
                         .background(
-                            Capsule()
-                                .fill(Color.primary.opacity(0.06))
-                                .overlay(Capsule().stroke(Color.primary.opacity(0.08), lineWidth: 0.5))
+                            ZStack {
+                                Capsule()
+                                    .fill(.ultraThinMaterial)
+                                Capsule()
+                                    .fill(Color.primary.opacity(0.05))
+                            }
+                            .overlay(Capsule().stroke(
+                                LinearGradient(colors: [Color.primary.opacity(0.15), Color.clear], startPoint: .topLeading, endPoint: .bottomTrailing),
+                                lineWidth: 0.5
+                            ))
                         )
                     }
                     .buttonStyle(.plain)
@@ -846,10 +936,10 @@ struct OverlayView: View {
                 HStack(spacing: 4) {
                     Image(systemName: "pause.circle")
                         .font(.system(size: 10))
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(colorScheme == .light ? Color(red: 0.8, green: 0.5, blue: 0) : .orange)
                     Text("Paused (Candidate Speaking)")
                         .font(.system(size: 10))
-                        .foregroundStyle(.orange.opacity(0.8))
+                        .foregroundStyle(colorScheme == .light ? Color(red: 0.8, green: 0.5, blue: 0).opacity(0.9) : .orange.opacity(0.8))
                 }
                 Spacer()
             }
@@ -1341,11 +1431,14 @@ struct MetronomeDot: View {
     let state: STTService.DeliveryState
     @State private var pulsing = false
     
+    @Environment(\.colorScheme) var colorScheme
+    
     var color: Color {
+        let isLight = colorScheme == .light
         switch state {
-        case .good: return .green
-        case .tooFast: return .red
-        case .monotone: return .blue
+        case .good: return isLight ? Color(red: 0, green: 0.6, blue: 0.2) : .green
+        case .tooFast: return isLight ? Color(red: 0.8, green: 0, blue: 0) : .red
+        case .monotone: return isLight ? Color(red: 0, green: 0.3, blue: 0.8) : .blue
         }
     }
     
@@ -1372,12 +1465,33 @@ struct MetronomeDot: View {
             
             Text(label)
                 .font(.system(size: 9, weight: .bold, design: .rounded))
-                .foregroundStyle(color.opacity(0.8))
+                .foregroundStyle(color.opacity(colorScheme == .light ? 1.0 : 0.8))
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
-        .background(color.opacity(0.1))
+        .background(
+            ZStack {
+                Capsule().fill(.ultraThinMaterial)
+                Capsule().fill(color.opacity(colorScheme == .light ? 0.08 : 0.06))
+                
+                // Liquid Specular Highlight
+                Capsule()
+                    .stroke(
+                        LinearGradient(
+                            colors: [Color.white.opacity(colorScheme == .light ? 0.8 : 0.4), Color.clear],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 0.6
+                    )
+            }
+        )
+        .overlay(
+            Capsule()
+                .strokeBorder(color.opacity(colorScheme == .light ? 0.4 : 0.15), lineWidth: 0.5)
+        )
         .clipShape(Capsule())
+        .animation(.spring(response: 0.4, dampingFraction: 0.8), value: state)
         .transition(.opacity.combined(with: .scale))
     }
 }

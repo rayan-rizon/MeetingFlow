@@ -108,6 +108,36 @@ test:
 test-filter:
 	@swift test --filter "$(FILTER)" 2>&1
 
+## Run smoke test (quick 3-profile validation)
+test-smoke:
+	@echo "🔥 Running Smoke Test (3 profiles, ~60s)..."
+	@swift test --filter SmokeTest 2>&1
+
+## Run role-specific response tests (E2E, all 6 roles × 4 meeting types)
+test-roles:
+	@echo "🎭 Running Role×Type Matrix Tests (24 profiles, ~3-5 min)..."
+	@swift test --filter RoleSpecificResponseTests 2>&1
+
+## Run settings impact tests (tone, length, format)
+test-settings:
+	@echo "⚙️ Running Settings Impact Tests (~2 min)..."
+	@swift test --filter SettingsImpactTests 2>&1
+
+## Run context relevance tests (multi-turn conversation)
+test-context:
+	@echo "🔗 Running Context Relevance Tests (~2 min)..."
+	@swift test --filter ContextRelevanceTests 2>&1
+
+## Run all response quality tests (smoke + roles + settings + context)
+test-quality:
+	@echo "✨ Running All Response Quality Tests (~5-10 min)..."
+	@swift test --filter "SmokeTest|RoleSpecificResponseTests|SettingsImpactTests|ContextRelevanceTests" 2>&1
+
+## Run comprehensive AI evaluation tests (deep E2E, ~120 API calls)
+test-comprehensive:
+	@echo "🧪 Running Comprehensive AI Evaluation Tests (~16-18 min, ~120 API calls)..."
+	@swift test --filter ComprehensiveAIEvaluationTests 2>&1
+
 ## Reset app permissions (e.g., microphone TCC permission if stuck in denied state)
 reset-permissions:
 	@echo "→ Resetting microphone permission for MeetingFlow..."
@@ -173,9 +203,17 @@ help:
 	@echo "  make bundle-fresh     Force clean re-bundle (resets TCC permissions)"
 	@echo "  make build            Build debug binary only (no bundle)"
 	@echo "  make build-release    Build release binary (optimized)"
+	@echo ""
+	@echo "  Testing & Quality Assurance:"
 	@echo "  make test             Run all unit tests"
+	@echo "  make test-smoke       Run smoke test (quick validation, ~60s)"
+	@echo "  make test-roles       Run role×type matrix tests (E2E, ~3-5 min)"
+	@echo "  make test-settings    Run settings impact tests (~2 min)"
+	@echo "  make test-context     Run context relevance tests (~2 min)"
+	@echo "  make test-quality     Run all response quality tests (~5-10 min)"
+	@echo ""
 	@echo "  make reset-onboarding Reset first-launch flag"
-	@echo "  make reset-mic-permission  Reset mic TCC permission"
+	@echo "  make reset-permissions Reset microphone TCC permission"
 	@echo "  make whisper-model    Download Whisper base.en model"
 	@echo "  make lint             Run SwiftLint"
 	@echo "  make lint-fix         Auto-fix lint issues"

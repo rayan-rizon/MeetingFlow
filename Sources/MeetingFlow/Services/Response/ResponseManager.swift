@@ -31,6 +31,8 @@ public final class ResponseManager: ObservableObject {
     @Published public private(set) var lastErrorMessage: String?
     /// P2: Tracks which alternative the user is currently viewing (0 = primary).
     @Published public var selectedAlternativeIndex: Int = 0
+    /// Tracks whether an intent-based interaction bubble response is being generated.
+    @Published public private(set) var isGeneratingIntent: Bool = false
 
     /// Convenience accessor for the first alternative response.
     public var alternativeResponse: AIResponse? { alternatives.first }
@@ -463,14 +465,14 @@ public final class ResponseManager: ObservableObject {
                     let textLength = fullText.count
 
                     // Stream idle: no token for streamIdleTimeoutSeconds and we have some content
-                    if idleElapsed >= AppConfig.streamIdleTimeoutSeconds && textLength >= 20 {
+                    if idleElapsed >= AppConfig.streamIdleTimeoutSeconds && textLength >= AppConfig.streamMinCharactersBeforeTimeout {
                         AppLogger.ai.warning("Stream idle timeout (\(Int(idleElapsed))s). Delivering partial response (\(textLength) chars).")
                         streamTimedOut = true
                         break
                     }
 
                     // Stream abort: total stream time exceeded
-                    if now > abortDeadline && textLength >= 20 {
+                    if now > abortDeadline && textLength >= AppConfig.streamMinCharactersBeforeTimeout {
                         AppLogger.ai.warning("Stream abort timeout. Delivering partial response (\(textLength) chars).")
                         streamTimedOut = true
                         break
@@ -527,7 +529,42 @@ public final class ResponseManager: ObservableObject {
             // If stream timed out, truncate to last complete sentence
             if streamTimedOut {
                 fullText = Self.truncateToLastCompleteSentence(fullText)
-                finishedCleanly = true // treat as acceptable
+
+                let hasTerminalEnding = Self.hasTerminalEnding(fullText)
+                let likelyCutOff = ResponseQualityValidator.isLikelyCutOff(
+                    fullText,
+                    minimumWordsForSignal: max(8, policy.minWords / 3)
+                )
+
+                if likelyCutOff || !hasTerminalEnding {
+                    AppLogger.ai.warning("Timed-out stream appears cut off. Attempting non-stream recovery.")
+                    if let recovered = try await recoverIncompleteStream(
+                        prompt: prompt,
+                        systemInstruction: systemInstruction,
+                        model: model,
+                        temperature: temperature,
+                        maxOutputTokens: policy.alternativeMaxOutputTokens
+                    ), !ResponseQualityValidator.isLikelyCutOff(recovered, minimumWordsForSignal: 8) {
+                        fullText = recovered
+                        streamTimedOut = false
+                    } else if let retried = await qualityRetry(
+                        prompt: prompt,
+                        systemInstruction: systemInstruction,
+                        turn: turn,
+                        policy: policy,
+                        temperature: temperature,
+                        start: start,
+                        responseId: responseId
+                    ), !ResponseQualityValidator.isLikelyCutOff(retried, minimumWordsForSignal: 8) {
+                        fullText = retried
+                        streamTimedOut = false
+                    } else {
+                        await deliverTemplateResponse(for: turn, responseId: responseId, start: start)
+                        return
+                    }
+                }
+
+                finishedCleanly = true
             }
 
             // If mid-stream health check detected degenerate output, truncate and handle
@@ -567,12 +604,40 @@ public final class ResponseManager: ObservableObject {
                     systemInstruction: systemInstruction,
                     model: model,
                     temperature: temperature,
-                    maxOutputTokens: policy.maxOutputTokens
+                    maxOutputTokens: policy.alternativeMaxOutputTokens
                 ), !recovered.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                     await deliverTemplateResponse(for: turn, responseId: responseId, start: start)
                     return
                 }
                 fullText = recovered
+            }
+
+            if ResponseQualityValidator.isLikelyCutOff(fullText, minimumWordsForSignal: max(8, policy.minWords / 3)) {
+                AppLogger.ai.warning("Response appears cut off after stream processing. Retrying once before fallback.")
+                if let recovered = try await recoverIncompleteStream(
+                    prompt: prompt,
+                    systemInstruction: systemInstruction,
+                    model: model,
+                    temperature: temperature,
+                    maxOutputTokens: policy.alternativeMaxOutputTokens
+                ), !ResponseQualityValidator.isLikelyCutOff(recovered, minimumWordsForSignal: 8) {
+                    fullText = recovered
+                    streamTimedOut = false
+                } else if let retried = await qualityRetry(
+                    prompt: prompt,
+                    systemInstruction: systemInstruction,
+                    turn: turn,
+                    policy: policy,
+                    temperature: temperature,
+                    start: start,
+                    responseId: responseId
+                ), !ResponseQualityValidator.isLikelyCutOff(retried, minimumWordsForSignal: 8) {
+                    fullText = retried
+                    streamTimedOut = false
+                } else {
+                    await deliverTemplateResponse(for: turn, responseId: responseId, start: start)
+                    return
+                }
             }
 
             guard !fullText.isEmpty else {
@@ -613,7 +678,8 @@ public final class ResponseManager: ObservableObject {
                     questionEchoPenalty: quality.questionEchoPenalty,
                     substancePenalty: quality.substancePenalty,
                     languageMismatchPenalty: quality.languageMismatchPenalty,
-                    coherencePenalty: coherencePenalty
+                    coherencePenalty: coherencePenalty,
+                    truncationPenalty: quality.truncationPenalty
                 )
             }
 
@@ -744,7 +810,7 @@ public final class ResponseManager: ObservableObject {
         } else {
             languageHint = ""
         }
-        let retryPrompt = prompt + "\n\n(Be concise and directly answer the question.\(languageHint))"
+        let retryPrompt = prompt + "\n\n(Directly answer the question with a complete response and finish your final sentence. Avoid truncation or dangling endings.\(languageHint))"
 
         do {
             primaryRequestsThisSession += 1
@@ -875,6 +941,84 @@ public final class ResponseManager: ObservableObject {
         
         EventBus.shared.publish(.responseComplete(response))
         AppLogger.ai.info("Response delivered: \(response.latencyMs, privacy: .public)ms confidence=\(response.confidence, privacy: .public) template=\(response.isTemplate, privacy: .public)")
+    }
+
+    // MARK: - Intent Bubble Response
+
+    /// Generate a follow-up response based on a user-selected interaction intent.
+    /// Uses FlashLite model for cheapest cost (1 credit). Replaces the current displayed response.
+    public func generateIntentResponse(intent: InteractionIntent) {
+        guard isOnline,
+              !isGenerating,
+              !isGeneratingIntent,
+              let lastResponse = displayedResponse,
+              let lastTurn = latestInterviewerTurn,
+              SubscriptionService.shared.canStartBillableRequest,
+              SubscriptionService.shared.canPerformAction("intentBubble"),
+              SubscriptionService.shared.canTapIntentBubble else {
+            return
+        }
+
+        isGeneratingIntent = true
+        streamingText = ""
+        SubscriptionService.shared.recordAction("intentBubble")
+        SubscriptionService.shared.recordIntentBubbleTap()
+        SubscriptionService.shared.addPendingCredits(Double(AppConfig.creditCostIntentBubble))
+        SubscriptionService.shared.recordSessionUsage(credits: Double(AppConfig.creditCostIntentBubble))
+
+        let responseId = UUID()
+        let profile = ProfileManager.shared.activeProfile
+        let policy = Self.responsePolicy(for: lastTurn, profile: profile)
+        let systemInstruction = context.buildSystemInstruction(for: lastTurn, policy: policy)
+        let temperature = Self.temperatureForMeetingType(profile.meetingType)
+
+        let intentPrompt = """
+        Original question: \(lastTurn.text)
+
+        Your previous response:
+        \(lastResponse.text)
+
+        \(intent.promptInstruction)
+        """
+
+        EventBus.shared.publish(.responseGenerationStarted(responseId: responseId))
+
+        generationTask = Task { [weak self] in
+            guard let self else { return }
+            let start = Date()
+            do {
+                let text = try await self.apiClient.generateResponse(
+                    prompt: intentPrompt,
+                    systemInstruction: systemInstruction,
+                    model: AppConfig.fallbackGeminiModel,
+                    temperature: min(temperature + 0.05, 1.0),
+                    maxOutputTokens: policy.maxOutputTokens
+                )
+                let usage = await self.apiClient.consumeLatestTokenUsage()
+                let inputTokens = usage?.promptTokenCount ?? 0
+                let outputTokens = usage?.candidatesTokenCount ?? 0
+                self.inputTokensThisSession += inputTokens
+                self.outputTokensThisSession += outputTokens
+
+                let response = AIResponse(
+                    id: responseId,
+                    text: text,
+                    questionText: lastTurn.text,
+                    model: AppConfig.fallbackGeminiModel,
+                    confidence: 0.80,
+                    questionCategory: lastTurn.questionCategory,
+                    inputTokens: inputTokens,
+                    outputTokens: outputTokens,
+                    latencyMs: Int(Date().timeIntervalSince(start) * 1000)
+                )
+                await self.deliver(response: response, streaming: false)
+            } catch is CancellationError {
+                // Normal cancellation — user spoke or new question arrived
+            } catch {
+                AppLogger.ai.warning("Intent bubble generation failed: \(error.localizedDescription)")
+            }
+            await MainActor.run { self.isGeneratingIntent = false }
+        }
     }
 
     // MARK: - Alternative Generation (P2: Carousel)
@@ -1146,7 +1290,16 @@ public final class ResponseManager: ObservableObject {
     }
 
     nonisolated static func shouldAcceptCompletedStream(fullText: String, finishedCleanly: Bool) -> Bool {
-        finishedCleanly && !fullText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let trimmed = fullText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard finishedCleanly, !trimmed.isEmpty else { return false }
+        return !ResponseQualityValidator.isLikelyCutOff(trimmed)
+    }
+
+    nonisolated static func hasTerminalEnding(_ text: String) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let last = trimmed.last else { return false }
+        let terminalCharacters: Set<Character> = [".", "!", "?", ")", "]", "}", "\"", "'"]
+        return terminalCharacters.contains(last)
     }
 
     nonisolated static func shouldUseTemplateFallback(for error: AppError, isOnline: Bool) -> Bool {
@@ -1242,6 +1395,7 @@ public final class ResponseManager: ObservableObject {
         streamingText = ""
         resetAlternatives()
         isGenerating = false
+        isGeneratingIntent = false
         streamingQuestionText = nil
         inputTokensThisSession = 0
         outputTokensThisSession = 0
@@ -1300,18 +1454,12 @@ public final class ResponseManager: ObservableObject {
         switch meetingType {
         case .interview:
             return 0.78  // Precise but not robotic — slight variation for naturalness
-        case .businessMeeting, .projectPlanning:
+        case .meeting:
             return 0.80  // Professional and clear, some room for natural phrasing
-        case .teamSync, .oneOnOne:
-            return 0.82  // Candid and direct, slightly warmer
-        case .salesCall:
-            return 0.80  // Thoughtful advisor tone — controlled warmth
-        case .customerSupport:
-            return 0.78  // Empathetic but precise — no wild variation
-        case .presentation, .training:
+        case .clientCall:
+            return 0.78  // Empathetic but precise — controlled warmth
+        case .presentation:
             return 0.76  // Clear and structured — lower variance
-        case .networking:
-            return 0.88  // Curious and energetic — more varied expression
         case .casual:
             return 0.90  // Relaxed, think-out-loud energy
         case .brainstorming:

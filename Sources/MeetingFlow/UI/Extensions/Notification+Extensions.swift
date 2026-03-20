@@ -12,4 +12,6 @@ extension Notification.Name {
     static let newSessionRequested = Notification.Name("newSessionRequested")
     /// Code panel visibility toggled — object is a Bool indicating shown/hidden.
     static let codePanelToggled = Notification.Name("codePanelToggled")
+    /// Posted after a successful Stripe checkout to trigger a success banner in SubscriptionView.
+    static let subscriptionUpgraded = Notification.Name("subscriptionUpgraded")
 }

@@ -246,8 +246,10 @@ public class UnifiedWindowController: NSWindowController {
     }
     
     private func updateFromUserDefaults() {
-        let opacity = UserDefaults.standard.double(forKey: "overlayOpacity")
-        panel?.alphaValue = CGFloat(opacity > 0 ? opacity : 0.95)
+        // We keep the window itself fully opaque (alphaValue=1) so that text and icons 
+        // stay high-contrast even when the background glass is transparent.
+        // The background opacity is now handled in UnifiedView using @AppStorage("overlayOpacity").
+        panel?.alphaValue = 1.0
         
         let stealth = UserDefaults.standard.bool(forKey: "isStealthMode")
         panel?.sharingType = stealth ? .none : .readOnly

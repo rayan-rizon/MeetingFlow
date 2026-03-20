@@ -2,13 +2,16 @@ import SwiftUI
 import UniformTypeIdentifiers
 import PDFKit
 
-public struct JobProfileView: View {
+public struct InterviewSetupView: View {
     @ObservedObject private var profileManager = ProfileManager.shared
     
     @State private var isParsing = false
     @State private var parseError: String? = nil
     @State private var isFileImporterPresented = false
     
+    // Language Settings (from AppStorage)
+    @AppStorage("onboardingMeetingAudioLanguage") private var meetingAudioLanguage: String = "English (recommended)"
+
     public init() {}
     
     public var body: some View {
@@ -16,6 +19,8 @@ public struct JobProfileView: View {
             ProfileHeaderView()
             
             VStack(alignment: .leading, spacing: 28) {
+                
+                // --- SECTION 1: YOUR PROFILE ---
                 ModernSettingsSection("Smart Profile Fill", icon: "wand.and.stars") {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Paste your Resume or LinkedIn profile here. AI will extract your details automatically.")
@@ -24,7 +29,7 @@ public struct JobProfileView: View {
                             .lineSpacing(2)
                             
                         TextEditor(text: profileBinding(\.resumeText))
-                            .scrollContentBackground(.hidden) // Remove default white background
+                            .scrollContentBackground(.hidden)
                             .frame(height: 90)
                             .padding(8)
                             .background(Color.primary.opacity(0.04))
@@ -76,11 +81,11 @@ public struct JobProfileView: View {
                             .tint(.purple)
                             .controlSize(.large)
                             .disabled(isParsing || profileManager.activeProfile.resumeText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-
                         }
                     }
                 }
                 
+                // --- SECTION 2: TARGET JOB ---
                 ModernSettingsSection("Target Job Details", icon: "briefcase.fill") {
                     VStack(alignment: .leading, spacing: 18) {
                         VStack(alignment: .leading, spacing: 8) {
@@ -98,8 +103,6 @@ public struct JobProfileView: View {
                                 )
                         }
                         
-
-                        
                         VStack(alignment: .leading, spacing: 8) {
                             label("Company Name")
                             TextField("e.g. Google, Apple...", text: profileBinding(\.companyName))
@@ -114,8 +117,6 @@ public struct JobProfileView: View {
                                         .stroke(Color.primary.opacity(0.1), lineWidth: 0.5)
                                 )
                         }
-                        
-
                         
                         VStack(alignment: .leading, spacing: 8) {
                             label("Job Description")
@@ -132,11 +133,7 @@ public struct JobProfileView: View {
                                 )
                                 .font(.system(size: 13))
                         }
-                    }
-                }
-                
-                ModernSettingsSection("Professional Context", icon: "person.text.rectangle.fill") {
-                    VStack(alignment: .leading, spacing: 18) {
+                        
                         HStack {
                             label("Meeting Type")
                             Spacer()
@@ -149,16 +146,68 @@ public struct JobProfileView: View {
                             .controlSize(.large)
                             .frame(width: 220)
                         }
+                    }
+                }
+                
+                // --- SECTION 3: AI BEHAVIOR ---
+                ModernSettingsSection("AI Response Persona", icon: "sparkles") {
+                    VStack(alignment: .leading, spacing: 20) {
+                        HStack {
+                            label("Response Tone")
+                            Spacer()
+                            Picker("", selection: profileBinding(\.tone)) {
+                                ForEach(ResponseTone.allCases, id: \.self) { tone in
+                                    Text(tone.displayName).tag(tone)
+                                }
+                            }
+                            .pickerStyle(.menu)
+                            .controlSize(.large)
+                            .frame(width: 220)
+                        }
                         
+                        HStack {
+                            label("Response Length")
+                            Spacer()
+                            Picker("", selection: profileBinding(\.length)) {
+                                ForEach(ResponseLength.allCases, id: \.self) { length in
+                                    Text(length.displayName).tag(length)
+                                }
+                            }
+                            .pickerStyle(.menu)
+                            .controlSize(.large)
+                            .frame(width: 220)
+                        }
 
+                        Text("Adaptive: short prompts stay short, while deeper questions can expand up to your selected level.")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
                         
-                        HStack {
-                            label("Industry")
-                            Spacer()
-                            TextField("e.g. Technology", text: profileBinding(\.industry))
-                                .textFieldStyle(.plain)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
+                        VStack(alignment: .leading, spacing: 12) {
+                            HStack {
+                                label("Use Bullet Points")
+                                Spacer()
+                                Toggle("", isOn: profileBinding(\.useBulletPoints))
+                                    .toggleStyle(.switch)
+                                    .labelsHidden()
+                                    .controlSize(.small)
+                            }
+                            
+                            HStack {
+                                label("Simple Language")
+                                Spacer()
+                                Toggle("", isOn: profileBinding(\.simpleLanguage))
+                                    .toggleStyle(.switch)
+                                    .labelsHidden()
+                                    .controlSize(.small)
+                            }
+                        }
+                        
+                        VStack(alignment: .leading, spacing: 8) {
+                            label("Extra Context / Instructions")
+                            TextEditor(text: profileBinding(\.extraContext))
+                                .scrollContentBackground(.hidden)
+                                .frame(height: 80)
+                                .padding(8)
                                 .background(Color.primary.opacity(0.04))
                                 .background(.ultraThinMaterial)
                                 .cornerRadius(12)
@@ -166,48 +215,54 @@ public struct JobProfileView: View {
                                     RoundedRectangle(cornerRadius: 12)
                                         .stroke(Color.primary.opacity(0.1), lineWidth: 0.5)
                                 )
-                                .frame(width: 220)
+                                .font(.system(size: 13))
+                        }
+                    }
+                }
+                
+                // --- SECTION 4: LANGUAGE ---
+                ModernSettingsSection("Language", icon: "globe") {
+                    VStack(alignment: .leading, spacing: 20) {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                label("Output Language")
+                                Text("Language the AI uses to respond")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Picker("", selection: profileBinding(\.interviewLanguage)) {
+                                ForEach(SupportedLanguage.all) { lang in
+                                    Text(lang.displayName).tag(lang.code)
+                                }
+                            }
+                            .pickerStyle(.menu)
+                            .controlSize(.large)
+                            .frame(width: 220)
                         }
                         
                         HStack {
-                            label("Role")
+                            VStack(alignment: .leading, spacing: 2) {
+                                label("Meeting Audio Language")
+                                Text("Primary language spoken in the meeting")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.secondary)
+                            }
                             Spacer()
-                            TextField("e.g. Software Engineer", text: profileBinding(\.role))
-                                .textFieldStyle(.plain)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
-                                .background(Color.primary.opacity(0.04))
-                                .background(.ultraThinMaterial)
-                                .cornerRadius(12)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 12)
-                                        .stroke(Color.primary.opacity(0.1), lineWidth: 0.5)
-                                )
-                                .frame(width: 220)
-                        }
-                        
-                        HStack {
-                            label("Experience Level")
-                            Spacer()
-                            TextField("e.g. Senior", text: profileBinding(\.experienceLevel))
-                                .textFieldStyle(.plain)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
-                                .background(Color.primary.opacity(0.04))
-                                .background(.ultraThinMaterial)
-                                .cornerRadius(12)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 12)
-                                        .stroke(Color.primary.opacity(0.1), lineWidth: 0.5)
-                                )
-                                .frame(width: 220)
+                            Picker("", selection: $meetingAudioLanguage) {
+                                ForEach(SupportedLanguage.all) { lang in
+                                    Text(lang.displayName).tag(lang.displayName)
+                                }
+                            }
+                            .pickerStyle(.menu)
+                            .controlSize(.large)
+                            .frame(width: 220)
                         }
                     }
                 }
             }
         }
         .onDisappear {
-            // Flush any pending debounced save when leaving the view
             profileManager.flushPendingSave()
         }
         .fileImporter(
@@ -225,15 +280,12 @@ public struct JobProfileView: View {
             .foregroundStyle(.secondary)
     }
     
-    /// Creates a binding that uses debounced saving for text fields to prevent UI freezes.
-    /// The debounce ensures saves only happen 400ms after the user stops typing.
     private func profileBinding<T>(_ keyPath: WritableKeyPath<UserProfile, T>) -> Binding<T> {
         Binding(
             get: { profileManager.activeProfile[keyPath: keyPath] },
             set: { newValue in
                 var updatedProfile = profileManager.activeProfile
                 updatedProfile[keyPath: keyPath] = newValue
-                // Use debounced save to prevent excessive @Published updates during typing
                 profileManager.debouncedSaveProfile(updatedProfile)
             }
         )
@@ -263,7 +315,6 @@ public struct JobProfileView: View {
                         updatedProfile.experienceLevel = experienceLevel
                     }
                     if let extraContext = parsedData.extraContext, !extraContext.isEmpty {
-                        // Populate with the extracted professional summary
                         updatedProfile.resumeText = extraContext
                     }
                     
@@ -308,7 +359,6 @@ public struct JobProfileView: View {
                     updatedProfile.resumeText = extractedText
                     profileManager.saveProfile(updatedProfile)
                     
-                    // Trigger parse after a slight delay so UI can update
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
                         self.parseRawText()
                     }

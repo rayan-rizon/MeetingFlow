@@ -22,11 +22,12 @@ public struct ResponseQualityScore: Sendable {
     public let substancePenalty: Float
     public let languageMismatchPenalty: Float
     public let coherencePenalty: Float
+    public let truncationPenalty: Float
 
     public var totalPenalty: Float {
         lengthAdherencePenalty + fillerPenalty + placeholderPenalty +
         questionEchoPenalty + substancePenalty + languageMismatchPenalty +
-        coherencePenalty
+        coherencePenalty + truncationPenalty
     }
 
     public var adjustedConfidence: Float {
@@ -36,7 +37,7 @@ public struct ResponseQualityScore: Sendable {
     /// Whether the response quality is too low and should trigger regeneration or template fallback.
     /// Threshold kept intentionally low (0.25) — only truly degenerate output should fall back.
     public var requiresReplacement: Bool {
-        adjustedConfidence < 0.25
+        adjustedConfidence < 0.25 || truncationPenalty >= 0.35
     }
 }
 
@@ -62,6 +63,7 @@ public enum ResponseQualityValidator {
         let echoPenalty = checkQuestionEcho(responseText: trimmed, question: question)
         let substancePenalty = checkMinimumSubstance(wordCount: wordCount, band: policy.band)
         let langPenalty = checkLanguageMismatch(responseText: trimmed, expectedLanguage: expectedLanguage)
+        let truncationPenalty = checkTruncationArtifact(trimmed, policy: policy)
 
         return ResponseQualityScore(
             baseConfidence: baseConfidence,
@@ -71,7 +73,8 @@ public enum ResponseQualityValidator {
             questionEchoPenalty: echoPenalty,
             substancePenalty: substancePenalty,
             languageMismatchPenalty: langPenalty,
-            coherencePenalty: 0.0
+            coherencePenalty: 0.0,
+            truncationPenalty: truncationPenalty
         )
     }
 
@@ -107,8 +110,17 @@ public enum ResponseQualityValidator {
 
     /// Check if word count falls within the policy's min/max range.
     private static func checkLengthAdherence(wordCount: Int, policy: AdaptiveResponsePolicy) -> Float {
-        if wordCount < policy.minWords || wordCount > policy.maxWords {
-            return 0.05  // Soft signal only — word count ranges are approximate targets
+        if wordCount < policy.minWords {
+            let ratio = Double(wordCount) / Double(max(1, policy.minWords))
+            if ratio < 0.35 { return 0.45 }
+            if ratio < 0.60 { return 0.30 }
+            return 0.15
+        }
+
+        if wordCount > policy.maxWords {
+            let ratio = Double(wordCount) / Double(max(1, policy.maxWords))
+            if ratio > 1.6 { return 0.20 }
+            return 0.08
         }
         return 0.0
     }
@@ -193,6 +205,89 @@ public enum ResponseQualityValidator {
             return 0.20
         }
         return 0.0
+    }
+
+    /// Detect likely cut-off outputs (e.g. dangling endings, unbalanced markdown, abrupt truncation).
+    private static func checkTruncationArtifact(_ text: String, policy: AdaptiveResponsePolicy) -> Float {
+        let minWordsForSignal = max(2, min(24, policy.minWords / 3))
+        return isLikelyCutOff(text, minimumWordsForSignal: minWordsForSignal) ? 0.45 : 0.0
+    }
+
+    /// Public helper used by runtime and test harness to reject incomplete outputs.
+    public static func isLikelyCutOff(_ responseText: String, minimumWordsForSignal: Int = 6) -> Bool {
+        let trimmed = responseText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+
+        if trimmed.hasPrefix("ERROR:") {
+            return true
+        }
+
+        let words = trimmed.split(whereSeparator: { $0.isWhitespace })
+        let wordCount = words.count
+        guard wordCount >= minimumWordsForSignal else {
+            return false
+        }
+
+        if hasUnbalancedDelimiters(trimmed) {
+            return true
+        }
+
+        let strippedLast = trimmed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let lastCharacter = strippedLast.last else { return false }
+        let hardStopCharacters: Set<Character> = [".", "!", "?", ")", "]", "}", "\"", "'"]
+        let suspiciousEndCharacters: Set<Character> = [",", ":", ";", "-", "(", "[", "{", "`", "/", "\\"]
+
+        if suspiciousEndCharacters.contains(lastCharacter) {
+            return true
+        }
+
+        let lines = strippedLast.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+        let listLineCount = lines.filter { line in
+            line.hasPrefix("- ") || line.hasPrefix("* ") || line.range(of: #"^[0-9]+\.\s"#, options: .regularExpression) != nil
+        }.count
+
+        let trailingWord = words.last.map { String($0).lowercased().trimmingCharacters(in: .punctuationCharacters) } ?? ""
+        if trailingConnectorWords.contains(trailingWord) {
+            return true
+        }
+
+        if hardStopCharacters.contains(lastCharacter) {
+            return false
+        }
+
+        let hasSentenceEnding = strippedLast.contains(".") || strippedLast.contains("!") || strippedLast.contains("?")
+        if listLineCount >= 2 {
+            return false
+        }
+
+        if let lastSentenceEnd = strippedLast.lastIndex(where: { $0 == "." || $0 == "!" || $0 == "?" }) {
+            let trailingStart = strippedLast.index(after: lastSentenceEnd)
+            let trailingFragment = strippedLast[trailingStart...].trimmingCharacters(in: .whitespacesAndNewlines)
+            let trailingWords = trailingFragment.split(whereSeparator: { $0.isWhitespace }).count
+            if trailingWords >= 5 {
+                return true
+            }
+        }
+
+        if !hasSentenceEnding && wordCount >= minimumWordsForSignal + 4 {
+            return true
+        }
+
+        return CharacterSet.letters.contains(lastCharacter.unicodeScalars.first!) && !hasSentenceEnding
+    }
+
+    private static func hasUnbalancedDelimiters(_ text: String) -> Bool {
+        if count(of: "**", in: text) % 2 != 0 { return true }
+        if count(of: "`", in: text) % 2 != 0 { return true }
+        if text.filter({ $0 == "[" }).count > text.filter({ $0 == "]" }).count { return true }
+        if text.filter({ $0 == "(" }).count > text.filter({ $0 == ")" }).count { return true }
+        if text.filter({ $0 == "{" }).count > text.filter({ $0 == "}" }).count { return true }
+        return false
+    }
+
+    private static func count(of token: String, in text: String) -> Int {
+        guard !token.isEmpty else { return 0 }
+        return text.components(separatedBy: token).count - 1
     }
 
     // MARK: - Mid-Stream Health Check
@@ -330,6 +425,79 @@ public enum ResponseQualityValidator {
         return Double(intersection) / Double(union)
     }
 
+    // MARK: - Format Compliance Checks (for test evaluation)
+
+    /// Check if response uses bullet points when expected.
+    /// Returns true if formatting matches expectation.
+    public static func checkBulletPointCompliance(
+        _ text: String,
+        shouldUseBullets: Bool
+    ) -> Bool {
+        let bulletPatterns = ["^\\s*[-•*]", "^\\s*[0-9]+\\."]
+        let hasBullets = text.split(separator: "\n").contains { line in
+            bulletPatterns.contains { pattern in
+                guard let regex = try? NSRegularExpression(pattern: pattern) else { return false }
+                return regex.firstMatch(in: String(line), range: NSRange(String(line).startIndex..., in: String(line))) != nil
+            }
+        }
+        
+        // If expected bullets: response should have bullets
+        // If bullets not expected: response can have them (flexible)
+        if shouldUseBullets {
+            return hasBullets
+        }
+        return true  // Always pass if bullets not required
+    }
+
+    /// Check markdown formatting compliance: bold, italic, headers.
+    public static func checkMarkdownFormatting(_ text: String) -> Bool {
+        // Check for basic markdown structure (at least one of: bold, headers, or lists)
+        let hasMarkdown = (
+            text.contains("**") ||  // Bold
+            text.contains("_") ||   // Italic
+            text.contains("#") ||   // Headers
+            text.contains("\n-") || // Unordered lists
+            text.contains("\n*")    // Alternative list marker
+        )
+        return hasMarkdown || text.count < 100  // Short responses don't require markdown
+    }
+
+    /// Advanced substance check: verify response contains specific content types.
+    public static func checkResponseSubstance(
+        _ text: String,
+        expectedElements: [String]
+    ) -> (hasElements: [Bool], allPresent: Bool) {
+        var results: [Bool] = []
+        for element in expectedElements {
+            let present = text.lowercased().contains(element.lowercased())
+            results.append(present)
+        }
+        let allPresent = results.allSatisfy { $0 }
+        return (results, allPresent)
+    }
+
+    /// Check if response demonstrates role-specific knowledge indicators.
+    public static func checkRoleSpecificKnowledge(
+        responseText: String,
+        role: String
+    ) -> Float {
+        let indicators: [String: [String]] = [
+            "Software Engineer": ["architecture", "scalability", "performance", "system", "design", "code", "implement", "algorithm"],
+            "Product Manager": ["user", "customer", "roadmap", "metrics", "strategy", "feature", "business", "market"],
+            "Designer": ["user", "experience", "accessibility", "design", "interface", "visual", "usability", "research"],
+            "Data Engineer": ["data", "pipeline", "performance", "scale", "database", "query", "infrastructure", "processing"],
+            "Sales Engineer": ["solution", "client", "value", "roi", "technical", "business", "integration", "benefit"],
+            "Business Analyst": ["process", "requirement", "stakeholder", "analysis", "improvement", "workflow", "alignment", "gap"]
+        ]
+
+        guard let roleKeywords = indicators[role] else { return 0.5 }
+        
+        let textLower = responseText.lowercased()
+        let matchCount = roleKeywords.filter { textLower.contains($0) }.count
+        let score = Float(matchCount) / Float(roleKeywords.count)
+        return min(1.0, score)
+    }
+
     // MARK: - Constants
 
     private static let fillerPhrases: [String] = [
@@ -351,5 +519,11 @@ public enum ResponseQualityValidator {
         "Thank you for asking",
         "Well, that's a really good question",
         "So, great question",
+    ]
+
+    private static let trailingConnectorWords: Set<String> = [
+        "a", "an", "the", "and", "or", "but", "so", "because", "if", "when", "while",
+        "with", "for", "from", "to", "of", "in", "on", "at", "by", "into", "onto",
+        "about", "through", "using", "via", "as", "that", "which", "who", "where", "than"
     ]
 }

@@ -7,35 +7,38 @@ struct CategoryBadge: View {
 
     let category: QuestionCategory
 
+    @Environment(\.colorScheme) var colorScheme
+
     private var config: BadgeConfig {
+        let isLight = colorScheme == .light
         switch category {
         case .behavioral:
             return BadgeConfig(icon: "person.2.fill", label: "Behavioral",
-                             color: Color(hue: 0.78, saturation: 0.50, brightness: 0.75))
+                             color: Color(hue: 0.78, saturation: isLight ? 0.70 : 0.50, brightness: isLight ? 0.55 : 0.75))
         case .technical:
             return BadgeConfig(icon: "chevron.left.forwardslash.chevron.right", label: "Technical",
-                             color: Color(hue: 0.58, saturation: 0.55, brightness: 0.80))
+                             color: Color(hue: 0.58, saturation: isLight ? 0.75 : 0.55, brightness: isLight ? 0.55 : 0.80))
         case .systemDesign:
             return BadgeConfig(icon: "cpu.fill", label: "System Design",
-                             color: Color(hue: 0.72, saturation: 0.55, brightness: 0.80))
+                             color: Color(hue: 0.72, saturation: isLight ? 0.75 : 0.55, brightness: isLight ? 0.55 : 0.80))
         case .caseStudy:
             return BadgeConfig(icon: "puzzlepiece.extension.fill", label: "Case Study",
-                             color: Color(hue: 0.50, saturation: 0.55, brightness: 0.80))
+                             color: Color(hue: 0.50, saturation: isLight ? 0.75 : 0.55, brightness: isLight ? 0.55 : 0.80))
         case .situational:
             return BadgeConfig(icon: "lightbulb.fill", label: "Situational",
-                             color: Color(hue: 0.48, saturation: 0.50, brightness: 0.75))
+                             color: Color(hue: 0.48, saturation: isLight ? 0.70 : 0.50, brightness: isLight ? 0.50 : 0.75))
         case .competency:
             return BadgeConfig(icon: "star.fill", label: "Competency",
-                             color: Color(hue: 0.12, saturation: 0.55, brightness: 0.85))
+                             color: Color(hue: 0.12, saturation: isLight ? 0.75 : 0.55, brightness: isLight ? 0.60 : 0.85))
         case .cultureFit:
             return BadgeConfig(icon: "heart.fill", label: "Culture Fit",
-                             color: Color(hue: 0.95, saturation: 0.45, brightness: 0.80))
+                             color: Color(hue: 0.95, saturation: isLight ? 0.65 : 0.45, brightness: isLight ? 0.55 : 0.80))
         case .smallTalk:
             return BadgeConfig(icon: "bubble.left.fill", label: "Small Talk",
-                             color: Color(hue: 0.35, saturation: 0.40, brightness: 0.70))
+                             color: Color(hue: 0.35, saturation: isLight ? 0.60 : 0.40, brightness: isLight ? 0.45 : 0.70))
         case .roleplay:
             return BadgeConfig(icon: "theatermasks.fill", label: "Role Play",
-                             color: Color(hue: 0.90, saturation: 0.50, brightness: 0.75))
+                             color: Color(hue: 0.90, saturation: isLight ? 0.70 : 0.50, brightness: isLight ? 0.55 : 0.75))
         case .unknown:
             return BadgeConfig(icon: "questionmark.circle.fill", label: "General",
                              color: .secondary)
@@ -71,14 +74,19 @@ struct CategoryBadge: View {
 
 // MARK: - Confidence Pill
 
-/// Mini confidence indicator bar.
 struct ConfidencePill: View {
-    let confidence: Float   // 0.0–1.0
+    let confidence: Float
+    @Environment(\.colorScheme) var colorScheme
 
     private var color: Color {
-        if confidence >= 0.8 { return .green }
-        if confidence >= 0.5 { return .orange }
-        return .red
+        let isLight = colorScheme == .light
+        if confidence >= 0.8 { 
+            return isLight ? Color(red: 0, green: 0.6, blue: 0.2) : .green 
+        }
+        if confidence >= 0.5 { 
+            return isLight ? Color(red: 0.8, green: 0.5, blue: 0) : .orange 
+        }
+        return isLight ? Color(red: 0.8, green: 0, blue: 0) : .red
     }
 
     var body: some View {

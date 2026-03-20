@@ -8,6 +8,7 @@ struct UnifiedView: View {
     @ObservedObject private var sttService = STTService.shared
     @State private var isResizing: Bool = false
     @State private var isHandleHovered: Bool = false
+    @AppStorage("overlayOpacity") private var overlayOpacity: Double = 0.95
     
     var body: some View {
         VStack(spacing: 0) {
@@ -32,51 +33,143 @@ struct UnifiedView: View {
         .background(
             ZStack {
                 backgroundShape
-                    .fill(isResizing ? Color.primary.opacity(0.15) : Color.clear)
+                    .fill(isResizing ? Color.primary.opacity(0.12) : Color.clear)
                 
                 if !isResizing {
                     if colorScheme == .dark {
-                        // Deep, dark liquid
+                        // 1. Deep base diffusion layer
                         backgroundShape
-                            .fill(Color.black.opacity(0.85))
-                        backgroundShape
-                            .fill(.thickMaterial)
-                    } else {
-                        // Clean liquid white, no gradient
-                        backgroundShape
-                            .fill(Color.white.opacity(0.85))
+                            .fill(Color.black.opacity(0.15))
                         backgroundShape
                             .fill(.thinMaterial)
+                        
+                        // 2. Vibrant frost layer
+                        backgroundShape
+                            .fill(.ultraThinMaterial)
+                        
+                        // 3. Liquid depth highlight (vibrant blue/purple soft glow)
+                        backgroundShape
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        Color.blue.opacity(0.08), 
+                                        Color.purple.opacity(0.04), 
+                                        Color.clear
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                        
+                        // 4. Subtle center-out light refraction
+                        backgroundShape
+                            .fill(
+                                RadialGradient(
+                                    colors: [Color.white.opacity(0.02), Color.clear],
+                                    center: .center,
+                                    startRadius: 0,
+                                    endRadius: 500
+                                )
+                            )
+                    } else {
+                        // 1. Frosted white foundation
+                        backgroundShape
+                            .fill(Color.white.opacity(0.20))
+                        backgroundShape
+                            .fill(.thinMaterial)
+                        
+                        // 2. Crisp glass layer
+                        backgroundShape
+                            .fill(.ultraThinMaterial)
+                        
+                        // 3. Liquid reflection (clean white/cyan soft gradient)
+                        backgroundShape
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        Color.white.opacity(0.6), 
+                                        Color.cyan.opacity(0.03), 
+                                        Color.clear
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                        
+                        // 4. Refined edge glow
+                        backgroundShape
+                            .fill(
+                                RadialGradient(
+                                    colors: [Color.white.opacity(0.15), Color.clear],
+                                    center: .topLeading,
+                                    startRadius: 0,
+                                    endRadius: 300
+                                )
+                            )
                     }
                 }
             }
+            .opacity(overlayOpacity)
         )
         .clipShape(backgroundShape)
         .overlay(
             Group {
                 if showTranscript {
                     if colorScheme == .dark {
+                        // Deep glass specular highlights
                         backgroundShape
                             .stroke(
                                 LinearGradient(
                                     colors: [
-                                        Color.white.opacity(0.18),
-                                        Color.clear,
-                                        Color.white.opacity(0.05)
+                                        Color.white.opacity(0.35),
+                                        Color.white.opacity(0.02),
+                                        Color.white.opacity(0.1)
                                     ],
                                     startPoint: .topLeading,
                                     endPoint: .bottomTrailing
                                 ),
-                                lineWidth: 0.8
+                                lineWidth: 1.0
+                            )
+                        // Beveled edge inner feeling
+                        backgroundShape
+                            .stroke(
+                                LinearGradient(
+                                    colors: [Color.white.opacity(0.1), Color.clear],
+                                    startPoint: .topLeading,
+                                    endPoint: .center
+                                ),
+                                lineWidth: 2.5
                             )
                     } else {
-                        // Pure liquid white edge
+                        // Liquid white frosted edge - Specular Top
                         backgroundShape
-                            .stroke(Color.white, lineWidth: 1.5)
-                            .shadow(color: Color.black.opacity(0.05), radius: 1, x: 0, y: 1)
+                            .stroke(
+                                LinearGradient(
+                                    colors: [
+                                        Color.white.opacity(1.0),
+                                        Color.white.opacity(0.4),
+                                        Color.white.opacity(0.7)
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                ),
+                                lineWidth: 1.2
+                            )
+                        // Edge inner glow (3D effect)
+                        backgroundShape
+                            .stroke(
+                                LinearGradient(
+                                    colors: [Color.white.opacity(0.4), Color.clear],
+                                    startPoint: .topLeading,
+                                    endPoint: .center
+                                ),
+                                lineWidth: 3.0
+                            )
+                            .shadow(color: Color.black.opacity(0.08), radius: 2, x: 0, y: 1)
                     }
                 }
             }
+            .opacity(overlayOpacity)
         )
         .onReceive(NotificationCenter.default.publisher(for: .toggleTranscript)) { _ in
             withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {

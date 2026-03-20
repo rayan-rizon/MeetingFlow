@@ -78,7 +78,7 @@ final class AdaptiveResponsePolicyTests: XCTestCase {
             utteranceIntent: .statement
         )
 
-        let profile = UserProfile(meetingType: .businessMeeting, length: .comprehensive)
+        let profile = UserProfile(meetingType: .meeting, length: .comprehensive)
         let policy = AdaptiveResponsePolicy.resolve(for: turn, profile: profile)
 
         XCTAssertNotEqual(policy.band, .expanded)

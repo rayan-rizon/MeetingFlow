@@ -358,9 +358,14 @@ public actor ResponseCache {
     /// Only checks in-memory entries to keep lookup fast.
     /// Detects language from the query text and uses the appropriate embedding.
     private func semanticLookup(key: String) -> CacheEntry? {
-        // Detect language from query text, fall back to English
+        // Extract question text and scope hash from the composite key
+        let keyParts = key.components(separatedBy: Self.scopeSeparator)
+        let queryQuestion = keyParts.first ?? key
+        let queryScopeHash = keyParts.count >= 4 ? keyParts[3] : ""
+
+        // Detect language from question text, fall back to English
         let recognizer = NLLanguageRecognizer()
-        recognizer.processString(key)
+        recognizer.processString(queryQuestion)
         let detectedLang = recognizer.dominantLanguage ?? .english
 
         guard let embedding = NLEmbedding.sentenceEmbedding(for: detectedLang)
@@ -368,12 +373,17 @@ public actor ResponseCache {
             return nil
         }
 
-        let queryText = key.lowercased()
+        let queryText = queryQuestion.lowercased()
         var bestMatch: (key: String, distance: Double)?
 
         for cachedKey in memoryCache.keys {
-            // Reconstruct original-ish text from normalized key for embedding comparison
-            let distance = embedding.distance(between: queryText, and: cachedKey)
+            // Only consider entries with matching profile scope hash
+            let cachedParts = cachedKey.components(separatedBy: Self.scopeSeparator)
+            let cachedScopeHash = cachedParts.count >= 4 ? cachedParts[3] : ""
+            guard cachedScopeHash == queryScopeHash else { continue }
+
+            let cachedQuestion = (cachedParts.first ?? cachedKey).lowercased()
+            let distance = embedding.distance(between: queryText, and: cachedQuestion)
             if distance < Self.semanticDistanceThreshold {
                 if bestMatch == nil || distance < bestMatch!.distance {
                     bestMatch = (key: cachedKey, distance: distance)

@@ -62,7 +62,7 @@ public enum AppConfig {
     /// 2048 accommodates non-English languages (Bengali, Hindi, Arabic) which use
     /// 2-3x more tokens per word. The per-ResponseLength adaptive limit in AppModels
     /// controls the actual cap. This is the global safety fallback.
-    public static let maxOutputTokens: Int = 2048
+    public static let maxOutputTokens: Int = 3072
     /// Default generation temperature.
     public static let generationTemperature: Double = 0.4
     /// Maximum conversation history tokens sent to Gemini.
@@ -70,17 +70,20 @@ public enum AppConfig {
     /// Number of conversation turns to keep before summarizing.
     public static let maxHistoryTurns: Int = 20
     /// Request timeout in seconds.
-    public static let apiTimeoutSeconds: Double = 8.0
+    public static let apiTimeoutSeconds: Double = 12.0
     /// Maximum seconds to wait for the first SSE data line after connection is established.
     /// Catches hung streams where the server accepts but never sends data.
     /// Gemini Flash TTFT is typically 300-800ms; 6s provides 8-20x margin.
-    public static let sseFirstTokenTimeoutSeconds: Double = 6.0
+    public static let sseFirstTokenTimeoutSeconds: Double = 8.0
     /// Abort stream and deliver partial content after this many seconds.
     /// In real-time coaching, a partial good answer in 4s beats a perfect answer in 12s.
-    public static let streamAbortTimeoutSeconds: Double = 10.0
+    public static let streamAbortTimeoutSeconds: Double = 30.0
     /// If no new token arrives for this duration mid-stream, treat as complete.
     /// Catches stalled streams where the server stops sending without a [DONE] marker.
-    public static let streamIdleTimeoutSeconds: Double = 3.0
+    public static let streamIdleTimeoutSeconds: Double = 10.0
+    /// Minimum generated characters before idle/abort timers are allowed to deliver partial output.
+    /// Prevents tiny first-chunk fragments from being accepted as complete answers.
+    public static let streamMinCharactersBeforeTimeout: Int = 80
     /// Debounce window before refreshing subscription usage after a response.
     public static let usageRefreshDebounceSeconds: Double = 1.5
     /// Whether alternatives should be generated automatically after the primary answer.
@@ -104,6 +107,9 @@ public enum AppConfig {
     public static let creditCostVision: Int = 3
     /// Credits per alternative batch (2 alternatives, uses Flash Lite).
     public static let creditCostAlternatives: Int = 1
+    /// Credits per intent-bubble interaction (Elaborate / Example / Next Point).
+    /// Uses FlashLite model — same cost tier as alternatives.
+    public static let creditCostIntentBubble: Int = 1
     /// Credits per 60s of cloud STT audio.
     public static let creditCostSTTPerMinute: Int = 1
 
@@ -112,6 +118,8 @@ public enum AppConfig {
     public static let regenerationCooldowns: [Double] = [5.0, 5.0, 3.0, 2.0]
     /// Minimum seconds between screen captures per plan (0 = blocked).
     public static let screenCaptureCooldowns: [Double] = [0, 3.0, 2.0, 1.0]
+    /// Minimum seconds between intent bubble taps per plan [free, starter, pro, premium].
+    public static let intentBubbleCooldowns: [Double] = [3.0, 2.0, 1.5, 1.0]
 
     // MARK: - Burst Protection (per 60-second rolling window)
     /// Very generous — a 1-hr interview averages ~1.25 req/min total.
@@ -166,7 +174,7 @@ public enum AppConfig {
     /// Number of recent turns included when generating contextual follow-up questions.
     public static let followUpContextTurns: Int = 6
     /// Maximum tokens for combined follow-up generation output.
-    public static let followUpGenerationMaxOutputTokens: Int = 480
+    public static let followUpGenerationMaxOutputTokens: Int = 768
     /// TTL for cached follow-up suggestions keyed by conversation fingerprint.
     public static let followUpSuggestionCacheTTLSeconds: TimeInterval = 180
     /// How long the silence UI waits for AI follow-up suggestions before showing local fallback.
@@ -190,7 +198,7 @@ public enum AppConfig {
     /// Jaccard character similarity threshold for repetition detection in stream.
     public static let streamRepetitionThreshold: Double = 0.85
     /// Multiplier for maxOutputTokens when retrying after quality failure (uses cheaper model).
-    public static let qualityRetryMaxOutputTokensMultiplier: Double = 0.5
+    public static let qualityRetryMaxOutputTokensMultiplier: Double = 1.35
     /// Network latency threshold (ms) before warning the user.
     public static let networkLatencyWarningMs: Int = 200
     /// API latency threshold (ms) beyond which we auto-downgrade the model.

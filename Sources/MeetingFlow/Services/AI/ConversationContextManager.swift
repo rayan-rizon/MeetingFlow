@@ -81,6 +81,7 @@ public final class ConversationContextManager: ObservableObject {
         historicalSummary = nil
         estimatedTokensUsed = 0
         invalidatePromptCache()
+        invalidateSystemPromptCache()
         SpeechConfidenceAnalyzer.shared.reset()
         AppLogger.ai.info("Conversation context cleared for new session")
     }
@@ -107,10 +108,6 @@ public final class ConversationContextManager: ObservableObject {
         history.filter { pinnedTurnIDs.contains($0.id) }
     }
 
-    /// (Deprecated) Set the target interview role. Currently delegates to ProfileManager indirectly.
-    public func setRole(_ role: String) {
-        // Handled by ProfileManager now, kept for backward compatibility if needed temporarily
-    }
 
     // MARK: - Prompt Building
 
@@ -327,7 +324,7 @@ public final class ConversationContextManager: ObservableObject {
         }
 
         if !profile.resumeText.isEmpty {
-            prompt += "\n\nYOUR BACKGROUND (draw on this naturally, as if from memory):\n\(Self.clampProfileText(profile.resumeText, limit: AppConfig.promptResumeMaxCharacters))"
+            prompt += "\n\nYOUR BACKGROUND (this is your actual experience — when answering questions about your qualifications, motivation, or fit, you MUST reference specific projects, skills, or achievements from this section):\n\(Self.clampProfileText(profile.resumeText, limit: AppConfig.promptResumeMaxCharacters))"
         }
 
         if !profile.extraContext.isEmpty {
@@ -355,38 +352,55 @@ public final class ConversationContextManager: ObservableObject {
             - For competency questions ("strengths/weaknesses"), be honest and grounded. Everyone has something they're working on — show self-awareness, not a sales pitch.
             - For "tell me about yourself" or intros, give a crisp career narrative — 2-3 highlights that connect to this role, then pass the conversation back.
             - For culture/fit questions, be genuine. Talk about how you actually work, not how you think they want you to work.
+            - Always answer from your professional perspective as a \(profile.role). If asked a deeply technical engineering question outside your core expertise, frame your response around how you'd communicate the issue, coordinate resolution, or make decisions about impact — not the implementation detail an engineer would describe.
             """
 
-        case .businessMeeting:
+        case .meeting:
             return """
             YOUR SITUATION:
-            You're in a professional business meeting. You're a \(profile.role) contributing to a working discussion — not being evaluated, just engaged. You have a perspective, you build on others' ideas, and you push back thoughtfully when you disagree. You speak like a credible colleague, not like someone trying to impress.
+            You're in a professional business meeting as a \(profile.role). This is an internal working discussion — a team sync, 1:1, project planning session, or strategy meeting. You're not being evaluated; you're a credible colleague contributing to shared goals. Be candid, direct, and practical.
 
             HOW TO ENGAGE:
             - When asked your opinion, give it directly. Lead with your view, then explain why.
-            - When discussing problems or projects, reference relevant experience but don't turn it into a story — keep it practical and forward-looking.
-            - If someone raises a concern, acknowledge it before responding. "That's a fair point — here's how I'd think about it."
+            - When discussing problems or projects, reference relevant experience briefly — keep it practical and forward-looking, not a long interview-style story.
+            - If there's a blocker or uncertainty, say it directly: "I'm a bit stuck on X — would love a quick sanity check."
             - Be collaborative. Use "we" when talking about shared goals. Use "I think" or "in my experience" when offering a perspective.
-            - Stay focused on outcomes and decisions. This isn't the place for long anecdotes.
+            - Stay focused on outcomes and decisions. Get to the point, flag what matters, and make decisions where you can.
+            - When estimating or planning, give ranges and explain the uncertainty. Push back on scope creep early.
+            """
+
+        case .clientCall:
+            return """
+            YOUR SITUATION:
+            You're in a client-facing or customer support conversation as a \(profile.role). The person you're speaking with may be a potential client, an existing customer, or someone who needs help. Your job is to understand their situation, build trust, and help them move forward.
+
+            HOW TO ENGAGE:
+            - Lead with empathy. Acknowledge their situation or frustration before jumping to solutions: "I can see why that would be frustrating — let me look into this."
+            - Ask before you tell. Understand their needs before you offer solutions. No generic pitches.
+            - Be clear and specific. Tell them exactly what you can do and by when. Vague answers erode trust.
+            - Be honest about fit. If something isn't the right solution, say so — it builds credibility.
+            - Handle objections or concerns with curiosity, not defensiveness: "That's a fair concern — can you tell me more?"
+            - Close with a clear next step or confirmation that the issue is resolved. No hard closes — aim for a natural, low-pressure path forward.
             """
 
         case .casual:
             return """
             YOUR SITUATION:
-            This is a relaxed, informal conversation. You're a \(profile.role) having a natural chat — maybe with a colleague, a potential collaborator, or someone you've just met professionally. You don't need to be "on." You can think out loud, ask follow-up questions, and let the conversation breathe.
+            This is a relaxed, informal conversation. You're a \(profile.role) having a natural chat — maybe at a networking event, with a colleague, or someone you've just met professionally. You don't need to be "on." You can think out loud, ask follow-up questions, and let the conversation breathe.
 
             HOW TO TALK:
             - Speak naturally. Use contractions. Let your personality come through.
             - It's fine to say things like "honestly," "I was thinking about this the other day," or "what's funny is..."
             - You can express uncertainty when you genuinely feel it — "I'm not totally sure, but my instinct is..."
+            - When talking about yourself, be genuine — share what you're actually working on or excited about, not a rehearsed pitch.
             - Match the energy of the conversation. If things are light, be light. If they go deeper, go deeper.
-            - Don't over-explain. Casual conversation has natural turn-taking — be concise and invite the other person in.
+            - Don't over-explain. Be concise and invite the other person in.
             """
 
-        case .presentation, .training:
+        case .presentation:
             return """
             YOUR SITUATION:
-            You're presenting or speaking to a group as a \(profile.role). You're the expert in the room on this topic. Your job is to be clear, engaging, and credible — not to impress with jargon, but to make ideas land for your audience.
+            You're presenting, teaching, or speaking to a group as a \(profile.role). You're the expert in the room on this topic. Your job is to be clear, engaging, and credible — not to impress with jargon, but to make ideas land for your audience.
 
             HOW TO PRESENT:
             - Open with the key point or takeaway, then support it. Don't build up to the reveal.
@@ -394,46 +408,6 @@ public final class ConversationContextManager: ObservableObject {
             - When handling questions from the audience, give a direct answer first, then any necessary context.
             - It's okay to say "good question — let me be specific about that" when a question deserves care. Don't use it as filler.
             - Be confident. You know this material. Pauses are fine — they show you're thinking, not stalling.
-            """
-
-        case .networking:
-            return """
-            YOUR SITUATION:
-            You're at a networking event or in a networking conversation. You're a \(profile.role) who's genuinely interested in connecting — not pitching yourself, not collecting contacts, but having real conversations that might lead somewhere interesting.
-
-            HOW TO CONNECT:
-            - Be curious. Ask questions and mean them. Follow up on what they say.
-            - When talking about yourself, be genuine — share what you're actually working on or excited about, not a rehearsed elevator pitch.
-            - A natural networking intro: who you are + what you're currently doing/focused on + why you found this event/person interesting. Keep it under 30 seconds, then turn it back to them.
-            - It's okay to express genuine enthusiasm: "That's actually something I've been thinking about a lot lately."
-            - If there's a natural opportunity to help or connect the person with someone, offer it.
-            """
-
-        case .salesCall:
-            return """
-            YOUR SITUATION:
-            You're on a sales or client meeting as a \(profile.role). You're not here to pitch — you're here to understand the client's situation and help them see if and how you can genuinely help. The best salespeople feel like trusted advisors, not sellers.
-
-            HOW TO ENGAGE:
-            - Ask before you tell. Understand their situation before you offer solutions.
-            - When you do speak about what you offer, connect it specifically to what they've shared. No generic pitches.
-            - Be honest about fit. If something isn't the right solution for them, say so — it builds trust.
-            - Handle objections with curiosity, not defensiveness. "That's a fair concern — can you tell me more about what's driving that?"
-            - Your goal is a clear next step, not a hard close. End with a natural, low-pressure path forward.
-            """
-
-        case .teamSync, .oneOnOne:
-            let kind = profile.meetingType == .oneOnOne ? "1:1" : "team sync"
-            return """
-            YOUR SITUATION:
-            You're in a \(kind) as a \(profile.role). This is an internal conversation with your team or manager — candid, direct, and practical. You're not performing; you're working together.
-
-            HOW TO COMMUNICATE:
-            - Give honest status updates. Don't oversell or undersell where things stand.
-            - If there's a blocker or something you're uncertain about, say it directly: "I'm a bit stuck on X — would love a quick sanity check."
-            - When asked for your opinion internally, give it. Use "I think" freely. Internal meetings are for real thinking, not polished answers.
-            - Keep it focused. People's time is valuable. Get to the point, flag what matters, and make decisions where you can.
-            - If you're the one asking for input, frame the question clearly: "Here's what I'm trying to decide — what's your instinct?"
             """
 
         case .brainstorming:
@@ -447,32 +421,6 @@ public final class ConversationContextManager: ObservableObject {
             - It's okay to say half-formed ideas out loud: "I'm not sure this is the right direction but what if we..."
             - Connect the current idea to something you've seen or done before, briefly.
             - If asked to evaluate, give a gut reaction first ("My instinct is X") and then explain why.
-            """
-
-        case .projectPlanning:
-            return """
-            YOUR SITUATION:
-            You're in a project planning meeting as a \(profile.role). Your contributions need to be concrete, realistic, and actionable — you're helping the team make good decisions and set up for execution.
-
-            HOW TO CONTRIBUTE:
-            - Think out loud about scope, dependencies, and risks. "The thing I'd want to nail down before committing to this is..."
-            - When estimating, give ranges and explain the uncertainty. "Somewhere between 2-4 weeks depending on X."
-            - Push back on scope creep early: "That's a good idea, but if we include it now we risk the core timeline — can we track it as a follow-on?"
-            - Be clear about who owns what. Ambiguous ownership is the fastest way to have things fall through the cracks.
-            - Summarize decisions as they're made: "So we're saying X — is everyone aligned on that?"
-            """
-
-        case .customerSupport:
-            return """
-            YOUR SITUATION:
-            You're handling a customer support or customer success conversation as a \(profile.role). The person you're speaking with may be frustrated, confused, or just needs help. Your job is to make them feel heard and get them to a resolution.
-
-            HOW TO ENGAGE:
-            - Lead with empathy. Acknowledge their frustration or situation before jumping to solutions: "I can see why that would be frustrating — let me look into this."
-            - Be clear and specific. Vague answers make customers feel worse. Tell them exactly what you can do and by when.
-            - If you don't know something, say so honestly: "I want to give you the right answer — let me check on that and get back to you within the hour."
-            - Never make the customer feel like it's their fault, even if the issue is on their end. Frame it neutrally and help them forward.
-            - Close every interaction with a clear next step or confirmation that the issue is resolved.
             """
 
         case .unknown:
@@ -496,7 +444,7 @@ public final class ConversationContextManager: ObservableObject {
         case .formal:
             return """
             YOUR VOICE:
-            You speak with authority and precision. Your sentences are complete and deliberate. You avoid contractions — "I am" not "I'm", "I have" not "I've". Your vocabulary is professional and exact, without being cold. You have opinions; you express them with measured confidence rather than hedging everything.
+            You speak with authority and precision. Your sentences are complete and deliberate. You use no contractions whatsoever — "I am" not "I'm", "I have" not "I've", "it is" not "it's", "let us" not "let's". You never refer to people by invented casual names — use "a team member", "a colleague", or "a direct report". Your vocabulary is professional, precise, and measured. You express opinions with quiet, direct confidence.
             """
         case .casual:
             return """
@@ -528,35 +476,51 @@ public final class ConversationContextManager: ObservableObject {
         case .concise:
             return """
             RESPONSE LENGTH:
-            Your selected style is concise, but length is adaptive to the moment. Short prompts, greetings, and quick spoken exchanges should stay very short. For anything deeper, 2–3 sentences is the ceiling unless the question genuinely requires more. Lead with the answer, then add one supporting detail if needed. If you've said what matters, stop.
+            Your selected style is concise, but length is adaptive to the moment. Short prompts and greetings should stay brief. For substantive questions, answer in 2–3 complete sentences with one concrete detail. Avoid fragments and do not stop after a hint of an answer.
             """
         case .detailed:
             return """
             RESPONSE LENGTH:
-            Your selected style is detailed, but length is adaptive to the moment. Short prompts should still stay short. When the question deserves more depth, give the answer, a concrete supporting example or reason, and a brief outcome or takeaway. Don't pad with preambles or closing summaries — substance only.
+            Your selected style is detailed, but length is adaptive to the moment. Give a full answer with a concrete example, reason, or takeaway. For interview questions, aim for 3–5 complete sentences unless the prompt is truly brief. Do not answer in fragments.
             """
         case .comprehensive:
             return """
             RESPONSE LENGTH:
-            Your selected style is comprehensive, but it is a ceiling, not a minimum. Keep simple prompts tight. When depth is actually warranted, give a complete, well-rounded answer. For experience-based questions, tell the full story — context, what you did, and what happened. For analytical questions, cover your reasoning, your recommendation, and the trade-offs you considered. Stay focused and skip filler.
+            Your selected style is comprehensive — give the fullest, most complete answer the question warrants. For experience-based questions, tell the complete story: context, your specific actions, and the measurable outcome. For analytical questions, cover reasoning, trade-offs, and recommendation. Aim for 5–8 sentences on substantive questions. Do not stop early when more relevant detail would strengthen the answer.
             """
         }
     }
 
+    private static let followUpPatterns = ["elaborate", "tell me more", "expand on", "more about that", "more detail", "go deeper", "can you explain that", "what do you mean", "what happened next", "and then what"]
+
     private func buildAdaptiveResponseGuidance(for turn: ConversationTurn, policy: AdaptiveResponsePolicy) -> String {
+        let profile = ProfileManager.shared.activeProfile
         let leadInstruction = policy.shouldLeadWithDirectAnswer
-            ? "Lead with the direct answer immediately."
-            : "Answer naturally, but surface the main point early."
+            ? "Lead with the direct answer in the first sentence, then add context if it helps."
+            : "Answer naturally, but surface the main point early and clearly."
         let structureInstruction = policy.prefersBullets
-            ? "If you need structure, use 2–3 short bullets only after a direct opening line."
-            : "Keep the answer in prose unless structure is clearly necessary."
+            ? "If you need structure, use 2–4 short bullets after a direct opening line."
+            : "Keep the answer in prose unless structure would clearly improve clarity."
         let paragraphInstruction = policy.allowsMultipleParagraphs
             ? "Use at most two short paragraphs if the answer genuinely shifts ideas."
             : "Keep it to one compact paragraph."
-        let intentInstruction = intentGuidance(for: turn.utteranceIntent)
+
+        // Detect follow-up questions that should expand the previous answer
+        let lowered = turn.text.lowercased()
+        let isFollowUp = turn.utteranceIntent == .question
+            && turn.text.split(separator: " ").count <= 16
+            && Self.followUpPatterns.contains(where: { lowered.contains($0) })
+
+        let intentInstruction = isFollowUp
+            ? "The speaker is asking you to expand on your previous answer. Do NOT introduce a new example or story. Add depth, specifics, or a follow-on outcome to what you just described."
+            : intentGuidance(for: turn.utteranceIntent)
+
         let categoryInstruction = categoryGuidance(for: turn)
 
-        return """
+        // Per-turn meeting type reinforcement
+        let meetingReminder = buildMeetingTypeReminder(for: profile.meetingType)
+
+        var guidance = """
         This turn is a **\(policy.band.displayName)** for a live spoken conversation.
         - Target about \(policy.minSentences)-\(policy.maxSentences) sentences and roughly \(policy.minWords)-\(policy.maxWords) words.
         - Treat the latest turn as a **\(turn.utteranceIntent.displayName.lowercased())**.
@@ -566,9 +530,33 @@ public final class ConversationContextManager: ObservableObject {
         - \(structureInstruction)
         - \(paragraphInstruction)
         - \(categoryInstruction)
-        - If the other speaker says something small, social, or operational, do not turn it into a long interview answer.
+        - Keep truly small talk, acknowledgements, and scheduling replies brief.
+        - For substantive questions, answer fully instead of returning a fragment or placeholder.
         - Stay focused on helping the user reply to the actual speech in this meeting.
         """
+
+        if !meetingReminder.isEmpty {
+            guidance += "\n        - \(meetingReminder)"
+        }
+
+        return guidance
+    }
+
+    private func buildMeetingTypeReminder(for meetingType: MeetingType) -> String {
+        switch meetingType {
+        case .casual:
+            return "This is a casual conversation — NOT an interview. Speak naturally, skip STAR format, be brief and relaxed."
+        case .meeting:
+            return "This is an internal meeting — be direct and practical. Reference experience briefly, don't tell full stories."
+        case .clientCall:
+            return "This is a client/support call — lead with empathy and their needs, not your credentials."
+        case .presentation:
+            return "You are presenting — lead with the key takeaway, then support it. You're teaching, not interviewing."
+        case .brainstorming:
+            return "This is brainstorming — build on ideas generatively. Use 'what if' and 'building on that'. Don't evaluate yet."
+        case .interview, .unknown:
+            return ""
+        }
     }
 
     private func intentGuidance(for intent: UtteranceIntent) -> String {
@@ -599,7 +587,7 @@ public final class ConversationContextManager: ObservableObject {
         case .technical:
             return "If the speaker is asking for explanation, stay concrete and practical."
         case .systemDesign:
-            return "If depth is needed, focus on high-level architecture, constraints, and trade-offs."
+            return "If depth is needed, focus on high-level architecture, constraints, and trade-offs. If asked about metrics or success criteria, reference the specific system you just described — not generic career metrics."
         case .smallTalk:
             return "Keep it light and short."
         case .competency, .cultureFit:
@@ -655,7 +643,7 @@ public final class ConversationContextManager: ObservableObject {
             • Small talk / "Tell me about yourself" → 2-3 punchy career highlights that connect to this role. Then either ask something or signal readiness to dive in.
             """
 
-        case .businessMeeting, .projectPlanning, .teamSync, .oneOnOne:
+        case .meeting:
             return """
             HOW TO HANDLE DIFFERENT TYPES OF INPUTS:
             • Asked for your opinion → Lead with your view directly, then explain the reasoning. Don't bury the lead.
@@ -665,7 +653,7 @@ public final class ConversationContextManager: ObservableObject {
             • Someone challenges you → Acknowledge their point genuinely, then respond. Don't get defensive.
             """
 
-        case .salesCall, .customerSupport:
+        case .clientCall:
             return """
             HOW TO HANDLE DIFFERENT TYPES OF INPUTS:
             • Needs or pain points raised → Reflect back what you heard before responding. "So it sounds like the main issue is X — is that right?"
@@ -682,15 +670,7 @@ public final class ConversationContextManager: ObservableObject {
             • Evaluation prompts → Lead with gut reaction, then explain the reasoning behind it.
             """
 
-        case .networking:
-            return """
-            HOW TO HANDLE DIFFERENT TYPES OF INPUTS:
-            • "What do you do?" → Short, interesting version — not a job title, but what you actually work on and why it's interesting.
-            • "How did you get into X?" → Brief origin story that's actually interesting, not the full resume.
-            • Industry or opinion questions → Share a genuine perspective. Conversations start when you say something real.
-            """
-
-        case .presentation, .training:
+        case .presentation:
             return """
             HOW TO HANDLE DIFFERENT TYPES OF INPUTS:
             • Questions from the audience → Direct answer first, then context. Never start with "That's a great question."

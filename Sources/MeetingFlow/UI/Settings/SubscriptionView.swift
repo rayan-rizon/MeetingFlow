@@ -15,9 +15,25 @@ struct SubscriptionView: View {
     @State private var isCheckingPromo = false
     @State private var upgradingPlanId: String? = nil
     @State private var isAnnualBilling = false
+    @State private var showSuccessBanner = false
 
     var body: some View {
         VStack(spacing: 24) {
+            // Success banner after checkout
+            if showSuccessBanner {
+                HStack(spacing: 8) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundColor(.green)
+                    Text("Subscription activated successfully!")
+                        .font(.system(size: 12, weight: .semibold))
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(Color.green.opacity(0.12))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+
             // Payment failure banner
             if subscriptionService.hasPaymentFailure {
                 paymentFailureBanner
@@ -40,6 +56,16 @@ struct SubscriptionView: View {
         }
         .task {
             await subscriptionService.refresh()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .subscriptionUpgraded)) { _ in
+            withAnimation(.spring(response: 0.4)) {
+                showSuccessBanner = true
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+                withAnimation(.easeOut(duration: 0.3)) {
+                    showSuccessBanner = false
+                }
+            }
         }
     }
 
@@ -252,7 +278,7 @@ struct SubscriptionView: View {
                         HStack(spacing: 3) {
                             Text("Annual")
                                 .font(.system(size: 10, weight: .semibold))
-                            Text("-15%")
+                            Text("Save 16%")
                                 .font(.system(size: 9, weight: .bold))
                                 .foregroundColor(.green)
                         }
@@ -319,6 +345,9 @@ struct SubscriptionView: View {
                     Text("/mo billed annually")
                         .font(.system(size: 10))
                         .foregroundStyle(.secondary)
+                    Text(subscriptionService.formatAnnualPrice(usdCents: plan.price_usd_cents, bdtCents: plan.price_bdt_cents) + "/yr")
+                        .font(.system(size: 9))
+                        .foregroundStyle(.tertiary)
                 } else {
                     Text(subscriptionService.formatPrice(usdCents: plan.price_usd_cents, bdtCents: plan.price_bdt_cents))
                         .font(.system(size: 16, weight: .bold))

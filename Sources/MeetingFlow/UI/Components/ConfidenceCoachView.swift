@@ -15,11 +15,13 @@ struct ConfidenceCoachView: View {
     // Only shown while the user is listening + has something to say.
     var isListening: Bool
 
+    @Environment(\.colorScheme) var colorScheme
+
     private var ringColor: Color {
         switch analyzer.confidenceScore {
-        case .excellent:  return Color(hue: 0.36, saturation: 0.7, brightness: 0.80)  // green
-        case .confident:  return Color(hue: 0.10, saturation: 0.75, brightness: 0.90) // amber
-        case .needsImprovement: return Color(hue: 0.02, saturation: 0.72, brightness: 0.88) // red-orange
+        case .excellent:  return colorScheme == .light ? Color(red: 0, green: 0.6, blue: 0.2) : Color(hue: 0.36, saturation: 0.7, brightness: 0.80)
+        case .confident:  return colorScheme == .light ? Color(red: 0.8, green: 0.5, blue: 0) : Color(hue: 0.10, saturation: 0.75, brightness: 0.90)
+        case .needsImprovement: return colorScheme == .light ? Color(red: 0.8, green: 0, blue: 0) : Color(hue: 0.02, saturation: 0.72, brightness: 0.88)
         }
     }
 

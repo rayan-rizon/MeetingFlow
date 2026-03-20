@@ -7,9 +7,12 @@ import AppKit
 struct ControlBarView: View {
     @ObservedObject private var sttService = STTService.shared
     @ObservedObject private var authService = SupabaseService.shared
+    @ObservedObject private var profileManager = ProfileManager.shared
     @Environment(\.colorScheme) var colorScheme
     @State private var hoveringShowHide = false
+    @State private var showProfilePopover = false
     @State private var showSettingsPopover = false
+    @State private var isHoveringProfile = false
     @State private var isHoveringSettings = false
     @State private var isHoveringStart = false
     @State private var isHoveringSignIn = false
@@ -64,16 +67,10 @@ struct ControlBarView: View {
                         .padding(.horizontal, 16)
                         .padding(.vertical, 6)
                         .background(
-                            ZStack {
-                                Capsule()
-                                    .fill(LinearGradient(colors: [Color.orange, Color(red: 1.0, green: 0.45, blue: 0.1)], startPoint: .top, endPoint: .bottom))
-                                
-                                Capsule()
-                                    .stroke(Color.white.opacity(0.2), lineWidth: 0.5)
-                            }
+                            Capsule().fill(Color.orange)
                         )
                         .foregroundColor(.white)
-                        .shadow(color: Color.orange.opacity(0.3), radius: isHoveringSignIn ? 12 : 6, y: isHoveringSignIn ? 4 : 2)
+                        .shadow(color: Color.orange.opacity(0.3), radius: isHoveringSignIn ? 8 : 4, y: isHoveringSignIn ? 4 : 2)
                         .scaleEffect(isHoveringSignIn ? 1.03 : 1.0)
                     }
                     .buttonStyle(.plain)
@@ -84,28 +81,37 @@ struct ControlBarView: View {
                     // Start/Stop Meeting Button
                     Button(action: toggleMeeting) {
                         HStack(spacing: 8) {
-                            Image(systemName: sttService.isListening ? "waveform" : "mic.fill")
-                                .font(.system(size: 14, weight: .bold))
+                            Image(systemName: sttService.isListening ? "stop.circle.fill" : "play.circle.fill")
+                                .font(.system(size: 15, weight: .bold))
+                                .symbolEffect(.pulse, isActive: sttService.isListening)
                             Text(sttService.isListening ? "Stop Meeting" : "Start Meeting")
                                 .font(.system(size: 14, weight: .bold, design: .rounded))
                         }
                         .padding(.horizontal, 16)
-                        .padding(.vertical, 6)
+                        .padding(.vertical, 7)
                         .background(
                             ZStack {
+                                Capsule().fill(
+                                    LinearGradient(
+                                        colors: sttService.isListening 
+                                            ? [Color.red, Color(hue: 0, saturation: 0.8, brightness: 0.8)] 
+                                            : [Color.orange, Color(hue: 0.1, saturation: 0.9, brightness: 0.85)],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
+                                )
+                                // Subtle top highlight
                                 Capsule()
-                                    .fill(sttService.isListening 
-                                        ? LinearGradient(colors: [Color.red, Color(red: 0.8, green: 0, blue: 0.1)], startPoint: .top, endPoint: .bottom)
-                                        : LinearGradient(colors: [Color.orange, Color(red: 1.0, green: 0.45, blue: 0.1)], startPoint: .top, endPoint: .bottom))
-                                
-                                // Subtle inner glow
-                                Capsule()
-                                    .stroke(Color.white.opacity(0.2), lineWidth: 0.5)
+                                    .stroke(Color.white.opacity(0.2), lineWidth: 1)
+                                    .blendMode(.overlay)
                             }
                         )
                         .foregroundColor(.white)
-                        .shadow(color: (sttService.isListening ? Color.red : Color.orange).opacity(0.3), radius: isHoveringStart ? 12 : 6, y: isHoveringStart ? 4 : 2)
-                        .scaleEffect(isHoveringStart ? 1.03 : 1.0)
+                        .shadow(color: (sttService.isListening ? Color.red : Color.orange).opacity(0.35), 
+                                radius: isHoveringStart ? 10 : 5, 
+                                y: isHoveringStart ? 5 : 2)
+                        .scaleEffect(isHoveringStart ? 1.04 : 1.0)
+                        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: isHoveringStart)
                     }
                     .buttonStyle(.plain)
                     .fixedSize(horizontal: true, vertical: false)
@@ -137,27 +143,24 @@ struct ControlBarView: View {
                 NotificationCenter.default.post(name: .toggleTranscript, object: nil)
             }
             
-            // Settings
-            Button(action: { showSettingsPopover.toggle() }) {
-                Image(systemName: "gearshape.fill")
-                    .font(.system(size: 15))
-                    .foregroundStyle(isHoveringSettings ? .primary : .secondary)
-                    .rotationEffect(.degrees(isHoveringSettings ? 45 : 0))
-                    .scaleEffect(isHoveringSettings ? 1.15 : 1.0)
-                    .animation(.spring(response: 0.35, dampingFraction: 0.6), value: isHoveringSettings)
-                    .frame(minWidth: 36, minHeight: 36)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .onHover { hovering in
-                isHoveringSettings = hovering
-            }
-            .padding(.trailing, 8)
-            .accessibilityLabel("Settings")
-            .accessibilityHint("Opens settings menu")
-            .popover(isPresented: $showSettingsPopover, arrowEdge: .bottom) {
-                ControlBarSettingsPopover()
-            }
+            profileChipButton
+                .buttonStyle(.plain)
+                .onHover { hovering in
+                    isHoveringProfile = hovering
+                }
+                .popover(isPresented: $showProfilePopover, arrowEdge: .bottom) {
+                    ControlBarProfilePopover(isPresented: $showProfilePopover)
+                }
+
+            settingsGearButton
+                .buttonStyle(.plain)
+                .onHover { hovering in
+                    isHoveringSettings = hovering
+                }
+                .padding(.trailing, 8)
+                .popover(isPresented: $showSettingsPopover, arrowEdge: .bottom) {
+                    ControlBarSettingsPopover(isPresented: $showSettingsPopover)
+                }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 4)
@@ -184,6 +187,78 @@ struct ControlBarView: View {
     
     private func controlButton(title: String, icon: String, hint1: String, hint2: String, action: @escaping () -> Void) -> some View {
         ControlActionButton(title: title, icon: icon, hint1: hint1, hint2: hint2, action: action)
+    }
+
+    private var profileChipButton: some View {
+        Button(action: {
+            showSettingsPopover = false
+            showProfilePopover.toggle()
+        }) {
+            HStack(spacing: 7) {
+                Image(systemName: "person.crop.circle.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(isHoveringProfile ? .primary : .secondary)
+
+                Text(profileManager.activeProfile.profileName)
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .foregroundStyle(isHoveringProfile ? .primary : .secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(.secondary.opacity(isHoveringProfile ? 0.95 : 0.7))
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(
+                ZStack {
+                    Capsule()
+                        .fill(.ultraThinMaterial)
+                    Capsule()
+                        .fill(isHoveringProfile ? Color.primary.opacity(0.08) : Color.primary.opacity(0.04))
+                    
+                    // Liquid Specular Edge (Top-Left)
+                    Capsule()
+                        .stroke(
+                            LinearGradient(
+                                colors: [
+                                    Color.white.opacity(colorScheme == .light ? 0.9 : 0.4),
+                                    Color.clear
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: 0.8
+                        )
+                    
+                    Capsule()
+                        .stroke(Color.primary.opacity(isHoveringProfile ? 0.2 : 0.08), lineWidth: 0.5)
+                }
+            )
+            .scaleEffect(isHoveringProfile ? 1.02 : 1.0)
+        }
+        .buttonStyle(.plain)
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private var settingsGearButton: some View {
+        Button(action: {
+            showProfilePopover = false
+            showSettingsPopover.toggle()
+        }) {
+            Image(systemName: "gearshape.fill")
+                .font(.system(size: 15))
+                .foregroundStyle(isHoveringSettings ? .primary : .secondary)
+                .rotationEffect(.degrees(isHoveringSettings ? 45 : 0))
+                .scaleEffect(isHoveringSettings ? 1.15 : 1.0)
+                .animation(.spring(response: 0.35, dampingFraction: 0.6), value: isHoveringSettings)
+                .frame(minWidth: 36, minHeight: 36)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Settings")
+        .accessibilityHint("Opens settings menu")
     }
 }
 
@@ -233,12 +308,16 @@ struct ControlActionButton: View {
             .padding(.vertical, 6)
             .background(
                 ZStack {
-                    RoundedRectangle(cornerRadius: 10)
-                        .fill(isHovered ? Color.primary.opacity(0.08) : Color.clear)
-                    
                     if isHovered {
-                        RoundedRectangle(cornerRadius: 10)
-                            .stroke(Color.primary.opacity(0.1), lineWidth: 0.5)
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(.ultraThinMaterial)
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Color.primary.opacity(0.08))
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .stroke(
+                                LinearGradient(colors: [Color.primary.opacity(0.15), Color.clear], startPoint: .topLeading, endPoint: .bottomTrailing),
+                                lineWidth: 0.5
+                            )
                     }
                 }
             )
@@ -272,8 +351,103 @@ struct ControlActionButton: View {
 // MARK: - Settings Popover
 
 @MainActor
+struct ControlBarProfilePopover: View {
+    @Binding var isPresented: Bool
+    @Environment(\.colorScheme) var colorScheme
+    @ObservedObject private var profileManager = ProfileManager.shared
+    @AppStorage("isStealthMode") private var isStealthMode: Bool = true
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Active Profile")
+                .font(.system(size: 14, weight: .bold))
+
+            Text("Choose the profile used for live coaching")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+
+            Divider().opacity(0.12)
+
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(profileManager.profiles) { profile in
+                    profileSwitchRow(profile: profile)
+                }
+            }
+
+            if profileManager.profiles.count > 1 {
+                Divider().opacity(0.12)
+                Button(action: {
+                    guard let appDelegate = NSApp.delegate as? AppDelegate else { return }
+                    appDelegate.showSettings()
+                    isPresented = false
+                }) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "slider.horizontal.3")
+                            .font(.system(size: 12))
+                            .frame(width: 16, alignment: .center)
+                        Text("Manage Profiles in Settings")
+                            .font(.system(size: 13, weight: .medium))
+                        Spacer()
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .foregroundColor(.secondary)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(16)
+        .frame(width: 260)
+        .background(
+            ZStack {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(colorScheme == .light ? Color.white.opacity(0.4) : Color.black.opacity(0.3))
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(.ultraThinMaterial)
+            }
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(
+                    LinearGradient(colors: [Color.primary.opacity(0.15), Color.primary.opacity(0.02)], startPoint: .topLeading, endPoint: .bottomTrailing),
+                    lineWidth: 0.75
+                )
+        )
+        .stealthModeWindow(isStealthMode: isStealthMode)
+    }
+
+    private func profileSwitchRow(profile: UserProfile) -> some View {
+        Button(action: {
+            profileManager.setActiveProfile(id: profile.id)
+            isPresented = false
+        }) {
+            HStack(spacing: 8) {
+                Image(systemName: profile.id == profileManager.activeProfile.id ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 12))
+                    .foregroundStyle(profile.id == profileManager.activeProfile.id ? .blue : .secondary)
+                    .frame(width: 16, alignment: .center)
+                Text(profile.profileName)
+                    .font(.system(size: 13, weight: profile.id == profileManager.activeProfile.id ? .semibold : .medium))
+                Spacer()
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .foregroundColor(profile.id == profileManager.activeProfile.id ? .primary : .secondary)
+            .background(
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(profile.id == profileManager.activeProfile.id ? Color.blue.opacity(0.08) : Color.clear)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+@MainActor
 struct ControlBarSettingsPopover: View {
     @Environment(\.colorScheme) var colorScheme
+    @Binding var isPresented: Bool
     @AppStorage("enableSystemAudio") private var enableSystemAudio: Bool = false
     @AppStorage("isStealthMode") private var isStealthMode: Bool = true
     @ObservedObject private var auth = SupabaseService.shared
@@ -341,20 +515,21 @@ struct ControlBarSettingsPopover: View {
         .frame(width: 250)
         .background(
             ZStack {
-                // Background base layer for whiteness/vibrancy
-                RoundedRectangle(cornerRadius: 16)
-                    .fill(colorScheme == .light 
-                        ? Color.white.opacity(0.85) 
-                        : Color.black.opacity(0.4))
+                // Background base layer for whiteness/vibrancy with liquid glass feel
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(colorScheme == .light ? Color.white.opacity(0.4) : Color.black.opacity(0.3))
                 
                 // System material for the glass effect
-                RoundedRectangle(cornerRadius: 16)
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .fill(.ultraThinMaterial)
             }
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 16)
-                .stroke(Color.primary.opacity(colorScheme == .light ? 0.15 : 0.2), lineWidth: 0.5)
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(
+                    LinearGradient(colors: [Color.primary.opacity(0.15), Color.primary.opacity(0.02)], startPoint: .topLeading, endPoint: .bottomTrailing),
+                    lineWidth: 0.75
+                )
         )
         .stealthModeWindow(isStealthMode: isStealthMode)
     }

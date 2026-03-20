@@ -58,7 +58,7 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
     }
 
     public var alternativeMaxOutputTokens: Int {
-        min(maxOutputTokens * 2 + 32, 960)
+        min(maxOutputTokens * 2 + 64, 1536)
     }
 
     public var cacheVariantKey: String {
@@ -103,7 +103,7 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
             case .smallTalk:
                 band = min(band, .short)
             case .competency, .cultureFit:
-                if wordCount <= 10 {
+                if wordCount <= 6 && profile.length == .concise {
                     band = min(band, .short)
                 }
             case .unknown:
@@ -112,15 +112,15 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
         }
 
         switch profile.meetingType {
-        case .businessMeeting, .salesCall, .teamSync, .oneOnOne, .projectPlanning, .customerSupport:
+        case .meeting, .clientCall:
             if band == .expanded && intent == .question && turn.questionCategory != .systemDesign && turn.questionCategory != .caseStudy {
                 band = .standard
             }
-        case .casual, .networking:
-            if intent != .question || (turn.questionCategory != .behavioral && turn.questionCategory != .caseStudy) {
+        case .casual:
+            if intent != .question || (turn.questionCategory != .behavioral && turn.questionCategory != .caseStudy && turn.questionCategory != .technical && turn.questionCategory != .systemDesign && turn.questionCategory != .competency) {
                 band = min(band, .short)
             }
-        case .presentation, .training:
+        case .presentation:
             if intent != .question || isShortPrompt(lowercasedText, wordCount: wordCount, category: turn.questionCategory) {
                 band = .short
             }
@@ -153,7 +153,7 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
     private static func bandForStatement(wordCount: Int, baselineBand: AdaptiveResponseBand, meetingType: MeetingType) -> AdaptiveResponseBand {
         let allowsExpandedDiscussion: Bool
         switch meetingType {
-        case .businessMeeting, .teamSync, .oneOnOne, .projectPlanning, .brainstorming, .salesCall:
+        case .meeting, .brainstorming, .clientCall:
             allowsExpandedDiscussion = true
         default:
             allowsExpandedDiscussion = false
@@ -177,13 +177,13 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
     private static func sentenceAndWordBudget(for band: AdaptiveResponseBand) -> (minSentences: Int, maxSentences: Int, minWords: Int, maxWords: Int) {
         switch band {
         case .micro:
-            return (1, 1, 4, 18)
+            return (1, 2, 4, 28)
         case .short:
-            return (1, 2, 10, 40)
+            return (2, 3, 14, 60)
         case .standard:
-            return (2, 4, 35, 95)
+            return (3, 5, 50, 140)
         case .expanded:
-            return (4, 6, 80, 180)
+            return (4, 7, 100, 220)
         }
     }
 
@@ -192,18 +192,18 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
 
         let baseBudget: Int
         switch (profile.length, band) {
-        case (.concise, .micro): baseBudget = 48
-        case (.concise, .short): baseBudget = 96
-        case (.concise, .standard): baseBudget = 160
-        case (.concise, .expanded): baseBudget = 224
-        case (.detailed, .micro): baseBudget = 56
-        case (.detailed, .short): baseBudget = 128
-        case (.detailed, .standard): baseBudget = 240
-        case (.detailed, .expanded): baseBudget = 400
-        case (.comprehensive, .micro): baseBudget = 64
-        case (.comprehensive, .short): baseBudget = 144
-        case (.comprehensive, .standard): baseBudget = 320
-        case (.comprehensive, .expanded): baseBudget = 640
+        case (.concise, .micro): baseBudget = 64
+        case (.concise, .short): baseBudget = 128
+        case (.concise, .standard): baseBudget = 224
+        case (.concise, .expanded): baseBudget = 320
+        case (.detailed, .micro): baseBudget = 80
+        case (.detailed, .short): baseBudget = 176
+        case (.detailed, .standard): baseBudget = 320
+        case (.detailed, .expanded): baseBudget = 576
+        case (.comprehensive, .micro): baseBudget = 96
+        case (.comprehensive, .short): baseBudget = 224
+        case (.comprehensive, .standard): baseBudget = 448
+        case (.comprehensive, .expanded): baseBudget = 832
         }
 
         return min(baseBudget * multiplier, profile.length.maxOutputTokens)
@@ -238,16 +238,16 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
 
         switch band {
         case .micro:
-            return "Say it in one breath and stop once the answer lands."
+            return "Keep it short, but still answer in a complete sentence if possible."
         case .short:
-            return "Keep it natural and easy to say aloud without sounding clipped."
+            return "Give a compact answer with one useful detail, not a fragment."
         case .standard:
             if category == .technical || category == .systemDesign {
-                return "Be clear and grounded, but keep the explanation tight enough to deliver smoothly in a live conversation."
+                return "Be clear and grounded, but still complete: answer, explain briefly, and name one trade-off or example."
             }
-            return "Give the answer, one supporting detail, and move on before it turns into a monologue."
+            return "Give the answer plus one concrete supporting detail or example."
         case .expanded:
-            return "Develop the answer fully, but keep each sentence purposeful and easy to speak in a meeting setting."
+            return "Develop the answer fully with context, reasoning, and one concrete result or trade-off."
         }
     }
 
@@ -256,7 +256,7 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
             return true
         }
 
-        if wordCount <= 4 {
+        if wordCount <= 3 {
             return true
         }
 

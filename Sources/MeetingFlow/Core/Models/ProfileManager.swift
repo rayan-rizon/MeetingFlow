@@ -31,9 +31,7 @@ public final class ProfileManager: ObservableObject {
         if let profile = profiles.first(where: { $0.id == id }) {
             activeProfile = profile
             UserDefaults.standard.set(id.uuidString, forKey: activeProfileIDKey)
-            
-            // Notify ConversationContextManager
-            ConversationContextManager.shared.setRole(profile.role)
+            ConversationContextManager.shared.invalidateSystemPromptCache()
         }
     }
     
@@ -45,8 +43,7 @@ public final class ProfileManager: ObservableObject {
         }
         
         if activeProfile.id == profile.id {
-            activeProfile = profile // Update active profile if it was edited
-            ConversationContextManager.shared.setRole(profile.role)
+            activeProfile = profile
             ConversationContextManager.shared.invalidateSystemPromptCache()
         }
         
@@ -108,7 +105,7 @@ public final class ProfileManager: ObservableObject {
         let loadedProfiles = Self.loadProfiles(scopeID: scopeID) ?? [UserProfile(profileName: "Default Profile")]
         profiles = loadedProfiles
         activeProfile = Self.loadActiveProfile(scopeID: scopeID, profiles: loadedProfiles) ?? loadedProfiles.first!
-        ConversationContextManager.shared.setRole(activeProfile.role)
+        ConversationContextManager.shared.invalidateSystemPromptCache()
     }
 
     public func wipeAllData() {

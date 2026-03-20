@@ -308,33 +308,61 @@ public final class SupabaseService: ObservableObject, @unchecked Sendable {
     // MARK: - Authenticated Edge Function Calls
 
     /// Make an authenticated request to a Supabase Edge Function.
+    /// Automatically retries once with a refreshed token on 401.
     public func callEdgeFunction<T: Decodable>(
         name: String,
         body: [String: Any]? = nil,
         headers: [String: String] = [:]
     ) async throws -> T {
-        guard let token = accessToken else {
-            throw SupabaseError.notAuthenticated
-        }
+        // Ensure we have a fresh token before calling
+        let token = try await getAccessToken()
 
         var allHeaders = headers
         allHeaders["Authorization"] = "Bearer \(token)"
         allHeaders["apikey"] = Self.anonKey
 
-        if let body = body {
-            return try await post(
-                path: "/functions/v1/\(name)",
-                body: body,
-                authenticated: true,
-                extraHeaders: allHeaders
-            )
-        } else {
-            return try await get(path: "/functions/v1/\(name)", authenticated: true, extraHeaders: allHeaders)
+        do {
+            if let body = body {
+                return try await post(
+                    path: "/functions/v1/\(name)",
+                    body: body,
+                    authenticated: true,
+                    extraHeaders: allHeaders
+                )
+            } else {
+                return try await get(path: "/functions/v1/\(name)", authenticated: true, extraHeaders: allHeaders)
+            }
+        } catch let error as SupabaseError {
+            // Auto-retry once on 401 (expired token)
+            if case .apiError(let statusCode, _) = error, statusCode == 401 {
+                AppLogger.network.warning("Edge function '\(name)' returned 401 — refreshing token and retrying...")
+                try await refreshSession()
+                let refreshedToken = try await getAccessToken()
+                allHeaders["Authorization"] = "Bearer \(refreshedToken)"
+                if let body = body {
+                    return try await post(
+                        path: "/functions/v1/\(name)",
+                        body: body,
+                        authenticated: true,
+                        extraHeaders: allHeaders
+                    )
+                } else {
+                    return try await get(path: "/functions/v1/\(name)", authenticated: true, extraHeaders: allHeaders)
+                }
+            }
+            throw error
         }
     }
 
     /// Get current access token for direct API proxy calls.
+    /// Automatically refreshes the session if the token is missing.
     public func getAccessToken() async throws -> String {
+        if let token = accessToken {
+            return token
+        }
+        // Try refreshing the session to get a new token
+        AppLogger.network.info("Access token missing — attempting session refresh...")
+        try await refreshSession()
         guard let token = accessToken else {
             throw SupabaseError.notAuthenticated
         }
@@ -652,14 +680,24 @@ public struct PlanRow: Codable {
         self.sort_order = sort_order
     }
 
-    /// Annual price in USD cents (typically ~15% discount vs monthly × 12).
+    /// Annual price in USD cents (exact Stripe price matching).
     public var annualPriceUsdCents: Int {
-        Int(Double(price_usd_cents * 12) * 0.85)
+        switch price_usd_cents {
+        case 999:  return 9999   // Starter: $99.99/yr
+        case 1499: return 14999  // Pro:     $149.99/yr
+        case 1999: return 19999  // Premium: $199.99/yr
+        default:   return Int(Double(price_usd_cents * 12) * 0.84)
+        }
     }
 
-    /// Annual price in BDT cents.
+    /// Annual price in BDT cents (exact Stripe price matching).
     public var annualPriceBdtCents: Int {
-        Int(Double(price_bdt_cents * 12) * 0.85)
+        switch price_bdt_cents {
+        case 49900:  return 499900   // Starter: ৳4,999/yr
+        case 79900:  return 799900   // Pro:     ৳7,999/yr
+        case 149900: return 1499900  // Premium: ৳14,999/yr
+        default:     return Int(Double(price_bdt_cents * 12) * 0.84)
+        }
     }
 }
 

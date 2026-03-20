@@ -86,7 +86,7 @@ final class SilenceCoachTests: XCTestCase {
         let suggestions = FollowUpPredictor.shared.predictSilenceSuggestions(
             snapshot: snapshot,
             role: "Language Learner",
-            meetingType: .training,
+            meetingType: .presentation,
             maxResults: 3
         )
 
