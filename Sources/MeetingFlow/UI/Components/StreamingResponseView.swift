@@ -8,6 +8,7 @@ import SwiftUI
 // is NOT re-computed, significantly reducing re-renders during streaming.
 
 struct StreamingResponseView: View {
+    @Environment(\.colorScheme) var colorScheme
     @ObservedObject var responseManager: ResponseManager
     let fontSize: CGFloat
 
@@ -117,20 +118,38 @@ struct StreamingResponseView: View {
         }
         .background(
             ZStack {
+                // 1. Foundation
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(LinearGradient(
-                        colors: [Color.blue.opacity(0.09), Color.blue.opacity(0.04)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ))
+                    .fill(colorScheme == .dark ? Color.black.opacity(0.32) : Color.white.opacity(0.50))
+                
+                // 2. Tint reflection
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(.ultraThinMaterial)
-                    .opacity(0.18)
+                    .fill(Color.blue.opacity(colorScheme == .light ? 0.08 : 0.05))
+                
+                // 3. Glass material
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(.thinMaterial)
+                
+                // 4. Subtle depth overlay for dark mode
+                if colorScheme == .dark {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(Color.primary.opacity(0.04))
+                }
             }
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(Color.blue.opacity(0.28), lineWidth: 1)
+            ZStack {
+                 // Crisp Specular Edge
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .stroke(Color.white.opacity(colorScheme == .light ? 0.25 : 0.10), lineWidth: 0.5)
+                
+                // Tinted Border
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(
+                        Color.blue.opacity(colorScheme == .light ? 0.35 : 0.15),
+                        lineWidth: 0.4
+                    )
+            }
         )
         .shadow(color: Color.blue.opacity(0.08), radius: 10, x: 0, y: 4)
         .padding(.bottom, 12)

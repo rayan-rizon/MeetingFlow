@@ -91,19 +91,9 @@ struct ControlBarView: View {
                         .padding(.vertical, 7)
                         .background(
                             ZStack {
-                                Capsule().fill(
-                                    LinearGradient(
-                                        colors: sttService.isListening 
-                                            ? [Color.red, Color(hue: 0, saturation: 0.8, brightness: 0.8)] 
-                                            : [Color.orange, Color(hue: 0.1, saturation: 0.9, brightness: 0.85)],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    )
-                                )
-                                // Subtle top highlight
+                                Capsule().fill(sttService.isListening ? Color.red : Color.orange)
                                 Capsule()
-                                    .stroke(Color.white.opacity(0.2), lineWidth: 1)
-                                    .blendMode(.overlay)
+                                    .stroke(Color.white.opacity(0.15), lineWidth: 0.5)
                             }
                         )
                         .foregroundColor(.white)
@@ -197,43 +187,47 @@ struct ControlBarView: View {
             HStack(spacing: 7) {
                 Image(systemName: "person.crop.circle.fill")
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(isHoveringProfile ? .primary : .secondary)
+                    .foregroundStyle(.primary.opacity(isHoveringProfile ? 1.0 : 0.85))
 
                 Text(profileManager.activeProfile.profileName)
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
-                    .foregroundStyle(isHoveringProfile ? .primary : .secondary)
+                    .foregroundStyle(.primary.opacity(isHoveringProfile ? 1.0 : 0.95))
                     .lineLimit(1)
                     .truncationMode(.tail)
 
                 Image(systemName: "chevron.down")
                     .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(.secondary.opacity(isHoveringProfile ? 0.95 : 0.7))
+                    .foregroundStyle(.primary.opacity(isHoveringProfile ? 1.0 : 0.7))
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
             .background(
                 ZStack {
+                    // 1. Foundation
                     Capsule()
-                        .fill(.ultraThinMaterial)
-                    Capsule()
-                        .fill(isHoveringProfile ? Color.primary.opacity(0.08) : Color.primary.opacity(0.04))
+                        .fill(colorScheme == .dark ? Color.black.opacity(0.40) : Color.white.opacity(0.60))
                     
-                    // Liquid Specular Edge (Top-Left)
+                    // 2. Reflective layer
                     Capsule()
-                        .stroke(
-                            LinearGradient(
-                                colors: [
-                                    Color.white.opacity(colorScheme == .light ? 0.9 : 0.4),
-                                    Color.clear
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            lineWidth: 0.8
+                        .fill(Color.primary.opacity(isHoveringProfile ? 0.08 : 0.04))
+                    
+                    // 3. Glass material
+                    Capsule()
+                        .fill(.thinMaterial)
+                }
+            )
+            .overlay(
+                ZStack {
+                    // Crisp Specular Edge
+                    Capsule()
+                        .stroke(Color.white.opacity(colorScheme == .light ? 0.35 : 0.10), lineWidth: 0.5)
+                    
+                    // Glass border
+                    Capsule()
+                        .strokeBorder(
+                            Color.primary.opacity(colorScheme == .dark ? (isHoveringProfile ? 0.10 : 0.05) : (isHoveringProfile ? 0.25 : 0.15)),
+                            lineWidth: isHoveringProfile ? 0.8 : 0.4
                         )
-                    
-                    Capsule()
-                        .stroke(Color.primary.opacity(isHoveringProfile ? 0.2 : 0.08), lineWidth: 0.5)
                 }
             )
             .scaleEffect(isHoveringProfile ? 1.02 : 1.0)
@@ -265,6 +259,7 @@ struct ControlBarView: View {
 // MARK: - Specialized Buttons
 
 struct ControlActionButton: View {
+    @Environment(\.colorScheme) var colorScheme
     let title: String
     let icon: String
     let hint1: String
@@ -289,12 +284,12 @@ struct ControlActionButton: View {
                 HStack(spacing: 8) {
                     Image(systemName: icon)
                         .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(isHovered ? Color.primary : Color.primary.opacity(0.8))
+                        .foregroundStyle(.primary.opacity(isHovered ? 1.0 : 0.8))
                         .symbolEffect(.bounce, value: isHovered || isAnimatingClick)
                     
                     Text(title)
                         .font(.system(size: 13, weight: .bold, design: .rounded))
-                        .foregroundStyle(isHovered ? Color.primary : Color.primary.opacity(0.9))
+                        .foregroundStyle(.primary.opacity(isHovered ? 1.0 : 0.9))
                 }
                 
                 // Keyboard Hints
@@ -308,17 +303,31 @@ struct ControlActionButton: View {
             .padding(.vertical, 6)
             .background(
                 ZStack {
-                    if isHovered {
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(.ultraThinMaterial)
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(Color.primary.opacity(0.08))
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .stroke(
-                                LinearGradient(colors: [Color.primary.opacity(0.15), Color.clear], startPoint: .topLeading, endPoint: .bottomTrailing),
-                                lineWidth: 0.5
-                            )
-                    }
+                    // 1. Foundation
+                    Capsule()
+                        .fill(colorScheme == .dark ? Color.black.opacity(0.40) : Color.white.opacity(0.60))
+                    
+                    // 2. Reflective layer
+                    Capsule()
+                        .fill(Color.primary.opacity(isHovered ? 0.08 : 0.04))
+                    
+                    // 3. Glass material
+                    Capsule()
+                        .fill(.thinMaterial)
+                }
+            )
+            .overlay(
+                ZStack {
+                    // Crisp Specular Edge
+                    Capsule()
+                        .stroke(Color.white.opacity(colorScheme == .light ? 0.35 : 0.10), lineWidth: 0.5)
+                    
+                    // Glass border
+                    Capsule()
+                        .strokeBorder(
+                            Color.primary.opacity(colorScheme == .dark ? (isHovered ? 0.10 : 0.05) : (isHovered ? 0.25 : 0.15)),
+                            lineWidth: isHovered ? 0.8 : 0.4
+                        )
                 }
             )
             .contentShape(Rectangle())

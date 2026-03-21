@@ -168,28 +168,6 @@ struct OverlayView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
                 }
 
-                // ── Usage Limit Warning ─────────────────────────
-                if subscriptionService.isApproachingLimit && !subscriptionService.isAtLimit {
-                    HStack(spacing: 6) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .font(.system(size: 10))
-                        Text("Low on credits — upgrade for uninterrupted sessions")
-                            .font(.system(size: 10, weight: .medium))
-                    }
-                    .foregroundStyle(.orange)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 6)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.orange.opacity(0.08))
-                    .transition(.move(edge: .top).combined(with: .opacity))
-                } else if subscriptionService.isNearLimit && !subscriptionService.isApproachingLimit {
-                    let remaining = max(0, subscriptionService.creditLimit - Int(subscriptionService.creditsUsed))
-                    Text("~\(remaining) credits remaining")
-                        .font(.system(size: 9, weight: .medium, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 2)
-                }
 
 
                 // ── Main Content Area (Side-by-Side) ──────────────
@@ -418,6 +396,16 @@ struct OverlayView: View {
                     .font(.system(size: 10, weight: .bold))
                 Text("TRANSCRIPT")
                     .tracking(1.0)
+                
+                // Show remaining credits beside TRANSCRIPT if near limit
+                if (subscriptionService.isNearLimit || subscriptionService.isApproachingLimit) && !subscriptionService.isAtLimit {
+                    let totalUsed = subscriptionService.creditsUsed + subscriptionService.pendingLocalCredits
+                    let remaining = max(0, subscriptionService.creditLimit - Int(totalUsed))
+                    Text("• \(remaining) credits remaining")
+                        .font(.system(size: 9, weight: .medium, design: .monospaced))
+                        .foregroundStyle(.secondary.opacity(0.7))
+                        .padding(.leading, 4)
+                }
             }
             .font(.system(size: 10, weight: .bold, design: .rounded))
         }
@@ -470,17 +458,17 @@ struct OverlayView: View {
                         .padding(.horizontal, 22)
                         .padding(.bottom, 20)
                     }
-                    .onChange(of: streamingText) { _ in
+                    .onChange(of: streamingText) {
                         // Auto-scroll as text streams in
                         proxy.scrollTo("response-bottom", anchor: .bottom)
                     }
-                    .onChange(of: responseManager.responseHistory.count) { _ in
+                    .onChange(of: responseManager.responseHistory.count) {
                         withAnimation {
                             proxy.scrollTo("response-bottom", anchor: .bottom)
                         }
                     }
-                    .onChange(of: responseManager.isGenerating) { state in
-                        if state {
+                    .onChange(of: responseManager.isGenerating) {
+                        if responseManager.isGenerating {
                             withAnimation {
                                 proxy.scrollTo("response-bottom", anchor: .bottom)
                             }
@@ -559,58 +547,36 @@ struct OverlayView: View {
             .padding(16)
             .background(
                 ZStack {
-                    // Base color tint
+                    // 1. Foundation
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(isLatest ? Color.blue.opacity(0.06) : Color.primary.opacity(0.02))
+                        .fill(colorScheme == .dark ? Color.black.opacity(0.32) : Color.white.opacity(0.50))
                     
-                    // Glass material
+                    // 2. Tint reflection (AI Blue)
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(.ultraThinMaterial)
+                        .fill(Color.blue.opacity(colorScheme == .light ? 0.04 : 0.05))
                     
-                    // Center Glow for floating feel
-                    if isLatest {
+                    // 3. Glass material
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(.thinMaterial)
+                    
+                    // 4. Subtle depth overlay for dark mode
+                    if colorScheme == .dark {
                         RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(
-                                RadialGradient(
-                                    colors: [Color.blue.opacity(0.05), Color.clear],
-                                    center: .center,
-                                    startRadius: 0,
-                                    endRadius: 200
-                                )
-                            )
+                            .fill(Color.primary.opacity(0.04))
                     }
                 }
             )
             .overlay(
                 ZStack {
-                    // Liquid Specular Edge (Top-Left)
+                     // Crisp Specular Edge
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .stroke(
-                            LinearGradient(
-                                colors: [
-                                    Color.white.opacity(colorScheme == .light ? 0.9 : 0.4),
-                                    Color.clear,
-                                    Color.white.opacity(0.1)
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            lineWidth: 1.0
-                        )
+                        .stroke(Color.white.opacity(colorScheme == .light ? 0.25 : 0.10), lineWidth: 0.5)
                     
-                    // Main Border
+                    // Glass border (Subtle AI Tint)
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .strokeBorder(
-                            isLatest 
-                                ? LinearGradient(
-                                    colors: [Color.blue.opacity(0.5), Color.blue.opacity(0.1)],
-                                    startPoint: .topLeading, endPoint: .bottomTrailing
-                                  )
-                                : LinearGradient(
-                                    colors: [Color.primary.opacity(0.1), Color.clear],
-                                    startPoint: .topLeading, endPoint: .bottomTrailing
-                                  ),
-                            lineWidth: isLatest ? 1.5 : 1
+                            Color.blue.opacity(colorScheme == .light ? 0.35 : 0.15),
+                            lineWidth: isLatest ? 0.8 : 0.4
                         )
                 }
             )
@@ -755,12 +721,21 @@ struct OverlayView: View {
                                     .padding(.horizontal, 12)
                                     .padding(.vertical, 8)
                                     .background(
-                                        Capsule()
-                                            .fill(Color.purple.opacity(self.colorScheme == .light ? 0.15 : 0.1))
+                                        ZStack {
+                                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                                .fill(colorScheme == .dark ? Color.black.opacity(0.3) : Color.white.opacity(0.4))
+                                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                                .fill(Color.purple.opacity(colorScheme == .light ? 0.08 : 0.06))
+                                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                                .fill(.thinMaterial)
+                                        }
                                     )
                                     .overlay(
-                                        Capsule()
-                                            .stroke(Color.purple.opacity(self.colorScheme == .light ? 0.3 : 0.2), lineWidth: 1)
+                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                            .strokeBorder(
+                                                Color.purple.opacity(colorScheme == .light ? 0.35 : 0.15),
+                                                lineWidth: 0.5
+                                            )
                                     )
                             }
                         }
@@ -896,7 +871,12 @@ struct OverlayView: View {
                     }
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
-                    .background(Capsule().fill(Color.primary.opacity(0.04)))
+                    .background(
+                        ZStack {
+                            Capsule().fill(colorScheme == .dark ? Color.black.opacity(0.3) : Color.white.opacity(0.4))
+                            Capsule().fill(.ultraThinMaterial)
+                        }
+                    )
                 } else if responseManager.canLoadAlternativesOnDemand {
                     Button {
                         withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
@@ -909,14 +889,35 @@ struct OverlayView: View {
                                 .foregroundStyle(.blue)
                             Text("Generate alternates")
                                 .font(.system(size: 10, weight: .bold, design: .rounded))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(colorScheme == .light ? Color.blue : .primary.opacity(0.85))
                         }
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
                         .background(
-                            Capsule()
-                                .fill(Color.primary.opacity(0.05))
-                                .overlay(Capsule().stroke(Color.blue.opacity(0.15), lineWidth: 0.5))
+                            ZStack {
+                                // 1. Foundation
+                                Capsule()
+                                    .fill(colorScheme == .dark ? Color.black.opacity(0.32) : Color.white.opacity(0.50))
+                                
+                                // 2. Tint reflection
+                                Capsule()
+                                    .fill(Color.blue.opacity(0.05))
+                                
+                                // 3. Glass material
+                                Capsule()
+                                    .fill(.thinMaterial)
+                            }
+                        )
+                        .overlay(
+                            ZStack {
+                                // Specular Edge
+                                Capsule()
+                                    .stroke(Color.white.opacity(colorScheme == .light ? 0.25 : 0.10), lineWidth: 0.5)
+                                
+                                // Tinted Border
+                                Capsule()
+                                    .strokeBorder(Color.blue.opacity(0.25), lineWidth: 0.4)
+                            }
                         )
                     }
                     .buttonStyle(.plain)
@@ -1387,8 +1388,8 @@ extension OverlayView {
         
         func body(content: Content) -> some View {
             content
-                .onChange(of: isProlongedSilence) { newValue in
-                    if newValue {
+                .onChange(of: isProlongedSilence) {
+                    if isProlongedSilence {
                         let requestID = UUID()
                         followUpRequestID = requestID
                         cachedFollowUps = []

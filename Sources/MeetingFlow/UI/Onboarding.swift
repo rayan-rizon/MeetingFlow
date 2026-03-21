@@ -66,7 +66,7 @@ struct OnboardingView: View {
         .onAppear {
             checkPermissionsSilently()
         }
-        .onChange(of: SupabaseService.shared.isAuthenticated) { isAuthenticated in
+        .onChange(of: SupabaseService.shared.isAuthenticated) { _, isAuthenticated in
             if step == .auth && isAuthenticated {
                 // Short delay to let user see success state
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {

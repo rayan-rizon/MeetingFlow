@@ -96,16 +96,33 @@ private struct IntentBubbleButton: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
             .background(
-                Capsule()
-                    .fill(.ultraThinMaterial)
-                    .overlay(
-                        Capsule()
-                            .fill(accentColor.opacity(isHovered ? 0.12 : 0.06))
-                    )
+                ZStack {
+                    // 1. Foundation
+                    Capsule()
+                        .fill(colorScheme == .dark ? Color.black.opacity(0.32) : Color.white.opacity(0.40))
+                    
+                    // 2. Tint reflection
+                    Capsule()
+                        .fill(accentColor.opacity(isHovered ? 0.12 : 0.05))
+                    
+                    // 3. Glass material
+                    Capsule()
+                        .fill(.thinMaterial)
+                }
             )
             .overlay(
-                Capsule()
-                    .stroke(accentColor.opacity(isHovered ? 0.35 : 0.18), lineWidth: 0.5)
+                ZStack {
+                    // Crisp Specular Edge
+                    Capsule()
+                        .stroke(Color.white.opacity(colorScheme == .light ? 0.25 : 0.10), lineWidth: 0.5)
+                    
+                    // Tinted Border
+                    Capsule()
+                        .strokeBorder(
+                            accentColor.opacity(isHovered ? 0.45 : 0.25),
+                            lineWidth: isHovered ? 0.8 : 0.4
+                        )
+                }
             )
             .scaleEffect(isPressed ? 0.95 : (isHovered ? 1.04 : 1.0))
             .animation(

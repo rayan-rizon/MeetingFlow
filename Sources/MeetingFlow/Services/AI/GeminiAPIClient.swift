@@ -44,7 +44,7 @@ public actor GeminiAPIClient {
     /// Uses the hardware UUID on macOS (persists across app reinstalls).
     private static let deviceFingerprint: String = {
         #if os(macOS)
-        let service = IOServiceGetMatchingService(kIOMasterPortDefault, IOServiceMatching("IOPlatformExpertDevice"))
+        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPlatformExpertDevice"))
         defer { IOObjectRelease(service) }
         if let uuid = IORegistryEntryCreateCFProperty(service, "IOPlatformUUID" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? String {
             return uuid

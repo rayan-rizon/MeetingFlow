@@ -1,0 +1,212 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+// ─── Environment ────────────────────────────────────────────
+const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const stripeSecretKey = Deno.env.get("STRIPE_SECRET_KEY")!;
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers":
+    "authorization, x-client-info, apikey, content-type",
+};
+
+// ─── Stripe API Helper ──────────────────────────────────────
+async function stripeGet(path: string): Promise<any> {
+  const res = await fetch(`https://api.stripe.com/v1${path}`, {
+    headers: { Authorization: `Bearer ${stripeSecretKey}` },
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(
+      `Stripe GET ${path} error (${res.status}): ${data.error?.message || JSON.stringify(data)}`,
+    );
+  }
+  return data;
+}
+
+// ─── Main Handler ───────────────────────────────────────────
+// This function is called by the app after a successful checkout to ensure
+// the subscription is synchronized — even if the webhook failed.
+// It acts as a self-healing mechanism that bypasses webhook timing issues.
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") {
+    return new Response(null, { headers: corsHeaders });
+  }
+  if (req.method !== "POST") {
+    return new Response("Method not allowed", { status: 405, headers: corsHeaders });
+  }
+
+  // 1. Authenticate user
+  const authHeader = req.headers.get("Authorization");
+  if (!authHeader) {
+    return new Response(
+      JSON.stringify({ error: "Missing authorization" }),
+      { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+    );
+  }
+
+  const supabase = createClient(supabaseUrl, supabaseServiceKey);
+  const token = authHeader.replace("Bearer ", "");
+  const { data: { user }, error: authError } = await supabase.auth.getUser(token);
+
+  if (authError || !user) {
+    return new Response(
+      JSON.stringify({ error: "Invalid or expired token" }),
+      { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+    );
+  }
+
+  const userId = user.id;
+  const email = user.email || "";
+  console.log(`sync-subscription called for user=${userId}`);
+
+  try {
+    // 2. Get the user's current subscription row from DB
+    const { data: existingSub, error: subError } = await supabase
+      .from("user_subscriptions")
+      .select("plan_id, stripe_customer_id, stripe_subscription_id, status")
+      .eq("user_id", userId)
+      .single();
+
+    if (subError && subError.code !== "PGRST116") {
+      throw new Error(`DB lookup failed: ${subError.message}`);
+    }
+
+    let stripeCustomerId: string | null = existingSub?.stripe_customer_id ?? null;
+
+    // 3. If no stripe_customer_id in DB, search Stripe by email
+    if (!stripeCustomerId) {
+      console.log(`No stripe_customer_id for user=${userId}, searching Stripe by email=${email}`);
+      const customers = await stripeGet(`/customers?email=${encodeURIComponent(email)}&limit=5`);
+      if (customers.data && customers.data.length > 0) {
+        // Find the customer whose metadata matches our user
+        const matched = customers.data.find(
+          (c: any) => c.metadata?.supabase_user_id === userId
+        ) || customers.data[0]; // Fall back to first customer with that email
+        stripeCustomerId = matched.id;
+        console.log(`Found Stripe customer by email: ${stripeCustomerId}`);
+      }
+    }
+
+    if (!stripeCustomerId) {
+      // No Stripe customer exists yet — user has never initiated a checkout
+      return new Response(
+        JSON.stringify({
+          synced: false,
+          plan_id: existingSub?.plan_id ?? "free",
+          message: "No Stripe customer found for this user",
+        }),
+        { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+
+    // 4. List active subscriptions for this customer from Stripe
+    const subscriptions = await stripeGet(
+      `/subscriptions?customer=${stripeCustomerId}&status=active&limit=5`,
+    );
+
+    if (!subscriptions.data || subscriptions.data.length === 0) {
+      // Check for trialing or past_due subscriptions
+      const allSubs = await stripeGet(
+        `/subscriptions?customer=${stripeCustomerId}&limit=10`,
+      );
+      const activeSub = allSubs.data?.find(
+        (s: any) => ["active", "trialing", "past_due"].includes(s.status)
+      );
+
+      if (!activeSub) {
+        console.log(`No active subscription found in Stripe for customer=${stripeCustomerId}`);
+        return new Response(
+          JSON.stringify({
+            synced: false,
+            plan_id: existingSub?.plan_id ?? "free",
+            message: "No active Stripe subscription found",
+          }),
+          { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+        );
+      }
+    }
+
+    // Take the most recently created active subscription
+    const stripeSub = subscriptions.data[0] || subscriptions.data?.find(
+      (s: any) => s.status === "active"
+    );
+
+    if (!stripeSub) {
+      return new Response(
+        JSON.stringify({ synced: false, plan_id: existingSub?.plan_id ?? "free" }),
+        { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+
+    const priceId = stripeSub.items?.data?.[0]?.price?.id;
+    if (!priceId) {
+      throw new Error(`No price ID in subscription ${stripeSub.id}`);
+    }
+
+    // 5. Look up the plan in our DB
+    const { data: plan, error: planError } = await supabase
+      .from("subscription_plans")
+      .select("id, name")
+      .or(
+        `stripe_price_id_usd.eq.${priceId},stripe_price_id_bdt.eq.${priceId},stripe_price_id_usd_annual.eq.${priceId},stripe_price_id_bdt_annual.eq.${priceId}`,
+      )
+      .limit(1)
+      .single();
+
+    if (planError || !plan) {
+      throw new Error(`No plan found for Stripe price ID: ${priceId}`);
+    }
+
+    // 6. Upsert the subscription into our DB
+    const { error: upsertError } = await supabase
+      .from("user_subscriptions")
+      .upsert(
+        {
+          user_id: userId,
+          plan_id: plan.id,
+          status: stripeSub.status,
+          stripe_customer_id: stripeCustomerId,
+          stripe_subscription_id: stripeSub.id,
+          current_period_start: stripeSub.current_period_start
+            ? new Date(stripeSub.current_period_start * 1000).toISOString()
+            : null,
+          current_period_end: stripeSub.current_period_end
+            ? new Date(stripeSub.current_period_end * 1000).toISOString()
+            : null,
+          cancel_at_period_end: stripeSub.cancel_at_period_end ?? false,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "user_id" },
+      );
+
+    if (upsertError) {
+      throw new Error(`DB upsert failed: ${upsertError.message}`);
+    }
+
+    console.log(`✅ sync-subscription: user=${userId} synced to plan=${plan.id} (${plan.name})`);
+
+    return new Response(
+      JSON.stringify({
+        synced: true,
+        plan_id: plan.id,
+        plan_name: plan.name,
+        status: stripeSub.status,
+        stripe_subscription_id: stripeSub.id,
+        current_period_end: stripeSub.current_period_end
+          ? new Date(stripeSub.current_period_end * 1000).toISOString()
+          : null,
+      }),
+      { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+    );
+  } catch (err) {
+    const errMsg = err instanceof Error ? err.message : String(err);
+    console.error(`❌ sync-subscription error for user=${userId}:`, errMsg);
+    return new Response(
+      JSON.stringify({ error: errMsg }),
+      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+    );
+  }
+});

@@ -1,0 +1,436 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+// ─── Environment ────────────────────────────────────────────
+const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const stripeSecretKey = Deno.env.get("STRIPE_SECRET_KEY")!;
+const stripeWebhookSecret = Deno.env.get("STRIPE_WEBHOOK_SECRET")!;
+
+// ─── Stripe API Helper ──────────────────────────────────────
+async function stripeGet(path: string): Promise<any> {
+  const res = await fetch(`https://api.stripe.com/v1${path}`, {
+    headers: { Authorization: `Bearer ${stripeSecretKey}` },
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(
+      `Stripe GET ${path} error (${res.status}): ${data.error?.message || JSON.stringify(data)}`,
+    );
+  }
+  return data;
+}
+
+// ─── Stripe Signature Verification ─────────────────────────
+async function verifyStripeSignature(
+  payload: string,
+  signature: string,
+  secret: string,
+): Promise<boolean> {
+  try {
+    const parts = signature.split(",");
+    const tPart = parts.find((p) => p.startsWith("t="));
+    const v1Part = parts.find((p) => p.startsWith("v1="));
+    if (!tPart || !v1Part) return false;
+
+    const timestamp = tPart.slice(2);
+    const expectedSig = v1Part.slice(3);
+
+    const signedPayload = `${timestamp}.${payload}`;
+    const key = await crypto.subtle.importKey(
+      "raw",
+      new TextEncoder().encode(secret),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["sign"],
+    );
+    const sig = await crypto.subtle.sign(
+      "HMAC",
+      key,
+      new TextEncoder().encode(signedPayload),
+    );
+    const computed = Array.from(new Uint8Array(sig))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+
+    return computed === expectedSig;
+  } catch {
+    return false;
+  }
+}
+
+// ─── DB Upsert ──────────────────────────────────────────────
+async function upsertSubscription(
+  supabase: ReturnType<typeof createClient>,
+  userId: string,
+  data: {
+    plan_id: string;
+    status: string;
+    stripe_customer_id: string;
+    stripe_subscription_id: string;
+    current_period_start: string | null;
+    current_period_end: string | null;
+    cancel_at_period_end: boolean;
+  },
+): Promise<void> {
+  console.log(`Upserting subscription for user=${userId} plan=${data.plan_id} status=${data.status}`);
+  const { error } = await supabase.from("user_subscriptions").upsert(
+    {
+      user_id: userId,
+      ...data,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "user_id" },
+  );
+  if (error) {
+    throw new Error(`DB upsert failed for user=${userId}: ${error.message}`);
+  }
+  console.log(`✅ Subscription upserted for user=${userId} → plan=${data.plan_id}`);
+}
+
+// ─── Plan Lookup by Stripe Price ID ─────────────────────────
+async function getPlanIdByPriceId(
+  supabase: ReturnType<typeof createClient>,
+  priceId: string,
+): Promise<string> {
+  const { data, error } = await supabase
+    .from("subscription_plans")
+    .select("id")
+    .or(
+      `stripe_price_id_usd.eq.${priceId},stripe_price_id_bdt.eq.${priceId},stripe_price_id_usd_annual.eq.${priceId},stripe_price_id_bdt_annual.eq.${priceId}`,
+    )
+    .limit(1)
+    .single();
+
+  if (error || !data) {
+    throw new Error(`No plan found for Stripe price ID: ${priceId}`);
+  }
+  return data.id;
+}
+
+// ─── User Lookup: multi-strategy ────────────────────────────
+// Strategy priority:
+// 1. stripe_subscription_id (most specific, existing renewals/updates)
+// 2. stripe_customer_id (new subscription for returning customer)
+// 3. Stripe customer metadata.supabase_user_id (new customer, just-created)
+// 4. Email match against auth.users (ultimate fallback)
+async function findUserId(
+  supabase: ReturnType<typeof createClient>,
+  opts: {
+    stripeSubscriptionId?: string;
+    stripeCustomerId?: string;
+    customerEmail?: string;
+  },
+): Promise<string | null> {
+  const { stripeSubscriptionId, stripeCustomerId, customerEmail } = opts;
+
+  // 1. By stripe_subscription_id
+  if (stripeSubscriptionId) {
+    const { data } = await supabase
+      .from("user_subscriptions")
+      .select("user_id")
+      .eq("stripe_subscription_id", stripeSubscriptionId)
+      .limit(1)
+      .single();
+    if (data?.user_id) {
+      console.log(`Found user via stripe_subscription_id: ${data.user_id}`);
+      return data.user_id;
+    }
+  }
+
+  // 2. By stripe_customer_id in user_subscriptions
+  if (stripeCustomerId) {
+    const { data } = await supabase
+      .from("user_subscriptions")
+      .select("user_id")
+      .eq("stripe_customer_id", stripeCustomerId)
+      .limit(1)
+      .single();
+    if (data?.user_id) {
+      console.log(`Found user via stripe_customer_id in DB: ${data.user_id}`);
+      return data.user_id;
+    }
+  }
+
+  // 3. Stripe customer metadata.supabase_user_id
+  if (stripeCustomerId) {
+    try {
+      const customer = await stripeGet(`/customers/${stripeCustomerId}`);
+      if (customer.metadata?.supabase_user_id) {
+        console.log(`Found user via Stripe customer metadata: ${customer.metadata.supabase_user_id}`);
+        return customer.metadata.supabase_user_id;
+      }
+      // Also try getting email from Stripe customer for strategy 4
+      if (!customerEmail && customer.email) {
+        opts.customerEmail = customer.email;
+      }
+    } catch (err) {
+      console.warn(`Could not fetch Stripe customer ${stripeCustomerId}:`, err);
+    }
+  }
+
+  // 4. Email match against auth.users (ultimate fallback)
+  const email = opts.customerEmail;
+  if (email) {
+    const { data } = await supabase
+      .from("auth.users")
+      .select("id")
+      .eq("email", email)
+      .limit(1)
+      .single();
+    if (data?.id) {
+      console.log(`Found user via email fallback (${email}): ${data.id}`);
+      return data.id;
+    }
+
+    // Try the auth schema directly
+    const { data: authData } = await supabase.rpc("get_user_id_by_email", { p_email: email });
+    if (authData) {
+      console.log(`Found user via RPC email lookup: ${authData}`);
+      return authData;
+    }
+  }
+
+  return null;
+}
+
+// ─── Event Handlers ─────────────────────────────────────────
+
+async function handleCheckoutCompleted(
+  supabase: ReturnType<typeof createClient>,
+  session: any,
+): Promise<void> {
+  const userId = session.client_reference_id;
+  const customerId = session.customer;
+  const subscriptionId = session.subscription;
+
+  if (!userId || !subscriptionId) {
+    throw new Error(
+      `checkout.session.completed missing required fields: userId=${userId} subscriptionId=${subscriptionId} sessionId=${session.id}`,
+    );
+  }
+
+  console.log(`Processing checkout.session.completed: user=${userId} customer=${customerId} sub=${subscriptionId}`);
+
+  // Fetch subscription details from Stripe
+  const stripeSub = await stripeGet(`/subscriptions/${subscriptionId}`);
+  const priceId = stripeSub.items?.data?.[0]?.price?.id;
+  if (!priceId) {
+    throw new Error(`No price ID found in subscription ${subscriptionId}`);
+  }
+
+  const planId = await getPlanIdByPriceId(supabase, priceId);
+
+  await upsertSubscription(supabase, userId, {
+    plan_id: planId,
+    status: stripeSub.status,
+    stripe_customer_id: customerId,
+    stripe_subscription_id: subscriptionId,
+    current_period_start: stripeSub.current_period_start
+      ? new Date(stripeSub.current_period_start * 1000).toISOString()
+      : null,
+    current_period_end: stripeSub.current_period_end
+      ? new Date(stripeSub.current_period_end * 1000).toISOString()
+      : null,
+    cancel_at_period_end: stripeSub.cancel_at_period_end ?? false,
+  });
+}
+
+async function handleSubscriptionCreatedOrUpdated(
+  supabase: ReturnType<typeof createClient>,
+  subscription: any,
+): Promise<void> {
+  const subscriptionId = subscription.id;
+  const customerId = subscription.customer;
+  const priceId = subscription.items?.data?.[0]?.price?.id;
+
+  if (!priceId) {
+    throw new Error(`No price ID in subscription ${subscriptionId}`);
+  }
+
+  const planId = await getPlanIdByPriceId(supabase, priceId);
+
+  const userId = await findUserId(supabase, {
+    stripeSubscriptionId: subscriptionId,
+    stripeCustomerId: customerId,
+  });
+
+  if (!userId) {
+    // For customer.subscription.created, this is expected when create-checkout hasn't stored
+    // the stripe_customer_id yet but will be handled by checkout.session.completed.
+    // Log a warning instead of throwing so we don't cause a failed webhook retry storm.
+    console.warn(
+      `⚠️ No user found for subscription ${subscriptionId} customer ${customerId}. ` +
+      `This is normal if checkout.session.completed handles it. Event will not be retried.`
+    );
+    return;
+  }
+
+  await upsertSubscription(supabase, userId, {
+    plan_id: planId,
+    status: subscription.status,
+    stripe_customer_id: customerId,
+    stripe_subscription_id: subscriptionId,
+    current_period_start: subscription.current_period_start
+      ? new Date(subscription.current_period_start * 1000).toISOString()
+      : null,
+    current_period_end: subscription.current_period_end
+      ? new Date(subscription.current_period_end * 1000).toISOString()
+      : null,
+    cancel_at_period_end: subscription.cancel_at_period_end ?? false,
+  });
+}
+
+async function handleSubscriptionDeleted(
+  supabase: ReturnType<typeof createClient>,
+  subscription: any,
+): Promise<void> {
+  const subscriptionId = subscription.id;
+  const customerId = subscription.customer;
+
+  const userId = await findUserId(supabase, {
+    stripeSubscriptionId: subscriptionId,
+    stripeCustomerId: customerId,
+  });
+
+  if (!userId) {
+    console.warn(`No user found for deleted subscription ${subscriptionId}`);
+    return;
+  }
+
+  console.log(`Cancelling subscription for user=${userId}`);
+  const { error } = await supabase
+    .from("user_subscriptions")
+    .update({
+      plan_id: "free",
+      status: "canceled",
+      stripe_subscription_id: subscriptionId,
+      cancel_at_period_end: false,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("user_id", userId);
+
+  if (error) {
+    throw new Error(`Failed to cancel subscription for user=${userId}: ${error.message}`);
+  }
+  console.log(`✅ Subscription cancelled for user=${userId}`);
+}
+
+async function handlePaymentFailed(
+  supabase: ReturnType<typeof createClient>,
+  invoice: any,
+): Promise<void> {
+  const subscriptionId = invoice.subscription;
+  const customerId = invoice.customer;
+
+  if (!subscriptionId) return; // One-time payment, not a subscription
+
+  const userId = await findUserId(supabase, {
+    stripeSubscriptionId: subscriptionId,
+    stripeCustomerId: customerId,
+  });
+
+  if (!userId) {
+    console.warn(`No user found for failed payment invoice ${invoice.id}`);
+    return;
+  }
+
+  console.log(`Marking subscription as past_due for user=${userId}`);
+  const { error } = await supabase
+    .from("user_subscriptions")
+    .update({
+      status: "past_due",
+      updated_at: new Date().toISOString(),
+    })
+    .eq("user_id", userId);
+
+  if (error) {
+    throw new Error(`Failed to mark past_due for user=${userId}: ${error.message}`);
+  }
+  console.log(`✅ Subscription marked past_due for user=${userId}`);
+}
+
+// ─── Main Handler ───────────────────────────────────────────
+Deno.serve(async (req: Request) => {
+  if (req.method !== "POST") {
+    return new Response("Method not allowed", { status: 405 });
+  }
+
+  const signature = req.headers.get("stripe-signature");
+  if (!signature) {
+    console.error("Missing stripe-signature header");
+    return new Response("Missing stripe-signature", { status: 400 });
+  }
+
+  let payload: string;
+  try {
+    payload = await req.text();
+  } catch {
+    return new Response("Failed to read request body", { status: 400 });
+  }
+
+  // Verify signature
+  const isValid = await verifyStripeSignature(payload, signature, stripeWebhookSecret);
+  if (!isValid) {
+    console.error("Invalid Stripe signature");
+    return new Response("Invalid signature", { status: 400 });
+  }
+
+  let event: any;
+  try {
+    event = JSON.parse(payload);
+  } catch {
+    return new Response("Invalid JSON payload", { status: 400 });
+  }
+
+  const supabase = createClient(supabaseUrl, supabaseServiceKey);
+  const eventType = event.type;
+  const eventId = event.id;
+
+  console.log(`Processing Stripe event: ${eventType} (${eventId})`);
+
+  try {
+    switch (eventType) {
+      case "checkout.session.completed":
+        await handleCheckoutCompleted(supabase, event.data.object);
+        break;
+
+      case "customer.subscription.created":
+      case "customer.subscription.updated":
+        await handleSubscriptionCreatedOrUpdated(supabase, event.data.object);
+        break;
+
+      case "customer.subscription.deleted":
+        await handleSubscriptionDeleted(supabase, event.data.object);
+        break;
+
+      case "invoice.payment_failed":
+        await handlePaymentFailed(supabase, event.data.object);
+        break;
+
+      default:
+        // Silently acknowledge events we don't care about
+        console.log(`Unhandled event type: ${eventType}`);
+        break;
+    }
+
+    // Return 200 on success
+    return new Response(JSON.stringify({ received: true, event: eventType }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  } catch (err) {
+    // ── KEY FIX: Return 500 on processing errors ──
+    // This causes Stripe to retry the webhook (up to 3 days).
+    // Previously we always returned 200, silently losing failed events.
+    const errMsg = err instanceof Error ? err.message : String(err);
+    console.error(`❌ Failed to process ${eventType} (${eventId}): ${errMsg}`);
+    return new Response(
+      JSON.stringify({ error: errMsg, event: eventType, event_id: eventId }),
+      {
+        status: 500,
+        headers: { "Content-Type": "application/json" },
+      },
+    );
+  }
+});

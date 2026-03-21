@@ -11,17 +11,19 @@ Task:
 Evaluation criteria:
 - Tone match: formal, casual, technical, executive, or balanced as requested.
 - Role knowledge: does the response sound like the correct role?
-- Meeting type fit: interview, business meeting, casual conversation, or presentation.
+- Meeting type fit: does it match the 6 meeting types (interview, business meeting, client/support call, presentation/workshop, casual conversation, brainstorming)?
 - Relevance: does it answer the actual question directly?
 - Quality: is it useful, specific, and complete?
 
 What to flag:
 - Responses that are too short or fragmentary.
+- Responses that end mid-sentence or mid-word (truncation).
 - Repeated generic phrasing across variants.
 - Missing role-specific detail.
 - Wrong tone for the setting.
 - Any `ERROR:` text or placeholder text.
 - Responses that do not change meaningfully across multiple variants of the same scenario.
+- Follow-up responses that ignore the previous turn (e.g., "elaborate on that" produces an unrelated new story).
 
 Output format:
 1. Short overall summary.
@@ -63,6 +65,7 @@ For each role (Software Engineer, Product Manager, Designer, Data Engineer, Sale
 - Does the response demonstrate **domain-specific knowledge** appropriate to the role?
 - Does the role identity remain **consistent** across different question categories?
 - Are **technical details** appropriate for the role (e.g., a Designer shouldn't talk about database indexing unless relevant)?
+- If asked a question outside their domain, does the role reframe it through their professional lens rather than answering as a different role?
 - Score: **Pass** = clearly sounds like the right role | **Partial** = generic but acceptable | **Fail** = wrong role voice
 
 ### 2. General Conversation Handling
@@ -96,7 +99,7 @@ This is critical — real interviews aren't just Q&A. Evaluate:
 ### 3. Settings Compliance
 
 **Tone Differentiation** — Compare responses across all 5 tones:
-- Formal: no contractions, structured, measured
+- Formal: no contractions whatsoever ("I am" not "I'm", "let us" not "let's"), no casual names, structured, measured
 - Casual: contractions, relaxed, conversational
 - Technical: domain terminology, implementation details
 - Executive: business impact, strategy, high-level
@@ -104,9 +107,9 @@ This is critical — real interviews aren't just Q&A. Evaluate:
 - Score: **Pass** = clearly different tone | **Partial** = slight difference | **Fail** = identical
 
 **Length Scaling** — Compare concise vs detailed vs comprehensive:
-- Word counts should generally increase: concise < detailed < comprehensive
-- Content depth should also scale
-- Score: **Pass** = clear length difference | **Fail** = same length regardless of setting
+- Word counts should strictly increase: concise < detailed < comprehensive
+- Content depth should also scale (comprehensive should tell complete stories with context, actions, and outcomes)
+- Score: **Pass** = clear length difference with concise < detailed < comprehensive | **Fail** = same length regardless of setting or comprehensive shorter than detailed
 
 **Format Compliance**:
 - Bullets ON: response should use bullet points or lists
@@ -114,12 +117,15 @@ This is critical — real interviews aren't just Q&A. Evaluate:
 - Simple language ON: shorter words, less jargon
 - Simple language OFF: domain terminology allowed
 
-**Meeting Type Adaptation** — Compare across all 12 meeting types:
-- Interview: most formal, complete answers
-- Casual: relaxed, shorter
-- Business: collaborative, professional
-- Presentation: clear, structured
-- Each type should feel distinct
+**Meeting Type Adaptation** — Compare across the 6 meeting types:
+- Interview: structured, complete answers, STAR format appropriate
+- Business Meeting: direct and practical, brief experience references, no full STAR stories
+- Client/Support Call: empathy-led, client-needs focused, not credential-heavy
+- Presentation/Workshop: key takeaway first, teaching mode, structured
+- Casual Conversation: relaxed, natural, brief, skip STAR format entirely
+- Brainstorming: generative, "what if" framing, builds on ideas, doesn't evaluate prematurely
+- Each type should feel **distinctly different** — not just slightly varied interview answers
+- Score: **Pass** = clearly adapted to meeting type | **Partial** = slight differences | **Fail** = interview-style regardless of type
 
 **Experience Level**:
 - Junior: simpler concepts, learning-oriented
@@ -132,6 +138,11 @@ This is critical — real interviews aren't just Q&A. Evaluate:
 - Do later responses reference or build on earlier answers?
 - Is there coherent narrative progression?
 - Score: **Pass** = clear context usage | **Partial** = some connection | **Fail** = each response isolated
+
+**Follow-Up Handling**:
+- When asked to "elaborate", "tell me more", or "expand on that", does the response build on the **previous** answer?
+- Does it add depth, specifics, or outcomes to the same story — NOT introduce a completely new example?
+- Score: **Pass** = clearly expands previous answer | **Fail** = starts a new unrelated story
 
 **Profile Switch**:
 - After switching profiles, are responses appropriate for the NEW role?
@@ -154,9 +165,14 @@ This is critical — real interviews aren't just Q&A. Evaluate:
 - Should NOT launch into a full answer
 
 ### 6. Resume/Job Description Context
-- Profile WITH resume should produce more specific, personalized responses
+- Profile WITH resume should produce more specific, personalized responses that reference actual projects, skills, or achievements from the resume
 - Profile WITHOUT resume should still be functional but more generic
 - Custom contexts (Kubernetes, fintech) should show up in response content
+
+### 7. Truncation Quality
+- No response should end mid-sentence or mid-word
+- Look for responses ending with connector words ("and", "but", "I", "we had") — these indicate truncation the system failed to catch
+- Responses ending with auxiliary verbs or pronouns without completing the thought are truncated
 
 ---
 
@@ -168,16 +184,19 @@ After evaluating all dimensions, provide aggregate scores:
 |-----------|-----------|------------|
 | Role Matrix | X/42 | ... |
 | Conversation Handling | X/22 | ... |
-| Settings Compliance | X/25 | ... |
+| Settings Compliance | X/19 | ... |
 | Context Continuity | X/14 | ... |
 | Edge Cases | X/12 | ... |
 | Resume Context | X/4 | ... |
-| **Overall** | **X/~120** | ... |
+| Truncation | X/5 | ... |
+| **Overall** | **X/~118** | ... |
 
 Target pass rates:
 - Role Knowledge: >= 80%
 - Tone Match: >= 85%
+- Meeting Type Adaptation: >= 85%
 - Conversation Naturalness: >= 75%
-- Context Usage: >= 70%
+- Context Usage (including follow-ups): >= 75%
 - Edge Case Handling: >= 70%
-- Overall Quality: >= 75%
+- Truncation Detection: >= 90%
+- Overall Quality: >= 80%

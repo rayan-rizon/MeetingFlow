@@ -185,6 +185,16 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                         SessionStore.shared.reload(for: nil)
                         await ResponseCache.shared.switchScope(userID: nil)
                         LocalWebServer.shared.stop()
+                        
+                        // Stop any active meeting and clear UI state on sign out
+                        self.stopAudioPipeline()
+                        ResponseManager.shared.startNewSession()
+                        NotificationCenter.default.post(name: .hideTranscript, object: nil)
+                        
+                        // Reset all application settings to defaults
+                        SettingsResetUtility.resetAllSettings()
+                        
+                        AppLogger.app.info("AppDelegate: session cleared after sign out")
                     }
                 }
 
@@ -284,12 +294,41 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         
         if url.host == "subscription" {
             if url.path == "/success" || url.path.hasPrefix("/success") {
-                AppLogger.app.info("Subscription successful, refreshing state...")
+                AppLogger.app.info("Subscription successful — syncing with Stripe...")
                 Task { @MainActor in
-                    // Brief delay for Stripe webhook to process
-                    try? await Task.sleep(nanoseconds: 1_500_000_000)
-                    await SubscriptionService.shared.refresh()
-                    NotificationCenter.default.post(name: .subscriptionUpgraded, object: nil)
+                    let previousPlan = SubscriptionService.shared.planId
+
+                    // Short delay to let Stripe fire its webhook first
+                    try? await Task.sleep(nanoseconds: 2_000_000_000)
+
+                    // PRIMARY: Call sync-subscription edge function (queries Stripe directly)
+                    // This bypasses webhook timing entirely as a self-healing mechanism.
+                    let synced = await SubscriptionService.shared.syncSubscription()
+
+                    if synced {
+                        AppLogger.app.info("Subscription synced via edge function. New plan: \(SubscriptionService.shared.planId)")
+                    } else {
+                        // FALLBACK: Poll DB in case the webhook beat us to it
+                        AppLogger.app.info("Sync-subscription returned false, polling DB...")
+                        let delays: [UInt64] = [2, 3, 4, 5]
+                        for (attempt, delaySec) in delays.enumerated() {
+                            try? await Task.sleep(nanoseconds: delaySec * 1_000_000_000)
+                            await SubscriptionService.shared.refresh()
+                            let newPlan = SubscriptionService.shared.planId
+                            if newPlan != previousPlan && newPlan != "free" {
+                                AppLogger.app.info("Subscription updated to '\(newPlan)' on poll attempt \(attempt + 1)")
+                                break
+                            }
+                        }
+                    }
+
+                    let newPlan = SubscriptionService.shared.planId
+                    let planName = SubscriptionService.shared.currentPlan?.name ?? newPlan.capitalized
+                    NotificationCenter.default.post(
+                        name: .subscriptionUpgraded,
+                        object: nil,
+                        userInfo: ["planName": planName, "previousPlan": previousPlan]
+                    )
                     self.showSettings(tabIdentifier: "billing")
                 }
             } else if url.path == "/cancel" || url.path.hasPrefix("/cancel") {

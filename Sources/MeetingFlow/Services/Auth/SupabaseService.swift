@@ -286,6 +286,12 @@ public final class SupabaseService: ObservableObject, @unchecked Sendable {
         refreshToken = session.refresh_token
     }
 
+    /// Clear the cached access token so the next `getAccessToken()` call forces a session refresh.
+    /// Use this to recover from 401 errors without exposing the private `refreshSession()` method.
+    public func invalidateCachedToken() {
+        accessToken = nil
+    }
+
     // MARK: - User
 
     public func getUser() async throws -> SupabaseUser {
@@ -307,61 +313,73 @@ public final class SupabaseService: ObservableObject, @unchecked Sendable {
 
     // MARK: - Authenticated Edge Function Calls
 
-    /// Make an authenticated request to a Supabase Edge Function.
-    /// Automatically retries once with a refreshed token on 401.
+    /// Make an authenticated POST request to a Supabase Edge Function.
+    /// Automatically retries once with a refreshed token on any auth failure.
     public func callEdgeFunction<T: Decodable>(
         name: String,
         body: [String: Any]? = nil,
         headers: [String: String] = [:]
     ) async throws -> T {
-        // Ensure we have a fresh token before calling
+        return try await callEdgeFunctionOnce(name: name, body: body, headers: headers, refreshIfNeeded: true)
+    }
+
+    private func callEdgeFunctionOnce<T: Decodable>(
+        name: String,
+        body: [String: Any]?,
+        headers: [String: String],
+        refreshIfNeeded: Bool
+    ) async throws -> T {
+        // 1. Get a fresh, valid token (refreshes proactively if near expiry)
         let token = try await getAccessToken()
 
-        var allHeaders = headers
-        allHeaders["Authorization"] = "Bearer \(token)"
-        allHeaders["apikey"] = Self.anonKey
+        // 2. Build request directly — no ambiguity about which token wins
+        let url = URL(string: "\(Self.projectURL)/functions/v1/\(name)")!
+        var request = URLRequest(url: url)
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(Self.anonKey, forHTTPHeaderField: "apikey")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        for (key, value) in headers {
+            request.setValue(value, forHTTPHeaderField: key)
+        }
 
+        if let body = body {
+            request.httpMethod = "POST"
+            request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        } else {
+            request.httpMethod = "GET"
+        }
+
+        // 3. Execute
+        let (data, response) = try await session.data(for: request)
+        let httpResponse = response as? HTTPURLResponse
+        let statusCode = httpResponse?.statusCode ?? 0
+
+        // 4. On auth failure, refresh once and retry
+        if (statusCode == 401 || statusCode == 403) && refreshIfNeeded {
+            AppLogger.network.warning("Edge function '\(name)' returned \(statusCode) — refreshing token and retrying...")
+            try await refreshSession()
+            return try await callEdgeFunctionOnce(name: name, body: body, headers: headers, refreshIfNeeded: false)
+        }
+
+        // 5. Validate status and decode
+        try validateResponse(response, data: data)
         do {
-            if let body = body {
-                return try await post(
-                    path: "/functions/v1/\(name)",
-                    body: body,
-                    authenticated: true,
-                    extraHeaders: allHeaders
-                )
-            } else {
-                return try await get(path: "/functions/v1/\(name)", authenticated: true, extraHeaders: allHeaders)
-            }
-        } catch let error as SupabaseError {
-            // Auto-retry once on 401 (expired token)
-            if case .apiError(let statusCode, _) = error, statusCode == 401 {
-                AppLogger.network.warning("Edge function '\(name)' returned 401 — refreshing token and retrying...")
-                try await refreshSession()
-                let refreshedToken = try await getAccessToken()
-                allHeaders["Authorization"] = "Bearer \(refreshedToken)"
-                if let body = body {
-                    return try await post(
-                        path: "/functions/v1/\(name)",
-                        body: body,
-                        authenticated: true,
-                        extraHeaders: allHeaders
-                    )
-                } else {
-                    return try await get(path: "/functions/v1/\(name)", authenticated: true, extraHeaders: allHeaders)
-                }
-            }
-            throw error
+            return try JSONDecoder().decode(T.self, from: data)
+        } catch let decodeError {
+            let body = String(data: data, encoding: .utf8) ?? "<unreadable>"
+            AppLogger.network.error("Edge function '\(name)' decode error: \(decodeError). Body: \(body, privacy: .public)")
+            throw decodeError
         }
     }
 
     /// Get current access token for direct API proxy calls.
-    /// Automatically refreshes the session if the token is missing.
+    /// Automatically refreshes the session if the token is missing or expired.
     public func getAccessToken() async throws -> String {
-        if let token = accessToken {
+        if let token = accessToken, !isTokenExpired(token) {
             return token
         }
         // Try refreshing the session to get a new token
-        AppLogger.network.info("Access token missing — attempting session refresh...")
+        AppLogger.network.info("Access token missing or expired — attempting session refresh...")
         try await refreshSession()
         guard let token = accessToken else {
             throw SupabaseError.notAuthenticated
@@ -371,6 +389,31 @@ public final class SupabaseService: ObservableObject, @unchecked Sendable {
 
     /// Get the anon key for API calls.
     public static func getAnonKey() -> String { anonKey }
+
+    /// Checks if a JWT token is expired (or will expire in the next 60 seconds).
+    private func isTokenExpired(_ token: String) -> Bool {
+        let parts = token.components(separatedBy: ".")
+        guard parts.count == 3 else { return true }
+        var base64 = parts[1]
+        base64 = base64.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        // Base64 needs length multiple of 4
+        let remainder = base64.count % 4
+        if remainder != 0 { base64 += String(repeating: "=", count: 4 - remainder) }
+        guard let data = Data(base64Encoded: base64),
+              let payload = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return true }
+        // JSONSerialization decodes JSON integers as Int (not Double/TimeInterval)
+        // so we must handle both Int and Double
+        let expInterval: TimeInterval
+        if let expInt = payload["exp"] as? Int {
+            expInterval = TimeInterval(expInt)
+        } else if let expDouble = payload["exp"] as? Double {
+            expInterval = expDouble
+        } else {
+            return true
+        }
+        // Treat token as expired 60 seconds early to give buffer
+        return Date().timeIntervalSince1970 > (expInterval - 60)
+    }
 
     // MARK: - Database Queries
 
@@ -388,8 +431,12 @@ public final class SupabaseService: ObservableObject, @unchecked Sendable {
         } else {
             periodStart = ISO8601DateFormatter().string(from: Calendar.current.date(from: Calendar.current.dateComponents([.year, .month], from: Date()))!)
         }
+        
+        // Properly URL encode the '+' in timezone offsets so PostgREST doesn't parse it as a space
+        let encodedStart = periodStart.replacingOccurrences(of: "+", with: "%2B")
+        
         return try await get(
-            path: "/rest/v1/usage_summaries?user_id=eq.\(currentUser?.id ?? "")&period_start=gte.\(periodStart)&order=period_start.desc&limit=1",
+            path: "/rest/v1/usage_summaries?user_id=eq.\(currentUser?.id ?? "")&period_start=gte.\(encodedStart)&order=period_start.desc&limit=1",
             authenticated: true
         )
     }

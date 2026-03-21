@@ -16,21 +16,54 @@ struct SubscriptionView: View {
     @State private var upgradingPlanId: String? = nil
     @State private var isAnnualBilling = false
     @State private var showSuccessBanner = false
+    @State private var successPlanName: String = ""
+    @State private var checkoutError: String? = nil
+    @State private var showCheckoutError = false
+    @State private var isManuallyRefreshing = false
+    @State private var isSyncing = false
+    @State private var refreshTimer: Timer? = nil
 
     var body: some View {
         VStack(spacing: 24) {
             // Success banner after checkout
             if showSuccessBanner {
-                HStack(spacing: 8) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundColor(.green)
-                    Text("Subscription activated successfully!")
-                        .font(.system(size: 12, weight: .semibold))
+                HStack(spacing: 10) {
+                    ZStack {
+                        Circle()
+                            .fill(Color.green.opacity(0.2))
+                            .frame(width: 28, height: 28)
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundColor(.green)
+                            .font(.system(size: 15))
+                    }
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(successPlanName.isEmpty ? "Subscription Activated" : "Upgraded to \(successPlanName)!")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(.primary)
+                        Text("Your new plan is now active")
+                            .font(.system(size: 11))
+                            .foregroundColor(.secondary)
+                    }
+                    Spacer()
+                    Button {
+                        withAnimation(.easeOut(duration: 0.2)) { showSuccessBanner = false }
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundColor(.secondary)
+                    }
+                    .buttonStyle(.plain)
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
-                .background(Color.green.opacity(0.12))
-                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .background(
+                    RoundedRectangle(cornerRadius: 10)
+                        .fill(Color.green.opacity(0.1))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10)
+                                .stroke(Color.green.opacity(0.25), lineWidth: 1)
+                        )
+                )
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
 
@@ -57,16 +90,40 @@ struct SubscriptionView: View {
         .task {
             await subscriptionService.refresh()
         }
-        .onReceive(NotificationCenter.default.publisher(for: .subscriptionUpgraded)) { _ in
+        .onAppear {
+            // Periodic refresh every 5 min to pick up Stripe admin changes
+            refreshTimer = Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { _ in
+                Task { @MainActor in
+                    await subscriptionService.refresh()
+                }
+            }
+        }
+        .onDisappear {
+            refreshTimer?.invalidate()
+            refreshTimer = nil
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .subscriptionUpgraded)) { notification in
+            // Extract plan name from notification userInfo
+            let planName = notification.userInfo?["planName"] as? String ?? ""
+            successPlanName = planName
+            // Data is already fresh from AppDelegate's syncSubscription() call
             withAnimation(.spring(response: 0.4)) {
                 showSuccessBanner = true
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
                 withAnimation(.easeOut(duration: 0.3)) {
                     showSuccessBanner = false
                 }
             }
         }
+        .alert("Checkout Failed", isPresented: $showCheckoutError, actions: {
+            Button("Try Again") {
+                // User can tap Upgrade again after dismissing
+            }
+            Button("Cancel", role: .cancel) {}
+        }, message: {
+            Text(checkoutError ?? "Could not open the checkout page. Please check your connection and try again.")
+        })
     }
 
     // MARK: - Current Plan Card
@@ -180,9 +237,14 @@ struct SubscriptionView: View {
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(.secondary)
                     Spacer()
-                    let limitStr = subscriptionService.creditLimit == -1 ? "∞" : "\(subscriptionService.creditLimit)"
-                    Text("\(Int(subscriptionService.creditsUsed)) / \(limitStr) credits")
-                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    let totalUsed = Int(subscriptionService.creditsUsed + subscriptionService.pendingLocalCredits)
+                    if subscriptionService.creditLimit == -1 {
+                        Text("\(totalUsed) / ∞ credits")
+                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    } else {
+                        Text("\(totalUsed) / \(subscriptionService.creditLimit) credits")
+                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    }
                 }
 
                 GeometryReader { geo in
@@ -200,10 +262,11 @@ struct SubscriptionView: View {
                 .frame(height: 8)
 
                 // Estimated time remaining
+                let totalUsedForRemaining = Int(subscriptionService.creditsUsed + subscriptionService.pendingLocalCredits)
                 let remaining = subscriptionService.creditLimit == -1
                     ? "Unlimited"
                     : estimatedTimeRemaining(
-                        credits: max(0, subscriptionService.creditLimit - Int(subscriptionService.creditsUsed))
+                        credits: max(0, subscriptionService.creditLimit - totalUsedForRemaining)
                       )
                 Text("≈ \(remaining) remaining")
                     .font(.system(size: 10, weight: .medium))
@@ -421,7 +484,7 @@ struct SubscriptionView: View {
                     .padding(8)
                     .background(Color.white.opacity(0.06))
                     .clipShape(RoundedRectangle(cornerRadius: 8))
-                    .onChange(of: promoCode) { _ in
+                    .onChange(of: promoCode) {
                         // Clear validation when user edits the code
                         promoIsValid = nil
                         promoMessage = nil
@@ -519,19 +582,40 @@ struct SubscriptionView: View {
                 .buttonStyle(.plain)
             }
 
-            Button(action: { Task { await subscriptionService.refresh() } }) {
+            Button(action: {
+                isSyncing = true
+                Task {
+                    // Try to sync directly with Stripe first (self-healing)
+                    let synced = await subscriptionService.syncSubscription()
+                    
+                    // Fall back to fetching from DB if sync returned false
+                    // (either because they have no Stripe customer yet, or a network error)
+                    if !synced {
+                        await subscriptionService.refresh()
+                    }
+                    
+                    await MainActor.run { isSyncing = false }
+                }
+            }) {
                 HStack {
-                    Image(systemName: "arrow.clockwise")
-                    Text("Refresh Subscription Status")
+                    if isSyncing {
+                        ProgressView()
+                            .controlSize(.small)
+                            .scaleEffect(0.7)
+                    } else {
+                        Image(systemName: "arrow.clockwise")
+                    }
+                    Text(isSyncing ? "Syncing with Stripe…" : "Refresh Subscription Status")
                     Spacer()
                 }
                 .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(isSyncing ? .primary : .secondary)
                 .padding(12)
                 .background(Color.white.opacity(0.03))
                 .clipShape(RoundedRectangle(cornerRadius: 10))
             }
             .buttonStyle(.plain)
+            .disabled(isSyncing)
 
             // Account section — only show when signed in
             if SupabaseService.shared.isAuthenticated {
@@ -573,6 +657,7 @@ struct SubscriptionView: View {
     // MARK: - Actions
 
     private func upgradeAction(_ plan: PlanRow) {
+        guard upgradingPlanId == nil else { return } // Debounce: ignore if already in-flight
         upgradingPlanId = plan.id
         Task {
             do {
@@ -581,14 +666,33 @@ struct SubscriptionView: View {
                     promoCode: promoIsValid == true ? promoCode : nil,
                     billingInterval: isAnnualBilling ? "annual" : "monthly"
                 )
-                #if canImport(AppKit)
-                NSWorkspace.shared.open(url)
-                #endif
+                await MainActor.run {
+                    upgradingPlanId = nil
+                    #if canImport(AppKit)
+                    NSWorkspace.shared.open(url)
+                    #endif
+                }
             } catch {
-                AppLogger.network.error("Checkout failed: \(error.localizedDescription)")
+                AppLogger.network.error("Checkout failed: \(error.localizedDescription, privacy: .public)")
+                await MainActor.run {
+                    upgradingPlanId = nil
+                    checkoutError = friendlyCheckoutError(error)
+                    showCheckoutError = true
+                }
             }
-            upgradingPlanId = nil
         }
+    }
+
+    private func friendlyCheckoutError(_ error: Error) -> String {
+        let msg = error.localizedDescription.lowercased()
+        if msg.contains("401") || msg.contains("unauthorized") || msg.contains("token") || msg.contains("sign in") {
+            return "Your session expired. Please sign out, sign back in, and try again."
+        } else if msg.contains("network") || msg.contains("offline") || msg.contains("connection") {
+            return "No internet connection. Please check your network and try again."
+        } else if msg.contains("404") || msg.contains("not found") {
+            return "This plan could not be found. Please restart the app and try again."
+        }
+        return "Could not open the checkout page. Please try again in a moment."
     }
 
     private func checkPromo() {

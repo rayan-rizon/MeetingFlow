@@ -445,19 +445,63 @@ public final class SubscriptionService: ObservableObject {
     }
 
     private func fetchSubscriptionArray() async throws -> [UserSubscriptionResponse] {
-        let token = try await SupabaseService.shared.getAccessToken()
-        let url = URL(string: "\(SupabaseService.restURL)/user_subscriptions?select=plan_id,status,current_period_end,current_period_start,cancel_at_period_end&limit=1")!
-        var request = URLRequest(url: url)
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.setValue(SupabaseService.getAnonKey(), forHTTPHeaderField: "apikey")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        func doFetch(token: String) async throws -> (Data, URLResponse) {
+            let url = URL(string: "\(SupabaseService.restURL)/user_subscriptions?select=plan_id,status,current_period_end,current_period_start,cancel_at_period_end&limit=1")!
+            var request = URLRequest(url: url)
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            request.setValue(SupabaseService.getAnonKey(), forHTTPHeaderField: "apikey")
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            return try await URLSession.shared.data(for: request)
+        }
 
-        let (data, response) = try await URLSession.shared.data(for: request)
+        var token = try await SupabaseService.shared.getAccessToken()
+        var (data, response) = try await doFetch(token: token)
+
+        // Auto-retry once on 401: clear cached token so getAccessToken() forces a refresh
+        if let http = response as? HTTPURLResponse, http.statusCode == 401 {
+            AppLogger.network.warning("fetchSubscriptionArray got 401 — forcing token refresh and retrying...")
+            SupabaseService.shared.invalidateCachedToken()
+            token = try await SupabaseService.shared.getAccessToken()
+            (data, response) = try await doFetch(token: token)
+        }
+
         if let httpResponse = response as? HTTPURLResponse, !(200...299).contains(httpResponse.statusCode) {
             AppLogger.network.error("fetchSubscriptionArray failed with HTTP \(httpResponse.statusCode)")
             throw SupabaseError.apiError(statusCode: httpResponse.statusCode, message: String(data: data, encoding: .utf8) ?? "Unknown error")
         }
         return try JSONDecoder().decode([UserSubscriptionResponse].self, from: data)
+    }
+
+
+    // MARK: - Stripe Sync
+
+    /// Sync the subscription state directly from Stripe, bypassing the webhook.
+    /// Calls the `sync-subscription` edge function which queries Stripe for active
+    /// subscriptions and upserts them into the database.
+    /// Returns `true` if the subscription was successfully synced (Stripe had an active plan).
+    @discardableResult
+    public func syncSubscription() async -> Bool {
+        guard SupabaseService.shared.isAuthenticated else { return false }
+
+        do {
+            let response: SyncSubscriptionResponse = try await SupabaseService.shared.callEdgeFunction(
+                name: "sync-subscription",
+                body: [String: String]()
+            )
+
+            if response.synced {
+                // Reload the full subscription state from Supabase now that it's updated
+                await refresh()
+                AppLogger.network.info("sync-subscription succeeded: plan=\(response.plan_id ?? "unknown")")
+            } else {
+                AppLogger.network.info("sync-subscription: no active Stripe subscription found (\(response.message ?? ""))")
+            }
+            return response.synced
+        } catch {
+            AppLogger.network.error("sync-subscription failed: \(error.localizedDescription, privacy: .public)")
+            // Fall through — caller will use DB polling fallback
+            return false
+        }
     }
 
     // MARK: - Checkout
@@ -619,6 +663,17 @@ struct CheckoutResponse: Codable {
     let url: String
     let session_id: String?
 }
+
+struct SyncSubscriptionResponse: Codable {
+    let synced: Bool
+    let plan_id: String?
+    let plan_name: String?
+    let status: String?
+    let message: String?
+    let current_period_end: String?
+    let stripe_subscription_id: String?
+}
+
 
 struct PortalResponse: Codable {
     let url: String

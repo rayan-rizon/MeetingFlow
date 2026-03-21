@@ -264,7 +264,7 @@ public enum ResponseQualityValidator {
             let trailingStart = strippedLast.index(after: lastSentenceEnd)
             let trailingFragment = strippedLast[trailingStart...].trimmingCharacters(in: .whitespacesAndNewlines)
             let trailingWords = trailingFragment.split(whereSeparator: { $0.isWhitespace }).count
-            if trailingWords >= 5 {
+            if trailingWords >= 2 {
                 return true
             }
         }
@@ -522,8 +522,20 @@ public enum ResponseQualityValidator {
     ]
 
     private static let trailingConnectorWords: Set<String> = [
+        // Articles & conjunctions
         "a", "an", "the", "and", "or", "but", "so", "because", "if", "when", "while",
+        // Prepositions
         "with", "for", "from", "to", "of", "in", "on", "at", "by", "into", "onto",
-        "about", "through", "using", "via", "as", "that", "which", "who", "where", "than"
+        "about", "through", "using", "via", "as", "that", "which", "who", "where", "than",
+        // Auxiliary verbs (cut-off mid-clause)
+        "had", "was", "were", "have", "has", "is", "are", "been", "being",
+        // Pronouns (cut-off mid-sentence start)
+        "I", "we", "my", "our", "they", "their", "its", "he", "she", "it",
+        // Adverbs commonly preceding cut content
+        "also", "then", "especially", "particularly", "specifically",
+        "just", "really", "very", "not", "even", "still", "already",
+        // Determiners
+        "this", "these", "those", "such", "each", "every", "both",
+        "either", "neither", "another", "other"
     ]
 }

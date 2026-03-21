@@ -1,3 +1,6 @@
+// DEPRECATED: Use ComprehensiveAIEvaluationTests instead.
+// This suite does not clear ResponseCache and references removed meeting types (13 → 6 consolidation).
+
 import XCTest
 @testable import MeetingFlow
 

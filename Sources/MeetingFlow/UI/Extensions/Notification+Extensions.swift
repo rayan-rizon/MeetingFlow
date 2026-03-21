@@ -8,6 +8,8 @@ extension Notification.Name {
     static let toggleTranscript = Notification.Name("toggleTranscript")
     /// Notification to show the transcript overlay.
     static let showTranscript = Notification.Name("showTranscript")
+    /// Notification to hide the transcript overlay.
+    static let hideTranscript = Notification.Name("hideTranscript")
     /// Request a new session — intercepted by OverlayView so the undo toast can appear.
     static let newSessionRequested = Notification.Name("newSessionRequested")
     /// Code panel visibility toggled — object is a Bool indicating shown/hidden.

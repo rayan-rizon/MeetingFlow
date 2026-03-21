@@ -37,75 +37,29 @@ struct UnifiedView: View {
                 
                 if !isResizing {
                     if colorScheme == .dark {
-                        // 1. Deep base diffusion layer
+                        // 1. Deep black foundation for high contrast
                         backgroundShape
-                            .fill(Color.black.opacity(0.15))
+                            .fill(Color.black.opacity(0.40))
+                        
+                        // 2. Thick glass material
                         backgroundShape
                             .fill(.thinMaterial)
                         
-                        // 2. Vibrant frost layer
+                        // 3. Subtle dark overlay for depth
                         backgroundShape
-                            .fill(.ultraThinMaterial)
-                        
-                        // 3. Liquid depth highlight (vibrant blue/purple soft glow)
-                        backgroundShape
-                            .fill(
-                                LinearGradient(
-                                    colors: [
-                                        Color.blue.opacity(0.08), 
-                                        Color.purple.opacity(0.04), 
-                                        Color.clear
-                                    ],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                            )
-                        
-                        // 4. Subtle center-out light refraction
-                        backgroundShape
-                            .fill(
-                                RadialGradient(
-                                    colors: [Color.white.opacity(0.02), Color.clear],
-                                    center: .center,
-                                    startRadius: 0,
-                                    endRadius: 500
-                                )
-                            )
+                            .fill(Color.black.opacity(0.15))
                     } else {
                         // 1. Frosted white foundation
                         backgroundShape
                             .fill(Color.white.opacity(0.20))
-                        backgroundShape
-                            .fill(.thinMaterial)
                         
                         // 2. Crisp glass layer
                         backgroundShape
+                            .fill(.thinMaterial)
+                        
+                        // 3. Secondary material layer for depth
+                        backgroundShape
                             .fill(.ultraThinMaterial)
-                        
-                        // 3. Liquid reflection (clean white/cyan soft gradient)
-                        backgroundShape
-                            .fill(
-                                LinearGradient(
-                                    colors: [
-                                        Color.white.opacity(0.6), 
-                                        Color.cyan.opacity(0.03), 
-                                        Color.clear
-                                    ],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                            )
-                        
-                        // 4. Refined edge glow
-                        backgroundShape
-                            .fill(
-                                RadialGradient(
-                                    colors: [Color.white.opacity(0.15), Color.clear],
-                                    center: .topLeading,
-                                    startRadius: 0,
-                                    endRadius: 300
-                                )
-                            )
                     }
                 }
             }
@@ -179,6 +133,11 @@ struct UnifiedView: View {
         .onReceive(NotificationCenter.default.publisher(for: .showTranscript)) { _ in
             withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
                 showTranscript = true
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .hideTranscript)) { _ in
+            withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
+                showTranscript = false
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

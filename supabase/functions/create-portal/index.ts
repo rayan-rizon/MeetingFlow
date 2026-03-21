@@ -1,0 +1,132 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+// ─── Environment ────────────────────────────────────────────
+const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const stripeSecretKey = Deno.env.get("STRIPE_SECRET_KEY")!;
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers":
+    "authorization, x-client-info, apikey, content-type",
+};
+
+// ─── Stripe API Helper ──────────────────────────────────────
+async function stripePost(
+  path: string,
+  params: Record<string, string>,
+): Promise<any> {
+  const body = new URLSearchParams(params);
+  const res = await fetch(`https://api.stripe.com/v1${path}`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${stripeSecretKey}`,
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: body.toString(),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(
+      `Stripe API error (${res.status}): ${data.error?.message || JSON.stringify(data)}`,
+    );
+  }
+  return data;
+}
+
+// ─── Authenticate user via Supabase JWT ─────────────────────
+async function authenticateUser(
+  req: Request,
+): Promise<{ userId: string; email: string } | Response> {
+  const authHeader = req.headers.get("Authorization");
+  if (!authHeader) {
+    return new Response(JSON.stringify({ error: "Missing authorization" }), {
+      status: 401,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+
+  const supabase = createClient(supabaseUrl, supabaseServiceKey);
+  const token = authHeader.replace("Bearer ", "");
+  const {
+    data: { user },
+    error,
+  } = await supabase.auth.getUser(token);
+
+  if (error || !user) {
+    return new Response(
+      JSON.stringify({ error: "Invalid or expired token" }),
+      {
+        status: 401,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      },
+    );
+  }
+
+  return { userId: user.id, email: user.email || "" };
+}
+
+// ─── Main Handler ───────────────────────────────────────────
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") {
+    return new Response(null, { headers: corsHeaders });
+  }
+
+  try {
+    // 1. Authenticate
+    const authResult = await authenticateUser(req);
+    if (authResult instanceof Response) return authResult;
+    const { userId } = authResult;
+
+    // 2. Parse request body
+    const { return_url = "meetingflow://settings" } = await req.json();
+
+    // 3. Look up existing Stripe customer ID
+    const supabase = createClient(supabaseUrl, supabaseServiceKey);
+    const { data: existingSub, error } = await supabase
+      .from("user_subscriptions")
+      .select("stripe_customer_id")
+      .eq("user_id", userId)
+      .limit(1)
+      .single();
+
+    if (error || !existingSub?.stripe_customer_id) {
+      return new Response(
+        JSON.stringify({
+          error: "No active subscription found. Please subscribe first.",
+        }),
+        {
+          status: 404,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        },
+      );
+    }
+
+    // 4. Create Stripe Customer Portal Session
+    const portalSession = await stripePost(
+      "/billing_portal/sessions",
+      {
+        customer: existingSub.stripe_customer_id,
+        return_url: return_url,
+      },
+    );
+
+    // 5. Return portal URL
+    return new Response(JSON.stringify({ url: portalSession.url }), {
+      status: 200,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  } catch (err) {
+    console.error("Portal creation error:", err);
+    return new Response(
+      JSON.stringify({
+        error: err instanceof Error ? err.message : "Portal creation failed",
+      }),
+      {
+        status: 500,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      },
+    );
+  }
+});

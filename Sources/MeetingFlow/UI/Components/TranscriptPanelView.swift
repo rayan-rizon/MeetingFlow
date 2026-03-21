@@ -229,22 +229,24 @@ private struct TranscriptBubble: View {
                 if isInterviewer {
                     ZStack {
                         Circle()
-                            .fill(Color.blue.opacity(colorScheme == .light ? 0.25 : 0.15))
+                            .fill(colorScheme == .light ? Color.blue.opacity(0.20) : Color.blue.opacity(0.12))
                             .frame(width: 16, height: 16)
                         Image(systemName: "person.fill")
                             .font(.system(size: 8, weight: .bold))
-                            .foregroundStyle(colorScheme == .light ? Color(red: 0, green: 0.3, blue: 0.8) : Color.blue.opacity(0.8))
+                            .foregroundStyle(colorScheme == .light ? Color(red: 0, green: 0.35, blue: 0.8) : Color.blue.opacity(0.8))
                     }
                     Text("SPEAKER")
+                        .foregroundStyle(colorScheme == .light ? Color(red: 0, green: 0.35, blue: 0.8) : Color.blue.opacity(0.85))
                 } else {
                     Text("YOU")
+                        .foregroundStyle(colorScheme == .light ? Color(red: 0, green: 0.5, blue: 0.2) : Color.green.opacity(0.85))
                     ZStack {
                         Circle()
-                            .fill(Color.green.opacity(colorScheme == .light ? 0.25 : 0.15))
+                            .fill(colorScheme == .light ? Color.green.opacity(0.20) : Color.green.opacity(0.12))
                             .frame(width: 16, height: 16)
                         Image(systemName: "person.wave.2.fill")
                             .font(.system(size: 8, weight: .bold))
-                            .foregroundStyle(colorScheme == .light ? Color(red: 0, green: 0.6, blue: 0.2) : Color.green.opacity(0.8))
+                            .foregroundStyle(colorScheme == .light ? Color(red: 0, green: 0.5, blue: 0.2) : Color.green.opacity(0.8))
                     }
                 }
 
@@ -289,61 +291,47 @@ private struct TranscriptBubble: View {
                 .padding(.vertical, 12)
                 .background(
                     ZStack {
-                        // 1. Base vibrant tint layer
+                        // 1. Foundation
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(colorScheme == .dark ? Color.black.opacity(0.32) : Color.white.opacity(0.50))
+                        
+                        // 2. Tint reflection
                         RoundedRectangle(cornerRadius: 14, style: .continuous)
                             .fill(isInterviewer 
-                                ? Color.blue.opacity(colorScheme == .light ? 0.08 : 0.12) 
-                                : Color.green.opacity(colorScheme == .light ? 0.12 : 0.10))
+                                ? Color.blue.opacity(colorScheme == .light ? 0.15 : 0.12) 
+                                : Color.green.opacity(colorScheme == .light ? 0.20 : 0.10))
                         
-                        // 2. Thick glass material
+                        // 3. Glass material
                         RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(.ultraThinMaterial)
+                            .fill(.thinMaterial)
                         
-                        // 3. Inner liquid highlight (top-left)
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(
-                                LinearGradient(
-                                    colors: [
-                                        (isInterviewer ? Color.blue : Color.green).opacity(colorScheme == .light ? 0.08 : 0.05),
-                                        Color.clear
-                                    ],
-                                    startPoint: .topLeading,
-                                    endPoint: .center
-                                )
-                            )
+                        // 4. Subtle depth overlay for dark mode
+                        if colorScheme == .dark {
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(Color.primary.opacity(0.04))
+                        }
                     }
                 )
                 .overlay(
                     ZStack {
-                        // Liquid Specular Highlight (Top Edge)
+                        // Crisp Specular Edge
                         RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .stroke(
-                                LinearGradient(
-                                    colors: [
-                                        Color.white.opacity(colorScheme == .light ? 0.9 : 0.35),
-                                        Color.clear,
-                                        Color.white.opacity(0.1)
-                                    ],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                ),
-                                lineWidth: 1.0
-                            )
+                            .stroke(Color.white.opacity(colorScheme == .light ? 0.25 : 0.10), lineWidth: 0.5)
                         
-                        // Tinted Border/Stroke
+                        // Tinted Border
                         RoundedRectangle(cornerRadius: 14, style: .continuous)
                             .strokeBorder(
                                 isPinned
-                                    ? Color.orange.opacity(0.5)
+                                    ? Color.orange.opacity(0.4)
                                     : (isInterviewer 
-                                        ? Color.blue.opacity(colorScheme == .light ? 0.3 : 0.18) 
-                                        : Color.green.opacity(colorScheme == .light ? 0.4 : 0.18)),
-                                lineWidth: isPinned ? 1.5 : 1
+                                        ? Color.blue.opacity(colorScheme == .light ? 0.55 : 0.25) 
+                                        : Color.green.opacity(colorScheme == .light ? 0.65 : 0.25)),
+                                lineWidth: isPinned ? 1.0 : 0.6
                             )
                     }
                 )
-                .shadow(color: isPinned ? Color.orange.opacity(0.15) : Color.black.opacity(colorScheme == .light ? 0.04 : 0.1), 
-                        radius: isPinned ? 8 : 6, x: 0, y: isPinned ? 4 : 3)
+                .shadow(color: isPinned ? Color.orange.opacity(0.12) : Color.black.opacity(colorScheme == .light ? 0.04 : 0.08), 
+                        radius: isPinned ? 8 : 4, x: 0, y: isPinned ? 4 : 2)
                 .animation(.easeOut(duration: 0.2), value: isPinned)
         }
         .frame(maxWidth: .infinity, alignment: isInterviewer ? .leading : .trailing)
@@ -499,19 +487,42 @@ private struct LiveTranscriptBubble: View {
                     .frame(minHeight: 44)
                     .background(
                         ZStack {
+                            // 1. Foundation
                             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .fill(accentColor.opacity(colorScheme == .light ? 0.12 : 0.08))
+                                .fill(colorScheme == .dark ? Color.black.opacity(0.32) : Color.white.opacity(0.05))
+                            
+                            // 2. Tint reflection
                             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .fill(.ultraThinMaterial)
-                                .opacity(0.15)
+                                .fill(isInterviewer 
+                                    ? Color.blue.opacity(colorScheme == .light ? 0.04 : 0.05) 
+                                    : Color.green.opacity(colorScheme == .light ? 0.06 : 0.04))
+                            
+                            // 3. Glass material
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(.thinMaterial)
+                            
+                            // 4. Subtle depth overlay for dark mode
+                            if colorScheme == .dark {
+                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    .fill(Color.primary.opacity(0.04))
+                            }
                         }
                     )
                     .overlay(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .strokeBorder(
-                                hasText ? accentColor.opacity(colorScheme == .light ? 0.4 : 0.3) : Color.primary.opacity(0.1),
-                                lineWidth: hasText ? 1.5 : 1
-                            )
+                        ZStack {
+                             // Crisp Specular Edge
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .stroke(Color.white.opacity(colorScheme == .light ? 0.25 : 0.10), lineWidth: 0.5)
+                            
+                            // Tinted Border
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .strokeBorder(
+                                    isInterviewer 
+                                        ? Color.blue.opacity(colorScheme == .light ? 0.15 : 0.08) 
+                                        : Color.green.opacity(colorScheme == .light ? 0.20 : 0.08),
+                                    lineWidth: 0.4
+                                )
+                        }
                     )
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     // Animate container sizing smoothly as text changes, but NO crossfade
