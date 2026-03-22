@@ -18,7 +18,7 @@ struct AuthFormCard: View {
     @State private var showForgotPassword = false
 
     var body: some View {
-        VStack(spacing: 20) {
+        VStack(spacing: 16) {
             // Tabs
             HStack(spacing: 0) {
                 authTabButton("Sign In", isSelected: !isSignUp) { isSignUp = false }
@@ -123,7 +123,7 @@ struct AuthFormCard: View {
             .disabled(isSubmitting || isGoogleSubmitting)
         }
         .padding(.horizontal, 32)
-        .padding(.vertical, 28)
+        .padding(.vertical, 24)
         .background(
             RoundedRectangle(cornerRadius: 24, style: .continuous)
                 .fill(Color(white: 0.08)) // Solid dark gray

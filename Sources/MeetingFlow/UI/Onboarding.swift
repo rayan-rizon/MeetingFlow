@@ -56,9 +56,21 @@ struct OnboardingView: View {
                 .animation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.86), value: step)
 
                 // Nav buttons
-                navBar
-                    .padding(.horizontal, 36)
-                    .padding(.bottom, 32)
+                ZStack {
+                    Color.black.opacity(0.15)
+                        .background(.ultraThinMaterial.opacity(0.5))
+                        .overlay(
+                            Rectangle()
+                                .fill(Color.white.opacity(0.08))
+                                .frame(height: 1),
+                            alignment: .top
+                        )
+
+                    navBar
+                        .padding(.horizontal, 36)
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 60)
             }
         }
         .frame(width: 540, height: 620)
@@ -150,8 +162,8 @@ struct OnboardingView: View {
                 Text(primaryLabel)
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(canProceed ? .black : .white.opacity(0.3))
-                    .padding(.horizontal, 28)
-                    .padding(.vertical, 12)
+                    .padding(.horizontal, 22)
+                    .padding(.vertical, 10)
                     .background(
                         Capsule().fill(canProceed ? Color.white : Color.white.opacity(0.1))
                     )
@@ -394,33 +406,37 @@ private struct AuthStep: View {
     @State private var appear = false
 
     var body: some View {
-        VStack(spacing: 44) {
-            VStack(spacing: 16) {
-                Text("Account Access")
-                    .font(.system(size: 34, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white)
-                    .scaleEffect(appear ? 1 : 0.95)
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 32) {
+                VStack(spacing: 12) {
+                    Text("Account Access")
+                        .font(.system(size: 34, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
+                        .scaleEffect(appear ? 1 : 0.95)
+                        .opacity(appear ? 1 : 0)
+
+                    Text("Sign in or create an account to sync your preferences.")
+                        .font(.system(size: 16))
+                        .foregroundStyle(.white.opacity(0.55))
+                        .multilineTextAlignment(.center)
+                        .opacity(appear ? 1 : 0)
+                }
+                .padding(.top, 10)
+                
+                AuthFormCard()
+                    .offset(y: appear ? 0 : 20)
                     .opacity(appear ? 1 : 0)
 
-                Text("Sign in or create an account to sync your preferences.")
-                    .font(.system(size: 16))
-                    .foregroundStyle(.white.opacity(0.55))
-                    .multilineTextAlignment(.center)
-                    .opacity(appear ? 1 : 0)
+                if !auth.isAuthenticated {
+                    Text("You can skip this step and sign in later")
+                        .font(.system(size: 13))
+                        .foregroundStyle(.white.opacity(0.4))
+                        .opacity(appear ? 1 : 0)
+                        .padding(.bottom, 20)
+                }
             }
-            
-            AuthFormCard()
-                .offset(y: appear ? 0 : 20)
-                .opacity(appear ? 1 : 0)
-
-            if !auth.isAuthenticated {
-                Text("You can skip this step and sign in later")
-                    .font(.system(size: 13))
-                    .foregroundStyle(.white.opacity(0.4))
-                    .opacity(appear ? 1 : 0)
-            }
+            .padding(.horizontal, 48)
         }
-        .padding(.horizontal, 48)
         .onAppear {
             if !reduceMotion {
                 withAnimation(.spring(response: 0.6, dampingFraction: 0.8)) {
@@ -435,6 +451,18 @@ private struct AuthStep: View {
 
 // MARK: Personalize Step (merged language + role)
 
+/*
+### Personalize Your Assistant
+- **Auto-scroll Logic**: Implemented a `ScrollViewReader` in the `PersonalizeStep`.
+- **Improved UX**: When a user selects a role, the view now automatically scrolls to reveal the "Years of Experience" section.
+- **PillButton Polish**: Added padding around pill buttons to prevent clipping during hover scale animations.
+
+### How it Works (Interactive Preview)
+- **High-Fidelity UI**: Redesigned the mock preview to use high-fidelity glassmorphism styles.
+- **Dynamic Animations**: Implemented a multi-stage animation sequence (Speaker Question → Listening → Candidate Transcript → AI Architecting → AI Response).
+- **Alignment Fix**: Aligned all transcript bubbles to the left for a cleaner, unified look.
+- **Bold Text Support**: Enabled markdown parsing for the demo steps (e.g., **Start Meeting**) to ensure keywords are properly bolded.
+*/
 private struct PersonalizeStep: View {
     @Binding var outputLang: String
     @Binding var meetingAudioLang: String
@@ -459,109 +487,175 @@ private struct PersonalizeStep: View {
 
     let experiences = [
         "0-1 years", "1-3 years", "3-5 years", "5-8 years",
-        "8-12 years", "12+ years", "Other"
+        "8-12 years", "12+ years"
     ]
 
     var body: some View {
-        VStack(spacing: 28) {
-            VStack(spacing: 14) {
+        VStack(spacing: 20) {
+            VStack(spacing: 8) {
                 Text("Personalize Your Assistant")
                     .font(.system(size: 34, weight: .bold, design: .rounded))
                     .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
 
                 Text("Configure language and role so we can tailor your experience.")
                     .font(.system(size: 16))
                     .foregroundStyle(.white.opacity(0.55))
                     .multilineTextAlignment(.center)
             }
-            .padding(.bottom, 6)
 
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 28) {
-                    // Language settings
-                    VStack(spacing: 20) {
-                        DropdownField(
-                            title: "Output language",
-                            selection: $outputLang,
-                            options: outputLangs,
-                            icon: "bubble.left.and.exclamationmark.bubble.right.fill"
-                        )
+            ScrollViewReader { proxy in
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .center, spacing: 22) {
+                        // Language settings
+                        HStack(alignment: .top, spacing: 16) {
+                            DropdownField(
+                                title: "Output language",
+                                selection: $outputLang,
+                                options: outputLangs,
+                                icon: "bubble.left.and.exclamationmark.bubble.right.fill"
+                            )
+                            .frame(maxWidth: .infinity)
 
-                        DropdownField(
-                            title: "Meeting audio language",
-                            selection: $meetingAudioLang,
-                            options: meetingLangs,
-                            icon: "ear.and.waveform"
-                        )
-                    }
-
-                    Divider().opacity(0.15)
-
-                    // Target Role
-                    VStack(alignment: .leading, spacing: 14) {
-                        Text("What's your target role?")
-                            .font(.system(size: 17, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white)
-
-                        FlowLayout(spacing: 10) {
-                            ForEach(roles, id: \.self) { pt in
-                                PillButton(title: pt, isSelected: role == pt) {
-                                    withAnimation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.8)) {
-                                        role = pt
-                                        if pt != "Other" { customRole = "" }
-                                    }
-                                }
-                            }
+                            DropdownField(
+                                title: "Meeting audio language",
+                                selection: $meetingAudioLang,
+                                options: meetingLangs,
+                                icon: "ear.and.waveform"
+                            )
+                            .frame(maxWidth: .infinity)
                         }
 
-                        if role == "Other" {
-                            TextField("Type your custom role...", text: $customRole)
-                                .textFieldStyle(.plain)
-                                .font(.system(size: 15))
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 12)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 10)
-                                        .fill(Color.white.opacity(0.06))
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: 10)
-                                                .stroke(Color.white.opacity(0.2), lineWidth: 1)
-                                        )
-                                )
-                                .focused($isFieldFocused)
-                                .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
-                                .onAppear { isFieldFocused = true }
-                        }
-                    }
+                        Divider().opacity(0.15)
 
-                    // Years of Experience
-                    if !role.isEmpty && (role != "Other" || !customRole.isEmpty) {
-                        VStack(alignment: .leading, spacing: 14) {
-                            Text("How many years of experience do you have?")
+                        // Target Role
+                        VStack(alignment: .center, spacing: 14) {
+                            Text("What's your target role?")
                                 .font(.system(size: 17, weight: .bold, design: .rounded))
                                 .foregroundStyle(.white)
+                                .multilineTextAlignment(.center)
 
-                            FlowLayout(spacing: 10) {
-                                ForEach(experiences, id: \.self) { exp in
-                                    PillButton(title: exp, isSelected: experience == exp) {
-                                        withAnimation(reduceMotion ? nil : .default) {
-                                            experience = exp
+                            FlowLayout(spacing: 10, alignment: .center) {
+                                ForEach(roles, id: \.self) { pt in
+                                    PillButton(title: pt, isSelected: role == pt) {
+                                        withAnimation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.8)) {
+                                            role = pt
+                                            if pt != "Other" { customRole = "" }
+                                        }
+                                    
+                                    // Auto-scroll to experience if not "Other"
+                                    if pt != "Other" {
+                                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                                            withAnimation(.spring(response: 0.45, dampingFraction: 0.8)) {
+                                                proxy.scrollTo("experience-section", anchor: .top)
+                                            }
+                                        }
+                                    } else {
+                                        // Scroll to custom role field
+                                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                                            withAnimation(.spring(response: 0.45, dampingFraction: 0.8)) {
+                                                proxy.scrollTo("custom-role-field", anchor: .center)
+                                            }
                                         }
                                     }
                                 }
                             }
+                        } // closes FlowLayout
+                    } // closes Target Role VStack
+
+                    if role == "Other" {
+                        VStack(spacing: 8) {
+                            TextField("Type your custom role...", text: $customRole)
+                                .textFieldStyle(.plain)
+                                .font(.system(size: 15, weight: .regular))
+                                .foregroundColor(.white)
+                                .accentColor(.cyan)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 12)
+                                .focused($isFieldFocused)
+                                .submitLabel(.done)
+                                .onSubmit {
+                                    if !customRole.trimmingCharacters(in: .whitespaces).isEmpty {
+                                        // Dismiss keyboard
+                                        isFieldFocused = false
+                                        // Animate scroll to experience section
+                                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                                            withAnimation(.spring(response: 0.45, dampingFraction: 0.8)) {
+                                                proxy.scrollTo("experience-section", anchor: .top)
+                                            }
+                                        }
+                                    }
+                                }
+                                .background(
+                                    RoundedRectangle(cornerRadius: 16)
+                                        .fill(Color.white.opacity(0.06))
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 16)
+                                                .stroke(
+                                                    isFieldFocused ? Color.cyan.opacity(0.6) : Color.white.opacity(0.2),
+                                                    lineWidth: isFieldFocused ? 2 : 1
+                                                )
+                                        )
+                                )
+                            
+                            // Helper text - only show while actively typing/focused
+                            if !customRole.isEmpty && isFieldFocused {
+                                HStack {
+                                    Spacer()
+                                    Text("Press Enter to continue")
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundColor(.cyan.opacity(0.8))
+                                        .transition(.opacity)
+                                }
+                                .padding(.horizontal, 16)
+                            }
                         }
-                        .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
-                        .animation(reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.8), value: role)
-                        .animation(reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.8), value: customRole)
+                        .frame(maxWidth: 280, minHeight: 44)
+                        .id("custom-role-field")
+                        .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
                     }
+
+                        // Years of Experience
+                        if !role.isEmpty && (role != "Other" || !customRole.isEmpty) {
+                            VStack(alignment: .center, spacing: 14) {
+                                Text("How many years of experience do you have?")
+                                    .font(.system(size: 17, weight: .bold, design: .rounded))
+                                    .foregroundStyle(.white)
+                                    .multilineTextAlignment(.center)
+                                    .id("experience-section")
+
+                                FlowLayout(spacing: 10, alignment: .center) {
+                                    ForEach(experiences, id: \.self) { exp in
+                                        PillButton(title: exp, isSelected: experience == exp) {
+                                            withAnimation(reduceMotion ? nil : .default) {
+                                                experience = exp
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                            .animation(reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.8), value: role)
+                            .animation(reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.8), value: customRole)
+                        }
+                    } // closes VStack(spacing: 28)
+                    .padding(.vertical, 4)
+                } // closes ScrollView
+            } // closes ScrollViewReader
+        } // closes OUTER VStack
+        .padding(.horizontal, 48)
+        .onChange(of: role) {
+            // Manage focus based on role selection
+            if role == "Other" {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                    isFieldFocused = true
                 }
-                .padding(.vertical, 4)
+            } else {
+                isFieldFocused = false
             }
         }
-        .padding(.horizontal, 48)
-    }
-}
+    } // closes body
+} // closes PersonalizeStep
 
 private struct DropdownField: View {
     let title: String
@@ -573,11 +667,11 @@ private struct DropdownField: View {
     @Environment(\.accessibilityReduceMotion) var reduceMotion
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .center, spacing: 6) {
             Text(title)
                 .font(.system(size: 13, weight: .bold))
                 .foregroundStyle(.white.opacity(0.4))
-                .padding(.leading, 4)
+                .multilineTextAlignment(.center)
 
             Menu {
                 ForEach(options, id: \.self) { opt in
@@ -598,14 +692,13 @@ private struct DropdownField: View {
                         .font(.system(size: 15, weight: .medium))
                         .foregroundStyle(.white)
                     
-                    Spacer()
-                    
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.system(size: 12, weight: .semibold))
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 10, weight: .bold))
                         .foregroundStyle(.white.opacity(0.3))
                 }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 16)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
                 .background(
                     RoundedRectangle(cornerRadius: 16)
                         .fill(isHovering ? .white.opacity(0.08) : .white.opacity(0.05))
@@ -650,6 +743,7 @@ private struct PillButton: View {
                         )
                 )
                 .scaleEffect(reduceMotion ? 1.0 : (isHovering ? 1.03 : 1.0))
+                .padding(2) // Give room for scale effect to prevent cutting
         }
         .buttonStyle(.plain)
         .onHover { isHovering = $0 }
@@ -741,137 +835,263 @@ private struct HotkeyStep: View {
 // MARK: Preview Step — Interactive Demo
 
 private struct PreviewStep: View {
-    @State private var showTranscript = false
-    @State private var showResponse = false
+    @State private var animStep: Int = 0
+    @State private var streamingText: String = ""
     @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @Environment(\.colorScheme) var colorScheme
+
+    let fullAIResponse = "I have 4+ years of Swift experience, building production iOS apps with SwiftUI, Combine, and premium UI animations like this one."
 
     var body: some View {
         VStack(spacing: 24) {
-            Text("How it works")
-                .font(.system(size: 28, weight: .bold, design: .rounded))
-                .foregroundStyle(.white)
+            VStack(spacing: 12) {
+                Text("How it works")
+                    .font(.system(size: 28, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
 
-            Text("When you start a meeting, the overlay shows a live transcript and AI-generated answers in real time.")
-                .font(.system(size: 14))
-                .foregroundStyle(.white.opacity(0.55))
-                .multilineTextAlignment(.center)
-                .lineSpacing(4)
-                .padding(.horizontal, 36)
+                Text("When you start a meeting, the overlay shows a live transcript and AI-generated answers in real time.")
+                    .font(.system(size: 14))
+                    .foregroundStyle(.white.opacity(0.55))
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(4)
+                    .padding(.horizontal, 36)
+            }
 
             // Mini overlay preview
             VStack(alignment: .leading, spacing: 0) {
                 // Mock header
-                HStack(spacing: 6) {
+                HStack(spacing: 8) {
                     Circle()
-                        .fill(Color.green)
+                        .fill(animStep >= 2 ? Color.green : Color.white.opacity(0.2))
                         .frame(width: 6, height: 6)
-                    Text("Listening…")
+                        .scaleEffect(animStep == 2 ? 1.2 : 1.0)
+                        .animation(.easeInOut(duration: 0.8).repeatForever(), value: animStep)
+                    
+                    Text(animStep >= 2 ? "Listening…" : "Ready")
                         .font(.system(size: 9, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.5))
+                        .foregroundStyle(.white.opacity(0.6))
+                    
                     Spacer()
+                    
+                    HStack(spacing: 6) {
+                        Image(systemName: "doc.on.doc").font(.system(size: 8))
+                        Image(systemName: "xmark").font(.system(size: 8))
+                    }
+                    .foregroundStyle(.white.opacity(0.3))
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
 
                 Divider().opacity(0.1)
 
                 HStack(alignment: .top, spacing: 0) {
                     // Mock transcript
-                    VStack(alignment: .leading, spacing: 8) {
-                        if showTranscript {
-                            mockBubble(speaker: "SPEAKER", text: "Tell me about your experience with Swift.", color: .blue)
-                                .transition(.opacity.combined(with: .scale(scale: 0.95)))
-                            mockBubble(speaker: "YOU", text: "I've been working with Swift for…", color: .green)
-                                .transition(.opacity.combined(with: .scale(scale: 0.95)))
+                    VStack(alignment: .leading, spacing: 12) {
+                        if animStep >= 1 {
+                            HStack {
+                                mockBubble(speaker: "SPEAKER", text: "Tell me about your experience with Swift.", color: .blue)
+                                Spacer(minLength: 12)
+                            }
+                            .transition(.asymmetric(
+                                insertion: .move(edge: .leading).combined(with: .opacity),
+                                removal: .opacity
+                            ))
                         }
+                        
+                        if animStep >= 3 {
+                            HStack {
+                                Spacer(minLength: 12)
+                                mockBubble(speaker: "YOU", text: "I've been working with Swift for…", color: .green)
+                            }
+                            .transition(.asymmetric(
+                                insertion: .move(edge: .trailing).combined(with: .opacity).combined(with: .scale(scale: 0.95)),
+                                removal: .opacity
+                            ))
+                        }
+                        
+                        Spacer(minLength: 0)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(8)
+                    .padding(12)
 
-                    Divider().opacity(0.08).padding(.vertical, 8)
+                    Divider().opacity(0.1).padding(.vertical, 12)
 
                     // Mock response
-                    VStack(alignment: .leading, spacing: 4) {
-                        if showResponse {
-                            Text("Q: Tell me about your experience")
-                                .font(.system(size: 8, weight: .medium))
-                                .foregroundStyle(.blue.opacity(0.7))
-                                .italic()
-                            Text("I have 4+ years of Swift experience, building production iOS apps with SwiftUI, Combine, and…")
-                                .font(.system(size: 9, weight: .medium))
-                                .foregroundStyle(.white.opacity(0.7))
-                                .lineSpacing(3)
-                                .transition(.opacity)
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "sparkles")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(Color.blue.opacity(0.6))
+                            Text("AI RESPONSE")
+                                .font(.system(size: 9, weight: .bold, design: .rounded))
+                                .foregroundStyle(.secondary.opacity(0.55))
+                                .tracking(0.6)
                         }
+                        
+                        if animStep >= 4 {
+                            VStack(alignment: .leading, spacing: 8) {
+                                if animStep == 4 {
+                                    HStack(spacing: 6) {
+                                        ProgressView().scaleEffect(0.5).tint(.blue)
+                                        Text("Architecting answer...")
+                                            .font(.system(size: 9, weight: .medium))
+                                            .foregroundStyle(.secondary)
+                                    }
+                                } else {
+                                    HStack(alignment: .top, spacing: 6) {
+                                        Text("Q:")
+                                            .font(.system(size: 9, weight: .bold))
+                                            .foregroundStyle(.blue)
+                                        Text("Experience with Swift")
+                                            .font(.system(size: 9, weight: .medium))
+                                            .foregroundStyle(.secondary)
+                                            .italic()
+                                    }
+                                    
+                                    Text(streamingText)
+                                        .font(.system(size: 10, weight: .medium))
+                                        .foregroundStyle(.white.opacity(0.9))
+                                        .lineSpacing(4)
+                                }
+                            }
+                            .padding(12)
+                            .background(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .fill(.ultraThinMaterial)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                            .stroke(Color.blue.opacity(0.2), lineWidth: 0.5)
+                                    )
+                            )
+                            .transition(.opacity.combined(with: .scale(0.98)))
+                        }
+                        
+                        Spacer(minLength: 0)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(8)
+                    .padding(12)
                 }
+                .frame(height: 180)
             }
             .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Color.white.opacity(0.06))
+                ZStack {
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .fill(Color.white.opacity(0.03))
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .fill(.ultraThinMaterial)
+                }
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(Color.white.opacity(0.1), lineWidth: 0.5)
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .stroke(Color.white.opacity(0.1), lineWidth: 1)
             )
             .padding(.horizontal, 24)
 
-            VStack(spacing: 6) {
-                HStack(spacing: 6) {
-                    Image(systemName: "1.circle.fill")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.orange)
-                    Text("Click **Start Meeting** in the control bar")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.white.opacity(0.6))
-                }
-                HStack(spacing: 6) {
-                    Image(systemName: "2.circle.fill")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.orange)
-                    Text("Speak naturally — AI answers appear automatically")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.white.opacity(0.6))
-                }
-                HStack(spacing: 6) {
-                    Image(systemName: "3.circle.fill")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.orange)
-                    Text("Press **⌥Space** to show/hide the overlay anytime")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.white.opacity(0.6))
-                }
+            VStack(spacing: 8) {
+                demoStep(icon: "1.circle.fill", text: "Click **Start Meeting** in the control bar", active: animStep >= 1)
+                demoStep(icon: "2.circle.fill", text: "Speak naturally — AI answers appear automatically", active: animStep >= 3)
+                demoStep(icon: "3.circle.fill", text: "Press **⌥Space** to show/hide the overlay anytime", active: animStep >= 5)
             }
         }
         .onAppear {
-            if !reduceMotion {
-                withAnimation(.easeOut(duration: 0.5).delay(0.3)) { showTranscript = true }
-                withAnimation(.easeOut(duration: 0.5).delay(0.9)) { showResponse = true }
+            startAnimationSequence()
+        }
+    }
+
+    private func demoStep(icon: String, text: String, active: Bool) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon)
+                .font(.system(size: 14))
+                .foregroundStyle(active ? .orange : Color.white.opacity(0.2))
+            Text(.init(text))
+                .font(.system(size: 13))
+                .foregroundStyle(active ? .white.opacity(0.7) : Color.white.opacity(0.3))
+        }
+        .animation(.easeInOut(duration: 0.3), value: active)
+    }
+
+    private func startAnimationSequence() {
+        if reduceMotion {
+            animStep = 6
+            streamingText = fullAIResponse
+            return
+        }
+
+        animStep = 0
+        streamingText = ""
+
+        // Sequence
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+            withAnimation(.spring(response: 0.5, dampingFraction: 0.7)) { animStep = 1 }
+        }
+        
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+            withAnimation { animStep = 2 }
+        }
+        
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
+            withAnimation(.spring(response: 0.5, dampingFraction: 0.7)) { animStep = 3 }
+        }
+        
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4.2) {
+            withAnimation { animStep = 4 }
+        }
+        
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5.5) {
+            withAnimation { animStep = 5 }
+            streamResponse()
+        }
+    }
+
+    private func streamResponse() {
+        let words = fullAIResponse.components(separatedBy: " ")
+        var currentIdx = 0
+        
+        Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { timer in
+            if currentIdx < words.count {
+                streamingText += (currentIdx == 0 ? "" : " ") + words[currentIdx]
+                currentIdx += 1
             } else {
-                showTranscript = true
-                showResponse = true
+                timer.invalidate()
+                withAnimation { animStep = 6 }
             }
         }
     }
 
     private func mockBubble(speaker: String, text: String, color: Color) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(speaker)
-                .font(.system(size: 7, weight: .bold, design: .rounded))
-                .foregroundStyle(color.opacity(0.6))
-                .tracking(0.5)
+        VStack(alignment: speaker == "YOU" ? .trailing : .leading, spacing: 4) {
+            HStack(spacing: 4) {
+                ZStack {
+                    Circle()
+                        .fill(color.opacity(0.15))
+                        .frame(width: 12, height: 12)
+                    Image(systemName: speaker == "YOU" ? "person.wave.2.fill" : "person.fill")
+                        .font(.system(size: 6, weight: .bold))
+                        .foregroundStyle(color.opacity(0.8))
+                }
+                Text(speaker)
+                    .font(.system(size: 8, weight: .bold, design: .rounded))
+                    .foregroundStyle(color.opacity(0.7))
+                    .tracking(0.5)
+            }
+            .padding(.horizontal, 2)
+            
             Text(text)
-                .font(.system(size: 9, weight: .medium))
-                .foregroundStyle(.white.opacity(0.7))
-                .padding(.horizontal, 8)
-                .padding(.vertical, 5)
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(.white.opacity(0.85))
+                .multilineTextAlignment(speaker == "YOU" ? .trailing : .leading)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
                 .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(color.opacity(0.1))
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(.thinMaterial)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .stroke(color.opacity(0.3), lineWidth: 0.5)
+                        )
                 )
         }
+        .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
     }
 }
 

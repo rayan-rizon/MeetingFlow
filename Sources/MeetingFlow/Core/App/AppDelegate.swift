@@ -524,6 +524,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
+        // CRITICAL: Activate FIRST for LSUIElement apps (status bar apps)
+        // This ensures the window appears in foreground, not background
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate(ignoringOtherApps: true)
+
         let hosting = NSHostingController(rootView: OnboardingView())
         let window = NSWindow(contentViewController: hosting)
         window.title = "Welcome to Meeting Flow"
@@ -532,13 +537,24 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         window.titleVisibility = .hidden
         window.isReleasedWhenClosed = false
         window.backgroundColor = .black
-        window.center()
+        window.setContentSize(NSSize(width: 540, height: 620))
+        
+        // Position at top middle of the main screen
+        if let screen = NSScreen.main {
+            let x = (screen.visibleFrame.width - 540) / 2 + screen.visibleFrame.minX
+            let y = screen.visibleFrame.maxY - 620 - 100 // 100pt margin from the top menu bar area
+            window.setFrameOrigin(NSPoint(x: x, y: y))
+        } else {
+            window.center()
+        }
+        
+        // Now show window and make it key
         window.makeKeyAndOrderFront(nil)
+        window.makeKey()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            NSApp.activate(ignoringOtherApps: true)
+        }
         onboardingWindow = window
-
-        // CRITICAL: Activate the app so the window actually appears
-        // LSUIElement apps don't auto-activate
-        NSApp.activate(ignoringOtherApps: true)
     }
 
     // MARK: - Window Presentation
