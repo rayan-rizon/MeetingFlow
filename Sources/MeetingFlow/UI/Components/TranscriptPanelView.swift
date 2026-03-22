@@ -26,7 +26,7 @@ struct TranscriptPanelView: View {
 
     /// History filtered by active search query and pinned state.
     private var filteredHistory: [ConversationTurn] {
-        var results = contextManager.history
+        var results = contextManager.history.filter { $0.speaker != .ai }
         
         if showingOnlyPinned {
             results = results.filter { contextManager.pinnedTurnIDs.contains($0.id) }

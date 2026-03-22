@@ -137,7 +137,7 @@ public final class ScreenCaptureViewModel: ObservableObject {
             }
 
             // 1. Capture screen
-            guard let base64 = captureService.captureScreen() else {
+            guard let base64 = await captureService.captureScreen() else {
                 errorMessage = captureService.errorMessage ?? "Screen capture failed."
                 captureStatus = ""
                 return

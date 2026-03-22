@@ -4,7 +4,8 @@ import PackageDescription
 let package = Package(
     name: "MeetingFlow",
     platforms: [
-        .macOS(.v14)
+        .macOS(.v14),
+        .macCatalyst(.v16)
     ],
     products: [
         .executable(name: "MeetingFlow", targets: ["MeetingFlow"])

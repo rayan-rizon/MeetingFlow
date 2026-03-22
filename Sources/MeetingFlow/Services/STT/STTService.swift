@@ -88,8 +88,8 @@ public final class STTService: ObservableObject {
 
     /// Timer that commits the accumulated turn after a silence period.
     /// If speech resumes before it fires, the turn continues.
-    private var turnCommitTimer: Timer?
-    private var speakerTurnCommitTimer: Timer?
+    private var turnCommitTask: Task<Void, Never>?
+    private var speakerTurnCommitTask: Task<Void, Never>?
 
     // MARK: - Deferred Commit Flags (P0 race-condition fix)
 
@@ -237,6 +237,7 @@ public final class STTService: ObservableObject {
 
     // MARK: - Per-Source Pipeline State (reference type to avoid copying large speechFrames arrays)
 
+    @MainActor
     private final class PipelineState {
         var vad = VADProcessor()
         var speechFrames: [Float] = []
@@ -287,7 +288,7 @@ public final class STTService: ObservableObject {
     private var systemPipeline = PipelineState()
 
     // MARK: - Silence Coach
-    private var silenceTimer: Timer?
+    private var silenceTimerTask: Task<Void, Never>?
     private var lastSpeechEndTime: Date?
 
     // MARK: - Private
@@ -410,28 +411,25 @@ public final class STTService: ObservableObject {
         stopSilenceTimer()
         lastSpeechEndTime = Date()
         isProlongedSilence = false
-        silenceTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
-            Task { @MainActor in
-                guard let self = self, self.isListening, !self.isSpeechDetected else { return }
-                
-                // ── Don't count model-loading time as silence ─────────────────────
-                // If the engine is still loading, reset the speech clock so the
-                // 30-second countdown doesn't advance during model warmup.
-                // This prevents follow-up suggestions from appearing before transcription is ready.
+        silenceTimerTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled else { break }
+                guard let self, self.isListening, !self.isSpeechDetected else { continue }
+
                 if self.isModelLoading {
                     self.lastSpeechEndTime = Date()
-                    return
+                    continue
                 }
-                
-                // If someone is speaking right now, update the end time
+
                 if self.micPipeline.isSpeechDetected || self.systemPipeline.isSpeechDetected || self.isSystemAudioPlayingNow {
                     self.lastSpeechEndTime = Date()
                     if self.isProlongedSilence {
                         self.isProlongedSilence = false
                     }
-                    return
+                    continue
                 }
-                
+
                 if let lastSpeech = self.lastSpeechEndTime, Date().timeIntervalSince(lastSpeech) > 30.0 {
                     if !self.isProlongedSilence {
                         self.isProlongedSilence = true
@@ -443,8 +441,8 @@ public final class STTService: ObservableObject {
     }
 
     private func stopSilenceTimer() {
-        silenceTimer?.invalidate()
-        silenceTimer = nil
+        silenceTimerTask?.cancel()
+        silenceTimerTask = nil
         isProlongedSilence = false
     }
     
@@ -611,8 +609,8 @@ public final class STTService: ObservableObject {
                 
                 // Cancel turn commit timer — user resumed speaking, continue the turn
                 if source == .microphone {
-                    turnCommitTimer?.invalidate()
-                    turnCommitTimer = nil
+                    turnCommitTask?.cancel()
+                    turnCommitTask = nil
                     micCommitDeferredPending = false
                     
                     // Continuation detection: if speech resumes within continuationWindow
@@ -620,8 +618,8 @@ public final class STTService: ObservableObject {
                     // Otherwise it's a new turn — but DON'T clear here; let commit timer handle it.
                     // The confirmed transcript persists until committed.
                 } else {
-                    speakerTurnCommitTimer?.invalidate()
-                    speakerTurnCommitTimer = nil
+                    speakerTurnCommitTask?.cancel()
+                    speakerTurnCommitTask = nil
                     speakerCommitDeferredPending = false
                 }
             }
@@ -1477,16 +1475,18 @@ public final class STTService: ObservableObject {
         )
 
         if source == .microphone {
-            turnCommitTimer?.invalidate()
-            turnCommitTimer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [weak self] _ in
-                guard let self else { return }
-                Task { @MainActor in self.commitPendingTurn(source: .microphone) }
+            turnCommitTask?.cancel()
+            turnCommitTask = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(delay))
+                guard !Task.isCancelled, let self else { return }
+                self.commitPendingTurn(source: .microphone)
             }
         } else {
-            speakerTurnCommitTimer?.invalidate()
-            speakerTurnCommitTimer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [weak self] _ in
-                guard let self else { return }
-                Task { @MainActor in self.commitPendingTurn(source: .systemAudio) }
+            speakerTurnCommitTask?.cancel()
+            speakerTurnCommitTask = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(delay))
+                guard !Task.isCancelled, let self else { return }
+                self.commitPendingTurn(source: .systemAudio)
             }
         }
     }
@@ -1504,13 +1504,13 @@ public final class STTService: ObservableObject {
         if source == .microphone {
             text = confirmedMicTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
             confirmedMicTranscript = ""
-            turnCommitTimer?.invalidate()
-            turnCommitTimer = nil
+            turnCommitTask?.cancel()
+            turnCommitTask = nil
         } else {
             text = confirmedSpeakerTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
             confirmedSpeakerTranscript = ""
-            speakerTurnCommitTimer?.invalidate()
-            speakerTurnCommitTimer = nil
+            speakerTurnCommitTask?.cancel()
+            speakerTurnCommitTask = nil
         }
 
         guard !text.isEmpty else {
@@ -1587,12 +1587,12 @@ public final class STTService: ObservableObject {
         AppLogger.stt.debug("💬 Turn committed — partial cleared immediately")
     }
 
-    /// Cancel all pending turn commit timers.
+    /// Cancel all pending turn commit tasks.
     private func cancelTurnCommitTimers() {
-        turnCommitTimer?.invalidate()
-        turnCommitTimer = nil
-        speakerTurnCommitTimer?.invalidate()
-        speakerTurnCommitTimer = nil
+        turnCommitTask?.cancel()
+        turnCommitTask = nil
+        speakerTurnCommitTask?.cancel()
+        speakerTurnCommitTask = nil
     }
 
     nonisolated static func commitDelay(engine: TranscriptionEngine, hasConfirmedText: Bool) -> TimeInterval {

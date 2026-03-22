@@ -172,6 +172,8 @@ struct InstantText: View {
 // MARK: - Streaming Text View
 
 /// A wrapper for streaming AI text that handles both typewriter and instant modes.
+/// During streaming, markdown is sanitized (unclosed markers are closed) so bold/italic
+/// render correctly even before the full response arrives.
 @MainActor
 struct StreamingTextView: View {
     let text: String
@@ -179,12 +181,59 @@ struct StreamingTextView: View {
     var fontSize: CGFloat = 13
     var weight: Font.Weight = .regular
 
+    @State private var cursorVisible = true
+
     var body: some View {
         if isStreaming {
-            InstantText(text: text, fontSize: fontSize, weight: .medium)
+            HStack(alignment: .lastTextBaseline, spacing: 0) {
+                streamingMarkdownText
+                    .font(.system(size: fontSize, weight: .medium, design: .default))
+                    .foregroundStyle(.primary.opacity(0.95))
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .animation(.easeOut(duration: 0.1), value: text)
+
+                Text("▊")
+                    .font(.system(size: fontSize - 1, weight: .medium))
+                    .foregroundStyle(Color.blue.opacity(cursorVisible ? 0.6 : 0.0))
+                    .animation(.easeInOut(duration: 0.5).repeatForever(autoreverses: true), value: cursorVisible)
+                    .onAppear { cursorVisible.toggle() }
+            }
+            .transition(.opacity)
         } else {
             FormattedResponseText(text: text, fontSize: fontSize, weight: .medium)
+                .transition(.opacity)
         }
+    }
+
+    /// Renders streaming text with markdown, sanitizing unclosed markers.
+    private var streamingMarkdownText: Text {
+        let sanitized = Self.sanitizeStreamingMarkdown(text)
+        if let attributed = try? AttributedString(markdown: sanitized) {
+            return Text(attributed)
+        }
+        return Text(text)
+    }
+
+    /// Closes unclosed markdown bold/italic markers so partial text renders correctly.
+    static func sanitizeStreamingMarkdown(_ text: String) -> String {
+        var result = text
+
+        // Count occurrences of ** (bold markers)
+        let boldCount = result.components(separatedBy: "**").count - 1
+        if boldCount % 2 != 0 {
+            // Odd number of ** means one is unclosed — close it
+            result += "**"
+        }
+
+        // Count standalone * (italic) — exclude ** which we already handled
+        let withoutBold = result.replacingOccurrences(of: "**", with: "")
+        let italicCount = withoutBold.filter({ $0 == "*" }).count
+        if italicCount % 2 != 0 {
+            result += "*"
+        }
+
+        return result
     }
 }
 

@@ -65,6 +65,15 @@ public final class SubscriptionService: ObservableObject {
 
     public var canStartBillableRequest: Bool {
         guard let currentPlan, let usageSummary else { return false }
+        // Block billable requests when offline beyond the grace period.
+        // Cached data older than 24h cannot be trusted for credit enforcement.
+        if isUsingCachedData {
+            let cachedTimestamp = UserDefaults.standard.double(forKey: Self.cachedRefreshDateKey)
+            if cachedTimestamp > 0 {
+                let age = Date().timeIntervalSince1970 - cachedTimestamp
+                if age > Self.gracePeriodSeconds { return false }
+            }
+        }
         if currentPlan.credit_limit < 0 { return true }  // unlimited plan
         return (usageSummary.total_credits + pendingLocalCredits) < Double(currentPlan.credit_limit)
     }

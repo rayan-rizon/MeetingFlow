@@ -17,10 +17,11 @@ final class ComprehensiveAIEvaluationTests: XCTestCase {
     static var testStartTime: Date = Date()
 
     private static var cacheCleared = false
+    private static var signedIn = false
 
     override func setUp() {
         super.setUp()
-        testHarness = ResponseTestHarness(responseManager: ResponseManager.shared)
+        testHarness = ResponseTestHarness(responseManager: ResponseManager.shared, minRequestIntervalSeconds: 2.0)
 
         // Clear response cache ONCE so prompt changes are evaluated with fresh API calls
         if !Self.cacheCleared {
@@ -31,6 +32,21 @@ final class ComprehensiveAIEvaluationTests: XCTestCase {
             }
             wait(for: [cacheExpectation], timeout: 5)
             Self.cacheCleared = true
+        }
+
+        // Sign in as premium user ONCE so the Supabase proxy allows unlimited API calls.
+        // Password is read from TEST_PREMIUM_PASSWORD env var — set in Xcode scheme or CI secrets.
+        if !Self.signedIn {
+            let password = ProcessInfo.processInfo.environment["TEST_PREMIUM_PASSWORD"] ?? ""
+            if !password.isEmpty {
+                let signInExpectation = XCTestExpectation(description: "Sign in as premium user")
+                Task {
+                    try? await SupabaseService.shared.signIn(email: "alexius.rizon@gmail.com", password: password)
+                    signInExpectation.fulfill()
+                }
+                wait(for: [signInExpectation], timeout: 15)
+            }
+            Self.signedIn = true
         }
 
         let timestamp = ISO8601DateFormatter().string(from: Date())

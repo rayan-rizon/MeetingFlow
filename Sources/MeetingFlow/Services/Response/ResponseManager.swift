@@ -440,7 +440,8 @@ public final class ResponseManager: ObservableObject {
         var lastHealthCheckLength = 0
 
         do {
-            let model = selectedPrimaryModel()
+            let useAdaptive = UserDefaults.standard.bool(forKey: "adaptiveModelSelection")
+            let model = useAdaptive ? costOptimizedModel(for: turn) : selectedPrimaryModel()
             primaryRequestsThisSession += 1
             let stream = await apiClient.streamResponseEvents(
                 prompt: prompt,
@@ -710,9 +711,10 @@ public final class ResponseManager: ObservableObject {
 
             let confidence = quality.requiresReplacement ? Float(0.65) : quality.adjustedConfidence
 
+            let sanitizedText = ResponseOutputSanitizer.sanitize(fullText)
             let response = AIResponse(
                 id: responseId,
-                text: fullText,
+                text: sanitizedText,
                 questionText: turn.text,
                 model: model,
                 confidence: confidence,
@@ -936,9 +938,20 @@ public final class ResponseManager: ObservableObject {
         selectedAlternativeIndex = 0
         questionsAnswered += 1
         updateCostEstimate()
-        
+
+        // Register the AI response in conversation history so follow-up anchor
+        // injection can reference the actual previous answer (not a user turn).
+        let aiTurn = ConversationTurn(
+            id: response.id,
+            speaker: .ai,
+            text: response.text,
+            confidence: response.confidence,
+            questionCategory: response.questionCategory
+        )
+        context.addTurn(aiTurn)
+
         scheduleUsageRefresh()
-        
+
         EventBus.shared.publish(.responseComplete(response))
         AppLogger.ai.info("Response delivered: \(response.latencyMs, privacy: .public)ms confidence=\(response.confidence, privacy: .public) template=\(response.isTemplate, privacy: .public)")
     }
@@ -1341,6 +1354,21 @@ public final class ResponseManager: ObservableObject {
     private func selectedPrimaryModel() -> GeminiModel {
         let selected = UserDefaults.standard.string(forKey: "selectedModel")
         return SubscriptionService.shared.effectiveModel(from: selected)
+    }
+
+    /// Selects a cost-optimized model for simple question categories.
+    /// Uses the cheaper flash-lite model for small talk, fillers, and acknowledgements
+    /// while preserving the user's selected model for substantive questions.
+    private func costOptimizedModel(for turn: ConversationTurn) -> GeminiModel {
+        let simpleCategories: Set<QuestionCategory> = [.smallTalk, .unknown]
+        let simpleIntents: Set<UtteranceIntent> = [.filler, .acknowledgement, .scheduling]
+
+        if simpleCategories.contains(turn.questionCategory) || simpleIntents.contains(turn.utteranceIntent) {
+            if SubscriptionService.shared.isModelAllowed(.gemini25FlashLite) {
+                return .gemini25FlashLite
+            }
+        }
+        return selectedPrimaryModel()
     }
 
     private static func estimateTokens(in text: String, languageCode: String?) -> Int {

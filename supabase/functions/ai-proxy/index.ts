@@ -55,14 +55,15 @@ async function checkPlanAndUsage(userId: string): Promise<{
   const { data, error } = await supabase.rpc("check_usage_limit_v2", { p_user_id: userId });
 
   if (error) {
-    // RPC failure — fail-open with conservative defaults so a DB hiccup
-    // doesn't block all users. Log for monitoring.
+    // RPC failure — fail-open with heavily restricted defaults.
+    // Allow only the cheapest model at reduced rate so a DB hiccup
+    // doesn't fully block users, but prevents abuse during outages.
     console.error("check_usage_limit_v2 RPC error:", error.message, error.code);
     return {
-      allowed: true,  // fail-open: don't punish users for our DB errors
-      planId: "free", maxRpm: 8,
+      allowed: true,
+      planId: "free", maxRpm: 3,
       allowedModels: ["gemini-2.5-flash-lite"],
-      creditsUsed: 0, creditsLimit: 100,
+      creditsUsed: 0, creditsLimit: 10,
       error: error.message,
     };
   }
@@ -353,7 +354,7 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    supabase.rpc("increment_usage_v2", {
+    const logUsage = () => supabase.rpc("increment_usage_v2", {
       p_user_id: user.id,
       p_request_type: requestType,
       p_model: requestedModel,
@@ -361,7 +362,15 @@ Deno.serve(async (req: Request) => {
       p_tokens_out: 0,
       p_duration_seconds: durationSeconds,
       p_credits_cost: creditsCost,
-    }).then(() => {}).catch((err: Error) => console.error("Usage log error:", err));
+    });
+    logUsage()
+      .then(({ error: logErr }) => {
+        if (logErr) {
+          console.error("Usage log failed, retrying:", logErr.message);
+          return logUsage();
+        }
+      })
+      .catch((err: Error) => console.error("Usage log retry failed:", err));
 
     return response;
   } catch (err) {

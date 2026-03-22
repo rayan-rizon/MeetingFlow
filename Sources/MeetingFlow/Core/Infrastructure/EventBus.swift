@@ -76,7 +76,6 @@ public final class EventBus: @unchecked Sendable {
     // MARK: - Internal Subject
 
     private let subject = PassthroughSubject<AppEvent, Never>()
-    private var cancellables = Set<AnyCancellable>()
 
     // MARK: - Publish
 

@@ -23,6 +23,8 @@ public actor ResponseCache {
     private var accessTimestamps: [String: Date] = [:]  // O(1) LRU tracking
     private var database: Connection?
     private var currentScopeID = LocalDataScope.signedOutScope
+    private var isReady = false
+    private var readyWaiters: [CheckedContinuation<Void, Never>] = []
 
     // SQLite table/columns
     private let table        = Table("responses")
@@ -81,9 +83,27 @@ public actor ResponseCache {
 
             database = db
             warmMemoryCache()
+            isReady = true
+            for waiter in readyWaiters { waiter.resume() }
+            readyWaiters.removeAll()
             AppLogger.cache.info("ResponseCache: database ready")
         } catch {
             AppLogger.logError(error, context: "ResponseCache.setupDatabase", logger: AppLogger.cache)
+            isReady = true
+            for waiter in readyWaiters { waiter.resume() }
+            readyWaiters.removeAll()
+        }
+    }
+
+    /// Wait until the database is initialized before performing operations.
+    private func ensureReady() async {
+        guard !isReady else { return }
+        await withCheckedContinuation { continuation in
+            if isReady {
+                continuation.resume()
+            } else {
+                readyWaiters.append(continuation)
+            }
         }
     }
 
@@ -450,25 +470,27 @@ public actor ResponseCache {
         let query = table.filter(colKey == key).limit(1)
         guard let row = try? db.pluck(query) else { return nil }
 
+        let decryptedAnswer = decryptIfNeeded(row[colAnswer])
         return CacheEntry(
             key: row[colKey],
-            answer: row[colAnswer],
+            answer: decryptedAnswer,
             model: row[colModel],
             confidence: Float(row[colConfidence]),
             questionCategory: row[colCategory],
             hitCount: row[colHitCount],
             createdAt: row[colCreatedAt],
             lastAccessedAt: row[colAccessedAt],
-            tokenCount: row[colAnswer].count / 4
+            tokenCount: decryptedAnswer.count / 4
         )
     }
 
     private func persistToDatabase(_ entry: CacheEntry) {
         guard let db = database else { return }
         do {
+            let encryptedAnswer = encryptIfPossible(entry.answer)
             try db.run(table.insert(or: .replace,
                 colKey       <- entry.key,
-                colAnswer    <- entry.answer,
+                colAnswer    <- encryptedAnswer,
                 colModel     <- entry.model,
                 colConfidence <- Double(entry.confidence),
                 colCategory  <- entry.questionCategory,
@@ -478,6 +500,43 @@ public actor ResponseCache {
             ))
         } catch {
             AppLogger.logError(error, context: "ResponseCache.persist", logger: AppLogger.cache)
+        }
+    }
+
+    // MARK: - Field-Level Encryption
+
+    private lazy var encryptionKey: SymmetricKey? = {
+        if let existing = try? KeychainService.retrieve(key: KeychainService.Keys.dbEncryptionKey),
+           let keyData = Data(base64Encoded: existing) {
+            return SymmetricKey(data: keyData)
+        }
+        let key = SymmetricKey(size: .bits256)
+        let keyData = key.withUnsafeBytes { Data($0) }
+        try? KeychainService.store(key: KeychainService.Keys.dbEncryptionKey, value: keyData.base64EncodedString())
+        return key
+    }()
+
+    private func encryptIfPossible(_ plaintext: String) -> String {
+        guard let key = encryptionKey,
+              let data = plaintext.data(using: .utf8) else { return plaintext }
+        do {
+            let sealed = try AES.GCM.seal(data, using: key)
+            return sealed.combined?.base64EncodedString() ?? plaintext
+        } catch {
+            return plaintext
+        }
+    }
+
+    private func decryptIfNeeded(_ stored: String) -> String {
+        guard let key = encryptionKey,
+              let combined = Data(base64Encoded: stored) else { return stored }
+        do {
+            let box = try AES.GCM.SealedBox(combined: combined)
+            let decrypted = try AES.GCM.open(box, using: key)
+            return String(data: decrypted, encoding: .utf8) ?? stored
+        } catch {
+            // Not encrypted (legacy data) or decryption failed — return as-is
+            return stored
         }
     }
 
@@ -495,16 +554,17 @@ public actor ResponseCache {
 
         let rows = (try? db.prepare(recent)) ?? AnySequence([])
         for row in rows {
+            let decryptedAnswer = decryptIfNeeded(row[colAnswer])
             let entry = CacheEntry(
                 key: row[colKey],
-                answer: row[colAnswer],
+                answer: decryptedAnswer,
                 model: row[colModel],
                 confidence: Float(row[colConfidence]),
                 questionCategory: row[colCategory],
                 hitCount: row[colHitCount],
                 createdAt: row[colCreatedAt],
                 lastAccessedAt: row[colAccessedAt],
-                tokenCount: row[colAnswer].count / 4
+                tokenCount: decryptedAnswer.count / 4
             )
             if !entry.isExpired { insertToMemory(entry) }
         }

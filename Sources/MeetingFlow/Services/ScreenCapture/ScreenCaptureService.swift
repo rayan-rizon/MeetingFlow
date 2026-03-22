@@ -1,6 +1,7 @@
 import AppKit
 import CoreGraphics
 import Foundation
+import ScreenCaptureKit
 
 // MARK: - ScreenCaptureService
 
@@ -34,7 +35,7 @@ public final class ScreenCaptureService: ObservableObject {
 
     /// Captures the full screen, excluding the app's own overlay window.
     /// Returns a base64-encoded JPEG string, or nil if capture fails or user is on free plan.
-    public func captureScreen() -> String? {
+    public func captureScreen() async -> String? {
         // Premium gate
         guard !SubscriptionService.shared.isFreePlan else {
             errorMessage = "Screen capture is available on Starter plan and above."
@@ -75,15 +76,9 @@ public final class ScreenCaptureService: ObservableObject {
         SubscriptionService.shared.recordCapture()
         SubscriptionService.shared.recordAction("capture")
 
-        // Capture full screen excluding our own window
-        guard let screenImage = CGWindowListCreateImage(
-            CGRect.null,
-            .optionOnScreenOnly,
-            kCGNullWindowID,
-            [.bestResolution, .boundsIgnoreFraming]
-        ) else {
+        guard let screenImage = await captureImage(rect: nil) else {
             errorMessage = "Screen capture failed. Check Screen Recording permissions."
-            AppLogger.ai.error("CGWindowListCreateImage returned nil")
+            AppLogger.ai.error("ScreenCaptureKit screenshot capture returned nil")
             return nil
         }
 
@@ -96,7 +91,7 @@ public final class ScreenCaptureService: ObservableObject {
     }
 
     /// Captures a specific region of the screen.
-    public func captureRegion(_ rect: CGRect) -> String? {
+    public func captureRegion(_ rect: CGRect) async -> String? {
         guard !SubscriptionService.shared.isFreePlan else {
             errorMessage = "Screen capture is available on Starter plan and above."
             return nil
@@ -106,12 +101,7 @@ public final class ScreenCaptureService: ObservableObject {
         errorMessage = nil
         defer { isCapturing = false }
 
-        guard let screenImage = CGWindowListCreateImage(
-            rect,
-            .optionOnScreenOnly,
-            kCGNullWindowID,
-            [.bestResolution, .boundsIgnoreFraming]
-        ) else {
+        guard let screenImage = await captureImage(rect: rect) else {
             errorMessage = "Region capture failed."
             return nil
         }
@@ -177,19 +167,89 @@ public final class ScreenCaptureService: ObservableObject {
         return context.makeImage() ?? image
     }
 
+    // MARK: - ScreenCaptureKit
+
+    /// Captures a screenshot using ScreenCaptureKit.
+    /// If `rect` is provided, captures the intersecting region on the best matching display.
+    private func captureImage(rect: CGRect?) async -> CGImage? {
+        do {
+            let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+            guard let display = targetDisplay(from: content.displays, for: rect) else {
+                AppLogger.ai.error("ScreenCaptureKit found no capture display")
+                return nil
+            }
+
+            let excludedApps = content.applications.filter { app in
+                app.bundleIdentifier == Bundle.main.bundleIdentifier
+            }
+            let filter = SCContentFilter(
+                display: display,
+                excludingApplications: excludedApps,
+                exceptingWindows: []
+            )
+
+            let configuration = SCStreamConfiguration()
+            configuration.capturesAudio = false
+
+            let displayBounds = CGDisplayBounds(display.displayID)
+            if let rect {
+                let captureRect = rect.intersection(displayBounds)
+                guard !captureRect.isNull, !captureRect.isEmpty else {
+                    AppLogger.ai.warning("Requested region does not intersect any display")
+                    return nil
+                }
+
+                configuration.sourceRect = CGRect(
+                    x: captureRect.origin.x - displayBounds.origin.x,
+                    y: captureRect.origin.y - displayBounds.origin.y,
+                    width: captureRect.width,
+                    height: captureRect.height
+                )
+                configuration.width = max(1, Int(captureRect.width))
+                configuration.height = max(1, Int(captureRect.height))
+            } else {
+                configuration.width = max(1, Int(displayBounds.width))
+                configuration.height = max(1, Int(displayBounds.height))
+            }
+
+            return try await SCScreenshotManager.captureImage(
+                contentFilter: filter,
+                configuration: configuration
+            )
+        } catch {
+            AppLogger.ai.error("ScreenCaptureKit capture failed: \(error.localizedDescription)")
+            return nil
+        }
+    }
+
+    private func targetDisplay(from displays: [SCDisplay], for rect: CGRect?) -> SCDisplay? {
+        guard !displays.isEmpty else { return nil }
+
+        guard let rect else {
+            if let mainScreen = NSScreen.main,
+               let screenNumber = mainScreen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber,
+               let matching = displays.first(where: { $0.displayID == CGDirectDisplayID(screenNumber.uint32Value) }) {
+                return matching
+            }
+            return displays.first
+        }
+
+        return displays.max { lhs, rhs in
+            intersectionArea(rect, CGDisplayBounds(lhs.displayID)) < intersectionArea(rect, CGDisplayBounds(rhs.displayID))
+        }
+    }
+
+    private func intersectionArea(_ lhs: CGRect, _ rhs: CGRect) -> CGFloat {
+        let intersection = lhs.intersection(rhs)
+        guard !intersection.isNull, !intersection.isEmpty else { return 0 }
+        return intersection.width * intersection.height
+    }
+
     // MARK: - Permissions
 
     /// Checks if the app has Screen Recording permission.
     public var hasScreenRecordingPermission: Bool {
-        // CGWindowListCreateImage returns nil if no permission,
-        // but we can also check proactively with a zero-size capture
-        let testImage = CGWindowListCreateImage(
-            CGRect(x: 0, y: 0, width: 1, height: 1),
-            .optionOnScreenOnly,
-            kCGNullWindowID,
-            []
-        )
-        return testImage != nil
+        CGPreflightScreenCaptureAccess()
     }
 
     /// Resets capture state.

@@ -185,14 +185,14 @@ public enum AppConfig {
     /// Maximum sentences to retain per compressed (non-verbatim) history turn.
     public static let compressedHistoryMaxSentences: Int = 2
     /// Minimum words in a partial transcription before triggering speculative generation.
-    public static let speculativeMinWords: Int = 8
+    public static let speculativeMinWords: Int = 12
     /// Jaccard word similarity threshold between partial and final transcription.
     /// Above this, the speculative response is reused instead of regenerating.
-    public static let speculativeSimilarityThreshold: Double = 0.7
+    public static let speculativeSimilarityThreshold: Double = 0.85
     /// Rolling speculative hit rate threshold (%). Below this, speculation is disabled.
-    public static let speculativeMinHitRatePercent: Double = 30.0
+    public static let speculativeMinHitRatePercent: Double = 40.0
     /// Warm-up period: allow this many speculative attempts before gating on hit rate.
-    public static let speculativeMinAttemptsBeforeGating: Int = 5
+    public static let speculativeMinAttemptsBeforeGating: Int = 3
     /// Interval (in accumulated characters) between mid-stream health checks.
     public static let streamHealthCheckIntervalChars: Int = 200
     /// Jaccard character similarity threshold for repetition detection in stream.

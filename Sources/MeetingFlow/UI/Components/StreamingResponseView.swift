@@ -99,11 +99,13 @@ struct StreamingResponseView: View {
                     .lineSpacing(5)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 12)
+                    .transition(.opacity)
                 } else if let response = displayedResponse {
                     FormattedResponseText(text: response.text, fontSize: fontSize)
                         .lineSpacing(5)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 12)
+                        .transition(.opacity)
                 } else if responseManager.isGenerating {
                     VStack(alignment: .leading, spacing: 8) {
                         ShimmerLine(width: 280)
@@ -114,6 +116,22 @@ struct StreamingResponseView: View {
                     .padding(.vertical, 12)
                     .transition(.opacity)
                 }
+            }
+            .animation(.easeInOut(duration: 0.25), value: streamingText.isEmpty)
+
+            // ── Status line during generation ────────────────────────────────
+            if responseManager.isGenerating && streamingText.isEmpty {
+                HStack(spacing: 6) {
+                    ProgressView()
+                        .controlSize(.mini)
+                        .scaleEffect(0.7)
+                    Text("Architecting answer...")
+                        .font(.system(size: 10, weight: .medium, design: .rounded))
+                        .foregroundStyle(.secondary.opacity(0.6))
+                }
+                .padding(.horizontal, 14)
+                .padding(.bottom, 10)
+                .transition(.opacity)
             }
         }
         .background(
