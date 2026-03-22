@@ -183,7 +183,7 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
         case .standard:
             return (3, 5, 50, 140)
         case .expanded:
-            return (4, 7, 100, 220)
+            return (5, 9, 200, 350)
         }
     }
 
@@ -203,7 +203,7 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
         case (.comprehensive, .micro): baseBudget = 96
         case (.comprehensive, .short): baseBudget = 224
         case (.comprehensive, .standard): baseBudget = 448
-        case (.comprehensive, .expanded): baseBudget = 832
+        case (.comprehensive, .expanded): baseBudget = 1024
         }
 
         return min(baseBudget * multiplier, profile.length.maxOutputTokens)

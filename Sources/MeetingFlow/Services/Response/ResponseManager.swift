@@ -362,7 +362,7 @@ public final class ResponseManager: ObservableObject {
                 await PerformanceProfiler.shared.recordCacheAccess(hit: true)
                 let response = AIResponse(
                     id: responseId,
-                    text: cached.answer,
+                    text: ResponseOutputSanitizer.sanitize(cached.answer),
                     questionText: turn.text,
                     model: GeminiModel(rawValue: cached.model) ?? .gemini25Flash,
                     confidence: cached.confidence,
@@ -379,7 +379,7 @@ public final class ResponseManager: ObservableObject {
             if let speculative = consumeSpeculativeResponse(for: turn.text) {
                 let response = AIResponse(
                     id: responseId,
-                    text: speculative,
+                    text: ResponseOutputSanitizer.sanitize(speculative),
                     questionText: turn.text,
                     model: AppConfig.fallbackGeminiModel,
                     confidence: 0.75,

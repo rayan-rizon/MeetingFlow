@@ -41,12 +41,13 @@ enum ResponseOutputSanitizer {
                 } ?? result
         }
 
-        // 5. Strip unresolved placeholder tokens — covers both lowercase and uppercase starts
-        //    e.g. [mention a specific...], [Insert company name], [Your experience with...]
+        // 5. Strip unresolved placeholder tokens — covers lowercase, capitalized, ALL CAPS, and multi-word
+        //    e.g. [mention a specific...], [Insert company name], [Previous Company Name], [YOUR EXPERIENCE]
+        //    Broad pattern: any [content] where content is 3+ non-bracket chars (catches all known variants)
         let placeholderPatterns = [
-            #"\[[a-z][^\]]{4,}\]"#,          // lowercase start: [mention a specific...]
-            #"\[[A-Z][a-z][^\]]{4,}\]"#,      // Capitalized: [Insert your answer here]
-            #"\[[A-Z]{2,}[^\]]{3,}\]"#,       // ALL CAPS start: [YOUR EXPERIENCE]
+            #"\[[a-z][^\]]{2,}\]"#,           // lowercase start: [mention a specific...]
+            #"\[[A-Z][^\]]{2,}\]"#,            // Uppercase start: [Previous Company Name], [Insert X]
+            #"\[[A-Z]{2,}[^\]]*\]"#,           // ALL CAPS start: [YOUR EXPERIENCE]
         ]
         for pattern in placeholderPatterns {
             result = (try? NSRegularExpression(pattern: pattern, options: []))

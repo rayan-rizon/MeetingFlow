@@ -138,7 +138,7 @@ public enum ResponseQualityValidator {
 
     /// Check for placeholder brackets like [Company Name], [Insert X], etc.
     private static func checkPlaceholders(_ text: String) -> Float {
-        let pattern = #"\[(?:Company|Insert|Your|X|Role|Position|Team|Project|Name|Placeholder).*?\]"#
+        let pattern = #"\[(?:Company|Insert|Your|X|Role|Position|Team|Project|Name|Placeholder|Previous|Specific|mention).*?\]"#
         if let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive),
            regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil {
             return 0.25

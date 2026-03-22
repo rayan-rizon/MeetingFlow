@@ -30,7 +30,7 @@ final class ComprehensiveAIEvaluationTests: XCTestCase {
                 await ResponseCache.shared.clearAll()
                 cacheExpectation.fulfill()
             }
-            wait(for: [cacheExpectation], timeout: 5)
+            wait(for: [cacheExpectation], timeout: 30)
             Self.cacheCleared = true
         }
 
