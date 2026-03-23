@@ -1,6 +1,5 @@
 using System;
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Threading.Tasks;
 using MeetingFlow.WinUI.Services;
 using MeetingFlow.WinUI.ViewModels;
@@ -13,7 +12,8 @@ namespace MeetingFlow.WinUI;
 
 /// <summary>
 /// WinUI 3 composition root and tray-first application shell.
-/// Full parity with WPF App.xaml.cs: tray icon, hotkeys, overlay, settings, auth.
+/// Full parity with macOS AppDelegate: tray icon, hotkeys, overlay, settings, auth,
+/// audio pipeline lifecycle, subscription sync, and scope transitions.
 /// </summary>
 public sealed class App : Application
 {
@@ -29,11 +29,15 @@ public sealed class App : Application
     private HotkeyService? _hotkeys;
     private TaskbarIcon? _trayIcon;
     private DispatcherQueue? _dispatcherQueue;
+    private WindowsSpeechPipeline? _speechPipeline;
+    private int _questionsAnswered;
 
     public App()
     {
-        // Required for pure C# WinUI 3 without App.xaml
         this.Resources.MergedDictionaries.Add(new Microsoft.UI.Xaml.Controls.XamlControlsResources());
+
+        // Load theme dictionaries
+        this.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("ms-appx:///Themes/Shared.xaml") });
     }
 
     public static App? Current => (App?)Application.Current;
@@ -42,10 +46,11 @@ public sealed class App : Application
     {
         _dispatcherQueue = DispatcherQueue.GetForCurrentThread();
 
-        // Initialize logger
+        // Initialize core systems
+        EventBus.Initialize(_dispatcherQueue);
         AppLogger.Initialize();
 
-        // Wire global exception handler
+        // Global exception handler
         UnhandledException += (_, e) =>
         {
             AppLogger.Core.Error("Unhandled exception", e.Exception);
@@ -54,6 +59,9 @@ public sealed class App : Application
 
         // Compose services and windows
         ComposeRuntime();
+
+        // Try restoring auth session
+        _ = TryRestoreSessionAsync();
 
         // Show onboarding if first run
         if (!AppPreferences.Shared.OnboardingComplete)
@@ -66,12 +74,14 @@ public sealed class App : Application
                 ShowOverlay();
                 SetupTray();
                 SetupHotkeys();
+                _ = StartAudioPipelineAsync();
             };
             return;
         }
 
         ShowOverlay();
         SetupTray();
+        _ = StartAudioPipelineAsync();
     }
 
     // ── Composition ───────────────────────────────────────────
@@ -80,9 +90,35 @@ public sealed class App : Application
         _authViewModel = new AuthViewModel();
         _authViewModel.CloseRequested += () => _authWindow?.Close();
 
+        // EventBus subscriptions
         EventBus.Shared.OnSessionEvent += HandleSessionEvent;
+        EventBus.Shared.OnResponseComplete += HandleResponseComplete;
+        EventBus.Shared.OnOpenAuthRequested += () => _dispatcherQueue?.TryEnqueue(ShowAuthWindow);
+        EventBus.Shared.OnSettingsOpenRequested += tab =>
+        {
+            var tabIndex = tab?.ToLowerInvariant() switch
+            {
+                "profile" => 0,
+                "ai" or "model" => 1,
+                "audio" => 2,
+                "appearance" => 3,
+                "privacy" => 4,
+                "history" => 5,
+                "subscription" or "billing" => 6,
+                "mobile" or "sync" => 7,
+                "about" => 8,
+                _ => 0
+            };
+            _dispatcherQueue?.TryEnqueue(() => ShowSettingsWindow(tabIndex));
+        };
+        EventBus.Shared.OnOverlayToggleRequested += ToggleOverlay;
+        EventBus.Shared.OnNewSessionRequested += () => _dispatcherQueue?.TryEnqueue(() =>
+            _overlayWindow?.ViewModel.ClearHistoryCommand.Execute(null));
+
+        // Auth state transitions
         SupabaseService.Shared.PropertyChanged += HandleSupabaseStateChanged;
 
+        // Stealth mode reactivity
         AppPreferences.Shared.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(AppPreferences.StealthMode))
@@ -95,8 +131,61 @@ public sealed class App : Application
             }
         };
 
-        // Subscribe to auth open events from settings/elsewhere
-        EventBus.Shared.OnOpenAuthRequested += () => _dispatcherQueue?.TryEnqueue(ShowAuthWindow);
+        // Initialize memory pressure monitoring
+        _ = MemoryPressureHandler.Shared;
+    }
+
+    // ── Audio Pipeline ──────────────────────────────────────────
+    private async Task StartAudioPipelineAsync()
+    {
+        try
+        {
+            var microphone  = new AudioCaptureService();
+            var systemAudio = new SystemAudioService();
+            var whisper     = new WhisperService();
+            _speechPipeline = new WindowsSpeechPipeline(microphone, systemAudio, whisper);
+            await _speechPipeline.StartAsync(AppPreferences.Shared.EnableSystemAudio);
+            AppLogger.Core.Info("Audio pipeline started");
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Core.Error("Failed to start audio pipeline", ex);
+        }
+    }
+
+    private void StopAudioPipeline()
+    {
+        try
+        {
+            _speechPipeline?.Stop();
+            _speechPipeline = null;
+            AppLogger.Core.Info("Audio pipeline stopped");
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Core.Error("Failed to stop audio pipeline", ex);
+        }
+    }
+
+    // ── Auth Session Restore ───────────────────────────────────
+    private async Task TryRestoreSessionAsync()
+    {
+        try
+        {
+            await SupabaseService.Shared.TryRestoreSessionAsync();
+            if (SupabaseService.Shared.IsAuthenticated)
+            {
+                var userId = SupabaseService.Shared.CurrentUser?.Id;
+                ProfileManager.Shared.ReloadForUser(userId);
+                SessionStore.Shared.ReloadForUser(userId);
+                await SubscriptionService.Shared.RefreshAsync();
+                AppLogger.Core.Info($"Session restored for user: {userId}");
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Core.Error("Failed to restore session", ex);
+        }
     }
 
     // ── Show Overlay ──────────────────────────────────────────
@@ -107,8 +196,9 @@ public sealed class App : Application
             _overlayWindow = new OverlayWindow();
             _overlayWindow.Closed += (_, _) =>
             {
+                _hotkeys?.Dispose();
+                _hotkeys = null;
                 _overlayWindow = null;
-                SetupHotkeys(); // re-register is a no-op if null
             };
             _overlayWindow.Activate();
         }
@@ -116,7 +206,6 @@ public sealed class App : Application
         {
             _overlayWindow.Activate();
         }
-
         SetupHotkeys();
     }
 
@@ -129,8 +218,6 @@ public sealed class App : Application
                 ShowOverlay();
                 return;
             }
-
-            // WinUI 3 doesn't support Hide/Show on Window directly — use AppWindow
             var appWindow = _overlayWindow.AppWindow;
             if (appWindow?.IsVisible == true)
                 appWindow.Hide();
@@ -139,7 +226,7 @@ public sealed class App : Application
         });
     }
 
-    // ── System Tray (H.NotifyIcon.WinUI) ─────────────────────
+    // ── System Tray ─────────────────────────────────────────
     private void SetupTray()
     {
         _trayIcon = new TaskbarIcon
@@ -149,7 +236,6 @@ public sealed class App : Application
                 new Uri("ms-appx:///Assets/AppIcon.ico"))
         };
 
-        // Build tray context menu as WinUI MenuFlyout
         var menu = new MenuFlyout();
 
         var statsItem = new MenuFlyoutItem { Text = "Questions: 0" };
@@ -181,13 +267,12 @@ public sealed class App : Application
 
         _trayIcon.ContextMenuMode = H.NotifyIcon.ContextMenuMode.PopupMenu;
         _trayIcon.TrayPopup = menu;
-
-        // Left-click toggles overlay
         _trayIcon.TrayLeftMouseDown += (_, _) => ToggleOverlay();
 
         // Update stats when responses come in
         EventBus.Shared.OnResponseComplete += _ =>
-            _dispatcherQueue?.TryEnqueue(() => statsItem.Text = $"Questions answered this session");
+            _dispatcherQueue?.TryEnqueue(() =>
+                statsItem.Text = $"Questions: {_questionsAnswered}");
 
         // Update auth label on auth changes
         SupabaseService.Shared.PropertyChanged += (_, _) =>
@@ -195,7 +280,7 @@ public sealed class App : Application
                 authItem.Text = SupabaseService.Shared.IsAuthenticated ? "Sign Out" : "Sign In...");
     }
 
-    // ── Hotkeys ───────────────────────────────────────────────
+    // ── Hotkeys ──────────────────────────────────────────────
     private void SetupHotkeys()
     {
         if (_overlayWindow is null || _hotkeys is not null) return;
@@ -253,10 +338,21 @@ public sealed class App : Application
     {
         if (SupabaseService.Shared.IsAuthenticated)
         {
-            _ = SupabaseService.Shared.SignOutAsync();
+            _ = SignOutAsync();
             return;
         }
         ShowAuthWindow();
+    }
+
+    private async Task SignOutAsync()
+    {
+        StopAudioPipeline();
+        await SupabaseService.Shared.SignOutAsync();
+        _overlayWindow?.ViewModel.ClearHistoryCommand.Execute(null);
+        ProfileManager.Shared.ReloadForUser(null);
+        SessionStore.Shared.ReloadForUser(null);
+        ConversationContextManager.Shared.Clear();
+        _ = StartAudioPipelineAsync();
     }
 
     // ── Settings ──────────────────────────────────────────────
@@ -271,10 +367,15 @@ public sealed class App : Application
         _settingsWindow.Activate();
     }
 
-    // ── Event Handlers ────────────────────────────────────────
-    private void HandleSessionEvent(MeetingFlow.WinUI.Services.SessionEvent evt)
+    // ── Event Handlers ──────────────────────────────────────────
+    private void HandleSessionEvent(SessionEvent evt)
     {
         AppLogger.Core.Info($"Session event: {evt.Type}");
+    }
+
+    private void HandleResponseComplete(ResponseCompleteEvent evt)
+    {
+        _questionsAnswered++;
     }
 
     private async void HandleSupabaseStateChanged(object? sender, PropertyChangedEventArgs e)
@@ -284,17 +385,26 @@ public sealed class App : Application
             e.PropertyName != nameof(SupabaseService.CurrentUser))
             return;
 
-        await Task.CompletedTask; // Placeholder — refresh subscription in future
-
         if (SupabaseService.Shared.IsAuthenticated)
         {
+            var userId = SupabaseService.Shared.CurrentUser?.Id;
+            ProfileManager.Shared.ReloadForUser(userId);
+            SessionStore.Shared.ReloadForUser(userId);
+
+            try { await SubscriptionService.Shared.RefreshAsync(); }
+            catch (Exception ex) { AppLogger.Core.Error("Failed to refresh subscription", ex); }
+
             _dispatcherQueue?.TryEnqueue(() => _authWindow?.Close());
         }
     }
 
-    // ── Cleanup ───────────────────────────────────────────────
+    // ── Cleanup ──────────────────────────────────────────────
     private void Exit()
     {
+        EventBus.Shared.PublishAppWillTerminate();
+        ProfileManager.Shared.FlushPendingSave();
+        StopAudioPipeline();
+        MemoryPressureHandler.Shared.Dispose();
         _hotkeys?.Dispose();
         _trayIcon?.Dispose();
         _overlayWindow?.Close();

@@ -1,0 +1,67 @@
+<!-- Dark.xaml — Dark theme matching macOS glass morphism palette -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- ═══ Background & Surface ═══ -->
+    <SolidColorBrush x:Key="AppBackground" Color="#FF0D0F14"/>
+    <SolidColorBrush x:Key="OverlayBackground" Color="#E6181A20"/>
+    <SolidColorBrush x:Key="CardBackground" Color="#80262833"/>
+    <SolidColorBrush x:Key="CardBackgroundElevated" Color="#CC2A2D35"/>
+    <SolidColorBrush x:Key="SidebarBackground" Color="#FF12141A"/>
+    <SolidColorBrush x:Key="SettingsBackground" Color="#FF0F1117"/>
+
+    <!-- ═══ Borders & Strokes ═══ -->
+    <SolidColorBrush x:Key="CardBorder" Color="#3DFFFFFF"/>
+    <SolidColorBrush x:Key="CardBorderSubtle" Color="#1FFFFFFF"/>
+    <SolidColorBrush x:Key="SpecularEdge" Color="#15FFFFFF"/>
+    <SolidColorBrush x:Key="DividerLine" Color="#1AFFFFFF"/>
+
+    <!-- ═══ Text ═══ -->
+    <SolidColorBrush x:Key="TextPrimary" Color="#F0F0F0"/>
+    <SolidColorBrush x:Key="TextSecondary" Color="#99FFFFFF"/>
+    <SolidColorBrush x:Key="TextDimmed" Color="#66FFFFFF"/>
+    <SolidColorBrush x:Key="TextOnAccent" Color="#FFFFFF"/>
+
+    <!-- ═══ Accent Colors ═══ -->
+    <SolidColorBrush x:Key="AccentOrange" Color="#FF9E0A"/>
+    <SolidColorBrush x:Key="AccentGreen" Color="#62CF91"/>
+    <SolidColorBrush x:Key="AccentBlue" Color="#5B9BFF"/>
+    <SolidColorBrush x:Key="AccentRed" Color="#FF5F56"/>
+    <SolidColorBrush x:Key="AccentAmber" Color="#F59E0B"/>
+    <SolidColorBrush x:Key="AccentIndigo" Color="#6366F1"/>
+    <SolidColorBrush x:Key="AccentPurple" Color="#A855F7"/>
+
+    <!-- ═══ Speaker Colors ═══ -->
+    <SolidColorBrush x:Key="SpeakerBubble" Color="#332979FF"/>
+    <SolidColorBrush x:Key="SpeakerText" Color="#5B9BFF"/>
+    <SolidColorBrush x:Key="CandidateBubble" Color="#3362CF91"/>
+    <SolidColorBrush x:Key="CandidateText" Color="#62CF91"/>
+    <SolidColorBrush x:Key="AIBubble" Color="#33F59E0B"/>
+    <SolidColorBrush x:Key="AIText" Color="#F59E0B"/>
+
+    <!-- ═══ Interactive States ═══ -->
+    <SolidColorBrush x:Key="HoverBackground" Color="#15FFFFFF"/>
+    <SolidColorBrush x:Key="PressedBackground" Color="#20FFFFFF"/>
+    <SolidColorBrush x:Key="SelectedBackground" Color="#25FFFFFF"/>
+
+    <!-- ═══ Status Colors ═══ -->
+    <SolidColorBrush x:Key="StatusSuccess" Color="#22C55E"/>
+    <SolidColorBrush x:Key="StatusWarning" Color="#F59E0B"/>
+    <SolidColorBrush x:Key="StatusError" Color="#EF4444"/>
+    <SolidColorBrush x:Key="StatusInfo" Color="#3B82F6"/>
+
+    <!-- ═══ Code Panel ═══ -->
+    <SolidColorBrush x:Key="CodeBackground" Color="#FF1A1B26"/>
+    <SolidColorBrush x:Key="CodeBorder" Color="#33FFFFFF"/>
+
+    <!-- ═══ Corner Radii ═══ -->
+    <CornerRadius x:Key="CardRadius">12</CornerRadius>
+    <CornerRadius x:Key="SmallCardRadius">8</CornerRadius>
+    <CornerRadius x:Key="PillRadius">20</CornerRadius>
+    <CornerRadius x:Key="ButtonRadius">6</CornerRadius>
+
+    <!-- ═══ Thickness ═══ -->
+    <Thickness x:Key="CardPadding">14</Thickness>
+    <Thickness x:Key="SectionPadding">20</Thickness>
+</ResourceDictionary>

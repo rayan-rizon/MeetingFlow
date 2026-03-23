@@ -230,6 +230,18 @@ public sealed class AppPreferences : INotifyPropertyChanged
         set => Update(d => d.SimpleLanguage = value);
     }
 
+    public string Industry
+    {
+        get => _data.Industry;
+        set => Update(d => d.Industry = value);
+    }
+
+    public string ExperienceLevel
+    {
+        get => _data.ExperienceLevel;
+        set => Update(d => d.ExperienceLevel = value);
+    }
+
     /// <summary>Alias for ResetAll — used by SettingsViewModel.</summary>
     public void Reset() => ResetAll();
 
@@ -321,5 +333,7 @@ public sealed class AppPreferences : INotifyPropertyChanged
         public string MeetingType { get; set; } = "Interview";
         public bool UseBulletPoints { get; set; } = true;
         public bool SimpleLanguage { get; set; }
+        public string Industry { get; set; } = string.Empty;
+        public string ExperienceLevel { get; set; } = string.Empty;
     }
 }

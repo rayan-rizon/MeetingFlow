@@ -47,13 +47,13 @@ jobs:
       - name: Copy DLL to Windows project
         run: |
           Copy-Item "shared\target\release\interview_ai_core.dll" `
-            "windows\InterviewAI.Windows\Libraries\interview_ai_core.dll" -Force
+            "windows\MeetingFlow.Windows\Libraries\interview_ai_core.dll" -Force
 
       - name: Upload DLL
         uses: actions/upload-artifact@v4
         with:
           name: rust-dll-windows
-          path: windows/InterviewAI.Windows/Libraries/interview_ai_core.dll
+          path: windows/MeetingFlow.Windows/Libraries/interview_ai_core.dll
 
   # ── Build and test the .NET solution ─────────────────────────────────────────
   build-dotnet:
@@ -73,20 +73,20 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: rust-dll-windows
-          path: windows/InterviewAI.Windows/Libraries/
+          path: windows/MeetingFlow.Windows/Libraries/
 
       - name: Restore NuGet packages
         working-directory: windows
-        run: dotnet restore InterviewAI.sln
+        run: dotnet restore MeetingFlow.sln
 
       - name: Build solution
         working-directory: windows
-        run: dotnet build InterviewAI.sln --no-restore --configuration Release
+        run: dotnet build MeetingFlow.sln --no-restore --configuration Release
 
       - name: Run unit tests
         working-directory: windows
         run: >
-          dotnet test InterviewAI.Tests/InterviewAI.Tests.csproj
+          dotnet test MeetingFlow.Tests/MeetingFlow.Tests.csproj
           --no-build
           --configuration Release
           --logger "trx;LogFileName=test-results.trx"
@@ -119,16 +119,16 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: rust-dll-windows
-          path: windows/InterviewAI.Windows/Libraries/
+          path: windows/MeetingFlow.Windows/Libraries/
 
       - name: Restore
         working-directory: windows
-        run: dotnet restore InterviewAI.sln
+        run: dotnet restore MeetingFlow.sln
 
       - name: Publish self-contained executable
         working-directory: windows
         run: >
-          dotnet publish InterviewAI.Windows/InterviewAI.Windows.csproj
+          dotnet publish MeetingFlow.Windows/MeetingFlow.Windows.csproj
           --configuration Release
           --runtime win-x64
           --self-contained true
@@ -139,6 +139,6 @@ jobs:
       - name: Upload Windows release artifact
         uses: actions/upload-artifact@v4
         with:
-          name: InterviewAI-Windows-x64
+          name: MeetingFlow-Windows-x64
           path: windows/publish/
           retention-days: 90

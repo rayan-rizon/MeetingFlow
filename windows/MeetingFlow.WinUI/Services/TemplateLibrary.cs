@@ -1,0 +1,93 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+
+namespace MeetingFlow.WinUI.Services;
+
+/// <summary>
+/// Offline fallback answer library, backed by the shared questions.json resource.
+/// </summary>
+public static class TemplateLibrary
+{
+    private static readonly IReadOnlyList<TemplateMatch> Templates = LoadTemplates();
+
+    public static TemplateMatch? FindBestMatch(string question)
+    {
+        var tokens = Tokenize(question);
+        if (tokens.Count == 0)
+        {
+            return null;
+        }
+
+        return Templates
+            .Select(template => new
+            {
+                Template = template,
+                Score = template.Keywords.Intersect(tokens).Count(),
+            })
+            .Where(item => item.Score >= 2)
+            .OrderByDescending(item => item.Score)
+            .Select(item => item.Template)
+            .FirstOrDefault();
+    }
+
+    public static string GetOfflineMessage()
+    {
+        return "I'm offline right now, so I can't generate a live answer. Check your internet connection and try again.";
+    }
+
+    private static IReadOnlyList<TemplateMatch> LoadTemplates()
+    {
+        var candidatePaths = new[]
+        {
+            Path.Combine(AppContext.BaseDirectory, "questions.json"),
+            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "Sources", "MeetingFlow", "Resources", "questions.json")),
+        };
+
+        foreach (var path in candidatePaths)
+        {
+            try
+            {
+                if (!File.Exists(path))
+                {
+                    continue;
+                }
+
+                var json = File.ReadAllText(path);
+                var templates = JsonSerializer.Deserialize<List<TemplateMatch>>(json);
+                if (templates is { Count: > 0 })
+                {
+                    AppLogger.Core.Info($"Loaded {templates.Count} offline templates");
+                    return templates;
+                }
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Core.Error($"Failed to load template library from {path}", ex);
+            }
+        }
+
+        return [];
+    }
+
+    private static HashSet<string> Tokenize(string text)
+    {
+        return text
+            .ToLowerInvariant()
+            .Split([' ', '\t', '\r', '\n', '.', ',', '?', '!', ':', ';', '-', '(', ')'], StringSplitOptions.RemoveEmptyEntries)
+            .Where(token => token.Length > 2)
+            .ToHashSet();
+    }
+
+    public sealed class TemplateMatch
+    {
+        public string Id { get; set; } = string.Empty;
+        public string Question { get; set; } = string.Empty;
+        public string Category { get; set; } = "General";
+        public string Answer { get; set; } = string.Empty;
+        public List<string> Keywords { get; set; } = new();
+        public float Confidence { get; set; }
+    }
+}

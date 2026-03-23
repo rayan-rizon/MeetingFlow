@@ -1,33 +1,35 @@
 using System;
-using Microsoft.UI;
+using System.Collections.Generic;
 using Microsoft.UI.Xaml;
 using Microsoft.Win32;
-using WinRT.Interop;
 
 namespace MeetingFlow.WinUI.Services;
 
 /// <summary>
 /// Theme management for WinUI 3.
 /// Uses ElementTheme for per-window theming (no resource dictionary swap needed in WinUI 3).
+/// Tracks all active windows so theme changes propagate to every open window simultaneously.
 /// </summary>
 internal static class ThemeManager
 {
-    private static Window? _mainWindow;
+    private static readonly List<WeakReference<Window>> _windows = new();
 
-    public static void Initialize(Window mainWindow)
+    public static void Initialize(Window window)
     {
-        _mainWindow = mainWindow;
+        _windows.Add(new WeakReference<Window>(window));
         ApplyCurrentTheme();
     }
 
     /// <summary>Apply theme based on user preference or system setting.</summary>
     public static void ApplyCurrentTheme()
     {
-        if (_mainWindow?.Content is FrameworkElement rootElement)
+        var theme = ShouldUseLightTheme() ? ElementTheme.Light : ElementTheme.Dark;
+        foreach (var wr in _windows.ToList())
         {
-            rootElement.RequestedTheme = ShouldUseLightTheme()
-                ? ElementTheme.Light
-                : ElementTheme.Dark;
+            if (wr.TryGetTarget(out var w) && w.Content is FrameworkElement fe)
+                fe.RequestedTheme = theme;
+            else
+                _windows.Remove(wr);
         }
     }
 

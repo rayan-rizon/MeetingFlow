@@ -26,6 +26,7 @@
   <ItemGroup>
     <ProjectReference Include="..\MeetingFlow.Windows\MeetingFlow.Windows.csproj"/>
     <ProjectReference Include="..\MeetingFlow.Core\MeetingFlow.Core.csproj"/>
+    <ProjectReference Include="..\MeetingFlow.WinUI\MeetingFlow.WinUI.csproj"/>
   </ItemGroup>
 
 </Project>

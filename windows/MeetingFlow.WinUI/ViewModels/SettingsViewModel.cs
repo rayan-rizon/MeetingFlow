@@ -17,15 +17,16 @@ namespace MeetingFlow.WinUI.ViewModels;
 /// </summary>
 public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
 {
-    // ── Tab indices (match macOS sidebar order) ───────────────
+    // ── Tab indices (9-tab WinUI layout: Subscription added at 6) ──
     public const int ProfileTabIndex = 0;
     public const int AiTabIndex = 1;
     public const int AudioTabIndex = 2;
     public const int AppearanceTabIndex = 3;
     public const int PrivacyTabIndex = 4;
     public const int HistoryTabIndex = 5;
-    public const int MobileSyncTabIndex = 6;
-    public const int AboutTabIndex = 7;
+    public const int SubscriptionTabIndex = 6;
+    public const int MobileSyncTabIndex = 7;
+    public const int AboutTabIndex = 8;
 
     private int _selectedTabIndex;
     private string _promoCode = string.Empty;

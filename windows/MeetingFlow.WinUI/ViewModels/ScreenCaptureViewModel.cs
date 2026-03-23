@@ -1,0 +1,333 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
+using MeetingFlow.WinUI.Services;
+
+namespace MeetingFlow.WinUI.ViewModels;
+
+/// <summary>
+/// Orchestrates the unified screen capture → analyze → solve pipeline.
+/// WinUI 3 equivalent of ScreenCaptureViewModel.swift (macOS).
+///
+/// Lifecycle:
+///   1. TriggerCaptureAsync() — user presses Ctrl+Alt+S or clicks capture button.
+///   2. Screen is captured and analyzed for code / context.
+///   3. If code is detected, a solution is generated automatically.
+///   4. Results are surfaced via bindable properties.
+///   5. ScreenContext is pushed to WindowsResponseManager system prompt context.
+/// </summary>
+public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
+{
+    // ── Singleton ─────────────────────────────────────────────
+    public static readonly ScreenCaptureViewModel Shared = new();
+
+    private readonly DispatcherQueue _dispatcherQueue;
+
+    private ScreenCaptureViewModel()
+    {
+        _dispatcherQueue = DispatcherQueue.GetForCurrentThread();
+    }
+
+    // ── State ─────────────────────────────────────────────────
+    private bool _isCapturing;
+    private bool _isAnalyzing;
+    private bool _isSolvingCode;
+    private bool _hasScreenContext;
+    private bool _hasCodeResult;
+    private bool _isCodePanelVisible;
+    private string _statusText = string.Empty;
+    private string _screenContext = string.Empty;
+    private Services.CodeAnalysisResult? _analysisResult;
+    private Services.CodeSolution? _codeSolution;
+    private CancellationTokenSource? _cts;
+
+    // ── Bindable Properties ───────────────────────────────────
+
+    public bool IsCapturing
+    {
+        get => _isCapturing;
+        private set => SetField(ref _isCapturing, value);
+    }
+
+    public bool IsAnalyzing
+    {
+        get => _isAnalyzing;
+        private set => SetField(ref _isAnalyzing, value);
+    }
+
+    public bool IsSolvingCode
+    {
+        get => _isSolvingCode;
+        private set => SetField(ref _isSolvingCode, value);
+    }
+
+    public bool IsBusy => IsCapturing || IsAnalyzing || IsSolvingCode;
+
+    public bool HasScreenContext
+    {
+        get => _hasScreenContext;
+        private set => SetField(ref _hasScreenContext, value);
+    }
+
+    public bool HasCodeResult
+    {
+        get => _hasCodeResult;
+        private set => SetField(ref _hasCodeResult, value);
+    }
+
+    public bool IsCodePanelVisible
+    {
+        get => _isCodePanelVisible;
+        set => SetField(ref _isCodePanelVisible, value);
+    }
+
+    public string StatusText
+    {
+        get => _statusText;
+        private set => SetField(ref _statusText, value);
+    }
+
+    public string ScreenContext
+    {
+        get => _screenContext;
+        private set => SetField(ref _screenContext, value);
+    }
+
+    public Services.CodeAnalysisResult? AnalysisResult
+    {
+        get => _analysisResult;
+        private set => SetField(ref _analysisResult, value);
+    }
+
+    public Services.CodeSolution? CodeSolution
+    {
+        get => _codeSolution;
+        private set => SetField(ref _codeSolution, value);
+    }
+
+    // ── Derived ────────────────────────────────────────────────
+
+    public bool IsAvailableForUser =>
+        Services.SupabaseService.Shared.IsAuthenticated &&
+        !Services.SubscriptionService.Shared.IsFreePlan &&
+        Services.SubscriptionService.Shared.CanStartBillableRequest;
+
+    // ── Trigger ───────────────────────────────────────────────
+
+    /// <summary>
+    /// Manually triggered capture. Safe to call from any thread.
+    /// </summary>
+    public async Task TriggerCaptureAsync()
+    {
+        if (IsBusy) return;
+
+        if (!IsAvailableForUser)
+        {
+            StatusText = Services.SubscriptionService.Shared.IsFreePlan
+                ? "Screen capture requires a paid plan. Upgrade to use this feature."
+                : "AI usage limit reached. Please upgrade your plan.";
+
+            EventBus.Shared.PublishError(new Services.ErrorEvent("ScreenCapture", StatusText));
+            return;
+        }
+
+        // Cancel any in-flight work
+        _cts?.Cancel();
+        _cts = new CancellationTokenSource();
+        var ct = _cts.Token;
+
+        try
+        {
+            // ── Phase 1: Capture ──────────────────────────────
+            IsCapturing = true;
+            NotifyBusy();
+            StatusText = "Capturing screen…";
+
+            var imageBase64 = await Services.ScreenCaptureService.Shared.CaptureScreenBase64Async();
+            ct.ThrowIfCancellationRequested();
+
+            if (string.IsNullOrEmpty(imageBase64))
+            {
+                StatusText = "Screen capture failed.";
+                return;
+            }
+
+            IsCapturing = false;
+
+            // ── Phase 2: Analyze ──────────────────────────────
+            IsAnalyzing = true;
+            NotifyBusy();
+            StatusText = "Analyzing screen content…";
+
+            var analysis = await Services.CodeAnalysisService.Shared.AnalyzeScreenshotAsync(imageBase64, ct);
+            ct.ThrowIfCancellationRequested();
+
+            AnalysisResult = analysis;
+            ScreenContext = analysis.ScreenContext;
+            HasScreenContext = !string.IsNullOrWhiteSpace(analysis.ScreenContext);
+            HasCodeResult = analysis.ContainsCode;
+
+            // Push context so the AI response system prompt is aware of the screen content
+            PushScreenContextToResponseManager(analysis.ScreenContext);
+
+            EventBus.Shared.PublishScreenContextUpdated(analysis.ScreenContext);
+            EventBus.Shared.PublishCodeAnalysisComplete(analysis.ContainsCode);
+
+            IsAnalyzing = false;
+
+            // ── Phase 3: Solve (only if code found) ──────────
+            if (!analysis.ContainsCode || string.IsNullOrWhiteSpace(analysis.ProblemStatement))
+            {
+                StatusText = "Screen analyzed. No coding problem detected.";
+                return;
+            }
+
+            IsSolvingCode = true;
+            NotifyBusy();
+            StatusText = $"Generating {analysis.Language} solution…";
+
+            var solution = await Services.CodeAnalysisService.Shared.GenerateSolutionAsync(analysis, ct);
+            ct.ThrowIfCancellationRequested();
+
+            CodeSolution = solution;
+            IsCodePanelVisible = solution is not null;
+            StatusText = solution is not null ? "Solution ready." : "Could not generate solution.";
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText = "Capture cancelled.";
+        }
+        catch (Exception ex)
+        {
+            Services.AppLogger.AI.Error($"ScreenCaptureViewModel: {ex.Message}");
+            StatusText = $"Error: {ex.Message}";
+            EventBus.Shared.PublishError(new Services.ErrorEvent("ScreenCapture", ex.Message, ex));
+        }
+        finally
+        {
+            IsCapturing = false;
+            IsAnalyzing = false;
+            IsSolvingCode = false;
+            NotifyBusy();
+        }
+    }
+
+    /// <summary>
+    /// Closes the code panel and clears code results.
+    /// </summary>
+    public void DismissCodePanel()
+    {
+        IsCodePanelVisible = false;
+        CodeSolution = null;
+        AnalysisResult = null;
+        HasCodeResult = false;
+        StatusText = string.Empty;
+    }
+
+    // ── Private Helpers ───────────────────────────────────────
+
+    private static void PushScreenContextToResponseManager(string context)
+    {
+        // ConversationContextManager equivalent: inject into the next system prompt
+        // Uses the same approach as the macOS ConversationContextManager.screenContext
+        WinUIScreenContextBridge.SharedContext = context;
+    }
+
+    private void NotifyBusy() => OnPropertyChanged(nameof(IsBusy));
+
+    /// <summary>
+    /// Ensures the given action runs on the UI thread via DispatcherQueue.
+    /// Use this when property updates originate from background threads.
+    /// </summary>
+    private void DispatchToUI(Action action)
+    {
+        if (_dispatcherQueue.HasThreadAccess)
+        {
+            action();
+        }
+        else
+        {
+            _dispatcherQueue.TryEnqueue(DispatcherQueuePriority.Normal,
+                () => action());
+        }
+    }
+
+    // ── INotifyPropertyChanged ────────────────────────────────
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    private void OnPropertyChanged([CallerMemberName] string? name = null)
+        => _dispatcherQueue.HasThreadAccess
+            ? PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name))
+            : _dispatcherQueue.TryEnqueue(DispatcherQueuePriority.Normal,
+                () => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name)));
+
+    private bool SetField<T>(ref T field, T value, [CallerMemberName] string? name = null)
+    {
+        if (Equals(field, value)) return false;
+        field = value;
+        OnPropertyChanged(name);
+        return true;
+    }
+
+    public void Dispose()
+    {
+        _cts?.Cancel();
+        _cts?.Dispose();
+    }
+}
+
+/// <summary>
+/// Lightweight static bridge so the screen context string can be injected
+/// into the AI system prompt by WinUIResponseManager without circular references.
+/// </summary>
+public static class WinUIScreenContextBridge
+{
+    public static string SharedContext { get; set; } = string.Empty;
+}
+
+/// <summary>
+/// Static bridge for pinned transcript turns so WinUIResponseManager
+/// can inject them into prompts without circular ViewModel references.
+/// Port of macOS ConversationContextManager.pinnedTurnIDs.
+/// </summary>
+public static class WinUIPinnedTurnsBridge
+{
+    private static readonly object Lock = new();
+    private static readonly List<(string Speaker, string Text)> PinnedTurns = [];
+
+    /// <summary>Set the current list of pinned turns from the ViewModel.</summary>
+    public static void Update(IEnumerable<(string Speaker, string Text)> turns)
+    {
+        lock (Lock)
+        {
+            PinnedTurns.Clear();
+            PinnedTurns.AddRange(turns);
+        }
+    }
+
+    /// <summary>Get the pinned turns section for prompt injection.</summary>
+    public static string BuildPinnedSection()
+    {
+        lock (Lock)
+        {
+            if (PinnedTurns.Count == 0) return string.Empty;
+
+            var lines = PinnedTurns
+                .Select(t => $"[{t.Speaker}] {t.Text}");
+            return "\nPINNED KEY MOMENTS (reference these when relevant):\n" +
+                   string.Join("\n", lines) + "\n";
+        }
+    }
+
+    /// <summary>Clear all pinned turns.</summary>
+    public static void Clear()
+    {
+        lock (Lock) { PinnedTurns.Clear(); }
+    }
+}

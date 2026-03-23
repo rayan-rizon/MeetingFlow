@@ -61,6 +61,13 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     private bool _showUsageNearLimitHint;
     private bool _showUsageApproachingLimitBanner;
     private int _questionsAnswered;
+    private bool _showReasoningHints;
+    private bool _showCodePanel;
+    private double _confidenceScore;
+    private string _confidenceLabel = string.Empty;
+    private string _metronomeLabel = string.Empty;
+    private bool _showMetronomeDot;
+    private bool _isPausedForCandidate;
 
     public OverlayViewModel()
     {
@@ -89,6 +96,14 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         ToggleSearchCommand = new WinUIRelayCommand(ToggleSearch);
         ToggleShowOnlyPinnedCommand = new WinUIRelayCommand(() => IsShowingOnlyPinned = !IsShowingOnlyPinned);
         ToggleFocusCommand = new WinUIRelayCommand(() => FocusMode = !FocusMode);
+        ToggleReasoningHintsCommand = new WinUIRelayCommand(() => ShowReasoningHints = !ShowReasoningHints);
+        DismissErrorCommand = new WinUIRelayCommand(() => ErrorMessage = string.Empty);
+        RequestScreenCaptureCommand = new WinUIRelayCommand(() => EventBus.Shared.PublishScreenCaptureRequested());
+        SendFollowUpCommand = new WinUIRelayCommand<string>(text =>
+        {
+            if (!string.IsNullOrWhiteSpace(text))
+                EventBus.Shared.PublishFollowUpRequested(text);
+        });
 
         // Subscribe to EventBus
         EventBus.Shared.OnTranscriptionComplete += HandleTranscription;
@@ -511,6 +526,79 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public ICommand ToggleShowOnlyPinnedCommand { get; }
     public ICommand ToggleFocusCommand { get; }
     public ICommand UndoClearCommand { get; }
+    public ICommand ToggleReasoningHintsCommand { get; }
+    public ICommand DismissErrorCommand { get; }
+    public ICommand RequestScreenCaptureCommand { get; }
+    public ICommand SendFollowUpCommand { get; }
+
+    // ── Reasoning Hints ───────────────────────────────────────
+
+    public ObservableCollection<string> ReasoningHints { get; } = [];
+
+    public bool ShowReasoningHints
+    {
+        get => _showReasoningHints;
+        set => SetField(ref _showReasoningHints, value);
+    }
+
+    public bool HasReasoningHints => ReasoningHints.Count > 0;
+
+    // ── Code Panel ────────────────────────────────────────────
+
+    public bool ShowCodePanel
+    {
+        get => _showCodePanel;
+        set => SetField(ref _showCodePanel, value);
+    }
+
+    // ── Confidence Coach ──────────────────────────────────────
+
+    public double ConfidenceScore
+    {
+        get => _confidenceScore;
+        set
+        {
+            if (!SetField(ref _confidenceScore, value)) return;
+            OnPropertyChanged(nameof(ShowConfidenceCoach));
+            OnPropertyChanged(nameof(ConfidenceColor));
+        }
+    }
+
+    public string ConfidenceLabel
+    {
+        get => _confidenceLabel;
+        set => SetField(ref _confidenceLabel, value);
+    }
+
+    public bool ShowConfidenceCoach => IsListening && ConfidenceScore > 0 && ConfidenceScore < 0.88;
+
+    public string ConfidenceColor => ConfidenceScore >= 0.75 ? "#10B981" : ConfidenceScore >= 0.5 ? "#F59E0B" : "#EF4444";
+
+    // ── Metronome ─────────────────────────────────────────────
+
+    public string MetronomeLabel
+    {
+        get => _metronomeLabel;
+        set => SetField(ref _metronomeLabel, value);
+    }
+
+    public bool ShowMetronomeDot
+    {
+        get => _showMetronomeDot;
+        set => SetField(ref _showMetronomeDot, value);
+    }
+
+    // ── Interaction Bubbles ───────────────────────────────────
+
+    public bool ShowInteractionBubbles => HasResponse && !IsGenerating && !IsLoadingFollowUps;
+
+    // ── Paused State ──────────────────────────────────────────
+
+    public bool IsPausedForCandidate
+    {
+        get => _isPausedForCandidate;
+        set => SetField(ref _isPausedForCandidate, value);
+    }
 
     // ── Command Handlers ─────────────────────────────────────
 
@@ -784,9 +872,19 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         NotifyResponseChanged();
         OnPropertyChanged(nameof(CompletedResponseText));
         OnPropertyChanged(nameof(ActiveStreamingBuffer));
+        OnPropertyChanged(nameof(ShowInteractionBubbles));
         ReplaceFollowUpSuggestions(evt.FollowUpSuggestions);
         OnPropertyChanged(nameof(QuestionsAnsweredText));
         OnPropertyChanged(nameof(ShowFooter));
+
+        // Populate reasoning hints if available
+        ReasoningHints.Clear();
+        if (evt.ReasoningHints is { Count: > 0 })
+        {
+            foreach (var hint in evt.ReasoningHints)
+                ReasoningHints.Add(hint);
+        }
+        OnPropertyChanged(nameof(HasReasoningHints));
     }
 
     private void HandleFollowUpSuggestionsUpdated(FollowUpSuggestionsEvent evt)
@@ -968,6 +1066,8 @@ public class TranscriptItem : INotifyPropertyChanged
 
     public bool IsSpeaker => Speaker == SpeakerLabel.Interviewer;
 
+    public string SpeakerDisplayName => Speaker.DisplayName();
+
     public bool IsPinned
     {
         get => _isPinned;
@@ -993,44 +1093,4 @@ public class ResponseHistoryItem
     public int EstimatedTokens { get; set; }
 }
 
-/// <summary>Simple relay command implementation for WinUI 3 (no CommandManager).</summary>
-public class WinUIRelayCommand : ICommand
-{
-    private readonly Action<object?> _execute;
-    private readonly Predicate<object?>? _canExecute;
-
-    public WinUIRelayCommand(Action execute, Func<bool>? canExecute = null)
-        : this(_ => execute(), canExecute is null ? null : new Predicate<object?>(_ => canExecute()))
-    { }
-
-    public WinUIRelayCommand(Action<object?> execute, Predicate<object?>? canExecute = null)
-    {
-        _execute = execute;
-        _canExecute = canExecute;
-    }
-
-    public event EventHandler? CanExecuteChanged;
-
-    public bool CanExecute(object? parameter) => _canExecute?.Invoke(parameter) ?? true;
-    public void Execute(object? parameter) => _execute(parameter);
-    public void RaiseCanExecuteChanged() => CanExecuteChanged?.Invoke(this, EventArgs.Empty);
-}
-
-/// <summary>Generic typed relay command for WinUI 3.</summary>
-public class WinUIRelayCommand<T> : ICommand
-{
-    private readonly Action<T?> _execute;
-    private readonly Predicate<T?>? _canExecute;
-
-    public WinUIRelayCommand(Action<T?> execute, Predicate<T?>? canExecute = null)
-    {
-        _execute = execute;
-        _canExecute = canExecute;
-    }
-
-    public event EventHandler? CanExecuteChanged;
-
-    public bool CanExecute(object? parameter) => _canExecute?.Invoke((T?)parameter) ?? true;
-    public void Execute(object? parameter) => _execute((T?)parameter);
-    public void RaiseCanExecuteChanged() => CanExecuteChanged?.Invoke(this, EventArgs.Empty);
-}
+// WinUIRelayCommand and WinUIRelayCommand<T> are defined in WinUIRelayCommand.cs

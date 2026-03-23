@@ -627,6 +627,12 @@ internal sealed class WindowsResponseManager : IDisposable
         return BuildPromptText(BuildHistorySectionForPrompt(turns, utterance), utterance, category, profile, analysis);
     }
 
+    internal static string BuildSystemPromptForTesting(UserProfileModel profile, string detectedLanguage, string utterance, string category)
+    {
+        var analysis = AnalyzeTurn(utterance, category);
+        return BuildSystemPromptText(profile, detectedLanguage, analysis, screenContext: null);
+    }
+
     private string BuildFollowUpPrompt(
         string question,
         string category,
@@ -754,6 +760,9 @@ Recent Conversation:
         => BuildHistorySectionForPrompt(_sessionTurns, currentQuestion);
 
     private string BuildSystemPrompt(UserProfileModel profile, string detectedLanguage, TurnAnalysis analysis)
+        => BuildSystemPromptText(profile, detectedLanguage, analysis, ViewModels.WindowsScreenContextBridge.SharedContext);
+
+    private static string BuildSystemPromptText(UserProfileModel profile, string detectedLanguage, TurnAnalysis analysis, string? screenContext)
     {
         var prompt = new StringBuilder();
         prompt.AppendLine("YOUR ROLE:");
@@ -805,7 +814,6 @@ Recent Conversation:
             prompt.AppendLine();
         }
 
-        var screenContext = ViewModels.WindowsScreenContextBridge.SharedContext;
         if (!string.IsNullOrWhiteSpace(screenContext))
         {
             prompt.AppendLine("ACTIVE SCREEN CONTEXT (User's Screen content right now):");
@@ -830,7 +838,7 @@ Recent Conversation:
         return prompt.ToString().Trim();
     }
 
-    private string BuildMeetingTypeContext(string meetingType)
+    private static string BuildMeetingTypeContext(string meetingType)
     {
         return (meetingType?.ToLowerInvariant() ?? "") switch
         {
@@ -848,7 +856,7 @@ Recent Conversation:
         };
     }
 
-    private string BuildToneVoice(string tone)
+    private static string BuildToneVoice(string tone)
     {
         return (tone?.ToLowerInvariant() ?? "") switch
         {
@@ -860,7 +868,7 @@ Recent Conversation:
         };
     }
 
-    private string BuildLengthGuidance(string length)
+    private static string BuildLengthGuidance(string length)
     {
         return (length?.ToLowerInvariant() ?? "") switch
         {
@@ -902,7 +910,7 @@ Recent Conversation:
         };
     }
 
-    private string BuildQuestionGuidance(string meetingType)
+    private static string BuildQuestionGuidance(string meetingType)
     {
         return (meetingType?.ToLowerInvariant() ?? "") switch
         {

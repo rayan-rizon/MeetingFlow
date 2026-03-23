@@ -33,6 +33,12 @@ public sealed partial class SettingsWindow : Window
     public static Visibility IsTabVisible(int tabIndex, int expected)
         => tabIndex == expected ? Visibility.Visible : Visibility.Collapsed;
 
+    /// <summary>
+    /// x:Bind function helper — collapses element when text is null or empty.
+    /// </summary>
+    public static Visibility IsTextVisible(string? text)
+        => string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
+
     private void Window_Closed(object sender, WindowEventArgs args)
     {
         ViewModel.Dispose();

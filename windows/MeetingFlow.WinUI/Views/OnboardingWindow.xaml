@@ -1,186 +1,537 @@
-<!-- OnboardingWindow.xaml — First-run setup wizard for WinUI 3 -->
+<!-- OnboardingWindow.xaml — 6-step first-run wizard matching macOS onboarding flow -->
 <Window
     x:Class="MeetingFlow.WinUI.Views.OnboardingWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="Welcome to Meeting Flow"
-    Width="560"
-    Height="620">
+    Title="Welcome to Meeting Flow">
 
     <Grid>
         <Grid.Resources>
-            <SolidColorBrush x:Key="AccentBlue" Color="#2563EB"/>
-            <SolidColorBrush x:Key="TextPrimary" Color="#111827"/>
-            <SolidColorBrush x:Key="TextSecondary" Color="#6B7280"/>
-            <SolidColorBrush x:Key="CardBg" Color="#FFFFFF"/>
-            <CornerRadius x:Key="CardRadius">16</CornerRadius>
+            <SolidColorBrush x:Key="TextPrimary" Color="#F0F0F0"/>
+            <SolidColorBrush x:Key="TextSecondary" Color="#99FFFFFF"/>
+            <SolidColorBrush x:Key="TextDimmed" Color="#66FFFFFF"/>
+            <SolidColorBrush x:Key="AccentOrange" Color="#F59E0B"/>
+            <SolidColorBrush x:Key="AccentBlue" Color="#5B9BFF"/>
+            <SolidColorBrush x:Key="AccentGreen" Color="#10B981"/>
+            <CornerRadius x:Key="CardRadius">24</CornerRadius>
+            <CornerRadius x:Key="PillRadius">20</CornerRadius>
+            <CornerRadius x:Key="SmallRadius">12</CornerRadius>
         </Grid.Resources>
 
-        <!-- Background gradient -->
-        <Border>
-            <Border.Background>
-                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                    <GradientStop Color="#EFF6FF" Offset="0"/>
-                    <GradientStop Color="#F0FDF4" Offset="1"/>
+        <!-- Dark gradient background -->
+        <Rectangle>
+            <Rectangle.Fill>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                    <GradientStop Color="#0D0F1A" Offset="0"/>
+                    <GradientStop Color="#080A12" Offset="0.5"/>
+                    <GradientStop Color="#030306" Offset="1"/>
                 </LinearGradientBrush>
-            </Border.Background>
-        </Border>
+            </Rectangle.Fill>
+        </Rectangle>
 
-        <!-- Step content (FlipView for pages) -->
-        <FlipView x:Name="OnboardingFlip"
-                  SelectionChanged="OnboardingFlip_SelectionChanged">
+        <!-- Animated glow blobs -->
+        <Canvas x:Name="GlowCanvas" IsHitTestVisible="False">
+            <Ellipse x:Name="Blob1" Width="300" Height="300" Canvas.Left="-60" Canvas.Top="-60" Opacity="0.18">
+                <Ellipse.Fill>
+                    <RadialGradientBrush>
+                        <GradientStop Color="#3B82F6" Offset="0"/>
+                        <GradientStop Color="Transparent" Offset="1"/>
+                    </RadialGradientBrush>
+                </Ellipse.Fill>
+            </Ellipse>
+            <Ellipse x:Name="Blob2" Width="260" Height="260" Opacity="0.15"
+                     Canvas.Left="350" Canvas.Top="400">
+                <Ellipse.Fill>
+                    <RadialGradientBrush>
+                        <GradientStop Color="#7C3AED" Offset="0"/>
+                        <GradientStop Color="Transparent" Offset="1"/>
+                    </RadialGradientBrush>
+                </Ellipse.Fill>
+            </Ellipse>
+            <Ellipse x:Name="Blob3" Width="200" Height="200" Canvas.Left="200" Canvas.Top="300" Opacity="0.12">
+                <Ellipse.Fill>
+                    <RadialGradientBrush>
+                        <GradientStop Color="#0D9488" Offset="0"/>
+                        <GradientStop Color="Transparent" Offset="1"/>
+                    </RadialGradientBrush>
+                </Ellipse.Fill>
+            </Ellipse>
+        </Canvas>
 
-            <!-- Page 0: Welcome -->
-            <FlipViewItem>
-                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center"
-                            Spacing="28" Margin="60,40">
-                    <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE768;"
-                              FontSize="72" HorizontalAlignment="Center"
-                              Foreground="{StaticResource AccentBlue}"/>
-                    <StackPanel Spacing="10" HorizontalAlignment="Center">
-                        <TextBlock Text="Welcome to Meeting Flow"
-                                   FontSize="28" FontWeight="Bold"
-                                   HorizontalAlignment="Center"
-                                   Foreground="{StaticResource TextPrimary}"/>
-                        <TextBlock Text="Your real-time AI co-pilot for interviews and meetings."
-                                   FontSize="15"
-                                   HorizontalAlignment="Center"
-                                   TextAlignment="Center"
-                                   Foreground="{StaticResource TextSecondary}"
-                                   TextWrapping="Wrap"/>
+        <!-- Main layout -->
+        <Grid Margin="40,32">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- Step dots -->
+            <StackPanel Grid.Row="0"
+                        Orientation="Horizontal"
+                        HorizontalAlignment="Center"
+                        Spacing="8"
+                        Margin="0,0,0,20">
+                <Ellipse x:Name="Dot0" Width="8" Height="8"/>
+                <Ellipse x:Name="Dot1" Width="8" Height="8"/>
+                <Ellipse x:Name="Dot2" Width="8" Height="8"/>
+                <Ellipse x:Name="Dot3" Width="8" Height="8"/>
+                <Ellipse x:Name="Dot4" Width="8" Height="8"/>
+                <Ellipse x:Name="Dot5" Width="8" Height="8"/>
+            </StackPanel>
+
+            <!-- Glass card content -->
+            <Border Grid.Row="1"
+                    CornerRadius="{StaticResource CardRadius}"
+                    Padding="40,32"
+                    BorderThickness="1">
+                <Border.Background>
+                    <SolidColorBrush Color="#FFFFFF" Opacity="0.08"/>
+                </Border.Background>
+                <Border.BorderBrush>
+                    <SolidColorBrush Color="#FFFFFF" Opacity="0.05"/>
+                </Border.BorderBrush>
+
+                <FlipView x:Name="PagesFlip"
+                          IsTabStop="False"
+                          SelectionChanged="PagesFlip_SelectionChanged">
+
+                    <!-- ═══ PAGE 0: WELCOME ═══ -->
+                    <StackPanel Spacing="20" VerticalAlignment="Center">
+                        <StackPanel HorizontalAlignment="Center" Spacing="10">
+                            <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE7F7;"
+                                      FontSize="56" Foreground="{StaticResource AccentOrange}"
+                                      HorizontalAlignment="Center"/>
+                            <TextBlock Text="Welcome to Meeting Flow"
+                                       FontSize="26" FontWeight="Bold"
+                                       Foreground="{StaticResource TextPrimary}"
+                                       HorizontalAlignment="Center"/>
+                            <TextBlock Text="Your AI-powered meeting companion"
+                                       FontSize="15" Foreground="{StaticResource TextSecondary}"
+                                       HorizontalAlignment="Center"/>
+                        </StackPanel>
+                        <StackPanel Spacing="10" Margin="0,8">
+                            <Border CornerRadius="{StaticResource SmallRadius}" Padding="16">
+                                <Border.Background><SolidColorBrush Color="#FFFFFF" Opacity="0.05"/></Border.Background>
+                                <StackPanel Orientation="Horizontal" Spacing="14">
+                                    <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8A2;" FontSize="20"
+                                              Foreground="{StaticResource AccentBlue}"/>
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="Live Transcription" FontSize="14" FontWeight="SemiBold"
+                                                   Foreground="{StaticResource TextPrimary}"/>
+                                        <TextBlock Text="Real-time speech-to-text for meetings and interviews"
+                                                   FontSize="11" Foreground="{StaticResource TextSecondary}"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                            <Border CornerRadius="{StaticResource SmallRadius}" Padding="16">
+                                <Border.Background><SolidColorBrush Color="#FFFFFF" Opacity="0.05"/></Border.Background>
+                                <StackPanel Orientation="Horizontal" Spacing="14">
+                                    <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE9D9;" FontSize="20"
+                                              Foreground="{StaticResource AccentGreen}"/>
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="AI Responses" FontSize="14" FontWeight="SemiBold"
+                                                   Foreground="{StaticResource TextPrimary}"/>
+                                        <TextBlock Text="Instant streaming AI answers tailored to your role"
+                                                   FontSize="11" Foreground="{StaticResource TextSecondary}"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                            <Border CornerRadius="{StaticResource SmallRadius}" Padding="16">
+                                <Border.Background><SolidColorBrush Color="#FFFFFF" Opacity="0.05"/></Border.Background>
+                                <StackPanel Orientation="Horizontal" Spacing="14">
+                                    <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE7BA;" FontSize="20"
+                                              Foreground="{StaticResource AccentOrange}"/>
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="Stealth Mode" FontSize="14" FontWeight="SemiBold"
+                                                   Foreground="{StaticResource TextPrimary}"/>
+                                        <TextBlock Text="Invisible to screen sharing — only you can see it"
+                                                   FontSize="11" Foreground="{StaticResource TextSecondary}"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
                     </StackPanel>
 
-                    <!-- Feature highlights -->
-                    <StackPanel Spacing="14" HorizontalAlignment="Center">
-                        <StackPanel Orientation="Horizontal" Spacing="12">
-                            <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE720;" FontSize="20"
-                                      Foreground="{StaticResource AccentBlue}"
-                                      VerticalAlignment="Center"/>
-                            <StackPanel>
-                                <TextBlock Text="Live Transcription" FontWeight="SemiBold"/>
-                                <TextBlock Text="Whisper or GPT-4o for local or cloud STT"
-                                           Foreground="{StaticResource TextSecondary}" FontSize="12"/>
+                    <!-- ═══ PAGE 1: PROFILE SETUP ═══ -->
+                    <StackPanel Spacing="18">
+                        <StackPanel HorizontalAlignment="Center" Spacing="6">
+                            <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE77B;" FontSize="32"
+                                      Foreground="{StaticResource AccentBlue}" HorizontalAlignment="Center"/>
+                            <TextBlock Text="About You" FontSize="22" FontWeight="Bold"
+                                       Foreground="{StaticResource TextPrimary}" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Help us tailor responses to your role"
+                                       FontSize="13" Foreground="{StaticResource TextSecondary}"
+                                       HorizontalAlignment="Center"/>
+                        </StackPanel>
+                        <StackPanel Spacing="10">
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="Your Name" FontSize="12" Foreground="{StaticResource TextSecondary}"/>
+                                <TextBox x:Name="NameBox" PlaceholderText="e.g. Alex Johnson"
+                                         CornerRadius="{StaticResource SmallRadius}"
+                                         Background="#0DFFFFFF" BorderBrush="#1AFFFFFF" BorderThickness="1"
+                                         Foreground="{StaticResource TextPrimary}"
+                                         FontSize="14" Padding="12,10"/>
+                            </StackPanel>
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="Your Role / Title" FontSize="12" Foreground="{StaticResource TextSecondary}"/>
+                                <TextBox x:Name="RoleBox" PlaceholderText="e.g. Software Engineer"
+                                         CornerRadius="{StaticResource SmallRadius}"
+                                         Background="#0DFFFFFF" BorderBrush="#1AFFFFFF" BorderThickness="1"
+                                         Foreground="{StaticResource TextPrimary}"
+                                         FontSize="14" Padding="12,10"/>
+                            </StackPanel>
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="Industry" FontSize="12" Foreground="{StaticResource TextSecondary}"/>
+                                <ComboBox x:Name="IndustryBox" HorizontalAlignment="Stretch"
+                                          CornerRadius="{StaticResource SmallRadius}" Padding="12,10">
+                                    <ComboBoxItem Content="Technology" IsSelected="True"/>
+                                    <ComboBoxItem Content="Finance"/>
+                                    <ComboBoxItem Content="Healthcare"/>
+                                    <ComboBoxItem Content="Education"/>
+                                    <ComboBoxItem Content="Legal"/>
+                                    <ComboBoxItem Content="Consulting"/>
+                                    <ComboBoxItem Content="Marketing"/>
+                                    <ComboBoxItem Content="Other"/>
+                                </ComboBox>
+                            </StackPanel>
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="Experience Level" FontSize="12" Foreground="{StaticResource TextSecondary}"/>
+                                <ComboBox x:Name="ExperienceLevelBox" HorizontalAlignment="Stretch"
+                                          CornerRadius="{StaticResource SmallRadius}" Padding="12,10">
+                                    <ComboBoxItem Content="Junior (0–2 years)" IsSelected="True"/>
+                                    <ComboBoxItem Content="Mid-Level (3–5 years)"/>
+                                    <ComboBoxItem Content="Senior (6–10 years)"/>
+                                    <ComboBoxItem Content="Lead / Principal"/>
+                                    <ComboBoxItem Content="Executive / Director"/>
+                                </ComboBox>
                             </StackPanel>
                         </StackPanel>
-                        <StackPanel Orientation="Horizontal" Spacing="12">
-                            <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE9D9;" FontSize="20"
-                                      Foreground="{StaticResource AccentBlue}"
-                                      VerticalAlignment="Center"/>
-                            <StackPanel>
-                                <TextBlock Text="AI Responses" FontWeight="SemiBold"/>
-                                <TextBlock Text="Gemini 2.5 answers questions as they happen"
-                                           Foreground="{StaticResource TextSecondary}" FontSize="12"/>
+                    </StackPanel>
+
+                    <!-- ═══ PAGE 2: MEETING TYPE ═══ -->
+                    <StackPanel Spacing="18">
+                        <StackPanel HorizontalAlignment="Center" Spacing="6">
+                            <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE7EF;" FontSize="32"
+                                      Foreground="{StaticResource AccentGreen}" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Meeting Type" FontSize="22" FontWeight="Bold"
+                                       Foreground="{StaticResource TextPrimary}" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Choose your primary context"
+                                       FontSize="13" Foreground="{StaticResource TextSecondary}"
+                                       HorizontalAlignment="Center"/>
+                        </StackPanel>
+                        <StackPanel Spacing="8">
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Border x:Name="MtInterview" Grid.Column="0"
+                                        CornerRadius="{StaticResource SmallRadius}" Padding="14,10"
+                                        PointerPressed="MeetingType_Pressed" Tag="Interview"
+                                        BorderThickness="2" BorderBrush="{StaticResource AccentBlue}">
+                                    <Border.Background><SolidColorBrush Color="#5B9BFF" Opacity="0.10"/></Border.Background>
+                                    <StackPanel Spacing="4">
+                                        <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE7FC;" FontSize="18"
+                                                  Foreground="{StaticResource AccentBlue}"/>
+                                        <TextBlock Text="Interview" FontSize="13" FontWeight="SemiBold"
+                                                   Foreground="{StaticResource TextPrimary}"/>
+                                        <TextBlock Text="Job interview prep" FontSize="10"
+                                                   Foreground="{StaticResource TextSecondary}"/>
+                                    </StackPanel>
+                                </Border>
+                                <Border x:Name="MtTeam" Grid.Column="1"
+                                        CornerRadius="{StaticResource SmallRadius}" Padding="14,10"
+                                        PointerPressed="MeetingType_Pressed" Tag="Team Meeting"
+                                        BorderThickness="1">
+                                    <Border.Background><SolidColorBrush Color="#FFFFFF" Opacity="0.04"/></Border.Background>
+                                    <StackPanel Spacing="4">
+                                        <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE902;" FontSize="18"
+                                                  Foreground="{StaticResource TextSecondary}"/>
+                                        <TextBlock Text="Team Meeting" FontSize="13" FontWeight="SemiBold"
+                                                   Foreground="{StaticResource TextPrimary}"/>
+                                        <TextBlock Text="Standups, syncs" FontSize="10"
+                                                   Foreground="{StaticResource TextSecondary}"/>
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Border x:Name="MtClient" Grid.Column="0"
+                                        CornerRadius="{StaticResource SmallRadius}" Padding="14,10"
+                                        PointerPressed="MeetingType_Pressed" Tag="Client Call"
+                                        BorderThickness="1">
+                                    <Border.Background><SolidColorBrush Color="#FFFFFF" Opacity="0.04"/></Border.Background>
+                                    <StackPanel Spacing="4">
+                                        <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE717;" FontSize="18"
+                                                  Foreground="{StaticResource TextSecondary}"/>
+                                        <TextBlock Text="Client Call" FontSize="13" FontWeight="SemiBold"
+                                                   Foreground="{StaticResource TextPrimary}"/>
+                                        <TextBlock Text="Sales, support" FontSize="10"
+                                                   Foreground="{StaticResource TextSecondary}"/>
+                                    </StackPanel>
+                                </Border>
+                                <Border x:Name="MtPresentation" Grid.Column="1"
+                                        CornerRadius="{StaticResource SmallRadius}" Padding="14,10"
+                                        PointerPressed="MeetingType_Pressed" Tag="Presentation"
+                                        BorderThickness="1">
+                                    <Border.Background><SolidColorBrush Color="#FFFFFF" Opacity="0.04"/></Border.Background>
+                                    <StackPanel Spacing="4">
+                                        <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8F3;" FontSize="18"
+                                                  Foreground="{StaticResource TextSecondary}"/>
+                                        <TextBlock Text="Presentation" FontSize="13" FontWeight="SemiBold"
+                                                   Foreground="{StaticResource TextPrimary}"/>
+                                        <TextBlock Text="Demo, keynote" FontSize="10"
+                                                   Foreground="{StaticResource TextSecondary}"/>
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Border x:Name="MtOneOnOne" Grid.Column="0"
+                                        CornerRadius="{StaticResource SmallRadius}" Padding="14,10"
+                                        PointerPressed="MeetingType_Pressed" Tag="One-on-One"
+                                        BorderThickness="1">
+                                    <Border.Background><SolidColorBrush Color="#FFFFFF" Opacity="0.04"/></Border.Background>
+                                    <StackPanel Spacing="4">
+                                        <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE77B;" FontSize="18"
+                                                  Foreground="{StaticResource TextSecondary}"/>
+                                        <TextBlock Text="One-on-One" FontSize="13" FontWeight="SemiBold"
+                                                   Foreground="{StaticResource TextPrimary}"/>
+                                        <TextBlock Text="1:1 check-in" FontSize="10"
+                                                   Foreground="{StaticResource TextSecondary}"/>
+                                    </StackPanel>
+                                </Border>
+                                <Border x:Name="MtBrainstorm" Grid.Column="1"
+                                        CornerRadius="{StaticResource SmallRadius}" Padding="14,10"
+                                        PointerPressed="MeetingType_Pressed" Tag="Brainstorm"
+                                        BorderThickness="1">
+                                    <Border.Background><SolidColorBrush Color="#FFFFFF" Opacity="0.04"/></Border.Background>
+                                    <StackPanel Spacing="4">
+                                        <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xEA80;" FontSize="18"
+                                                  Foreground="{StaticResource TextSecondary}"/>
+                                        <TextBlock Text="Brainstorm" FontSize="13" FontWeight="SemiBold"
+                                                   Foreground="{StaticResource TextPrimary}"/>
+                                        <TextBlock Text="Ideas &amp; strategy" FontSize="10"
+                                                   Foreground="{StaticResource TextSecondary}"/>
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- ═══ PAGE 3: AUDIO SETUP ═══ -->
+                    <StackPanel Spacing="18">
+                        <StackPanel HorizontalAlignment="Center" Spacing="6">
+                            <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE768;" FontSize="32"
+                                      Foreground="{StaticResource AccentOrange}" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Audio Setup" FontSize="22" FontWeight="Bold"
+                                       Foreground="{StaticResource TextPrimary}" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Configure microphone and transcription"
+                                       FontSize="13" Foreground="{StaticResource TextSecondary}"
+                                       HorizontalAlignment="Center"/>
+                        </StackPanel>
+                        <StackPanel Spacing="12">
+                            <Border CornerRadius="{StaticResource SmallRadius}" Padding="16">
+                                <Border.Background><SolidColorBrush Color="#FFFFFF" Opacity="0.05"/></Border.Background>
+                                <StackPanel Spacing="8">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE768;" FontSize="15"
+                                                  Foreground="{StaticResource AccentBlue}"/>
+                                        <TextBlock Text="Microphone Access" FontSize="14" FontWeight="SemiBold"
+                                                   Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                    <TextBlock Text="Meeting Flow needs microphone access to transcribe conversations in real-time."
+                                               FontSize="12" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"/>
+                                    <Button x:Name="MicPermissionBtn"
+                                            Content="Grant Microphone Permission"
+                                            Click="MicPermissionBtn_Click"
+                                            HorizontalAlignment="Stretch" Height="36"
+                                            CornerRadius="{StaticResource SmallRadius}"
+                                            Background="{StaticResource AccentBlue}"
+                                            Foreground="White" BorderThickness="0" FontWeight="SemiBold"/>
+                                </StackPanel>
+                            </Border>
+                            <Border CornerRadius="{StaticResource SmallRadius}" Padding="16">
+                                <Border.Background><SolidColorBrush Color="#FFFFFF" Opacity="0.05"/></Border.Background>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="Capture System Audio" FontSize="14" FontWeight="SemiBold"
+                                                   Foreground="{StaticResource TextPrimary}"/>
+                                        <TextBlock Text="Also transcribe speaker audio (Zoom, Teams, etc.)"
+                                                   FontSize="11" Foreground="{StaticResource TextSecondary}"/>
+                                    </StackPanel>
+                                    <ToggleSwitch x:Name="SystemAudioToggle" Grid.Column="1"
+                                                  IsOn="True" OnContent="" OffContent="" VerticalAlignment="Center"/>
+                                </Grid>
+                            </Border>
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="Meeting Audio Language" FontSize="12" Foreground="{StaticResource TextSecondary}"/>
+                                <ComboBox x:Name="AudioLangBox" HorizontalAlignment="Stretch"
+                                          CornerRadius="{StaticResource SmallRadius}" Padding="12,10">
+                                    <ComboBoxItem Content="Auto (Detect)" IsSelected="True"/>
+                                    <ComboBoxItem Content="English"/>
+                                    <ComboBoxItem Content="Spanish"/>
+                                    <ComboBoxItem Content="French"/>
+                                    <ComboBoxItem Content="German"/>
+                                    <ComboBoxItem Content="Japanese"/>
+                                    <ComboBoxItem Content="Mandarin Chinese"/>
+                                    <ComboBoxItem Content="Hindi"/>
+                                    <ComboBoxItem Content="Portuguese"/>
+                                    <ComboBoxItem Content="Arabic"/>
+                                </ComboBox>
                             </StackPanel>
                         </StackPanel>
-                        <StackPanel Orientation="Horizontal" Spacing="12">
-                            <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE72E;" FontSize="20"
-                                      Foreground="{StaticResource AccentBlue}"
-                                      VerticalAlignment="Center"/>
-                            <StackPanel>
-                                <TextBlock Text="Stealth Mode" FontWeight="SemiBold"/>
-                                <TextBlock Text="Invisible to screen sharing by default"
-                                           Foreground="{StaticResource TextSecondary}" FontSize="12"/>
+                    </StackPanel>
+
+                    <!-- ═══ PAGE 4: AI PREFERENCES ═══ -->
+                    <StackPanel Spacing="18">
+                        <StackPanel HorizontalAlignment="Center" Spacing="6">
+                            <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE9D9;" FontSize="32"
+                                      Foreground="{StaticResource AccentGreen}" HorizontalAlignment="Center"/>
+                            <TextBlock Text="AI Preferences" FontSize="22" FontWeight="Bold"
+                                       Foreground="{StaticResource TextPrimary}" HorizontalAlignment="Center"/>
+                            <TextBlock Text="How should AI respond for you?"
+                                       FontSize="13" Foreground="{StaticResource TextSecondary}"
+                                       HorizontalAlignment="Center"/>
+                        </StackPanel>
+                        <StackPanel Spacing="10">
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="Response Tone" FontSize="12" Foreground="{StaticResource TextSecondary}"/>
+                                <ComboBox x:Name="ToneBox" HorizontalAlignment="Stretch"
+                                          CornerRadius="{StaticResource SmallRadius}" Padding="12,10">
+                                    <ComboBoxItem Content="Professional" IsSelected="True"/>
+                                    <ComboBoxItem Content="Casual &amp; Friendly"/>
+                                    <ComboBoxItem Content="Concise"/>
+                                    <ComboBoxItem Content="Detailed &amp; Thorough"/>
+                                    <ComboBoxItem Content="Formal"/>
+                                </ComboBox>
                             </StackPanel>
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="Response Length" FontSize="12" Foreground="{StaticResource TextSecondary}"/>
+                                <ComboBox x:Name="LengthBox" HorizontalAlignment="Stretch"
+                                          CornerRadius="{StaticResource SmallRadius}" Padding="12,10">
+                                    <ComboBoxItem Content="Short (1–2 sentences)"/>
+                                    <ComboBoxItem Content="Medium (3–5 sentences)" IsSelected="True"/>
+                                    <ComboBoxItem Content="Long (full paragraph)"/>
+                                </ComboBox>
+                            </StackPanel>
+                            <Border CornerRadius="{StaticResource SmallRadius}" Padding="16">
+                                <Border.Background><SolidColorBrush Color="#FFFFFF" Opacity="0.05"/></Border.Background>
+                                <StackPanel Spacing="12">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Text="Use Bullet Points" FontSize="13" FontWeight="SemiBold"
+                                                       Foreground="{StaticResource TextPrimary}"/>
+                                            <TextBlock Text="Format responses as lists when appropriate"
+                                                       FontSize="11" Foreground="{StaticResource TextSecondary}"/>
+                                        </StackPanel>
+                                        <ToggleSwitch x:Name="BulletPointsToggle" Grid.Column="1"
+                                                      IsOn="True" OnContent="" OffContent=""/>
+                                    </Grid>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Text="Simple Language" FontSize="13" FontWeight="SemiBold"
+                                                       Foreground="{StaticResource TextPrimary}"/>
+                                            <TextBlock Text="Avoid jargon, keep it easy to understand"
+                                                       FontSize="11" Foreground="{StaticResource TextSecondary}"/>
+                                        </StackPanel>
+                                        <ToggleSwitch x:Name="SimpleLangToggle" Grid.Column="1"
+                                                      IsOn="False" OnContent="" OffContent=""/>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
                     </StackPanel>
 
-                    <Button Content="Get Started →"
-                            Click="NextPage_Click"
-                            HorizontalAlignment="Center"
-                            Width="200" Height="48"
-                            Background="{StaticResource AccentBlue}"
-                            Foreground="White"
-                            FontSize="16" FontWeight="SemiBold"
-                            CornerRadius="10"/>
-                </StackPanel>
-            </FlipViewItem>
-
-            <!-- Page 1: Profile Setup -->
-            <FlipViewItem>
-                <StackPanel Margin="60,32" Spacing="20">
-                    <TextBlock Text="Set up your profile"
-                               FontSize="22" FontWeight="Bold"
-                               Foreground="{StaticResource TextPrimary}"/>
-                    <TextBlock Text="This helps Meeting Flow personalize AI responses for your context."
-                               Foreground="{StaticResource TextSecondary}"
-                               TextWrapping="Wrap"/>
-
-                    <TextBox x:Name="NameBox"
-                             Header="Your Name"
-                             PlaceholderText="e.g. Alex Johnson"
-                             CornerRadius="8"/>
-                    <TextBox x:Name="RoleBox"
-                             Header="Role / Title"
-                             PlaceholderText="e.g. Software Engineer"
-                             CornerRadius="8"/>
-                    <TextBox x:Name="CompanyBox"
-                             Header="Company (optional)"
-                             PlaceholderText="e.g. Acme Corp"
-                             CornerRadius="8"/>
-
-                    <ComboBox x:Name="MeetingTypeCombo"
-                              Header="Meeting Type"
-                              HorizontalAlignment="Stretch"
-                              CornerRadius="8">
-                        <ComboBoxItem Content="Interview" IsSelected="True"/>
-                        <ComboBoxItem Content="Business Meeting"/>
-                        <ComboBoxItem Content="Sales / Client Meeting"/>
-                        <ComboBoxItem Content="Team Sync / Standup"/>
-                        <ComboBoxItem Content="General"/>
-                    </ComboBox>
-
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="12">
-                        <Button Content="←" Click="PrevPage_Click" Width="48" Height="44"/>
-                        <Button Content="Next →" Click="NextPage_Click"
-                                Width="120" Height="44"
-                                Background="{StaticResource AccentBlue}"
-                                Foreground="White" CornerRadius="8"/>
-                    </StackPanel>
-                </StackPanel>
-            </FlipViewItem>
-
-            <!-- Page 2: Hotkeys info -->
-            <FlipViewItem>
-                <StackPanel Margin="60,32" Spacing="20">
-                    <TextBlock Text="Keyboard Shortcuts"
-                               FontSize="22" FontWeight="Bold"
-                               Foreground="{StaticResource TextPrimary}"/>
-                    <TextBlock Text="These global hotkeys work even when the overlay is hidden."
-                               Foreground="{StaticResource TextSecondary}"
-                               TextWrapping="Wrap"/>
-
-                    <Border Background="{StaticResource CardBg}"
-                            CornerRadius="{StaticResource CardRadius}"
-                            Padding="20">
-                        <StackPanel Spacing="14">
-                            <local:HotkeyRow Shortcut="Ctrl + Shift + M" Description="Toggle overlay window"/>
-                            <local:HotkeyRow Shortcut="Ctrl + N" Description="New session"/>
-                            <local:HotkeyRow Shortcut="Ctrl + Alt + S" Description="Capture screen"/>
-                            <local:HotkeyRow Shortcut="Arrow Keys" Description="Move overlay"/>
-                            <local:HotkeyRow Shortcut="Ctrl + ← / →" Description="Navigate responses"/>
+                    <!-- ═══ PAGE 5: READY ═══ -->
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="20">
+                        <Border Width="80" Height="80" CornerRadius="40" HorizontalAlignment="Center">
+                            <Border.Background><SolidColorBrush Color="#10B981" Opacity="0.15"/></Border.Background>
+                            <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE73E;"
+                                      FontSize="40" Foreground="{StaticResource AccentGreen}"
+                                      HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <StackPanel HorizontalAlignment="Center" Spacing="8">
+                            <TextBlock Text="You're All Set!" FontSize="26" FontWeight="Bold"
+                                       Foreground="{StaticResource TextPrimary}" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Meeting Flow is ready to use."
+                                       FontSize="14" Foreground="{StaticResource TextSecondary}"
+                                       HorizontalAlignment="Center"/>
                         </StackPanel>
-                    </Border>
-
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="12">
-                        <Button Content="←" Click="PrevPage_Click" Width="48" Height="44"/>
-                        <Button Content="Done!" Click="Finish_Click"
-                                Width="120" Height="44"
-                                Background="{StaticResource AccentBlue}"
-                                Foreground="White" CornerRadius="8"/>
+                        <Border CornerRadius="{StaticResource SmallRadius}" Padding="16"
+                                HorizontalAlignment="Center" MinWidth="260">
+                            <Border.Background><SolidColorBrush Color="#FFFFFF" Opacity="0.05"/></Border.Background>
+                            <StackPanel Spacing="8">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE73E;" FontSize="11"
+                                              Foreground="{StaticResource AccentGreen}"/>
+                                    <TextBlock x:Name="RecapRole" FontSize="13"
+                                               Foreground="{StaticResource TextSecondary}"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE73E;" FontSize="11"
+                                              Foreground="{StaticResource AccentGreen}"/>
+                                    <TextBlock x:Name="RecapMeetingType" FontSize="13"
+                                               Foreground="{StaticResource TextSecondary}"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE73E;" FontSize="11"
+                                              Foreground="{StaticResource AccentGreen}"/>
+                                    <TextBlock x:Name="RecapAudio" FontSize="13"
+                                               Foreground="{StaticResource TextSecondary}"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                        <TextBlock Text="Use Ctrl+Shift+Space to show/hide the overlay at any time."
+                                   FontSize="12" Foreground="{StaticResource TextDimmed}"
+                                   HorizontalAlignment="Center" TextAlignment="Center"/>
                     </StackPanel>
-                </StackPanel>
-            </FlipViewItem>
-        </FlipView>
+                </FlipView>
+            </Border>
 
-        <!-- Page dots -->
-        <StackPanel Orientation="Horizontal"
-                    HorizontalAlignment="Center"
-                    VerticalAlignment="Bottom"
-                    Margin="0,0,0,20"
-                    Spacing="8">
-            <Ellipse x:Name="Dot0" Width="8" Height="8" Fill="{StaticResource AccentBlue}"/>
-            <Ellipse x:Name="Dot1" Width="8" Height="8" Fill="#D1D5DB"/>
-            <Ellipse x:Name="Dot2" Width="8" Height="8" Fill="#D1D5DB"/>
-        </StackPanel>
+            <!-- Navigation footer -->
+            <Grid Grid.Row="2" Margin="0,16,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Button x:Name="BackBtn" Grid.Column="0"
+                        Content="Back" Click="BackBtn_Click"
+                        Visibility="Collapsed"
+                        HorizontalAlignment="Left"
+                        Padding="20,10"
+                        CornerRadius="{StaticResource SmallRadius}"
+                        Background="#1AFFFFFF"
+                        Foreground="{StaticResource TextSecondary}"
+                        BorderThickness="1" BorderBrush="#1AFFFFFF"
+                        FontSize="14"/>
+                <TextBlock Grid.Column="1" x:Name="StepCountText"
+                           Text="1 of 6" FontSize="13"
+                           Foreground="{StaticResource TextDimmed}"
+                           VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                <Button x:Name="NextBtn" Grid.Column="2"
+                        Content="Get Started" Click="NextBtn_Click"
+                        HorizontalAlignment="Right"
+                        Padding="24,10"
+                        CornerRadius="{StaticResource SmallRadius}"
+                        Background="{StaticResource AccentOrange}"
+                        Foreground="White" BorderThickness="0"
+                        FontSize="14" FontWeight="SemiBold"/>
+            </Grid>
+        </Grid>
     </Grid>
 </Window>

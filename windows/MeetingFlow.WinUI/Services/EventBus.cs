@@ -60,6 +60,9 @@ public sealed class EventBus
     /// <summary>Manual screen capture has been requested (hotkey or button).</summary>
     public event Action? OnScreenCaptureRequested;
 
+    /// <summary>User requested a follow-up question (interaction bubble tap).</summary>
+    public event Action<string>? OnFollowUpRequested;
+
     /// <summary>Screen context text updated after a successful capture analysis.</summary>
     public event Action<string>? OnScreenContextUpdated;
 
@@ -148,6 +151,9 @@ public sealed class EventBus
 
     public void PublishScreenCaptureRequested()
         => DispatchUI(() => OnScreenCaptureRequested?.Invoke());
+
+    public void PublishFollowUpRequested(string text)
+        => DispatchUI(() => OnFollowUpRequested?.Invoke(text));
 
     public void PublishScreenContextUpdated(string context)
         => DispatchUI(() => OnScreenContextUpdated?.Invoke(context));
@@ -249,7 +255,8 @@ public record ResponseCompleteEvent(
     int EstimatedInputTokens,
     int EstimatedOutputTokens,
     IReadOnlyList<string> AlternativeTexts,
-    IReadOnlyList<string> FollowUpSuggestions);
+    IReadOnlyList<string> FollowUpSuggestions,
+    IReadOnlyList<string>? ReasoningHints = null);
 
 /// <summary>Follow-up suggestions refreshed after the main response completes.</summary>
 public record FollowUpSuggestionsEvent(

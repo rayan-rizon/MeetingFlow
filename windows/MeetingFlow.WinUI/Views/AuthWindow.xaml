@@ -1,156 +1,390 @@
-<!-- AuthWindow.xaml — WinUI 3 Sign In / Sign Up -->
+<!-- AuthWindow.xaml — WinUI 3 Sign In / Sign Up (macOS AuthGateView parity) -->
 <Window
     x:Class="MeetingFlow.WinUI.Views.AuthWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:MeetingFlow.WinUI.Views"
-    Title="Sign In — Meeting Flow"
-    Width="440"
-    Height="560">
+    Title="Meeting Flow">
 
-    <Grid Background="#F0F4FA">
+    <Grid x:Name="RootGrid" RequestedTheme="Dark">
         <Grid.Resources>
-            <SolidColorBrush x:Key="CardBg" Color="#FFFFFF"/>
-            <SolidColorBrush x:Key="AccentBlue" Color="#2563EB"/>
-            <SolidColorBrush x:Key="TextPrimary" Color="#111827"/>
-            <SolidColorBrush x:Key="TextSecondary" Color="#6B7280"/>
+            <!-- Colors -->
+            <SolidColorBrush x:Key="BgDark" Color="#0D0F1A"/>
+            <SolidColorBrush x:Key="AccentOrange" Color="#F59E0B"/>
+            <SolidColorBrush x:Key="AccentOrangeHover" Color="#D97706"/>
             <SolidColorBrush x:Key="ErrorRed" Color="#EF4444"/>
             <SolidColorBrush x:Key="SuccessGreen" Color="#22C55E"/>
-            <CornerRadius x:Key="CardRadius">16</CornerRadius>
-            <CornerRadius x:Key="InputRadius">8</CornerRadius>
+            <SolidColorBrush x:Key="TextWhite" Color="#FFFFFF"/>
+            <SolidColorBrush x:Key="TextDim" Color="#99FFFFFF"/>
+            <SolidColorBrush x:Key="TextMuted" Color="#80FFFFFF"/>
+            <SolidColorBrush x:Key="CardBg" Color="#14FFFFFF"/>
+            <SolidColorBrush x:Key="CardBorder" Color="#0DFFFFFF"/>
+            <SolidColorBrush x:Key="InputBg" Color="#0DFFFFFF"/>
+            <SolidColorBrush x:Key="InputBorder" Color="#1AFFFFFF"/>
+            <SolidColorBrush x:Key="TabContainerBg" Color="#1FFFFFFF"/>
+            <SolidColorBrush x:Key="TabSelectedBg" Color="#33FFFFFF"/>
+            <SolidColorBrush x:Key="GoogleBtnBg" Color="#1FFFFFFF"/>
+            <SolidColorBrush x:Key="GoogleBtnBorder" Color="#33FFFFFF"/>
+            <SolidColorBrush x:Key="DividerColor" Color="#1AFFFFFF"/>
+            <SolidColorBrush x:Key="FooterText" Color="#80FFFFFF"/>
+            <CornerRadius x:Key="CardRadius">24</CornerRadius>
+            <CornerRadius x:Key="InputRadius">12</CornerRadius>
+            <CornerRadius x:Key="TabContainerRadius">12</CornerRadius>
+            <CornerRadius x:Key="ButtonRadius">12</CornerRadius>
+
+            <!-- Styled TextBox template overrides -->
+            <Style x:Key="DarkInputStyle" TargetType="TextBox">
+                <Setter Property="Background" Value="{StaticResource InputBg}"/>
+                <Setter Property="BorderBrush" Value="{StaticResource InputBorder}"/>
+                <Setter Property="BorderThickness" Value="0.5"/>
+                <Setter Property="CornerRadius" Value="{StaticResource InputRadius}"/>
+                <Setter Property="Foreground" Value="White"/>
+                <Setter Property="Padding" Value="12,10"/>
+                <Setter Property="FontSize" Value="14"/>
+                <Setter Property="PlaceholderForeground" Value="{StaticResource TextMuted}"/>
+            </Style>
+
+            <Style x:Key="DarkPasswordStyle" TargetType="PasswordBox">
+                <Setter Property="Background" Value="{StaticResource InputBg}"/>
+                <Setter Property="BorderBrush" Value="{StaticResource InputBorder}"/>
+                <Setter Property="BorderThickness" Value="0.5"/>
+                <Setter Property="CornerRadius" Value="{StaticResource InputRadius}"/>
+                <Setter Property="Foreground" Value="White"/>
+                <Setter Property="Padding" Value="12,10"/>
+                <Setter Property="FontSize" Value="14"/>
+            </Style>
         </Grid.Resources>
 
-        <Border Background="{StaticResource CardBg}"
-                CornerRadius="{StaticResource CardRadius}"
-                Margin="32"
-                Padding="32,28">
-            <StackPanel Spacing="24" VerticalAlignment="Center">
+        <!-- Dark gradient background -->
+        <Grid.Background>
+            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Color="#0D0F1A" Offset="0.0"/>
+                <GradientStop Color="#080A14" Offset="0.5"/>
+                <GradientStop Color="#030306" Offset="1.0"/>
+            </LinearGradientBrush>
+        </Grid.Background>
 
-                <!-- Header -->
-                <StackPanel Spacing="8" HorizontalAlignment="Center">
+        <!-- Animated glow blobs (background atmosphere) -->
+        <Canvas x:Name="GlowCanvas" IsHitTestVisible="False">
+            <!-- Blue glow blob -->
+            <Ellipse x:Name="BlueGlow"
+                     Width="260" Height="260"
+                     Canvas.Left="-40" Canvas.Top="80"
+                     Opacity="0.22">
+                <Ellipse.Fill>
+                    <RadialGradientBrush>
+                        <GradientStop Color="#3B82F6" Offset="0.0"/>
+                        <GradientStop Color="#003B82F6" Offset="1.0"/>
+                    </RadialGradientBrush>
+                </Ellipse.Fill>
+            </Ellipse>
+
+            <!-- Purple glow blob -->
+            <Ellipse x:Name="PurpleGlow"
+                     Width="220" Height="220"
+                     Canvas.Left="260" Canvas.Top="40"
+                     Opacity="0.18">
+                <Ellipse.Fill>
+                    <RadialGradientBrush>
+                        <GradientStop Color="#8B5CF6" Offset="0.0"/>
+                        <GradientStop Color="#008B5CF6" Offset="1.0"/>
+                    </RadialGradientBrush>
+                </Ellipse.Fill>
+            </Ellipse>
+
+            <!-- Teal glow blob -->
+            <Ellipse x:Name="TealGlow"
+                     Width="200" Height="200"
+                     Canvas.Left="100" Canvas.Top="480"
+                     Opacity="0.15">
+                <Ellipse.Fill>
+                    <RadialGradientBrush>
+                        <GradientStop Color="#14B8A6" Offset="0.0"/>
+                        <GradientStop Color="#0014B8A6" Offset="1.0"/>
+                    </RadialGradientBrush>
+                </Ellipse.Fill>
+            </Ellipse>
+        </Canvas>
+
+        <!-- Main scrollable content -->
+        <ScrollViewer VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled"
+                      IsHitTestVisible="True">
+            <StackPanel HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Width="400"
+                        Padding="0,36,0,24"
+                        Spacing="20">
+
+                <!-- ══════════════════════════════════════════════════
+                     Logo / Header
+                     ══════════════════════════════════════════════════ -->
+                <StackPanel x:Name="HeaderPanel"
+                            Spacing="6"
+                            HorizontalAlignment="Center"
+                            Opacity="0">
+                    <!-- Waveform icon -->
                     <FontIcon FontFamily="Segoe Fluent Icons"
                               Glyph="&#xE768;"
-                              FontSize="40"
-                              Foreground="{StaticResource AccentBlue}"
+                              FontSize="48"
+                              Foreground="{StaticResource AccentOrange}"
                               HorizontalAlignment="Center"/>
-                    <TextBlock Text="{x:Bind ViewModel.TitleText, Mode=OneWay}"
-                               FontSize="22" FontWeight="Bold"
+                    <TextBlock Text="Meeting Flow"
+                               FontSize="28"
+                               FontWeight="Bold"
+                               Foreground="White"
+                               HorizontalAlignment="Center"/>
+                    <TextBlock Text="Your AI meeting companion"
+                               FontSize="15"
+                               Foreground="{StaticResource TextDim}"
                                HorizontalAlignment="Center"
-                               Foreground="{StaticResource TextPrimary}"/>
-                    <TextBlock Text="{x:Bind ViewModel.SubtitleText, Mode=OneWay}"
-                               FontSize="13"
-                               HorizontalAlignment="Center"
-                               TextAlignment="Center"
-                               Foreground="{StaticResource TextSecondary}"
-                               TextWrapping="Wrap"/>
+                               Opacity="0.6"/>
                 </StackPanel>
 
-                <!-- Form fields -->
-                <StackPanel Spacing="12">
-                    <!-- Full Name (sign up only) -->
-                    <TextBox x:Name="FullNameBox"
-                             Header="Full Name"
-                             PlaceholderText="Your full name"
-                             Text="{x:Bind ViewModel.FullName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                             Visibility="{x:Bind ViewModel.IsSignUp, Mode=OneWay}"
-                             CornerRadius="{StaticResource InputRadius}"/>
+                <!-- ══════════════════════════════════════════════════
+                     Glass Card Container
+                     ══════════════════════════════════════════════════ -->
+                <Border x:Name="GlassCard"
+                        Background="{StaticResource CardBg}"
+                        BorderBrush="{StaticResource CardBorder}"
+                        BorderThickness="1"
+                        CornerRadius="{StaticResource CardRadius}"
+                        Padding="32,24"
+                        Opacity="0">
+                    <Border.Shadow>
+                        <ThemeShadow/>
+                    </Border.Shadow>
 
-                    <!-- Email -->
-                    <TextBox Header="Email"
-                             PlaceholderText="you@example.com"
-                             Text="{x:Bind ViewModel.Email, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                             InputScope="EmailSmtpAddress"
-                             CornerRadius="{StaticResource InputRadius}"/>
+                    <StackPanel Spacing="20">
 
-                    <!-- Password -->
-                    <PasswordBox Header="Password"
-                                 PlaceholderText="Password"
-                                 Password="{x:Bind ViewModel.Password, Mode=TwoWay}"
-                                 CornerRadius="{StaticResource InputRadius}"/>
+                        <!-- ── Tab Selector: Sign In | Sign Up ── -->
+                        <Grid Background="{StaticResource TabContainerBg}"
+                              CornerRadius="{StaticResource TabContainerRadius}"
+                              Padding="4"
+                              Height="44">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
 
-                    <!-- Confirm Password (sign up only) -->
-                    <PasswordBox Header="Confirm Password"
-                                 PlaceholderText="Repeat your password"
-                                 Password="{x:Bind ViewModel.ConfirmPassword, Mode=TwoWay}"
-                                 Visibility="{x:Bind ViewModel.IsSignUp, Mode=OneWay}"
-                                 CornerRadius="{StaticResource InputRadius}"/>
+                            <Button x:Name="SignInTab"
+                                    Grid.Column="0"
+                                    Content="Sign In"
+                                    Click="SignInTab_Click"
+                                    HorizontalAlignment="Stretch"
+                                    VerticalAlignment="Stretch"
+                                    FontSize="14"
+                                    FontWeight="SemiBold"
+                                    Foreground="White"
+                                    Background="{StaticResource TabSelectedBg}"
+                                    CornerRadius="10"
+                                    BorderThickness="0"/>
 
-                    <!-- Forgot Password -->
-                    <HyperlinkButton Content="Forgot password?"
-                                     Command="{x:Bind ViewModel.ResetPasswordCommand}"
-                                     Visibility="{x:Bind IsNotSignUp, Mode=OneWay}"
-                                     HorizontalAlignment="Right"
-                                     FontSize="12"/>
-                </StackPanel>
+                            <Button x:Name="SignUpTab"
+                                    Grid.Column="1"
+                                    Content="Sign Up"
+                                    Click="SignUpTab_Click"
+                                    HorizontalAlignment="Stretch"
+                                    VerticalAlignment="Stretch"
+                                    FontSize="14"
+                                    FontWeight="Normal"
+                                    Foreground="{StaticResource TextMuted}"
+                                    Background="Transparent"
+                                    CornerRadius="10"
+                                    BorderThickness="0"/>
+                        </Grid>
 
-                <!-- Error / Success -->
-                <Border Background="#1FEF4444"
-                        CornerRadius="8"
-                        Padding="12,8"
-                        Visibility="{x:Bind ViewModel.HasError, Mode=OneWay}">
-                    <TextBlock Text="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
-                               Foreground="{StaticResource ErrorRed}"
-                               FontSize="13"
-                               TextWrapping="Wrap"/>
-                </Border>
+                        <!-- ── Form Fields ── -->
+                        <StackPanel Spacing="12">
+                            <!-- Full Name (sign up only) -->
+                            <Grid x:Name="FullNameField"
+                                  Visibility="{x:Bind ViewModel.IsSignUp, Mode=OneWay}">
+                                <TextBox Style="{StaticResource DarkInputStyle}"
+                                         PlaceholderText="&#xE77B;  Full name"
+                                         Text="{x:Bind ViewModel.FullName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                            </Grid>
 
-                <Border Background="#1F22C55E"
-                        CornerRadius="8"
-                        Padding="12,8"
-                        Visibility="{x:Bind ViewModel.HasSuccess, Mode=OneWay}">
-                    <TextBlock Text="{x:Bind ViewModel.SuccessMessage, Mode=OneWay}"
-                               Foreground="{StaticResource SuccessGreen}"
-                               FontSize="13"
-                               TextWrapping="Wrap"/>
-                </Border>
+                            <!-- Email -->
+                            <TextBox Style="{StaticResource DarkInputStyle}"
+                                     PlaceholderText="&#xE715;  Email address"
+                                     Text="{x:Bind ViewModel.Email, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                     InputScope="EmailSmtpAddress"/>
 
-                <!-- Submit button -->
-                <Button x:Name="SubmitBtn"
-                        Content="{x:Bind ViewModel.SubmitButtonText, Mode=OneWay}"
-                        Command="{x:Bind ViewModel.SubmitCommand}"
-                        IsEnabled="{x:Bind IsNotBusy, Mode=OneWay}"
-                        HorizontalAlignment="Stretch"
-                        Height="44"
-                        Background="{StaticResource AccentBlue}"
-                        Foreground="White"
-                        FontSize="15"
-                        FontWeight="SemiBold"
-                        CornerRadius="8"/>
+                            <!-- Password -->
+                            <PasswordBox Style="{StaticResource DarkPasswordStyle}"
+                                         PlaceholderText="&#xE72E;  Password"
+                                         Password="{x:Bind ViewModel.Password, Mode=TwoWay}"/>
 
-                <!-- Google sign in -->
-                <Button Command="{x:Bind ViewModel.GoogleCommand}"
-                        IsEnabled="{x:Bind IsNotBusy, Mode=OneWay}"
-                        HorizontalAlignment="Stretch"
-                        Height="44"
-                        CornerRadius="8">
-                    <StackPanel Orientation="Horizontal" Spacing="10">
-                        <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xEB41;" FontSize="16"/>
-                        <TextBlock Text="Continue with Google" VerticalAlignment="Center"/>
+                            <!-- Confirm Password (sign up only) -->
+                            <Grid x:Name="ConfirmPasswordField"
+                                  Visibility="{x:Bind ViewModel.IsSignUp, Mode=OneWay}">
+                                <PasswordBox Style="{StaticResource DarkPasswordStyle}"
+                                             PlaceholderText="&#xE72E;  Confirm password"
+                                             Password="{x:Bind ViewModel.ConfirmPassword, Mode=TwoWay}"/>
+                            </Grid>
+
+                            <!-- Forgot Password (sign-in only) -->
+                            <HyperlinkButton x:Name="ForgotPasswordLink"
+                                             Content="Forgot password?"
+                                             Click="ForgotPassword_Click"
+                                             Visibility="{x:Bind IsNotSignUp, Mode=OneWay}"
+                                             HorizontalAlignment="Right"
+                                             FontSize="12"
+                                             Foreground="{StaticResource TextMuted}"
+                                             Padding="0"
+                                             Margin="0,-4,0,0"/>
+                        </StackPanel>
+
+                        <!-- ── Error / Success Messages ── -->
+                        <Border Background="#1FEF4444"
+                                CornerRadius="10"
+                                Padding="14,10"
+                                Visibility="{x:Bind ViewModel.HasError, Mode=OneWay}">
+                            <TextBlock Text="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
+                                       Foreground="{StaticResource ErrorRed}"
+                                       FontSize="13"
+                                       TextWrapping="Wrap"/>
+                        </Border>
+
+                        <Border Background="#1F22C55E"
+                                CornerRadius="10"
+                                Padding="14,10"
+                                Visibility="{x:Bind ViewModel.HasSuccess, Mode=OneWay}">
+                            <TextBlock Text="{x:Bind ViewModel.SuccessMessage, Mode=OneWay}"
+                                       Foreground="{StaticResource SuccessGreen}"
+                                       FontSize="13"
+                                       TextWrapping="Wrap"/>
+                        </Border>
+
+                        <!-- ── Submit Button (orange) ── -->
+                        <Button x:Name="SubmitBtn"
+                                Content="{x:Bind ViewModel.SubmitButtonText, Mode=OneWay}"
+                                Command="{x:Bind ViewModel.SubmitCommand}"
+                                IsEnabled="{x:Bind IsNotBusy, Mode=OneWay}"
+                                HorizontalAlignment="Stretch"
+                                Height="44"
+                                Background="{StaticResource AccentOrange}"
+                                Foreground="White"
+                                FontSize="15"
+                                FontWeight="SemiBold"
+                                CornerRadius="{StaticResource ButtonRadius}"
+                                BorderThickness="0"/>
+
+                        <!-- Loading indicator (overlays submit button area) -->
+                        <ProgressRing IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}"
+                                      Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay}"
+                                      HorizontalAlignment="Center"
+                                      Width="24" Height="24"
+                                      Foreground="{StaticResource AccentOrange}"/>
+
+                        <!-- ── "or" Divider ── -->
+                        <Grid Margin="0,2">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0"
+                                    Height="0.5"
+                                    Background="{StaticResource DividerColor}"
+                                    VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="1"
+                                       Text="or"
+                                       FontSize="12"
+                                       Foreground="{StaticResource TextMuted}"
+                                       Margin="12,0"/>
+                            <Border Grid.Column="2"
+                                    Height="0.5"
+                                    Background="{StaticResource DividerColor}"
+                                    VerticalAlignment="Center"/>
+                        </Grid>
+
+                        <!-- ── Google OAuth Button ── -->
+                        <Button Command="{x:Bind ViewModel.GoogleCommand}"
+                                IsEnabled="{x:Bind IsNotBusy, Mode=OneWay}"
+                                HorizontalAlignment="Stretch"
+                                Height="44"
+                                Background="{StaticResource GoogleBtnBg}"
+                                BorderBrush="{StaticResource GoogleBtnBorder}"
+                                BorderThickness="1"
+                                CornerRadius="{StaticResource ButtonRadius}">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <!-- Google "G" icon approximation -->
+                                <TextBlock Text="G"
+                                           FontSize="18"
+                                           FontWeight="Bold"
+                                           VerticalAlignment="Center">
+                                    <TextBlock.Foreground>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                            <GradientStop Color="#4285F4" Offset="0"/>
+                                            <GradientStop Color="#EA4335" Offset="0.33"/>
+                                            <GradientStop Color="#FBBC05" Offset="0.66"/>
+                                            <GradientStop Color="#34A853" Offset="1"/>
+                                        </LinearGradientBrush>
+                                    </TextBlock.Foreground>
+                                </TextBlock>
+                                <TextBlock Text="Continue with Google"
+                                           FontSize="14"
+                                           Foreground="White"
+                                           VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+
                     </StackPanel>
-                </Button>
+                </Border>
 
-                <!-- Divider -->
-                <Border Height="1" Background="#E5E7EB" Margin="0,4"/>
-
-                <!-- Toggle Sign In / Sign Up -->
+                <!-- ══════════════════════════════════════════════════
+                     Footer: Terms + Privacy
+                     ══════════════════════════════════════════════════ -->
                 <StackPanel Orientation="Horizontal"
                             HorizontalAlignment="Center"
-                            Spacing="4">
-                    <TextBlock Text="{x:Bind ViewModel.TogglePromptText, Mode=OneWay}"
-                               FontSize="13"
-                               Foreground="{StaticResource TextSecondary}"
-                               VerticalAlignment="Center"/>
-                    <HyperlinkButton Content="{x:Bind ViewModel.ToggleLinkText, Mode=OneWay}"
-                                     Command="{x:Bind ToggleSignUpCommand}"
-                                     FontSize="13"
-                                     FontWeight="SemiBold"/>
+                            Spacing="4"
+                            Margin="0,4,0,0">
+                    <HyperlinkButton Content="Terms of Service"
+                                     FontSize="12"
+                                     Foreground="{StaticResource FooterText}"
+                                     Padding="4,2"
+                                     NavigateUri="https://meetingflow.app/terms"/>
+                    <TextBlock Text="&amp;"
+                               FontSize="12"
+                               Foreground="{StaticResource FooterText}"
+                               VerticalAlignment="Center"
+                               Opacity="0.5"/>
+                    <HyperlinkButton Content="Privacy Policy"
+                                     FontSize="12"
+                                     Foreground="{StaticResource FooterText}"
+                                     Padding="4,2"
+                                     NavigateUri="https://meetingflow.app/privacy"/>
                 </StackPanel>
 
-                <!-- Loading indicator -->
-                <ProgressRing IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}"
-                              HorizontalAlignment="Center"
-                              Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay}"/>
             </StackPanel>
-        </Border>
+        </ScrollViewer>
+
+        <!-- Entrance animations -->
+        <Grid.Resources>
+            <Storyboard x:Name="EntranceAnimation">
+                <!-- Header fade in -->
+                <DoubleAnimation
+                    Storyboard.TargetName="HeaderPanel"
+                    Storyboard.TargetProperty="Opacity"
+                    From="0" To="1"
+                    Duration="0:0:0.6">
+                    <DoubleAnimation.EasingFunction>
+                        <CubicEase EasingMode="EaseOut"/>
+                    </DoubleAnimation.EasingFunction>
+                </DoubleAnimation>
+                <!-- Card fade in (delayed) -->
+                <DoubleAnimation
+                    Storyboard.TargetName="GlassCard"
+                    Storyboard.TargetProperty="Opacity"
+                    From="0" To="1"
+                    BeginTime="0:0:0.2"
+                    Duration="0:0:0.6">
+                    <DoubleAnimation.EasingFunction>
+                        <CubicEase EasingMode="EaseOut"/>
+                    </DoubleAnimation.EasingFunction>
+                </DoubleAnimation>
+            </Storyboard>
+        </Grid.Resources>
     </Grid>
 </Window>
