@@ -88,4 +88,26 @@
     <x:Double x:Key="SpaceLG">16</x:Double>
     <x:Double x:Key="SpaceXL">24</x:Double>
     <x:Double x:Key="Space2XL">32</x:Double>
+
+    <!-- ═══ Live Transcript Bubble Tokens ═══ -->
+    <!-- Speaker (interviewer / system audio) — blue family -->
+    <SolidColorBrush x:Key="SpeakerBubbleBg"     Color="#1A3B82F6"/>
+    <SolidColorBrush x:Key="SpeakerBubbleBorder"  Color="#283B82F6"/>
+    <SolidColorBrush x:Key="SpeakerBubbleBars"    Color="#993B82F6"/>
+    <SolidColorBrush x:Key="SpeakerBubbleLabel"   Color="#CC3B82F6"/>
+    <SolidColorBrush x:Key="SpeakerBubbleAvatar"  Color="#1F3B82F6"/>
+
+    <!-- Candidate (you / microphone) — green family -->
+    <SolidColorBrush x:Key="CandidateBubbleBg"    Color="#1A22C55E"/>
+    <SolidColorBrush x:Key="CandidateBubbleBorder" Color="#2822C55E"/>
+    <SolidColorBrush x:Key="CandidateBubbleBars"   Color="#9922C55E"/>
+    <SolidColorBrush x:Key="CandidateBubbleLabel"  Color="#CC22C55E"/>
+    <SolidColorBrush x:Key="CandidateBubbleAvatar" Color="#1F22C55E"/>
+
+    <!-- Pinned accent — amber/orange -->
+    <SolidColorBrush x:Key="PinnedBubbleBorder"   Color="#66F59E0B"/>
+
+    <!-- Bubble corner radius -->
+    <CornerRadius x:Key="BubbleRadius">14</CornerRadius>
+
 </ResourceDictionary>

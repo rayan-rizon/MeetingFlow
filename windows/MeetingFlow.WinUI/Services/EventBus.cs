@@ -119,90 +119,119 @@ public sealed class EventBus
     public void PublishTranscription(TranscriptionEvent evt)
         => DispatchUI(() => OnTranscriptionComplete?.Invoke(evt));
 
+    /// <summary>Publishes an interim/partial transcription result.</summary>
     public void PublishPartialTranscription(PartialTranscriptionEvent evt)
         => DispatchUI(() => OnPartialTranscription?.Invoke(evt));
 
+    /// <summary>Publishes a change in the transcription engine state.</summary>
     public void PublishTranscriptionState(TranscriptionStateEvent evt)
         => DispatchUI(() => OnTranscriptionState?.Invoke(evt));
 
+    /// <summary>Notifies that an AI response generation has started.</summary>
     public void PublishResponseStarted(Guid responseId)
         => DispatchUI(() => OnResponseGenerationStarted?.Invoke(responseId));
 
+    /// <summary>Publishes an AI response token as it streams in.</summary>
     public void PublishResponseToken(string token)
         => DispatchUI(() => OnResponseToken?.Invoke(token));
 
+    /// <summary>Publishes the final complete AI response.</summary>
     public void PublishResponseComplete(ResponseCompleteEvent evt)
         => DispatchUI(() => OnResponseComplete?.Invoke(evt));
 
+    /// <summary>Publishes newly generated follow-up suggestions.</summary>
     public void PublishFollowUpSuggestionsUpdated(FollowUpSuggestionsEvent evt)
         => DispatchUI(() => OnFollowUpSuggestionsUpdated?.Invoke(evt));
 
+    /// <summary>Publishes an error from any subsystem.</summary>
     public void PublishError(ErrorEvent evt)
         => DispatchUI(() => OnError?.Invoke(evt));
 
+    /// <summary>Publishes a change in network connectivity status.</summary>
     public void PublishNetworkStatus(bool isOnline)
         => DispatchUI(() => OnNetworkStatusChanged?.Invoke(isOnline));
 
+    /// <summary>Publishes a VAD speech detection event.</summary>
     public void PublishSpeechDetection(SpeechDetectionEvent evt)
         => DispatchUI(() => OnSpeechDetection?.Invoke(evt));
 
+    /// <summary>Publishes a session lifecycle state change (e.g. Started, Stopped).</summary>
     public void PublishSessionEvent(SessionEvent evt)
         => DispatchUI(() => OnSessionEvent?.Invoke(evt));
 
+    /// <summary>Triggered when user initiates a manual screen capture.</summary>
     public void PublishScreenCaptureRequested()
         => DispatchUI(() => OnScreenCaptureRequested?.Invoke());
 
+    /// <summary>Triggered when user requests elaboration/follow-up on a topic.</summary>
     public void PublishFollowUpRequested(string text)
         => DispatchUI(() => OnFollowUpRequested?.Invoke(text));
 
+    /// <summary>Publishes extracted screen context text from OCR/Vision.</summary>
     public void PublishScreenContextUpdated(string context)
         => DispatchUI(() => OnScreenContextUpdated?.Invoke(context));
 
+    /// <summary>Publishes the result of code analysis on the current screen.</summary>
     public void PublishCodeAnalysisComplete(bool containsCode)
         => DispatchUI(() => OnCodeAnalysisComplete?.Invoke(containsCode));
 
+    /// <summary>Publishes a warning when user approaches API tier limits.</summary>
     public void PublishUsageWarning(double percent)
         => DispatchUI(() => OnUsageWarning?.Invoke(percent));
 
+    /// <summary>Publishes a change in measured network quality.</summary>
     public void PublishNetworkQualityChanged(NetworkQualityTier tier)
         => DispatchUI(() => OnNetworkQualityChanged?.Invoke(tier));
 
+    /// <summary>Publishes a memory pressure warning from the OS.</summary>
     public void PublishMemoryPressureChanged(MemoryPressureLevel level)
         => DispatchUI(() => OnMemoryPressureChanged?.Invoke(level));
 
+    /// <summary>Triggered when VAD detects the start of speech.</summary>
     public void PublishSpeechStarted()
         => DispatchUI(() => OnSpeechStarted?.Invoke());
 
+    /// <summary>Triggered when VAD detects the end of speech.</summary>
     public void PublishSpeechEnded(double durationSeconds)
         => DispatchUI(() => OnSpeechEnded?.Invoke(durationSeconds));
 
+    /// <summary>Publishes raw audio RMS levels for microphone input.</summary>
     public void PublishAudioLevel(float rms)
         => DispatchUI(() => OnAudioLevel?.Invoke(rms));
 
+    /// <summary>Publishes system audio RMS levels (e.g., meeting audio).</summary>
     public void PublishSystemAudioLevel(float rms)
         => DispatchUI(() => OnSystemAudioLevel?.Invoke(rms));
 
+    /// <summary>Publishes audio pitch data for Confidence Coach analysis.</summary>
     public void PublishAudioPitchReady(float pitch)
         => DispatchUI(() => OnAudioPitchReady?.Invoke(pitch));
 
+    /// <summary>Triggered to toggle the main overlay window visibility.</summary>
     public void PublishOverlayToggleRequested()
         => DispatchUI(() => OnOverlayToggleRequested?.Invoke());
 
+    /// <summary>Triggered to open the Settings window, optionally to a specific tab.</summary>
     public void PublishSettingsOpenRequested(string? tab = null)
         => DispatchUI(() => OnSettingsOpenRequested?.Invoke(tab));
 
+    /// <summary>Triggered to quickly start a new meeting session.</summary>
     public void PublishNewSessionRequested()
         => DispatchUI(() => OnNewSessionRequested?.Invoke());
 
+    /// <summary>Triggered when authentication is required.</summary>
     public void PublishOpenAuthRequested()
         => DispatchUI(() => OnOpenAuthRequested?.Invoke());
 
+    /// <summary>Triggered when the application is shutting down.</summary>
     public void PublishAppWillTerminate()
         => DispatchUI(() => OnAppWillTerminate?.Invoke());
 
+    /// <summary>Triggered when prefetching an initial hint/answer begins.</summary>
     public void PublishPrefetchStarted(string questionKey)
         => DispatchUI(() => OnPrefetchStarted?.Invoke(questionKey));
 
+    /// <summary>Triggered when prefetching finishes (hit indicates cache hit vs network).</summary>
     public void PublishPrefetchCompleted(string questionKey, bool hit)
         => DispatchUI(() => OnPrefetchCompleted?.Invoke(questionKey, hit));
 

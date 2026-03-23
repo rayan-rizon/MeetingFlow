@@ -54,12 +54,15 @@ Run these from the repository root on Windows:
 
 ```powershell
 dotnet build windows/MeetingFlow.sln
+# Or build WinUI specifically
+dotnet build windows/MeetingFlow.WinUI/MeetingFlow.WinUI.csproj
 dotnet test windows/MeetingFlow.Tests/MeetingFlow.Tests.csproj
 ```
 
 Practical notes:
 
-- `windows/MeetingFlow.Windows/MeetingFlow.Windows.csproj` is the WPF app project.
+- `windows/MeetingFlow.WinUI/MeetingFlow.WinUI.csproj` is the primary WinUI 3 app project.
+- `windows/MeetingFlow.Windows/MeetingFlow.Windows.csproj` is the fallback WPF app project.
 - `windows/MeetingFlow.Tests/MeetingFlow.Tests.csproj` is the Windows test entrypoint.
 - There is no maintained root-level `run.bat` launcher in this repository.
 
@@ -85,7 +88,7 @@ Practical notes:
 
 ### Windows
 
-- The WPF project builds cleanly through the solution/project structure.
+- The WinUI 3 and WPF projects build cleanly through the solution/project structure.
 - The repository contains project metadata suitable for `dotnet build` and `dotnet test`.
 - End-to-end release packaging automation is not maintained here as a first-class contributor workflow document; keep Windows packaging instructions close to the project/tooling actually in use when you add them.
 

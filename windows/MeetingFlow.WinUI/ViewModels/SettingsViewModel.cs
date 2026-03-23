@@ -408,6 +408,15 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         private set => SetField(ref _profileParseStatus, value);
     }
 
+    public string PlanBadgeText => "FREE";
+    public string PlanNameText => "Free Plan";
+    public string PlanDescriptionText => "25 questions per month";
+    public string QuestionsUsedText => "0 / 25";
+    public string CreditsUsedText => "0 min";
+    public string ResetDateText => "Auto-renews next month";
+    public string UsagePercentText => "0%";
+    public double UsageProgressBarValue => 0.0;
+
     // ── Command Implementations ───────────────────────────────
     private static void OpenAuthWindow()
     {

@@ -7,14 +7,21 @@ using Microsoft.UI.Xaml.Media;
 namespace MeetingFlow.WinUI.Controls;
 
 /// <summary>
-/// TextBlock that highlights search matches with a yellow background.
-/// Matches macOS search highlighting in TranscriptPanelView.
+/// RichTextBlock that highlights all search query matches in yellow.
+/// Mirrors macOS <c>highlightAllMatches(in:query:)</c> in <c>TranscriptPanelView.swift</c>.
+/// <para>
+/// Bind <see cref="SourceText"/> to the transcript bubble text and
+/// <see cref="SearchQuery"/> to the active search query.
+/// When the query is empty the block renders as a plain RichTextBlock with no overhead.
+/// </para>
 /// </summary>
 public sealed class HighlightTextBlock : RichTextBlock
 {
+    // ── Source text ───────────────────────────────────────────────────────
+
     public static readonly DependencyProperty SourceTextProperty =
         DependencyProperty.Register(nameof(SourceText), typeof(string), typeof(HighlightTextBlock),
-            new PropertyMetadata("", OnPropertyUpdated));
+            new PropertyMetadata(string.Empty, OnPropertyUpdated));
 
     public string SourceText
     {
@@ -22,9 +29,11 @@ public sealed class HighlightTextBlock : RichTextBlock
         set => SetValue(SourceTextProperty, value);
     }
 
+    // ── Highlight term ────────────────────────────────────────────────────
+
     public static readonly DependencyProperty HighlightTermProperty =
         DependencyProperty.Register(nameof(HighlightTerm), typeof(string), typeof(HighlightTextBlock),
-            new PropertyMetadata("", OnPropertyUpdated));
+            new PropertyMetadata(string.Empty, OnPropertyUpdated));
 
     public string HighlightTerm
     {
@@ -32,62 +41,67 @@ public sealed class HighlightTextBlock : RichTextBlock
         set => SetValue(HighlightTermProperty, value);
     }
 
+    // ── SearchQuery — x:Bind convenience alias ────────────────────────────
+
+    public static readonly DependencyProperty SearchQueryProperty =
+        DependencyProperty.Register(nameof(SearchQuery), typeof(string), typeof(HighlightTextBlock),
+            new PropertyMetadata(string.Empty, OnSearchQueryChanged));
+
+    public string SearchQuery
+    {
+        get => (string)GetValue(SearchQueryProperty);
+        set => SetValue(SearchQueryProperty, value);
+    }
+
+    private static void OnSearchQueryChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is HighlightTextBlock b)
+            b.HighlightTerm = (string?)e.NewValue ?? string.Empty;
+    }
+
+    // ── Change callback ───────────────────────────────────────────────────
+
     private static void OnPropertyUpdated(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is HighlightTextBlock block) block.Render();
+        if (d is HighlightTextBlock b) b.Render();
     }
+
+    // ── Render ────────────────────────────────────────────────────────────
 
     private void Render()
     {
         Blocks.Clear();
-        var text = SourceText ?? "";
-        var term = HighlightTerm ?? "";
-        var paragraph = new Paragraph();
+        TextHighlighters.Clear();
+
+        var text = SourceText ?? string.Empty;
+        var term = HighlightTerm ?? string.Empty;
+
+        // Always place the whole text in a single Run for layout stability.
+        var para = new Paragraph();
+        para.Inlines.Add(new Run { Text = text });
+        Blocks.Add(para);
 
         if (string.IsNullOrEmpty(term) || string.IsNullOrEmpty(text))
-        {
-            paragraph.Inlines.Add(new Run { Text = text });
-            Blocks.Add(paragraph);
             return;
-        }
 
-        int index = 0;
-        while (index < text.Length)
+        // WinUI's TextHighlighter takes absolute character positions within the flat text.
+        // Build ONE highlighter with ALL match ranges so we avoid duplicates.
+        var highlighter = new TextHighlighter
         {
-            var matchPos = text.IndexOf(term, index, StringComparison.OrdinalIgnoreCase);
-            if (matchPos < 0)
-            {
-                paragraph.Inlines.Add(new Run { Text = text[index..] });
-                break;
-            }
+            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(220, 253, 224,  71)), // yellow-300
+            Foreground  = new SolidColorBrush(Windows.UI.Color.FromArgb(255,  20,  20,  20))  // near-black
+        };
 
-            if (matchPos > index)
-                paragraph.Inlines.Add(new Run { Text = text[index..matchPos] });
-
-            // Highlighted run
-            var span = new Span();
-            var highlightRun = new Run
-            {
-                Text = text.Substring(matchPos, term.Length)
-            };
-            span.Inlines.Add(highlightRun);
-
-            // Use a TextHighlighter for yellow highlight
-            var highlighter = new TextHighlighter
-            {
-                Background = new SolidColorBrush(Microsoft.UI.Colors.Yellow),
-                Foreground = new SolidColorBrush(Microsoft.UI.Colors.Black)
-            };
-            highlighter.Ranges.Add(new TextRange
-            {
-                StartIndex = paragraph.Inlines.Count > 0 ? matchPos : 0,
-                Length = term.Length
-            });
-
-            paragraph.Inlines.Add(highlightRun);
-            index = matchPos + term.Length;
+        int start = 0;
+        while (start < text.Length)
+        {
+            int pos = text.IndexOf(term, start, StringComparison.OrdinalIgnoreCase);
+            if (pos < 0) break;
+            highlighter.Ranges.Add(new TextRange { StartIndex = pos, Length = term.Length });
+            start = pos + term.Length;
         }
 
-        Blocks.Add(paragraph);
+        if (highlighter.Ranges.Count > 0)
+            TextHighlighters.Add(highlighter);
     }
 }

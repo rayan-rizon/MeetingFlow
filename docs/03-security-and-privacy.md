@@ -72,7 +72,7 @@ These are declared in `Sources/MeetingFlow/Resources/MeetingFlow.entitlements`.
 
 ### Windows
 
-- Security posture is shaped by the WPF/.NET desktop model plus Windows credential storage and normal OS permission surfaces for capture/networking.
+- Security posture is shaped by the WinUI 3/.NET desktop model plus Windows credential storage and normal OS permission surfaces for capture/networking.
 - The repository does not currently include a separate maintained Windows security policy document beyond what is visible in code.
 
 ## Operational Notes for Contributors

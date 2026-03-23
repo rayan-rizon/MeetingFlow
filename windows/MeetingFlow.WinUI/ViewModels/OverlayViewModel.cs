@@ -68,6 +68,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     private string _metronomeLabel = string.Empty;
     private bool _showMetronomeDot;
     private bool _isPausedForCandidate;
+    private bool _isGeneratingIntent;
 
     public OverlayViewModel()
     {
@@ -94,6 +95,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             }
         });
         ToggleSearchCommand = new WinUIRelayCommand(ToggleSearch);
+        ClearSearchCommand = new WinUIRelayCommand(() => { SearchQuery = string.Empty; IsSearching = false; });
         ToggleShowOnlyPinnedCommand = new WinUIRelayCommand(() => IsShowingOnlyPinned = !IsShowingOnlyPinned);
         ToggleFocusCommand = new WinUIRelayCommand(() => FocusMode = !FocusMode);
         ToggleReasoningHintsCommand = new WinUIRelayCommand(() => ShowReasoningHints = !ShowReasoningHints);
@@ -201,11 +203,13 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         get => _candidatePartialTranscript;
         set
         {
-            if (!SetField(ref _candidatePartialTranscript, value)) return;
+                    if (!SetField(ref _candidatePartialTranscript, value)) return;
             OnPropertyChanged(nameof(HasCandidatePartialTranscript));
             OnPropertyChanged(nameof(HasPartialTranscript));
             OnPropertyChanged(nameof(PartialTranscript));
             OnPropertyChanged(nameof(ShowCandidateLiveBubble));
+            OnPropertyChanged(nameof(CandidateLiveBubbleHasText));
+            OnPropertyChanged(nameof(CandidateLiveBubbleHasNoText));
             NotifyOverlayStateChanged();
         }
     }
@@ -215,11 +219,13 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         get => _speakerPartialTranscript;
         set
         {
-            if (!SetField(ref _speakerPartialTranscript, value)) return;
+                    if (!SetField(ref _speakerPartialTranscript, value)) return;
             OnPropertyChanged(nameof(HasSpeakerPartialTranscript));
             OnPropertyChanged(nameof(HasPartialTranscript));
             OnPropertyChanged(nameof(PartialTranscript));
             OnPropertyChanged(nameof(ShowSpeakerLiveBubble));
+            OnPropertyChanged(nameof(SpeakerLiveBubbleHasText));
+            OnPropertyChanged(nameof(SpeakerLiveBubbleHasNoText));
             NotifyOverlayStateChanged();
         }
     }
@@ -268,6 +274,64 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         IsCandidateCloudTranscribing || IsSpeechDetected);
     public int PinnedCount => TranscriptItems.Count(i => i.IsPinned);
     public bool HasPinnedItems => PinnedCount > 0;
+
+    // ── Live Bubble Text Visibility ─────────────────────────────
+    // AudioLevelBars shown when bubble visible but no partial text yet;
+    // InstantText shown once partial text arrives.
+
+    public bool SpeakerLiveBubbleHasText  => !string.IsNullOrWhiteSpace(SpeakerPartialTranscript);
+    public bool SpeakerLiveBubbleHasNoText => string.IsNullOrWhiteSpace(SpeakerPartialTranscript);
+    public bool CandidateLiveBubbleHasText  => !string.IsNullOrWhiteSpace(CandidatePartialTranscript);
+    public bool CandidateLiveBubbleHasNoText => string.IsNullOrWhiteSpace(CandidatePartialTranscript);
+
+    // ── Audio Level Aliases ─────────────────────────────────────
+    // Sourced from the EventBus-published RMS values set during transcription.
+
+    private double _micLevel;
+    private double _systemAudioLevel;
+
+    public double MicLevel
+    {
+        get => _micLevel;
+        set => SetField(ref _micLevel, Math.Clamp(value, 0, 1));
+    }
+
+    public double SystemAudioLevel
+    {
+        get => _systemAudioLevel;
+        set => SetField(ref _systemAudioLevel, Math.Clamp(value, 0, 1));
+    }
+
+    // ── Live Bubble Timestamps ──────────────────────────────────
+
+    public string SpeakerTimestampText  => "just now";
+    public string CandidateTimestampText => "just now";
+
+    // ── Cloud Transcribing Aliases ──────────────────────────────
+
+    public bool IsSystemCloudTranscribing => IsSpeakerCloudTranscribing;
+    public bool IsMicCloudTranscribing    => IsCandidateCloudTranscribing;
+
+    // ── Model Loading ───────────────────────────────────────────
+
+    private bool _isModelLoading;
+    public bool IsModelLoading
+    {
+        get => _isModelLoading;
+        set => SetField(ref _isModelLoading, value);
+    }
+
+    // ── Empty States ────────────────────────────────────────────
+
+    public bool ShowNoSearchResults => IsSearching && !string.IsNullOrWhiteSpace(SearchQuery)
+                                       && FilteredTranscriptItems.Count == 0;
+
+    public bool ShowNoPinnedItems => IsShowingOnlyPinned && PinnedCount == 0;
+
+    // ── Clear Search Command ─────────────────────────────────────
+
+    public WinUIRelayCommand ClearSearchCommand { get; }
+
 
     // ── Response ─────────────────────────────────────────────
 
@@ -590,7 +654,17 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     // ── Interaction Bubbles ───────────────────────────────────
 
-    public bool ShowInteractionBubbles => HasResponse && !IsGenerating && !IsLoadingFollowUps;
+    public bool ShowInteractionBubbles => HasResponse && !IsGenerating && !IsLoadingFollowUps && !IsGeneratingIntent;
+
+    public bool IsGeneratingIntent
+    {
+        get => _isGeneratingIntent;
+        set
+        {
+            if (!SetField(ref _isGeneratingIntent, value)) return;
+            OnPropertyChanged(nameof(ShowInteractionBubbles));
+        }
+    }
 
     // ── Paused State ──────────────────────────────────────────
 

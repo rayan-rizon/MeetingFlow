@@ -475,31 +475,180 @@
                                             </ItemsRepeater.ItemTemplate>
                                         </ItemsRepeater>
 
+                                        <!-- Empty state: no search results -->
+                                        <StackPanel Visibility="{x:Bind ViewModel.ShowNoSearchResults, Mode=OneWay}"
+                                                    HorizontalAlignment="Center"
+                                                    Spacing="6"
+                                                    Margin="0,20">
+                                            <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE721;"
+                                                      FontSize="20" Opacity="0.35"
+                                                      Foreground="{StaticResource TextSecondary}"/>
+                                            <TextBlock Text="No matches found"
+                                                       FontSize="12" FontWeight="Medium"
+                                                       Foreground="{StaticResource TextSecondary}"
+                                                       HorizontalAlignment="Center"
+                                                       Opacity="0.6"/>
+                                            <Button Content="Clear search"
+                                                    Command="{x:Bind ViewModel.ClearSearchCommand}"
+                                                    FontSize="11" FontWeight="SemiBold"
+                                                    Foreground="{StaticResource AccentBlue}"
+                                                    Background="Transparent" BorderThickness="0"
+                                                    HorizontalAlignment="Center"/>
+                                        </StackPanel>
+
+                                        <!-- Empty state: pinned filter with no items -->
+                                        <StackPanel Visibility="{x:Bind ViewModel.ShowNoPinnedItems, Mode=OneWay}"
+                                                    HorizontalAlignment="Center"
+                                                    Spacing="6"
+                                                    Margin="0,20">
+                                            <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE840;"
+                                                      FontSize="20" Opacity="0.35"
+                                                      Foreground="{StaticResource TextSecondary}"/>
+                                            <TextBlock Text="No pinned items"
+                                                       FontSize="12" FontWeight="Medium"
+                                                       Foreground="{StaticResource TextSecondary}"
+                                                       HorizontalAlignment="Center"
+                                                       Opacity="0.6"/>
+                                        </StackPanel>
+
                                         <!-- Live partial transcription bubbles -->
-                                        <!-- Speaker bubble -->
+
+                                        <!-- ── SPEAKER bubble (interviewer / system audio) ── -->
                                         <Border Visibility="{x:Bind ViewModel.ShowSpeakerLiveBubble, Mode=OneWay}"
-                                                Background="{StaticResource SpeakerBubble}"
-                                                CornerRadius="8"
-                                                Padding="10,6">
-                                            <StackPanel Spacing="2">
-                                                <TextBlock Text="SPEAKER" FontSize="9" FontWeight="Bold"
-                                                           Opacity="0.6" CharacterSpacing="30"/>
-                                                <TextBlock Text="{x:Bind ViewModel.SpeakerPartialTranscript, Mode=OneWay}"
-                                                           TextWrapping="Wrap" FontSize="13"
-                                                           FontStyle="Italic" Opacity="0.75"/>
+                                                CornerRadius="14"
+                                                Padding="14,10"
+                                                Background="{StaticResource SpeakerBubbleBg}"
+                                                BorderBrush="{StaticResource SpeakerBubbleBorder}"
+                                                BorderThickness="0.6">
+                                            <StackPanel Spacing="5">
+                                                <!-- Label row: avatar circle + SPEAKER badge -->
+                                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                                    <Border Width="16" Height="16"
+                                                            CornerRadius="8"
+                                                            Background="{StaticResource SpeakerBubbleAvatar}">
+                                                        <FontIcon FontFamily="Segoe Fluent Icons"
+                                                                  Glyph="&#xE77B;"
+                                                                  FontSize="8"
+                                                                  Foreground="{StaticResource SpeakerBubbleLabel}"
+                                                                  HorizontalAlignment="Center"
+                                                                  VerticalAlignment="Center"/>
+                                                    </Border>
+                                                    <TextBlock Text="SPEAKER"
+                                                               FontSize="9" FontWeight="Bold"
+                                                               CharacterSpacing="50"
+                                                               Foreground="{StaticResource SpeakerBubbleLabel}"
+                                                               VerticalAlignment="Center"/>
+                                                    <TextBlock Text="{x:Bind ViewModel.SpeakerTimestampText, Mode=OneWay}"
+                                                               FontSize="9" Opacity="0.55"
+                                                               Foreground="{StaticResource TextSecondary}"
+                                                               VerticalAlignment="Center"
+                                                               Margin="4,0,0,0"/>
+                                                </StackPanel>
+
+                                                <!-- Audio level bars (shown when no partial text) -->
+                                                <controls:AudioLevelBars
+                                                    Level="{x:Bind ViewModel.SystemAudioLevel, Mode=OneWay}"
+                                                    BarColor="{StaticResource SpeakerBubbleBars}"
+                                                    BarCount="6"
+                                                    Height="24"
+                                                    Visibility="{x:Bind ViewModel.SpeakerLiveBubbleHasNoText, Mode=OneWay}"/>
+
+                                                <!-- InstantText: zero-flicker live partial transcript -->
+                                                <controls:InstantText
+                                                    Text="{x:Bind ViewModel.SpeakerPartialTranscript, Mode=OneWay}"
+                                                    FontSizeOverride="13"
+                                                    TextWeight="Medium"
+                                                    Foreground="{StaticResource TextPrimary}"
+                                                    Opacity="0.82"
+                                                    Visibility="{x:Bind ViewModel.SpeakerLiveBubbleHasText, Mode=OneWay}"
+                                                    HorizontalAlignment="Left"/>
+
+                                                <!-- Cloud‑transcribing indicator -->
+                                                <StackPanel Orientation="Horizontal" Spacing="6"
+                                                            Visibility="{x:Bind ViewModel.IsSystemCloudTranscribing, Mode=OneWay}">
+                                                    <ProgressRing IsActive="True" Width="12" Height="12"
+                                                                  Foreground="{StaticResource SpeakerBubbleLabel}"/>
+                                                    <TextBlock Text="Transcribing…"
+                                                               FontSize="10"
+                                                               Foreground="{StaticResource TextDimmed}"/>
+                                                </StackPanel>
                                             </StackPanel>
                                         </Border>
-                                        <!-- Candidate bubble -->
+
+                                        <!-- ── YOU bubble (candidate / microphone) ── -->
                                         <Border Visibility="{x:Bind ViewModel.ShowCandidateLiveBubble, Mode=OneWay}"
-                                                Background="{StaticResource CandidateBubble}"
-                                                CornerRadius="8"
-                                                Padding="10,6">
-                                            <StackPanel Spacing="2">
-                                                <TextBlock Text="YOU" FontSize="9" FontWeight="Bold"
-                                                           Opacity="0.6" CharacterSpacing="30"/>
-                                                <TextBlock Text="{x:Bind ViewModel.CandidatePartialTranscript, Mode=OneWay}"
-                                                           TextWrapping="Wrap" FontSize="13"
-                                                           FontStyle="Italic" Opacity="0.75"/>
+                                                CornerRadius="14"
+                                                Padding="14,10"
+                                                HorizontalAlignment="Right"
+                                                MaxWidth="340"
+                                                Background="{StaticResource CandidateBubbleBg}"
+                                                BorderBrush="{StaticResource CandidateBubbleBorder}"
+                                                BorderThickness="0.6">
+                                            <StackPanel Spacing="5">
+                                                <!-- Label row: YOU badge + avatar circle (right-aligned) -->
+                                                <StackPanel Orientation="Horizontal" Spacing="5"
+                                                            HorizontalAlignment="Right">
+                                                    <TextBlock Text="{x:Bind ViewModel.CandidateTimestampText, Mode=OneWay}"
+                                                               FontSize="9" Opacity="0.55"
+                                                               Foreground="{StaticResource TextSecondary}"
+                                                               VerticalAlignment="Center"
+                                                               Margin="0,0,4,0"/>
+                                                    <TextBlock Text="YOU"
+                                                               FontSize="9" FontWeight="Bold"
+                                                               CharacterSpacing="50"
+                                                               Foreground="{StaticResource CandidateBubbleLabel}"
+                                                               VerticalAlignment="Center"/>
+                                                    <Border Width="16" Height="16"
+                                                            CornerRadius="8"
+                                                            Background="{StaticResource CandidateBubbleAvatar}">
+                                                        <FontIcon FontFamily="Segoe Fluent Icons"
+                                                                  Glyph="&#xED44;"
+                                                                  FontSize="8"
+                                                                  Foreground="{StaticResource CandidateBubbleLabel}"
+                                                                  HorizontalAlignment="Center"
+                                                                  VerticalAlignment="Center"/>
+                                                    </Border>
+                                                </StackPanel>
+
+                                                <!-- Audio level bars (shown when no partial text) -->
+                                                <controls:AudioLevelBars
+                                                    Level="{x:Bind ViewModel.MicLevel, Mode=OneWay}"
+                                                    BarColor="{StaticResource CandidateBubbleBars}"
+                                                    BarCount="6"
+                                                    Height="24"
+                                                    Visibility="{x:Bind ViewModel.CandidateLiveBubbleHasNoText, Mode=OneWay}"
+                                                    HorizontalAlignment="Right"/>
+
+                                                <!-- InstantText: zero-flicker live partial transcript -->
+                                                <controls:InstantText
+                                                    Text="{x:Bind ViewModel.CandidatePartialTranscript, Mode=OneWay}"
+                                                    FontSizeOverride="13"
+                                                    TextWeight="Medium"
+                                                    MultilineAlignment="Right"
+                                                    Foreground="{StaticResource TextPrimary}"
+                                                    Opacity="0.82"
+                                                    Visibility="{x:Bind ViewModel.CandidateLiveBubbleHasText, Mode=OneWay}"
+                                                    HorizontalAlignment="Right"/>
+
+                                                <!-- Model loading indicator -->
+                                                <StackPanel Orientation="Horizontal" Spacing="6"
+                                                            Visibility="{x:Bind ViewModel.IsModelLoading, Mode=OneWay}">
+                                                    <ProgressRing IsActive="True" Width="12" Height="12"
+                                                                  Foreground="#CCF59E0B"/>
+                                                    <TextBlock Text="Preparing speech engine…"
+                                                               FontSize="10"
+                                                               Foreground="{StaticResource AccentAmber}"/>
+                                                </StackPanel>
+
+                                                <!-- Mic‑cloud‑transcribing indicator -->
+                                                <StackPanel Orientation="Horizontal" Spacing="6"
+                                                            Visibility="{x:Bind ViewModel.IsMicCloudTranscribing, Mode=OneWay}">
+                                                    <ProgressRing IsActive="True" Width="12" Height="12"
+                                                                  Foreground="{StaticResource CandidateBubbleLabel}"/>
+                                                    <TextBlock Text="Transcribing…"
+                                                               FontSize="10"
+                                                               Foreground="{StaticResource TextDimmed}"/>
+                                                </StackPanel>
                                             </StackPanel>
                                         </Border>
                                     </StackPanel>

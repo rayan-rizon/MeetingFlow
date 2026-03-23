@@ -592,7 +592,15 @@
                             <ListView ItemsSource="{x:Bind ViewModel.SessionHistory}"
                                       SelectionMode="None"
                                       Background="Transparent"
-                                      MaxHeight="300"/>
+                                      MaxHeight="300">
+                                <ListView.ItemTemplate>
+                                    <DataTemplate x:DataType="x:String">
+                                        <Border Background="{StaticResource CardBg}" BorderBrush="{StaticResource CardBorder}" BorderThickness="1" CornerRadius="8" Margin="0,4" Padding="12,10">
+                                            <TextBlock Text="{x:Bind}" FontSize="13" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap"/>
+                                        </Border>
+                                    </DataTemplate>
+                                </ListView.ItemTemplate>
+                            </ListView>
                         </StackPanel>
                     </Border>
                 </StackPanel>
@@ -613,13 +621,13 @@
                             <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
                                 <Border x:Name="PlanBadge" Background="{StaticResource AccentBlue}"
                                         CornerRadius="6" Padding="14,6">
-                                    <TextBlock x:Name="PlanBadgeText" Text="FREE"
+                                    <TextBlock x:Name="PlanBadgeText" Text="{x:Bind ViewModel.PlanBadgeText, Mode=OneWay}"
                                                FontSize="13" FontWeight="Bold" Foreground="White"/>
                                 </Border>
                                 <StackPanel Spacing="2" VerticalAlignment="Center">
-                                    <TextBlock x:Name="PlanNameText" Text="Free Plan"
+                                    <TextBlock x:Name="PlanNameText" Text="{x:Bind ViewModel.PlanNameText, Mode=OneWay}"
                                                FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
-                                    <TextBlock x:Name="PlanDescriptionText" Text="25 questions per month"
+                                    <TextBlock x:Name="PlanDescriptionText" Text="{x:Bind ViewModel.PlanDescriptionText, Mode=OneWay}"
                                                FontSize="12" Foreground="{StaticResource TextMuted}"/>
                                 </StackPanel>
                             </StackPanel>
@@ -637,21 +645,21 @@
                                 <Border Grid.Column="0" Background="#1A3B82F6" CornerRadius="8" Padding="12,10">
                                     <StackPanel HorizontalAlignment="Center" Spacing="2">
                                         <TextBlock Text="Questions" FontSize="10" Foreground="{StaticResource TextMuted}" HorizontalAlignment="Center"/>
-                                        <TextBlock x:Name="QuestionsUsedText" Text="0 / 25"
+                                        <TextBlock x:Name="QuestionsUsedText" Text="{x:Bind ViewModel.QuestionsUsedText, Mode=OneWay}"
                                                    FontSize="18" FontWeight="Bold" Foreground="{StaticResource AccentBlue}" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Border>
                                 <Border Grid.Column="1" Background="#1A22C55E" CornerRadius="8" Padding="12,10">
                                     <StackPanel HorizontalAlignment="Center" Spacing="2">
                                         <TextBlock Text="Credits Used" FontSize="10" Foreground="{StaticResource TextMuted}" HorizontalAlignment="Center"/>
-                                        <TextBlock x:Name="CreditsUsedText" Text="0 min"
+                                        <TextBlock x:Name="CreditsUsedText" Text="{x:Bind ViewModel.CreditsUsedText, Mode=OneWay}"
                                                    FontSize="18" FontWeight="Bold" Foreground="{StaticResource AccentGreen}" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Border>
                                 <Border Grid.Column="2" Background="#1AF59E0B" CornerRadius="8" Padding="12,10">
                                     <StackPanel HorizontalAlignment="Center" Spacing="2">
                                         <TextBlock Text="Resets" FontSize="10" Foreground="{StaticResource TextMuted}" HorizontalAlignment="Center"/>
-                                        <TextBlock x:Name="ResetDateText" Text="--"
+                                        <TextBlock x:Name="ResetDateText" Text="{x:Bind ViewModel.ResetDateText, Mode=OneWay}"
                                                    FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource AccentOrange}" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Border>
@@ -665,11 +673,11 @@
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Grid.Column="0" Text="Monthly Usage" FontSize="12" Foreground="{StaticResource TextSecondary}"/>
-                                    <TextBlock x:Name="UsagePercentText" Grid.Column="1" Text="0%"
+                                    <TextBlock x:Name="UsagePercentText" Grid.Column="1" Text="{x:Bind ViewModel.UsagePercentText, Mode=OneWay}"
                                                FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource AccentGreen}"/>
                                 </Grid>
                                 <ProgressBar x:Name="UsageProgressBar"
-                                             Minimum="0" Maximum="100" Value="0"
+                                             Minimum="0" Maximum="100" Value="{x:Bind ViewModel.UsageProgressBarValue, Mode=OneWay}"
                                              Height="8" CornerRadius="4"
                                              Foreground="{StaticResource AccentGreen}"/>
                             </StackPanel>

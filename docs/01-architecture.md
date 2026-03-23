@@ -20,7 +20,8 @@ The codebase is not a pure shared-core app. Both desktop clients still own subst
 
 ### Windows app
 
-- `windows/MeetingFlow.Windows/` contains the WPF shell, services, views, and view models.
+- `windows/MeetingFlow.WinUI/` contains the primary WinUI 3 shell, services, views, and view models.
+- `windows/MeetingFlow.Windows/` contains the WPF fallback shell.
 - `windows/MeetingFlow.Core/` contains shared Windows-side support code referenced by the app and tests.
 - `windows/MeetingFlow.Tests/` covers Windows integration and service-level tests.
 
@@ -50,8 +51,8 @@ Desktop shell
 
 ## Windows Lifecycle
 
-- Entry starts in `windows/MeetingFlow.Windows/App.xaml.cs`.
-- The WPF app composes runtime services, creates tray/menu infrastructure, sets up hotkeys, shows onboarding when needed, and starts the overlay window.
+- Entry starts in `windows/MeetingFlow.WinUI/App.xaml.cs` (and similarly for the WPF fallback).
+- The Windows app composes runtime services, creates tray/menu infrastructure, sets up hotkeys, shows onboarding when needed, and starts the overlay window.
 - The Windows shell owns platform-specific implementations for credential storage, audio capture, overlay management, and theming while following the same broad product model as macOS.
 
 ## Shared Core Role and Limits
