@@ -1,0 +1,48 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+  --font-display: "Avenir Next", "Helvetica Neue", "Segoe UI", sans-serif;
+  --font-body: "Manrope", "Avenir Next", "Segoe UI", sans-serif;
+}
+
+html {
+  scroll-behavior: smooth;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  background:
+    radial-gradient(circle at top, rgba(251, 191, 36, 0.05), transparent 40%),
+    radial-gradient(circle at 80% 20%, rgba(34, 211, 238, 0.05), transparent 40%),
+    #0a0d12;
+}
+
+@layer utilities {
+  .shadow-halo {
+    box-shadow: 
+      0 0 0 1px rgba(255, 255, 255, 0.05),
+      0 25px 60px -15px rgba(0, 0, 0, 0.6),
+      0 0 40px rgba(251, 191, 36, 0.03);
+  }
+  
+  .shadow-panel {
+    box-shadow: 
+      0 0 0 1px rgba(255, 255, 255, 0.05),
+      0 12px 30px -10px rgba(0, 0, 0, 0.5);
+  }
+
+  .bg-radial-grid {
+    background-image: 
+      radial-gradient(circle at center, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+    background-size: 24px 24px;
+  }
+}
+
+::selection {
+  background: rgba(251, 191, 36, 0.35);
+  color: #fff6ed;
+}

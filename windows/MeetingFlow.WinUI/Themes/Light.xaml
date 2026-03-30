@@ -56,12 +56,26 @@
     <SolidColorBrush x:Key="CodeBorder" Color="#14000000"/>
 
     <!-- ═══ Corner Radii ═══ -->
-    <CornerRadius x:Key="CardRadius">12</CornerRadius>
+    <!-- macOS: cards=14, large container=22, compact bar=28 -->
+    <CornerRadius x:Key="CardRadius">14</CornerRadius>
     <CornerRadius x:Key="SmallCardRadius">8</CornerRadius>
+    <CornerRadius x:Key="LargeCardRadius">22</CornerRadius>
+    <CornerRadius x:Key="CompactBarRadius">28</CornerRadius>
     <CornerRadius x:Key="PillRadius">20</CornerRadius>
     <CornerRadius x:Key="ButtonRadius">6</CornerRadius>
 
     <!-- ═══ Thickness ═══ -->
     <Thickness x:Key="CardPadding">14</Thickness>
     <Thickness x:Key="SectionPadding">20</Thickness>
+
+    <!-- ═══ Glass Morphism Brushes (macOS light mode parity) ═══ -->
+    <!-- Layer 1: Frosted white foundation (white@0.20) -->
+    <SolidColorBrush x:Key="GlassFoundation" Color="#33FFFFFF"/>
+    <!-- Layer 2: AcrylicBrush applied in code-behind (DesktopAcrylicController) -->
+    <!-- Layer 3: Secondary material for depth -->
+    <SolidColorBrush x:Key="GlassOverlay" Color="#1AFFFFFF"/>
+    <!-- Card glass: semi-transparent white -->
+    <SolidColorBrush x:Key="GlassCard" Color="#80FFFFFF"/>
+    <!-- Inner bevel highlight (white@0.40) -->
+    <SolidColorBrush x:Key="GlassInnerBevel" Color="#66FFFFFF"/>
 </ResourceDictionary>

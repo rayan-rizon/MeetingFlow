@@ -37,7 +37,7 @@ struct TypewriterText: View {
                     .padding(.leading, 1)
             }
         }
-        .onChange(of: fullText) { _ in
+        .onChange(of: fullText) { _, _ in
             animateNewCharacters()
         }
         .onAppear {
@@ -102,7 +102,7 @@ struct WordByWordText: View {
             .font(.system(size: fontSize, weight: weight, design: .rounded))
             .textSelection(.enabled)
             .multilineTextAlignment(multilineAlignment)
-            .onChange(of: fullText) { newText in
+            .onChange(of: fullText) { _, newText in
                 let newWords = getWords(from: newText)
                 
                 if newWords.count < visibleWordCount {

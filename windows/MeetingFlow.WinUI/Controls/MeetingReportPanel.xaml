@@ -1,0 +1,443 @@
+<!-- MeetingReportPanel.xaml — Post-meeting report panel, macOS MeetingReportView parity -->
+<UserControl
+    x:Class="MeetingFlow.WinUI.Controls.MeetingReportPanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:MeetingFlow.WinUI.Controls"
+    xmlns:models="using:MeetingFlow.WinUI.Models">
+
+    <UserControl.Resources>
+        <!-- Glass card base matching macOS GlassCard -->
+        <SolidColorBrush x:Key="ReportCardBg" Color="#40000000"/>
+        <SolidColorBrush x:Key="ReportBorder" Color="#1FFFFFFF"/>
+        <SolidColorBrush x:Key="TextPrimary" Color="#F0F0F0"/>
+        <SolidColorBrush x:Key="TextSecondary" Color="#99FFFFFF"/>
+        <SolidColorBrush x:Key="TextDimmed" Color="#66FFFFFF"/>
+        <SolidColorBrush x:Key="AccentBlue" Color="#5B9BFF"/>
+        <SolidColorBrush x:Key="AccentPurple" Color="#7C3AED"/>
+        <SolidColorBrush x:Key="AccentOrange" Color="#F59E0B"/>
+        <SolidColorBrush x:Key="AccentGreen" Color="#10B981"/>
+        <CornerRadius x:Key="CardRadius">14</CornerRadius>
+        <CornerRadius x:Key="SmallRadius">8</CornerRadius>
+        <CornerRadius x:Key="PillRadius">20</CornerRadius>
+    </UserControl.Resources>
+
+    <!-- Outer glass card — matches macOS reportBackground: black@0.25 + ultraThinMaterial -->
+    <Border Background="{StaticResource ReportCardBg}"
+            BorderBrush="{StaticResource ReportBorder}"
+            BorderThickness="1"
+            CornerRadius="{StaticResource CardRadius}">
+
+        <Grid RowSpacing="0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>    <!-- Header -->
+                <RowDefinition Height="*"/>       <!-- Scrollable body -->
+            </Grid.RowDefinitions>
+
+            <!-- ═══ HEADER ═══ -->
+            <!-- macOS: chart.bar.doc.horizontal.fill + "SESSION REPORT" + Copy/Export/Dismiss -->
+            <Grid Grid.Row="0" Margin="20,14,20,10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- Icon + Label -->
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <FontIcon FontFamily="Segoe Fluent Icons"
+                              Glyph="&#xE9D2;"
+                              FontSize="11" FontWeight="Bold">
+                        <FontIcon.Foreground>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                <GradientStop Color="#5B9BFF" Offset="0"/>
+                                <GradientStop Color="#7C3AED" Offset="1"/>
+                            </LinearGradientBrush>
+                        </FontIcon.Foreground>
+                    </FontIcon>
+                    <TextBlock Text="SESSION REPORT"
+                               FontSize="10" FontWeight="Bold"
+                               FontFamily="Segoe UI Variable Small"
+                               Foreground="{StaticResource TextSecondary}"
+                               CharacterSpacing="50"
+                               VerticalAlignment="Center"/>
+                </StackPanel>
+
+                <!-- Action buttons: Copy, Export, Dismiss -->
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                    <!-- Copy -->
+                    <Button x:Name="CopyButton"
+                            Click="CopyButton_Click"
+                            Width="26" Height="26" Padding="0"
+                            CornerRadius="13"
+                            Background="Transparent" BorderThickness="0"
+                            ToolTipService.ToolTip="Copy report to clipboard">
+                        <FontIcon x:Name="CopyIcon"
+                                  FontFamily="Segoe Fluent Icons"
+                                  Glyph="&#xE8C8;"
+                                  FontSize="11"
+                                  Foreground="{StaticResource TextSecondary}"/>
+                    </Button>
+                    <!-- Dismiss -->
+                    <Button x:Name="DismissButton"
+                            Click="DismissButton_Click"
+                            Width="26" Height="26" Padding="0"
+                            CornerRadius="13"
+                            Background="Transparent" BorderThickness="0"
+                            ToolTipService.ToolTip="Dismiss report">
+                        <FontIcon FontFamily="Segoe Fluent Icons"
+                                  Glyph="&#xE711;"
+                                  FontSize="11"
+                                  Foreground="{StaticResource TextSecondary}"/>
+                    </Button>
+                </StackPanel>
+            </Grid>
+
+            <!-- ═══ BODY (scrollable) ═══ -->
+            <ScrollViewer Grid.Row="1"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled">
+                <StackPanel x:Name="BodyPanel"
+                            Spacing="20"
+                            Margin="20,0,20,24">
+
+                    <!-- ── STATS GRID ── -->
+                    <!-- macOS: HStack of 4 StatCards (Duration/Questions/Answers/Confidence) -->
+                    <Grid x:Name="StatsGrid" ColumnSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Duration (blue icon, clock) -->
+                        <Border Grid.Column="0" x:Name="StatCard0"
+                                CornerRadius="{StaticResource SmallRadius}"
+                                BorderThickness="1" Padding="0,12">
+                            <Border.Background>
+                                <SolidColorBrush Color="#0A4080FF"/>
+                            </Border.Background>
+                            <Border.BorderBrush>
+                                <SolidColorBrush Color="#5B9BFF" Opacity="0.2"/>
+                            </Border.BorderBrush>
+                            <StackPanel Spacing="4" HorizontalAlignment="Center">
+                                <FontIcon FontFamily="Segoe Fluent Icons"
+                                          Glyph="&#xE823;"
+                                          FontSize="14"
+                                          Foreground="{StaticResource AccentBlue}"
+                                          HorizontalAlignment="Center"/>
+                                <TextBlock x:Name="StatDuration"
+                                           Text="—"
+                                           FontSize="18" FontWeight="Bold"
+                                           FontFamily="Segoe UI Variable Small"
+                                           Foreground="{StaticResource TextPrimary}"
+                                           HorizontalAlignment="Center"/>
+                                <TextBlock Text="DURATION"
+                                           FontSize="8" FontWeight="Bold"
+                                           FontFamily="Segoe UI Variable Small"
+                                           Foreground="{StaticResource TextSecondary}"
+                                           CharacterSpacing="30"
+                                           HorizontalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Questions (orange icon) -->
+                        <Border Grid.Column="1" x:Name="StatCard1"
+                                CornerRadius="{StaticResource SmallRadius}"
+                                BorderThickness="1" Padding="0,12">
+                            <Border.Background>
+                                <SolidColorBrush Color="#0AF59E0B"/>
+                            </Border.Background>
+                            <Border.BorderBrush>
+                                <SolidColorBrush Color="#F59E0B" Opacity="0.2"/>
+                            </Border.BorderBrush>
+                            <StackPanel Spacing="4" HorizontalAlignment="Center">
+                                <FontIcon FontFamily="Segoe Fluent Icons"
+                                          Glyph="&#xE897;"
+                                          FontSize="14"
+                                          Foreground="{StaticResource AccentOrange}"
+                                          HorizontalAlignment="Center"/>
+                                <TextBlock x:Name="StatQuestions"
+                                           Text="0"
+                                           FontSize="18" FontWeight="Bold"
+                                           FontFamily="Segoe UI Variable Small"
+                                           Foreground="{StaticResource TextPrimary}"
+                                           HorizontalAlignment="Center"/>
+                                <TextBlock Text="QUESTIONS"
+                                           FontSize="8" FontWeight="Bold"
+                                           FontFamily="Segoe UI Variable Small"
+                                           Foreground="{StaticResource TextSecondary}"
+                                           CharacterSpacing="30"
+                                           HorizontalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Answers (purple icon, sparkles) -->
+                        <Border Grid.Column="2" x:Name="StatCard2"
+                                CornerRadius="{StaticResource SmallRadius}"
+                                BorderThickness="1" Padding="0,12">
+                            <Border.Background>
+                                <SolidColorBrush Color="#0A7C3AED"/>
+                            </Border.Background>
+                            <Border.BorderBrush>
+                                <SolidColorBrush Color="#7C3AED" Opacity="0.2"/>
+                            </Border.BorderBrush>
+                            <StackPanel Spacing="4" HorizontalAlignment="Center">
+                                <FontIcon FontFamily="Segoe Fluent Icons"
+                                          Glyph="&#xE9D9;"
+                                          FontSize="14"
+                                          Foreground="{StaticResource AccentPurple}"
+                                          HorizontalAlignment="Center"/>
+                                <TextBlock x:Name="StatAnswers"
+                                           Text="0"
+                                           FontSize="18" FontWeight="Bold"
+                                           FontFamily="Segoe UI Variable Small"
+                                           Foreground="{StaticResource TextPrimary}"
+                                           HorizontalAlignment="Center"/>
+                                <TextBlock Text="ANSWERS"
+                                           FontSize="8" FontWeight="Bold"
+                                           FontFamily="Segoe UI Variable Small"
+                                           Foreground="{StaticResource TextSecondary}"
+                                           CharacterSpacing="30"
+                                           HorizontalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Confidence (green/amber/red dynamic) -->
+                        <Border Grid.Column="3" x:Name="StatCard3"
+                                CornerRadius="{StaticResource SmallRadius}"
+                                BorderThickness="1" Padding="0,12">
+                            <Border.Background>
+                                <SolidColorBrush x:Name="ConfidenceTintBg" Color="#0A10B981"/>
+                            </Border.Background>
+                            <Border.BorderBrush>
+                                <SolidColorBrush x:Name="ConfidenceTintBorder" Color="#10B981" Opacity="0.2"/>
+                            </Border.BorderBrush>
+                            <StackPanel Spacing="4" HorizontalAlignment="Center">
+                                <FontIcon FontFamily="Segoe Fluent Icons"
+                                          Glyph="&#xE8FA;"
+                                          FontSize="14"
+                                          Foreground="{StaticResource AccentGreen}"
+                                          HorizontalAlignment="Center"
+                                          x:Name="ConfidenceIcon"/>
+                                <TextBlock x:Name="StatConfidence"
+                                           Text="—"
+                                           FontSize="18" FontWeight="Bold"
+                                           FontFamily="Segoe UI Variable Small"
+                                           Foreground="{StaticResource TextPrimary}"
+                                           HorizontalAlignment="Center"/>
+                                <TextBlock Text="CONFIDENCE"
+                                           FontSize="8" FontWeight="Bold"
+                                           FontFamily="Segoe UI Variable Small"
+                                           Foreground="{StaticResource TextSecondary}"
+                                           CharacterSpacing="30"
+                                           HorizontalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <!-- ── QUESTION BREAKDOWN ── -->
+                    <!-- macOS: "QUESTION BREAKDOWN" + CategoryBar rows -->
+                    <StackPanel x:Name="CategorySection" Spacing="10">
+                        <!-- Section header -->
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon FontFamily="Segoe Fluent Icons"
+                                      Glyph="&#xE9D2;"
+                                      FontSize="10" FontWeight="Bold"
+                                      Foreground="{StaticResource AccentBlue}"/>
+                            <TextBlock Text="QUESTION BREAKDOWN"
+                                       FontSize="10" FontWeight="Bold"
+                                       FontFamily="Segoe UI Variable Small"
+                                       Foreground="{StaticResource TextSecondary}"
+                                       CharacterSpacing="40"/>
+                        </StackPanel>
+
+                        <!-- Category bars populated from code-behind -->
+                        <StackPanel x:Name="CategoryBarsPanel" Spacing="6"/>
+                    </StackPanel>
+
+                    <!-- ── AI INSIGHTS ── -->
+                    <!-- macOS: "AI INSIGHTS" + paid gate or bullet list in purple card -->
+                    <StackPanel x:Name="InsightsSection" Spacing="10">
+                        <!-- Section header -->
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                <FontIcon FontFamily="Segoe Fluent Icons"
+                                          Glyph="&#xEA8A;"
+                                          FontSize="10" FontWeight="Bold"
+                                          Foreground="{StaticResource AccentPurple}"/>
+                                <TextBlock Text="AI INSIGHTS"
+                                           FontSize="10" FontWeight="Bold"
+                                           FontFamily="Segoe UI Variable Small"
+                                           Foreground="{StaticResource TextSecondary}"
+                                           CharacterSpacing="40"/>
+                            </StackPanel>
+                            <!-- Upgrade button (free users) -->
+                            <Button x:Name="UpgradeButton"
+                                    Grid.Column="1"
+                                    Click="UpgradeButton_Click"
+                                    CornerRadius="10" Padding="8,3"
+                                    BorderThickness="0">
+                                <Button.Background>
+                                    <SolidColorBrush Color="#7C3AED" Opacity="0.12"/>
+                                </Button.Background>
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <FontIcon FontFamily="Segoe Fluent Icons"
+                                              Glyph="&#xE785;"
+                                              FontSize="8"
+                                              Foreground="{StaticResource AccentPurple}"/>
+                                    <TextBlock Text="Upgrade"
+                                               FontSize="9" FontWeight="SemiBold"
+                                               FontFamily="Segoe UI Variable Small"
+                                               Foreground="{StaticResource AccentPurple}"/>
+                                </StackPanel>
+                            </Button>
+                        </Grid>
+
+                        <!-- Loading state -->
+                        <StackPanel x:Name="InsightsLoading" Orientation="Horizontal" Spacing="8"
+                                    Visibility="Collapsed" Margin="0,4">
+                            <ProgressRing IsActive="True" Width="14" Height="14"
+                                          Foreground="{StaticResource AccentPurple}"/>
+                            <TextBlock Text="Analyzing your session…"
+                                       FontSize="12" FontWeight="Medium"
+                                       FontFamily="Segoe UI Variable Small"
+                                       Foreground="{StaticResource TextSecondary}"
+                                       VerticalAlignment="Center"/>
+                        </StackPanel>
+
+                        <!-- Paid gate: blurred placeholder -->
+                        <Border x:Name="InsightsPaidGate"
+                                Visibility="Collapsed"
+                                CornerRadius="{StaticResource SmallRadius}"
+                                Padding="12,10" Opacity="0.4">
+                            <Border.Background>
+                                <SolidColorBrush Color="#7C3AED" Opacity="0.06"/>
+                            </Border.Background>
+                            <StackPanel Spacing="6">
+                                <Border Height="10" CornerRadius="4">
+                                    <Border.Background>
+                                        <SolidColorBrush Color="#FFFFFF" Opacity="0.08"/>
+                                    </Border.Background>
+                                </Border>
+                                <Border Height="10" CornerRadius="4" Width="220" HorizontalAlignment="Left">
+                                    <Border.Background>
+                                        <SolidColorBrush Color="#FFFFFF" Opacity="0.08"/>
+                                    </Border.Background>
+                                </Border>
+                                <Border Height="10" CornerRadius="4">
+                                    <Border.Background>
+                                        <SolidColorBrush Color="#FFFFFF" Opacity="0.08"/>
+                                    </Border.Background>
+                                </Border>
+                                <Border Height="10" CornerRadius="4" Width="180" HorizontalAlignment="Left">
+                                    <Border.Background>
+                                        <SolidColorBrush Color="#FFFFFF" Opacity="0.08"/>
+                                    </Border.Background>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+                        <!-- Overlay text on paid gate -->
+                        <TextBlock x:Name="InsightsPaidGateLabel"
+                                   Text="Available on paid plans"
+                                   FontSize="11" FontWeight="Medium"
+                                   FontFamily="Segoe UI Variable Small"
+                                   Foreground="{StaticResource TextSecondary}"
+                                   HorizontalAlignment="Center"
+                                   Margin="0,-48,0,0"
+                                   Visibility="Collapsed"/>
+
+                        <!-- Insights bullet list (paid users with content) -->
+                        <Border x:Name="InsightsBullets"
+                                Visibility="Collapsed"
+                                CornerRadius="{StaticResource SmallRadius}"
+                                BorderThickness="1" Padding="12">
+                            <Border.Background>
+                                <SolidColorBrush Color="#7C3AED" Opacity="0.08"/>
+                            </Border.Background>
+                            <Border.BorderBrush>
+                                <SolidColorBrush Color="#7C3AED" Opacity="0.15"/>
+                            </Border.BorderBrush>
+                            <StackPanel x:Name="InsightsBulletsPanel" Spacing="6"/>
+                        </Border>
+
+                        <!-- Error state -->
+                        <StackPanel x:Name="InsightsError"
+                                    Orientation="Horizontal" Spacing="6"
+                                    Visibility="Collapsed">
+                            <FontIcon FontFamily="Segoe Fluent Icons"
+                                      Glyph="&#xE783;"
+                                      FontSize="11"
+                                      Foreground="{StaticResource AccentOrange}"/>
+                            <TextBlock x:Name="InsightsErrorText"
+                                       FontSize="11" FontWeight="Medium"
+                                       FontFamily="Segoe UI Variable Small"
+                                       Foreground="{StaticResource TextSecondary}"
+                                       TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- ── PERFORMANCE ── -->
+                    <!-- macOS: "PERFORMANCE" + Avg Response / Tokens / Est. Cost mini-stats -->
+                    <StackPanel x:Name="PerformanceSection" Spacing="8">
+                        <!-- Section header -->
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon FontFamily="Segoe Fluent Icons"
+                                      Glyph="&#xE9F5;"
+                                      FontSize="10" FontWeight="Bold"
+                                      Foreground="{StaticResource AccentBlue}"/>
+                            <TextBlock Text="PERFORMANCE"
+                                       FontSize="10" FontWeight="Bold"
+                                       FontFamily="Segoe UI Variable Small"
+                                       Foreground="{StaticResource TextSecondary}"
+                                       CharacterSpacing="40"/>
+                        </StackPanel>
+
+                        <!-- Mini-stats row -->
+                        <StackPanel Orientation="Horizontal" Spacing="24">
+                            <StackPanel Spacing="2">
+                                <TextBlock x:Name="PerfLatency"
+                                           Text="—"
+                                           FontSize="13" FontWeight="SemiBold"
+                                           FontFamily="Cascadia Mono"
+                                           Foreground="{StaticResource TextPrimary}"/>
+                                <TextBlock Text="Avg Response"
+                                           FontSize="9" FontWeight="Medium"
+                                           FontFamily="Segoe UI Variable Small"
+                                           Foreground="{StaticResource TextSecondary}"/>
+                            </StackPanel>
+                            <StackPanel Spacing="2">
+                                <TextBlock x:Name="PerfTokens"
+                                           Text="—"
+                                           FontSize="13" FontWeight="SemiBold"
+                                           FontFamily="Cascadia Mono"
+                                           Foreground="{StaticResource TextPrimary}"/>
+                                <TextBlock Text="Tokens"
+                                           FontSize="9" FontWeight="Medium"
+                                           FontFamily="Segoe UI Variable Small"
+                                           Foreground="{StaticResource TextSecondary}"/>
+                            </StackPanel>
+                            <StackPanel Spacing="2">
+                                <TextBlock x:Name="PerfCost"
+                                           Text="—"
+                                           FontSize="13" FontWeight="SemiBold"
+                                           FontFamily="Cascadia Mono"
+                                           Foreground="{StaticResource TextPrimary}"/>
+                                <TextBlock Text="Est. Cost"
+                                           FontSize="9" FontWeight="Medium"
+                                           FontFamily="Segoe UI Variable Small"
+                                           Foreground="{StaticResource TextSecondary}"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </StackPanel>
+
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </Border>
+</UserControl>

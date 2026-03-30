@@ -12,7 +12,7 @@ struct StreamingResponseView: View {
     @ObservedObject var responseManager: ResponseManager
     let fontSize: CGFloat
 
-    @State private var generatingPulse = false
+
 
     private var streamingText: String { responseManager.streamingText }
     private var displayedResponse: AIResponse? { responseManager.displayedResponse }
@@ -29,37 +29,7 @@ struct StreamingResponseView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             // ── Card header: label + generating status ─────────────────────
-            HStack(spacing: 6) {
-                Image(systemName: "sparkles")
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(Color.blue.opacity(0.6))
-                Text("AI RESPONSE")
-                    .font(.system(size: 9, weight: .bold, design: .rounded))
-                    .foregroundStyle(.secondary.opacity(0.55))
-                    .tracking(0.6)
 
-                Spacer()
-
-                if responseManager.isGenerating {
-                    HStack(spacing: 5) {
-                        Circle()
-                            .fill(Color.blue)
-                            .frame(width: 5, height: 5)
-                            .scaleEffect(generatingPulse ? 1.3 : 0.85)
-                            .opacity(generatingPulse ? 1.0 : 0.5)
-                            .animation(.easeInOut(duration: 0.65).repeatForever(autoreverses: true), value: generatingPulse)
-                        Text("Generating")
-                            .font(.system(size: 9, weight: .semibold, design: .rounded))
-                            .foregroundStyle(Color.blue.opacity(0.75))
-                    }
-                    .onAppear { generatingPulse = true }
-                    .onDisappear { generatingPulse = false }
-                    .transition(.opacity.combined(with: .scale(scale: 0.9)))
-                }
-            }
-            .padding(.horizontal, 14)
-            .padding(.top, 10)
-            .padding(.bottom, 7)
 
             // ── Question context ───────────────────────────────────────────
             if let q = activeQuestionText, !q.isEmpty {
@@ -134,6 +104,7 @@ struct StreamingResponseView: View {
                 .transition(.opacity)
             }
         }
+        .padding(.top, 12)
         .background(
             ZStack {
                 // 1. Foundation

@@ -45,14 +45,22 @@ public sealed partial class OverlayWindow : Window
         Title = "Meeting Flow";
         ExtendsContentIntoTitleBar = true;
 
-        // Apply Mica/Acrylic backdrop and always-on-top
-        WindowHelper.ApplyModernWindowStyle(this);
+        // Apply DWM rounded corners + dark title bar
+        WindowHelper.ApplyModernWindowStyle(this, isTransient: true);
+
+        // Apply real background blur (macOS .thinMaterial parity)
+        bool isDark = ThemeManager.IsDark;
+        WindowHelper.ApplyAcrylicBackdrop(this, isDark);
+
+        // Non-activating tool window (macOS NSPanel: nonactivatingPanel + utilityWindow)
+        WindowHelper.SetToolWindow(this);
+
+        // Always on top (macOS .floating window level)
         WindowHelper.SetTopmost(this, true);
 
-        // Set initial size from preferences
-        var width = (int)AppPreferences.Shared.OverlayWidth;
-        var height = (int)AppPreferences.Shared.OverlayHeight;
-        WindowHelper.SetWindowSize(this, width, height);
+        // Start compact: ControlBar only (~56px tall), matching macOS initial state
+        var savedWidth = Math.Max(540, (int)AppPreferences.Shared.OverlayWidth);
+        WindowHelper.SetWindowSize(this, savedWidth, 56);
 
         // Stealth mode
         if (AppPreferences.Shared.StealthMode)
@@ -76,6 +84,19 @@ public sealed partial class OverlayWindow : Window
         ResizeHandle.PointerExited += (_, _) => ResizeHandle.Opacity = 0.6;
         ResizeHandle.Opacity = 0.6;
 
+        // Wire ControlBar drag-by-background (macOS isMovableByWindowBackground = true)
+        if (ControlBarDragArea is not null)
+        {
+            ControlBarDragArea.PointerPressed += (_, _) => WindowHelper.DragWindow(this);
+        }
+
+        // Wire hover animations (macOS scaleEffect + spring parity)
+        WireHoverAnimations();
+
+        // Wire report panel dismiss (macOS MeetingReportView dismiss button)
+        if (ReportPanel is not null)
+            ReportPanel.Dismissed += (_, _) => ViewModel.DismissReport();
+
         UpdateOrbVisuals();
     }
 
@@ -92,17 +113,17 @@ public sealed partial class OverlayWindow : Window
 
     private void OnExpansionChanged(bool expanded)
     {
+        // Match macOS UnifiedView: compact = ControlBar only (56px), expanded = saved height
         if (expanded)
         {
-            WindowHelper.SetWindowSize(this,
-                (int)AppPreferences.Shared.OverlayWidth,
-                (int)AppPreferences.Shared.OverlayHeight);
+            var w = Math.Max(540, Math.Min(1200, (int)AppPreferences.Shared.OverlayWidth));
+            var h = Math.Max(250, Math.Min(1000, (int)AppPreferences.Shared.OverlayHeight));
+            WindowHelper.SetWindowSize(this, w, h);
         }
         else
         {
-            WindowHelper.SetWindowSize(this,
-                (int)AppPreferences.Shared.OverlayWidth,
-                180);
+            var w = Math.Max(540, Math.Min(1200, (int)AppPreferences.Shared.OverlayWidth));
+            WindowHelper.SetWindowSize(this, w, 56);
         }
     }
 
@@ -125,6 +146,10 @@ public sealed partial class OverlayWindow : Window
                         Angle = ViewModel.ShowReasoningHints ? 180 : 0,
                         CenterX = 8, CenterY = 8
                     };
+                break;
+            case nameof(OverlayViewModel.CurrentMeetingReport):
+                if (ReportPanel is not null && ViewModel.CurrentMeetingReport is { } report)
+                    ReportPanel.SetReport(report);
                 break;
         }
     }
@@ -171,6 +196,20 @@ public sealed partial class OverlayWindow : Window
         if (OrbMiddleRing is not null)
             OrbMiddleRing.Fill = new SolidColorBrush(Color.FromArgb(90, orbColor.R, orbColor.G, orbColor.B));
 
+        // Update MeetingButton color: orange=Start, red=Stop (macOS capsule colors)
+        if (MeetingButton is not null && MeetingButtonBg is not null)
+        {
+            MeetingButtonBg.Color = ViewModel.MeetingButtonIsListening
+                ? Windows.UI.Color.FromArgb(255, 255, 95, 86)   // red (#FF5F56)
+                : Windows.UI.Color.FromArgb(255, 245, 158, 11); // orange (#F59E0B)
+        }
+        if (MeetingButtonIcon is not null)
+        {
+            MeetingButtonIcon.Glyph = ViewModel.MeetingButtonIsListening
+                ? "\uE769"  // stop
+                : "\uE768"; // microphone/play
+        }
+
         if (shouldPulse)
             AnimationHelper.StartPulse(StatusOrb);
         else
@@ -212,8 +251,9 @@ public sealed partial class OverlayWindow : Window
         var deltaX = currentPos.X - _resizeStartPointer.X;
         var deltaY = currentPos.Y - _resizeStartPointer.Y;
 
-        var newWidth = Math.Max(400, _resizeStartSize.Width + (int)deltaX);
-        var newHeight = Math.Max(200, _resizeStartSize.Height + (int)deltaY);
+        // macOS constraints: min 540×250, max 1200×1000
+        var newWidth = Math.Max(540, Math.Min(1200, _resizeStartSize.Width + (int)deltaX));
+        var newHeight = Math.Max(250, Math.Min(1000, _resizeStartSize.Height + (int)deltaY));
 
         this.AppWindow?.Resize(new Windows.Graphics.SizeInt32((int)newWidth, (int)newHeight));
         e.Handled = true;
@@ -233,6 +273,31 @@ public sealed partial class OverlayWindow : Window
             AppPreferences.Shared.OverlayHeight = appWindow.Size.Height;
         }
         e.Handled = true;
+    }
+
+    // ── Hover Animations ─────────────────────────────────────
+
+    private void WireHoverAnimations()
+    {
+        // ControlBar buttons — matching macOS scaleEffect(1.02-1.04) spring interactions
+        if (MeetingButton is not null)
+            AnimationHelper.ApplyHoverScale(MeetingButton, hoverScale: 1.04f, pressScale: 0.95f);
+        if (SignInButton is not null)
+            AnimationHelper.ApplyHoverScale(SignInButton, hoverScale: 1.03f, pressScale: 0.95f);
+        if (NewSessionButton is not null)
+            AnimationHelper.ApplyHoverScale(NewSessionButton, hoverScale: 1.02f, pressScale: 0.95f);
+        if (ShowHideButton is not null)
+            AnimationHelper.ApplyHoverScale(ShowHideButton, hoverScale: 1.02f, pressScale: 0.95f);
+        if (ProfileChipButton is not null)
+            AnimationHelper.ApplyHoverScale(ProfileChipButton, hoverScale: 1.02f, pressScale: 0.97f);
+
+        // Settings gear — rotation 45° + scale 1.15 on hover (macOS settingsGearButton)
+        if (SettingsGearButton is not null)
+            AnimationHelper.ApplyGearHoverAnimation(SettingsGearButton);
+
+        // Overlay action buttons
+        if (FocusBtn is not null)
+            AnimationHelper.ApplyHoverScale(FocusBtn, hoverScale: 1.02f, pressScale: 0.95f);
     }
 
     // ── Cleanup ──────────────────────────────────────────────

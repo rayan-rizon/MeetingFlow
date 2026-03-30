@@ -8,6 +8,29 @@ public struct SessionSummary: Codable, Identifiable, Sendable, Hashable {
     public let turnCount: Int
     public let questionCount: Int
     public let durationSeconds: TimeInterval
+    public let hasReport: Bool
+
+    public init(id: UUID, date: Date, profileName: String, turnCount: Int, questionCount: Int, durationSeconds: TimeInterval, hasReport: Bool = false) {
+        self.id = id
+        self.date = date
+        self.profileName = profileName
+        self.turnCount = turnCount
+        self.questionCount = questionCount
+        self.durationSeconds = durationSeconds
+        self.hasReport = hasReport
+    }
+
+    // Backward-compatible decoding (existing index files lack hasReport)
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        date = try container.decode(Date.self, forKey: .date)
+        profileName = try container.decode(String.self, forKey: .profileName)
+        turnCount = try container.decode(Int.self, forKey: .turnCount)
+        questionCount = try container.decode(Int.self, forKey: .questionCount)
+        durationSeconds = try container.decode(TimeInterval.self, forKey: .durationSeconds)
+        hasReport = (try? container.decode(Bool.self, forKey: .hasReport)) ?? false
+    }
 }
 
 /// Represents a complete, saved interview session.
@@ -16,6 +39,25 @@ public struct InterviewSession: Codable, Identifiable, Sendable, Hashable {
     public let date: Date
     public let profileName: String
     public let turns: [ConversationTurn]
+    public let report: MeetingReport?
+
+    public init(id: UUID = UUID(), date: Date = Date(), profileName: String, turns: [ConversationTurn], report: MeetingReport? = nil) {
+        self.id = id
+        self.date = date
+        self.profileName = profileName
+        self.turns = turns
+        self.report = report
+    }
+
+    // Backward-compatible decoding (existing session files lack report)
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        date = try container.decode(Date.self, forKey: .date)
+        profileName = try container.decode(String.self, forKey: .profileName)
+        turns = try container.decode([ConversationTurn].self, forKey: .turns)
+        report = try? container.decode(MeetingReport.self, forKey: .report)
+    }
 
     // Derived properties for UI display
     public var duration: TimeInterval {
@@ -35,7 +77,8 @@ public struct InterviewSession: Codable, Identifiable, Sendable, Hashable {
             profileName: profileName,
             turnCount: turns.count,
             questionCount: totalQuestions,
-            durationSeconds: duration
+            durationSeconds: duration,
+            hasReport: report != nil
         )
     }
 }
@@ -74,15 +117,16 @@ public final class SessionStore: ObservableObject {
 
     // MARK: - Public API
 
-    /// Save a completed interview session.
-    public func saveSession(turns: [ConversationTurn], profileName: String) {
+    /// Save a completed interview session, optionally including the post-meeting report.
+    public func saveSession(turns: [ConversationTurn], profileName: String, report: MeetingReport? = nil) {
         guard !turns.isEmpty else { return }
 
         let session = InterviewSession(
             id: UUID(),
             date: turns.last?.timestamp ?? Date(),
             profileName: profileName,
-            turns: turns
+            turns: turns,
+            report: report
         )
 
         summaries.insert(session.summary, at: 0)

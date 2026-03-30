@@ -69,6 +69,8 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     private bool _showMetronomeDot;
     private bool _isPausedForCandidate;
     private bool _isGeneratingIntent;
+    private bool _showMeetingReport;
+    private MeetingReportModel? _currentMeetingReport;
 
     public OverlayViewModel()
     {
@@ -107,6 +109,27 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
                 EventBus.Shared.PublishFollowUpRequested(text);
         });
 
+        // ── ControlBar commands (macOS parity) ──────────────────
+        SetActiveProfileCommand = new WinUIRelayCommand<Guid>(id =>
+        {
+            ProfileManager.Shared.SetActiveProfile(id);
+            OnPropertyChanged(nameof(ActiveProfileName));
+            OnPropertyChanged(nameof(Profiles));
+        });
+        SignOutCommand = new WinUIRelayCommand(async () =>
+        {
+            await SupabaseService.Shared.SignOutAsync();
+            OnPropertyChanged(nameof(IsAuthenticated));
+            OnPropertyChanged(nameof(IsAuthLoading));
+            OnPropertyChanged(nameof(CurrentUserEmail));
+            OnPropertyChanged(nameof(MeetingButtonText));
+            OnPropertyChanged(nameof(MeetingButtonIsListening));
+        });
+        OpenFullSettingsCommand = new WinUIRelayCommand(() =>
+            EventBus.Shared.PublishSettingsOpenRequested("general"));
+        QuitCommand = new WinUIRelayCommand(() =>
+            Application.Current.Exit());
+
         // Subscribe to EventBus
         EventBus.Shared.OnTranscriptionComplete += HandleTranscription;
         EventBus.Shared.OnPartialTranscription += HandlePartialTranscription;
@@ -119,6 +142,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         EventBus.Shared.OnError += HandleError;
         EventBus.Shared.OnSessionEvent += HandleSessionEvent;
         EventBus.Shared.OnNetworkStatusChanged += HandleNetworkStatusChanged;
+        EventBus.Shared.OnMeetingReportReady += PresentReport;
         TranscriptItems.CollectionChanged += HandleTranscriptItemsChanged;
     }
 
@@ -455,6 +479,74 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         set => SetField(ref _isSettingsPopupOpen, value);
     }
 
+    // ── ControlBar: Auth & Profile (macOS ControlBarView parity) ─
+
+    /// <summary>True when Supabase session is active. Drives Meeting button vs Sign In display.</summary>
+    public bool IsAuthenticated => SupabaseService.Shared.IsAuthenticated;
+
+    /// <summary>True while auth state is loading (spinner state in macOS ControlBarView).</summary>
+    public bool IsAuthLoading => SupabaseService.Shared.IsLoading;
+
+    /// <summary>Email of the signed-in user; shown in Settings flyout.</summary>
+    public string CurrentUserEmail => SupabaseService.Shared.CurrentUser?.Email ?? string.Empty;
+
+    /// <summary>Profile list for Profile flyout (macOS ControlBarProfilePopover).</summary>
+    public ObservableCollection<UserProfileModel> Profiles => ProfileManager.Shared.Profiles;
+
+    /// <summary>Active profile name shown on the Profile chip.</summary>
+    public string ActiveProfileName => ProfileManager.Shared.ActiveProfile.ProfileName;
+
+    // ── ControlBar: Meeting button text/state ────────────────
+    // macOS: "Start Meeting" / "Stop Meeting" capsule, orange / red
+    public string MeetingButtonText =>
+        !IsAuthenticated ? "Sign In" :
+        IsAuthLoading ? "Connecting..." :
+        IsListening ? "Stop Meeting" : "Start Meeting";
+
+    public bool MeetingButtonIsListening => IsListening && IsAuthenticated;
+
+    // ── ControlBar: Silence Coach heading ───────────────────
+    // macOS dynamically switches: "SUGGESTED FOLLOW-UPS" vs "YOU MIGHT EXPLORE"
+    public string SilenceCoachHeading =>
+        FollowUpSuggestions.Count > 0 && FollowUpSuggestions[0].Length > 60
+            ? "YOU MIGHT EXPLORE"
+            : "SUGGESTED FOLLOW-UPS";
+
+    // ── ControlBar Commands ──────────────────────────────────
+    public WinUIRelayCommand<Guid> SetActiveProfileCommand { get; }
+    public WinUIRelayCommand SignOutCommand { get; }
+    public WinUIRelayCommand OpenFullSettingsCommand { get; }
+    public WinUIRelayCommand QuitCommand { get; }
+
+    // ── Meeting Report (macOS MeetingReportView parity) ──────
+    public bool ShowMeetingReport
+    {
+        get => _showMeetingReport;
+        set => SetField(ref _showMeetingReport, value);
+    }
+
+    public MeetingReportModel? CurrentMeetingReport
+    {
+        get => _currentMeetingReport;
+        set
+        {
+            if (!SetField(ref _currentMeetingReport, value)) return;
+            if (value is not null) ShowMeetingReport = true;
+        }
+    }
+
+    public void PresentReport(MeetingReportModel report)
+    {
+        CurrentMeetingReport = report;
+        IsExpanded = true;
+    }
+
+    public void DismissReport()
+    {
+        ShowMeetingReport = false;
+        _currentMeetingReport = null;
+    }
+
     // ── Session Status ───────────────────────────────────────
 
     public bool ShowFooter => HasResponse || _questionsAnswered > 0;
@@ -536,6 +628,8 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             OnPropertyChanged(nameof(EmptyStateSubtitle));
             OnPropertyChanged(nameof(ShowSpeakerLiveBubble));
             OnPropertyChanged(nameof(ShowCandidateLiveBubble));
+            OnPropertyChanged(nameof(MeetingButtonText));
+            OnPropertyChanged(nameof(MeetingButtonIsListening));
 
             if (value) StartMeetingTimer();
             else StopMeetingTimer();
@@ -1111,6 +1205,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         EventBus.Shared.OnError -= HandleError;
         EventBus.Shared.OnSessionEvent -= HandleSessionEvent;
         EventBus.Shared.OnNetworkStatusChanged -= HandleNetworkStatusChanged;
+        EventBus.Shared.OnMeetingReportReady -= PresentReport;
         TranscriptItems.CollectionChanged -= HandleTranscriptItemsChanged;
     }
 }

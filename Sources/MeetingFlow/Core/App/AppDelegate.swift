@@ -31,7 +31,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // Register default fallback preferences (persisted user settings override these)
         UserDefaults.standard.register(defaults: [
-            "isStealthMode": true
+            "isStealthMode": true,
+            "enableSystemAudio": true
         ])
 
         // Setup core services first (menu, status bar, events)
@@ -479,8 +480,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             AppLogger.logError(error, context: "SystemAudioCapture.start", logger: AppLogger.audio)
             systemAudioService = nil
             
-            // Revert the toggle so the UI properly shows it's OFF
-            UserDefaults.standard.set(false, forKey: "enableSystemAudio")
+            // We don't want to reset user's preference if it fails once — keep it ON so they don't have to re-toggle it in Settings if it was a transient error.
+            // UserDefaults.standard.set(false, forKey: "enableSystemAudio")
             
             await MainActor.run { 
                 STTService.shared.activateSystemAudioMode(error: errorMsg) 
@@ -598,7 +599,16 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         // Set standard macOS minimum size
         window.minSize = NSSize(width: 700, height: 500)
 
-        window.center()
+        // Position at top middle of the main screen
+        if let screen = NSScreen.main {
+            let width: CGFloat = 800
+            let height: CGFloat = 650
+            let x = (screen.visibleFrame.width - width) / 2 + screen.visibleFrame.minX
+            let y = screen.visibleFrame.maxY - height - 80 // 80pt margin from the top
+            window.setFrame(NSRect(x: x, y: y, width: width, height: height), display: true)
+        } else {
+            window.center()
+        }
 
         // 1. Activate the application FIRST
         NSApp.activate(ignoringOtherApps: true)

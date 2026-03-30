@@ -4,7 +4,7 @@ import SwiftUI
 struct WarningBannerView: View {
     let message: String
     let isError: Bool
-    var settingsTab: String = "Audio"
+    var settingsTab: String = "Audio & Models"
     
     var body: some View {
         HStack(spacing: 12) {

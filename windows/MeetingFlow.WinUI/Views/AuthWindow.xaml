@@ -132,10 +132,12 @@
                     <TextBlock Text="Meeting Flow"
                                FontSize="28"
                                FontWeight="Bold"
+                               FontFamily="Segoe UI Variable Small"
                                Foreground="White"
                                HorizontalAlignment="Center"/>
                     <TextBlock Text="Your AI meeting companion"
                                FontSize="15"
+                               FontFamily="Segoe UI Variable Small"
                                Foreground="{StaticResource TextDim}"
                                HorizontalAlignment="Center"
                                Opacity="0.6"/>

@@ -13,15 +13,18 @@ struct TranscriptPanelView: View {
     @State private var showingOnlyPinned = false
     
     private var hasInterviewerTranscript: Bool {
-        !sttService.speakerPartialTranscript.isEmpty
+        if !sttService.speakerPartialTranscript.isEmpty { return true }
+        // Handoff buffer: keep mounted for 800ms after commit
+        return Date().timeIntervalSince(sttService.lastSpeakerCommitTime) < 0.8
     }
 
     private var hasCandidateLiveActivity: Bool {
-        !sttService.partialTranscript.isEmpty ||
-        sttService.isSpeechDetected ||
-        sttService.isModelLoading ||
-        sttService.isMicCloudTranscribing ||
-        sttService.isMicTranscribing
+        if !sttService.partialTranscript.isEmpty { return true }
+        if sttService.isSpeechDetected || sttService.isModelLoading || sttService.isMicCloudTranscribing || sttService.isMicTranscribing {
+            return true
+        }
+        // Handoff buffer: keep mounted for 800ms after commit
+        return Date().timeIntervalSince(sttService.lastMicCommitTime) < 0.8
     }
 
     /// History filtered by active search query and pinned state.
@@ -142,7 +145,10 @@ struct TranscriptPanelView: View {
                                 text: sttService.speakerPartialTranscript,
                                 fontSize: CGFloat(transcriptFontSize),
                                 level: sttService.systemAudioLevel,
-                                isCloudProcessing: sttService.isSystemCloudTranscribing || sttService.isSystemTranscribing
+                                isModelLoading: sttService.isModelLoading,
+                                isCloudProcessing: sttService.isSystemCloudTranscribing || sttService.isSystemTranscribing,
+                                isSpeechDetected: sttService.isSpeakerSpeechActive,
+                                sttService: sttService
                             )
                             .id("live-interviewer")
                             .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .leading)))
@@ -156,7 +162,9 @@ struct TranscriptPanelView: View {
                                 fontSize: CGFloat(transcriptFontSize),
                                 level: sttService.micLevel,
                                 isModelLoading: sttService.isModelLoading,
-                                isCloudProcessing: sttService.isMicCloudTranscribing || sttService.isMicTranscribing
+                                isCloudProcessing: sttService.isMicCloudTranscribing || sttService.isMicTranscribing,
+                                isSpeechDetected: sttService.isSpeechDetected,
+                                sttService: sttService
                             )
                             .id("live-bottom")
                             .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .trailing)))
@@ -384,6 +392,12 @@ private struct LiveTranscriptBubble: View {
     var level: Float = 0.0
     var isModelLoading: Bool = false
     var isCloudProcessing: Bool = false
+    var isSpeechDetected: Bool = false
+    let sttService: STTService
+
+    @State private var lastNonEmptyText: String = ""
+    @State private var showTextGracePeriod: Bool = false
+    @State private var graceTimer: Timer?
 
     var isInterviewer: Bool { speaker == .interviewer }
     var hasText: Bool { !text.isEmpty }
@@ -462,17 +476,18 @@ private struct LiveTranscriptBubble: View {
                         // Always in the layout tree (only opacity toggles) so the
                         // bubble height doesn't jump when text first arrives.
                         AudioLevelBars(level: level, color: accentColor)
-                            .opacity(hasText ? 0 : 0.7)
+                            .opacity((hasText || showTextGracePeriod) ? 0 : 0.7)
                             .padding(.horizontal, 16)
                             .padding(.vertical, 10)
                             .allowsHitTesting(false)
+                            .animation(.spring(response: 0.35, dampingFraction: 0.85), value: hasText || showTextGracePeriod)
 
                         // ── Live partial text ─────────────────────────────────
                         // InstantText: no animation — instant swap like Apple
                         // Dictation. Animation causes crossfade "flash" on every
                         // 300ms partial.
                         InstantText(
-                            text: hasText ? text : "",
+                            text: hasText ? text : lastNonEmptyText,
                             fontSize: fontSize,
                             weight: .medium,
                             multilineAlignment: isInterviewer ? .leading : .trailing
@@ -480,7 +495,40 @@ private struct LiveTranscriptBubble: View {
                         .foregroundStyle(.primary.opacity(0.80))
                         .padding(.horizontal, 16)
                         .padding(.vertical, 12)
-                        .opacity(hasText ? 1 : 0)
+                        .opacity((hasText || showTextGracePeriod) ? 1 : 0)
+                        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: hasText || showTextGracePeriod)
+                    }
+                    .onChange(of: text) { _, newText in
+                        if !newText.isEmpty {
+                            lastNonEmptyText = newText
+                            showTextGracePeriod = true
+                            graceTimer?.invalidate()
+                            graceTimer = nil
+                        } else if isSpeechDetected {
+                            // If speaker is supposedly still talking but text is empty,
+                            // start the grace period to keep the last text visible.
+                            graceTimer?.invalidate()
+                            graceTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: false) { _ in
+                                withAnimation {
+                                    showTextGracePeriod = false
+                                }
+                            }
+                        } else {
+                            // Speech stopped.
+                            // If we just committed, keep the grace period for a tiny bit longer (400ms)
+                            // to avoid the flickering unmount before history renders.
+                            let lastCommit = speaker == .interviewer ? sttService.lastSpeakerCommitTime : sttService.lastMicCommitTime
+                            if Date().timeIntervalSince(lastCommit) < 0.5 {
+                                graceTimer?.invalidate()
+                                graceTimer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: false) { _ in
+                                    withAnimation { showTextGracePeriod = false }
+                                }
+                            } else {
+                                showTextGracePeriod = false
+                                graceTimer?.invalidate()
+                                graceTimer = nil
+                            }
+                        }
                     }
                     // Stable minimum height prevents the bubble from collapsing
                     // between partials or during the bars→text hand-off.

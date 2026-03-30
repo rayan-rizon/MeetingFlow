@@ -218,6 +218,15 @@ public final class ScreenCaptureService: ObservableObject {
             )
         } catch {
             AppLogger.ai.error("ScreenCaptureKit capture failed: \(error.localizedDescription)")
+            
+            // Provide user-friendly errors for common ScreenCaptureKit failures
+            let nsError = error as NSError
+            if nsError.domain == "com.apple.ScreenCaptureKit" {
+                errorMessage = "Screen sharing is restricted. Please check Privacy & Security > Screen Recording."
+            } else {
+                errorMessage = "Capture failed: \(error.localizedDescription)"
+            }
+            
             return nil
         }
     }

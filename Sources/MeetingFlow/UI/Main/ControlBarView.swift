@@ -167,9 +167,31 @@ struct ControlBarView: View {
         }
         
         if sttService.isListening {
+            // Snapshot session data BEFORE stopping (data is still in memory)
+            let turns = ConversationContextManager.shared.history
+            let responses = ResponseManager.shared.responseHistory
+            let profileName = ProfileManager.shared.activeProfile.profileName
+            let cost = ResponseManager.shared.sessionCost
+            let inputTokens = ResponseManager.shared.inputTokensThisSession
+            let outputTokens = ResponseManager.shared.outputTokensThisSession
+
+            // Generate the post-meeting report
+            if !turns.isEmpty {
+                MeetingReportService.shared.generateReport(
+                    turns: turns,
+                    responses: responses,
+                    profileName: profileName,
+                    sessionCost: cost,
+                    inputTokens: inputTokens,
+                    outputTokens: outputTokens
+                )
+            }
+
             appDelegate.stopAudioPipeline()
         } else {
             appDelegate.startAudioPipeline()
+            // Dismiss any lingering report when starting a new meeting
+            MeetingReportService.shared.dismissReport()
             // Automatically show transcript in unified window
             NotificationCenter.default.post(name: .showTranscript, object: nil)
         }
@@ -457,7 +479,7 @@ struct ControlBarProfilePopover: View {
 struct ControlBarSettingsPopover: View {
     @Environment(\.colorScheme) var colorScheme
     @Binding var isPresented: Bool
-    @AppStorage("enableSystemAudio") private var enableSystemAudio: Bool = false
+    @AppStorage("enableSystemAudio") private var enableSystemAudio: Bool = true
     @AppStorage("isStealthMode") private var isStealthMode: Bool = true
     @ObservedObject private var auth = SupabaseService.shared
     
@@ -474,6 +496,18 @@ struct ControlBarSettingsPopover: View {
                 Toggle("Capture System Audio", isOn: $enableSystemAudio)
                     .toggleStyle(.switch)
                     .controlSize(.small)
+                    .onChange(of: enableSystemAudio) { _, newValue in
+                        Task { @MainActor in
+                            guard let appDelegate = NSApp.delegate as? AppDelegate else { return }
+                            if STTService.shared.isListening {
+                                if newValue {
+                                    await appDelegate.startSystemAudioCapture()
+                                } else {
+                                    appDelegate.stopSystemAudioCapture()
+                                }
+                            }
+                        }
+                    }
                     
                 Toggle("Stealth Mode", isOn: $isStealthMode)
                     .toggleStyle(.switch)

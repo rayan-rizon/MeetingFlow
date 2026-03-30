@@ -64,8 +64,8 @@ struct CodePanelView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 14)
-        .padding(.top, 3)
+        .frame(height: 10)
+        .padding(.top, 4)
         .animation(.easeInOut(duration: 0.12), value: isResizeHovered)
     }
 
@@ -124,6 +124,18 @@ struct CodePanelView: View {
             .background(Color.primary.opacity(0.06))
             .clipShape(Capsule())
 
+            // Status indicator
+            if !viewModel.captureStatus.isEmpty {
+                Text(viewModel.captureStatus)
+                    .font(.system(size: 9, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(Color.primary.opacity(0.06))
+                    .clipShape(Capsule())
+                    .transition(.opacity)
+            }
+
             // Regenerate button (solution tab only)
             if viewModel.selectedTab == .solution, viewModel.solution != nil {
                 Button {
@@ -159,8 +171,8 @@ struct CodePanelView: View {
             .help("Close code panel")
         }
         .padding(.horizontal, 12)
-        .padding(.top, 2)
-        .padding(.bottom, 6)
+        .padding(.top, 0)
+        .padding(.bottom, 4)
     }
 
     // MARK: - Problem Tab
@@ -168,68 +180,25 @@ struct CodePanelView: View {
     private var problemTab: some View {
         ScrollView(.vertical, showsIndicators: true) {
             VStack(alignment: .leading, spacing: 12) {
-                if let result = viewModel.analysisResult {
-                    // Problem statement
-                    if !result.problemStatement.isEmpty {
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack {
-                                sectionLabel("PROBLEM")
-                                Spacer()
-                                copyButton(text: result.problemStatement, copied: $copiedProblem)
-                            }
-
-                            Text(result.problemStatement)
-                                .font(.system(size: 13, weight: .regular))
-                                .foregroundStyle(.primary.opacity(0.9))
-                                .textSelection(.enabled)
-                                .lineSpacing(4)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-
-                    // Extracted code
-                    if !result.extractedCode.isEmpty, result.extractedCode != "none" {
-                        VStack(alignment: .leading, spacing: 6) {
-                            sectionLabel("CODE")
-
-                            SyntaxHighlightedCodeView(
-                                code: result.extractedCode,
-                                language: result.language
-                            )
-                        }
-                    }
-
-                    // Constraints
-                    if !result.constraints.isEmpty {
-                        VStack(alignment: .leading, spacing: 4) {
-                            sectionLabel("CONSTRAINTS")
-
-                            Text(result.constraints)
-                                .font(.system(size: 12, weight: .regular, design: .monospaced))
-                                .foregroundStyle(.yellow.opacity(0.8))
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
+                if viewModel.isCapturing {
+                    capturingView
                 } else if viewModel.isAnalyzing {
-                    loadingView(text: "Analyzing screenshot...")
+                    analyzingView
+                } else if let result = viewModel.analysisResult {
+                    if result.containsCode {
+                        problemDetailsView(result: result)
+                    } else {
+                        noCodeFoundView
+                    }
+                } else if viewModel.errorMessage != nil {
+                    errorMessageView
                 } else {
-                    // Empty state when there's no result and not analyzing
-                    emptyStateView(icon: "doc.text.magnifyingglass", title: "No Code Found", message: "Take a screenshot of code or a programming problem to begin.")
+                    emptyStateView(icon: "doc.text.magnifyingglass", title: "No Code Found", message: "Take a screenshot to begin.")
                 }
             }
-            .padding(.horizontal, 14) // Provide padding around the whole stack
-            .padding(.vertical, 12)
-            
-            // Re-check after the stack padding to see if we actually showed anything empty.
-            // If the result IS present but empty, we can show an empty state instead.
-            if let result = viewModel.analysisResult, result.problemStatement.isEmpty && (result.extractedCode.isEmpty || result.extractedCode.lowercased() == "none") {
-                 VStack {
-                     Spacer(minLength: 40)
-                     emptyStateView(icon: "eye.slash.fill", title: "Nothing Found", message: "We couldn't detect any code or problem statement in the capture.")
-                     Spacer(minLength: 40)
-                 }
-                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
+            .padding(.horizontal, 14)
+            .padding(.top, 4)
+            .padding(.bottom, 12)
         }
     }
 
@@ -239,76 +208,259 @@ struct CodePanelView: View {
         ScrollView(.vertical, showsIndicators: true) {
             VStack(alignment: .leading, spacing: 12) {
                 if let sol = viewModel.solution {
-                    // Approach
-                    if !sol.approach.isEmpty {
-                        VStack(alignment: .leading, spacing: 4) {
-                            sectionLabel("APPROACH")
-                            Text(sol.approach)
-                                .font(.system(size: 13, weight: .regular))
-                                .foregroundStyle(.primary.opacity(0.9))
-                                .lineSpacing(4)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-
-                    // Complexity badges
-                    HStack(spacing: 8) {
-                        if !sol.timeComplexity.isEmpty {
-                            complexityBadge(label: "Time", value: sol.timeComplexity, color: .green)
-                        }
-                        if !sol.spaceComplexity.isEmpty {
-                            complexityBadge(label: "Space", value: sol.spaceComplexity, color: .blue)
-                        }
-                    }
-
-                    // Solution code
-                    if !sol.code.isEmpty {
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack {
-                                sectionLabel("SOLUTION")
-                                Spacer()
-                                copyButton(text: sol.code, copied: $copiedSolution)
-                            }
-
-                            SyntaxHighlightedCodeView(
-                                code: sol.code,
-                                language: sol.language
-                            )
-                        }
-                    }
-
-                    // Explanation
-                    if !sol.explanation.isEmpty {
-                        VStack(alignment: .leading, spacing: 4) {
-                            sectionLabel("EXPLANATION")
-                            Text(sol.explanation)
-                                .font(.system(size: 12, weight: .regular))
-                                .foregroundStyle(.primary.opacity(0.85))
-                                .lineSpacing(3)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
+                    solutionDetailsView(sol: sol)
                 } else if viewModel.isSolving {
                     loadingView(text: "Generating solution...")
-                } else if viewModel.analysisResult != nil {
-                     if let result = viewModel.analysisResult, result.problemStatement.isEmpty && (result.extractedCode.isEmpty || result.extractedCode.lowercased() == "none") {
-                         // No problem detected, therefore no solution to generate
+                } else if viewModel.isCapturing || viewModel.isAnalyzing {
+                    loadingView(text: "Waiting for analysis...")
+                } else if let result = viewModel.analysisResult {
+                     if result.containsCode {
+                         loadingView(text: "Starting generation...")
                      } else {
-                         Text("Waiting for analysis to complete...")
-                             .font(.system(size: 11))
-                             .foregroundStyle(.secondary)
+                         noCodeFoundView
                      }
+                } else if viewModel.errorMessage != nil {
+                     errorMessageView
                 } else {
                     emptyStateView(icon: "lightbulb.slash", title: "No Solution Yet", message: "A solution will be generated after capturing code.")
                 }
             }
             .padding(.horizontal, 14)
-            .padding(.vertical, 12)
+            .padding(.top, 4)
+            .padding(.bottom, 12)
+        }
+    }
+
+    // MARK: - Detail Views
+
+    private var capturingView: some View {
+        VStack(alignment: .center, spacing: 12) {
+            Spacer().frame(height: 40)
+            loadingView(text: "Capturing screen...")
+            Spacer()
+        }
+        .frame(maxWidth: .infinity, minHeight: 180)
+        .padding(.bottom, 10)
+    }
+
+    private var analyzingView: some View {
+        VStack(alignment: .center, spacing: 12) {
+            if let thumbnail = viewModel.captureThumbnail {
+                Image(nsImage: thumbnail)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxHeight: 180)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(Color.primary.opacity(0.1), lineWidth: 1)
+                    )
+                    .shadow(color: .black.opacity(0.15), radius: 8, y: 4)
+            } else {
+                Spacer().frame(height: 40)
+            }
             
-            if let sol = viewModel.solution, sol.approach.isEmpty && sol.code.isEmpty {
+            loadingView(text: "Analyzing screen capture...")
+        }
+        .frame(maxWidth: .infinity, minHeight: 180)
+        .padding(.bottom, 10)
+    }
+
+    private var noCodeFoundView: some View {
+        VStack(spacing: 12) {
+            if let thumbnail = viewModel.captureThumbnail {
+                Image(nsImage: thumbnail)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxHeight: 120)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .opacity(0.8)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(Color.primary.opacity(0.1), lineWidth: 1)
+                    )
+            }
+            
+            VStack(spacing: 8) {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 24))
+                    .foregroundStyle(.green)
+                
+                Text("Screen Context Saved")
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.primary)
+
+                Text("No code detected. Saved context for AI.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 20)
+            }
+            .padding(.vertical, 10)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 20)
+    }
+
+    private var errorMessageView: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 24))
+                .foregroundStyle(.red.opacity(0.8))
+            
+            Text("Analysis Failed")
+                .font(.system(size: 13, weight: .semibold, design: .rounded))
+            
+            if let error = viewModel.errorMessage {
+                Text(error)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+
+            Button {
+                viewModel.captureAndAnalyze()
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "arrow.clockwise")
+                    Text("Retry Capture")
+                }
+                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(Color.primary.opacity(0.1))
+                .clipShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 4)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 30)
+    }
+
+    private func problemDetailsView(result: CodeAnalysisResult) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            let hasStatement = !result.problemStatement.isEmpty
+            let hasCode = !result.extractedCode.isEmpty && result.extractedCode.lowercased() != "none"
+            let hasConstraints = !result.constraints.isEmpty
+
+            if !hasStatement && !hasCode && !hasConstraints {
+                VStack {
+                    Spacer(minLength: 40)
+                    emptyStateView(
+                        icon: "doc.text.viewfinder",
+                        title: "Context Captured",
+                        message: "No specific problem detected. Solving based on visible screen context."
+                    )
+                    Spacer(minLength: 40)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+
+            // Problem statement
+            if hasStatement {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        sectionLabel("PROBLEM")
+                        Spacer()
+                        copyButton(text: result.problemStatement, copied: $copiedProblem)
+                    }
+
+                    Text(result.problemStatement)
+                        .font(.system(size: 13, weight: .regular))
+                        .foregroundStyle(.primary.opacity(0.9))
+                        .textSelection(.enabled)
+                        .lineSpacing(4)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            // Extracted code
+            if hasCode {
+                VStack(alignment: .leading, spacing: 6) {
+                    sectionLabel("CODE")
+
+                    SyntaxHighlightedCodeView(
+                        code: result.extractedCode,
+                        language: result.language
+                    )
+                }
+            }
+
+            // Constraints
+            if hasConstraints {
+                VStack(alignment: .leading, spacing: 4) {
+                    sectionLabel("CONSTRAINTS")
+
+                    Text(result.constraints)
+                        .font(.system(size: 12, weight: .regular, design: .monospaced))
+                        .foregroundStyle(.yellow.opacity(0.8))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+
+    private func solutionDetailsView(sol: CodeSolution) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            // Approach
+            if !sol.approach.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    sectionLabel("APPROACH")
+                    Text(sol.approach)
+                        .font(.system(size: 13, weight: .regular))
+                        .foregroundStyle(.primary.opacity(0.9))
+                        .lineSpacing(4)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            // Complexity badges
+            HStack(spacing: 8) {
+                if !sol.timeComplexity.isEmpty {
+                    complexityBadge(label: "Time", value: sol.timeComplexity, color: .green)
+                }
+                if !sol.spaceComplexity.isEmpty {
+                    complexityBadge(label: "Space", value: sol.spaceComplexity, color: .blue)
+                }
+            }
+
+            // Solution code
+            if !sol.code.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        sectionLabel("SOLUTION")
+                        Spacer()
+                        copyButton(text: sol.code, copied: $copiedSolution)
+                    }
+
+                    SyntaxHighlightedCodeView(
+                        code: sol.code,
+                        language: sol.language
+                    )
+                }
+            }
+
+            // Explanation
+            if !sol.explanation.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    sectionLabel("EXPLANATION")
+                    Text(sol.explanation)
+                        .font(.system(size: 12, weight: .regular))
+                        .foregroundStyle(.primary.opacity(0.85))
+                        .lineSpacing(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            
+            if sol.approach.isEmpty && sol.code.isEmpty {
                  VStack {
                      Spacer(minLength: 40)
-                     emptyStateView(icon: "lightbulb.slash", title: "No Ideas", message: "We couldn't generate a solution for the detected code.")
+                     emptyStateView(
+                         icon: "doc.text.magnifyingglass",
+                         title: "No Problem Detected",
+                         message: "We found code, but it doesn't appear to contain a solvable programming problem."
+                     )
                      Spacer(minLength: 40)
                  }
                  .frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -65,8 +65,8 @@ public final class ResponseManager: ObservableObject {
     private var speculativePartialText: String?
     private var speculativeResponse: String?
     private var alternativesRequestID: Int = 0
-    private var inputTokensThisSession  = 0
-    private var outputTokensThisSession = 0
+    public private(set) var inputTokensThisSession  = 0
+    public private(set) var outputTokensThisSession = 0
     private var latestInterviewerTurn: ConversationTurn?
 
     private static let cjkLanguageCodes: Set<String> = ["zh", "ja", "ko"]

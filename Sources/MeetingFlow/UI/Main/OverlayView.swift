@@ -22,6 +22,7 @@ struct OverlayView: View {
     @ObservedObject private var contextManager    = ConversationContextManager.shared
     @ObservedObject private var subscriptionService = SubscriptionService.shared
     @ObservedObject private var captureVM        = ScreenCaptureViewModel.shared
+    @ObservedObject private var reportService    = MeetingReportService.shared
     @State private var copyConfirm   = false
     @State private var clearConfirm  = false
     @State private var showUndoToast = false
@@ -58,8 +59,10 @@ struct OverlayView: View {
     }
 
     // Whether we have anything to show
+    /// Only counts human turns (interviewer + candidate) to stay consistent
+    /// with the `filteredHistory` filter in TranscriptPanelView (which excludes .ai).
     private var hasPersistentHistory: Bool {
-        !contextManager.history.isEmpty
+        contextManager.history.contains { $0.speaker == .candidate || $0.speaker == .interviewer }
     }
     private var hasTranscript: Bool {
         !sttService.partialTranscript.isEmpty
@@ -173,7 +176,7 @@ struct OverlayView: View {
                 // ── Main Content Area (Side-by-Side) ──────────────
                 HStack(alignment: .top, spacing: 0) {
                     // ── Live Transcript Panel ─────────────────────────
-                    if hasPersistentHistory || hasTranscript || sttService.isListening {
+                    if hasPersistentHistory || hasTranscript || hasInterviewerTranscript || sttService.isListening {
                         TranscriptPanelView(
                             sttService: sttService,
                             contextManager: contextManager,
@@ -185,7 +188,7 @@ struct OverlayView: View {
                     }
 
                     // ── Divider ───────────────────────────────────────
-                    if (hasPersistentHistory || hasTranscript || sttService.isListening) && hasResponse {
+                    if (hasPersistentHistory || hasTranscript || hasInterviewerTranscript || sttService.isListening) && hasResponse {
                         Divider()
                             .opacity(0.12)
                             .padding(.vertical, 12)
@@ -203,8 +206,15 @@ struct OverlayView: View {
                 // ── Reasoning Hints (collapsible) ─────────────────
                 reasoningHintsSection
 
+                // ── Post-Meeting Report ──────────────────────────
+                if reportService.currentReport != nil && !sttService.isListening {
+                    MeetingReportView(report: reportService.currentReport!)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .animation(.spring(response: 0.5, dampingFraction: 0.8), value: reportService.currentReport != nil)
+                }
+
                 // ── Empty State ───────────────────────────────────
-                if !hasPersistentHistory && !hasTranscript && !hasResponse && !sttService.isListening && !captureVM.showCodePanel {
+                else if !hasPersistentHistory && !hasTranscript && !hasInterviewerTranscript && !hasResponse && !sttService.isListening && !captureVM.showCodePanel && reportService.currentReport == nil {
                     emptyState
                 }
 
@@ -238,6 +248,8 @@ struct OverlayView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hovering = h } }
         .onReceive(NotificationCenter.default.publisher(for: .newSessionRequested)) { _ in
+            // Auto-dismiss report on new session
+            MeetingReportService.shared.dismissReport()
             clearTranscript()
         }
         .animation(.spring(response: 0.35, dampingFraction: 0.82), value: hasTranscript)

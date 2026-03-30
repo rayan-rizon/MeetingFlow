@@ -14,9 +14,9 @@ struct UnifiedView: View {
         VStack(spacing: 0) {
             // ── Error/Warning Banner ──────────────────────────
             if let error = sttService.errorMessage {
-                WarningBannerView(message: error, isError: true)
+                WarningBannerView(message: error, isError: true, settingsTab: "Audio & Models")
             } else if let warning = sttService.warningMessage {
-                WarningBannerView(message: warning, isError: false)
+                WarningBannerView(message: warning, isError: false, settingsTab: "Audio & Models")
             }
 
             // ── Top Control Bar ──────────────────────────────────

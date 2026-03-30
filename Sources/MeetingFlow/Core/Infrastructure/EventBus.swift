@@ -54,6 +54,9 @@ public enum AppEvent: Sendable {
 
     // Subscription
     case usageWarning(percent: Double)
+
+    // Meeting Report
+    case meetingReportReady(MeetingReport)
 }
 
 // MARK: - EventBus

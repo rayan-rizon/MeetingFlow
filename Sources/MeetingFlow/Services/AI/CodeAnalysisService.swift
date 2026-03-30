@@ -139,8 +139,8 @@ public final class CodeAnalysisService: ObservableObject {
     /// Generates a solution for the detected coding problem.
     /// Uses text-only Gemini call (cheaper than vision).
     public func generateSolution(for analysis: CodeAnalysisResult) async {
-        guard analysis.containsCode, !analysis.problemStatement.isEmpty else {
-            errorMessage = "No code problem detected to solve."
+        guard analysis.containsCode else {
+            errorMessage = "No code detected to solve."
             return
         }
 
@@ -165,13 +165,13 @@ public final class CodeAnalysisService: ObservableObject {
 
         Respond in EXACTLY this format:
 
-        APPROACH: (1-2 sentence explanation of the approach)
-        TIME_COMPLEXITY: O(...)
-        SPACE_COMPLEXITY: O(...)
-        EXPLANATION: (brief step-by-step explanation, 3-5 lines max)
+        APPROACH: (1-2 sentence explanation. If no problem/code is found to solve, write exactly "none")
+        TIME_COMPLEXITY: O(...) (or "none")
+        SPACE_COMPLEXITY: O(...) (or "none")
+        EXPLANATION: (brief step-by-step explanation, 3-5 lines max. If no problem found, write exactly "none")
         CODE:
         ```
-        (complete, clean, optimized solution code)
+        (complete, clean, optimized solution code. If no problem found, leave empty.)
         ```
         """
 
@@ -270,7 +270,8 @@ public final class CodeAnalysisService: ObservableObject {
             for line in lines {
                 let trimmed = line.trimmingCharacters(in: .whitespaces)
                 if trimmed.uppercased().hasPrefix(key.uppercased() + ":") {
-                    return String(trimmed.dropFirst(key.count + 1)).trimmingCharacters(in: .whitespaces)
+                    let val = String(trimmed.dropFirst(key.count + 1)).trimmingCharacters(in: .whitespaces)
+                    return val.lowercased() == "none" || val.lowercased() == "n/a" ? "" : val
                 }
             }
             return ""
@@ -278,12 +279,14 @@ public final class CodeAnalysisService: ObservableObject {
 
         // Extract code from code block
         let code = extractCodeBlock(from: response)
-        let explanation = extractMultilineValue(from: response, startKey: "EXPLANATION", endKey: "CODE")
+        let codeClean = code.lowercased() == "none" ? "" : code
+        let explanationRaw = extractMultilineValue(from: response, startKey: "EXPLANATION", endKey: "CODE")
+        let explanation = explanationRaw.lowercased() == "none" || explanationRaw.lowercased() == "n/a" ? "" : explanationRaw
 
         let lang = language.isEmpty || language == "none" ? "Python" : language
 
         return CodeSolution(
-            code: code,
+            code: codeClean,
             language: lang,
             explanation: explanation.isEmpty ? extractValue(for: "EXPLANATION") : explanation,
             timeComplexity: extractValue(for: "TIME_COMPLEXITY"),

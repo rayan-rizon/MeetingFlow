@@ -1,7 +1,9 @@
 using System;
+using System.Numerics;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Hosting;
+using Microsoft.UI.Xaml.Input;
 
 namespace MeetingFlow.WinUI.Services;
 
@@ -201,5 +203,119 @@ public static class AnimationHelper
         var visual = ElementCompositionPreview.GetElementVisual(element);
         visual.StopAnimation("Opacity");
         visual.Opacity = 1f;
+    }
+
+    // ── Hover Scale (macOS button scaleEffect parity) ─────────
+
+    /// <summary>
+    /// Attaches hover-scale spring animations to a UIElement matching macOS button interactions.
+    /// Hover: scale → hoverScale (default 1.02), Press: scale → pressScale (default 0.95).
+    /// Uses SpringVector3NaturalMotionAnimation: dampingRatio=0.82, period=350ms.
+    /// </summary>
+    public static void ApplyHoverScale(UIElement element, float hoverScale = 1.02f, float pressScale = 0.95f)
+    {
+        if (element is null) return;
+        var visual = ElementCompositionPreview.GetElementVisual(element);
+        var compositor = visual.Compositor;
+
+        void AnimateScale(float target, float damping, float period)
+        {
+            visual.CenterPoint = new Vector3(
+                (float)(element.RenderSize.Width / 2),
+                (float)(element.RenderSize.Height / 2),
+                0);
+
+            var spring = compositor.CreateSpringVector3Animation();
+            spring.DampingRatio = damping;
+            spring.Period = TimeSpan.FromMilliseconds(period);
+            spring.FinalValue = new Vector3(target, target, 1f);
+            visual.StartAnimation("Scale", spring);
+        }
+
+        element.PointerEntered += (_, _) => AnimateScale(hoverScale, 0.82f, 350);
+        element.PointerExited  += (_, _) => AnimateScale(1.0f, 0.82f, 350);
+        element.PointerPressed += (_, _) => AnimateScale(pressScale, 0.50f, 200);
+        element.PointerReleased += (_, e) =>
+        {
+            var pt = e.GetCurrentPoint(element);
+            var inBounds = pt.Position.X >= 0 && pt.Position.Y >= 0
+                           && pt.Position.X <= element.RenderSize.Width
+                           && pt.Position.Y <= element.RenderSize.Height;
+            AnimateScale(inBounds ? hoverScale : 1.0f, 0.82f, 350);
+        };
+    }
+
+    // ── Hover Rotation + Scale (macOS settings gear parity) ───
+
+    /// <summary>
+    /// Attaches hover rotation + scale spring animations matching macOS settingsGearButton:
+    /// rotationEffect(.degrees(45)), scaleEffect(1.15), spring(response:0.35, dampingFraction:0.6).
+    /// </summary>
+    public static void ApplyGearHoverAnimation(UIElement element)
+    {
+        if (element is null) return;
+        var visual = ElementCompositionPreview.GetElementVisual(element);
+        var compositor = visual.Compositor;
+
+        void Animate(float targetAngle, float targetScale)
+        {
+            visual.CenterPoint = new Vector3(
+                (float)(element.RenderSize.Width / 2),
+                (float)(element.RenderSize.Height / 2),
+                0);
+            visual.IsPixelSnappingEnabled = false;
+
+            var rotSpring = compositor.CreateSpringScalarAnimation();
+            rotSpring.DampingRatio = 0.6f;
+            rotSpring.Period = TimeSpan.FromMilliseconds(350);
+            rotSpring.FinalValue = targetAngle;
+            visual.StartAnimation("RotationAngleInDegrees", rotSpring);
+
+            var scaleSpring = compositor.CreateSpringVector3Animation();
+            scaleSpring.DampingRatio = 0.6f;
+            scaleSpring.Period = TimeSpan.FromMilliseconds(350);
+            scaleSpring.FinalValue = new Vector3(targetScale, targetScale, 1f);
+            visual.StartAnimation("Scale", scaleSpring);
+        }
+
+        element.PointerEntered  += (_, _) => Animate(45f, 1.15f);
+        element.PointerExited   += (_, _) => Animate(0f, 1.0f);
+        element.PointerPressed  += (_, _) => Animate(45f, 0.95f);
+        element.PointerReleased += (_, _) => Animate(45f, 1.15f);
+    }
+
+    // ── Slide from Top (macOS .move(edge: .top).combined(with: .opacity)) ─
+
+    /// <summary>
+    /// Slide element in from top with opacity — matching macOS overlay expand transition:
+    /// .move(edge: .top).combined(with: .opacity), spring response=0.4, damping=0.8.
+    /// </summary>
+    public static void SlideInFromTop(UIElement element, float offsetPx = 16, TimeSpan? duration = null)
+    {
+        if (element is null) return;
+        var compositor = ElementCompositionPreview.GetElementVisual(element).Compositor;
+        var visual = ElementCompositionPreview.GetElementVisual(element);
+        var dur = duration ?? TimeSpan.FromMilliseconds(400);
+
+        var easing = compositor.CreateCubicBezierEasingFunction(
+            new System.Numerics.Vector2(0.16f, 1f),
+            new System.Numerics.Vector2(0.3f, 1f));
+
+        var slideAnim = compositor.CreateVector3KeyFrameAnimation();
+        slideAnim.InsertKeyFrame(0f, new Vector3(0, -offsetPx, 0));
+        slideAnim.InsertKeyFrame(1f, new Vector3(0, 0, 0), easing);
+        slideAnim.Duration = dur;
+        slideAnim.Target = "Offset";
+
+        var fadeAnim = compositor.CreateScalarKeyFrameAnimation();
+        fadeAnim.InsertKeyFrame(0f, 0f);
+        fadeAnim.InsertKeyFrame(0.3f, 1f);
+        fadeAnim.Duration = dur;
+        fadeAnim.Target = "Opacity";
+
+        var group = compositor.CreateAnimationGroup();
+        group.Add(slideAnim);
+        group.Add(fadeAnim);
+        visual.StartAnimationGroup(group);
     }
 }

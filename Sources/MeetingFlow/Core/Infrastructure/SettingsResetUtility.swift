@@ -26,7 +26,7 @@ public enum SettingsResetUtility {
         // --- Transcription & AI Settings ---
         defaults.set("whisper", forKey: "transcriptionEngine")
         defaults.set("base.en", forKey: "selectedWhisper")
-        defaults.set(false, forKey: "enableSystemAudio")
+        defaults.set(true, forKey: "enableSystemAudio")
         defaults.set("models/gemini-1.5-flash", forKey: "selectedModel")
         defaults.set(false, forKey: "adaptiveModelSelection")
         

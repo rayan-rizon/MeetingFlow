@@ -114,6 +114,9 @@ public sealed class EventBus
     /// <summary>Prefetch completed for a question key (hit = was already cached).</summary>
     public event Action<string, bool>? OnPrefetchCompleted;
 
+    /// <summary>Fired when a session report is ready to display in the overlay.</summary>
+    public event Action<MeetingReportModel>? OnMeetingReportReady;
+
     // ── Publish Methods ───────────────────────────────────────
 
     public void PublishTranscription(TranscriptionEvent evt)
@@ -234,6 +237,10 @@ public sealed class EventBus
     /// <summary>Triggered when prefetching finishes (hit indicates cache hit vs network).</summary>
     public void PublishPrefetchCompleted(string questionKey, bool hit)
         => DispatchUI(() => OnPrefetchCompleted?.Invoke(questionKey, hit));
+
+    /// <summary>Publishes a completed session report for display in the overlay.</summary>
+    public void PublishMeetingReportReady(MeetingReportModel report)
+        => DispatchUI(() => OnMeetingReportReady?.Invoke(report));
 
     // ── Dispatcher ────────────────────────────────────────────
 

@@ -3,9 +3,16 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
+    <!-- ═══ Typography — Font Families ═══ -->
+    <!-- Segoe UI Variable Small: closest Windows equivalent to macOS SF Pro Rounded -->
+    <FontFamily x:Key="RoundedFont">Segoe UI Variable Small</FontFamily>
+    <!-- Cascadia Mono: Windows equivalent to macOS SF Mono -->
+    <FontFamily x:Key="MonoFont">Cascadia Mono</FontFamily>
+
     <!-- ═══ Glass Card Style ═══ -->
+    <!-- macOS uses 14pt card radius, 1pt border, 14pt padding -->
     <Style x:Key="GlassCardStyle" TargetType="Border">
-        <Setter Property="CornerRadius" Value="12"/>
+        <Setter Property="CornerRadius" Value="14"/>
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="Padding" Value="14"/>
     </Style>

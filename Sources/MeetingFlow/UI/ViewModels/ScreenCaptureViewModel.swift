@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import Foundation
 
@@ -19,6 +20,7 @@ public final class ScreenCaptureViewModel: ObservableObject {
     @Published public var analysisResult: CodeAnalysisResult?
     @Published public var solution: CodeSolution?
     @Published public var screenContext: String = ""
+    @Published public var captureThumbnail: NSImage?
     @Published public var errorMessage: String?
     @Published public var showCodePanel: Bool = false {
         didSet {
@@ -129,19 +131,27 @@ public final class ScreenCaptureViewModel: ObservableObject {
         analysisResult = nil
         solution = nil
         screenContext = ""
+        captureThumbnail = nil
         captureStatus = "Capturing screen…"
 
-        Task {
-            defer {
-                isCapturing = false
-            }
+        // Immediately show code panel to preview capture
+        showCodePanel = true
+        selectedTab = .problem
 
+        Task {
             // 1. Capture screen
             guard let base64 = await captureService.captureScreen() else {
+                isCapturing = false
                 errorMessage = captureService.errorMessage ?? "Screen capture failed."
                 captureStatus = ""
                 return
             }
+
+            if let data = Data(base64Encoded: base64) {
+                self.captureThumbnail = NSImage(data: data)
+            }
+            
+            isCapturing = false // Display thumbnail immediately by exiting capturing state
 
             // 2. Analyze for context + code
             captureStatus = "Analyzing…"
@@ -165,20 +175,24 @@ public final class ScreenCaptureViewModel: ObservableObject {
             // Publish analysis completion
             EventBus.shared.publish(.codeAnalysisComplete(containsCode: result.containsCode))
 
-            // 3. If code detected, show panel and auto-generate solution
+            // 3. If code detected, auto-generate solution
             if result.containsCode {
-                showCodePanel = true
-                selectedTab = .problem
                 captureStatus = "Generating solution…"
 
                 // Auto-solve
                 await analysisService.generateSolution(for: result)
                 if analysisService.solution != nil {
+                    // Auto-switch to solution tab if generation succeeded
                     selectedTab = .solution
                 }
             } else {
-                // No code — just screen context was captured
-                showCodePanel = false
+                // No code — keep panel open briefly to show the "No code found" state, then auto-close
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
+                    guard let self = self else { return }
+                    if !self.isAnalyzing && self.analysisResult?.containsCode == false {
+                        self.showCodePanel = false
+                    }
+                }
             }
 
             // Show brief completion status then auto-clear
@@ -210,6 +224,7 @@ public final class ScreenCaptureViewModel: ObservableObject {
         analysisResult = nil
         solution = nil
         screenContext = ""
+        captureThumbnail = nil
         errorMessage = nil
         captureStatus = ""
         analysisService.reset()

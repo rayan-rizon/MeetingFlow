@@ -106,7 +106,13 @@ private struct SessionDetailView: View {
     let session: InterviewSession
     let onDelete: (UUID) -> Void
     @Environment(\.colorScheme) var colorScheme
-    
+    @State private var selectedTab: DetailTab = .transcript
+
+    enum DetailTab: String, CaseIterable {
+        case transcript = "Transcript"
+        case report = "Report"
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             // Header
@@ -119,51 +125,287 @@ private struct SessionDetailView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                
+
                 DeleteButton {
                     onDelete(session.id)
                 }
             }
             .padding(20)
             .background(Color(NSColor.controlBackgroundColor))
-            
-            Divider()
-            
-            // Transcript
-            ScrollView {
-                VStack(spacing: 16) {
-                    ForEach(session.turns) { turn in
-                        let isInterviewer = turn.speaker == .interviewer
-                        let isAI = turn.speaker == .ai
-                        let isLeft = isInterviewer || isAI
-                        
-                        HStack(alignment: .top, spacing: 12) {
-                            if !isLeft { Spacer() }
-                            
-                            VStack(alignment: isLeft ? .leading : .trailing, spacing: 4) {
-                                Text(isAI ? "AI ASSISTANT" : (isInterviewer ? "INTERVIEWER" : "YOU"))
-                                    .font(.system(size: 9, weight: .bold))
-                                    .foregroundStyle(isAI ? .purple : (isInterviewer ? .blue : .green))
-                                
-                                Text(turn.text)
-                                    .font(.system(size: 13))
-                                    .foregroundStyle(.primary)
-                                    .padding(10)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: 12)
-                                            .fill(isAI ? Color.purple.opacity(0.1) : (isInterviewer ? Color.blue.opacity(0.1) : Color.green.opacity(0.1)))
-                                    )
+
+            // Tabs
+            HStack(spacing: 0) {
+                ForEach(DetailTab.allCases, id: \.self) { tab in
+                    let isDisabled = tab == .report && session.report == nil
+                    Button {
+                        if !isDisabled {
+                            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                                selectedTab = tab
                             }
-                            
-                            if isLeft { Spacer() }
+                        }
+                    } label: {
+                        VStack(spacing: 6) {
+                            HStack(spacing: 5) {
+                                Image(systemName: tab == .transcript ? "text.bubble" : "chart.bar.doc.horizontal.fill")
+                                    .font(.system(size: 11, weight: .medium))
+                                Text(tab.rawValue)
+                                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                            }
+                            .foregroundStyle(selectedTab == tab ? .primary : (isDisabled ? .quaternary : .secondary))
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 6)
+
+                            Rectangle()
+                                .fill(selectedTab == tab ? Color.blue : Color.clear)
+                                .frame(height: 2)
                         }
                     }
+                    .buttonStyle(.plain)
+                    .disabled(isDisabled)
+                    .help(isDisabled ? "No report available for this session" : "")
                 }
-                .padding(20)
+                Spacer()
+            }
+            .padding(.horizontal, 12)
+            .background(Color(NSColor.controlBackgroundColor).opacity(0.5))
+
+            Divider()
+
+            // Content
+            Group {
+                switch selectedTab {
+                case .transcript:
+                    transcriptContent
+                case .report:
+                    reportContent
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(NSColor.textBackgroundColor))
+    }
+
+    // MARK: - Transcript Tab
+
+    private var transcriptContent: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                ForEach(session.turns) { turn in
+                    let isInterviewer = turn.speaker == .interviewer
+                    let isAI = turn.speaker == .ai
+                    let isLeft = isInterviewer || isAI
+
+                    HStack(alignment: .top, spacing: 12) {
+                        if !isLeft { Spacer() }
+
+                        VStack(alignment: isLeft ? .leading : .trailing, spacing: 4) {
+                            Text(isAI ? "AI ASSISTANT" : (isInterviewer ? "INTERVIEWER" : "YOU"))
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(isAI ? .purple : (isInterviewer ? .blue : .green))
+
+                            Text(turn.text)
+                                .font(.system(size: 13))
+                                .foregroundStyle(.primary)
+                                .padding(10)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 12)
+                                        .fill(isAI ? Color.purple.opacity(0.1) : (isInterviewer ? Color.blue.opacity(0.1) : Color.green.opacity(0.1)))
+                                )
+                        }
+
+                        if isLeft { Spacer() }
+                    }
+                }
+            }
+            .padding(20)
+        }
+    }
+
+    // MARK: - Report Tab
+
+    @ViewBuilder
+    private var reportContent: some View {
+        if let report = session.report {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    // Stats
+                    HStack(spacing: 12) {
+                        historyStatCard(value: report.formattedDuration, label: "Duration", color: .blue)
+                        historyStatCard(value: "\(report.interviewerQuestions)", label: "Questions", color: .orange)
+                        historyStatCard(value: "\(report.aiResponsesGenerated)", label: "AI Answers", color: .purple)
+                        historyStatCard(value: "\(Int(report.avgConfidence * 100))%", label: "Confidence", color: .green)
+                    }
+
+                    // Categories
+                    if !report.categoryBreakdown.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("QUESTION BREAKDOWN")
+                                .font(.system(size: 10, weight: .bold, design: .rounded))
+                                .foregroundStyle(.secondary)
+                                .tracking(1.0)
+
+                            ForEach(report.sortedCategories, id: \.rawValue) { entry in
+                                HStack(spacing: 8) {
+                                    GeometryReader { geo in
+                                        ZStack(alignment: .leading) {
+                                            RoundedRectangle(cornerRadius: 4)
+                                                .fill(Color.primary.opacity(0.05))
+                                            RoundedRectangle(cornerRadius: 4)
+                                                .fill(Color.blue.opacity(0.5))
+                                                .frame(width: geo.size.width * report.categoryFraction(count: entry.count))
+                                        }
+                                    }
+                                    .frame(height: 8)
+
+                                    Text("\(entry.displayName) (\(entry.count))")
+                                        .font(.system(size: 11, weight: .medium, design: .rounded))
+                                        .foregroundStyle(.secondary)
+                                        .frame(width: 140, alignment: .trailing)
+                                }
+                            }
+                        }
+                        .padding(16)
+                        .background(
+                            RoundedRectangle(cornerRadius: 12)
+                                .fill(colorScheme == .dark ? Color.white.opacity(0.03) : Color.black.opacity(0.02))
+                        )
+                    }
+
+                    // AI Insights
+                    if let insights = report.aiInsights, !insights.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 6) {
+                                Image(systemName: "brain.fill")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundStyle(.purple)
+                                Text("AI INSIGHTS")
+                                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                                    .foregroundStyle(.secondary)
+                                    .tracking(1.0)
+                            }
+
+                            let bullets = insights.components(separatedBy: "\n")
+                                .map { $0.trimmingCharacters(in: .whitespaces) }
+                                .filter { !$0.isEmpty }
+
+                            ForEach(Array(bullets.enumerated()), id: \.offset) { _, bullet in
+                                HStack(alignment: .top, spacing: 8) {
+                                    Circle()
+                                        .fill(Color.purple.opacity(0.6))
+                                        .frame(width: 5, height: 5)
+                                        .padding(.top, 5)
+                                    Text(bullet.hasPrefix("•") ? String(bullet.dropFirst()).trimmingCharacters(in: .whitespaces) : bullet)
+                                        .font(.system(size: 12, weight: .regular, design: .rounded))
+                                        .foregroundStyle(.primary.opacity(0.85))
+                                        .lineSpacing(3)
+                                }
+                            }
+                        }
+                        .padding(16)
+                        .background(
+                            RoundedRectangle(cornerRadius: 12)
+                                .fill(Color.purple.opacity(colorScheme == .dark ? 0.06 : 0.04))
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12)
+                                .strokeBorder(Color.purple.opacity(0.12), lineWidth: 0.5)
+                        )
+                    }
+
+                    // Performance
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("PERFORMANCE")
+                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                            .foregroundStyle(.secondary)
+                            .tracking(1.0)
+
+                        HStack(spacing: 20) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("\(report.avgResponseLatencyMs)ms")
+                                    .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                                Text("Avg Response")
+                                    .font(.system(size: 9, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                            }
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("\(report.totalInputTokens + report.totalOutputTokens)")
+                                    .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                                Text("Tokens")
+                                    .font(.system(size: 9, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                            }
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("$\(String(format: "%.4f", report.estimatedCost))")
+                                    .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                                Text("Est. Cost")
+                                    .font(.system(size: 9, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .padding(16)
+                    .background(
+                        RoundedRectangle(cornerRadius: 12)
+                            .fill(colorScheme == .dark ? Color.white.opacity(0.03) : Color.black.opacity(0.02))
+                    )
+
+                    // Export
+                    HStack {
+                        Spacer()
+                        Button {
+                            _ = MeetingReportService.shared.exportToPDF(report: report)
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "arrow.down.doc.fill")
+                                    .font(.system(size: 11))
+                                Text("Export PDF")
+                                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 8)
+                            .background(
+                                Capsule().fill(Color.blue)
+                            )
+                            .foregroundColor(.white)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(20)
+            }
+        } else {
+            VStack(spacing: 12) {
+                Image(systemName: "doc.text.magnifyingglass")
+                    .font(.system(size: 36))
+                    .foregroundStyle(.tertiary)
+                Text("No report available for this session.")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private func historyStatCard(value: String, label: String, color: Color) -> some View {
+        VStack(spacing: 4) {
+            Text(value)
+                .font(.system(size: 18, weight: .bold, design: .rounded))
+                .foregroundStyle(.primary)
+            Text(label.uppercased())
+                .font(.system(size: 8, weight: .bold, design: .rounded))
+                .foregroundStyle(.secondary)
+                .tracking(0.6)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 14)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(color.opacity(colorScheme == .dark ? 0.08 : 0.06))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(color.opacity(0.15), lineWidth: 0.5)
+        )
     }
 }
 

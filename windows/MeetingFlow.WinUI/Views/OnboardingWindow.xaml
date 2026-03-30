@@ -104,10 +104,12 @@
                                       HorizontalAlignment="Center"/>
                             <TextBlock Text="Welcome to Meeting Flow"
                                        FontSize="26" FontWeight="Bold"
+                                       FontFamily="Segoe UI Variable Small"
                                        Foreground="{StaticResource TextPrimary}"
                                        HorizontalAlignment="Center"/>
                             <TextBlock Text="Your AI-powered meeting companion"
-                                       FontSize="15" Foreground="{StaticResource TextSecondary}"
+                                       FontSize="15" FontFamily="Segoe UI Variable Small"
+                                       Foreground="{StaticResource TextSecondary}"
                                        HorizontalAlignment="Center"/>
                         </StackPanel>
                         <StackPanel Spacing="10" Margin="0,8">

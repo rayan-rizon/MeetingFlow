@@ -61,6 +61,11 @@ public final class STTService: ObservableObject {
     /// Allows the speaker bubble to appear before the first partial word arrives.
     @Published public private(set) var isSpeakerSpeechActive: Bool = false
     
+    /// Timestamp of the last successful transcription turn commit.
+    /// Used by the UI to bridge the 'flicker' gap during history hand-off.
+    @Published public private(set) var lastMicCommitTime: Date = .distantPast
+    @Published public private(set) var lastSpeakerCommitTime: Date = .distantPast
+    
     /// Current state of the candidate's speech delivery (pace and tone).
     public enum DeliveryState: String, Sendable {
         case good
@@ -129,12 +134,12 @@ public final class STTService: ObservableObject {
     /// Diagnostic status string visible in UI.
     @Published public private(set) var systemAudioDiagnostic: String = "Not started"
 
-    // MARK: - System Audio Energy Tracking (Fast Lane)
-
     /// When the system audio pipeline last had a chunk with non-trivial energy.
     /// Updated on EVERY system audio chunk — no VAD delay.
     /// This is the primary signal for "the speaker is currently speaking."
     private var lastSystemAudioEnergyTime: Date?
+    /// Tracks consecutive chunks where mic is suppressed due to system audio dominance
+    private var micSuppressionStreak = 0
 
     /// Minimum RMS energy to consider system audio "active" (not silence/noise).
     /// Calibrated to sit above fan/AC noise floor while catching quiet speech.
@@ -211,11 +216,15 @@ public final class STTService: ObservableObject {
             isSystemAudioServiceRunning = false
             systemAudioDiagnostic = "Failed: \(error)"
             AppLogger.stt.error("🔊 System audio service FAILED — \(error)")
+            if isListening {
+                warningMessage = "⚠️ System Audio Capture Failed: \(error)"
+            }
             return
         }
         
         guard !isSystemAudioServiceRunning else { return }
         isSystemAudioServiceRunning = true
+        warningMessage = nil // Clear "No System Audio" warning when it's activated
         systemAudioDiagnostic = "Active — waiting for audio"
         AppLogger.stt.info("🔊 System audio service STARTED — isSystemAudioServiceRunning=\(self.isSystemAudioServiceRunning)")
     }
@@ -224,6 +233,12 @@ public final class STTService: ObservableObject {
     public func deactivateSystemAudioMode() {
         guard isSystemAudioServiceRunning else { return }
         isSystemAudioServiceRunning = false
+        
+        // Restore warning message if we're still listening (meeting active)
+        if isListening {
+            warningMessage = "⚠️ No System Audio — enable in Settings to capture Speaker."
+        }
+        
         lastSystemAudioSpeechTime = nil
         lastSystemAudioEnergyTime = nil
         isSpeakerSpeechActive = false
@@ -565,15 +580,26 @@ public final class STTService: ObservableObject {
             if isSystemAudioServiceRunning && isSystemAudioPlayingNow {
                 let micIsDeliberatelySpeaking = micRMS > systemAudioLevel * 2.5
                 if !micIsDeliberatelySpeaking {
-                    // Flush any mic speech that accumulated before system audio started
-                    if micPipeline.isSpeechDetected || !micPipeline.speechFrames.isEmpty {
-                        micPipeline.flushSpeech()
-                        partialTranscript = ""
-                        isSpeechDetected = false
-                        AppLogger.stt.debug("🎤 Mic suppressed — system audio dominant (mic=\(String(format: "%.4f", micRMS)) sys=\(String(format: "%.4f", self.systemAudioLevel)))")
+                    // Start or continue the suppression streak
+                    micSuppressionStreak += 1
+                    
+                    // Allow a short grace period (e.g., 3 chunks / ~250ms) before 
+                    // destroying the candidate's accrued speech.
+                    if micSuppressionStreak > 3 {
+                        // Flush any mic speech that accumulated before system audio started
+                        if micPipeline.isSpeechDetected || !micPipeline.speechFrames.isEmpty {
+                            micPipeline.flushSpeech()
+                            partialTranscript = ""
+                            isSpeechDetected = false
+                            AppLogger.stt.debug("🎤 Mic suppressed — system audio dominant (streak=\(self.micSuppressionStreak) mic=\(String(format: "%.4f", micRMS)) sys=\(String(format: "%.4f", self.systemAudioLevel)))")
+                        }
                     }
-                    return  // Drop this mic chunk entirely
+                    return  // Drop this mic chunk entirely from VAD processing
+                } else {
+                    micSuppressionStreak = 0 // User is talking loudly over the system audio
                 }
+            } else {
+                micSuppressionStreak = 0 // No system audio playing
             }
         }
 
@@ -840,8 +866,8 @@ public final class STTService: ObservableObject {
                         // ── Monotonic Growth Guard ──────────────────────────────────────
                         // Ignore partials that are significantly shorter than the peak length.
                         // This prevents "shrink-grow" jitter when engines re-calculate.
-                        // We allow empty partials ONLY at the very start of a turn.
-                        if partialText.count >= pipeline.partialPeakLength || (pipeline.partialPeakLength == 0 && partialText.isEmpty) {
+                        // We ONLY apply non-empty partials to avoid vanishing bubbles at the start of a turn.
+                        if !partialText.isEmpty && partialText.count >= pipeline.partialPeakLength {
                             pipeline.partialPeakLength = partialText.count
                             
                             if capturedSource == .microphone {
@@ -1098,15 +1124,13 @@ public final class STTService: ObservableObject {
             // ── Energy-based mic suppression ──────────────────────────────────
             // When system audio is actively playing (speaker speaking through
             // speakers), the mic picks up bleed-through. Suppress ALL mic partials
-            // unless the mic level is significantly stronger than system audio
-            // (indicating the user is deliberately speaking over the speaker).
+            // if the mic pipeline is currently being dominantly suppressed by system audio.
             // This is language-agnostic and more reliable than text-similarity matching.
-            if isSystemAudioServiceRunning && isSystemAudioPlayingNow && !text.isEmpty {
-                let micIsLouder = micLevel > systemAudioLevel * 2.5
-                if !micIsLouder {
+            if isSystemAudioServiceRunning && micSuppressionStreak > 3 {
+                if !text.isEmpty {
                     partialTranscript = ""
-                    return
                 }
+                return
             }
 
             // Live Mic bleed suppression (text-similarity fallback):
@@ -1579,8 +1603,10 @@ public final class STTService: ObservableObject {
 
         if source == .microphone {
             self.partialTranscript = ""
+            self.lastMicCommitTime = Date()
         } else {
             self.speakerPartialTranscript = ""
+            self.lastSpeakerCommitTime = Date()
         }
         turnAssembly(for: source).speakerOverride = nil
         turnAssembly(for: source).finalState = .committed

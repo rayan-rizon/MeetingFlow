@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
+using Windows.UI;
 
 namespace MeetingFlow.WinUI.Controls;
 
@@ -98,13 +99,19 @@ public sealed class PulsingOrb : Canvas
 
     private void UpdateVisual()
     {
+        // Exact macOS PulsingOrb.swift color values:
+        // Listening:  rgb(0.2, 0.9, 0.45) = #33E673
+        // Processing: rgb(0.3, 0.5, 1.0)  = #4D80FF
+        // Error:      rgb(0.95, 0.3, 0.3) = #F24D4D
+        // Offline:    muted gray          = #A69E94
+        // Idle:       gray 0.8            = #CCCCCC
         var (color, shouldAnimate) = OrbState switch
         {
-            OrbStateEnum.Listening => (Microsoft.UI.Colors.MediumSeaGreen, true),
-            OrbStateEnum.Processing => (Microsoft.UI.Colors.DodgerBlue, true),
-            OrbStateEnum.Error => (Microsoft.UI.Colors.Tomato, false),
-            OrbStateEnum.Offline => (Microsoft.UI.Colors.Gray, false),
-            _ => (Microsoft.UI.Colors.DimGray, false)
+            OrbStateEnum.Listening  => (Windows.UI.Color.FromArgb(255,  51, 230, 115), true),
+            OrbStateEnum.Processing => (Windows.UI.Color.FromArgb(255,  77, 128, 255), true),
+            OrbStateEnum.Error      => (Windows.UI.Color.FromArgb(255, 242,  77,  77), false),
+            OrbStateEnum.Offline    => (Windows.UI.Color.FromArgb(255, 166, 158, 148), false),
+            _                       => (Windows.UI.Color.FromArgb(255, 204, 204, 204), false)
         };
 
         var brush = new SolidColorBrush(color);
@@ -143,18 +150,42 @@ public sealed class PulsingOrb : Canvas
         opacityAnim.IterationBehavior = AnimationIterationBehavior.Forever;
         visual.StartAnimation("Opacity", opacityAnim);
 
-        // Outer ring pulse
+        // Outer ring pulse — macOS: 1.0→1.30→1.0, opacity 0.4→0.15→0.4, 1.4s
         if (_outerRing != null)
         {
             var outerVisual = ElementCompositionPreview.GetElementVisual(_outerRing);
             outerVisual.CenterPoint = new Vector3((float)(_outerRing.Width / 2), (float)(_outerRing.Height / 2), 0);
+
             var outerScale = compositor.CreateVector3KeyFrameAnimation();
             outerScale.InsertKeyFrame(0f, new Vector3(1f, 1f, 1f));
-            outerScale.InsertKeyFrame(0.5f, new Vector3(1.08f, 1.08f, 1f));
+            outerScale.InsertKeyFrame(0.5f, new Vector3(1.30f, 1.30f, 1f));
             outerScale.InsertKeyFrame(1f, new Vector3(1f, 1f, 1f));
-            outerScale.Duration = TimeSpan.FromSeconds(1.8);
+            outerScale.Duration = TimeSpan.FromSeconds(1.4);
             outerScale.IterationBehavior = AnimationIterationBehavior.Forever;
             outerVisual.StartAnimation("Scale", outerScale);
+
+            // macOS outerOpacity: 0.4→0.15→0.4
+            var outerOpacity = compositor.CreateScalarKeyFrameAnimation();
+            outerOpacity.InsertKeyFrame(0f, 0.4f);
+            outerOpacity.InsertKeyFrame(0.5f, 0.15f);
+            outerOpacity.InsertKeyFrame(1f, 0.4f);
+            outerOpacity.Duration = TimeSpan.FromSeconds(1.4);
+            outerOpacity.IterationBehavior = AnimationIterationBehavior.Forever;
+            outerVisual.StartAnimation("Opacity", outerOpacity);
+        }
+
+        // Middle ring — subtle breathing (macOS: middle ring participates in animation)
+        if (_middleRing != null)
+        {
+            var middleVisual = ElementCompositionPreview.GetElementVisual(_middleRing);
+            middleVisual.CenterPoint = new Vector3((float)(_middleRing.Width / 2), (float)(_middleRing.Height / 2), 0);
+            var middleOpacity = compositor.CreateScalarKeyFrameAnimation();
+            middleOpacity.InsertKeyFrame(0f, 0.45f);
+            middleOpacity.InsertKeyFrame(0.5f, 0.80f);
+            middleOpacity.InsertKeyFrame(1f, 0.45f);
+            middleOpacity.Duration = TimeSpan.FromSeconds(1.4);
+            middleOpacity.IterationBehavior = AnimationIterationBehavior.Forever;
+            middleVisual.StartAnimation("Opacity", middleOpacity);
         }
     }
 

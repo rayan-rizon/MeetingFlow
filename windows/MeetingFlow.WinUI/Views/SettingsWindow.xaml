@@ -15,7 +15,8 @@
             <SolidColorBrush x:Key="Bg" Color="#FF111318"/>
             <SolidColorBrush x:Key="SidebarBg" Color="#CC1A1D25"/>
             <SolidColorBrush x:Key="CardBg" Color="#80262833"/>
-            <SolidColorBrush x:Key="CardBorder" Color="#3DFFFFFF"/>
+            <!-- macOS adaptiveStroke: #1FFFFFFF (12%) not 24% -->
+            <SolidColorBrush x:Key="CardBorder" Color="#1FFFFFFF"/>
             <SolidColorBrush x:Key="AccentBlue" Color="#2563EB"/>
             <SolidColorBrush x:Key="AccentGreen" Color="#22C55E"/>
             <SolidColorBrush x:Key="AccentOrange" Color="#F59E0B"/>
@@ -28,7 +29,7 @@
             <SolidColorBrush x:Key="SidebarSelected" Color="#33FFFFFF"/>
             <SolidColorBrush x:Key="ProBadge" Color="#2563EB"/>
             <SolidColorBrush x:Key="EntBadge" Color="#8B5CF6"/>
-            <CornerRadius x:Key="CardRadius">12</CornerRadius>
+            <CornerRadius x:Key="CardRadius">14</CornerRadius>
             <Thickness x:Key="CardPadding">20</Thickness>
             <Thickness x:Key="CardBorderThickness">1</Thickness>
 
@@ -41,26 +42,29 @@
                 <Setter Property="Padding" Value="20"/>
             </Style>
 
-            <!-- Section header style -->
+            <!-- Section header style (macOS SF Pro Rounded parity) -->
             <Style x:Key="SectionHeader" TargetType="TextBlock">
                 <Setter Property="FontSize" Value="11"/>
                 <Setter Property="FontWeight" Value="SemiBold"/>
+                <Setter Property="FontFamily" Value="Segoe UI Variable Small"/>
                 <Setter Property="Foreground" Value="{StaticResource TextMuted}"/>
                 <Setter Property="CharacterSpacing" Value="60"/>
                 <Setter Property="Opacity" Value="0.6"/>
             </Style>
 
-            <!-- Page title style -->
+            <!-- Page title style (macOS SF Pro Rounded parity) -->
             <Style x:Key="PageTitle" TargetType="TextBlock">
                 <Setter Property="FontSize" Value="22"/>
                 <Setter Property="FontWeight" Value="SemiBold"/>
+                <Setter Property="FontFamily" Value="Segoe UI Variable Small"/>
                 <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
             </Style>
 
-            <!-- Sidebar nav text style -->
+            <!-- Sidebar nav text style (rounded font, macOS SF Pro Rounded parity) -->
             <Style x:Key="NavText" TargetType="TextBlock">
                 <Setter Property="FontSize" Value="13"/>
                 <Setter Property="FontWeight" Value="Medium"/>
+                <Setter Property="FontFamily" Value="Segoe UI Variable Small"/>
                 <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
             </Style>
         </Grid.Resources>
@@ -108,31 +112,23 @@
                         <SolidColorBrush x:Key="ListBoxItemBackgroundSelectedPointerOver" Color="#40FFFFFF"/>
                     </ListBox.Resources>
 
-                    <!-- 0: Profile -->
+                    <!-- 0: Interview Setup (macOS: "Interview Setup") -->
                     <ListBoxItem Margin="0,1" Padding="0" CornerRadius="8">
                         <StackPanel Orientation="Horizontal" Spacing="12" Padding="12,10">
                             <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE77B;" FontSize="16" Foreground="{StaticResource TextSecondary}"/>
-                            <TextBlock Text="Profile" Style="{StaticResource NavText}"/>
+                            <TextBlock Text="Interview Setup" Style="{StaticResource NavText}"/>
                         </StackPanel>
                     </ListBoxItem>
 
-                    <!-- 1: AI Model -->
-                    <ListBoxItem Margin="0,1" Padding="0" CornerRadius="8">
-                        <StackPanel Orientation="Horizontal" Spacing="12" Padding="12,10">
-                            <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE9D9;" FontSize="16" Foreground="{StaticResource TextSecondary}"/>
-                            <TextBlock Text="AI Model" Style="{StaticResource NavText}"/>
-                        </StackPanel>
-                    </ListBoxItem>
-
-                    <!-- 2: Audio -->
+                    <!-- 1: Audio &amp; Models (macOS: "Audio &amp; Models") -->
                     <ListBoxItem Margin="0,1" Padding="0" CornerRadius="8">
                         <StackPanel Orientation="Horizontal" Spacing="12" Padding="12,10">
                             <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE767;" FontSize="16" Foreground="{StaticResource TextSecondary}"/>
-                            <TextBlock Text="Audio" Style="{StaticResource NavText}"/>
+                            <TextBlock Text="Audio &amp; Models" Style="{StaticResource NavText}"/>
                         </StackPanel>
                     </ListBoxItem>
 
-                    <!-- 3: Appearance -->
+                    <!-- 2: Appearance (macOS: "Appearance") -->
                     <ListBoxItem Margin="0,1" Padding="0" CornerRadius="8">
                         <StackPanel Orientation="Horizontal" Spacing="12" Padding="12,10">
                             <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE790;" FontSize="16" Foreground="{StaticResource TextSecondary}"/>
@@ -140,23 +136,23 @@
                         </StackPanel>
                     </ListBoxItem>
 
-                    <!-- 4: Privacy -->
+                    <!-- 3: Mobile Sync (macOS: "Mobile Sync") -->
                     <ListBoxItem Margin="0,1" Padding="0" CornerRadius="8">
                         <StackPanel Orientation="Horizontal" Spacing="12" Padding="12,10">
-                            <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE72E;" FontSize="16" Foreground="{StaticResource TextSecondary}"/>
-                            <TextBlock Text="Privacy" Style="{StaticResource NavText}"/>
+                            <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8CB;" FontSize="16" Foreground="{StaticResource TextSecondary}"/>
+                            <TextBlock Text="Mobile Sync" Style="{StaticResource NavText}"/>
                         </StackPanel>
                     </ListBoxItem>
 
-                    <!-- 5: History -->
+                    <!-- 4: History &amp; Data (macOS: "History &amp; Data") -->
                     <ListBoxItem Margin="0,1" Padding="0" CornerRadius="8">
                         <StackPanel Orientation="Horizontal" Spacing="12" Padding="12,10">
                             <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE81C;" FontSize="16" Foreground="{StaticResource TextSecondary}"/>
-                            <TextBlock Text="History" Style="{StaticResource NavText}"/>
+                            <TextBlock Text="History &amp; Data" Style="{StaticResource NavText}"/>
                         </StackPanel>
                     </ListBoxItem>
 
-                    <!-- 6: Subscription (NEW) -->
+                    <!-- 5: Subscription (macOS: "Subscription") -->
                     <ListBoxItem Margin="0,1" Padding="0" CornerRadius="8">
                         <StackPanel Orientation="Horizontal" Spacing="12" Padding="12,10">
                             <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8EC;" FontSize="16" Foreground="{StaticResource AccentBlue}"/>
@@ -164,11 +160,11 @@
                         </StackPanel>
                     </ListBoxItem>
 
-                    <!-- 7: Mobile Sync -->
+                    <!-- 6: Privacy (Windows-specific) -->
                     <ListBoxItem Margin="0,1" Padding="0" CornerRadius="8">
                         <StackPanel Orientation="Horizontal" Spacing="12" Padding="12,10">
-                            <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8CB;" FontSize="16" Foreground="{StaticResource TextSecondary}"/>
-                            <TextBlock Text="Mobile Sync" Style="{StaticResource NavText}"/>
+                            <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE72E;" FontSize="16" Foreground="{StaticResource TextSecondary}"/>
+                            <TextBlock Text="Privacy" Style="{StaticResource NavText}"/>
                         </StackPanel>
                     </ListBoxItem>
 

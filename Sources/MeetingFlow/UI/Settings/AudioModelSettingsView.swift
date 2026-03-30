@@ -7,7 +7,7 @@ public struct AudioModelSettingsView: View {
     // Transcription & Audio settings
     @AppStorage("transcriptionEngine")    private var transcriptionEngine = TranscriptionEngine.whisper.rawValue
     @AppStorage("selectedWhisper")        private var selectedWhisper = WhisperModelSize.baseEn.rawValue
-    @AppStorage("enableSystemAudio")      private var enableSystemAudio: Bool = false
+    @AppStorage("enableSystemAudio")      private var enableSystemAudio: Bool = true
     
     // AI Model settings
     @AppStorage("selectedModel")          private var selectedModel = GeminiModel.gemini25Flash.rawValue

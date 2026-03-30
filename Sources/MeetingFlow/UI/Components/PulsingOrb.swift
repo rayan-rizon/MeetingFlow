@@ -73,7 +73,7 @@ struct PulsingOrb: View {
                         .stroke(.white.opacity(0.25), lineWidth: 0.5)
                 )
         }
-        .onChange(of: state.isAnimating) { animating in
+        .onChange(of: state.isAnimating) { _, animating in
             if animating { startBreathing() } else { stopBreathing() }
         }
         .onAppear {
