@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { appConfig } from "@/lib/config";
 import { cn } from "@/lib/utils";
+import { MarketingPlan } from "@/lib/marketing-plans";
 import {
   capabilityCards,
   landingFaq,
@@ -26,16 +27,6 @@ import {
   stackBadges,
   workflowSteps
 } from "@/lib/marketing";
-
-type MarketingPlan = {
-  id: string;
-  name: string;
-  description: string;
-  priceLabel: string;
-  billingLabel: string;
-  highlights: string[];
-  featured: boolean;
-};
 
 type Props = {
   ctaHref?: string;
