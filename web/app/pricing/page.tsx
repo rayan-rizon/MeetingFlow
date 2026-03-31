@@ -1,5 +1,14 @@
 import { MarketingShell } from "@/components/marketing/marketing-shell";
+import { getMarketingPlans } from "@/lib/marketing-plans";
 
-export default function PricingPage() {
-  return <MarketingShell ctaHref="/auth?next=/app/billing" ctaLabel="Start with an account" showInlinePricing />;
+export default async function PricingPage() {
+  const plans = await getMarketingPlans();
+  return (
+    <MarketingShell
+      ctaHref="/auth?next=/app/billing"
+      ctaLabel="Start with an account"
+      showInlinePricing
+      plans={plans}
+    />
+  );
 }

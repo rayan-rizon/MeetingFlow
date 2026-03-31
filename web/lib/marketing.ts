@@ -1,98 +1,109 @@
-export const trustItems = [
-  "Google",
-  "Meta",
-  "Amazon",
-  "Salesforce",
-  "McKinsey",
-  "Goldman Sachs",
-  "Apple",
-  "Microsoft",
-  "Cisco",
-  "Netflix"
+export const stackBadges = [
+  "Swift + AppKit",
+  "WinUI 3",
+  "Shared Rust Core",
+  "Supabase Auth",
+  "Stripe Billing",
+  "Hybrid STT"
 ];
 
-export const useCases = [
-  "Technical Interviews",
-  "Client Presentations",
-  "Board Meetings",
-  "Sales Discovery",
-  "System Design",
-  "Behavioral Interviews",
-  "Q&A Sessions",
-  "Code Reviews",
-  "Investor Pitches"
-];
-
-export const featureCards = [
+export const capabilityCards = [
   {
-    title: "100% Undetectable Operations",
-    body:
-      "Invisible in Activity Monitor, hidden from screen-recording, and completely click-through. Safe for use during any monitored session."
+    id: "native",
+    title: "Native desktop clients",
+    body: "macOS and Windows with native audio capture and performance.",
+    points: [
+      "Swift/AppKit on macOS",
+      "WinUI 3 with WPF fallback",
+      "Shared Rust core"
+    ]
   },
   {
-    title: "Zero-Lag Native Execution",
-    body:
-      "Stop relying on clunky Chrome extensions. Meeting Flow runs natively on macOS and Windows, guaranteeing blazing fast response delivery."
+    id: "speech",
+    title: "Hybrid transcription",
+    body: "Local + cloud speech pipelines, usage-controlled.",
+    points: [
+      "Dual-source audio capture",
+      "Subscription-gated cloud access",
+      "Local fallback ready"
+    ]
   },
   {
-    title: "Hyper-Personalized Context",
-    body:
-      "Feed in your resume, the target job description, or the client's background. AI responses adapt instantly to your unique professional persona."
+    id: "context",
+    title: "Context-first responses",
+    body: "Setup profile shapes every answer. Consistent per user.",
+    points: [
+      "Profile-driven personalization",
+      "Per-account session state",
+      "Streamed via proxy"
+    ]
   },
   {
-    title: "Absolute Privacy Vault",
-    body:
-      "Your documents and meeting transcripts never leave your isolated account. Backed by Supabase encryption and row-level access control."
+    id: "billing",
+    title: "Account control",
+    body: "Setup, billing, and credential management in one place.",
+    points: [
+      "Email or Google auth",
+      "Stripe-powered checkout",
+      "Usage dashboard"
+    ]
+  },
+  {
+    id: "sync",
+    title: "Mobile companion",
+    body: "Mirror live hints to your phone on the same network.",
+    points: [
+      "Local network only",
+      "Instant WebSocket sync",
+      "Pairing-token secured"
+    ]
   }
 ];
 
-export const howItWorks = [
+export const workflowSteps = [
   {
     step: "01",
-    title: "Create your account",
-    body:
-      "Use email/password or Google to sign in, then land directly in your account workspace."
+    title: "Sign up",
+    body: "Email or Google—instant account setup."
   },
   {
     step: "02",
-    title: "Load your context",
-    body:
-      "Add role, experience, target company, job description, resume text, and meeting language so Meeting Flow can tailor output."
+    title: "Configure profile",
+    body: "Role, context, and language—shape your responses."
   },
   {
     step: "03",
-    title: "Launch the desktop app",
-    body:
-      "Download the native client for macOS or Windows and connect it to the same account for a clean handoff into the live product."
+    title: "Launch app",
+    body: "macOS or Windows. Stay signed in, start live."
   }
 ];
 
-export const pricingFaq = [
-  {
-    question: "Is Meeting Flow visible during screen sharing?",
-    answer:
-      "No. Meeting Flow uses native OS-level drawing capabilities to remain 100% invisible to standard screen-sharing applications and recording tools."
-  },
-  {
-    question: "Does it work for Technical/Coding interviews?",
-    answer:
-      "Yes. Meeting Flow natively supports engineering interviews, supplying instant algorithmic guidance and code architectures while you speak."
-  },
-  {
-    question: "Will proctoring software detect it?",
-    answer:
-      "Meeting Flow runs seamlessly without showing icons in the dock or appearing as a typical window, designed with premium stealth mechanics in mind."
-  },
-  {
-    question: "Can I manage my plan online?",
-    answer:
-      "Yes. Billing uses the existing Stripe-backed checkout and customer portal flows exposed through Supabase edge functions."
-  }
+export const securityPoints = [
+  "Tokens in Keychain (macOS) or Credential Manager (Windows)",
+  "All cloud calls proxied through Supabase auth",
+  "Session data scoped per user",
+  "Mobile Sync uses pairing tokens"
 ];
 
-export const setupHighlights = [
-  "Role and experience level",
-  "Company and job description",
-  "Resume text and extra instructions",
-  "Meeting type and response language"
+export const landingFaq = [
+  {
+    question: "Is the web app the runtime?",
+    answer:
+      "No. The web app manages account, billing, and setup. Live capture and overlays run in the native desktop app."
+  },
+  {
+    question: "How do plan changes work?",
+    answer:
+      "Stripe checkout and portal via Supabase. Usage limits update instantly."
+  },
+  {
+    question: "What's Mobile Sync?",
+    answer:
+      "Local-network phone companion. Same network, pairing tokens only."
+  },
+  {
+    question: "What workflows are supported?",
+    answer:
+      "Practice, mock interviews, study. Follow your platform and institution rules."
+  }
 ];

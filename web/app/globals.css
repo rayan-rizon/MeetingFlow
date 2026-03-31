@@ -4,8 +4,13 @@
 
 :root {
   color-scheme: dark;
-  --font-display: "Avenir Next", "Helvetica Neue", "Segoe UI", sans-serif;
+  --font-display: "Sora", "Avenir Next", "Segoe UI", sans-serif;
   --font-body: "Manrope", "Avenir Next", "Segoe UI", sans-serif;
+  --obsidian-950: #050505;
+  --obsidian-900: #0b0b0b;
+  --obsidian-850: #121212;
+  --gilt-400: #f4c74f;
+  --gilt-500: #e3ab33;
 }
 
 html {
@@ -16,31 +21,88 @@ html {
 
 body {
   background:
-    radial-gradient(circle at top, rgba(251, 191, 36, 0.05), transparent 40%),
-    radial-gradient(circle at 80% 20%, rgba(34, 211, 238, 0.05), transparent 40%),
-    #0a0d12;
+    radial-gradient(circle at 16% 8%, rgba(242, 202, 80, 0.12), transparent 38%),
+    radial-gradient(circle at 82% 18%, rgba(244, 147, 56, 0.1), transparent 34%),
+    linear-gradient(160deg, var(--obsidian-950), var(--obsidian-900) 46%, var(--obsidian-850));
 }
 
-@layer utilities {
+@keyframes ambient-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.75;
+  }
+  50% {
+    transform: translate3d(0, -18px, 0) scale(1.06);
+    opacity: 1;
+  }
+}
+
+@keyframes ambient-float-delayed {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.6;
+  }
+  50% {
+    transform: translate3d(0, 16px, 0) scale(1.08);
+    opacity: 0.9;
+  }
+}
+
+  @keyframes pulse-subtle {
+    0%, 100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.8;
+    }
+  }
+
+  @keyframes shimmer {
+    0% {
+      background-position: -1000px 0;
+    }
+    100% {
+      background-position: 1000px 0;
+    }
+  }
+
   .shadow-halo {
-    box-shadow: 
+    box-shadow:
       0 0 0 1px rgba(255, 255, 255, 0.05),
       0 25px 60px -15px rgba(0, 0, 0, 0.6),
       0 0 40px rgba(251, 191, 36, 0.03);
   }
-  
+
   .shadow-panel {
-    box-shadow: 
+    box-shadow:
       0 0 0 1px rgba(255, 255, 255, 0.05),
       0 12px 30px -10px rgba(0, 0, 0, 0.5);
   }
 
   .bg-radial-grid {
-    background-image: 
+    background-image:
       radial-gradient(circle at center, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
     background-size: 24px 24px;
   }
-}
+
+  .animate-ambient-float {
+    animation: ambient-float 9s ease-in-out infinite;
+  }
+
+  .animate-ambient-float-delayed {
+    animation: ambient-float-delayed 11s ease-in-out infinite;
+  }
+
+  .animate-pulse-subtle {
+    animation: pulse-subtle 3s ease-in-out infinite;
+  }
+
+  .animate-shimmer {
+    animation: shimmer 2s infinite;
+    background-size: 1000px 100%;
+  }
 
 ::selection {
   background: rgba(251, 191, 36, 0.35);

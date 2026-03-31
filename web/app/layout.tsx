@@ -1,13 +1,27 @@
 import type { Metadata } from "next";
+import { Manrope, Sora } from "next/font/google";
 import "@/app/globals.css";
 import { TopNav } from "@/components/app/top-nav";
 import { createClient } from "@/lib/supabase/server";
+import { appConfig } from "@/lib/config";
+
+const displayFont = Sora({
+  subsets: ["latin"],
+  variable: "--font-display",
+  weight: ["600", "700", "800"]
+});
+
+const bodyFont = Manrope({
+  subsets: ["latin"],
+  variable: "--font-body",
+  weight: ["400", "500", "600", "700"]
+});
 
 export const metadata: Metadata = {
-  title: "Meeting Flow | AI Intervew Intelligence",
+  title: "Meeting Flow | Interview Intelligence Control Surface",
   description:
-    "Meeting Flow is a premium intelligence layer for high-stakes meetings, interviews, and sessions.",
-  metadataBase: new URL("http://localhost:3000")
+    "Meeting Flow combines native desktop clients with a Supabase and Stripe web control surface for setup, billing, and account workflows.",
+  metadataBase: new URL(appConfig.siteUrl)
 };
 
 export default async function RootLayout({
@@ -22,7 +36,7 @@ export default async function RootLayout({
 
   return (
     <html lang="en">
-      <body className="min-h-screen bg-graphite font-sans text-white antialiased overflow-x-hidden">
+      <body className={`${displayFont.variable} ${bodyFont.variable} min-h-screen bg-graphite font-sans text-white antialiased overflow-x-hidden`}>
         <TopNav isAuthenticated={Boolean(user)} />
         <div className="relative min-h-screen">
           {children}
