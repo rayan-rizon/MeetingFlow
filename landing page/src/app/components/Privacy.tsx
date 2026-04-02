@@ -1,4 +1,4 @@
-import { motion, useInView } from "motion/react";
+import { motion, useInView } from "framer-motion";
 import { useRef } from "react";
 import { Lock, ShieldCheck, EyeOff, Server, Key, UserCheck } from "lucide-react";
 

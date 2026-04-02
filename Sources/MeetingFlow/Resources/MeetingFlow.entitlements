@@ -30,6 +30,10 @@
     <key>com.apple.security.files.user-selected.read-only</key>
     <true/>
 
+    <!-- Downloads folder: required for PDF report export -->
+    <key>com.apple.security.files.downloads.read-write</key>
+    <true/>
+
     <!-- Hardened Runtime: NO JIT, NO library validation bypass -->
     <key>com.apple.security.cs.allow-jit</key>
     <false/>

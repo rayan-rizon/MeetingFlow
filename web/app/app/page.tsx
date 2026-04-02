@@ -81,73 +81,73 @@ export default function AppHomePage() {
       variants={container}
       initial="hidden"
       animate="show"
-      className="max-w-7xl mx-auto px-6 py-10 md:px-10 lg:px-12 space-y-10"
+      className="space-y-10"
     >
       {/* Welcome Header */}
       <motion.div variants={item} className="flex flex-col md:flex-row md:items-end justify-between gap-6">
         <div>
-          <h1 className="text-4xl font-display font-bold text-white tracking-tight">
-             Welcome back, <span className="text-ember-300">{user?.user_metadata.full_name?.split(' ')[0] || "User"}</span>
-          </h1>
-          <p className="mt-2 text-slate-400 font-medium">Here's your intelligence snapshot for Meeting Flow.</p>
+          <h2 className="text-3xl font-display font-medium text-white tracking-tight">
+             Welcome back, <span className="font-bold text-ember-400">{user?.user_metadata.full_name?.split(' ')[0] || "User"}</span>
+          </h2>
+          <p className="mt-2 text-slate-400">Here's your intelligence snapshot for Meeting Flow.</p>
         </div>
         <Link 
           href="/app/setup" 
-          className="flex items-center gap-2 text-sm font-bold text-ember-300 hover:text-ember-200 transition-colors uppercase tracking-widest"
+          className="group flex items-center gap-2 text-[10px] font-black text-ember-400 hover:text-ember-300 transition-colors uppercase tracking-[0.2em]"
         >
-          Quick Setup Profile <ChevronRight className="h-4 w-4" />
+          Quick Setup Profile <ChevronRight className="h-3 w-3 group-hover:translate-x-1 transition-transform" />
         </Link>
       </motion.div>
 
       <div className="grid gap-8 lg:grid-cols-[1fr_350px]">
         <div className="space-y-8">
           {/* Main Account Card */}
-          <motion.div variants={item} className="group relative rounded-[2.5rem] border border-white/10 bg-white/[0.03] p-8 shadow-panel overflow-hidden">
+          <motion.div variants={item} className="group relative rounded-3xl border border-white/10 bg-white/[0.02] p-8 overflow-hidden">
             <div className="absolute top-0 right-0 h-32 w-32 bg-ember-500/5 blur-3xl rounded-full -translate-y-1/2 translate-x-1/2" />
             
             <div className="flex items-start justify-between">
-               <div className="flex items-center gap-4">
-                  <div className="h-16 w-16 rounded-2xl bg-gradient-to-br from-ember-400 to-ember-600 flex items-center justify-center shadow-lg text-slate-950">
+               <div className="flex items-center gap-5">
+                  <div className="h-16 w-16 rounded-[1.25rem] bg-gradient-to-br from-ember-300 to-ember-500 flex items-center justify-center shadow-lg text-slate-950">
                     <User className="h-8 w-8" />
                   </div>
                   <div>
-                    <h2 className="text-2xl font-bold text-white">{user?.user_metadata.full_name || user?.email}</h2>
+                    <h2 className="text-2xl font-display font-bold text-white tracking-tight">{user?.user_metadata.full_name || user?.email}</h2>
                     <p className="text-slate-400 text-sm mt-0.5">{user?.email}</p>
                   </div>
                </div>
-               <div className="px-4 py-1.5 rounded-full bg-white/5 border border-white/10 text-[10px] uppercase font-black tracking-widest text-slate-400">
-                  Account Verified
+               <div className="px-3 py-1 rounded-full bg-white/5 border border-white/10 text-[10px] uppercase font-black tracking-widest text-slate-400">
+                  Verified
                </div>
             </div>
 
-            <div className="mt-10 grid gap-6 md:grid-cols-2">
-               <div className="rounded-3xl border border-white/5 bg-slate-950/40 p-6 flex flex-col justify-between group-hover:border-ember-400/20 transition-colors">
+            <div className="mt-8 grid gap-4 md:grid-cols-2">
+               <div className="rounded-[1.5rem] border border-white/5 bg-white/[0.02] p-6 flex flex-col justify-between hover:bg-white/[0.04] transition-colors group">
                   <div>
-                    <p className="text-[10px] uppercase font-black tracking-[0.2em] text-slate-500 mb-4 flex items-center gap-2">
-                       <ShieldCheck className="h-3 w-3 text-cyan-400" />
-                       Active Subscription
+                    <p className="text-[10px] uppercase font-black tracking-[0.2em] text-slate-500 mb-3 flex items-center gap-2">
+                       <ShieldCheck className="h-3 w-3 text-emerald-400" />
+                       Subscription
                     </p>
-                    <p className="text-2xl font-bold text-white uppercase tracking-tighter italic">
-                       {subscription?.plan_id || "Free Tier"}
+                    <p className="text-2xl font-display font-medium text-white tracking-tight capitalize">
+                       {subscription?.plan_id === "unlimited" ? "Premium" : (subscription?.plan_id || "Free Tier")}
                     </p>
                   </div>
-                  <Link href="/app/billing" className="mt-6 flex items-center gap-2 text-xs font-bold text-ember-300 hover:underline">
-                     Manage Billing <ArrowUpRight className="h-3 w-3" />
+                  <Link href="/app/billing" className="mt-8 flex w-max items-center gap-2 text-xs font-bold text-ember-400 group-hover:text-ember-300 transition-colors uppercase tracking-widest">
+                     Manage Billing <ArrowUpRight className="h-3 w-3 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
                   </Link>
                </div>
-               <div className="rounded-3xl border border-white/5 bg-slate-950/40 p-6 flex flex-col justify-between group-hover:border-cyan-400/20 transition-colors">
+               <div className="rounded-[1.5rem] border border-white/5 bg-white/[0.02] p-6 flex flex-col justify-between hover:bg-white/[0.04] transition-colors group">
                   <div>
-                    <p className="text-[10px] uppercase font-black tracking-[0.2em] text-slate-500 mb-4 flex items-center gap-2">
-                       <Settings className="h-3 w-3 text-ember-400" />
+                    <p className="text-[10px] uppercase font-black tracking-[0.2em] text-slate-500 mb-3 flex items-center gap-2">
+                       <Settings className="h-3 w-3 text-cyan-400" />
                        Meeting Context
                     </p>
-                    <p className="text-2xl font-bold text-white tracking-tight">
+                    <p className="text-2xl font-display font-medium text-white tracking-tight capitalize">
                        {setupProfile?.role || "Not Configured"}
                     </p>
-                    <p className="text-xs text-slate-500 mt-1">{setupProfile?.company_name || "No company targeted"}</p>
+                    <p className="text-xs text-slate-400 mt-1">{setupProfile?.company_name || "No company targeted"}</p>
                   </div>
-                  <Link href="/app/setup" className="mt-6 flex items-center gap-2 text-xs font-bold text-cyan-300 hover:underline">
-                     Update Profile <ArrowUpRight className="h-3 w-3" />
+                  <Link href="/app/setup" className="mt-8 flex w-max items-center gap-2 text-xs font-bold text-cyan-500 group-hover:text-cyan-400 transition-colors uppercase tracking-widest">
+                     Update Profile <ArrowUpRight className="h-3 w-3 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
                   </Link>
                </div>
             </div>
@@ -155,30 +155,30 @@ export default function AppHomePage() {
 
           {/* Quick Tools */}
           <div className="grid gap-6 md:grid-cols-2">
-             <motion.div variants={item} className="rounded-3xl border border-white/10 bg-white/[0.04] p-8 flex flex-col justify-between hover:bg-white/[0.06] transition-colors">
+             <motion.div variants={item} className="rounded-3xl border border-white/5 bg-white/[0.01] p-8 flex flex-col justify-between hover:bg-white/[0.03] transition-colors group">
                 <div>
-                  <div className="h-12 w-12 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center mb-6 text-white">
+                  <div className="h-12 w-12 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center mb-6 text-slate-300 group-hover:scale-110 transition-transform">
                     <Download className="h-6 w-6" />
                   </div>
-                  <h3 className="text-2xl font-bold text-white mb-2 tracking-tight">Native Clients</h3>
+                  <h3 className="text-2xl font-display font-semibold text-white mb-2 tracking-tight">Desktop Apps</h3>
                   <p className="text-slate-400 text-sm leading-relaxed">Download the Meeting Flow runtime for your operating system.</p>
                 </div>
-                <div className="mt-8 flex flex-wrap gap-4">
-                  <a href={appConfig.downloads.mac} className="flex h-12 items-center px-6 rounded-2xl bg-white text-slate-950 font-bold text-sm hover:scale-105 active:scale-95 transition-all">macOS</a>
-                  <a href={appConfig.downloads.windows} className="flex h-12 items-center px-6 rounded-2xl border border-white/10 text-white font-bold text-sm hover:bg-white/5 active:scale-95 transition-all">Windows</a>
+                <div className="mt-8 flex flex-wrap gap-3">
+                  <a href={appConfig.downloads.mac} className="flex h-11 items-center px-6 rounded-xl bg-white text-slate-950 font-bold text-sm hover:bg-slate-200 transition-colors shadow-[0_0_15px_rgba(255,255,255,0.1)]">macOS</a>
+                  <a href={appConfig.downloads.windows} className="flex h-11 items-center px-6 rounded-xl border border-white/15 text-slate-200 font-bold text-sm hover:bg-white/10 transition-colors">Windows</a>
                 </div>
              </motion.div>
 
-             <motion.div variants={item} className="rounded-3xl border border-cyan-400/15 bg-cyan-400/5 p-8 flex flex-col justify-between hover:bg-cyan-400/10 transition-all group">
+             <motion.div variants={item} className="rounded-3xl border border-white/5 bg-white/[0.01] hover:bg-white/[0.03] p-8 flex flex-col justify-between transition-colors group">
                 <div>
-                  <div className="h-12 w-12 rounded-2xl bg-cyan-400/10 border border-cyan-400/10 flex items-center justify-center mb-6 text-cyan-400">
+                  <div className="h-12 w-12 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center mb-6 text-slate-300 group-hover:scale-110 transition-transform">
                     <Zap className="h-6 w-6" />
                   </div>
-                  <h3 className="text-2xl font-bold text-white mb-2 tracking-tight italic">Getting Started</h3>
+                  <h3 className="text-2xl font-display text-white font-semibold mb-2 tracking-tight">Getting Started</h3>
                   <p className="text-slate-400 text-sm leading-relaxed">Learn how to configure your first meeting and generate live insights.</p>
                 </div>
                 <div className="mt-8">
-                  <button className="flex h-12 w-full items-center justify-center rounded-2xl bg-cyan-400 text-slate-950 font-bold text-sm group-hover:shadow-[0_0_20px_rgba(34,211,238,0.2)] transition-all active:scale-95">Open Tutorial</button>
+                  <button className="flex h-12 w-full items-center justify-center rounded-2xl bg-white text-slate-950 hover:bg-slate-200 font-bold text-sm shadow-[0_0_15px_rgba(255,255,255,0.1)] transition-all active:scale-95">Open Tutorial</button>
                 </div>
              </motion.div>
           </div>
@@ -186,27 +186,29 @@ export default function AppHomePage() {
 
         {/* Usage Aside */}
         <aside className="space-y-8">
-          <motion.div variants={item} className="rounded-[2.5rem] border border-white/10 bg-white/[0.04] p-8 shadow-panel">
-            <h4 className="text-xs font-black uppercase tracking-[0.3em] text-slate-500 mb-8">Usage Statistics</h4>
-            <div className="space-y-4">
+          <motion.div variants={item} className="rounded-3xl border border-white/10 bg-white/[0.02] p-8">
+            <h4 className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500 mb-6">Usage Statistics</h4>
+            <div className="space-y-3">
               <UsageBit icon={<Clock className="h-4 w-4" />} label="Runtime Minutes" value={`${usage?.total_minutes?.toFixed(1) || 0}m`} />
               <UsageBit icon={<Cpu className="h-4 w-4" />} label="AI Requests" value={usage?.total_requests || 0} />
               <UsageBit icon={<Zap className="h-4 w-4 inline text-ember-400" />} label="Intelligence Credits" value={usage?.total_credits || 0} />
             </div>
-            <div className="mt-8 pt-6 border-t border-white/5">
-               <p className="text-[10px] text-slate-600 font-medium">Credits refresh every billing cycle. See plan limits in <Link href="/pricing" className="text-ember-300">pricing</Link>.</p>
+            <div className="mt-8 pt-6 border-t border-white/10">
+               <p className="text-xs text-slate-500 font-medium">Credits refresh every billing cycle. <Link href="/app/billing" className="text-ember-400 hover:text-ember-300 hover:underline">View details</Link></p>
             </div>
           </motion.div>
 
-          <motion.div variants={item} className="rounded-[2rem] border border-white/5 bg-slate-900/40 p-6">
-             <div className="flex items-center gap-3 text-white font-bold text-sm mb-4">
+          <motion.div variants={item} className="rounded-3xl border border-white/5 bg-white/[0.01] p-6 hover:bg-white/[0.03] transition-colors">
+             <div className="flex items-center gap-3 text-white font-semibold text-sm mb-4">
                 <LayoutDashboard className="h-4 w-4 text-slate-500" />
                 Latest Setup
              </div>
-             <p className="text-xs text-slate-400 leading-relaxed mb-4">
+             <p className="text-xs text-slate-400 leading-relaxed mb-6">
                {setupProfile?.role ? `Targeted as ${setupProfile.role} at ${setupProfile.company_name || 'Generic'}.` : "No profile configured yet."}
              </p>
-             <Link href="/app/setup" className="text-xs font-black text-ember-300 uppercase tracking-widest hover:underline">Edit Context</Link>
+             <Link href="/app/setup" className="flex items-center gap-1.5 text-[10px] font-black text-ember-400 hover:text-ember-300 group uppercase tracking-[0.2em] transition-colors w-max">
+               Edit Context <ChevronRight className="h-3 w-3 group-hover:translate-x-1 transition-transform" />
+             </Link>
           </motion.div>
         </aside>
       </div>
@@ -216,12 +218,12 @@ export default function AppHomePage() {
 
 function UsageBit({ icon, label, value }: { icon: any, label: string, value: any }) {
   return (
-    <div className="rounded-2xl border border-white/5 bg-slate-950/30 p-5 hover:border-white/10 transition-colors">
-       <div className="flex items-center gap-2 mb-2">
-          <span className="text-slate-500">{icon}</span>
-          <span className="text-[10px] uppercase font-black tracking-widest text-slate-500">{label}</span>
+    <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 flex items-center justify-between">
+       <div className="flex items-center gap-3">
+          <div className="text-slate-400">{icon}</div>
+          <span className="text-xs font-semibold text-slate-300">{label}</span>
        </div>
-       <p className="text-2xl font-bold text-white tracking-tighter">{value}</p>
+       <p className="text-lg font-display text-white font-medium">{value}</p>
     </div>
   );
 }

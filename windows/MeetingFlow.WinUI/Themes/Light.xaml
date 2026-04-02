@@ -24,13 +24,14 @@
     <SolidColorBrush x:Key="TextOnAccent" Color="#FFFFFF"/>
 
     <!-- ═══ Accent Colors ═══ -->
-    <SolidColorBrush x:Key="AccentOrange" Color="#F59E0B"/>
+    <SolidColorBrush x:Key="AccentOrange" Color="#F6A50D"/>
     <SolidColorBrush x:Key="AccentGreen" Color="#10B981"/>
     <SolidColorBrush x:Key="AccentBlue" Color="#2563EB"/>
     <SolidColorBrush x:Key="AccentRed" Color="#EF4444"/>
-    <SolidColorBrush x:Key="AccentAmber" Color="#F59E0B"/>
+    <SolidColorBrush x:Key="AccentAmber" Color="#F6A50D"/>
     <SolidColorBrush x:Key="AccentIndigo" Color="#4F46E5"/>
     <SolidColorBrush x:Key="AccentPurple" Color="#7C3AED"/>
+    <SolidColorBrush x:Key="AccentTeal" Color="#14B8A6"/>
 
     <!-- ═══ Speaker Colors ═══ -->
     <SolidColorBrush x:Key="SpeakerBubble" Color="#200059B3"/>

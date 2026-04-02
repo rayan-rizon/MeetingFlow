@@ -91,15 +91,9 @@ public final class ResponseManager: ObservableObject {
                     await PrefetchManager.shared.invalidateCurrentSuggestions()
                 }
                 
-                // If candidate speaks, cancel active AI generation to avoid talking over them
-                if turn.speaker == .candidate && self.isGenerating {
-                    AppLogger.ai.info("🛑 Candidate spoke. Cancelling active generation.")
-                    self.generationTask?.cancel()
-                    self.isGenerating = false
-                    self.streamingQuestionText = nil
-                    self.streamingText = ""
-                }
-                
+                // generateResponse guards against non-interviewer turns internally;
+                // do NOT cancel or clear the active response when the candidate speaks —
+                // the AI response should remain visible while the candidate is answering.
                 await self.generateResponse(for: turn)
             }
         }

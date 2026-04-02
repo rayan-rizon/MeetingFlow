@@ -1,4 +1,4 @@
-import { motion, useInView } from "motion/react";
+import { motion, useInView } from "framer-motion";
 import { useRef, useState } from "react";
 import { Check, Zap } from "lucide-react";
 
@@ -159,8 +159,8 @@ export function Pricing() {
               transition={{ duration: 0.55, delay: i * 0.12 }}
               className={`relative rounded-3xl p-8 flex flex-col border transition-all duration-300 group hover:-translate-y-2 ${
                 plan.popular
-                  ? "border-[#f5a40d]/50 bg-gradient-to-b from-[#111] to-[#0a0a0a] scale-105 z-10"
-                  : "border-[#1a1a1a] bg-[#0f0f0f] hover:border-[#f5a40d]/30 z-0"
+                  ? "border-[#f5a40d]/50 glass-card scale-105 z-10"
+                  : "border-[#1a1a1a] glass-card z-0 hover:border-[#f5a40d]/30"
               }`}
               style={
                 plan.popular
@@ -288,7 +288,7 @@ export function Pricing() {
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
           transition={{ duration: 0.6 }}
-          className="bg-[#0f0f0f] border border-[#1a1a1a] rounded-2xl p-8 max-w-2xl mx-auto"
+          className="glass-card rounded-2xl p-8 max-w-2xl mx-auto"
         >
           <h4
             className="text-white mb-6 text-center"

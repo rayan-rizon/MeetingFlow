@@ -143,7 +143,8 @@ internal sealed class WindowsResponseManager : IDisposable
 
         if (evt.Speaker != SpeakerLabel.Interviewer)
         {
-            CancelPendingWork();
+            // Do NOT cancel pending work when the candidate speaks —
+            // the active AI response should remain visible while the candidate is talking.
             return;
         }
 

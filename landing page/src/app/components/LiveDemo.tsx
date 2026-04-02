@@ -1,4 +1,4 @@
-import { motion, useInView, useScroll, useTransform } from "motion/react";
+import { motion, useInView, useScroll, useTransform } from "framer-motion";
 import { useRef } from "react";
 import { AnimatedTranscription } from "./AnimatedTranscription";
 

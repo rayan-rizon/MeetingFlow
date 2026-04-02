@@ -15,7 +15,7 @@
         <SolidColorBrush x:Key="TextDimmed" Color="#66FFFFFF"/>
         <SolidColorBrush x:Key="AccentBlue" Color="#5B9BFF"/>
         <SolidColorBrush x:Key="AccentPurple" Color="#7C3AED"/>
-        <SolidColorBrush x:Key="AccentOrange" Color="#F59E0B"/>
+        <SolidColorBrush x:Key="AccentOrange" Color="#F6A50D"/>
         <SolidColorBrush x:Key="AccentGreen" Color="#10B981"/>
         <CornerRadius x:Key="CardRadius">14</CornerRadius>
         <CornerRadius x:Key="SmallRadius">8</CornerRadius>
@@ -160,10 +160,10 @@
                                 CornerRadius="{StaticResource SmallRadius}"
                                 BorderThickness="1" Padding="0,12">
                             <Border.Background>
-                                <SolidColorBrush Color="#0AF59E0B"/>
+                                <SolidColorBrush Color="#0AF6A50D"/>
                             </Border.Background>
                             <Border.BorderBrush>
-                                <SolidColorBrush Color="#F59E0B" Opacity="0.2"/>
+                                <SolidColorBrush Color="#F6A50D" Opacity="0.2"/>
                             </Border.BorderBrush>
                             <StackPanel Spacing="4" HorizontalAlignment="Center">
                                 <FontIcon FontFamily="Segoe Fluent Icons"
@@ -186,21 +186,21 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- Avg Words (purple icon) -->
+                        <!-- Avg Words (teal icon) -->
                         <Border Grid.Column="2" x:Name="StatCard2"
                                 CornerRadius="{StaticResource SmallRadius}"
                                 BorderThickness="1" Padding="0,12">
                             <Border.Background>
-                                <SolidColorBrush Color="#0A7C3AED"/>
+                                <SolidColorBrush Color="#0A14B8A6"/>
                             </Border.Background>
                             <Border.BorderBrush>
-                                <SolidColorBrush Color="#7C3AED" Opacity="0.2"/>
+                                <SolidColorBrush Color="#14B8A6" Opacity="0.2"/>
                             </Border.BorderBrush>
                             <StackPanel Spacing="4" HorizontalAlignment="Center">
                                 <FontIcon FontFamily="Segoe Fluent Icons"
                                           Glyph="&#xE8BD;"
                                           FontSize="14"
-                                          Foreground="{StaticResource AccentPurple}"
+                                          Foreground="{StaticResource AccentTeal}"
                                           HorizontalAlignment="Center"/>
                                 <TextBlock x:Name="StatAvgWords"
                                            Text="—"

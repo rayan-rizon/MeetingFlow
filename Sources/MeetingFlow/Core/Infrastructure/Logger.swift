@@ -47,7 +47,7 @@ public final class AppLogger: @unchecked Sendable {
         // Report to Sentry
         SentrySDK.capture(error: error) { scope in
             scope.setTag(value: context, key: "context")
-            scope.setTag(value: file.split(separator: "/").last ?? "", key: "file")
+            scope.setTag(value: String(file.split(separator: "/").last ?? ""), key: "file")
             scope.setTag(value: "\(line)", key: "line")
             scope.setExtra(value: safeMessage, key: "message")
         }

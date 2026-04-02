@@ -29,17 +29,18 @@
     <SolidColorBrush x:Key="AccentGreen" Color="#62CF91"/>
     <SolidColorBrush x:Key="AccentBlue" Color="#5B9BFF"/>
     <SolidColorBrush x:Key="AccentRed" Color="#FF5F56"/>
-    <SolidColorBrush x:Key="AccentAmber" Color="#F59E0B"/>
+    <SolidColorBrush x:Key="AccentAmber" Color="#F6A50D"/>
     <SolidColorBrush x:Key="AccentIndigo" Color="#6366F1"/>
     <SolidColorBrush x:Key="AccentPurple" Color="#A855F7"/>
+    <SolidColorBrush x:Key="AccentTeal" Color="#2DD4BF"/>
 
     <!-- ═══ Speaker Colors ═══ -->
     <SolidColorBrush x:Key="SpeakerBubble" Color="#332979FF"/>
     <SolidColorBrush x:Key="SpeakerText" Color="#5B9BFF"/>
     <SolidColorBrush x:Key="CandidateBubble" Color="#3362CF91"/>
     <SolidColorBrush x:Key="CandidateText" Color="#62CF91"/>
-    <SolidColorBrush x:Key="AIBubble" Color="#33F59E0B"/>
-    <SolidColorBrush x:Key="AIText" Color="#F59E0B"/>
+    <SolidColorBrush x:Key="AIBubble" Color="#33F6A50D"/>
+    <SolidColorBrush x:Key="AIText" Color="#F6A50D"/>
 
     <!-- ═══ Interactive States ═══ -->
     <SolidColorBrush x:Key="HoverBackground" Color="#15FFFFFF"/>
@@ -48,7 +49,7 @@
 
     <!-- ═══ Status Colors ═══ -->
     <SolidColorBrush x:Key="StatusSuccess" Color="#22C55E"/>
-    <SolidColorBrush x:Key="StatusWarning" Color="#F59E0B"/>
+    <SolidColorBrush x:Key="StatusWarning" Color="#F6A50D"/>
     <SolidColorBrush x:Key="StatusError" Color="#EF4444"/>
     <SolidColorBrush x:Key="StatusInfo" Color="#3B82F6"/>
 

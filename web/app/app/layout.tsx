@@ -18,26 +18,26 @@ export default async function AppLayout({
 
   return (
     <main className="mx-auto max-w-7xl px-6 py-12 md:px-10 lg:px-12">
-      <div className="mb-10 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+      <div className="mb-12 flex flex-col gap-6 md:flex-row md:items-center md:justify-between border-b border-white/10 pb-6">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.3em] text-ember-300">
+          <p className="text-[10px] font-black uppercase tracking-[0.3em] text-ember-400 mb-2">
             Account Workspace
           </p>
-          <h1 className="mt-3 font-display text-4xl tracking-tight text-shell md:text-5xl">
-            Auth, setup, billing, and download access
+          <h1 className="font-display text-3xl font-bold tracking-tight text-white md:text-4xl">
+            Dashboard
           </h1>
         </div>
-        <div className="flex flex-wrap gap-3 text-sm">
-          <Link href="/app" className="rounded-full border border-white/10 bg-white/[0.04] px-4 py-2 text-slate-200">
+        <nav className="flex flex-wrap gap-2 text-sm font-semibold">
+          <Link href="/app" className="rounded-full border border-white/5 bg-white/5 hover:bg-white/10 transition-colors px-5 py-2 text-slate-300 hover:text-white">
             Overview
           </Link>
-          <Link href="/app/setup" className="rounded-full border border-white/10 bg-white/[0.04] px-4 py-2 text-slate-200">
+          <Link href="/app/setup" className="rounded-full border border-white/5 bg-transparent hover:bg-white/5 transition-colors px-5 py-2 text-slate-400 hover:text-white">
             Setup
           </Link>
-          <Link href="/app/billing" className="rounded-full border border-white/10 bg-white/[0.04] px-4 py-2 text-slate-200">
+          <Link href="/app/billing" className="rounded-full border border-white/5 bg-transparent hover:bg-white/5 transition-colors px-5 py-2 text-slate-400 hover:text-white">
             Billing
           </Link>
-        </div>
+        </nav>
       </div>
       {children}
     </main>

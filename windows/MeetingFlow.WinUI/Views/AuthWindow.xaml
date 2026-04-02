@@ -10,7 +10,7 @@
         <Grid.Resources>
             <!-- Colors -->
             <SolidColorBrush x:Key="BgDark" Color="#0D0F1A"/>
-            <SolidColorBrush x:Key="AccentOrange" Color="#F59E0B"/>
+            <SolidColorBrush x:Key="AccentOrange" Color="#F6A50D"/>
             <SolidColorBrush x:Key="AccentOrangeHover" Color="#D97706"/>
             <SolidColorBrush x:Key="ErrorRed" Color="#EF4444"/>
             <SolidColorBrush x:Key="SuccessGreen" Color="#22C55E"/>

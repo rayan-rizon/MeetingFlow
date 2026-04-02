@@ -173,49 +173,50 @@ struct OverlayView: View {
 
 
 
-                // ── Main Content Area (Side-by-Side) ──────────────
-                HStack(alignment: .top, spacing: 0) {
-                    // ── Live Transcript Panel ─────────────────────────
-                    if hasPersistentHistory || hasTranscript || hasInterviewerTranscript || sttService.isListening {
-                        TranscriptPanelView(
-                            sttService: sttService,
-                            contextManager: contextManager,
-                            searchQuery: $searchQuery,
-                            isSearching: $isSearching
-                        )
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .transition(.move(edge: .leading).combined(with: .opacity))
-                    }
-
-                    // ── Divider ───────────────────────────────────────
-                    if (hasPersistentHistory || hasTranscript || hasInterviewerTranscript || sttService.isListening) && hasResponse {
-                        Divider()
-                            .opacity(0.12)
-                            .padding(.vertical, 12)
-                    }
-
-                    // ── AI Response Panel ─────────────────────────────
-                    if hasResponse {
-                        responsePanel
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .transition(.move(edge: .trailing).combined(with: .opacity))
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-                // ── Reasoning Hints (collapsible) ─────────────────
-                reasoningHintsSection
-
-                // ── Post-Meeting Report ──────────────────────────
+                // ── Post-Meeting Report (replaces main content) ──────────────
                 if reportService.currentReport != nil && !sttService.isListening {
                     MeetingReportView(report: reportService.currentReport!)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .transition(.opacity.combined(with: .scale(scale: 0.97)))
                         .animation(.spring(response: 0.5, dampingFraction: 0.8), value: reportService.currentReport != nil)
-                }
+                } else {
+                    // ── Main Content Area (Side-by-Side) ──────────────
+                    HStack(alignment: .top, spacing: 0) {
+                        // ── Live Transcript Panel ─────────────────────────
+                        if hasPersistentHistory || hasTranscript || hasInterviewerTranscript || sttService.isListening {
+                            TranscriptPanelView(
+                                sttService: sttService,
+                                contextManager: contextManager,
+                                searchQuery: $searchQuery,
+                                isSearching: $isSearching
+                            )
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .transition(.move(edge: .leading).combined(with: .opacity))
+                        }
 
-                // ── Empty State ───────────────────────────────────
-                else if !hasPersistentHistory && !hasTranscript && !hasInterviewerTranscript && !hasResponse && !sttService.isListening && !captureVM.showCodePanel && reportService.currentReport == nil {
-                    emptyState
+                        // ── Divider ───────────────────────────────────────
+                        if (hasPersistentHistory || hasTranscript || hasInterviewerTranscript || sttService.isListening) && hasResponse {
+                            Divider()
+                                .opacity(0.12)
+                                .padding(.vertical, 12)
+                        }
+
+                        // ── AI Response Panel ─────────────────────────────
+                        if hasResponse {
+                            responsePanel
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .transition(.move(edge: .trailing).combined(with: .opacity))
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                    // ── Reasoning Hints (collapsible) ─────────────────
+                    reasoningHintsSection
+
+                    // ── Empty State ───────────────────────────────────
+                    if !hasPersistentHistory && !hasTranscript && !hasInterviewerTranscript && !hasResponse && !sttService.isListening && !captureVM.showCodePanel {
+                        emptyState
+                    }
                 }
 
                 // ── Code Panel (Screen Capture) ───────────────────

@@ -84,6 +84,21 @@ public sealed partial class SettingsWindow : Window
         ShowTranscriptContent(session);
     }
 
+    private static string StripMarkdown(string text)
+    {
+        // Remove heading markers (## Title → Title)
+        text = System.Text.RegularExpressions.Regex.Replace(text, @"(?m)^#{1,6} +", "");
+        // Remove bold (**text** or __text__)
+        text = System.Text.RegularExpressions.Regex.Replace(text, @"\*\*(.+?)\*\*", "$1");
+        text = System.Text.RegularExpressions.Regex.Replace(text, @"__(.+?)__", "$1");
+        // Remove italic (*text* or _text_)
+        text = System.Text.RegularExpressions.Regex.Replace(text, @"\*(.+?)\*", "$1");
+        text = System.Text.RegularExpressions.Regex.Replace(text, @"_(.+?)_", "$1");
+        // Remove inline code (`text`)
+        text = System.Text.RegularExpressions.Regex.Replace(text, @"`(.+?)`", "$1");
+        return text.Trim();
+    }
+
     private void ShowTranscriptContent(SessionHistoryItem item)
     {
         if (DetailContentPanel is null) return;
@@ -92,16 +107,29 @@ public sealed partial class SettingsWindow : Window
         foreach (var turn in item.Session.Turns)
         {
             bool isInterviewer = turn.Speaker == "interviewer";
+            bool isAi = turn.Speaker is "ai" or "assistant";
+
+            string labelText = isInterviewer ? "INTERVIEWER" : isAi ? "AI ASSIST" : "YOU";
+            Color labelColor = isInterviewer
+                ? Color.FromArgb(255, 91, 155, 255)
+                : isAi
+                    ? Color.FromArgb(255, 168, 85, 247)
+                    : Color.FromArgb(255, 16, 185, 129);
+            Color bubbleColor = isInterviewer
+                ? Color.FromArgb(26, 91, 155, 255)
+                : isAi
+                    ? Color.FromArgb(20, 168, 85, 247)
+                    : Color.FromArgb(26, 16, 185, 129);
+            var hAlign = isInterviewer ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+            string displayText = isAi ? StripMarkdown(turn.Text) : turn.Text;
 
             var label = new TextBlock
             {
-                Text = isInterviewer ? "INTERVIEWER" : "YOU",
+                Text = labelText,
                 FontSize = 9,
                 FontWeight = Microsoft.UI.Text.FontWeights.Bold,
-                Foreground = new SolidColorBrush(isInterviewer
-                    ? Color.FromArgb(255, 91, 155, 255)
-                    : Color.FromArgb(255, 16, 185, 129)),
-                HorizontalAlignment = isInterviewer ? HorizontalAlignment.Left : HorizontalAlignment.Right
+                Foreground = new SolidColorBrush(labelColor),
+                HorizontalAlignment = hAlign
             };
 
             var bubble = new Border
@@ -109,13 +137,11 @@ public sealed partial class SettingsWindow : Window
                 CornerRadius = new CornerRadius(10),
                 Padding = new Thickness(10, 8, 10, 8),
                 MaxWidth = 360,
-                HorizontalAlignment = isInterviewer ? HorizontalAlignment.Left : HorizontalAlignment.Right,
-                Background = new SolidColorBrush(isInterviewer
-                    ? Color.FromArgb(26, 91, 155, 255)
-                    : Color.FromArgb(26, 16, 185, 129)),
+                HorizontalAlignment = hAlign,
+                Background = new SolidColorBrush(bubbleColor),
                 Child = new TextBlock
                 {
-                    Text = turn.Text,
+                    Text = displayText,
                     FontSize = 12,
                     Foreground = new SolidColorBrush(Color.FromArgb(242, 255, 255, 255)),
                     TextWrapping = TextWrapping.Wrap
@@ -125,7 +151,7 @@ public sealed partial class SettingsWindow : Window
             var row = new StackPanel
             {
                 Spacing = 3,
-                HorizontalAlignment = isInterviewer ? HorizontalAlignment.Left : HorizontalAlignment.Right,
+                HorizontalAlignment = hAlign,
                 Margin = new Thickness(0, 4, 0, 4)
             };
             row.Children.Add(label);
@@ -223,7 +249,8 @@ public sealed partial class SettingsWindow : Window
             });
             foreach (var line in report.AiInsights.Split('\n', System.StringSplitOptions.RemoveEmptyEntries | System.StringSplitOptions.TrimEntries))
             {
-                var text = line.StartsWith("•") ? line[1..].TrimStart() : line;
+                var raw = line.StartsWith("•") ? line[1..].TrimStart() : line;
+                var text = StripMarkdown(raw);
                 DetailContentPanel.Children.Add(new TextBlock
                 {
                     Text = $"• {text}",

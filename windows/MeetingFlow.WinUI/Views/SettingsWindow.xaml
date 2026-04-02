@@ -19,7 +19,7 @@
             <SolidColorBrush x:Key="CardBorder" Color="#1FFFFFFF"/>
             <SolidColorBrush x:Key="AccentBlue" Color="#2563EB"/>
             <SolidColorBrush x:Key="AccentGreen" Color="#22C55E"/>
-            <SolidColorBrush x:Key="AccentOrange" Color="#F59E0B"/>
+            <SolidColorBrush x:Key="AccentOrange" Color="#F6A50D"/>
             <SolidColorBrush x:Key="AccentRed" Color="#EF4444"/>
             <SolidColorBrush x:Key="AccentPurple" Color="#8B5CF6"/>
             <SolidColorBrush x:Key="TextPrimary" Color="#F1F5F9"/>
@@ -345,7 +345,7 @@
                             </Grid>
 
                             <!-- Adaptive toggle with visual card -->
-                            <Border Background="#1AF59E0B" CornerRadius="10" Padding="16" BorderBrush="#33F59E0B" BorderThickness="1">
+                            <Border Background="#1AF6A50D" CornerRadius="10" Padding="16" BorderBrush="#33F6A50D" BorderThickness="1">
                                 <Grid ColumnSpacing="12">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto"/>
@@ -758,7 +758,7 @@
                                                    FontSize="18" FontWeight="Bold" Foreground="{StaticResource AccentGreen}" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Border>
-                                <Border Grid.Column="2" Background="#1AF59E0B" CornerRadius="8" Padding="12,10">
+                                <Border Grid.Column="2" Background="#1AF6A50D" CornerRadius="8" Padding="12,10">
                                     <StackPanel HorizontalAlignment="Center" Spacing="2">
                                         <TextBlock Text="Resets" FontSize="10" Foreground="{StaticResource TextMuted}" HorizontalAlignment="Center"/>
                                         <TextBlock x:Name="ResetDateText" Text="{x:Bind ViewModel.ResetDateText, Mode=OneWay}"
@@ -835,7 +835,7 @@
                                             <TextBlock Text="PRO" FontSize="11" FontWeight="Bold" Foreground="White"/>
                                         </Border>
                                         <TextBlock Text="$9.99 / month" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
-                                        <Border Background="#1AF59E0B" CornerRadius="4" Padding="6,2">
+                                        <Border Background="#1AF6A50D" CornerRadius="4" Padding="6,2">
                                             <TextBlock Text="POPULAR" FontSize="9" FontWeight="Bold" Foreground="{StaticResource AccentOrange}"/>
                                         </Border>
                                     </StackPanel>

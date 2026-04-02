@@ -46,22 +46,20 @@ export default async function BillingPage() {
     <div className="space-y-8">
       <div className="grid gap-6 lg:grid-cols-[0.95fr_1.05fr]">
         {/* Current subscription card */}
-        <div className="rounded-[1.75rem] border border-white/10 bg-white/[0.04] p-6 shadow-panel">
-          <p className="text-xs uppercase tracking-[0.22em] text-slate-400">
+        <div className="rounded-[1.75rem] border border-white/5 bg-white/[0.02] p-8 hover:bg-white/[0.03] transition-colors group shadow-panel">
+          <p className="text-[10px] uppercase font-black tracking-[0.2em] text-slate-500 mb-2">
             Current subscription
           </p>
-          <h2 className="mt-4 font-display text-3xl capitalize text-white">
-            {subscription?.plan_id ?? "free"}
+          <h2 className="mt-2 font-display font-medium text-4xl capitalize text-white">
+            {currentPlan?.name ?? "Free"}
           </h2>
-          <p className="mt-1 text-sm capitalize text-slate-300">
+          <p className="mt-1 text-sm font-semibold capitalize text-emerald-400">
             Status: {subscription?.status ?? "active"}
           </p>
           {currentPlan && (
             <p className="mt-1 text-sm text-slate-400">
               {formatPrice(currentPlan.price_usd_cents)} &middot;{" "}
-              {currentPlan.credit_limit === -1
-                ? "Unlimited"
-                : currentPlan.credit_limit.toLocaleString()}{" "}
+              {currentPlan.credit_limit.toLocaleString()}{" "}
               credits &middot; {currentPlan.usage_limit_minutes} min/mo
             </p>
           )}
@@ -98,9 +96,7 @@ export default async function BillingPage() {
                   <span className="text-sm font-normal text-slate-400">
                     {" "}
                     /{" "}
-                    {currentPlan.credit_limit === -1
-                      ? "∞"
-                      : currentPlan.credit_limit.toLocaleString()}
+                    {currentPlan.credit_limit.toLocaleString()}
                   </span>
                 )}
               </p>
@@ -108,9 +104,9 @@ export default async function BillingPage() {
           </div>
         </div>
 
-        {/* Available plans card */}
-        <div className="rounded-[1.75rem] border border-cyan-300/15 bg-cyan-300/10 p-6 shadow-panel">
-          <p className="text-xs uppercase tracking-[0.22em] text-cyan-100/70">
+          {/* Available plans card */}
+        <div className="rounded-[1.75rem] border border-white/5 bg-white/[0.01] p-8 shadow-panel hover:bg-white/[0.02] transition-colors">
+          <p className="text-[10px] uppercase font-black tracking-[0.2em] text-slate-500 mb-6">
             Available plans
           </p>
           <div className="mt-5 space-y-3">
@@ -139,9 +135,7 @@ export default async function BillingPage() {
                         )}
                       </div>
                       <p className="mt-0.5 text-xs text-slate-400">
-                        {plan.credit_limit === -1
-                          ? "Unlimited"
-                          : plan.credit_limit.toLocaleString()}{" "}
+                        {plan.credit_limit.toLocaleString()}{" "}
                         credits &middot; {plan.usage_limit_minutes} min/mo
                       </p>
                     </div>

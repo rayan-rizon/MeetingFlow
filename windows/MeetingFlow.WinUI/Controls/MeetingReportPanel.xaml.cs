@@ -1,5 +1,6 @@
 using System;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -73,7 +74,7 @@ public sealed partial class MeetingReportPanel : UserControl
             if (report.AvgConfidence >= 0.80f)
                 tintColor = Color.FromArgb(255, 16, 185, 129);   // green
             else if (report.AvgConfidence >= 0.60f)
-                tintColor = Color.FromArgb(255, 245, 158, 11);   // amber
+                tintColor = Color.FromArgb(255, 246, 165, 13);   // amber
             else
                 tintColor = Color.FromArgb(255, 239, 68, 68);    // red
 
@@ -256,7 +257,8 @@ public sealed partial class MeetingReportPanel : UserControl
         var bullets = report.AiInsights.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         foreach (var raw in bullets)
         {
-            var text = raw.StartsWith("•") ? raw[1..].TrimStart() : raw;
+            var stripped = raw.StartsWith("•") ? raw[1..].TrimStart() : raw;
+            var text = StripMarkdown(stripped);
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
 
             // Bullet dot
@@ -283,6 +285,19 @@ public sealed partial class MeetingReportPanel : UserControl
         InsightsBullets.Visibility = Visibility.Visible;
     }
 
+    // ── Helpers ──────────────────────────────────────────────
+
+    private static string StripMarkdown(string text)
+    {
+        text = Regex.Replace(text, @"(?m)^#{1,6} +", "");
+        text = Regex.Replace(text, @"\*\*(.+?)\*\*", "$1");
+        text = Regex.Replace(text, @"__(.+?)__", "$1");
+        text = Regex.Replace(text, @"\*(.+?)\*", "$1");
+        text = Regex.Replace(text, @"_(.+?)_", "$1");
+        text = Regex.Replace(text, @"`(.+?)`", "$1");
+        return text.Trim();
+    }
+
     // ── Performance ──────────────────────────────────────────
 
     private void PopulatePerformance(MeetingReportModel report)
@@ -305,8 +320,8 @@ public sealed partial class MeetingReportPanel : UserControl
             else if (report.AvgResponseLatencyMs < 1000)
             {
                 LatencyBadgeText.Text = "Good";
-                LatencyBadge.Background = new SolidColorBrush(Color.FromArgb(38, 245, 158, 11));
-                LatencyBadgeText.Foreground = new SolidColorBrush(Color.FromArgb(255, 245, 158, 11));
+                LatencyBadge.Background = new SolidColorBrush(Color.FromArgb(38, 246, 165, 13));
+                LatencyBadgeText.Foreground = new SolidColorBrush(Color.FromArgb(255, 246, 165, 13));
             }
             else
             {
