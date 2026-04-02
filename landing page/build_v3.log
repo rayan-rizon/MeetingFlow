@@ -1,0 +1,22 @@
+
+> @figma/my-make-file@0.0.1 build
+> vite build
+
+vite v6.4.1 building for production...
+transforming...
+✓ 4 modules transformed.
+
+✗ Build failed in 58ms
+error during build:
+[@tailwindcss/vite:generate:build] Missing closing } at @layer base
+file: /Users/rayanrizon/Desktop/New Project/Meeting Flow/landing page/src/styles/index.css
+    at Se (file:///Users/rayanrizon/Desktop/New%20Project/Meeting%20Flow/landing%20page/node_modules/tailwindcss/dist/chunk-F4544Y4M.mjs:1:3974)
+    at file:///Users/rayanrizon/Desktop/New%20Project/Meeting%20Flow/landing%20page/node_modules/tailwindcss/dist/chunk-F4544Y4M.mjs:21:2600
+    at async Promise.all (index 2)
+    at async Qt (file:///Users/rayanrizon/Desktop/New%20Project/Meeting%20Flow/landing%20page/node_modules/tailwindcss/dist/chunk-F4544Y4M.mjs:21:2743)
+    at async Zi (file:///Users/rayanrizon/Desktop/New%20Project/Meeting%20Flow/landing%20page/node_modules/tailwindcss/dist/chunk-F4544Y4M.mjs:32:2597)
+    at async ua (file:///Users/rayanrizon/Desktop/New%20Project/Meeting%20Flow/landing%20page/node_modules/tailwindcss/dist/chunk-F4544Y4M.mjs:38:631)
+    at async yf (file:///Users/rayanrizon/Desktop/New%20Project/Meeting%20Flow/landing%20page/node_modules/tailwindcss/dist/chunk-F4544Y4M.mjs:38:1406)
+    at async uu (file:///Users/rayanrizon/Desktop/New%20Project/Meeting%20Flow/landing%20page/node_modules/@tailwindcss/node/dist/index.mjs:10:3457)
+    at async B.generate (file:///Users/rayanrizon/Desktop/New%20Project/Meeting%20Flow/landing%20page/node_modules/@tailwindcss/vite/dist/index.mjs:1:5236)
+    at async Object.handler (file:///Users/rayanrizon/Desktop/New%20Project/Meeting%20Flow/landing%20page/node_modules/@tailwindcss/vite/dist/index.mjs:1:3957)
