@@ -31,6 +31,7 @@ internal sealed class WindowsSpeechPipeline : IDisposable
     private string _lastSpeakerPartial = string.Empty;
     private (string Text, SpeakerLabel Speaker, DateTime Timestamp)? _lastCommittedTurn;
     private DateTime _lastSystemSpeechAt = DateTime.MinValue;
+    private float _systemAudioLevel;  // rolling RMS of most-recent system audio chunk
     private bool _systemAudioEnabled;
 
     public WindowsSpeechPipeline(
@@ -93,6 +94,8 @@ internal sealed class WindowsSpeechPipeline : IDisposable
         _lastSpeakerPartial = string.Empty;
         _lastCommittedTurn = null;
         _lastSystemSpeechAt = DateTime.MinValue;
+        _isSpeakerSpeechActive = false;
+        _systemAudioLevel = 0f;
         IsListening = false;
     }
 
@@ -112,6 +115,8 @@ internal sealed class WindowsSpeechPipeline : IDisposable
         _lastSpeakerPartial = string.Empty;
         _lastCommittedTurn = null;
         _lastSystemSpeechAt = DateTime.MinValue;
+        _isSpeakerSpeechActive = false;
+        _systemAudioLevel = 0f;
         SpeechConfidenceAnalyzer.Shared.Reset();
     }
 
@@ -166,10 +171,14 @@ internal sealed class WindowsSpeechPipeline : IDisposable
 
         if (!vad.IsSpeech)
         {
+            // Clear speaker-active flag when system audio is silent
+            if (_isSpeakerSpeechActive)
+                _isSpeakerSpeechActive = false;
             return;
         }
 
         _lastSystemSpeechAt = DateTime.UtcNow;
+        _systemAudioLevel = chunk.RMSEnergy;
 
         lock (_bufferLock)
         {
@@ -177,9 +186,21 @@ internal sealed class WindowsSpeechPipeline : IDisposable
             TrimBuffer(_systemBuffer);
         }
 
+        // Mark speaker as active and publish via EventBus (mirrors macOS isSpeakerSpeechActive)
+        if (!_isSpeakerSpeechActive)
+        {
+            _isSpeakerSpeechActive = true;
+            EventBus.Shared.PublishSpeechDetection(new SpeechDetectionEvent(true, SpeakerLabel.Interviewer, vad.Energy));
+        }
+
         _ = PublishPartialAsync(SpeakerLabel.Interviewer);
         ScheduleCommit(SpeakerLabel.Interviewer);
     }
+
+    // ── IsSpeakerSpeechActive ─────────────────────────────────────────────
+    // True while the interviewer VAD reports active speech; mirrors macOS
+    // STTService.isSpeakerSpeechActive published Bool.
+    private bool _isSpeakerSpeechActive;
 
     private bool IsSystemAudioDominant(float micEnergy)
     {
@@ -189,10 +210,12 @@ internal sealed class WindowsSpeechPipeline : IDisposable
         }
 
         // Suppress mic when system audio was active within 450ms
-        // and mic isn't significantly louder (2.5x threshold = deliberate speech).
-        // Lowered from 5x to 2.5x to better suppress bleed-through, matching macOS.
+        // and mic is not clearly louder.  Threshold 1.5x (macOS parity) — 2.5x was
+        // too aggressive and suppressed candidate speech during moderate interviewer volume.
         bool activeRecently = DateTime.UtcNow - _lastSystemSpeechAt < TimeSpan.FromMilliseconds(450);
-        return activeRecently && micEnergy < AppConfig.SystemAudioEnergyThreshold * 2.5f;
+        bool micHasAbsoluteSpeech = micEnergy > AppConfig.VadThreshold * 2.0f;      // ~0.030
+        bool micIsDominant        = micEnergy > _systemAudioLevel * 1.5f;
+        return activeRecently && !micHasAbsoluteSpeech && !micIsDominant;
     }
 
     private void ScheduleCommit(SpeakerLabel speaker)
@@ -253,6 +276,31 @@ internal sealed class WindowsSpeechPipeline : IDisposable
                 {
                     return;
                 }
+
+                // ── Early-speech bleed suppression ────────────────────────────────
+                // When speaker starts talking, speakerPartialTranscript is briefly
+                // empty. Without a reference text to compare against, Jaccard
+                // dedup can't catch the bleed-through. Block mic partial unless
+                // the mic is meaningfully louder than the system audio.
+                if (_systemAudioEnabled && _isSpeakerSpeechActive && string.IsNullOrEmpty(_lastSpeakerPartial))
+                {
+                    float micRms = ComputeRms(SnapshotBuffer(SpeakerLabel.Candidate));
+                    bool micHasStrongSpeech = micRms > AppConfig.VadThreshold * 3.0f;   // ~0.045
+                    bool micIsClearlyDominant = micRms > _systemAudioLevel * 2.0f;
+                    if (!micHasStrongSpeech && !micIsClearlyDominant)
+                        return;
+                }
+
+                // ── Display-layer suppression (macOS setPartialTranscript gate) ──
+                if (_systemAudioEnabled && (DateTime.UtcNow - _lastSystemSpeechAt < TimeSpan.FromMilliseconds(450)))
+                {
+                    float micRms = ComputeRms(SnapshotBuffer(SpeakerLabel.Candidate));
+                    bool micHasAbsoluteSpeech = micRms > AppConfig.VadThreshold * 2.0f;
+                    bool micIsDominant = micRms > _systemAudioLevel * 1.5f;
+                    if (!micHasAbsoluteSpeech && !micIsDominant)
+                        return;
+                }
+
                 _lastCandidatePartial = text;
             }
             else
@@ -515,10 +563,28 @@ internal sealed class WindowsSpeechPipeline : IDisposable
             return false;
         }
 
-        // Use stricter threshold for non-English — Jaccard word-overlap is unreliable
-        // for non-Latin scripts (word boundaries differ, romanized fragments match accidentally).
-        double threshold = WhisperService.GetCurrentLanguageCode() == "en" ? 0.72 : 0.92;
-        return JaccardSimilarity(previous.Text, text) >= threshold;
+        bool isEnglish = WhisperService.GetCurrentLanguageCode() == "en";
+        // Stricter threshold for non-English (Jaccard unreliable for non-Latin scripts).
+        // 0.65 for English (was 0.72 — too conservative, missed fragment bleed).
+        double threshold = isEnglish ? 0.65 : 0.92;
+        if (JaccardSimilarity(previous.Text, text) >= threshold)
+            return true;
+
+        // One-sided containment check for English: if ≥60% of the mic words appear
+        // in the system text, treat it as a fragment/substring bleed.
+        if (isEnglish)
+        {
+            var micWords = Tokenize(text);
+            if (micWords.Count >= 3)
+            {
+                var systemWords = Tokenize(previous.Text);
+                int overlap = micWords.Count(w => systemWords.Contains(w));
+                if ((double)overlap / micWords.Count >= 0.60)
+                    return true;
+            }
+        }
+
+        return false;
     }
 
     private float[] SnapshotBuffer(SpeakerLabel speaker)

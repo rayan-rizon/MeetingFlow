@@ -122,6 +122,162 @@ final class STTHardeningTests: XCTestCase {
         )
     }
 
+    func testCandidateLiveSuppressionActivatesForSpeakerDominantOverlap() {
+        XCTAssertTrue(
+            STTService.shouldSuppressCandidateLiveTranscript(
+                candidateText: "to each interview question in the description",
+                speakerTexts: ["to each interview question in the description below the video"],
+                systemAudioEnabled: true,
+                speakerIsActive: true,
+                micDominant: false
+            )
+        )
+    }
+
+    func testCandidateLiveSuppressionAllowsDominantInterruption() {
+        XCTAssertFalse(
+            STTService.shouldSuppressCandidateLiveTranscript(
+                candidateText: "let me jump in for a second",
+                speakerTexts: ["the architecture uses a background worker for retries"],
+                systemAudioEnabled: true,
+                speakerIsActive: true,
+                micDominant: true
+            )
+        )
+    }
+
+    func testConfirmedMicDuplicateRollsBackWhenSpeakerLaterConfirmsIt() {
+        let turn = TurnAssembly(source: .microphone)
+        turn.appendConfirmedText("to each interview question in the description")
+
+        XCTAssertTrue(
+            STTService.shouldRollbackCandidateConfirmedTranscript(
+                candidateText: "to each interview question in the description",
+                speakerTexts: ["to each interview question in the description below the video"],
+                systemAudioEnabled: true
+            )
+        )
+
+        turn.removeTrailingSegment("to each interview question in the description")
+        XCTAssertEqual(turn.confirmedText, "")
+    }
+
+    func testCandidateBubbleSuppressionOverridesSpeechAndCommitHandoff() {
+        XCTAssertFalse(
+            CandidateLiveTranscriptPresentation.shouldShowBubble(
+                isListening: true,
+                suppressionActive: true,
+                hasCandidateText: true,
+                isMicTranscribing: false,
+                isMicCloudTranscribing: false,
+                isSpeechDetected: true,
+                speakerActive: true,
+                micDominantOverSpeaker: false
+            )
+        )
+    }
+
+    func testCandidateGraceTextClearsOnSuppressionButPersistsForNaturalPause() {
+        XCTAssertFalse(
+            CandidateLiveTranscriptPresentation.shouldRetainGraceText(
+                isSpeechDetected: true,
+                suppressionActive: true
+            )
+        )
+        XCTAssertTrue(
+            CandidateLiveTranscriptPresentation.shouldRetainGraceText(
+                isSpeechDetected: true,
+                suppressionActive: false
+            )
+        )
+    }
+
+    func testCandidateBubbleDoesNotRenderBlankCommitHandoff() {
+        XCTAssertFalse(
+            CandidateLiveTranscriptPresentation.shouldShowBubble(
+                isListening: true,
+                suppressionActive: false,
+                hasCandidateText: false,
+                isMicTranscribing: false,
+                isMicCloudTranscribing: false,
+                isSpeechDetected: false,
+                speakerActive: false,
+                micDominantOverSpeaker: false
+            )
+        )
+    }
+
+    func testSpeakerActivityHidesCandidateListeningBubbleWhenMicIsNotDominant() {
+        XCTAssertFalse(
+            CandidateLiveTranscriptPresentation.shouldShowBubble(
+                isListening: true,
+                suppressionActive: false,
+                hasCandidateText: false,
+                isMicTranscribing: false,
+                isMicCloudTranscribing: false,
+                isSpeechDetected: true,
+                speakerActive: true,
+                micDominantOverSpeaker: false
+            )
+        )
+    }
+
+    func testDominantMicWithoutTextHidesBubbleDuringSpeakerOverlap() {
+        // Even when mic energy appears dominant, don't show the bubble during
+        // speaker speech unless there is actual candidate text. Loud bleed-through
+        // from the speakers can fool the energy check into thinking the candidate
+        // is speaking. Wait for text (which goes through text-similarity filtering).
+        XCTAssertFalse(
+            CandidateLiveTranscriptPresentation.shouldShowBubble(
+                isListening: true,
+                suppressionActive: false,
+                hasCandidateText: false,
+                isMicTranscribing: false,
+                isMicCloudTranscribing: false,
+                isSpeechDetected: true,
+                speakerActive: true,
+                micDominantOverSpeaker: true
+            )
+        )
+    }
+
+    func testDominantCandidateWithTextShowsBubbleDuringSpeakerOverlap() {
+        // When candidate has actual transcribed text during speaker speech, show bubble.
+        XCTAssertTrue(
+            CandidateLiveTranscriptPresentation.shouldShowBubble(
+                isListening: true,
+                suppressionActive: false,
+                hasCandidateText: true,
+                isMicTranscribing: false,
+                isMicCloudTranscribing: false,
+                isSpeechDetected: true,
+                speakerActive: true,
+                micDominantOverSpeaker: true
+            )
+        )
+    }
+
+    func testMicDominanceRequiresAbsoluteOrRelativeStrength() {
+        XCTAssertFalse(
+            STTService.isMicDominantForSpeakerPriority(
+                micLevel: 0.01,
+                systemAudioLevel: 0.02
+            )
+        )
+        XCTAssertTrue(
+            STTService.isMicDominantForSpeakerPriority(
+                micLevel: 0.031,
+                systemAudioLevel: 0.04
+            )
+        )
+        XCTAssertTrue(
+            STTService.isMicDominantForSpeakerPriority(
+                micLevel: 0.03,
+                systemAudioLevel: 0.015
+            )
+        )
+    }
+
     func testGptMiniTranscribeUsesJsonResponseFormat() {
         XCTAssertEqual(
             OpenAITranscriptionEngine.responseFormat(for: OpenAITranscriptionEngine.transcriptionModel),

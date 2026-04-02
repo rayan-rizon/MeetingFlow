@@ -127,7 +127,7 @@ struct OverlayView: View {
                         }
                         .overlay(
                             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .stroke(Color.primary.opacity(0.08), lineWidth: 0.5)
+                                .stroke(Color.brandOrange.opacity(0.35), lineWidth: 0.5)
                         )
                     )
                     .padding(.horizontal, 12)
@@ -626,7 +626,7 @@ struct OverlayView: View {
                     HStack(spacing: 6) {
                         Image(systemName: "lightbulb.fill")
                             .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(Color(red: 1.0, green: 0.62, blue: 0.04))
+                            .foregroundStyle(Color.brandOrange)
                         Text("REASONING HINTS")
                             .font(.system(size: 9, weight: .bold, design: .rounded))
                             .foregroundStyle(.secondary.opacity(0.9))
@@ -641,7 +641,7 @@ struct OverlayView: View {
                     .background(
                         ZStack {
                             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .fill(Color.orange.opacity(0.04))
+                                .fill(Color.brandOrange.opacity(0.12))
                             RoundedRectangle(cornerRadius: 8, style: .continuous)
                                 .fill(.ultraThinMaterial)
                         }

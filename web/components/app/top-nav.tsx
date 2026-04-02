@@ -23,9 +23,9 @@ export function TopNav({
 
   const marketingNavItems = [
     { name: "Product", href: "/" },
-    { name: "Capabilities", href: "/#capabilities" },
-    { name: "Pricing", href: "/pricing#pricing" },
-    { name: "Security", href: "/#security" }
+    { name: "Features", href: "/#features" },
+    { name: "Pricing", href: "/#pricing" },
+    { name: "Privacy", href: "/#privacy" }
   ];
 
   const navItems = isAuthenticated ? appNavItems : marketingNavItems;
@@ -39,6 +39,10 @@ export function TopNav({
 
   const isExternalDownload = Boolean(primaryDownloadHref?.startsWith("http"));
 
+  if (pathname === "/" || pathname === "/sign-in" || pathname === "/auth") {
+    return null;
+  }
+
   return (
     <motion.header 
       initial={{ y: -20, opacity: 0 }}
@@ -50,7 +54,7 @@ export function TopNav({
           href="/" 
           className="group flex items-center gap-2 font-display text-2xl font-bold tracking-tight text-shell transition-transform active:scale-95"
         >
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-amber-300 to-amber-500 shadow-[0_0_15px_rgba(251,191,36,0.3)] transition-shadow group-hover:shadow-[0_0_20px_rgba(251,191,36,0.5)]">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-ember-300 to-ember-500 shadow-[0_0_15px_rgba(251,191,36,0.3)] transition-shadow group-hover:shadow-[0_0_20px_rgba(251,191,36,0.5)]">
             <span className="text-slate-950 font-black text-lg">M</span>
           </div>
           <span>Meeting Flow</span>
@@ -68,7 +72,7 @@ export function TopNav({
                 className={cn(
                   "relative rounded-full px-4 py-2 transition-all duration-300",
                   isActive 
-                    ? "bg-white/10 text-amber-200"
+                    ? "bg-white/10 text-ember-200"
                     : "text-slate-300 hover:bg-white/10 hover:text-white"
                 )}
               >
@@ -84,7 +88,7 @@ export function TopNav({
               href={primaryDownloadHref}
               target={isExternalDownload ? "_blank" : undefined}
               rel={isExternalDownload ? "noreferrer" : undefined}
-              className="hidden rounded-full border border-amber-200/30 bg-amber-200/10 px-4 py-2 text-xs font-semibold uppercase tracking-[0.14em] text-amber-100 transition-colors hover:bg-amber-200/20 lg:inline-flex"
+              className="hidden rounded-full border border-ember-200/30 bg-ember-200/10 px-4 py-2 text-xs font-semibold uppercase tracking-[0.14em] text-ember-100 transition-colors hover:bg-ember-200/20 lg:inline-flex"
             >
               Download
             </Link>

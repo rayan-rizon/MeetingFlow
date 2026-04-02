@@ -57,9 +57,9 @@ public struct AudioModelSettingsView: View {
                     HStack(spacing: 12) {
                         Image(systemName: "speaker.wave.3.fill")
                             .font(.system(size: 14))
-                            .foregroundStyle(enableSystemAudio ? Color.orange.gradient : Color.secondary.gradient)
+                            .foregroundStyle(enableSystemAudio ? Color.brandOrange.gradient : Color.secondary.gradient)
                             .frame(width: 28, height: 28)
-                            .background((enableSystemAudio ? Color.orange : Color.secondary).opacity(0.1))
+                            .background((enableSystemAudio ? Color.brandOrange : Color.secondary).opacity(0.1))
                             .clipShape(Circle())
 
                         VStack(alignment: .leading, spacing: 2) {
@@ -133,7 +133,7 @@ public struct AudioModelSettingsView: View {
                             
                             Label("Latency: ~\(engine.expectedLatencyMs)ms", systemImage: "bolt.fill")
                                 .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(.brandOrange)
                         }
                         .padding(.top, -8)
                     }
@@ -172,7 +172,7 @@ public struct AudioModelSettingsView: View {
                                         
                                         Label("Latency: ~\(size.expectedLatencyMs)ms", systemImage: "bolt.fill")
                                             .font(.system(size: 11, weight: .medium))
-                                            .foregroundStyle(.orange)
+                                            .foregroundColor(.brandOrange)
                                     }
                                     .padding(.top, 2)
                                 }

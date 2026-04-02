@@ -106,6 +106,13 @@ internal sealed class WindowsResponseManager : IDisposable
     public int AlternativeRequestsThisSession { get; private set; }
     public int CacheHitsThisSession { get; private set; }
 
+    // ── Session-level metrics for report generation ──────────
+    private int _totalInputTokens;
+    private int _totalOutputTokens;
+    private long _totalLatencyMs;
+    private int _latencyCount;
+    private bool _currentSessionSaved;  // prevents double publish on successive SaveAndReset
+
 
     public async Task HandleTurnAsync(TranscriptionEvent evt)
     {
@@ -149,17 +156,48 @@ internal sealed class WindowsResponseManager : IDisposable
 
     public void SaveAndReset(string profileName, string role, string industry)
     {
-        if (_sessionTurns.Count > 0)
+        if (_sessionTurns.Count > 0 && !_currentSessionSaved)
         {
-            SessionStore.Shared.Save(new MeetingSession
+            int avgLatency = _latencyCount > 0 ? (int)(_totalLatencyMs / _latencyCount) : 0;
+
+            var sessionReport = new MeetingReport
             {
-                ProfileName = profileName,
-                Role = role,
-                Industry = industry,
-                Turns = _sessionTurns.ToList(),
-                TotalResponses = _sessionTurns.Count(turn => !string.IsNullOrWhiteSpace(turn.AiResponse)),
-                EndedAt = DateTime.UtcNow
-            });
+                InterviewerQuestions  = _sessionTurns.Count(t => t.Speaker == "interviewer"),
+                CandidateResponses    = _sessionTurns.Count(t => t.Speaker == "candidate"),
+                AiResponsesGenerated  = _sessionTurns.Count(t => !string.IsNullOrWhiteSpace(t.AiResponse)),
+                AvgCandidateWordCount = ComputeAvgCandidateWordCount(_sessionTurns),
+                TotalInputTokens      = _totalInputTokens,
+                TotalOutputTokens     = _totalOutputTokens,
+                EstimatedCost         = SessionCost,
+                AvgResponseLatencyMs  = avgLatency,
+                CategoryBreakdown     = _sessionTurns
+                    .Where(t => t.Speaker == "interviewer" && !string.IsNullOrWhiteSpace(t.Category))
+                    .GroupBy(t => t.Category!)
+                    .ToDictionary(g => g.Key, g => g.Count()),
+            };
+
+            var session = new MeetingSession
+            {
+                ProfileName    = profileName,
+                Role           = role,
+                Industry       = industry,
+                Turns          = _sessionTurns.ToList(),
+                TotalResponses = sessionReport.AiResponsesGenerated,
+                EndedAt        = DateTime.UtcNow,
+                Report         = sessionReport,
+            };
+
+            // Build full report model and publish to UI
+            var report = MeetingReportModel.Build(
+                session,
+                totalInputTokens: _totalInputTokens,
+                totalOutputTokens: _totalOutputTokens,
+                sessionCost: SessionCost,
+                avgResponseLatencyMs: avgLatency);
+
+            SessionStore.Shared.Save(session);
+            EventBus.Shared.PublishMeetingReportReady(report);
+            _currentSessionSaved = true;
         }
 
         CancelPendingWork();
@@ -170,6 +208,11 @@ internal sealed class WindowsResponseManager : IDisposable
         PrimaryRequestsThisSession = 0;
         AlternativeRequestsThisSession = 0;
         CacheHitsThisSession = 0;
+        _totalInputTokens = 0;
+        _totalOutputTokens = 0;
+        _totalLatencyMs = 0;
+        _latencyCount = 0;
+        _currentSessionSaved = false;
     }
 
     public void Clear()
@@ -182,6 +225,11 @@ internal sealed class WindowsResponseManager : IDisposable
         PrimaryRequestsThisSession = 0;
         AlternativeRequestsThisSession = 0;
         CacheHitsThisSession = 0;
+        _totalInputTokens = 0;
+        _totalOutputTokens = 0;
+        _totalLatencyMs = 0;
+        _latencyCount = 0;
+        _currentSessionSaved = false;
     }
 
     private async Task GenerateResponseAsync(string question, string category, string detectedLanguage, TurnAnalysis analysis)
@@ -404,6 +452,14 @@ internal sealed class WindowsResponseManager : IDisposable
         }
     }
 
+    private static int ComputeAvgCandidateWordCount(IEnumerable<ConversationTurn> turns)
+    {
+        var candidateTurns = turns.Where(t => t.Speaker == "candidate").ToList();
+        if (candidateTurns.Count == 0) return 0;
+        int totalWords = candidateTurns.Sum(t => t.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length);
+        return totalWords / candidateTurns.Count;
+    }
+
     private void CancelPendingWork()
     {
         lock (_requestLock)
@@ -488,6 +544,15 @@ internal sealed class WindowsResponseManager : IDisposable
         if (billable)
         {
             SessionCost += EstimateCost(inputTokens, outputTokens, ResolveBillingModel(billingModel ?? _preferences.SelectedModel));
+        }
+
+        // Accumulate for end-of-session report
+        _totalInputTokens  += inputTokens;
+        _totalOutputTokens += outputTokens;
+        if (latencyMs > 0)
+        {
+            _totalLatencyMs += latencyMs;
+            _latencyCount++;
         }
 
         AttachResponseToLatestSpeakerTurn(responseText, category);

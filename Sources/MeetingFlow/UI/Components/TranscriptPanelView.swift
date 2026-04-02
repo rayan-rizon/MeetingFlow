@@ -2,6 +2,38 @@ import SwiftUI
 
 // MARK: - TranscriptPanelView
 
+enum CandidateLiveTranscriptPresentation {
+    static func shouldShowBubble(
+        isListening: Bool,
+        suppressionActive: Bool,
+        hasCandidateText: Bool,
+        isMicTranscribing: Bool,
+        isMicCloudTranscribing: Bool,
+        isSpeechDetected: Bool,
+        speakerActive: Bool,
+        micDominantOverSpeaker: Bool
+    ) -> Bool {
+        guard isListening else { return false }
+        guard !suppressionActive else { return false }
+        // Always show if there is actual candidate text to display.
+        if hasCandidateText { return true }
+        // While the speaker is talking, suppress the candidate bubble
+        // (wave bars, "LISTENING" label). The mic picks up bleed-through
+        // that triggers VAD and even transcription — only actual text
+        // (checked above) warrants showing the bubble during speaker speech.
+        if speakerActive { return false }
+        // No speaker activity — show for any mic activity.
+        return isMicTranscribing || isMicCloudTranscribing || isSpeechDetected
+    }
+
+    static func shouldRetainGraceText(
+        isSpeechDetected: Bool,
+        suppressionActive: Bool
+    ) -> Bool {
+        isSpeechDetected && !suppressionActive
+    }
+}
+
 struct TranscriptPanelView: View {
     @ObservedObject var sttService: STTService
     @ObservedObject var contextManager: ConversationContextManager
@@ -14,17 +46,24 @@ struct TranscriptPanelView: View {
     
     private var hasInterviewerTranscript: Bool {
         if !sttService.speakerPartialTranscript.isEmpty { return true }
-        // Handoff buffer: keep mounted for 800ms after commit
-        return Date().timeIntervalSince(sttService.lastSpeakerCommitTime) < 0.8
+        // Handoff buffer: keep mounted for 500ms after commit (wave bars visible, no duplicate text)
+        return Date().timeIntervalSince(sttService.lastSpeakerCommitTime) < 0.5
     }
 
     private var hasCandidateLiveActivity: Bool {
-        if !sttService.partialTranscript.isEmpty { return true }
-        if sttService.isSpeechDetected || sttService.isModelLoading || sttService.isMicCloudTranscribing || sttService.isMicTranscribing {
-            return true
-        }
-        // Handoff buffer: keep mounted for 800ms after commit
-        return Date().timeIntervalSince(sttService.lastMicCommitTime) < 0.8
+        CandidateLiveTranscriptPresentation.shouldShowBubble(
+            isListening: sttService.isListening,
+            suppressionActive: sttService.isCandidateLiveTranscriptSuppressed,
+            hasCandidateText: !sttService.partialTranscript.isEmpty,
+            isMicTranscribing: sttService.isModelLoading || sttService.isMicTranscribing,
+            isMicCloudTranscribing: sttService.isMicCloudTranscribing,
+            isSpeechDetected: sttService.isSpeechDetected,
+            speakerActive: sttService.isSpeakerSpeechActive,
+            micDominantOverSpeaker: STTService.isMicDominantForSpeakerPriority(
+                micLevel: sttService.micLevel,
+                systemAudioLevel: sttService.systemAudioLevel
+            )
+        )
     }
 
     /// History filtered by active search query and pinned state.
@@ -77,11 +116,11 @@ struct TranscriptPanelView: View {
                         ZStack {
                             if showingOnlyPinned {
                                 RoundedRectangle(cornerRadius: 12)
-                                    .fill(Color.orange.opacity(0.12))
+                                    .fill(Color.brandOrange.opacity(0.12))
                                 RoundedRectangle(cornerRadius: 12)
-                                    .stroke(Color.orange.opacity(0.35), lineWidth: 1)
+                                    .stroke(Color.brandOrange.opacity(0.35), lineWidth: 1)
                             } else {
-                                Color.orange.opacity(0.04)
+                                Color.brandOrange.opacity(0.04)
                             }
                         }
                     )
@@ -164,6 +203,7 @@ struct TranscriptPanelView: View {
                                 isModelLoading: sttService.isModelLoading,
                                 isCloudProcessing: sttService.isMicCloudTranscribing || sttService.isMicTranscribing,
                                 isSpeechDetected: sttService.isSpeechDetected,
+                                suppressionActive: sttService.isCandidateLiveTranscriptSuppressed,
                                 sttService: sttService
                             )
                             .id("live-bottom")
@@ -393,6 +433,7 @@ private struct LiveTranscriptBubble: View {
     var isModelLoading: Bool = false
     var isCloudProcessing: Bool = false
     var isSpeechDetected: Bool = false
+    var suppressionActive: Bool = false
     let sttService: STTService
 
     @State private var lastNonEmptyText: String = ""
@@ -504,29 +545,51 @@ private struct LiveTranscriptBubble: View {
                             showTextGracePeriod = true
                             graceTimer?.invalidate()
                             graceTimer = nil
-                        } else if isSpeechDetected {
-                            // If speaker is supposedly still talking but text is empty,
-                            // start the grace period to keep the last text visible.
+                        } else if CandidateLiveTranscriptPresentation.shouldRetainGraceText(
+                            isSpeechDetected: isSpeechDetected,
+                            suppressionActive: suppressionActive
+                        ) {
+                            // Text is empty but VAD still detects speech — keep the last
+                            // text visible while we wait for the next partial to arrive.
                             graceTimer?.invalidate()
-                            graceTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: false) { _ in
-                                withAnimation {
-                                    showTextGracePeriod = false
+                            graceTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: false) { [self] _ in
+                                // Only dismiss if speech hasn't resumed in the meantime.
+                                if !isSpeechDetected {
+                                    withAnimation { showTextGracePeriod = false }
                                 }
                             }
                         } else {
-                            // Speech stopped.
-                            // If we just committed, keep the grace period for a tiny bit longer (400ms)
-                            // to avoid the flickering unmount before history renders.
-                            let lastCommit = speaker == .interviewer ? sttService.lastSpeakerCommitTime : sttService.lastMicCommitTime
-                            if Date().timeIntervalSince(lastCommit) < 0.5 {
-                                graceTimer?.invalidate()
-                                graceTimer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: false) { _ in
-                                    withAnimation { showTextGracePeriod = false }
-                                }
-                            } else {
-                                showTextGracePeriod = false
-                                graceTimer?.invalidate()
-                                graceTimer = nil
+                            // Speech ended — text was committed to history.
+                            // Clear grace text immediately: the history bubble now shows this
+                            // text, keeping it visible here too creates a visual duplicate.
+                            // The 500ms handoff buffer in hasCandidateLiveActivity keeps the
+                            // bubble mounted with wave bars as a clean visual cue.
+                            // If the user starts speaking again, onChange(of: isSpeechDetected)
+                            // cancels any pending timer and restores the bubble instantly.
+                            showTextGracePeriod = false
+                            graceTimer?.invalidate()
+                            graceTimer = nil
+                        }
+                    }
+                    .onChange(of: suppressionActive) { _, isSuppressed in
+                        guard isSuppressed else { return }
+                        graceTimer?.invalidate()
+                        graceTimer = nil
+                        lastNonEmptyText = ""
+                        showTextGracePeriod = false
+                    }
+                    // ── Speech-resumed recovery ──────────────────────────────────────
+                    // If a grace timer is running (bubble fading out) but VAD detects
+                    // speech again, cancel the timer and immediately restore the bubble.
+                    // This is the key fix for "resumed speech after brief pause" — without
+                    // this, the timer fires on schedule even though the user is speaking again.
+                    .onChange(of: isSpeechDetected) { _, isActive in
+                        guard !suppressionActive else { return }
+                        if isActive {
+                            graceTimer?.invalidate()
+                            graceTimer = nil
+                            if !lastNonEmptyText.isEmpty {
+                                showTextGracePeriod = true
                             }
                         }
                     }

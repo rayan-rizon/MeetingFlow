@@ -87,13 +87,13 @@ export default function AppHomePage() {
       <motion.div variants={item} className="flex flex-col md:flex-row md:items-end justify-between gap-6">
         <div>
           <h1 className="text-4xl font-display font-bold text-white tracking-tight">
-             Welcome back, <span className="text-amber-300">{user?.user_metadata.full_name?.split(' ')[0] || "User"}</span>
+             Welcome back, <span className="text-ember-300">{user?.user_metadata.full_name?.split(' ')[0] || "User"}</span>
           </h1>
           <p className="mt-2 text-slate-400 font-medium">Here's your intelligence snapshot for Meeting Flow.</p>
         </div>
         <Link 
           href="/app/setup" 
-          className="flex items-center gap-2 text-sm font-bold text-amber-300 hover:text-amber-200 transition-colors uppercase tracking-widest"
+          className="flex items-center gap-2 text-sm font-bold text-ember-300 hover:text-ember-200 transition-colors uppercase tracking-widest"
         >
           Quick Setup Profile <ChevronRight className="h-4 w-4" />
         </Link>
@@ -103,11 +103,11 @@ export default function AppHomePage() {
         <div className="space-y-8">
           {/* Main Account Card */}
           <motion.div variants={item} className="group relative rounded-[2.5rem] border border-white/10 bg-white/[0.03] p-8 shadow-panel overflow-hidden">
-            <div className="absolute top-0 right-0 h-32 w-32 bg-amber-500/5 blur-3xl rounded-full -translate-y-1/2 translate-x-1/2" />
+            <div className="absolute top-0 right-0 h-32 w-32 bg-ember-500/5 blur-3xl rounded-full -translate-y-1/2 translate-x-1/2" />
             
             <div className="flex items-start justify-between">
                <div className="flex items-center gap-4">
-                  <div className="h-16 w-16 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center shadow-lg text-slate-950">
+                  <div className="h-16 w-16 rounded-2xl bg-gradient-to-br from-ember-400 to-ember-600 flex items-center justify-center shadow-lg text-slate-950">
                     <User className="h-8 w-8" />
                   </div>
                   <div>
@@ -121,7 +121,7 @@ export default function AppHomePage() {
             </div>
 
             <div className="mt-10 grid gap-6 md:grid-cols-2">
-               <div className="rounded-3xl border border-white/5 bg-slate-950/40 p-6 flex flex-col justify-between group-hover:border-amber-400/20 transition-colors">
+               <div className="rounded-3xl border border-white/5 bg-slate-950/40 p-6 flex flex-col justify-between group-hover:border-ember-400/20 transition-colors">
                   <div>
                     <p className="text-[10px] uppercase font-black tracking-[0.2em] text-slate-500 mb-4 flex items-center gap-2">
                        <ShieldCheck className="h-3 w-3 text-cyan-400" />
@@ -131,14 +131,14 @@ export default function AppHomePage() {
                        {subscription?.plan_id || "Free Tier"}
                     </p>
                   </div>
-                  <Link href="/app/billing" className="mt-6 flex items-center gap-2 text-xs font-bold text-amber-300 hover:underline">
+                  <Link href="/app/billing" className="mt-6 flex items-center gap-2 text-xs font-bold text-ember-300 hover:underline">
                      Manage Billing <ArrowUpRight className="h-3 w-3" />
                   </Link>
                </div>
                <div className="rounded-3xl border border-white/5 bg-slate-950/40 p-6 flex flex-col justify-between group-hover:border-cyan-400/20 transition-colors">
                   <div>
                     <p className="text-[10px] uppercase font-black tracking-[0.2em] text-slate-500 mb-4 flex items-center gap-2">
-                       <Settings className="h-3 w-3 text-amber-400" />
+                       <Settings className="h-3 w-3 text-ember-400" />
                        Meeting Context
                     </p>
                     <p className="text-2xl font-bold text-white tracking-tight">
@@ -191,10 +191,10 @@ export default function AppHomePage() {
             <div className="space-y-4">
               <UsageBit icon={<Clock className="h-4 w-4" />} label="Runtime Minutes" value={`${usage?.total_minutes?.toFixed(1) || 0}m`} />
               <UsageBit icon={<Cpu className="h-4 w-4" />} label="AI Requests" value={usage?.total_requests || 0} />
-              <UsageBit icon={<Zap className="h-4 w-4 inline text-amber-400" />} label="Intelligence Credits" value={usage?.total_credits || 0} />
+              <UsageBit icon={<Zap className="h-4 w-4 inline text-ember-400" />} label="Intelligence Credits" value={usage?.total_credits || 0} />
             </div>
             <div className="mt-8 pt-6 border-t border-white/5">
-               <p className="text-[10px] text-slate-600 font-medium">Credits refresh every billing cycle. See plan limits in <Link href="/pricing" className="text-amber-300">pricing</Link>.</p>
+               <p className="text-[10px] text-slate-600 font-medium">Credits refresh every billing cycle. See plan limits in <Link href="/pricing" className="text-ember-300">pricing</Link>.</p>
             </div>
           </motion.div>
 
@@ -206,7 +206,7 @@ export default function AppHomePage() {
              <p className="text-xs text-slate-400 leading-relaxed mb-4">
                {setupProfile?.role ? `Targeted as ${setupProfile.role} at ${setupProfile.company_name || 'Generic'}.` : "No profile configured yet."}
              </p>
-             <Link href="/app/setup" className="text-xs font-black text-amber-300 uppercase tracking-widest hover:underline">Edit Context</Link>
+             <Link href="/app/setup" className="text-xs font-black text-ember-300 uppercase tracking-widest hover:underline">Edit Context</Link>
           </motion.div>
         </aside>
       </div>

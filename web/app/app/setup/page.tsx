@@ -14,7 +14,7 @@ export default async function SetupPage() {
   return (
     <div className="space-y-6">
       <div className="max-w-3xl space-y-3">
-        <p className="text-xs font-semibold uppercase tracking-[0.3em] text-amber-300">
+        <p className="text-xs font-semibold uppercase tracking-[0.3em] text-ember-300">
           Setup Profile
         </p>
         <h2 className="font-display text-4xl tracking-tight text-white">

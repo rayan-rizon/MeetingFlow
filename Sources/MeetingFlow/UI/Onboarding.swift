@@ -101,7 +101,7 @@ struct OnboardingView: View {
         HStack(spacing: 8) {
             ForEach(Step.allCases.filter { $0 != .done }, id: \.rawValue) { s in
                 Capsule()
-                    .fill(s.rawValue <= step.rawValue ? Color.white : Color.white.opacity(0.18))
+                    .fill(s.rawValue <= step.rawValue ? Color.brandOrange : Color.white.opacity(0.18))
                     .frame(width: s == step ? 24 : 8, height: 5)
                     .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.8), value: step)
             }
@@ -159,15 +159,22 @@ struct OnboardingView: View {
             Spacer()
 
             Button { primaryAction() } label: {
-                Text(primaryLabel)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(canProceed ? .black : .white.opacity(0.3))
-                    .padding(.horizontal, 22)
-                    .padding(.vertical, 10)
-                    .background(
-                        Capsule().fill(canProceed ? Color.white : Color.white.opacity(0.1))
-                    )
-                    .scaleEffect(reduceMotion ? 1.0 : (canProceed ? 1.0 : 0.98))
+                HStack(spacing: 6) {
+                    Text(primaryLabel)
+                        .font(.system(size: 14, weight: .semibold))
+                    if step != .done {
+                        Image(systemName: "arrow.right")
+                            .font(.system(size: 12, weight: .bold))
+                    }
+                }
+                .foregroundStyle(canProceed ? .black : .white.opacity(0.3))
+                .padding(.horizontal, 22)
+                .padding(.vertical, 10)
+                .background(
+                    Capsule().fill(canProceed ? Color.brandOrange : Color.white.opacity(0.1))
+                )
+                .shadow(color: canProceed ? Color.brandOrange.opacity(0.35) : .clear, radius: 10, x: 0, y: 5)
+                .scaleEffect(reduceMotion ? 1.0 : (canProceed ? 1.0 : 0.98))
             }
             .buttonStyle(.plain)
             .disabled(!canProceed)
@@ -736,7 +743,7 @@ private struct PillButton: View {
                 .padding(.vertical, 10)
                 .background(
                     Capsule()
-                        .fill(isSelected ? Color.white : (isHovering ? Color.white.opacity(0.1) : Color.white.opacity(0.05)))
+                        .fill(isSelected ? Color.brandOrange : (isHovering ? Color.white.opacity(0.1) : Color.white.opacity(0.05)))
                         .overlay(
                             Capsule()
                                 .stroke(isSelected ? Color.clear : Color.white.opacity(0.15), lineWidth: 1)
@@ -1002,7 +1009,7 @@ private struct PreviewStep: View {
         HStack(spacing: 8) {
             Image(systemName: icon)
                 .font(.system(size: 14))
-                .foregroundStyle(active ? .orange : Color.white.opacity(0.2))
+                .foregroundStyle(active ? .brandOrange : Color.white.opacity(0.2))
             Text(.init(text))
                 .font(.system(size: 13))
                 .foregroundStyle(active ? .white.opacity(0.7) : Color.white.opacity(0.3))

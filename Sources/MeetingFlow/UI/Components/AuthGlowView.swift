@@ -1,59 +1,59 @@
 import SwiftUI
 
-/// Top radial glow component matching the reference design.
+/// Ambient background glow component for auth screen.
 struct AuthGlowView: View {
     var body: some View {
         ZStack {
-            // Top Indigo Glow
+            // Top-center brand orange radial glow (primary)
             RadialGradient(
                 gradient: Gradient(colors: [
-                    Color(red: 0.31, green: 0.27, blue: 0.9, opacity: 0.15),
+                    Color.brandOrange.opacity(0.12),
                     .clear
                 ]),
-                center: .top,
+                center: .init(x: 0.5, y: 0.05),
                 startRadius: 0,
-                endRadius: 600
+                endRadius: 500
             )
-            .scaleEffect(x: 1.5, y: 1.0)
-            .offset(y: -100)
-            
-            // Middle-Left Deep Purple Glow
+            .scaleEffect(x: 1.4, y: 1.0)
+            .offset(y: -80)
+
+            // Middle-Left soft indigo glow
             RadialGradient(
                 gradient: Gradient(colors: [
-                    Color(red: 0.5, green: 0.1, blue: 0.8, opacity: 0.08),
+                    Color(red: 0.31, green: 0.27, blue: 0.9, opacity: 0.09),
                     .clear
                 ]),
                 center: .leading,
                 startRadius: 0,
-                endRadius: 500
+                endRadius: 420
             )
-            .offset(x: -100, y: 100)
-            .blur(radius: 60)
-            
-            // Middle-Right Subtle Amber Glow
+            .offset(x: -80, y: 80)
+            .blur(radius: 50)
+
+            // Middle-Right muted purple
             RadialGradient(
                 gradient: Gradient(colors: [
-                    Color(red: 1.0, green: 0.6, blue: 0.0, opacity: 0.05),
+                    Color(red: 0.5, green: 0.1, blue: 0.8, opacity: 0.06),
                     .clear
                 ]),
                 center: .trailing,
                 startRadius: 0,
-                endRadius: 400
+                endRadius: 380
             )
-            .offset(x: 150, y: -50)
-            .blur(radius: 40)
-            
-            // Bottom Center Muted Amber Glow
+            .offset(x: 120, y: -30)
+            .blur(radius: 45)
+
+            // Bottom subtle amber warmth
             RadialGradient(
                 gradient: Gradient(colors: [
-                    Color(red: 1.0, green: 0.75, blue: 0.0, opacity: 0.04),
+                    Color.brandOrange.opacity(0.05),
                     .clear
                 ]),
                 center: .bottom,
                 startRadius: 0,
-                endRadius: 450
+                endRadius: 400
             )
-            .offset(y: 50)
+            .offset(y: 60)
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
@@ -62,7 +62,7 @@ struct AuthGlowView: View {
 
 #Preview {
     ZStack {
-        Color(red: 0.02, green: 0.02, blue: 0.04).ignoresSafeArea()
+        Color(red: 0.03, green: 0.03, blue: 0.06).ignoresSafeArea()
         AuthGlowView()
     }
 }

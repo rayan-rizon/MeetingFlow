@@ -5,10 +5,12 @@ import SwiftUI
 struct SessionHistoryView: View {
     @ObservedObject private var store = SessionStore.shared
     @State private var selectedSession: InterviewSession?
-    
+
     var body: some View {
         Group {
-            if store.sessions.isEmpty {
+            // Use summaries (always populated from the index) for the empty check and list.
+            // Full session data is loaded on demand when a row is tapped.
+            if store.summaries.isEmpty {
                 VStack(spacing: 16) {
                     Image(systemName: "clock.badge.xmark")
                         .font(.system(size: 40))
@@ -26,14 +28,15 @@ struct SessionHistoryView: View {
                     // Left list
                     ScrollView {
                         VStack(spacing: 8) {
-                            ForEach(store.sessions) { session in
+                            ForEach(store.summaries) { summary in
                                 SessionRow(
-                                    session: session,
-                                    isSelected: selectedSession?.id == session.id
+                                    summary: summary,
+                                    isSelected: selectedSession?.id == summary.id
                                 )
                                 .contentShape(Rectangle())
                                 .onTapGesture {
-                                    selectedSession = session
+                                    // Load full session data (turns + report) on demand
+                                    selectedSession = store.loadFullSession(id: summary.id)
                                 }
                             }
                         }
@@ -41,9 +44,9 @@ struct SessionHistoryView: View {
                     }
                     .frame(width: 280)
                     .background(Color(NSColor.windowBackgroundColor).opacity(0.5))
-                    
+
                     Divider()
-                    
+
                     // Right detail
                     if let session = selectedSession {
                         SessionDetailView(session: session) { id in
@@ -68,26 +71,26 @@ struct SessionHistoryView: View {
 }
 
 private struct SessionRow: View {
-    let session: InterviewSession
+    let summary: SessionSummary
     let isSelected: Bool
-    
+
     @State private var isHovering = false
-    
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(session.date, style: .date)
+            Text(summary.date, style: .date)
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
-            
+
             HStack {
-                Text(session.profileName)
+                Text(summary.profileName)
                 Spacer()
-                Text("\(session.totalQuestions) Qs")
+                Text("\(summary.questionCount) Qs")
             }
             .font(.system(size: 11))
             .foregroundStyle(isSelected ? AnyShapeStyle(.white.opacity(0.9)) : AnyShapeStyle(.secondary))
-            
-            Text(session.date, style: .time)
+
+            Text(summary.date, style: .time)
                 .font(.system(size: 11))
                 .foregroundStyle(isSelected ? AnyShapeStyle(.white.opacity(0.7)) : AnyShapeStyle(.tertiary))
         }
@@ -107,6 +110,7 @@ private struct SessionDetailView: View {
     let onDelete: (UUID) -> Void
     @Environment(\.colorScheme) var colorScheme
     @State private var selectedTab: DetailTab = .transcript
+    @State private var pdfExported = false
 
     enum DetailTab: String, CaseIterable {
         case transcript = "Transcript"
@@ -353,22 +357,32 @@ private struct SessionDetailView: View {
                     HStack {
                         Spacer()
                         Button {
-                            _ = MeetingReportService.shared.exportToPDF(report: report)
+                            if let url = MeetingReportService.shared.exportToPDF(report: report) {
+                                NSWorkspace.shared.selectFile(
+                                    url.path,
+                                    inFileViewerRootedAtPath: url.deletingLastPathComponent().path
+                                )
+                                withAnimation(.easeInOut(duration: 0.2)) { pdfExported = true }
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
+                                    withAnimation { pdfExported = false }
+                                }
+                            }
                         } label: {
                             HStack(spacing: 6) {
-                                Image(systemName: "arrow.down.doc.fill")
+                                Image(systemName: pdfExported ? "checkmark.circle.fill" : "arrow.down.doc.fill")
                                     .font(.system(size: 11))
-                                Text("Export PDF")
+                                Text(pdfExported ? "Saved to Downloads" : "Export PDF")
                                     .font(.system(size: 12, weight: .semibold, design: .rounded))
                             }
                             .padding(.horizontal, 16)
                             .padding(.vertical, 8)
                             .background(
-                                Capsule().fill(Color.blue)
+                                Capsule().fill(pdfExported ? Color.green : Color.blue)
                             )
                             .foregroundColor(.white)
                         }
                         .buttonStyle(.plain)
+                        .animation(.easeInOut(duration: 0.2), value: pdfExported)
                     }
                 }
                 .padding(20)

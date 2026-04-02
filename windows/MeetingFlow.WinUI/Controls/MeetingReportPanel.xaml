@@ -63,7 +63,7 @@
                                VerticalAlignment="Center"/>
                 </StackPanel>
 
-                <!-- Action buttons: Copy, Export, Dismiss -->
+                <!-- Action buttons: Copy, Export PDF, Dismiss -->
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                     <!-- Copy -->
                     <Button x:Name="CopyButton"
@@ -75,6 +75,19 @@
                         <FontIcon x:Name="CopyIcon"
                                   FontFamily="Segoe Fluent Icons"
                                   Glyph="&#xE8C8;"
+                                  FontSize="11"
+                                  Foreground="{StaticResource TextSecondary}"/>
+                    </Button>
+                    <!-- Export PDF -->
+                    <Button x:Name="ExportPdfButton"
+                            Click="ExportPdfButton_Click"
+                            Width="26" Height="26" Padding="0"
+                            CornerRadius="13"
+                            Background="Transparent" BorderThickness="0"
+                            ToolTipService.ToolTip="Export report as PDF">
+                        <FontIcon x:Name="ExportPdfIcon"
+                                  FontFamily="Segoe Fluent Icons"
+                                  Glyph="&#xEDE1;"
                                   FontSize="11"
                                   Foreground="{StaticResource TextSecondary}"/>
                     </Button>
@@ -173,7 +186,7 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- Answers (purple icon, sparkles) -->
+                        <!-- Avg Words (purple icon) -->
                         <Border Grid.Column="2" x:Name="StatCard2"
                                 CornerRadius="{StaticResource SmallRadius}"
                                 BorderThickness="1" Padding="0,12">
@@ -185,17 +198,17 @@
                             </Border.BorderBrush>
                             <StackPanel Spacing="4" HorizontalAlignment="Center">
                                 <FontIcon FontFamily="Segoe Fluent Icons"
-                                          Glyph="&#xE9D9;"
+                                          Glyph="&#xE8BD;"
                                           FontSize="14"
                                           Foreground="{StaticResource AccentPurple}"
                                           HorizontalAlignment="Center"/>
-                                <TextBlock x:Name="StatAnswers"
-                                           Text="0"
+                                <TextBlock x:Name="StatAvgWords"
+                                           Text="—"
                                            FontSize="18" FontWeight="Bold"
                                            FontFamily="Segoe UI Variable Small"
                                            Foreground="{StaticResource TextPrimary}"
                                            HorizontalAlignment="Center"/>
-                                <TextBlock Text="ANSWERS"
+                                <TextBlock Text="AVG WORDS"
                                            FontSize="8" FontWeight="Bold"
                                            FontFamily="Segoe UI Variable Small"
                                            Foreground="{StaticResource TextSecondary}"
@@ -236,6 +249,68 @@
                             </StackPanel>
                         </Border>
                     </Grid>
+
+                    <!-- ── CONVERSATION BALANCE ── -->
+                    <!-- macOS: Interviewer vs Candidate turn ratio split bar -->
+                    <StackPanel x:Name="BalanceSection" Spacing="8">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon FontFamily="Segoe Fluent Icons"
+                                      Glyph="&#xE8F4;"
+                                      FontSize="10" FontWeight="Bold"
+                                      Foreground="{StaticResource AccentBlue}"/>
+                            <TextBlock Text="CONVERSATION BALANCE"
+                                       FontSize="10" FontWeight="Bold"
+                                       FontFamily="Segoe UI Variable Small"
+                                       Foreground="{StaticResource TextSecondary}"
+                                       CharacterSpacing="40"/>
+                        </StackPanel>
+
+                        <!-- Split bar: speaker (blue) | candidate (green) -->
+                        <Grid x:Name="BalanceBarContainer" Height="8" CornerRadius="4">
+                            <Grid.Background>
+                                <SolidColorBrush Color="#1AFFFFFF"/>
+                            </Grid.Background>
+                            <Grid HorizontalAlignment="Left" Height="8"
+                                  x:Name="BalanceSpeakerFill" CornerRadius="4,0,0,4">
+                                <Grid.Background>
+                                    <SolidColorBrush Color="#665B9BFF"/>
+                                </Grid.Background>
+                            </Grid>
+                        </Grid>
+
+                        <!-- Labels row -->
+                        <StackPanel Orientation="Horizontal" Spacing="16">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <Border Width="8" Height="8" CornerRadius="4">
+                                    <Border.Background>
+                                        <SolidColorBrush Color="#665B9BFF"/>
+                                    </Border.Background>
+                                </Border>
+                                <TextBlock x:Name="BalanceSpeakerLabel"
+                                           Text="Interviewer"
+                                           FontSize="10"
+                                           FontFamily="Segoe UI Variable Small"
+                                           Foreground="{StaticResource TextSecondary}"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <Border Width="8" Height="8" CornerRadius="4">
+                                    <Border.Background>
+                                        <SolidColorBrush Color="#6610B981"/>
+                                    </Border.Background>
+                                </Border>
+                                <TextBlock x:Name="BalanceCandidateLabel"
+                                           Text="You"
+                                           FontSize="10"
+                                           FontFamily="Segoe UI Variable Small"
+                                           Foreground="{StaticResource TextSecondary}"/>
+                            </StackPanel>
+                            <TextBlock x:Name="BalanceWordsLabel"
+                                       Text=""
+                                       FontSize="10"
+                                       FontFamily="Segoe UI Variable Small"
+                                       Foreground="{StaticResource TextDimmed}"/>
+                        </StackPanel>
+                    </StackPanel>
 
                     <!-- ── QUESTION BREAKDOWN ── -->
                     <!-- macOS: "QUESTION BREAKDOWN" + CategoryBar rows -->
@@ -400,18 +475,39 @@
 
                         <!-- Mini-stats row -->
                         <StackPanel Orientation="Horizontal" Spacing="24">
-                            <StackPanel Spacing="2">
-                                <TextBlock x:Name="PerfLatency"
-                                           Text="—"
-                                           FontSize="13" FontWeight="SemiBold"
-                                           FontFamily="Cascadia Mono"
-                                           Foreground="{StaticResource TextPrimary}"/>
+                            <!-- Avg Response + color-coded badge -->
+                            <StackPanel Spacing="4">
+                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <TextBlock x:Name="PerfLatency"
+                                               Text="—"
+                                               FontSize="13" FontWeight="SemiBold"
+                                               FontFamily="Cascadia Mono"
+                                               Foreground="{StaticResource TextPrimary}"/>
+                                    <Border x:Name="LatencyBadge"
+                                            CornerRadius="6" Padding="5,1"
+                                            Visibility="Collapsed">
+                                        <TextBlock x:Name="LatencyBadgeText"
+                                                   FontSize="9" FontWeight="SemiBold"
+                                                   FontFamily="Segoe UI Variable Small"/>
+                                    </Border>
+                                </StackPanel>
                                 <TextBlock Text="Avg Response"
                                            FontSize="9" FontWeight="Medium"
                                            FontFamily="Segoe UI Variable Small"
                                            Foreground="{StaticResource TextSecondary}"/>
                             </StackPanel>
-                            <StackPanel Spacing="2">
+                            <StackPanel Spacing="4">
+                                <TextBlock x:Name="PerfAiResponses"
+                                           Text="—"
+                                           FontSize="13" FontWeight="SemiBold"
+                                           FontFamily="Cascadia Mono"
+                                           Foreground="{StaticResource TextPrimary}"/>
+                                <TextBlock Text="AI Responses"
+                                           FontSize="9" FontWeight="Medium"
+                                           FontFamily="Segoe UI Variable Small"
+                                           Foreground="{StaticResource TextSecondary}"/>
+                            </StackPanel>
+                            <StackPanel Spacing="4">
                                 <TextBlock x:Name="PerfTokens"
                                            Text="—"
                                            FontSize="13" FontWeight="SemiBold"
@@ -422,7 +518,7 @@
                                            FontFamily="Segoe UI Variable Small"
                                            Foreground="{StaticResource TextSecondary}"/>
                             </StackPanel>
-                            <StackPanel Spacing="2">
+                            <StackPanel Spacing="4">
                                 <TextBlock x:Name="PerfCost"
                                            Text="—"
                                            FontSize="13" FontWeight="SemiBold"

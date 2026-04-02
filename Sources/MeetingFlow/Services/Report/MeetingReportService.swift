@@ -176,6 +176,12 @@ public final class MeetingReportService: ObservableObject {
             return nil
         }
 
+        // AppKit's NSAttributedString.draw(at:) requires an active NSGraphicsContext.
+        // Without this, short text lines silently fail to render in the PDF.
+        let nsGraphicsContext = NSGraphicsContext(cgContext: pdfContext, flipped: false)
+        NSGraphicsContext.current = nsGraphicsContext
+        defer { NSGraphicsContext.current = nil }
+
         var currentY: CGFloat = pageHeight - margin
         let contentWidth = pageWidth - margin * 2
 
@@ -260,7 +266,10 @@ public final class MeetingReportService: ObservableObject {
         drawText("Duration: \(report.formattedDuration)", x: margin + 10, fontSize: 12)
         drawText("Interviewer Questions: \(report.interviewerQuestions)", x: margin + 10, fontSize: 12)
         drawText("Your Responses: \(report.candidateResponses)", x: margin + 10, fontSize: 12)
-        drawText("AI Responses Generated: \(report.aiResponsesGenerated)", x: margin + 10, fontSize: 12)
+        if report.avgCandidateWordCount > 0 {
+            drawText("Avg Words per Answer: ~\(report.avgCandidateWordCount)", x: margin + 10, fontSize: 12)
+        }
+        drawText("AI Assists: \(report.aiResponsesGenerated)", x: margin + 10, fontSize: 12)
         drawText("Avg Confidence: \(String(format: "%.0f%%", report.avgConfidence * 100))", x: margin + 10, fontSize: 12)
         drawText("Avg Response Time: \(report.avgResponseLatencyMs)ms", x: margin + 10, fontSize: 12)
         currentY -= 16

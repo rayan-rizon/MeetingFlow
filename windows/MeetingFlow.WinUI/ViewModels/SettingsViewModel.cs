@@ -7,6 +7,7 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using System.Windows.Input;
+using MeetingFlow.WinUI.Models;
 using MeetingFlow.WinUI.Services;
 
 namespace MeetingFlow.WinUI.ViewModels;
@@ -55,9 +56,38 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         OpenBillingPortalCommand = new WinUIRelayCommand(() =>
             Process.Start(new ProcessStartInfo { FileName = "https://billing.stripe.com/p/login/test", UseShellExecute = true }));
 
+        DeleteSessionCommand = new WinUIRelayCommand<SessionHistoryItem>(item =>
+        {
+            if (item is null) return;
+            SessionStore.Shared.Delete(item.Session.Id);
+            Sessions.Remove(item);
+            if (SelectedSession?.Session.Id == item.Session.Id)
+                SelectedSession = null;
+            OnPropertyChanged(nameof(SessionCountText));
+        });
+
+        SelectSessionCommand = new WinUIRelayCommand<SessionHistoryItem>(item =>
+        {
+            SelectedSession = item;
+        });
+
         SupabaseService.Shared.PropertyChanged += HandleSupabaseStateChanged;
         EventBus.Shared.OnResponseComplete += _ => OnPropertyChanged(nameof(SessionStatsText));
         EventBus.Shared.OnSessionEvent += _ => OnPropertyChanged(nameof(SessionStatsText));
+    }
+
+    /// <summary>Load sessions from disk — call when the History tab becomes visible.</summary>
+    public void LoadSessions()
+    {
+        Sessions.Clear();
+        var all = SessionStore.Shared.LoadAll();
+        foreach (var s in all)
+        {
+            var report = s.Report is not null ? MeetingReportModel.Build(s) : null;
+            Sessions.Add(new SessionHistoryItem(s, report));
+        }
+        OnPropertyChanged(nameof(SessionCountText));
+        OnPropertyChanged(nameof(HasAnySessions));
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -82,9 +112,48 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
 
     // ── Session History ───────────────────────────────────────
     public ObservableCollection<string> SessionHistory { get; } = [];
-    public string SessionCountText => $"{SessionHistory.Count} sessions";
+    public ObservableCollection<SessionHistoryItem> Sessions { get; } = [];
+    public string SessionCountText => $"{Sessions.Count} sessions";
     public string SessionStatsText => $"Cache: {ResponseCache.Shared.Count} entries";
     public string CacheStatusText => $"{ResponseCache.Shared.Count} entries | {ResponseCache.Shared.EstimatedSizeBytes / 1024.0:F0} KB";
+
+    private SessionHistoryItem? _selectedSession;
+    public SessionHistoryItem? SelectedSession
+    {
+        get => _selectedSession;
+        set
+        {
+            if (SetField(ref _selectedSession, value))
+            {
+                OnPropertyChanged(nameof(HasSelectedSession));
+                OnPropertyChanged(nameof(SelectedTranscriptTurns));
+                OnPropertyChanged(nameof(SelectedReport));
+                OnPropertyChanged(nameof(SelectedReportAvailable));
+                OnPropertyChanged(nameof(SelectedSessionProfile));
+                OnPropertyChanged(nameof(SelectedSessionDateLine));
+                SelectedSessionTab = 0; // Reset to transcript tab
+            }
+        }
+    }
+
+    private int _selectedSessionTab;
+    public int SelectedSessionTab
+    {
+        get => _selectedSessionTab;
+        set => SetField(ref _selectedSessionTab, value);
+    }
+
+    public bool HasSelectedSession => _selectedSession is not null;
+    public bool HasAnySessions => Sessions.Count > 0;
+    public string SelectedSessionProfile => _selectedSession?.ProfileName ?? string.Empty;
+    public string SelectedSessionDateLine => _selectedSession is { } s
+        ? $"{s.DateText} · {s.QuestionCountText}" : string.Empty;
+    public IReadOnlyList<ConversationTurn> SelectedTranscriptTurns => _selectedSession?.Session.Turns ?? [];
+    public MeetingReportModel? SelectedReport => _selectedSession?.Report;
+    public bool SelectedReportAvailable => _selectedSession?.Report is not null;
+
+    public ICommand DeleteSessionCommand { get; }
+    public ICommand SelectSessionCommand { get; }
 
     // ── Profile ───────────────────────────────────────────────
     public string ProfileName
@@ -435,7 +504,10 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
 
     private void DeleteAllSessions()
     {
+        SessionStore.Shared.DeleteAll();
         SessionHistory.Clear();
+        Sessions.Clear();
+        SelectedSession = null;
         OnPropertyChanged(nameof(SessionCountText));
     }
 

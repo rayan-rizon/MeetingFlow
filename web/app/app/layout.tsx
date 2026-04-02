@@ -13,14 +13,14 @@ export default async function AppLayout({
   } = await supabase.auth.getUser();
 
   if (!user) {
-    redirect("/auth?next=/app");
+    redirect("/sign-in?next=/app");
   }
 
   return (
     <main className="mx-auto max-w-7xl px-6 py-12 md:px-10 lg:px-12">
       <div className="mb-10 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.3em] text-amber-300">
+          <p className="text-xs font-semibold uppercase tracking-[0.3em] text-ember-300">
             Account Workspace
           </p>
           <h1 className="mt-3 font-display text-4xl tracking-tight text-shell md:text-5xl">

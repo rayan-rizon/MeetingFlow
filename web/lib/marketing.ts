@@ -10,52 +10,57 @@ export const stackBadges = [
 export const capabilityCards = [
   {
     id: "native",
-    title: "Native desktop clients",
-    body: "macOS and Windows with native audio capture and performance.",
+    title: "Native desktop runtime",
+    body:
+      "Meeting Flow ships as native clients on macOS and Windows, with platform-specific audio capture and UI behavior.",
     points: [
-      "Swift/AppKit on macOS",
-      "WinUI 3 with WPF fallback",
-      "Shared Rust core"
+      "macOS uses Swift/AppKit with SwiftUI surfaces",
+      "Windows targets WinUI 3 with a maintained WPF fallback",
+      "Shared domain logic is exposed through Rust bindings"
     ]
   },
   {
     id: "speech",
-    title: "Hybrid transcription",
-    body: "Local + cloud speech pipelines, usage-controlled.",
+    title: "Hybrid speech pipeline",
+    body:
+      "The app combines local transcription engines with optional cloud transcription through the authenticated proxy path.",
     points: [
-      "Dual-source audio capture",
-      "Subscription-gated cloud access",
-      "Local fallback ready"
+      "Dual-source capture for microphone and system audio",
+      "Turn attribution and speech-activity handling in STT service",
+      "Cloud transcription is usage-gated by subscription state"
     ]
   },
   {
     id: "context",
-    title: "Context-first responses",
-    body: "Setup profile shapes every answer. Consistent per user.",
+    title: "Context-aware response flow",
+    body:
+      "Profiles, session history, and prompt assembly are scoped per account so response behavior stays consistent.",
     points: [
-      "Profile-driven personalization",
-      "Per-account session state",
-      "Streamed via proxy"
+      "Setup profile drives persona and meeting preferences",
+      "Session and cache state are stored per authenticated user",
+      "Response generation streams through the Supabase proxy"
     ]
   },
   {
     id: "billing",
-    title: "Account control",
-    body: "Setup, billing, and credential management in one place.",
+    title: "Account and billing control surface",
+    body:
+      "The web app handles onboarding, setup, subscription management, and download distribution for native clients.",
     points: [
-      "Email or Google auth",
-      "Stripe-powered checkout",
-      "Usage dashboard"
+      "Authentication via Supabase with email/password or Google",
+      "Stripe checkout and customer portal edge functions",
+      "Usage summaries and plan limits in account workspace"
     ]
   },
   {
     id: "sync",
-    title: "Mobile companion",
-    body: "Mirror live hints to your phone on the same network.",
+    title: "Local network mobile sync",
+    body:
+      "A built-in local web server can mirror live hints to a phone browser on the same network.",
     points: [
-      "Local network only",
-      "Instant WebSocket sync",
-      "Pairing-token secured"
+      "Random local port with generated pairing secret",
+      "WebSocket push from desktop session to companion page",
+      "Designed for LAN usage instead of public internet hosting"
     ]
   }
 ];
@@ -63,47 +68,50 @@ export const capabilityCards = [
 export const workflowSteps = [
   {
     step: "01",
-    title: "Sign up",
-    body: "Email or Google—instant account setup."
+    title: "Create an account",
+    body:
+      "Sign in with email/password or Google, then access the account workspace in the web control surface."
   },
   {
     step: "02",
-    title: "Configure profile",
-    body: "Role, context, and language—shape your responses."
+    title: "Configure setup profile",
+    body:
+      "Define role, company context, resume details, and language preferences so prompts are tailored correctly."
   },
   {
     step: "03",
-    title: "Launch app",
-    body: "macOS or Windows. Stay signed in, start live."
+    title: "Run the native app",
+    body:
+      "Launch the macOS or Windows client, sign in with the same account, and start a meeting workflow."
   }
 ];
 
 export const securityPoints = [
-  "Tokens in Keychain (macOS) or Credential Manager (Windows)",
-  "All cloud calls proxied through Supabase auth",
-  "Session data scoped per user",
-  "Mobile Sync uses pairing tokens"
+  "Tokens are stored in Keychain (macOS) or Windows Credential Manager.",
+  "Cloud AI and transcription calls are proxied through authenticated Supabase endpoints.",
+  "Profile, cache, and session artifacts are scoped per user account directory.",
+  "Mobile Sync pairing relies on a generated local access token."
 ];
 
 export const landingFaq = [
   {
-    question: "Is the web app the runtime?",
+    question: "Is the web app the live meeting runtime?",
     answer:
-      "No. The web app manages account, billing, and setup. Live capture and overlays run in the native desktop app."
+      "No. The web app is the account and billing layer. Live capture, transcription orchestration, and overlays run in the native desktop clients."
   },
   {
-    question: "How do plan changes work?",
+    question: "How are plan changes handled?",
     answer:
-      "Stripe checkout and portal via Supabase. Usage limits update instantly."
+      "Checkout and customer-portal flows run through Stripe via Supabase edge functions, and subscription state is reflected in account usage gating."
   },
   {
-    question: "What's Mobile Sync?",
+    question: "What is Mobile Sync?",
     answer:
-      "Local-network phone companion. Same network, pairing tokens only."
+      "Mobile Sync is a local-network companion view served from your desktop app with a pairing secret. It is intended for same-network usage."
   },
   {
-    question: "What workflows are supported?",
+    question: "What usage scenarios are supported?",
     answer:
-      "Practice, mock interviews, study. Follow your platform and institution rules."
+      "Repository guidance positions Meeting Flow for lawful practice, mock interview, and study workflows. Users are responsible for following platform and institutional rules."
   }
 ];

@@ -6,11 +6,29 @@
   color-scheme: dark;
   --font-display: "Sora", "Avenir Next", "Segoe UI", sans-serif;
   --font-body: "Manrope", "Avenir Next", "Segoe UI", sans-serif;
+  --brand: #f6a50d;
+  --brand-dim: rgba(246, 165, 13, 0.12);
+  --brand-glow: rgba(246, 165, 13, 0.32);
   --obsidian-950: #050505;
-  --obsidian-900: #0b0b0b;
-  --obsidian-850: #121212;
-  --gilt-400: #f4c74f;
-  --gilt-500: #e3ab33;
+  --obsidian-900: #080808;
+  --obsidian-850: #111213;
+  --gilt-400: #f6a50d;
+  --gilt-500: #d97706;
+  --display-large: 3.5rem;
+  --display-medium: 2.75rem;
+  --display-small: 2.25rem;
+  --headline-large: 2rem;
+  --headline-medium: 1.75rem;
+  --headline-small: 1.5rem;
+  --title-large: 1.375rem;
+  --title-medium: 1rem;
+  --title-small: 0.875rem;
+  --body-large: 1rem;
+  --body-medium: 0.875rem;
+  --body-small: 0.75rem;
+  --label-large: 0.875rem;
+  --label-medium: 0.75rem;
+  --label-small: 0.6875rem;
 }
 
 html {
@@ -22,7 +40,7 @@ html {
 body {
   background:
     radial-gradient(circle at 16% 8%, rgba(242, 202, 80, 0.12), transparent 38%),
-    radial-gradient(circle at 82% 18%, rgba(244, 147, 56, 0.1), transparent 34%),
+    radial-gradient(circle at 82% 18%, rgba(246, 165, 13, 0.1), transparent 34%),
     linear-gradient(160deg, var(--obsidian-950), var(--obsidian-900) 46%, var(--obsidian-850));
 }
 
@@ -50,24 +68,27 @@ body {
   }
 }
 
-  @keyframes pulse-subtle {
-    0%, 100% {
-      opacity: 1;
-    }
-    50% {
-      opacity: 0.8;
-    }
+@keyframes fade-up-soft {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 24px, 0);
   }
-
-  @keyframes shimmer {
-    0% {
-      background-position: -1000px 0;
-    }
-    100% {
-      background-position: 1000px 0;
-    }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
   }
+}
 
+@keyframes fade-in-soft {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@layer utilities {
   .shadow-halo {
     box-shadow:
       0 0 0 1px rgba(255, 255, 255, 0.05),
@@ -95,14 +116,16 @@ body {
     animation: ambient-float-delayed 11s ease-in-out infinite;
   }
 
-  .animate-pulse-subtle {
-    animation: pulse-subtle 3s ease-in-out infinite;
+  .animate-fade-up-soft {
+    opacity: 0;
+    animation: fade-up-soft 0.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
   }
 
-  .animate-shimmer {
-    animation: shimmer 2s infinite;
-    background-size: 1000px 100%;
+  .animate-fade-in-soft {
+    opacity: 0;
+    animation: fade-in-soft 0.75s ease forwards;
   }
+}
 
 ::selection {
   background: rgba(251, 191, 36, 0.35);

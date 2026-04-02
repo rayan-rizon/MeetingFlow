@@ -15,7 +15,7 @@ export function AuthButton({
   if (!isAuthenticated) {
     return (
       <Link
-        href="/auth"
+        href="/sign-in"
         className="rounded-full bg-white px-5 py-2 text-sm font-bold text-slate-950 transition-all hover:scale-105 active:scale-95 shadow-lg shadow-white/5"
       >
         Sign in

@@ -60,6 +60,9 @@ public final class STTService: ObservableObject {
     /// True when the system audio pipeline has active VAD speech or energy within the 2s window.
     /// Allows the speaker bubble to appear before the first partial word arrives.
     @Published public private(set) var isSpeakerSpeechActive: Bool = false
+    /// True when the candidate bubble should be hidden because live mic text is judged
+    /// to be speaker bleed-through while the speaker currently has priority.
+    @Published public private(set) var isCandidateLiveTranscriptSuppressed: Bool = false
     
     /// Timestamp of the last successful transcription turn commit.
     /// Used by the UI to bridge the 'flicker' gap during history hand-off.
@@ -134,12 +137,12 @@ public final class STTService: ObservableObject {
     /// Diagnostic status string visible in UI.
     @Published public private(set) var systemAudioDiagnostic: String = "Not started"
 
+    // MARK: - System Audio Energy Tracking (Fast Lane)
+
     /// When the system audio pipeline last had a chunk with non-trivial energy.
     /// Updated on EVERY system audio chunk — no VAD delay.
     /// This is the primary signal for "the speaker is currently speaking."
     private var lastSystemAudioEnergyTime: Date?
-    /// Tracks consecutive chunks where mic is suppressed due to system audio dominance
-    private var micSuppressionStreak = 0
 
     /// Minimum RMS energy to consider system audio "active" (not silence/noise).
     /// Calibrated to sit above fan/AC noise floor while catching quiet speech.
@@ -165,6 +168,16 @@ public final class STTService: ObservableObject {
         guard isSystemAudioServiceRunning,
               let lastEnergy = lastSystemAudioEnergyTime else { return false }
         return Date().timeIntervalSince(lastEnergy) < systemAudioAttributionWindow
+    }
+
+    /// Shorter active window used specifically for mic suppression decisions.
+    /// Releases suppression faster (0.8s vs 2.0s) so the candidate can respond
+    /// promptly after the speaker stops. The full 2.0s window remains for
+    /// speaker bubble visibility where lingering is desirable.
+    private var isSystemAudioPlayingNowForSuppression: Bool {
+        guard isSystemAudioServiceRunning,
+              let lastEnergy = lastSystemAudioEnergyTime else { return false }
+        return Date().timeIntervalSince(lastEnergy) < AppConfig.systemAudioActiveWindowForSuppression
     }
 
     // MARK: - Simultaneous Speech — Grace Period
@@ -198,6 +211,11 @@ public final class STTService: ObservableObject {
     private var lastApplePartialUpdateTime: [AudioSource: Date] = [:]
     private let applePartialThrottleInterval: TimeInterval = 0.166 // ~6Hz updates
 
+    /// Throttle timestamp for system audio cloud partials.
+    /// Limits cloud API calls to at most 1 partial every 2 seconds for the speaker pipeline.
+    private var lastSystemCloudPartialTime: Date?
+    private var isReconcilingCandidateLiveTranscript = false
+
     /// Window for text-similarity de-duplication.
     private let textDeduplicationWindow: TimeInterval = 8.0
 
@@ -226,6 +244,7 @@ public final class STTService: ObservableObject {
         isSystemAudioServiceRunning = true
         warningMessage = nil // Clear "No System Audio" warning when it's activated
         systemAudioDiagnostic = "Active — waiting for audio"
+        reconcileCandidateLiveTranscriptSuppression()
         AppLogger.stt.info("🔊 System audio service STARTED — isSystemAudioServiceRunning=\(self.isSystemAudioServiceRunning)")
     }
 
@@ -247,6 +266,7 @@ public final class STTService: ObservableObject {
         lastMicTranscription = nil
         systemPipeline.reset()
         systemTurn.reset()
+        isCandidateLiveTranscriptSuppressed = false
         AppLogger.stt.info("⚠️ System audio service STOPPED — mic-only mode")
     }
 
@@ -259,7 +279,8 @@ public final class STTService: ObservableObject {
         var lastTranscribedFrameCount: Int = 0
         var isSpeechDetected: Bool = false
         var chunkCount: Int = 0
-        var processingTask: Task<Void, Never>?
+        var partialProcessingTask: Task<Void, Never>?
+        var finalProcessingTask: Task<Void, Never>?
 
         /// Monotonically increasing counter incremented on every new transcription task.
         /// Used to detect and discard stale partial results — fixes the race condition
@@ -271,7 +292,10 @@ public final class STTService: ObservableObject {
 
         /// Tracks the longest partial transcript length seen in the current turn
         /// to prevent bubble "shrink-grow" jitter during re-transcription.
-        var partialPeakLength: Int = 0 
+        var partialPeakLength: Int = 0
+        /// When the peak was last increased. Used for time-based decay
+        /// to prevent a stale peak from permanently blocking shorter valid text.
+        var partialPeakLastUpdateTime: Date?
 
         func reset() {
             vad.reset()
@@ -279,11 +303,14 @@ public final class STTService: ObservableObject {
             lastTranscribedFrameCount = 0
             isSpeechDetected = false
             chunkCount = 0
-            processingTask?.cancel()
-            processingTask = nil
+            partialProcessingTask?.cancel()
+            partialProcessingTask = nil
+            finalProcessingTask?.cancel()
+            finalProcessingTask = nil
             transcriptionGeneration = 0
             speechStartTime = nil
             partialPeakLength = 0
+            partialPeakLastUpdateTime = nil
         }
 
         /// Discard buffered speech without full VAD reset.
@@ -291,11 +318,14 @@ public final class STTService: ObservableObject {
             speechFrames.removeAll()
             lastTranscribedFrameCount = 0
             isSpeechDetected = false
-            processingTask?.cancel()
-            processingTask = nil
+            partialProcessingTask?.cancel()
+            partialProcessingTask = nil
+            finalProcessingTask?.cancel()
+            finalProcessingTask = nil
             transcriptionGeneration = 0
             speechStartTime = nil
             partialPeakLength = 0
+            partialPeakLastUpdateTime = nil
         }
     }
 
@@ -334,10 +364,12 @@ public final class STTService: ObservableObject {
         refreshCloudTranscribing()
         micLevel = 0.0
         isSpeakerSpeechActive = false
+        isCandidateLiveTranscriptSuppressed = false
         systemAudioConsecutiveActiveChunks = 0
         lastMicSpeechEndTime = nil
         lastSpeakerSpeechEndTime = nil
         lastApplePartialUpdateTime.removeAll()
+        lastSystemCloudPartialTime = nil
 
         // Subscribe to microphone audio
         EventBus.shared.subscribeToAudioChunks { [weak self] chunk in
@@ -395,6 +427,7 @@ public final class STTService: ObservableObject {
         isSpeechDetected = false
         micLevel = 0.0
         isSpeakerSpeechActive = false
+        isCandidateLiveTranscriptSuppressed = false
         systemAudioConsecutiveActiveChunks = 0
         cancellables.removeAll()
         micPipeline.reset()
@@ -411,6 +444,7 @@ public final class STTService: ObservableObject {
         systemAudioLevel = 0.0
         lastMicSpeechEndTime = nil
         lastSpeakerSpeechEndTime = nil
+        lastSystemCloudPartialTime = nil
         refreshCloudTranscribing()
         stopSilenceTimer()
         AppLogger.stt.info("STTService: stopped listening")
@@ -578,28 +612,32 @@ public final class STTService: ObservableObject {
             // This is the EARLIEST possible suppression point — prevents bleed-through
             // from reaching VAD, transcription, or the UI.
             if isSystemAudioServiceRunning && isSystemAudioPlayingNow {
-                let micIsDeliberatelySpeaking = micRMS > systemAudioLevel * 2.5
+                // Absolute threshold: candidate speaking at normal mic volume regardless of
+                // system audio level (handles simultaneous speech — both talking at once).
+                let micIsDeliberatelySpeaking = Self.isMicDominantForSpeakerPriority(
+                    micLevel: micRMS,
+                    systemAudioLevel: systemAudioLevel
+                )
                 if !micIsDeliberatelySpeaking {
-                    // Start or continue the suppression streak
-                    micSuppressionStreak += 1
-                    
-                    // Allow a short grace period (e.g., 3 chunks / ~250ms) before 
-                    // destroying the candidate's accrued speech.
-                    if micSuppressionStreak > 3 {
-                        // Flush any mic speech that accumulated before system audio started
-                        if micPipeline.isSpeechDetected || !micPipeline.speechFrames.isEmpty {
+                    // Only flush the mic pipeline after SUSTAINED system audio activity.
+                    // AppConfig.systemAudioFlushGraceChunks (= 2, ≈ 0.6 s) was defined for
+                    // this purpose but was never checked here — fixing that now.
+                    // This prevents a single system-audio chunk (cough, keystroke, brief audio)
+                    // from wiping the candidate's in-progress partial mid-sentence.
+                    if systemAudioConsecutiveActiveChunks >= AppConfig.systemAudioFlushGraceChunks {
+                        // Don't flush if the candidate already has confirmed text in this turn —
+                        // they started speaking before the speaker, so this is genuine simultaneous speech.
+                        let hasMicConfirmedText = !confirmedMicTranscript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        if !hasMicConfirmedText && (micPipeline.isSpeechDetected || !micPipeline.speechFrames.isEmpty) {
                             micPipeline.flushSpeech()
                             partialTranscript = ""
                             isSpeechDetected = false
-                            AppLogger.stt.debug("🎤 Mic suppressed — system audio dominant (streak=\(self.micSuppressionStreak) mic=\(String(format: "%.4f", micRMS)) sys=\(String(format: "%.4f", self.systemAudioLevel)))")
+                            AppLogger.stt.debug("🎤 Mic flushed — sustained system audio (chunks=\(self.systemAudioConsecutiveActiveChunks) mic=\(String(format: "%.4f", micRMS)) sys=\(String(format: "%.4f", self.systemAudioLevel)))")
                         }
                     }
-                    return  // Drop this mic chunk entirely from VAD processing
-                } else {
-                    micSuppressionStreak = 0 // User is talking loudly over the system audio
+                    reconcileCandidateLiveTranscriptSuppression()
+                    return  // Drop this mic chunk (flush only after grace period above)
                 }
-            } else {
-                micSuppressionStreak = 0 // No system audio playing
             }
         }
 
@@ -669,9 +707,41 @@ public final class STTService: ObservableObject {
                 let transcriptionEngineRaw = UserDefaults.standard.string(forKey: "transcriptionEngine") ?? TranscriptionEngine.whisper.rawValue
                 let currentEngine = TranscriptionEngine(rawValue: transcriptionEngineRaw) ?? .whisper
                 
-                if currentEngine != .gpt4oMiniTranscribe {
-                    // "Latest wins" — cancel stale partial task before starting a new one.
-                    pipeline.processingTask?.cancel()
+                // Determine whether to fire a new partial transcription task.
+                let shouldFirePartial: Bool = {
+                    // ── Speaker (system audio) pipeline ───────────────────────────────
+                    // NEVER use "latest-wins" cancellation here.
+                    // Whisper inference takes 1–3 s per segment. Firing and cancelling
+                    // a new partial every 0.3 s means EVERY partial is cancelled before
+                    // it returns — so the speaker bubble shows nothing until speech ends.
+                    // Fix: wait for the in-flight partial to finish, then fire the next.
+                    // This delivers a text update every ~Whisper-latency seconds (~1–2 s)
+                    // which is far better than "only on pause".
+                    if source == .systemAudio {
+                        if pipeline.partialProcessingTask != nil { return false }
+                        // Cloud engine: also throttle to respect rate limits
+                        if currentEngine == .gpt4oMiniTranscribe {
+                            let minCloudPartialInterval: TimeInterval = 2.0
+                            if let lastPartial = lastSystemCloudPartialTime,
+                               Date().timeIntervalSince(lastPartial) < minCloudPartialInterval {
+                                return false
+                            }
+                            lastSystemCloudPartialTime = Date()
+                        }
+                        return true
+                    }
+                    // ── Candidate (microphone) pipeline ───────────────────────────────
+                    // No cloud partials (rate-limit protection).
+                    // Local engines use "latest wins" — cancel stale partial, start fresh.
+                    return currentEngine != .gpt4oMiniTranscribe
+                }()
+
+                if shouldFirePartial {
+                    // Mic pipeline: "latest wins" — cancel stale partial, start with newest audio.
+                    // Speaker pipeline: never cancel (must complete to show text mid-sentence).
+                    if source == .microphone {
+                        pipeline.partialProcessingTask?.cancel()
+                    }
 
                     // Increment generation counter so stale results can be detected and discarded.
                     pipeline.transcriptionGeneration += 1
@@ -683,8 +753,16 @@ public final class STTService: ObservableObject {
                     pipeline.lastTranscribedFrameCount = pipeline.speechFrames.count
 
                     let capturedSource = source
-                    pipeline.processingTask = Task { [weak self] in
+                    pipeline.partialProcessingTask = Task { [weak self] in
                         await self?.transcribe(samples: samplesToTranscribe, isFinal: false, source: capturedSource, generation: generation)
+                        await MainActor.run { [weak self] in
+                            guard let self else { return }
+                            if capturedSource == .microphone, self.micPipeline.transcriptionGeneration == generation {
+                                self.micPipeline.partialProcessingTask = nil
+                            } else if capturedSource == .systemAudio, self.systemPipeline.transcriptionGeneration == generation {
+                                self.systemPipeline.partialProcessingTask = nil
+                            }
+                        }
                     }
                 }
             }
@@ -732,7 +810,8 @@ public final class STTService: ObservableObject {
             // It will be reset when the NEXT speech segment begins.
 
             // Cancel any in-progress streaming partial — final takes priority.
-            pipeline.processingTask?.cancel()
+            pipeline.partialProcessingTask?.cancel()
+            pipeline.partialProcessingTask = nil
 
             // Increment generation so any in-flight partial result is discarded.
             pipeline.transcriptionGeneration += 1
@@ -753,13 +832,13 @@ public final class STTService: ObservableObject {
                 }
             }
 
-            pipeline.processingTask = Task { [weak self] in
+            pipeline.finalProcessingTask = Task { [weak self] in
                 await self?.transcribe(samples: finalSamples, isFinal: true, source: capturedSource, generation: generation)
                 
                 await MainActor.run { [weak self] in
                     guard let self = self else { return }
                     if capturedSource == .microphone {
-                        self.micPipeline.processingTask = nil
+                        self.micPipeline.finalProcessingTask = nil
                         self.isMicTranscribing = false
                         if self.micTurn.deferredCommitRequestID == generation {
                             self.micTurn.deferredCommitRequestID = nil
@@ -767,7 +846,7 @@ public final class STTService: ObservableObject {
                             self.commitPendingTurn(source: .microphone)
                         }
                     } else {
-                        self.systemPipeline.processingTask = nil
+                        self.systemPipeline.finalProcessingTask = nil
                         self.isSystemTranscribing = false
                         if self.systemTurn.deferredCommitRequestID == generation {
                             self.systemTurn.deferredCommitRequestID = nil
@@ -806,6 +885,8 @@ public final class STTService: ObservableObject {
                 isSpeakerSpeechActive = nowActive
             }
         }
+
+        reconcileCandidateLiveTranscriptSuppression()
     }
 
     // MARK: - Transcription
@@ -861,21 +942,13 @@ public final class STTService: ObservableObject {
                         let prefix = turn.confirmedText.isEmpty ? "" : turn.confirmedText + " "
 
                         let fullPartial = prefix + partialText
-                        let pipeline = capturedSource == .microphone ? self.micPipeline : self.systemPipeline
-                        
-                        // ── Monotonic Growth Guard ──────────────────────────────────────
-                        // Ignore partials that are significantly shorter than the peak length.
-                        // This prevents "shrink-grow" jitter when engines re-calculate.
-                        // We ONLY apply non-empty partials to avoid vanishing bubbles at the start of a turn.
-                        if !partialText.isEmpty && partialText.count >= pipeline.partialPeakLength {
-                            pipeline.partialPeakLength = partialText.count
-                            
-                            if capturedSource == .microphone {
-                                self.setPartialTranscript(fullPartial, for: capturedSource)
-                                self.calculateWPM(text: partialText)
-                            } else {
-                                self.setPartialTranscript(fullPartial, for: capturedSource)
-                            }
+
+                        if !partialText.isEmpty {
+                            self.applyStreamingPartial(
+                                fullPartial: fullPartial,
+                                processedText: partialText,
+                                source: capturedSource
+                            )
                         }
                     }
                 }
@@ -980,6 +1053,13 @@ public final class STTService: ObservableObject {
             currentLanguage = envelope.detectedLanguage
             
             if isFinal {
+                // Reset partial peak on final — next partial starts fresh.
+                // Prevents unbounded peak growth across multiple VAD segments
+                // in a single turn, which causes the monotonic guard to reject valid partials.
+                let pipeline = source == .microphone ? micPipeline : systemPipeline
+                pipeline.partialPeakLength = 0
+                pipeline.partialPeakLastUpdateTime = nil
+
                 // Append this segment's text to the accumulated turn transcript.
                 // The confirmed transcript persists until the turn commit timer fires.
                 if source == .microphone {
@@ -1039,19 +1119,12 @@ public final class STTService: ObservableObject {
                 // Partial (streaming): show accumulated + current partial
                 let prefix = turn.confirmedText.isEmpty ? "" : turn.confirmedText + " "
                 let fullPartial = prefix + processedText
-                    
-                if source == .microphone {
-                    if processedText.count >= micPipeline.partialPeakLength {
-                        micPipeline.partialPeakLength = processedText.count
-                        setPartialTranscript(fullPartial, for: source)
-                        calculateWPM(text: processedText)
-                    }
-                } else {
-                    if processedText.count >= systemPipeline.partialPeakLength {
-                        systemPipeline.partialPeakLength = processedText.count
-                        setPartialTranscript(fullPartial, for: source)
-                    }
-                }
+
+                applyStreamingPartial(
+                    fullPartial: fullPartial,
+                    processedText: processedText,
+                    source: source
+                )
                 turn.finalState = .streaming
             }
 
@@ -1121,37 +1194,29 @@ public final class STTService: ObservableObject {
 
     private func setPartialTranscript(_ text: String, for source: AudioSource) {
         if source == .microphone {
-            // ── Energy-based mic suppression ──────────────────────────────────
-            // When system audio is actively playing (speaker speaking through
-            // speakers), the mic picks up bleed-through. Suppress ALL mic partials
-            // if the mic pipeline is currently being dominantly suppressed by system audio.
-            // This is language-agnostic and more reliable than text-similarity matching.
-            if isSystemAudioServiceRunning && micSuppressionStreak > 3 {
-                if !text.isEmpty {
-                    partialTranscript = ""
-                }
+            // ── Mic partial suppression during speaker speech ─────────────────
+            // The Mac mic physically picks up speaker audio from the speakers
+            // (bleed-through). Neither energy thresholds nor text-similarity can
+            // reliably catch every case: loud bleed-through fools energy checks,
+            // and the mic transcribes faster than the speaker pipeline produces
+            // text for comparison.
+            //
+            // Suppress ALL mic partials while the speaker is active. The candidate
+            // pipeline still runs — genuine candidate speech commits as final turns
+            // through the standard text-similarity dedup pipeline (which has the
+            // full speaker transcript to compare against by commit time).
+            // Uses the 2.0s active window to cover natural inter-sentence pauses.
+            if isSystemAudioServiceRunning && isSystemAudioPlayingNow && !text.isEmpty {
+                partialTranscript = ""
+                reconcileCandidateLiveTranscriptSuppression()
                 return
-            }
-
-            // Live Mic bleed suppression (text-similarity fallback):
-            // Catches cases where system audio energy has faded but the text
-            // is still a duplicate of what the interviewer said.
-            if isSystemAudioServiceRunning && !text.isEmpty {
-                let isBleed = Self.shouldSuppressMicDuplicateInterviewer(
-                    micText: text,
-                    systemTexts: [speakerPartialTranscript] + liveSystemTranscriptCandidates(),
-                    systemAudioEnabled: true,
-                    recentSystemActivity: true
-                )
-                if isBleed {
-                    partialTranscript = ""
-                    return
-                }
             }
             partialTranscript = text
         } else {
             speakerPartialTranscript = text
         }
+
+        reconcileCandidateLiveTranscriptSuppression()
     }
 
     private func beginCloudRequest(for source: AudioSource) {
@@ -1388,11 +1453,100 @@ public final class STTService: ObservableObject {
         return texts.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     }
 
+    private func provenSystemTranscriptCandidates() -> [String] {
+        var texts: [String] = []
+        texts.append(confirmedSpeakerTranscript)
+        if let lastSystemAudioTranscription {
+            texts.append(lastSystemAudioTranscription.text)
+        }
+        return texts.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    }
+
+    private func reconcileCandidateLiveTranscriptSuppression() {
+        guard !isReconcilingCandidateLiveTranscript else { return }
+        isReconcilingCandidateLiveTranscript = true
+        defer { isReconcilingCandidateLiveTranscript = false }
+
+        let speakerIsActive = isSystemAudioServiceRunning && (systemPipeline.isSpeechDetected || isSystemAudioPlayingNow)
+        let micDominant = Self.isMicDominantForSpeakerPriority(
+            micLevel: micLevel,
+            systemAudioLevel: systemAudioLevel
+        )
+        let shouldSuppressLiveTranscript = Self.shouldSuppressCandidateLiveTranscript(
+            candidateText: partialTranscript,
+            speakerTexts: liveSystemTranscriptCandidates(),
+            systemAudioEnabled: isSystemAudioServiceRunning,
+            speakerIsActive: speakerIsActive,
+            micDominant: micDominant
+        )
+
+        if isCandidateLiveTranscriptSuppressed != shouldSuppressLiveTranscript {
+            isCandidateLiveTranscriptSuppressed = shouldSuppressLiveTranscript
+        }
+
+        if shouldSuppressLiveTranscript && !partialTranscript.isEmpty {
+            partialTranscript = ""
+            AppLogger.stt.debug("🔇 Candidate live transcript hidden while speaker owns the turn")
+        }
+
+        if let lastMicTranscription,
+           Self.shouldRollbackCandidateConfirmedTranscript(
+                candidateText: lastMicTranscription.text,
+                speakerTexts: provenSystemTranscriptCandidates(),
+                systemAudioEnabled: isSystemAudioServiceRunning
+           ) {
+            rollbackDuplicate(for: .microphone, text: lastMicTranscription.text)
+            self.lastMicTranscription = nil
+            AppLogger.stt.info("🔇 Rolled back confirmed mic transcript after speaker confirmation")
+        }
+    }
+
+    private func applyStreamingPartial(
+        fullPartial: String,
+        processedText: String,
+        source: AudioSource
+    ) {
+        if source == .systemAudio {
+            // Speaker live transcription must keep moving even if the recognizer
+            // revises the sentence to something shorter. Applying the candidate-side
+            // monotonic anti-shrink rule here causes the speaker bubble to freeze
+            // after the first longer revision until the final transcript arrives.
+            systemPipeline.partialPeakLength = max(systemPipeline.partialPeakLength, processedText.count)
+            systemPipeline.partialPeakLastUpdateTime = Date()
+            setPartialTranscript(fullPartial, for: source)
+            return
+        }
+
+        // Candidate partials keep the anti-shrink guard to avoid obvious jumpiness.
+        if let lastUpdate = micPipeline.partialPeakLastUpdateTime,
+           Date().timeIntervalSince(lastUpdate) > 3.0 {
+            micPipeline.partialPeakLength = micPipeline.partialPeakLength / 2
+            micPipeline.partialPeakLastUpdateTime = Date()
+        }
+
+        let peakTolerance = max(15, micPipeline.partialPeakLength / 3)
+        if processedText.count >= micPipeline.partialPeakLength - peakTolerance {
+            micPipeline.partialPeakLength = max(micPipeline.partialPeakLength, processedText.count)
+            micPipeline.partialPeakLastUpdateTime = Date()
+            setPartialTranscript(fullPartial, for: source)
+            calculateWPM(text: processedText)
+        }
+    }
+
     /// Compute RMS energy of an audio buffer.
     nonisolated private static func computeRMS(_ samples: [Float]) -> Float {
         guard !samples.isEmpty else { return 0 }
         let sumOfSquares = samples.reduce(Float(0)) { $0 + $1 * $1 }
         return sqrt(sumOfSquares / Float(samples.count))
+    }
+
+    nonisolated static func isMicDominantForSpeakerPriority(
+        micLevel: Float,
+        systemAudioLevel: Float
+    ) -> Bool {
+        let micHasAbsoluteSpeech = micLevel > AppConfig.vadThreshold * 2.0
+        let micIsDominant = micLevel > systemAudioLevel * 1.5
+        return micHasAbsoluteSpeech || micIsDominant
     }
 
     /// Jaccard word-overlap similarity between two texts (0.0–1.0).
@@ -1447,6 +1601,82 @@ public final class STTService: ObservableObject {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    nonisolated static func candidateTextMatchesSpeakerText(
+        _ candidateText: String,
+        speakerTexts: [String]
+    ) -> Bool {
+        let normalizedMic = normalizedComparisonText(candidateText)
+        guard !normalizedMic.isEmpty else { return false }
+
+        let micWordCount = normalizedMic.split(separator: " ").count
+
+        // Use stricter threshold for non-English to prevent false suppression
+        let isNonEnglish = WhisperModelResolver.currentLanguageCode() != "en"
+        // English threshold lowered from 0.72 → 0.65: catches more bleed-through fragments
+        // while still allowing genuine simultaneous speech (different topic word sets).
+        let suppressThreshold: Double = isNonEnglish ? 0.92 : 0.65
+
+        let micWords = normalizedMic.split(separator: " ").map(String.init)
+
+        for speakerText in speakerTexts {
+            let normalizedSystem = normalizedComparisonText(speakerText)
+            guard !normalizedSystem.isEmpty else { continue }
+
+            if textSimilarity(normalizedMic, normalizedSystem) >= suppressThreshold {
+                return true
+            }
+
+            // Substring containment: if the entire mic text (up to 10 words) appears
+            // verbatim inside the speaker text, it's a fragment of the speaker's sentence.
+            if !isNonEnglish,
+               micWordCount <= 10,
+               normalizedMic.count >= 6,
+               (normalizedSystem.contains(normalizedMic) || normalizedMic.contains(normalizedSystem)) {
+                return true
+            }
+
+            // One-sided containment ratio: if ≥60% of mic words appear in the system
+            // text, it's almost certainly acoustic bleed-through — the mic picked up a
+            // fragment of the speaker's audio. Jaccard misses this when mic text is short
+            // relative to the full speaker utterance (e.g., 5 of 8 words = 0.625 < 0.72).
+            if !isNonEnglish, micWordCount >= 3 {
+                let systemWordSet = Set(normalizedSystem.split(separator: " ").map(String.init))
+                let overlap = micWords.filter { systemWordSet.contains($0) }.count
+                if Double(overlap) / Double(micWordCount) >= AppConfig.oneSidedContainmentThreshold {
+                    return true
+                }
+            }
+        }
+
+        return false
+    }
+
+    nonisolated static func shouldSuppressCandidateLiveTranscript(
+        candidateText: String,
+        speakerTexts: [String],
+        systemAudioEnabled: Bool,
+        speakerIsActive: Bool,
+        micDominant: Bool
+    ) -> Bool {
+        guard systemAudioEnabled else { return false }
+        guard speakerIsActive else { return false }
+        // NOTE: micDominant is intentionally NOT used as a bypass here.
+        // Loud speaker bleed-through through the Mac mic can reach energy levels
+        // that look "dominant" over the ScreenCaptureKit system audio signal, but
+        // the text is still the speaker's words. Genuine candidate speech would
+        // produce different words, so the text-similarity check below is safe.
+        return candidateTextMatchesSpeakerText(candidateText, speakerTexts: speakerTexts)
+    }
+
+    nonisolated static func shouldRollbackCandidateConfirmedTranscript(
+        candidateText: String,
+        speakerTexts: [String],
+        systemAudioEnabled: Bool
+    ) -> Bool {
+        guard systemAudioEnabled else { return false }
+        return candidateTextMatchesSpeakerText(candidateText, speakerTexts: speakerTexts)
+    }
+
     nonisolated static func shouldSuppressMicDuplicateInterviewer(
         micText: String,
         systemTexts: [String],
@@ -1455,34 +1685,7 @@ public final class STTService: ObservableObject {
     ) -> Bool {
         guard systemAudioEnabled else { return false }
         guard recentSystemActivity else { return false }
-
-        let normalizedMic = normalizedComparisonText(micText)
-        guard !normalizedMic.isEmpty else { return false }
-
-        let micWordCount = normalizedMic.split(separator: " ").count
-
-        // Use stricter threshold for non-English to prevent false suppression
-        let isNonEnglish = WhisperModelResolver.currentLanguageCode() != "en"
-        let suppressThreshold: Double = isNonEnglish ? 0.92 : 0.72
-
-        for candidate in systemTexts {
-            let normalizedSystem = normalizedComparisonText(candidate)
-            guard !normalizedSystem.isEmpty else { continue }
-
-            if textSimilarity(normalizedMic, normalizedSystem) >= suppressThreshold {
-                return true
-            }
-
-            // Only apply substring matching for English (unreliable for non-Latin scripts)
-            if !isNonEnglish,
-               micWordCount <= 4,
-               normalizedMic.count >= 6,
-               (normalizedSystem.contains(normalizedMic) || normalizedMic.contains(normalizedSystem)) {
-                return true
-            }
-        }
-
-        return false
+        return candidateTextMatchesSpeakerText(micText, speakerTexts: systemTexts)
     }
 
     // MARK: - Turn Commit (Accumulated Transcript → ConversationTurn)
@@ -1540,9 +1743,9 @@ public final class STTService: ObservableObject {
         guard !text.isEmpty else {
             // Timer fired before the transcription result arrived (race condition).
             // Always set the deferred flag — when the result eventually comes in, the
-            // processingTask completion handler will detect it and commit immediately.
-            // We can't gate this on processingTask != nil because old partial task cleanup
-            // handlers may nil the reference before the timer fires (task lifecycle race).
+            // final-transcription completion handler will detect it and commit immediately.
+            // We can't gate this on an in-flight task reference because partial and final
+            // task lifecycles are now independent and may settle in either order.
             if source == .microphone {
                 micCommitDeferredPending = true
                 AppLogger.stt.warning("⚠️ Mic commit timer fired with empty buffer — deferring until transcription arrives")
@@ -1559,7 +1762,7 @@ public final class STTService: ObservableObject {
                 micText: text,
                 systemTexts: liveSystemTranscriptCandidates(),
                 systemAudioEnabled: isSystemAudioServiceRunning,
-                recentSystemActivity: isSystemAudioRecentlyActiveForAttribution || isSystemAudioFlowing || isSpeakerSpeechActive
+                recentSystemActivity: isSystemAudioRecentlyActiveForAttribution || isSystemAudioFlowing
            ) {
             partialTranscript = ""
             turn.speakerOverride = .interviewer
@@ -1602,12 +1805,13 @@ public final class STTService: ObservableObject {
         }
 
         if source == .microphone {
-            self.partialTranscript = ""
             self.lastMicCommitTime = Date()
+            self.partialTranscript = ""
         } else {
-            self.speakerPartialTranscript = ""
             self.lastSpeakerCommitTime = Date()
+            self.speakerPartialTranscript = ""
         }
+        reconcileCandidateLiveTranscriptSuppression()
         turnAssembly(for: source).speakerOverride = nil
         turnAssembly(for: source).finalState = .committed
         AppLogger.stt.debug("💬 Turn committed — partial cleared immediately")

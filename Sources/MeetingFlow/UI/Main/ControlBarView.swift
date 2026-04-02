@@ -25,8 +25,7 @@ struct ControlBarView: View {
                 .resizable()
                 .scaledToFit()
                 .frame(width: 24, height: 24)
-                .symbolRenderingMode(.palette)
-                .foregroundStyle(colorScheme == .dark ? Color.black.opacity(0.6) : Color.white, LinearGradient(colors: [.yellow, .orange], startPoint: .topLeading, endPoint: .bottomTrailing))
+                .foregroundStyle(colorScheme == .dark ? Color.black.opacity(0.6) : Color.white, LinearGradient(colors: [.yellow, .brandOrange], startPoint: .topLeading, endPoint: .bottomTrailing))
                 .padding(.leading, 8)
                 .accessibilityLabel("Meeting Flow")
                 .accessibilityHidden(true)
@@ -67,10 +66,10 @@ struct ControlBarView: View {
                         .padding(.horizontal, 16)
                         .padding(.vertical, 6)
                         .background(
-                            Capsule().fill(Color.orange)
+                            Capsule().fill(Color.brandOrange)
                         )
                         .foregroundColor(.white)
-                        .shadow(color: Color.orange.opacity(0.3), radius: isHoveringSignIn ? 8 : 4, y: isHoveringSignIn ? 4 : 2)
+                        .shadow(color: Color.brandOrange.opacity(0.3), radius: isHoveringSignIn ? 8 : 4, y: isHoveringSignIn ? 4 : 2)
                         .scaleEffect(isHoveringSignIn ? 1.03 : 1.0)
                     }
                     .buttonStyle(.plain)
@@ -91,13 +90,13 @@ struct ControlBarView: View {
                         .padding(.vertical, 7)
                         .background(
                             ZStack {
-                                Capsule().fill(sttService.isListening ? Color.red : Color.orange)
+                                Capsule().fill(sttService.isListening ? Color.red : Color.brandOrange)
                                 Capsule()
                                     .stroke(Color.white.opacity(0.15), lineWidth: 0.5)
                             }
                         )
                         .foregroundColor(.white)
-                        .shadow(color: (sttService.isListening ? Color.red : Color.orange).opacity(0.35), 
+                        .shadow(color: (sttService.isListening ? Color.red : Color.brandOrange).opacity(0.35), 
                                 radius: isHoveringStart ? 10 : 5, 
                                 y: isHoveringStart ? 5 : 2)
                         .scaleEffect(isHoveringStart ? 1.04 : 1.0)
@@ -186,6 +185,10 @@ struct ControlBarView: View {
                     outputTokens: outputTokens
                 )
             }
+
+            // Save session immediately while currentReport is still set.
+            // If deferred to startNewSession(), dismissReport() may clear the report first.
+            ResponseManager.shared.saveCurrentSession()
 
             appDelegate.stopAudioPipeline()
         } else {
@@ -547,7 +550,7 @@ struct ControlBarSettingsPopover: View {
                     }
                 }
             } else {
-                actionRow(title: "Sign In", icon: "person.crop.circle.badge.plus", color: .orange) {
+                actionRow(title: "Sign In", icon: "person.crop.circle.badge.plus", color: .brandOrange) {
                     if let appDelegate = NSApp.delegate as? AppDelegate {
                         appDelegate.showAuthGate()
                     }

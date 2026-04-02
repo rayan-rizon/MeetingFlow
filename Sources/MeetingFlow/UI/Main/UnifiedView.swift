@@ -178,7 +178,7 @@ struct ResizeHandle: View {
             ZStack(alignment: .bottomTrailing) {
                 // Subtle glow on hover
                 if isHovered {
-                    Color.orange.opacity(0.18)
+                    Color.brandOrange.opacity(0.18)
                         .frame(width: 28, height: 28)
                         .blur(radius: 8)
                         .transition(.opacity)
@@ -192,7 +192,7 @@ struct ResizeHandle: View {
                         path.addLine(to: CGPoint(x: 20, y: 20 - offset))
                     }
                 }
-                .stroke(isHovered ? Color.orange : Color.adaptiveInteractive, 
+                .stroke(isHovered ? Color.brandOrange : Color.adaptiveInteractive, 
                         style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
                 .frame(width: 20, height: 20)
             }

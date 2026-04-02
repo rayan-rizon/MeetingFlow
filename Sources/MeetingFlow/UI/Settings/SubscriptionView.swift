@@ -153,7 +153,7 @@ struct SubscriptionView: View {
                             bdtCents: subscriptionService.currentPlan?.price_bdt_cents ?? 0
                         ))
                         .font(.system(size: 20, weight: .bold))
-                        .foregroundStyle(Color(red: 1.0, green: 0.62, blue: 0.04))
+                        .foregroundStyle(.brandOrange)
 
                         Text("/month")
                             .font(.system(size: 11, weight: .medium))
@@ -173,7 +173,7 @@ struct SubscriptionView: View {
                     if sub.cancel_at_period_end == true {
                         Text("Cancels at period end")
                             .font(.system(size: 11, weight: .medium))
-                            .foregroundColor(.orange)
+                            .foregroundColor(.brandOrange)
                     }
                 }
                 .foregroundStyle(.secondary)
@@ -309,7 +309,7 @@ struct SubscriptionView: View {
         if subscriptionService.usagePercent > 0.9 {
             return .red
         } else if subscriptionService.usagePercent > 0.7 {
-            return Color(red: 1.0, green: 0.62, blue: 0.04)
+            return .brandOrange
         } else {
             return .green
         }
@@ -436,7 +436,7 @@ struct SubscriptionView: View {
                         .font(.system(size: 11, weight: .semibold))
                         .padding(.horizontal, 12)
                         .padding(.vertical, 5)
-                        .background(Color(red: 1.0, green: 0.62, blue: 0.04))
+                        .background(Color.brandOrange)
                         .foregroundColor(.black)
                         .clipShape(Capsule())
                     }
@@ -495,7 +495,7 @@ struct SubscriptionView: View {
                         .font(.system(size: 12, weight: .semibold))
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
-                        .background(Color(red: 1.0, green: 0.62, blue: 0.04))
+                        .background(Color.brandOrange)
                         .foregroundColor(.black)
                         .clipShape(RoundedRectangle(cornerRadius: 8))
                 }

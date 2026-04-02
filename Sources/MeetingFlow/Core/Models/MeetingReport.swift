@@ -31,6 +31,10 @@ public struct MeetingReport: Codable, Identifiable, Sendable, Hashable {
     public let totalOutputTokens: Int
     public let estimatedCost: Double
 
+    // Engagement
+    /// Average word count per candidate answer (0 if no candidate turns).
+    public let avgCandidateWordCount: Int
+
     // Optional AI-generated insights (paid users only)
     public var aiInsights: String?
 
@@ -116,6 +120,12 @@ public struct MeetingReport: Codable, Identifiable, Sendable, Hashable {
             ? Float(0)
             : validResponses.map(\.confidence).reduce(0, +) / Float(validResponses.count)
 
+        // Candidate engagement
+        let totalCandidateWords = candidateTurns
+            .map { $0.text.split(separator: " ").count }
+            .reduce(0, +)
+        let avgWords = candidateTurns.isEmpty ? 0 : totalCandidateWords / candidateTurns.count
+
         return MeetingReport(
             id: UUID(),
             sessionId: sessionId,
@@ -133,6 +143,7 @@ public struct MeetingReport: Codable, Identifiable, Sendable, Hashable {
             totalInputTokens: inputTokens,
             totalOutputTokens: outputTokens,
             estimatedCost: sessionCost,
+            avgCandidateWordCount: avgWords,
             aiInsights: nil
         )
     }

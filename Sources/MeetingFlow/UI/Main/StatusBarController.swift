@@ -279,8 +279,7 @@ struct MenuUsageStatsView: View {
             if ss.usagePercent > 0.85 && !ss.isPro {
                 Text("Near limit — tap Settings for Pro")
                     .font(.system(size: 9, weight: .medium))
-                    .foregroundStyle(.orange)
-                    .transition(.opacity)
+                    .foregroundStyle(.brandOrange)
             }
         }
         .padding(.horizontal, 22)
@@ -300,7 +299,7 @@ struct MenuUsageStatsView: View {
     private var usageColor: Color {
         let percent = ss.usagePercent
         if percent > 0.9 { return .red }
-        if percent > 0.7 { return .orange }
-        return Color(red: 1.0, green: 0.62, blue: 0.04) // Amber standard
+        if percent > 0.7 { return .brandOrange }
+        return .brandOrange
     }
 }

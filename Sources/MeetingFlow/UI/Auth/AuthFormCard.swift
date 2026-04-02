@@ -18,19 +18,23 @@ struct AuthFormCard: View {
     @State private var showForgotPassword = false
 
     var body: some View {
-        VStack(spacing: 16) {
-            // Tabs
+        VStack(spacing: 20) {
+            // ── Tabs ─────────────────────────────────────────────────
             HStack(spacing: 0) {
-                authTabButton("Sign In", isSelected: !isSignUp) { isSignUp = false }
-                authTabButton("Sign Up", isSelected: isSignUp) { isSignUp = true }
+                authTabButton("Sign In", isSelected: !isSignUp, icon: "person.fill") { isSignUp = false }
+                authTabButton("Sign Up", isSelected: isSignUp, icon: "person.badge.plus.fill") { isSignUp = true }
             }
             .padding(4)
-            .background(Color(white: 0.12))
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .padding(.bottom, 4)
+            .background(Color.white.opacity(0.06))
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+            .overlay(
+                RoundedRectangle(cornerRadius: 14)
+                    .stroke(Color.white.opacity(0.06), lineWidth: 1)
+            )
+            .padding(.bottom, 2)
 
-            // Form fields
-            VStack(spacing: 16) {
+            // ── Form Fields ──────────────────────────────────────────
+            VStack(spacing: 14) {
                 if isSignUp {
                     AuthTextField(placeholder: "Full Name", text: $fullName, icon: "person.fill")
                         .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
@@ -38,15 +42,15 @@ struct AuthFormCard: View {
 
                 AuthTextField(placeholder: "Email Address", text: $email, icon: "envelope.fill")
 
-                VStack(alignment: .trailing, spacing: 12) {
+                VStack(alignment: .trailing, spacing: 10) {
                     AuthTextField(placeholder: "Password", text: $password, icon: "lock.fill", isSecure: true)
-                    
+
                     if !isSignUp {
                         Button("Forgot password?") {
                             showForgotPassword = true
                         }
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundColor(Color(red: 1.0, green: 0.62, blue: 0.04))
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(.brandOrange)
                         .buttonStyle(.plain)
                     }
                 }
@@ -57,82 +61,113 @@ struct AuthFormCard: View {
                 }
             }
 
-            // Feedback messages
+            // ── Feedback Messages ────────────────────────────────────
             if let error = errorMessage {
-                Text(error)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundColor(.red.opacity(0.9))
-                    .multilineTextAlignment(.center)
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.circle.fill")
+                        .font(.system(size: 13))
+                    Text(error)
+                        .font(.system(size: 13, weight: .medium))
+                }
+                .foregroundColor(.red.opacity(0.9))
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .background(Color.red.opacity(0.08))
+                .clipShape(RoundedRectangle(cornerRadius: 10))
             }
 
             if let success = successMessage {
-                Text(success)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundColor(.green.opacity(0.9))
-                    .multilineTextAlignment(.center)
+                HStack(spacing: 8) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 13))
+                    Text(success)
+                        .font(.system(size: 13, weight: .medium))
+                }
+                .foregroundColor(.green.opacity(0.9))
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .background(Color.green.opacity(0.08))
+                .clipShape(RoundedRectangle(cornerRadius: 10))
             }
 
-            // Submit Button
+            // ── Primary Submit Button ────────────────────────────────
             Button(action: submit) {
-                HStack(spacing: 12) {
+                HStack(spacing: 10) {
                     if isSubmitting {
-                        ProgressView().scaleEffect(0.8).tint(.white)
+                        ProgressView().scaleEffect(0.8).tint(.black)
+                    } else {
+                        Image(systemName: isSignUp ? "person.badge.plus.fill" : "arrow.right.circle.fill")
+                            .font(.system(size: 15, weight: .semibold))
                     }
-                    Text(isSignUp ? "Sign Up" : "Sign In")
+                    Text(isSignUp ? "Create Account" : "Sign In")
                         .font(.system(size: 15, weight: .semibold))
                 }
+                .foregroundColor(.black)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 14)
-                .background(Color(red: 1.0, green: 0.62, blue: 0.04))
-                .foregroundColor(.white)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .background(
+                    LinearGradient(
+                        colors: [Color.brandOrange, Color.brandOrange.opacity(0.85)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                .clipShape(Capsule())
+                .shadow(color: Color.brandOrange.opacity(0.4), radius: 12, x: 0, y: 6)
             }
             .buttonStyle(AuthButtonStyle())
             .disabled(isSubmitting || isGoogleSubmitting)
 
-            // Divider
-            HStack {
-                Rectangle().fill(Color.white.opacity(0.1)).frame(height: 1)
+            // ── Divider ──────────────────────────────────────────────
+            HStack(spacing: 12) {
+                Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
                 Text("or")
-                    .font(.system(size: 14, weight: .regular))
-                    .foregroundColor(Color(white: 0.5))
-                Rectangle().fill(Color.white.opacity(0.1)).frame(height: 1)
+                    .font(.system(size: 13, weight: .regular))
+                    .foregroundColor(Color(white: 0.45))
+                    .fixedSize()
+                Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
             }
-            .padding(.vertical, 8)
 
-             // Google OAuth
+            // ── Google OAuth ─────────────────────────────────────────
             Button(action: signInWithGoogle) {
-                HStack(spacing: 12) {
+                HStack(spacing: 10) {
                     if isGoogleSubmitting {
                         ProgressView().scaleEffect(0.8).tint(.white)
                     } else {
-                        GoogleLogoView(size: 18)
+                        GoogleLogoView(size: 17)
                     }
-                    
                     Text("Continue with Google")
                         .font(.system(size: 15, weight: .medium))
                 }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 14)
-                .background(Color(white: 0.12))
                 .foregroundColor(.white)
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.05), lineWidth: 1))
-                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 13)
+                .background(Color.white.opacity(0.07))
+                .clipShape(Capsule())
+                .overlay(
+                    Capsule().stroke(Color.white.opacity(0.1), lineWidth: 1)
+                )
             }
-            .buttonStyle(AuthButtonStyle(useScale: true))
+            .buttonStyle(AuthButtonStyle())
             .disabled(isSubmitting || isGoogleSubmitting)
         }
-        .padding(.horizontal, 32)
+        .padding(.horizontal, 28)
         .padding(.vertical, 24)
         .background(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .fill(Color(white: 0.08)) // Solid dark gray
-                .shadow(color: Color.black.opacity(0.5), radius: 40, x: 0, y: 20)
+            ZStack {
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .fill(Color.white.opacity(0.04))
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .fill(.ultraThinMaterial.opacity(0.3))
+            }
         )
         .overlay(
             RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .stroke(Color.white.opacity(0.05), lineWidth: 1)
+                .stroke(Color.white.opacity(0.08), lineWidth: 1)
         )
+        .shadow(color: Color.black.opacity(0.45), radius: 40, x: 0, y: 20)
         .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.8), value: isSignUp)
         .sheet(isPresented: $showForgotPassword) {
             forgotPasswordSheet
@@ -142,7 +177,6 @@ struct AuthFormCard: View {
     // MARK: - Animation Helpers
 
     struct AuthButtonStyle: ButtonStyle {
-        var useScale: Bool = true
         @State private var isHovering = false
         @Environment(\.accessibilityReduceMotion) var reduceMotion
 
@@ -153,23 +187,37 @@ struct AuthFormCard: View {
                         isHovering = hovering
                     }
                 }
-                .scaleEffect(reduceMotion ? 1.0 : (configuration.isPressed ? 0.98 : (isHovering ? 1.01 : 1.0)))
-                .brightness(isHovering ? 0.05 : 0)
-                .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.6), value: configuration.isPressed)
+                .scaleEffect(reduceMotion ? 1.0 : (configuration.isPressed ? 0.97 : (isHovering ? 1.01 : 1.0)))
+                .brightness(isHovering ? 0.04 : 0)
+                .animation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.65), value: configuration.isPressed)
         }
     }
 
-    private func authTabButton(_ title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
+    private func authTabButton(_ title: String, isSelected: Bool, icon: String, action: @escaping () -> Void) -> some View {
         Button(action: {
             withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { action() }
         }) {
-            Text(title)
-                .font(.system(size: 14, weight: isSelected ? .semibold : .medium))
-                .foregroundColor(isSelected ? .white : Color(white: 0.5))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 10)
-                .background(isSelected ? Color(white: 0.2) : Color.clear)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
+            HStack(spacing: 6) {
+                Image(systemName: icon)
+                    .font(.system(size: 11, weight: isSelected ? .bold : .medium))
+                    .foregroundColor(isSelected ? .black : Color(white: 0.5))
+                Text(title)
+                    .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
+                    .foregroundColor(isSelected ? .black : Color(white: 0.5))
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 9)
+            .background(
+                Group {
+                    if isSelected {
+                        Capsule()
+                            .fill(Color.brandOrange)
+                    } else {
+                        Color.clear
+                    }
+                }
+            )
+            .clipShape(Capsule())
         }
         .buttonStyle(.plain)
     }
@@ -177,9 +225,14 @@ struct AuthFormCard: View {
     private var forgotPasswordSheet: some View {
         VStack(spacing: 24) {
             HStack {
-                Text("Reset Password")
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundColor(.white)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Reset Password")
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundColor(.white)
+                    Text("We'll email you a secure reset link.")
+                        .font(.system(size: 12))
+                        .foregroundColor(.secondary)
+                }
                 Spacer()
                 Button(action: { showForgotPassword = false }) {
                     Image(systemName: "xmark.circle.fill")
@@ -193,7 +246,6 @@ struct AuthFormCard: View {
                 Text("Email Address")
                     .font(.system(size: 12, weight: .medium))
                     .foregroundColor(.secondary)
-                
                 AuthTextField(placeholder: "name@company.com", text: $email, icon: "envelope.fill")
             }
 
@@ -203,19 +255,22 @@ struct AuthFormCard: View {
                         do {
                             try await SupabaseService.shared.resetPassword(email: email)
                             successMessage = "Check your email for the reset link."
-                            // Intentionally keeping the sheet open to show success
                         } catch {
                             errorMessage = error.localizedDescription
                         }
                     }
                 }) {
-                    Text("Send Reset Link")
-                        .font(.system(size: 15, weight: .semibold))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                        .background(Color(red: 1.0, green: 0.62, blue: 0.04))
-                        .foregroundColor(.white)
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                    HStack(spacing: 8) {
+                        Image(systemName: "paperplane.fill")
+                            .font(.system(size: 14))
+                        Text("Send Reset Link")
+                            .font(.system(size: 15, weight: .semibold))
+                    }
+                    .foregroundColor(.black)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(Color.brandOrange)
+                    .clipShape(Capsule())
                 }
                 .buttonStyle(.plain)
 
@@ -228,7 +283,7 @@ struct AuthFormCard: View {
             }
         }
         .padding(32)
-        .background(Color(white: 0.1))
+        .background(Color(white: 0.08))
         .frame(width: 400)
         .preferredColorScheme(.dark)
     }

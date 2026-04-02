@@ -68,7 +68,7 @@ export function ResetPasswordForm() {
             type="password"
             value={password}
             onChange={(event) => setPassword(event.target.value)}
-            className="w-full rounded-2xl border border-white/10 bg-slate-950/40 px-4 py-3 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-amber-300/50"
+            className="w-full rounded-2xl border border-white/10 bg-slate-950/40 px-4 py-3 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-ember-300/50"
           />
         </label>
 
@@ -80,7 +80,7 @@ export function ResetPasswordForm() {
             type="password"
             value={confirmPassword}
             onChange={(event) => setConfirmPassword(event.target.value)}
-            className="w-full rounded-2xl border border-white/10 bg-slate-950/40 px-4 py-3 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-amber-300/50"
+            className="w-full rounded-2xl border border-white/10 bg-slate-950/40 px-4 py-3 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-ember-300/50"
           />
         </label>
 
@@ -100,7 +100,7 @@ export function ResetPasswordForm() {
           type="button"
           onClick={handleSubmit}
           disabled={busy}
-          className="w-full rounded-full bg-amber-400 px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-amber-300 disabled:opacity-60"
+          className="w-full rounded-full bg-ember-400 px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-ember-300 disabled:opacity-60"
         >
           {busy ? "Updating..." : "Update password"}
         </button>

@@ -13,9 +13,9 @@ public static class AppConfig
     public const float VadThreshold = 0.015f;
     public const int VadSilenceHangoverMs = 1200;
     public const int VadSpeechOnsetMs = 100;
-    public const double TurnCommitDelay = 1.5;
+    public const double TurnCommitDelay = 2.5;                // raised from 1.5 — wider window before first Whisper result
     public const double CloudTurnCommitDelay = 8.0;
-    public const double PostTranscriptionCommitDelay = 0.8;
+    public const double PostTranscriptionCommitDelay = 2.0;  // raised from 0.8 — 2s inter-sentence pause without committing
     public const double MaxPartialAudioSeconds = 15.0;
     public const double MinPartialAudioSeconds = 0.3;
 

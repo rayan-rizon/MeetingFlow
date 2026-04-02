@@ -5,7 +5,7 @@ export default async function PricingPage() {
   const plans = await getMarketingPlans();
   return (
     <MarketingShell
-      ctaHref="/auth?next=/app/billing"
+      ctaHref="/sign-in?next=/app/billing"
       ctaLabel="Start with an account"
       showInlinePricing
       plans={plans}

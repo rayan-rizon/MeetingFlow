@@ -36,4 +36,13 @@ extension Color {
                 : .black.withAlphaComponent(0.10)
         })
     }
+
+    /// Brand primary color (orange)
+    static var brandOrange: Color {
+        Color(red: 0xF5/255.0, green: 0xA4/255.0, blue: 0x0D/255.0)
+    }
+}
+
+extension ShapeStyle where Self == Color {
+    static var brandOrange: Color { .brandOrange }
 }

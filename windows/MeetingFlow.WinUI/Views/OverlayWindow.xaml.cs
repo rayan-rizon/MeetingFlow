@@ -95,7 +95,10 @@ public sealed partial class OverlayWindow : Window
 
         // Wire report panel dismiss (macOS MeetingReportView dismiss button)
         if (ReportPanel is not null)
+        {
             ReportPanel.Dismissed += (_, _) => ViewModel.DismissReport();
+            ReportPanel.WindowHandle = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        }
 
         UpdateOrbVisuals();
     }

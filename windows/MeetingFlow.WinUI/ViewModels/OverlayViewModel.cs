@@ -68,6 +68,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     private string _metronomeLabel = string.Empty;
     private bool _showMetronomeDot;
     private bool _isPausedForCandidate;
+    private bool _isSpeakerSpeechActive;
     private bool _isGeneratingIntent;
     private bool _showMeetingReport;
     private MeetingReportModel? _currentMeetingReport;
@@ -293,9 +294,10 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public bool HasTranscriptContent => TranscriptItems.Count > 0 || HasPartialTranscript || IsListening;
     public bool ShowEmptyState => !HasTranscriptContent && !HasResponse;
     public bool ShowSpeakerLiveBubble => IsListening && (HasSpeakerPartialTranscript || IsSpeakerTranscribing);
-    public bool ShowCandidateLiveBubble => IsListening && (
-        HasCandidatePartialTranscript || IsCandidateTranscribing ||
-        IsCandidateCloudTranscribing || IsSpeechDetected);
+    public bool ShowCandidateLiveBubble => IsListening &&
+        !_isSpeakerSpeechActive &&          // hide wave/listening when speaker is talking
+        (HasCandidatePartialTranscript || IsCandidateTranscribing ||
+         IsCandidateCloudTranscribing || IsSpeechDetected);
     public int PinnedCount => TranscriptItems.Count(i => i.IsPinned);
     public bool HasPinnedItems => PinnedCount > 0;
 
@@ -1065,7 +1067,16 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     private void HandleSpeechDetection(SpeechDetectionEvent evt)
     {
         if (evt.Speaker == SpeakerLabel.Candidate)
+        {
             IsSpeechDetected = evt.IsSpeechActive;
+        }
+        else if (evt.Speaker == SpeakerLabel.Interviewer)
+        {
+            var wasActive = _isSpeakerSpeechActive;
+            _isSpeakerSpeechActive = evt.IsSpeechActive;
+            if (wasActive != _isSpeakerSpeechActive)
+                OnPropertyChanged(nameof(ShowCandidateLiveBubble));
+        }
     }
 
     private void HandleError(ErrorEvent evt)

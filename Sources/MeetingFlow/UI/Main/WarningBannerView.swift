@@ -11,12 +11,12 @@ struct WarningBannerView: View {
             // Icon with subtle glow
             ZStack {
                 Circle()
-                    .fill((isError ? Color.red : Color.orange).opacity(0.15))
+                    .fill((isError ? Color.red : Color.brandOrange).opacity(0.15))
                     .frame(width: 28, height: 28)
                 
                 Image(systemName: isError ? "exclamationmark.octagon.fill" : "exclamationmark.triangle.fill")
                     .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(isError ? Color.red : Color.orange)
+                    .foregroundStyle(isError ? Color.red : Color.brandOrange)
             }
             
             Text(message)
@@ -59,12 +59,12 @@ struct WarningBannerView: View {
                     .fill(.ultraThinMaterial)
                 
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill((isError ? Color.red : Color.orange).opacity(0.05))
+                    .fill((isError ? Color.red : Color.brandOrange).opacity(0.05))
             }
         )
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke((isError ? Color.red : Color.orange).opacity(0.15), lineWidth: 0.5)
+                .stroke((isError ? Color.red : Color.brandOrange).opacity(0.15), lineWidth: 0.5)
         )
         .padding(.horizontal, 8)
         .padding(.top, 8)

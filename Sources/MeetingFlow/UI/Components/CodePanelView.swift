@@ -92,10 +92,10 @@ struct CodePanelView: View {
             if let lang = viewModel.analysisResult?.language, !lang.isEmpty {
                 Text(lang.capitalized)
                     .font(.system(size: 9, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(.brandOrange)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 3)
-                    .background(Color.orange.opacity(0.12))
+                    .background(Color.brandOrange.opacity(0.12))
                     .clipShape(Capsule())
             }
 

@@ -25,14 +25,16 @@ public enum AppConfig {
     public static let vadSpeechOnsetMs: Int = 100
     /// How long to wait after last speech before committing the accumulated turn (seconds).
     /// Used for local engines (Whisper, Apple Speech). Cloud engines use cloudTurnCommitDelay.
-    public static let turnCommitDelay: TimeInterval = 1.5
+    public static let turnCommitDelay: TimeInterval = 2.0
     /// Extended commit delay for cloud STT engines to cover API round-trip latency.
     /// Covers P95 OpenAI latency (~5s) with margin. Post-final acceleration ensures fast commits.
     public static let cloudTurnCommitDelay: TimeInterval = 8.0
     /// Shorter commit window applied after a confirmed final transcription returns.
     /// Replaces the full turnCommitDelay once text is confirmed — allows quick commit
     /// while still catching sentence continuations (e.g. "I have... five years of experience").
-    public static let postTranscriptionCommitDelay: TimeInterval = 0.8
+    /// 1.5 s covers natural inter-sentence pauses without delaying the AI response by more
+    /// than 0.7 s vs the old 0.8 s value (the bubble is visible throughout, not blank).
+    public static let postTranscriptionCommitDelay: TimeInterval = 1.5
     /// Maximum audio window for streaming partial transcriptions (seconds).
     public static let maxPartialAudioSeconds: Double = 15.0
     /// Minimum accumulated audio before firing the first streaming partial (seconds).
@@ -235,6 +237,17 @@ public enum AppConfig {
     /// Each chunk ≈ 0.3s. Default 2 = ~0.6s grace period.
     /// Prevents a single cough, breath, or UI keystroke from wiping the candidate's partial mid-sentence.
     public static let systemAudioFlushGraceChunks: Int = 2
+    /// Shortened active window for mic suppression decisions (seconds).
+    /// The full systemAudioActiveWindow (2.0s in STTService) keeps the speaker bubble visible
+    /// during natural pauses, but 2.0s is too long for mic suppression — it prevents the
+    /// candidate from responding promptly. 0.8s releases suppression faster after the speaker stops.
+    public static let systemAudioActiveWindowForSuppression: TimeInterval = 0.8
+    /// Minimum one-sided word containment ratio to consider mic text as speaker bleed-through.
+    /// 0.55 aggressively catches bleed-through fragments (which share most words with the speaker).
+    /// Genuine candidate speech over the speaker would use different topic-words, so false
+    /// positives at this threshold are rare. Combined with the `speakerActive` gate, this
+    /// only fires when system audio is actually playing.
+    public static let oneSidedContainmentThreshold: Double = 0.55
 
     // MARK: Cloud STT Pre-screening (cost + quality gate)
     /// Minimum audio duration before sending a segment to the cloud STT API.

@@ -193,9 +193,29 @@ public class MeetingSession
     public string Industry { get; set; } = "";
     public List<ConversationTurn> Turns { get; set; } = new();
     public int TotalResponses { get; set; }
+
+    // Persisted report snapshot (built at end of session)
+    public MeetingReport? Report { get; set; }
+
     public double DurationMinutes => EndedAt.HasValue
         ? (EndedAt.Value - StartedAt).TotalMinutes
         : (DateTime.UtcNow - StartedAt).TotalMinutes;
+}
+
+/// <summary>Lightweight report snapshot persisted alongside a MeetingSession.</summary>
+public class MeetingReport
+{
+    public int InterviewerQuestions { get; set; }
+    public int CandidateResponses { get; set; }
+    public int AiResponsesGenerated { get; set; }
+    public int AvgCandidateWordCount { get; set; }
+    public int TotalInputTokens { get; set; }
+    public int TotalOutputTokens { get; set; }
+    public double EstimatedCost { get; set; }
+    public int AvgResponseLatencyMs { get; set; }
+    public float AvgConfidence { get; set; }
+    public Dictionary<string, int> CategoryBreakdown { get; set; } = new();
+    public string? AiInsights { get; set; }
 }
 
 public class ConversationTurn

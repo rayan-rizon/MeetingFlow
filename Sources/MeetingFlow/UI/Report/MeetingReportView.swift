@@ -24,6 +24,7 @@ struct MeetingReportView: View {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 20) {
                     statsGrid
+                    conversationBalanceSection
                     categorySection
                     aiInsightsSection
                     performanceSection
@@ -125,10 +126,10 @@ struct MeetingReportView: View {
                 delay: 0.05
             )
             StatCard(
-                value: "\(report.aiResponsesGenerated)",
-                label: "Answers",
-                icon: "sparkles",
-                color: .purple,
+                value: report.avgCandidateWordCount > 0 ? "~\(report.avgCandidateWordCount)" : "—",
+                label: "Avg Words",
+                icon: "text.alignleft",
+                color: .teal,
                 appeared: appeared,
                 delay: 0.10
             )
@@ -140,6 +141,86 @@ struct MeetingReportView: View {
                 appeared: appeared,
                 delay: 0.15
             )
+        }
+    }
+
+    // MARK: - Conversation Balance
+
+    @ViewBuilder
+    private var conversationBalanceSection: some View {
+        let totalTurns = report.interviewerQuestions + report.candidateResponses
+        if totalTurns > 0 {
+            VStack(alignment: .leading, spacing: 10) {
+                sectionHeader(title: "CONVERSATION BALANCE", icon: "arrow.left.arrow.right", color: .indigo)
+
+                VStack(alignment: .leading, spacing: 8) {
+                    // Split bar
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            // Background
+                            RoundedRectangle(cornerRadius: 5)
+                                .fill(Color.green.opacity(colorScheme == .dark ? 0.18 : 0.12))
+                                .frame(height: 10)
+
+                            // Interviewer fill
+                            let fraction = Double(report.interviewerQuestions) / Double(totalTurns)
+                            RoundedRectangle(cornerRadius: 5)
+                                .fill(
+                                    LinearGradient(
+                                        colors: [Color.blue.opacity(0.8), Color.indigo.opacity(0.9)],
+                                        startPoint: .leading,
+                                        endPoint: .trailing
+                                    )
+                                )
+                                .frame(width: appeared ? geo.size.width * fraction : 0, height: 10)
+                                .animation(.spring(response: 0.7, dampingFraction: 0.7).delay(0.15), value: appeared)
+                        }
+                    }
+                    .frame(height: 10)
+
+                    // Labels below bar
+                    HStack {
+                        Label {
+                            Text("Speaker")
+                                .font(.system(size: 10, weight: .medium, design: .rounded))
+                        } icon: {
+                            Image(systemName: "dot.radiowaves.left.and.right")
+                                .font(.system(size: 9))
+                        }
+                        .foregroundStyle(Color.blue.opacity(0.8))
+
+                        Spacer()
+
+                        Label {
+                            Text("You")
+                                .font(.system(size: 10, weight: .medium, design: .rounded))
+                        } icon: {
+                            Image(systemName: "waveform")
+                                .font(.system(size: 9))
+                        }
+                        .foregroundStyle(Color.green.opacity(0.8))
+                    }
+
+                    // Summary line
+                    HStack(spacing: 6) {
+                        Text("\(report.interviewerQuestions) questions")
+                            .foregroundStyle(Color.blue.opacity(0.75))
+                        Text("·")
+                            .foregroundStyle(.secondary.opacity(0.4))
+                        Text("\(report.candidateResponses) responses")
+                            .foregroundStyle(Color.green.opacity(0.75))
+                        if report.avgCandidateWordCount > 0 {
+                            Text("·")
+                                .foregroundStyle(.secondary.opacity(0.4))
+                            Text("~\(report.avgCandidateWordCount) words/answer")
+                                .foregroundStyle(.secondary.opacity(0.7))
+                        }
+                    }
+                    .font(.system(size: 10, weight: .medium, design: .rounded))
+                }
+            }
+            .opacity(appeared ? 1 : 0)
+            .animation(.easeOut(duration: 0.35).delay(0.18), value: appeared)
         }
     }
 
@@ -276,14 +357,46 @@ struct MeetingReportView: View {
         VStack(alignment: .leading, spacing: 8) {
             sectionHeader(title: "PERFORMANCE", icon: "gauge.with.dots.needle.33percent", color: .blue)
 
-            HStack(spacing: 16) {
-                miniStat(label: "Avg Response", value: "\(report.avgResponseLatencyMs)ms")
+            HStack(spacing: 0) {
+                // Response latency with speed label
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text("\(report.avgResponseLatencyMs)ms")
+                            .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(.primary.opacity(0.8))
+                        Text(latencyLabel)
+                            .font(.system(size: 8, weight: .bold, design: .rounded))
+                            .foregroundStyle(latencyColor)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(Capsule().fill(latencyColor.opacity(0.12)))
+                    }
+                    Text("Avg Response")
+                        .font(.system(size: 9, weight: .medium, design: .rounded))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                miniStat(label: "AI Assists", value: "\(report.aiResponsesGenerated)")
+                Spacer()
                 miniStat(label: "Tokens", value: "\(report.totalInputTokens + report.totalOutputTokens)")
+                Spacer()
                 miniStat(label: "Est. Cost", value: "$\(String(format: "%.4f", report.estimatedCost))")
             }
         }
         .opacity(appeared ? 1 : 0)
         .animation(.easeOut(duration: 0.4).delay(0.4), value: appeared)
+    }
+
+    private var latencyLabel: String {
+        if report.avgResponseLatencyMs < 500 { return "Fast" }
+        if report.avgResponseLatencyMs < 1000 { return "Good" }
+        return "Slow"
+    }
+
+    private var latencyColor: Color {
+        if report.avgResponseLatencyMs < 500 { return .green }
+        if report.avgResponseLatencyMs < 1000 { return .yellow }
+        return .orange
     }
 
     // MARK: - Helpers
@@ -375,7 +488,11 @@ struct MeetingReportView: View {
         lines.append("")
         lines.append("── Statistics ──")
         lines.append("Questions: \(report.interviewerQuestions)")
-        lines.append("AI Responses: \(report.aiResponsesGenerated)")
+        lines.append("Candidate Responses: \(report.candidateResponses)")
+        if report.avgCandidateWordCount > 0 {
+            lines.append("Avg Words/Answer: ~\(report.avgCandidateWordCount)")
+        }
+        lines.append("AI Assists: \(report.aiResponsesGenerated)")
         lines.append("Avg Confidence: \(Int(report.avgConfidence * 100))%")
         lines.append("Avg Response Time: \(report.avgResponseLatencyMs)ms")
         lines.append("")
@@ -469,42 +586,44 @@ private struct CategoryBar: View {
     @Environment(\.colorScheme) var colorScheme
 
     var body: some View {
-        HStack(spacing: 10) {
-            // Bar
+        HStack(spacing: 8) {
+            // Category name (fixed left, truncated on very narrow overlays)
+            Text(name)
+                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                .foregroundStyle(.primary.opacity(0.7))
+                .frame(width: 82, alignment: .leading)
+                .lineLimit(1)
+                .truncationMode(.tail)
+
+            // Bar (fills remaining space)
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     RoundedRectangle(cornerRadius: 4)
                         .fill(Color.primary.opacity(0.05))
-                        .frame(height: 8)
+                        .frame(height: 7)
 
                     RoundedRectangle(cornerRadius: 4)
                         .fill(
                             LinearGradient(
-                                colors: [color.opacity(0.7), color],
+                                colors: [color.opacity(0.65), color],
                                 startPoint: .leading,
                                 endPoint: .trailing
                             )
                         )
-                        .frame(width: appeared ? geo.size.width * fraction : 0, height: 8)
+                        .frame(width: appeared ? geo.size.width * fraction : 0, height: 7)
                         .animation(
                             .spring(response: 0.7, dampingFraction: 0.7).delay(delay),
                             value: appeared
                         )
                 }
             }
-            .frame(height: 8)
+            .frame(height: 7)
 
-            // Label
-            HStack(spacing: 4) {
-                Text(name)
-                    .font(.system(size: 11, weight: .medium, design: .rounded))
-                    .foregroundStyle(.primary.opacity(0.75))
-
-                Text("(\(count))")
-                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(.secondary)
-            }
-            .frame(width: 130, alignment: .trailing)
+            // Count (fixed right)
+            Text("\(count)")
+                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                .foregroundStyle(color.opacity(0.85))
+                .frame(width: 22, alignment: .trailing)
         }
         .opacity(appeared ? 1 : 0)
         .animation(.easeOut(duration: 0.3).delay(delay), value: appeared)

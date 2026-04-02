@@ -1,0 +1,427 @@
+"use client";
+
+import Link from "next/link";
+import { motion, useScroll, useTransform } from "framer-motion";
+import { Apple, ArrowRight, Mic, Sparkles, Star, Zap } from "lucide-react";
+import { appConfig } from "@/lib/config";
+import { SectionBadge } from "./SectionBadge";
+import { useRef } from "react";
+
+const BRAND = "#f6a50d";
+
+export function Hero() {
+  const ref = useRef<HTMLDivElement>(null);
+  const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end start"] });
+  const mockupY = useTransform(scrollYProgress, [0, 1], [0, 60]);
+  const mockupOpacity = useTransform(scrollYProgress, [0, 0.6], [1, 0]);
+
+  const primaryDownloadHref =
+    appConfig.downloads.mac !== "#"
+      ? appConfig.downloads.mac
+      : appConfig.downloads.windows !== "#"
+        ? appConfig.downloads.windows
+        : "/app";
+  const isExternalDownload = primaryDownloadHref.startsWith("http");
+
+  return (
+    <section
+      ref={ref}
+      className="relative min-h-screen flex flex-col items-center justify-center overflow-hidden bg-[#080808]"
+      style={{ paddingTop: "96px", paddingBottom: "80px" }}
+    >
+      {/* ── Layered background glows ─────────────────────────────── */}
+      <div className="pointer-events-none absolute inset-0">
+        {/* Primary amber radial */}
+        <div
+          className="absolute left-1/2 -translate-x-1/2 rounded-full"
+          style={{
+            top: "-180px",
+            width: "900px",
+            height: "560px",
+            background: `radial-gradient(ellipse at center, ${BRAND}28 0%, transparent 68%)`,
+            filter: "blur(2px)",
+          }}
+        />
+        {/* Secondary warm right */}
+        <div
+          className="absolute"
+          style={{
+            top: "10%",
+            right: "-10%",
+            width: "600px",
+            height: "500px",
+            background: "radial-gradient(ellipse, rgba(255,140,0,0.07) 0%, transparent 65%)",
+            filter: "blur(60px)",
+          }}
+        />
+        {/* Subtle dot grid */}
+        <div
+          className="absolute inset-0 opacity-30"
+          style={{
+            backgroundImage: `radial-gradient(circle at 1px 1px, ${BRAND}18 1px, transparent 0)`,
+            backgroundSize: "36px 36px",
+          }}
+        />
+        {/* Bottom gradient fade */}
+        <div
+          className="absolute bottom-0 left-0 right-0 h-48"
+          style={{ background: "linear-gradient(to top, #080808, transparent)" }}
+        />
+      </div>
+
+      <div className="relative z-10 max-w-7xl mx-auto px-6 w-full">
+        <div className="flex flex-col items-center text-center">
+          {/* Badge */}
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.15, duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+            className="mb-7"
+          >
+            <SectionBadge>AI-Powered Real-Time Meeting Assistant</SectionBadge>
+          </motion.div>
+
+          {/* Headline */}
+          <motion.h1
+            initial={{ opacity: 0, y: 28 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.28, duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
+            className="text-white mb-6"
+            style={{
+              fontWeight: 900,
+              fontSize: "clamp(2.8rem, 7vw, 5rem)",
+              lineHeight: 1.0,
+              letterSpacing: "-0.04em",
+              fontFamily: "var(--font-display)",
+            }}
+          >
+            Never Miss a Beat
+            <br />
+            <span
+              style={{
+                background: `linear-gradient(135deg, ${BRAND} 0%, #fbbf24 45%, #d97706 100%)`,
+                WebkitBackgroundClip: "text",
+                WebkitTextFillColor: "transparent",
+                backgroundClip: "text",
+              }}
+            >
+              In Any Meeting
+            </span>
+          </motion.h1>
+
+          {/* Subheadline */}
+          <motion.p
+            initial={{ opacity: 0, y: 24 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.42, duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
+            className="text-[#9ca3af] max-w-2xl mx-auto mb-10"
+            style={{ fontSize: "clamp(0.95rem, 2vw, 1.1rem)", lineHeight: 1.65, letterSpacing: "0.005em" }}
+          >
+            MeetingFlow listens, transcribes, and crafts AI-powered responses in real time —
+            tailored to your professional profile. Win your next interview, pitch, or board presentation.
+          </motion.p>
+
+          {/* CTA group */}
+          <motion.div
+            initial={{ opacity: 0, y: 24 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.56, duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
+            className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-14"
+          >
+            {/* Primary download button */}
+            <a
+              href={primaryDownloadHref}
+              target={isExternalDownload ? "_blank" : undefined}
+              rel={isExternalDownload ? "noreferrer" : undefined}
+              className="group relative flex items-center gap-3 rounded-full text-black overflow-hidden transition-all duration-300 hover:scale-[1.03] hover:shadow-[0_16px_48px_rgba(245,164,13,0.45)] active:scale-[0.97]"
+              style={{
+                background: `linear-gradient(135deg, ${BRAND} 0%, #d97706 100%)`,
+                fontWeight: 700,
+                fontSize: "0.925rem",
+                padding: "14px 28px",
+                letterSpacing: "-0.01em",
+                boxShadow: `0 8px 32px rgba(245,164,13,0.32)`,
+              }}
+            >
+              {/* Sheen on hover */}
+              <div className="absolute inset-0 bg-gradient-to-r from-white/0 via-white/20 to-white/0 -translate-x-full group-hover:translate-x-full transition-transform duration-700" />
+              <Apple size={18} className="relative z-10 shrink-0" />
+              <span className="relative z-10">Download for macOS</span>
+              <ArrowRight size={15} className="relative z-10 transition-transform duration-300 group-hover:translate-x-1" />
+              <span className="relative z-10 ml-1 rounded-full bg-black/15 px-2 py-0.5 text-xs font-semibold">Free</span>
+            </a>
+
+            {/* Secondary "Watch Demo" */}
+            <Link
+              href="#live-demo"
+              className="group flex items-center gap-3 rounded-full border border-white/10 bg-white/[0.04] px-6 py-[14px] text-sm font-semibold text-white/90 transition-all duration-300 hover:border-white/20 hover:bg-white/[0.08] hover:shadow-[0_4px_20px_rgba(255,255,255,0.04)]"
+            >
+              <span
+                className="flex h-7 w-7 items-center justify-center rounded-full transition-colors duration-300 group-hover:bg-white/10"
+                style={{ background: "rgba(255,255,255,0.06)" }}
+              >
+                <span className="w-0 h-0 border-t-[5px] border-t-transparent border-b-[5px] border-b-transparent border-l-[9px] ml-0.5" style={{ borderLeftColor: BRAND }} />
+              </span>
+              Watch Demo
+            </Link>
+          </motion.div>
+
+          {/* Social proof strip */}
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ delay: 0.72, duration: 0.8 }}
+            className="flex flex-col sm:flex-row items-center justify-center gap-6 mb-18"
+          >
+            <div className="flex -space-x-2.5">
+              {[
+                "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=80&h=80&fit=crop",
+                "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=80&h=80&fit=crop",
+                "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=80&h=80&fit=crop",
+                "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=80&h=80&fit=crop",
+              ].map((src, i) => (
+                <img
+                  key={i}
+                  src={src}
+                  alt="User"
+                  className="w-9 h-9 rounded-full border-2 border-[#080808] object-cover shadow-md"
+                />
+              ))}
+            </div>
+            <div className="flex flex-col items-start gap-1">
+              <div className="flex items-center gap-1">
+                {Array.from({ length: 5 }).map((_, i) => (
+                  <Star key={i} size={13} className="fill-[#f6a50d] text-[#f6a50d]" />
+                ))}
+                <span className="ml-1.5 text-xs font-bold text-white/80">4.9</span>
+              </div>
+              <span className="text-[#5d6475] text-sm">
+                Trusted by <span className="text-white font-semibold">2,400+</span> professionals
+              </span>
+            </div>
+            <div className="hidden sm:flex items-center gap-2 rounded-full border border-white/8 bg-white/[0.03] px-4 py-2">
+              <div className="w-2 h-2 rounded-full bg-green-400 animate-pulse shadow-[0_0_6px_rgba(74,222,128,0.8)]" />
+              <span className="text-xs font-medium text-white/60">1,240 active sessions today</span>
+            </div>
+          </motion.div>
+        </div>
+
+        {/* ── App mockup ────────────────────────────────────────── */}
+        <motion.div
+          style={{ y: mockupY, opacity: mockupOpacity, maxWidth: "1020px" }}
+          initial={{ opacity: 0, y: 64, scale: 0.96 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ delay: 0.85, duration: 1.1, ease: [0.22, 1, 0.36, 1] }}
+          className="relative mx-auto mt-4"
+        >
+          {/* Bottom glow */}
+          <div
+            className="absolute -bottom-12 left-1/2 -translate-x-1/2 w-3/4 h-36 opacity-40"
+            style={{ background: `linear-gradient(90deg, ${BRAND}, #d97706)`, filter: "blur(72px)" }}
+          />
+          {/* Center radial glow */}
+          <div
+            className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full opacity-15"
+            style={{ background: `radial-gradient(circle, ${BRAND}60 0%, transparent 60%)`, filter: "blur(100px)" }}
+          />
+
+          {/* macOS window chrome */}
+          <div
+            className="relative rounded-[18px] overflow-hidden border border-white/[0.07]"
+            style={{
+              background: "rgba(12,12,12,0.9)",
+              backdropFilter: "blur(24px)",
+              boxShadow: `0 48px 140px rgba(0,0,0,0.85), 0 0 0 1px ${BRAND}22`,
+            }}
+          >
+            {/* Title bar */}
+            <div className="bg-[#141414] px-5 py-3.5 flex items-center gap-3 border-b border-white/[0.06]">
+              <div className="flex gap-2">
+                <div className="w-3 h-3 rounded-full bg-[#ff5f57]" />
+                <div className="w-3 h-3 rounded-full bg-[#febc2e]" />
+                <div className="w-3 h-3 rounded-full bg-[#28c840]" />
+              </div>
+              <div className="flex-1 flex justify-center">
+                <div
+                  className="flex items-center gap-2 rounded-lg px-4 py-1.5 border border-white/[0.08]"
+                  style={{ background: "rgba(255,255,255,0.04)" }}
+                >
+                  <div
+                    className="w-2 h-2 rounded-full animate-pulse"
+                    style={{ background: BRAND, boxShadow: `0 0 8px ${BRAND}` }}
+                  />
+                  <span className="text-[#9ca3af] text-xs font-medium tracking-wide">
+                    MeetingFlow • Listening...
+                  </span>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 rounded-full px-3 py-1 border" style={{ borderColor: `${BRAND}30`, background: `${BRAND}0f` }}>
+                <Zap size={10} style={{ color: BRAND }} />
+                <span className="text-xs font-semibold" style={{ color: BRAND }}>Live</span>
+              </div>
+            </div>
+
+            {/* App interior */}
+            <div className="p-5 flex gap-5" style={{ minHeight: "360px" }}>
+              {/* Left — transcript */}
+              <div
+                className="flex-1 rounded-2xl p-5 border border-white/[0.06]"
+                style={{ background: "linear-gradient(160deg, #0f1010, #080808)" }}
+              >
+                <div className="flex items-center justify-between mb-5">
+                  <div className="flex items-center gap-2">
+                    <Mic size={14} style={{ color: BRAND }} />
+                    <span
+                      className="text-xs uppercase tracking-[0.16em] font-bold"
+                      style={{ color: BRAND }}
+                    >
+                      Live Transcript
+                    </span>
+                  </div>
+                  <span className="text-[#4b5563] text-xs font-mono">04:12</span>
+                </div>
+                <div className="space-y-4">
+                  {[
+                    { speaker: "Interviewer", text: "Can you walk me through your experience with system design?", time: "02:14", isUser: false },
+                    { speaker: "You", text: "Absolutely. In my last role at Acme Corp...", time: "02:18", isUser: true },
+                    { speaker: "Interviewer", text: "How did you handle scalability challenges specifically?", time: "02:45", isUser: false },
+                  ].map((msg, i) => (
+                    <motion.div
+                      key={i}
+                      initial={{ opacity: 0, x: msg.isUser ? 10 : -10 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      transition={{ delay: 1 + i * 0.22 }}
+                      className={`flex flex-col gap-1 ${msg.isUser ? "items-end" : "items-start"}`}
+                    >
+                      <span className="text-[#4b5563] text-[10px] font-semibold tracking-widest uppercase">
+                        {msg.speaker} · {msg.time}
+                      </span>
+                      <div
+                        className="rounded-xl px-4 py-3 max-w-[88%] text-sm text-[#d1d5db]"
+                        style={{
+                          background: msg.isUser
+                            ? `linear-gradient(135deg, ${BRAND}18, ${BRAND}08)`
+                            : "rgba(255,255,255,0.04)",
+                          border: msg.isUser ? `1px solid ${BRAND}28` : "1px solid rgba(255,255,255,0.06)",
+                          lineHeight: 1.6,
+                        }}
+                      >
+                        {msg.text}
+                      </div>
+                    </motion.div>
+                  ))}
+                  {/* Typing dots */}
+                  <div className="flex items-center gap-2 mt-3">
+                    <div className="flex gap-1">
+                      {[0, 1, 2].map((i) => (
+                        <div
+                          key={i}
+                          className="w-1.5 h-1.5 rounded-full"
+                          style={{ background: BRAND, animation: `bounce 1.1s ease-in-out infinite ${i * 0.18}s` }}
+                        />
+                      ))}
+                    </div>
+                    <span className="text-[#4b5563] text-xs">Transcribing…</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Right — AI panel */}
+              <div
+                className="w-[300px] rounded-2xl p-5 flex flex-col relative overflow-hidden border"
+                style={{
+                  background: "linear-gradient(160deg, #111213, #0a0a0a)",
+                  borderColor: `${BRAND}35`,
+                  boxShadow: `0 0 40px ${BRAND}0a`,
+                }}
+              >
+                {/* Top accent bar */}
+                <div
+                  className="absolute top-0 left-0 right-0 h-[2px]"
+                  style={{ background: `linear-gradient(90deg, ${BRAND}, #d97706)` }}
+                />
+                <div className="flex items-center justify-between mb-5 mt-1">
+                  <div className="flex items-center gap-2">
+                    <div
+                      className="w-6 h-6 rounded-lg flex items-center justify-center"
+                      style={{ background: `linear-gradient(135deg, ${BRAND}, #d97706)`, boxShadow: `0 4px 12px ${BRAND}40` }}
+                    >
+                      <Sparkles size={12} className="text-black" />
+                    </div>
+                    <span className="text-white text-sm font-bold">AI Suggestion</span>
+                  </div>
+                  <div className="flex items-center gap-1.5 rounded-full px-2.5 py-1 border border-white/[0.08] bg-white/[0.03]">
+                    <Zap size={9} style={{ color: BRAND }} />
+                    <span className="text-[#9ca3af] text-[10px] font-semibold">2.1s</span>
+                  </div>
+                </div>
+
+                <motion.p
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={{ delay: 2, duration: 1 }}
+                  className="text-[#e5e7eb] text-sm leading-relaxed flex-1"
+                >
+                  &ldquo;At Acme Corp, I designed a microservices architecture serving 50M+ requests/day. We
+                  implemented horizontal pod autoscaling and Redis caching to handle 10× traffic spikes —
+                  achieving 99.97% uptime.&rdquo;
+                </motion.p>
+
+                <motion.div
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: 2.6, duration: 0.5 }}
+                  className="mt-4 rounded-xl p-3 flex gap-3 border"
+                  style={{ background: `${BRAND}08`, borderColor: `${BRAND}18` }}
+                >
+                  <span className="text-base">💡</span>
+                  <p className="text-[#9ca3af] text-xs leading-relaxed">
+                    Mention the monolith migration — reduced AWS bill by 30%.
+                  </p>
+                </motion.div>
+
+                <div className="flex gap-2.5 mt-4">
+                  <button
+                    className="flex-1 py-2 rounded-xl text-xs font-semibold border border-white/[0.08] text-[#9ca3af] hover:text-white hover:border-white/20 transition-colors"
+                  >
+                    Regenerate
+                  </button>
+                  <button
+                    className="flex-1 py-2 rounded-xl text-xs font-bold text-black transition-all hover:shadow-lg"
+                    style={{
+                      background: `linear-gradient(135deg, ${BRAND}, #d97706)`,
+                      boxShadow: `0 4px 16px ${BRAND}30`,
+                    }}
+                  >
+                    Copy Script
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Status bar */}
+            <div className="px-5 py-2.5 flex items-center justify-between border-t border-white/[0.05]" style={{ background: "rgba(8,8,8,0.9)" }}>
+              <div className="flex items-center gap-4">
+                <div className="flex items-center gap-1.5">
+                  <div className="w-2 h-2 rounded-full bg-green-400 shadow-[0_0_6px_rgba(74,222,128,0.7)]" />
+                  <span className="text-[#6b7280] text-xs font-medium">Gemini Pro 1.5</span>
+                </div>
+                <span className="text-[#6b7280] text-xs">🌐 EN</span>
+              </div>
+              <div className="flex items-center gap-2 rounded-full px-3 py-1 border" style={{ borderColor: `${BRAND}28`, background: `${BRAND}0d` }}>
+                <span className="text-xs font-bold" style={{ color: BRAND }}>⚡ 1,240 sessions</span>
+              </div>
+            </div>
+          </div>
+        </motion.div>
+      </div>
+
+      <style>{`
+        @keyframes bounce {
+          0%, 60%, 100% { transform: translateY(0); }
+          30% { transform: translateY(-5px); }
+        }
+      `}</style>
+    </section>
+  );
+}

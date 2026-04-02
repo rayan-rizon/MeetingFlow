@@ -1,10 +1,13 @@
 using System;
 using System.Text;
+using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 using Windows.ApplicationModel.DataTransfer;
+using Windows.Storage;
+using Windows.Storage.Pickers;
 using Windows.UI;
 using MeetingFlow.WinUI.Models;
 using MeetingFlow.WinUI.Services;
@@ -18,6 +21,9 @@ namespace MeetingFlow.WinUI.Controls;
 public sealed partial class MeetingReportPanel : UserControl
 {
     private MeetingReportModel? _report;
+
+    /// <summary>Window handle required for FileSavePicker. Set by the parent window.</summary>
+    public IntPtr WindowHandle { get; set; }
 
     // ── Category color map (macOS parity) ────────────────────
     private static Color CategoryColor(string rawValue) => rawValue switch
@@ -44,6 +50,7 @@ public sealed partial class MeetingReportPanel : UserControl
     {
         _report = report;
         PopulateStats(report);
+        PopulateConversationBalance(report);
         PopulateCategoryBreakdown(report);
         PopulateInsights(report, isFreePlan, isLoadingInsights, insightsError);
         PopulatePerformance(report);
@@ -55,7 +62,7 @@ public sealed partial class MeetingReportPanel : UserControl
     {
         StatDuration.Text = report.FormattedDuration;
         StatQuestions.Text = report.InterviewerQuestions.ToString();
-        StatAnswers.Text = report.AiResponsesGenerated.ToString();
+        StatAvgWords.Text = report.AvgCandidateWordCount > 0 ? report.AvgCandidateWordCount.ToString() : "—";
 
         if (report.AvgConfidence > 0)
         {
@@ -78,6 +85,34 @@ public sealed partial class MeetingReportPanel : UserControl
         {
             StatConfidence.Text = "—";
         }
+    }
+
+    // ── Conversation Balance ─────────────────────────────────
+
+    private void PopulateConversationBalance(MeetingReportModel report)
+    {
+        int total = report.InterviewerQuestions + report.CandidateResponses;
+        if (total == 0)
+        {
+            BalanceSection.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        BalanceSection.Visibility = Visibility.Visible;
+        double speakerFraction = (double)report.InterviewerQuestions / total;
+
+        // Wire SizeChanged to compute pixel width from fraction
+        BalanceBarContainer.SizeChanged += (s, e) =>
+        {
+            BalanceSpeakerFill.Width = Math.Max(4, e.NewSize.Width * speakerFraction);
+        };
+
+        BalanceSpeakerLabel.Text = $"Interviewer ({report.InterviewerQuestions})";
+        BalanceCandidateLabel.Text = $"You ({report.CandidateResponses})";
+        if (report.AvgCandidateWordCount > 0)
+            BalanceWordsLabel.Text = $"~{report.AvgCandidateWordCount} words / answer";
+        else
+            BalanceWordsLabel.Text = string.Empty;
     }
 
     // ── Category Breakdown ───────────────────────────────────
@@ -253,8 +288,37 @@ public sealed partial class MeetingReportPanel : UserControl
     private void PopulatePerformance(MeetingReportModel report)
     {
         PerfLatency.Text = report.FormattedLatency;
+        PerfAiResponses.Text = report.AiResponsesGenerated.ToString();
         PerfTokens.Text = report.FormattedTokens;
         PerfCost.Text = report.FormattedCost;
+
+        // Color-coded latency badge (Fast / Good / Slow)
+        if (report.AvgResponseLatencyMs > 0)
+        {
+            LatencyBadge.Visibility = Visibility.Visible;
+            if (report.AvgResponseLatencyMs < 500)
+            {
+                LatencyBadgeText.Text = "Fast";
+                LatencyBadge.Background = new SolidColorBrush(Color.FromArgb(38, 16, 185, 129));
+                LatencyBadgeText.Foreground = new SolidColorBrush(Color.FromArgb(255, 16, 185, 129));
+            }
+            else if (report.AvgResponseLatencyMs < 1000)
+            {
+                LatencyBadgeText.Text = "Good";
+                LatencyBadge.Background = new SolidColorBrush(Color.FromArgb(38, 245, 158, 11));
+                LatencyBadgeText.Foreground = new SolidColorBrush(Color.FromArgb(255, 245, 158, 11));
+            }
+            else
+            {
+                LatencyBadgeText.Text = "Slow";
+                LatencyBadge.Background = new SolidColorBrush(Color.FromArgb(38, 239, 68, 68));
+                LatencyBadgeText.Foreground = new SolidColorBrush(Color.FromArgb(255, 239, 68, 68));
+            }
+        }
+        else
+        {
+            LatencyBadge.Visibility = Visibility.Collapsed;
+        }
     }
 
     // ── Button Handlers ──────────────────────────────────────
@@ -285,6 +349,44 @@ public sealed partial class MeetingReportPanel : UserControl
         Dismissed?.Invoke(this, EventArgs.Empty);
     }
 
+    private async void ExportPdfButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_report is null) return;
+
+        var savePicker = new FileSavePicker();
+        WinRT.Interop.InitializeWithWindow.Initialize(savePicker, WindowHandle);
+        savePicker.SuggestedStartLocation = PickerLocationId.DocumentsLibrary;
+        savePicker.FileTypeChoices.Add("PDF Document", [".pdf"]);
+        var safeProfile = _report.ProfileName.Replace(" ", "-");
+        var dateStr = _report.Date.ToString("yyyy-MM-dd");
+        savePicker.SuggestedFileName = $"MeetingFlow-Report-{safeProfile}-{dateStr}";
+
+        StorageFile? file = await savePicker.PickSaveFileAsync();
+        if (file is null) return;
+
+        try
+        {
+            var pdfBytes = ReportPdfBuilder.Build(_report);
+            await FileIO.WriteBytesAsync(file, pdfBytes);
+
+            // Brief visual feedback: checkmark
+            ExportPdfIcon.Glyph = "\uE73E";
+            ExportPdfIcon.Foreground = new SolidColorBrush(Color.FromArgb(255, 16, 185, 129));
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.5) };
+            timer.Tick += (_, _) =>
+            {
+                timer.Stop();
+                ExportPdfIcon.Glyph = "\uEDE1";
+                ExportPdfIcon.Foreground = new SolidColorBrush(Color.FromArgb(153, 255, 255, 255));
+            };
+            timer.Start();
+        }
+        catch (Exception ex)
+        {
+            AppLogger.App.Error("PDF export failed", ex);
+        }
+    }
+
     private void UpgradeButton_Click(object sender, RoutedEventArgs e)
     {
         EventBus.Shared.PublishSettingsOpenRequested("Subscription");
@@ -305,10 +407,13 @@ public sealed partial class MeetingReportPanel : UserControl
         sb.AppendLine($"Duration: {report.FormattedDuration}");
         sb.AppendLine();
         sb.AppendLine("── Statistics ──");
-        sb.AppendLine($"Questions:    {report.InterviewerQuestions}");
-        sb.AppendLine($"AI Responses: {report.AiResponsesGenerated}");
-        sb.AppendLine($"Avg Confidence: {report.FormattedConfidence}");
-        sb.AppendLine($"Avg Response:   {report.FormattedLatency}");
+        sb.AppendLine($"Questions:        {report.InterviewerQuestions}");
+        sb.AppendLine($"Your Responses:   {report.CandidateResponses}");
+        if (report.AvgCandidateWordCount > 0)
+            sb.AppendLine($"Avg Words/Answer: ~{report.AvgCandidateWordCount}");
+        sb.AppendLine($"AI Responses:     {report.AiResponsesGenerated}");
+        sb.AppendLine($"Avg Confidence:   {report.FormattedConfidence}");
+        sb.AppendLine($"Avg Response:     {report.FormattedLatency}");
         sb.AppendLine();
 
         if (report.CategoryBreakdown.Count > 0)

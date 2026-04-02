@@ -73,7 +73,7 @@ export function BillingActions() {
                 type="button"
                 onClick={() => openCheckout(plan.id, "monthly")}
                 disabled={loading !== null}
-                className="rounded-full bg-amber-400 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-amber-300 disabled:opacity-60"
+                className="rounded-full bg-ember-400 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-ember-300 disabled:opacity-60"
               >
                 {loading === `${plan.id}-monthly` ? "Opening..." : "Monthly"}
               </button>

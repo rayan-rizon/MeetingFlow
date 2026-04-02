@@ -58,7 +58,7 @@ export function SetupForm({
           <input
             value={profile.role}
             onChange={(event) => update("role", event.target.value)}
-            className="w-full rounded-2xl border border-white/10 bg-slate-950/40 px-4 py-3 text-sm text-white outline-none transition focus:border-amber-300/50"
+            className="w-full rounded-2xl border border-white/10 bg-slate-950/40 px-4 py-3 text-sm text-white outline-none transition focus:border-ember-300/50"
           />
         </label>
 
@@ -69,7 +69,7 @@ export function SetupForm({
           <input
             value={profile.experience_level}
             onChange={(event) => update("experience_level", event.target.value)}
-            className="w-full rounded-2xl border border-white/10 bg-slate-950/40 px-4 py-3 text-sm text-white outline-none transition focus:border-amber-300/50"
+            className="w-full rounded-2xl border border-white/10 bg-slate-950/40 px-4 py-3 text-sm text-white outline-none transition focus:border-ember-300/50"
           />
         </label>
 
@@ -80,7 +80,7 @@ export function SetupForm({
           <input
             value={profile.company_name}
             onChange={(event) => update("company_name", event.target.value)}
-            className="w-full rounded-2xl border border-white/10 bg-slate-950/40 px-4 py-3 text-sm text-white outline-none transition focus:border-amber-300/50"
+            className="w-full rounded-2xl border border-white/10 bg-slate-950/40 px-4 py-3 text-sm text-white outline-none transition focus:border-ember-300/50"
           />
         </label>
 
@@ -91,7 +91,7 @@ export function SetupForm({
           <input
             value={profile.job_post_url}
             onChange={(event) => update("job_post_url", event.target.value)}
-            className="w-full rounded-2xl border border-white/10 bg-slate-950/40 px-4 py-3 text-sm text-white outline-none transition focus:border-amber-300/50"
+            className="w-full rounded-2xl border border-white/10 bg-slate-950/40 px-4 py-3 text-sm text-white outline-none transition focus:border-ember-300/50"
           />
         </label>
 
@@ -102,7 +102,7 @@ export function SetupForm({
           <select
             value={profile.meeting_type}
             onChange={(event) => update("meeting_type", event.target.value)}
-            className="w-full rounded-2xl border border-white/10 bg-slate-950/40 px-4 py-3 text-sm text-white outline-none transition focus:border-amber-300/50"
+            className="w-full rounded-2xl border border-white/10 bg-slate-950/40 px-4 py-3 text-sm text-white outline-none transition focus:border-ember-300/50"
           >
             {meetingTypes.map((item) => (
               <option key={item} value={item}>
@@ -119,7 +119,7 @@ export function SetupForm({
           <select
             value={profile.interview_language}
             onChange={(event) => update("interview_language", event.target.value)}
-            className="w-full rounded-2xl border border-white/10 bg-slate-950/40 px-4 py-3 text-sm text-white outline-none transition focus:border-amber-300/50"
+            className="w-full rounded-2xl border border-white/10 bg-slate-950/40 px-4 py-3 text-sm text-white outline-none transition focus:border-ember-300/50"
           >
             {languageOptions.map((item) => (
               <option key={item.value} value={item.value}>
@@ -139,7 +139,7 @@ export function SetupForm({
             value={profile.job_description}
             onChange={(event) => update("job_description", event.target.value)}
             rows={5}
-            className="w-full rounded-3xl border border-white/10 bg-slate-950/40 px-4 py-3 text-sm text-white outline-none transition focus:border-amber-300/50"
+            className="w-full rounded-3xl border border-white/10 bg-slate-950/40 px-4 py-3 text-sm text-white outline-none transition focus:border-ember-300/50"
           />
         </label>
 
@@ -151,7 +151,7 @@ export function SetupForm({
             value={profile.resume_text}
             onChange={(event) => update("resume_text", event.target.value)}
             rows={8}
-            className="w-full rounded-3xl border border-white/10 bg-slate-950/40 px-4 py-3 text-sm text-white outline-none transition focus:border-amber-300/50"
+            className="w-full rounded-3xl border border-white/10 bg-slate-950/40 px-4 py-3 text-sm text-white outline-none transition focus:border-ember-300/50"
           />
         </label>
 
@@ -163,7 +163,7 @@ export function SetupForm({
             value={profile.extra_context}
             onChange={(event) => update("extra_context", event.target.value)}
             rows={4}
-            className="w-full rounded-3xl border border-white/10 bg-slate-950/40 px-4 py-3 text-sm text-white outline-none transition focus:border-amber-300/50"
+            className="w-full rounded-3xl border border-white/10 bg-slate-950/40 px-4 py-3 text-sm text-white outline-none transition focus:border-ember-300/50"
           />
         </label>
       </div>
@@ -173,7 +173,7 @@ export function SetupForm({
           type="button"
           onClick={saveProfile}
           disabled={saving}
-          className="rounded-full bg-amber-400 px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-amber-300 disabled:opacity-60"
+          className="rounded-full bg-ember-400 px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-ember-300 disabled:opacity-60"
         >
           {saving ? "Saving..." : "Save setup profile"}
         </button>

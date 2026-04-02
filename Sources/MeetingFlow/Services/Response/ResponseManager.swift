@@ -1389,11 +1389,16 @@ public final class ResponseManager: ObservableObject {
 
     // MARK: - Session Management
 
-    public func startNewSession() {
-        // Save current session before clearing
+    /// Save the current session to persistent storage without clearing state.
+    /// Call this right after generating the report so `currentReport` is still available.
+    /// Safe to call multiple times — only the first call persists.
+    private var sessionSaved = false
+
+    public func saveCurrentSession() {
+        guard !sessionSaved else { return }
+
         var allTurns = context.history
-        
-        // Merge AI responses into the session as .ai turns
+
         for response in responseHistory where !response.isTemplate && response.confidence > 0 {
             let aiTurn = ConversationTurn(
                 speaker: .ai,
@@ -1405,17 +1410,21 @@ public final class ResponseManager: ObservableObject {
             )
             allTurns.append(aiTurn)
         }
-        
-        // Sort by timestamp to interleave properly
+
         allTurns.sort { $0.timestamp < $1.timestamp }
-        
+
         if !allTurns.isEmpty {
-            Task {
-                let activeProfileName = ProfileManager.shared.activeProfile.profileName
-                SessionStore.shared.saveSession(turns: allTurns, profileName: activeProfileName)
-            }
+            let activeProfileName = ProfileManager.shared.activeProfile.profileName
+            let report = MeetingReportService.shared.currentReport
+            SessionStore.shared.saveSession(turns: allTurns, profileName: activeProfileName, report: report)
+            sessionSaved = true
         }
-        
+    }
+
+    public func startNewSession() {
+        // Save if not already saved (e.g. called from New Session menu without stopping first)
+        saveCurrentSession()
+
         context.clear()
         latestInterviewerTurn = nil
         currentResponse = nil
@@ -1434,6 +1443,7 @@ public final class ResponseManager: ObservableObject {
         generationTask?.cancel()
         usageRefreshTask?.cancel()
         usageRefreshTask = nil
+        sessionSaved = false
         Task {
             await PrefetchManager.shared.clearSuggestions()
         }
