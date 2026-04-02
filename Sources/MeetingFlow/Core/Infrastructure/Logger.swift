@@ -1,5 +1,6 @@
 import Foundation
 import os.log
+import Sentry
 
 // MARK: - AppLogger
 
@@ -42,6 +43,14 @@ public final class AppLogger: @unchecked Sendable {
         // NEVER log: API keys, conversation text, user identifiers
         let safeMessage = "\(context): \(error.localizedDescription)"
         logger.error("\(safeMessage, privacy: .public) [\(file.split(separator: "/").last ?? "", privacy: .public):\(line, privacy: .public)]")
+        
+        // Report to Sentry
+        SentrySDK.capture(error: error) { scope in
+            scope.setTag(value: context, key: "context")
+            scope.setTag(value: file.split(separator: "/").last ?? "", key: "file")
+            scope.setTag(value: "\(line)", key: "line")
+            scope.setExtra(value: safeMessage, key: "message")
+        }
     }
 
     /// Log a network request (without logging API keys or request body content).

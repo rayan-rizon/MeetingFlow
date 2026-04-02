@@ -13,6 +13,7 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/stephencelis/SQLite.swift.git", from: "0.15.3"),
         .package(url: "https://github.com/argmaxinc/WhisperKit.git", from: "0.9.0"),
+        .package(url: "https://github.com/getsentry/sentry-cocoa.git", from: "8.40.0"),
         .package(path: "./shared/bindings/swift/MeetingFlowCore")
     ],
     targets: [
@@ -21,6 +22,7 @@ let package = Package(
             dependencies: [
                 .product(name: "SQLite", package: "SQLite.swift"),
                 .product(name: "WhisperKit", package: "WhisperKit"),
+                .product(name: "Sentry", package: "sentry-cocoa"),
                 .product(name: "MeetingFlowCore", package: "MeetingFlowCore")
             ],
             path: "Sources/MeetingFlow",

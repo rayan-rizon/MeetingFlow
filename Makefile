@@ -4,16 +4,15 @@
 
 SCHEME        := MeetingFlow
 BUILD_DIR     := .build
-DEBUG_DIR     := $(BUILD_DIR)/debug
-RELEASE_DIR   := $(BUILD_DIR)/release
+DEBUG_DIR     := $(shell swift build --show-bin-path 2>/dev/null || echo ".build/debug")
+RELEASE_DIR   := $(shell swift build -c release --show-bin-path 2>/dev/null || echo ".build/release")
 APP_NAME      := MeetingFlow.app
 BUNDLE_ID     := com.meetingflow.app
-APP_DEBUG     := $(BUILD_DIR)/$(APP_NAME)
+APP_DEBUG     := .build/$(APP_NAME)
 INFO_PLIST    := Sources/MeetingFlow/Info.plist
 ENTITLEMENTS  := Sources/MeetingFlow/Resources/MeetingFlow.entitlements
 MODEL_DIR     := Sources/MeetingFlow/Resources/Models
 WHISPER_MODEL := ggml-base.en.bin
-WHISPER_URL   := https://huggingface.co/ggerganov/whisper.cpp/resolve/main/$(WHISPER_MODEL)
 
 # Signing Identity Detection
 # Tries to find 'Apple Development' identity, falls back to ad-hoc '-'
@@ -30,7 +29,7 @@ all: bundle
 ## Build debug binary
 build:
 	@echo "→ Building (Debug)..."
-	@swift build 2>&1
+	swift build
 
 ## Build release (optimized, stripped)
 build-release:
@@ -98,6 +97,13 @@ run-fresh: bundle reset-onboarding
 	@pkill -f "Contents/MacOS/MeetingFlow" 2>/dev/null || true
 	@sleep 0.3
 	@open "$(APP_DEBUG)"
+
+## Dev mode: Unified web + app runner
+dev:
+	@echo "→ Starting Dev Environment..."
+	@npm run dev & 
+	@$(MAKE) run
+	@echo "✓ Both Web and App are now running."
 
 ## Run all tests
 test:

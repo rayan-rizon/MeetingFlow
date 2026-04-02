@@ -2,6 +2,8 @@ import AppKit
 import AVFoundation
 import Combine
 import SwiftUI
+import Sentry
+
 
 // MARK: - AppDelegate
 
@@ -27,6 +29,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: - applicationDidFinishLaunching
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
+        // Initialize Sentry
+        SentrySDK.start { options in
+            options.dsn = "https://6fafd6aa801fff7ddabd420c72a98177@o4511048158150656.ingest.de.sentry.io/4511150603501648"
+            options.debug = true // Set to true to see Sentry debug output
+            options.enableTracing = true
+        }
+
         AppLogger.app.info("Meeting Flow starting up…")
 
         // Register default fallback preferences (persisted user settings override these)
