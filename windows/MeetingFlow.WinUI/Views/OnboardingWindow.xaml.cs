@@ -188,7 +188,7 @@ public sealed partial class OnboardingWindow : Window
 
     private void UpdateDots()
     {
-        var active = new SolidColorBrush(Color.FromArgb(255, 245, 158, 11));   // orange
+        var active = new SolidColorBrush(Color.FromArgb(255, 246, 165, 13));   // orange
         var inactive = new SolidColorBrush(Color.FromArgb(60, 255, 255, 255)); // dim white
 
         Dot0.Fill = _currentPage == 0 ? active : inactive;

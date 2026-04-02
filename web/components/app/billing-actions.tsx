@@ -52,58 +52,70 @@ export function BillingActions() {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <div className="grid gap-4 md:grid-cols-3">
         {[
-          { id: "starter", name: "Starter" },
-          { id: "pro", name: "Pro" },
-          { id: "unlimited", name: "Unlimited" }
+          { 
+            id: "starter", 
+            name: "Starter",
+            description: "A minimal package designed to let you dip your toes in before committing."
+          },
+          { 
+            id: "pro", 
+            name: "Pro",
+            description: "The ideal balance of credits and features for everyday professionals."
+          },
+          { 
+            id: "premium", 
+            name: "Premium",
+            description: "Maximum intelligence credits and runtime for power users who need it all."
+          }
         ].map((plan) => (
           <div
             key={plan.id}
-            className="rounded-[1.5rem] border border-white/10 bg-white/[0.04] p-5"
+            className="rounded-3xl border border-white/5 bg-white/[0.01] p-6 hover:bg-white/[0.03] flex flex-col justify-between transition-colors"
           >
-            <h3 className="font-display text-2xl text-white">{plan.name}</h3>
-            <p className="mt-2 text-sm leading-6 text-slate-300">
-              Route directly into the existing checkout function using the
-              billing interval your user selected.
-            </p>
-            <div className="mt-5 flex gap-3">
+            <div>
+              <h3 className="font-display font-medium text-3xl text-white">{plan.name}</h3>
+              <p className="mt-3 text-[13px] leading-relaxed text-slate-400">
+                {plan.description}
+              </p>
+            </div>
+            <div className="mt-6 flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={() => openCheckout(plan.id, "monthly")}
                 disabled={loading !== null}
-                className="rounded-full bg-ember-400 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-ember-300 disabled:opacity-60"
+                className="rounded-xl bg-ember-500 hover:bg-ember-400 px-5 py-2.5 text-xs font-bold text-slate-950 transition-colors disabled:opacity-60"
               >
-                {loading === `${plan.id}-monthly` ? "Opening..." : "Monthly"}
+                {loading === `${plan.id}-monthly` ? "..." : "Monthly"}
               </button>
               <button
                 type="button"
                 onClick={() => openCheckout(plan.id, "annual")}
                 disabled={loading !== null}
-                className="rounded-full border border-white/15 bg-white/5 px-4 py-2 text-sm font-semibold text-white transition hover:bg-white/10 disabled:opacity-60"
+                className="rounded-xl border border-white/10 bg-transparent hover:bg-white/5 px-5 py-2.5 text-xs font-bold text-slate-200 transition-colors disabled:opacity-60"
               >
-                {loading === `${plan.id}-annual` ? "Opening..." : "Annual"}
+                {loading === `${plan.id}-annual` ? "..." : "Annual"}
               </button>
             </div>
           </div>
         ))}
       </div>
 
-      <div className="rounded-[1.5rem] border border-cyan-300/20 bg-cyan-300/10 p-5">
-        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+      <div className="rounded-3xl border border-white/5 bg-white/[0.01] p-8 hover:bg-white/[0.03] transition-colors group">
+        <div className="flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
           <div>
-            <h3 className="font-display text-2xl text-white">Manage billing</h3>
-            <p className="mt-2 text-sm leading-6 text-slate-200">
-              Open the Stripe customer portal through the existing Supabase edge
-              function.
+            <h3 className="font-display font-medium text-2xl text-white">Manage billing</h3>
+            <p className="mt-2 text-sm text-slate-400">
+              Open the Stripe customer portal through the existing Supabase edge function to manage your subscription.
             </p>
           </div>
           <button
             type="button"
             onClick={openPortal}
             disabled={loading !== null}
-            className="rounded-full bg-white px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-shell disabled:opacity-60"
+            className="shrink-0 rounded-2xl bg-white px-6 py-3 text-sm font-bold text-slate-950 shadow-[0_0_15px_rgba(255,255,255,0.1)] transition-all hover:bg-slate-200 active:scale-95 disabled:opacity-60"
           >
             {loading === "portal" ? "Opening portal..." : "Open customer portal"}
           </button>

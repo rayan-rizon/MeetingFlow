@@ -204,7 +204,7 @@ public sealed partial class OverlayWindow : Window
         {
             MeetingButtonBg.Color = ViewModel.MeetingButtonIsListening
                 ? Windows.UI.Color.FromArgb(255, 255, 95, 86)   // red (#FF5F56)
-                : Windows.UI.Color.FromArgb(255, 245, 158, 11); // orange (#F59E0B)
+                : Windows.UI.Color.FromArgb(255, 246, 165, 13); // orange (#F6A50D)
         }
         if (MeetingButtonIcon is not null)
         {
@@ -226,7 +226,7 @@ public sealed partial class OverlayWindow : Window
         Color textColor = score >= 0.75
             ? Color.FromArgb(255, 16, 185, 129)   // green
             : score >= 0.5
-                ? Color.FromArgb(255, 245, 158, 11) // amber
+                ? Color.FromArgb(255, 246, 165, 13) // amber
                 : Color.FromArgb(255, 239, 68, 68);  // red
         ConfidenceText.Foreground = new SolidColorBrush(textColor);
     }

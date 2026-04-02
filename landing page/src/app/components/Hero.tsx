@@ -1,4 +1,4 @@
-import { motion } from "motion/react";
+import { motion } from "framer-motion";
 import { ArrowRight, Apple, Star, Mic, Zap } from "lucide-react";
 
 export function Hero() {
@@ -25,7 +25,7 @@ export function Hero() {
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.2, duration: 0.6 }}
-          className="inline-flex items-center gap-2 bg-[#f5a40d]/10 border border-[#f5a40d]/30 rounded-full px-4 py-1.5 mb-8"
+          className="inline-flex items-center gap-2 glass-sm border-[#f5a40d]/30 rounded-full px-4 py-1.5 mb-8"
         >
           <span className="w-2 h-2 rounded-full bg-[#f5a40d] animate-pulse" />
           <span
@@ -88,12 +88,12 @@ export function Hero() {
           className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-16"
         >
           <button
-            className="group relative flex items-center justify-center gap-2.5 w-full sm:w-auto px-6 py-3 rounded-xl text-black overflow-hidden transition-transform hover:scale-105 active:scale-95"
+            className="group relative flex items-center justify-center gap-2.5 w-full sm:w-auto px-6 py-3 rounded-xl text-black overflow-hidden transition-all hover:scale-105 active:scale-95"
             style={{
               background: "linear-gradient(135deg, #fac842 0%, #f5a40d 100%)",
               fontWeight: 700,
               fontSize: "var(--body-large)",
-              boxShadow: "0 10px 30px rgba(245,164,13,0.3)",
+              boxShadow: "0 10px 30px rgba(245,164,13,0.3), inset 0 1px rgba(255,255,255,0.4)",
             }}
           >
             <div className="absolute inset-0 bg-white/20 translate-y-full group-hover:translate-y-0 transition-transform duration-300" />
@@ -105,7 +105,7 @@ export function Hero() {
             />
           </button>
           <button
-            className="flex items-center justify-center gap-2.5 w-full sm:w-auto px-6 py-3 rounded-xl border border-[#2a2a2a] text-white hover:border-[#f5a40d]/50 hover:bg-[#f5a40d]/5 transition-all duration-300 group"
+            className="flex items-center justify-center gap-2.5 w-full sm:w-auto px-6 py-3 rounded-xl border border-[#2a2a2a] text-white glass-sm hover:border-[#f5a40d]/50 transition-all duration-300 group"
             style={{ fontWeight: 600, fontSize: "var(--body-large)" }}
           >
             Watch Demo
@@ -171,9 +171,9 @@ export function Hero() {
           />
 
           {/* macOS window chrome */}
-          <div className="relative rounded-2xl overflow-hidden border border-[#2a2a2a] bg-[#0a0a0a]/80 backdrop-blur-xl" style={{ boxShadow: "0 40px 120px rgba(0,0,0,0.8), 0 0 0 1px rgba(245,164,13,0.15)" }}>
+          <div className="relative rounded-2xl overflow-hidden glass-card border-[#2a2a2a]" style={{ boxShadow: "0 40px 120px rgba(0,0,0,0.8), 0 0 0 1px rgba(245,164,13,0.15)" }}>
             {/* Title bar */}
-            <div className="bg-[#161616]/80 backdrop-blur px-4 py-3 flex items-center gap-2 border-b border-[#222]">
+            <div className="glass-sm px-4 py-3 flex items-center gap-2 border-b border-[#222]">
               <div className="flex gap-2">
                 <div className="w-3 h-3 rounded-full bg-[#ff5f57] border border-white/10" />
                 <div className="w-3 h-3 rounded-full bg-[#febc2e] border border-white/10" />
@@ -192,7 +192,7 @@ export function Hero() {
             {/* App UI mockup */}
             <div className="p-6 flex gap-6" style={{ minHeight: "380px" }}>
               {/* Left panel - Transcript */}
-              <div className="flex-1 bg-gradient-to-b from-[#0f0f0f] to-[#0a0a0a] rounded-xl border border-[#1f1f1f] p-5 shadow-inner">
+              <div className="flex-1 glass border-[#1f1f1f] rounded-xl p-5 shadow-inner">
                 <div className="flex items-center justify-between mb-6">
                   <div className="flex items-center gap-2">
                     <Mic className="text-[#f5a40d]" size={16} />
@@ -246,7 +246,7 @@ export function Hero() {
               </div>
 
               {/* Right panel - AI Response */}
-              <div className="w-80 bg-gradient-to-b from-[#111] to-[#0a0a0a] rounded-xl border border-[#f5a40d]/30 p-5 flex flex-col shadow-[0_0_30px_rgba(245,164,13,0.05)] relative overflow-hidden">
+              <div className="w-80 glass border-[#f5a40d]/30 rounded-xl p-5 flex flex-col shadow-[0_0_30px_rgba(245,164,13,0.05)] relative overflow-hidden">
                 <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-[#f5a40d] to-[#f5a40d]" />
                 
                 <div className="flex items-center justify-between mb-5 mt-1">
@@ -291,7 +291,7 @@ export function Hero() {
             </div>
 
             {/* Bottom status bar */}
-            <div className="bg-[#0a0a0a]/90 backdrop-blur-md border-t border-[#1a1a1a] px-6 py-2.5 flex items-center justify-between">
+            <div className="glass-sm border-t border-[#1a1a1a] px-6 py-2.5 flex items-center justify-between">
               <div className="flex items-center gap-5">
                 <div className="flex items-center gap-1.5">
                   <div className="w-2 h-2 rounded-full bg-green-500" />

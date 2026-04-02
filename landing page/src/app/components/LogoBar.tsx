@@ -1,4 +1,4 @@
-import { motion } from "motion/react";
+import { motion } from "framer-motion";
 
 const companies = [
   "Google", "McKinsey", "Goldman Sachs", "Apple", "Microsoft", "OpenAI", "Meta", "Deloitte"

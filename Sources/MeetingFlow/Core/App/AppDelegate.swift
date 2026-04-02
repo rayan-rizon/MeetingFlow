@@ -33,7 +33,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         SentrySDK.start { options in
             options.dsn = "https://6fafd6aa801fff7ddabd420c72a98177@o4511048158150656.ingest.de.sentry.io/4511150603501648"
             options.debug = true // Set to true to see Sentry debug output
-            options.enableTracing = true
+            options.tracesSampleRate = 1.0 // Instead of deprecated enableTracing
         }
 
         AppLogger.app.info("Meeting Flow starting up…")

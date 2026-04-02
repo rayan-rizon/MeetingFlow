@@ -12,17 +12,17 @@ export default async function SetupPage() {
     .maybeSingle();
 
   return (
-    <div className="space-y-6">
-      <div className="max-w-3xl space-y-3">
-        <p className="text-xs font-semibold uppercase tracking-[0.3em] text-ember-300">
+    <div className="space-y-4">
+      <div className="max-w-2xl space-y-1">
+        <p className="text-[9px] font-black uppercase tracking-[0.2em] text-ember-400">
           Setup Profile
         </p>
-        <h2 className="font-display text-4xl tracking-tight text-white">
-          Save the context that actually changes answer quality.
+        <h2 className="font-display font-medium text-2xl tracking-tight text-white">
+          Meeting Context Configuration
         </h2>
-        <p className="text-base leading-8 text-slate-300">
-          This release syncs one setup profile per user. It is intentionally
-          narrow and aligned to the native app’s existing interview setup model.
+        <p className="text-[13px] leading-relaxed text-slate-400">
+          Sync your professional role, company, and goals to customize the intelligence layer. 
+          This profile tailors the insights extracted by the native AI during interviews or calls.
         </p>
       </div>
       <SetupForm initialProfile={{ ...emptySetupProfile, ...data }} />

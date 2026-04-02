@@ -10,7 +10,7 @@
             <SolidColorBrush x:Key="TextPrimary" Color="#F0F0F0"/>
             <SolidColorBrush x:Key="TextSecondary" Color="#99FFFFFF"/>
             <SolidColorBrush x:Key="TextDimmed" Color="#66FFFFFF"/>
-            <SolidColorBrush x:Key="AccentOrange" Color="#F59E0B"/>
+            <SolidColorBrush x:Key="AccentOrange" Color="#F6A50D"/>
             <SolidColorBrush x:Key="AccentBlue" Color="#5B9BFF"/>
             <SolidColorBrush x:Key="AccentGreen" Color="#10B981"/>
             <CornerRadius x:Key="CardRadius">24</CornerRadius>

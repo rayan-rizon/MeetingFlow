@@ -18,7 +18,6 @@ const config: Config = {
           "500": "#c57309",
           DEFAULT: "#f6a50d",
         },
-        cyan: "#66d9e8",
         shell: "#f6efe6"
       },
       fontFamily: {

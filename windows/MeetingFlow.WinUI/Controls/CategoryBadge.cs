@@ -72,7 +72,7 @@ public sealed class CategoryBadge : Border
         {
             "behavioral" => ("\uE77B", Color.FromArgb(255, 99, 102, 241)),     // Indigo
             "technical" => ("\uE943", Color.FromArgb(255, 16, 185, 129)),      // Emerald
-            "situational" => ("\uE8F1", Color.FromArgb(255, 245, 158, 11)),    // Amber
+            "situational" => ("\uE8F1", Color.FromArgb(255, 246, 165, 13)),    // Amber
             "competency" => ("\uE730", Color.FromArgb(255, 139, 92, 246)),     // Violet
             "role-play" or "roleplay" => ("\uE718", Color.FromArgb(255, 236, 72, 153)), // Pink
             "small talk" => ("\uE76E", Color.FromArgb(255, 20, 184, 166)),     // Teal

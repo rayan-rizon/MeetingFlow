@@ -34,7 +34,7 @@
             <SolidColorBrush x:Key="AccentAmber" Color="#FF9E0A"/>
             <SolidColorBrush x:Key="AccentRed" Color="#FF5F56"/>
             <SolidColorBrush x:Key="AccentPurple" Color="#7C3AED"/>
-            <SolidColorBrush x:Key="AccentOrange" Color="#F59E0B"/>
+            <SolidColorBrush x:Key="AccentOrange" Color="#F6A50D"/>
             <SolidColorBrush x:Key="SpeakerBubble" Color="#332979FF"/>
             <SolidColorBrush x:Key="CandidateBubble" Color="#3362CF91"/>
             <SolidColorBrush x:Key="AIBubble" Color="#33C57D0F"/>
@@ -143,7 +143,7 @@
                                     VerticalAlignment="Center"
                                     BorderThickness="0">
                                 <Button.Background>
-                                    <SolidColorBrush Color="#F59E0B" Opacity="1.0"/>
+                                    <SolidColorBrush Color="#F6A50D" Opacity="1.0"/>
                                 </Button.Background>
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <FontIcon FontFamily="Segoe Fluent Icons"
@@ -167,7 +167,7 @@
                                     VerticalAlignment="Center"
                                     BorderThickness="1">
                                 <Button.Background>
-                                    <SolidColorBrush x:Name="MeetingButtonBg" Color="#F59E0B"/>
+                                    <SolidColorBrush x:Name="MeetingButtonBg" Color="#F6A50D"/>
                                 </Button.Background>
                                 <Button.BorderBrush>
                                     <SolidColorBrush Color="#FFFFFF" Opacity="0.15"/>
@@ -1110,7 +1110,7 @@
                                                 <StackPanel Orientation="Horizontal" Spacing="6"
                                                             Visibility="{x:Bind ViewModel.IsModelLoading, Mode=OneWay}">
                                                     <ProgressRing IsActive="True" Width="12" Height="12"
-                                                                  Foreground="#CCF59E0B"/>
+                                                                  Foreground="#CCF6A50D"/>
                                                     <TextBlock Text="Preparing speech engine…"
                                                                FontSize="10"
                                                                Foreground="{StaticResource AccentAmber}"/>
@@ -1279,7 +1279,7 @@
                                                     Padding="8,4"
                                                     Margin="0,4,0,0">
                                                 <Border.Background>
-                                                    <SolidColorBrush Color="#F59E0B" Opacity="0.10"/>
+                                                    <SolidColorBrush Color="#F6A50D" Opacity="0.10"/>
                                                 </Border.Background>
                                                 <StackPanel Orientation="Horizontal" Spacing="4">
                                                     <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE769;" FontSize="10"
@@ -1329,12 +1329,12 @@
                             CornerRadius="{StaticResource SmallCardRadius}"
                             Padding="10,6">
                         <Border.Background>
-                            <SolidColorBrush Color="#F59E0B" Opacity="0.04"/>
+                            <SolidColorBrush Color="#F6A50D" Opacity="0.04"/>
                         </Border.Background>
                         <Border.BorderBrush>
                             <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                <GradientStop Color="#40F59E0B" Offset="0"/>
-                                <GradientStop Color="#20F59E0B" Offset="1"/>
+                                <GradientStop Color="#40F6A50D" Offset="0"/>
+                                <GradientStop Color="#20F6A50D" Offset="1"/>
                             </LinearGradientBrush>
                         </Border.BorderBrush>
                         <StackPanel Spacing="6">

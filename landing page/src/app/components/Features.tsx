@@ -1,4 +1,4 @@
-import { motion, useInView } from "motion/react";
+import { motion, useInView } from "framer-motion";
 import { useRef } from "react";
 import {
   Globe,
@@ -81,7 +81,7 @@ function FeatureCard({
       initial={{ opacity: 0, y: 40 }}
       animate={inView ? { opacity: 1, y: 0 } : {}}
       transition={{ duration: 0.55, delay: (index % 4) * 0.1, ease: "easeOut" }}
-      className={`group relative bg-gradient-to-b from-[#111] to-[#0a0a0a] border border-[#1f1f1f] rounded-3xl p-8 hover:border-[#f5a40d]/40 transition-all duration-500 overflow-hidden ${
+      className={`group relative glass-card border border-[#1f1f1f] rounded-3xl p-8 hover:border-[#f5a40d]/40 transition-all duration-500 overflow-hidden ${
         feature.large ? "md:col-span-2" : ""
       }`}
     >

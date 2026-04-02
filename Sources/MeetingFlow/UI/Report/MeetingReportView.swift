@@ -82,7 +82,7 @@ struct MeetingReportView: View {
 
             // Export PDF
             ReportActionButton(
-                icon: exportedPDF ? "checkmark.circle.fill" : "arrow.down.doc.fill",
+                icon: exportedPDF ? "checkmark.circle.fill" : "arrow.up.doc.fill",
                 color: exportedPDF ? .green : .blue,
                 tooltip: "Export as PDF"
             ) {
@@ -137,7 +137,7 @@ struct MeetingReportView: View {
                 value: "\(Int(report.avgConfidence * 100))%",
                 label: "Confidence",
                 icon: "shield.checkered",
-                color: report.avgConfidence > 0.8 ? .green : (report.avgConfidence > 0.6 ? .yellow : .red),
+                color: report.avgConfidence > 0.8 ? .green : (report.avgConfidence > 0.6 ? .brandOrange : .red),
                 appeared: appeared,
                 delay: 0.15
             )
@@ -395,7 +395,7 @@ struct MeetingReportView: View {
 
     private var latencyColor: Color {
         if report.avgResponseLatencyMs < 500 { return .green }
-        if report.avgResponseLatencyMs < 1000 { return .yellow }
+        if report.avgResponseLatencyMs < 1000 { return .brandOrange }
         return .orange
     }
 

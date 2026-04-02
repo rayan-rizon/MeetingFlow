@@ -732,7 +732,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     public bool ShowConfidenceCoach => IsListening && ConfidenceScore > 0 && ConfidenceScore < 0.88;
 
-    public string ConfidenceColor => ConfidenceScore >= 0.75 ? "#10B981" : ConfidenceScore >= 0.5 ? "#F59E0B" : "#EF4444";
+    public string ConfidenceColor => ConfidenceScore >= 0.75 ? "#10B981" : ConfidenceScore >= 0.5 ? "#F6A50D" : "#EF4444";
 
     // ── Metronome ─────────────────────────────────────────────
 

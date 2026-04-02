@@ -56,10 +56,20 @@ struct SessionHistoryView: View {
                             }
                         }
                     } else {
-                        Text("Select a session to view the transcript.")
-                            .font(.system(size: 14))
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        VStack(spacing: 12) {
+                            Image(systemName: "text.bubble")
+                                .font(.system(size: 32))
+                                .foregroundStyle(.tertiary)
+                            Text("Select a session")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                            Text("Pick a session from the list to view its transcript and report.")
+                                .font(.system(size: 12))
+                                .foregroundStyle(.tertiary)
+                                .multilineTextAlignment(.center)
+                                .frame(maxWidth: 200)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
             }
@@ -189,35 +199,81 @@ private struct SessionDetailView: View {
         .background(Color(NSColor.textBackgroundColor))
     }
 
+    // MARK: - Markdown Stripping
+
+    private func stripMarkdown(_ text: String) -> String {
+        var t = text
+        // Remove heading markers (## Title -> Title)
+        t = t.replacingOccurrences(of: #"(?m)^#{1,6} +"#, with: "", options: .regularExpression)
+        // Remove bold/italic markers (**word** -> word, *word* -> word)
+        t = t.replacingOccurrences(of: #"\*\*(.+?)\*\*"#, with: "$1", options: .regularExpression)
+        t = t.replacingOccurrences(of: #"\*(.+?)\*"#, with: "$1", options: .regularExpression)
+        t = t.replacingOccurrences(of: #"__(.+?)__"#, with: "$1", options: .regularExpression)
+        t = t.replacingOccurrences(of: #"_(.+?)_"#, with: "$1", options: .regularExpression)
+        // Remove inline code
+        t = t.replacingOccurrences(of: #"`(.+?)`"#, with: "$1", options: .regularExpression)
+        return t.trimmingCharacters(in: .whitespaces)
+    }
+
     // MARK: - Transcript Tab
 
     private var transcriptContent: some View {
         ScrollView {
-            VStack(spacing: 16) {
+            VStack(spacing: 12) {
                 ForEach(session.turns) { turn in
                     let isInterviewer = turn.speaker == .interviewer
                     let isAI = turn.speaker == .ai
                     let isLeft = isInterviewer || isAI
 
-                    HStack(alignment: .top, spacing: 12) {
-                        if !isLeft { Spacer() }
+                    HStack(alignment: .top, spacing: 10) {
+                        if !isLeft { Spacer(minLength: 40) }
 
                         VStack(alignment: isLeft ? .leading : .trailing, spacing: 4) {
-                            Text(isAI ? "AI ASSISTANT" : (isInterviewer ? "INTERVIEWER" : "YOU"))
-                                .font(.system(size: 9, weight: .bold))
-                                .foregroundStyle(isAI ? .purple : (isInterviewer ? .blue : .green))
+                            HStack(spacing: 4) {
+                                if isAI {
+                                    Image(systemName: "brain.fill")
+                                        .font(.system(size: 7, weight: .bold))
+                                        .foregroundStyle(.purple)
+                                } else if isInterviewer {
+                                    Image(systemName: "person.fill")
+                                        .font(.system(size: 7, weight: .bold))
+                                        .foregroundStyle(.blue)
+                                } else {
+                                    Image(systemName: "waveform")
+                                        .font(.system(size: 7, weight: .bold))
+                                        .foregroundStyle(.green)
+                                }
+                                Text(isAI ? "AI ASSISTANT" : (isInterviewer ? "INTERVIEWER" : "YOU"))
+                                    .font(.system(size: 9, weight: .bold))
+                                    .foregroundStyle(isAI ? .purple : (isInterviewer ? .blue : .green))
+                            }
 
-                            Text(turn.text)
+                            let bubbleFill: Color = isAI ? Color.purple.opacity(0.08) : (isInterviewer ? Color.blue.opacity(0.08) : Color.green.opacity(0.08))
+                            let bubbleStroke: Color = isAI ? Color.purple.opacity(0.15) : (isInterviewer ? Color.blue.opacity(0.15) : Color.green.opacity(0.15))
+                            let displayText: String = isAI ? stripMarkdown(turn.text) : turn.text
+                            Text(verbatim: displayText)
                                 .font(.system(size: 13))
                                 .foregroundStyle(.primary)
-                                .padding(10)
+                                .lineSpacing(2)
+                                .textSelection(.enabled)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 8)
                                 .background(
                                     RoundedRectangle(cornerRadius: 12)
-                                        .fill(isAI ? Color.purple.opacity(0.1) : (isInterviewer ? Color.blue.opacity(0.1) : Color.green.opacity(0.1)))
+                                        .fill(bubbleFill)
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 12)
+                                                .strokeBorder(bubbleStroke, lineWidth: 0.5)
+                                        )
                                 )
-                        }
 
-                        if isLeft { Spacer() }
+                            Text(turn.timestamp, style: .time)
+                                .font(.system(size: 9))
+                                .foregroundStyle(.quaternary)
+                        }
+                        .frame(maxWidth: 500, alignment: isLeft ? .leading : .trailing)
+
+                        if isLeft { Spacer(minLength: 40) }
                     }
                 }
             }
@@ -293,12 +349,15 @@ private struct SessionDetailView: View {
                                 .filter { !$0.isEmpty }
 
                             ForEach(Array(bullets.enumerated()), id: \.offset) { _, bullet in
+                                let cleanBullet = stripMarkdown(
+                                    bullet.hasPrefix("•") ? String(bullet.dropFirst()).trimmingCharacters(in: .whitespaces) : bullet
+                                )
                                 HStack(alignment: .top, spacing: 8) {
                                     Circle()
                                         .fill(Color.purple.opacity(0.6))
                                         .frame(width: 5, height: 5)
                                         .padding(.top, 5)
-                                    Text(bullet.hasPrefix("•") ? String(bullet.dropFirst()).trimmingCharacters(in: .whitespaces) : bullet)
+                                    Text(verbatim: cleanBullet)
                                         .font(.system(size: 12, weight: .regular, design: .rounded))
                                         .foregroundStyle(.primary.opacity(0.85))
                                         .lineSpacing(3)
@@ -369,7 +428,7 @@ private struct SessionDetailView: View {
                             }
                         } label: {
                             HStack(spacing: 6) {
-                                Image(systemName: pdfExported ? "checkmark.circle.fill" : "arrow.down.doc.fill")
+                                Image(systemName: pdfExported ? "checkmark.circle.fill" : "arrow.up.doc.fill")
                                     .font(.system(size: 11))
                                 Text(pdfExported ? "Saved to Downloads" : "Export PDF")
                                     .font(.system(size: 12, weight: .semibold, design: .rounded))
