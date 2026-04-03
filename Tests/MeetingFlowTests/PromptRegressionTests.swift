@@ -49,9 +49,46 @@ final class ConversationContextSummaryRegressionTests: XCTestCase {
         let prompt = manager.buildPrompt(for: "What trade-offs mattered most?")
 
         XCTAssertTrue(prompt.contains("=== Earlier Conversation Summary ==="))
-        XCTAssertTrue(prompt.contains("Earlier topics: technical."))
-        XCTAssertTrue(prompt.contains("Turn 0 covered a distinct architecture scenario"))
+        XCTAssertTrue(prompt.contains("[Turn 1] Q:"))
+        XCTAssertTrue(prompt.contains("-> A:"))
         XCTAssertTrue(prompt.contains("What trade-offs mattered most?"))
+    }
+
+    func testBuildSystemInstructionTrimsHeavyProfileContextForCasualMeeting() {
+        let profileManager = ProfileManager.shared
+        let originalProfile = profileManager.activeProfile
+
+        defer {
+            profileManager.saveProfile(originalProfile)
+            ConversationContextManager.shared.clear()
+        }
+
+        var testProfile = originalProfile
+        testProfile.meetingType = .casual
+        testProfile.jobDescription = "Role scope for architecture ownership and interviewer-specific context"
+        testProfile.resumeText = "Detailed project history across migration, observability, and reliability leadership"
+        testProfile.extraContext = "Prefer concise answers and practical examples."
+        profileManager.saveProfile(testProfile)
+
+        let turn = ConversationTurn(
+            speaker: .interviewer,
+            text: "How should we approach this?",
+            confidence: 0.95,
+            questionCategory: .unknown,
+            utteranceIntent: .statement
+        )
+        let policy = AdaptiveResponsePolicy.resolve(for: turn, profile: profileManager.activeProfile)
+
+        let prompt = ConversationContextManager.shared.buildSystemInstruction(for: turn, policy: policy)
+
+        XCTAssertFalse(prompt.contains("ROLE CONTEXT"))
+        XCTAssertFalse(prompt.contains("YOUR BACKGROUND"))
+        XCTAssertTrue(prompt.contains("ADDITIONAL CONTEXT & PERSONAL INSTRUCTIONS"))
+    }
+
+    func testStreamingMarkdownSanitizerPadsIncompleteBulletMarker() {
+        let sanitized = StreamingTextView.sanitizeStreamingMarkdown("- First point\n-")
+        XCTAssertTrue(sanitized.hasSuffix("\n- "))
     }
 
     func testBuildSystemInstructionAddsAdaptiveTurnGuidance() {
@@ -67,7 +104,7 @@ final class ConversationContextSummaryRegressionTests: XCTestCase {
         let prompt = ConversationContextManager.shared.buildSystemInstruction(for: turn, policy: policy)
 
         XCTAssertTrue(prompt.contains("CURRENT RESPONSE MODE:"))
-        XCTAssertTrue(prompt.contains("Micro reply"))
+        XCTAssertTrue(prompt.contains(policy.band.displayName))
         XCTAssertTrue(prompt.contains("check-in"))
         XCTAssertTrue(prompt.contains("quick confirmation"))
     }

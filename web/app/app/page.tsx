@@ -21,6 +21,22 @@ import { createClient } from "@/lib/supabase/client";
 import { appConfig } from "@/lib/config";
 import { cn } from "@/lib/utils";
 
+type RecentSession = {
+  id: string;
+  meeting_type: string | null;
+  question_count: number | null;
+  duration_minutes: number | null;
+  ended_at: string | null;
+  created_at: string | null;
+};
+
+function formatSessionDate(value: string | null | undefined): string {
+  if (!value) return "Recent";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Recent";
+  return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
 export default function AppHomePage() {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -33,7 +49,8 @@ export default function AppHomePage() {
       const [
         { data: subscription }, 
         { data: usage }, 
-        { data: setupProfile }
+        { data: setupProfile },
+        { data: recentSessions }
       ] = await Promise.all([
         supabase
           .from("user_subscriptions")
@@ -48,10 +65,15 @@ export default function AppHomePage() {
         supabase
           .from("user_setup_profiles")
           .select("role,company_name,meeting_type,updated_at")
-          .maybeSingle()
+          .maybeSingle(),
+        supabase
+          .from("user_sessions")
+          .select("id,meeting_type,question_count,duration_minutes,ended_at,created_at")
+          .order("ended_at", { ascending: false })
+          .limit(5)
       ]);
 
-      setData({ user, subscription, usage, setupProfile });
+      setData({ user, subscription, usage, setupProfile, recentSessions: recentSessions ?? [] });
       setLoading(false);
     }
     fetchData();
@@ -59,7 +81,8 @@ export default function AppHomePage() {
 
   if (loading) return null; // Let global loading handle it if needed
 
-  const { user, subscription, usage, setupProfile } = data;
+  const { user, subscription, usage, setupProfile, recentSessions } = data;
+  const recentSessionList: RecentSession[] = Array.isArray(recentSessions) ? recentSessions : [];
 
   const container = {
     hidden: { opacity: 0 },
@@ -209,6 +232,33 @@ export default function AppHomePage() {
              <Link href="/app/profile" className="flex items-center gap-1.5 text-[10px] font-black text-ember-400 hover:text-ember-300 group uppercase tracking-[0.2em] transition-colors w-max">
                Edit Profile <ChevronRight className="h-3 w-3 group-hover:translate-x-1 transition-transform" />
              </Link>
+          </motion.div>
+
+          <motion.div variants={item} className="rounded-3xl border border-white/5 bg-white/[0.01] p-6 hover:bg-white/[0.03] transition-colors">
+            <div className="flex items-center gap-3 text-white font-semibold text-sm mb-4">
+              <Clock className="h-4 w-4 text-slate-500" />
+              Recent Sessions
+            </div>
+
+            <div className="space-y-3">
+              {recentSessionList.length === 0 ? (
+                <p className="text-xs text-slate-500 leading-relaxed">No sessions yet. Finish your first meeting to see summaries here.</p>
+              ) : (
+                recentSessionList.map((session) => (
+                  <div key={session.id} className="rounded-xl border border-white/5 bg-white/[0.02] px-3 py-2.5">
+                    <p className="text-xs text-slate-300 leading-relaxed">
+                      <span className="text-slate-500">{formatSessionDate(session.ended_at ?? session.created_at)}</span>
+                      {" · "}
+                      <span>{session.meeting_type || "General"}</span>
+                      {" · "}
+                      <span>{session.question_count ?? 0} questions</span>
+                      {" · "}
+                      <span>{session.duration_minutes ?? 0} min</span>
+                    </p>
+                  </div>
+                ))
+              )}
+            </div>
           </motion.div>
         </aside>
       </div>

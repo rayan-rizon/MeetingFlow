@@ -59,7 +59,12 @@ struct StreamingResponseView: View {
 
             // ── Answer content ─────────────────────────────────────────────
             Group {
-                if !streamingText.isEmpty {
+                if responseManager.isGenerating && streamingText.isEmpty {
+                    ThinkingIndicatorView()
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 12)
+                        .transition(.opacity)
+                } else if !streamingText.isEmpty {
                     StreamingTextView(
                         text: streamingText,
                         isStreaming: responseManager.isGenerating,
@@ -76,33 +81,9 @@ struct StreamingResponseView: View {
                         .padding(.horizontal, 14)
                         .padding(.vertical, 12)
                         .transition(.opacity)
-                } else if responseManager.isGenerating {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ShimmerLine(width: 280)
-                        ShimmerLine(width: 220)
-                        ShimmerLine(width: 250)
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 12)
-                    .transition(.opacity)
                 }
             }
             .animation(.easeInOut(duration: 0.25), value: streamingText.isEmpty)
-
-            // ── Status line during generation ────────────────────────────────
-            if responseManager.isGenerating && streamingText.isEmpty {
-                HStack(spacing: 6) {
-                    ProgressView()
-                        .controlSize(.mini)
-                        .scaleEffect(0.7)
-                    Text("Architecting answer...")
-                        .font(.system(size: 10, weight: .medium, design: .rounded))
-                        .foregroundStyle(.secondary.opacity(0.6))
-                }
-                .padding(.horizontal, 14)
-                .padding(.bottom, 10)
-                .transition(.opacity)
-            }
         }
         .padding(.top, 12)
         .background(
@@ -145,5 +126,33 @@ struct StreamingResponseView: View {
         .opacity(isVisible ? 1 : 0)
         .animation(.easeOut(duration: 0.2), value: responseManager.isGenerating)
         .animation(.easeOut(duration: 0.2), value: activeQuestionText != nil)
+    }
+}
+
+private struct ThinkingIndicatorView: View {
+    @State private var animateDots = false
+
+    private let indicatorColor = Color(red: 246.0 / 255.0, green: 165.0 / 255.0, blue: 13.0 / 255.0)
+
+    var body: some View {
+        HStack(spacing: 7) {
+            ForEach(0..<3, id: \.self) { index in
+                Circle()
+                    .fill(indicatorColor)
+                    .frame(width: 8, height: 8)
+                    .scaleEffect(animateDots ? 1.0 : 0.65)
+                    .opacity(animateDots ? 1.0 : 0.35)
+                    .animation(
+                        .easeInOut(duration: 0.55)
+                            .repeatForever(autoreverses: true)
+                            .delay(Double(index) * 0.15),
+                        value: animateDots
+                    )
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onAppear {
+            animateDots = true
+        }
     }
 }

@@ -448,6 +448,46 @@ public final class SupabaseService: ObservableObject, @unchecked Sendable {
         )
     }
 
+    public func insertUserSession(
+        meetingType: String,
+        questionCount: Int,
+        durationMinutes: Int,
+        startedAt: Date?,
+        endedAt: Date,
+        summary: String? = nil
+    ) async throws {
+        guard let userId = currentUser?.id else { throw SupabaseError.notAuthenticated }
+
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+
+        var body: [String: Any] = [
+            "user_id": userId,
+            "meeting_type": meetingType,
+            "question_count": max(0, questionCount),
+            "duration_minutes": max(0, durationMinutes),
+            "ended_at": formatter.string(from: endedAt)
+        ]
+
+        if let startedAt {
+            body["started_at"] = formatter.string(from: startedAt)
+        }
+
+        if let summary {
+            let compactSummary = summary.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !compactSummary.isEmpty {
+                body["summary"] = String(compactSummary.prefix(500))
+            }
+        }
+
+        let _: [UserSessionInsertResponse] = try await post(
+            path: "/rest/v1/user_sessions",
+            body: body,
+            authenticated: true,
+            extraHeaders: ["Prefer": "return=representation"]
+        )
+    }
+
     public func updateProfile(countryCode: String, currency: String) async throws {
         guard let userId = currentUser?.id else { throw SupabaseError.notAuthenticated }
         let _: EmptyResponse = try await patch(
@@ -649,6 +689,10 @@ public struct UsageSummaryRow: Codable {
         total_tokens_out = try c.decodeIfPresent(Int64.self, forKey: .total_tokens_out)
         period_start    = try c.decode(String.self, forKey: .period_start)
     }
+}
+
+private struct UserSessionInsertResponse: Codable {
+    let id: String
 }
 
 public struct PlanRow: Codable {

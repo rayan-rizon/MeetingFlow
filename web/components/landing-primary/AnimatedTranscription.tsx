@@ -1,24 +1,81 @@
 "use client";
 
-import { motion, AnimatePresence } from "framer-motion";
-import { useState, useEffect } from "react";
+import { motion } from "framer-motion";
+import { useEffect, useMemo, useState } from "react";
 import { Mic, Sparkles } from "lucide-react";
 
-const transcriptLines = [
-  { id: 1, speaker: "Speaker", text: "How are we looking on the Q3 product launch timeline?", time: 0 },
-  { id: 2, speaker: "You", text: "We're wrapping up the beta testing phase now. Everything is on track for next month.", time: 2, isUser: true },
-  { id: 3, speaker: "AI", text: "💡 Mention the pending security audit to ensure no blockers.", time: 4, isAI: true },
+const WORD_INTERVAL_MS = 80;
+const HOLD_AFTER_COMPLETE_MS = 2000;
+const FADE_DURATION_MS = 320;
+
+const SCENARIOS = [
+  {
+    id: 1,
+    speaker: "Interviewer",
+    q: "Tell me about a challenging project you led.",
+    ai: "I led a migration of our monolith to microservices, reduced deploy time by 60%, and improved uptime from 99.5% to 99.95%.",
+  },
+  {
+    id: 2,
+    speaker: "Engineering Manager",
+    q: "What is your approach to code reviews?",
+    ai: "I start with intent, then implementation. I ask whether the change solves the right problem before proposing style or structure adjustments.",
+  },
+  {
+    id: 3,
+    speaker: "Client",
+    q: "How will we measure success after launch?",
+    ai: "Define baseline conversion, retention, and activation metrics first. Then ship weekly experiments and compare directional lift against that baseline.",
+  },
+  {
+    id: 4,
+    speaker: "Panel",
+    q: "How do you handle disagreements with senior stakeholders?",
+    ai: "I align on goals, document tradeoffs clearly, and propose a measurable trial. Data usually resolves the disagreement faster than opinion.",
+  },
 ];
 
 export function AnimatedTranscription() {
-  const [visibleLines, setVisibleLines] = useState(0);
+  const [scenarioIndex, setScenarioIndex] = useState(0);
+  const [visibleWordCount, setVisibleWordCount] = useState(0);
+  const [isFading, setIsFading] = useState(false);
+
+  const scenario = SCENARIOS[scenarioIndex];
+  const aiWords = useMemo(() => scenario.ai.split(" "), [scenario.ai]);
+  const visibleAIText = aiWords.slice(0, visibleWordCount).join(" ");
 
   useEffect(() => {
-    const interval = setInterval(() => {
-      setVisibleLines((prev) => (prev < transcriptLines.length ? prev + 1 : 0));
-    }, 3000);
-    return () => clearInterval(interval);
-  }, []);
+    if (isFading) {
+      return;
+    }
+
+    if (visibleWordCount < aiWords.length) {
+      const wordTimer = window.setTimeout(() => {
+        setVisibleWordCount((prev) => Math.min(prev + 1, aiWords.length));
+      }, WORD_INTERVAL_MS);
+      return () => window.clearTimeout(wordTimer);
+    }
+
+    const holdTimer = window.setTimeout(() => {
+      setIsFading(true);
+    }, HOLD_AFTER_COMPLETE_MS);
+
+    return () => window.clearTimeout(holdTimer);
+  }, [aiWords.length, isFading, visibleWordCount]);
+
+  useEffect(() => {
+    if (!isFading) {
+      return;
+    }
+
+    const fadeTimer = window.setTimeout(() => {
+      setScenarioIndex((prev) => (prev + 1) % SCENARIOS.length);
+      setVisibleWordCount(0);
+      setIsFading(false);
+    }, FADE_DURATION_MS);
+
+    return () => window.clearTimeout(fadeTimer);
+  }, [isFading]);
 
   return (
     <div className="relative w-full max-w-xl mx-auto">
@@ -49,41 +106,38 @@ export function AnimatedTranscription() {
         </div>
 
         {/* Transcript lines */}
-        <div className="space-y-3 flex-1 relative">
-          <AnimatePresence>
-            {transcriptLines.slice(0, visibleLines).map((line) => (
-              <motion.div
-                key={line.id}
-                initial={{ opacity: 0, y: 10, scale: 0.95 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.95 }}
-                transition={{ duration: 0.4 }}
-                className={line.isAI ? "w-full" : ""}
-              >
-                {line.isAI ? (
-                  <div className="bg-[#f6a50d]/10 border border-[#f6a50d]/30 rounded-xl p-3 flex gap-2 items-start mt-2">
-                    <Sparkles className="text-[#f6a50d] flex-shrink-0 mt-0.5" size={16} />
-                    <p className="text-[#f6a50d] text-sm leading-relaxed">{line.text}</p>
-                  </div>
-                ) : (
-                  <div className={`flex flex-col gap-1 ${line.isUser ? "items-end" : "items-start"}`}>
-                    <span className="text-[#6b7280] uppercase tracking-wide" style={{ fontSize: 'var(--label-small)' }}>
-                      {line.speaker}
-                    </span>
-                    <div
-                      className={`rounded-lg px-3 py-2 ${
-                        line.isUser
-                          ? "bg-[#f6a50d]/10 border border-[#f6a50d]/20"
-                          : "bg-[#161616] border border-[#252525]"
-                      }`}
-                    >
-                      <p className="text-[#d1d5db] text-sm">{line.text}</p>
-                    </div>
-                  </div>
+        <div className="space-y-3 flex-1 relative overflow-hidden">
+          <motion.div
+            key={scenario.id}
+            animate={{ opacity: isFading ? 0 : 1, y: isFading ? -8 : 0 }}
+            transition={{ duration: FADE_DURATION_MS / 1000 }}
+            className="space-y-3"
+          >
+            <div className="flex flex-col gap-1 items-start">
+              <span className="text-[#6b7280] uppercase tracking-wide" style={{ fontSize: 'var(--label-small)' }}>
+                {scenario.speaker}
+              </span>
+              <div className="rounded-lg px-3 py-2 bg-[#161616] border border-[#252525]">
+                <p className="text-[#d1d5db] text-sm">{scenario.q}</p>
+              </div>
+            </div>
+
+            <div className="bg-[#f6a50d]/10 border border-[#f6a50d]/30 rounded-xl p-3 flex gap-2 items-start mt-2 min-h-[84px]">
+              <Sparkles className="text-[#f6a50d] flex-shrink-0 mt-0.5" size={16} />
+              <p className="text-[#f6a50d] text-sm leading-relaxed">
+                {visibleAIText}
+                {!isFading && visibleWordCount < aiWords.length && (
+                  <motion.span
+                    className="inline-block ml-1"
+                    animate={{ opacity: [0.25, 1, 0.25] }}
+                    transition={{ duration: 0.8, repeat: Infinity }}
+                  >
+                    ▊
+                  </motion.span>
                 )}
-              </motion.div>
-            ))}
-          </AnimatePresence>
+              </p>
+            </div>
+          </motion.div>
         </div>
       </div>
     </div>

@@ -185,6 +185,8 @@ public actor GeminiAPIClient {
                         systemInstruction: systemInstruction,
                         model: resolvedModel,
                         temperature: temperature,
+                        topP: topP,
+                        topK: topK,
                         maxOutputTokens: maxOutputTokens,
                         requestType: "gemini_stream"
                     )
@@ -233,6 +235,7 @@ public actor GeminiAPIClient {
                             let fallbackRequest = try await self.buildProxyRequest(
                                 prompt: prompt, systemInstruction: systemInstruction,
                                 model: fallback, temperature: temperature,
+                                topP: topP, topK: topK,
                                 maxOutputTokens: maxOutputTokens, requestType: "gemini_stream"
                             )
                             let (fbBytes, fbResponse) = try await session.bytes(for: fallbackRequest)
@@ -407,6 +410,8 @@ public actor GeminiAPIClient {
         systemInstruction: String?,
         model: GeminiModel,
         temperature: Double,
+        topP: Double? = nil,
+        topK: Int? = nil,
         maxOutputTokens: Int?,
         requestType: String
     ) async throws -> URLRequest {
@@ -444,6 +449,8 @@ public actor GeminiAPIClient {
                 body["system_instruction"] = sys
             }
         }
+        if let topP { body["topP"] = topP }
+        if let topK { body["topK"] = topK }
         if let maxTokens = maxOutputTokens { body["max_output_tokens"] = maxTokens }
 
         request.httpBody = try JSONSerialization.data(withJSONObject: body)

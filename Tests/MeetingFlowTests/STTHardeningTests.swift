@@ -207,6 +207,21 @@ final class STTHardeningTests: XCTestCase {
         )
     }
 
+    func testCandidateBubbleDoesNotRenderForTranscribingOnlyState() {
+        XCTAssertFalse(
+            CandidateLiveTranscriptPresentation.shouldShowBubble(
+                isListening: true,
+                suppressionActive: false,
+                hasCandidateText: false,
+                isMicTranscribing: true,
+                isMicCloudTranscribing: true,
+                isSpeechDetected: false,
+                speakerActive: false,
+                micDominantOverSpeaker: false
+            )
+        )
+    }
+
     func testSpeakerActivityHidesCandidateListeningBubbleWhenMicIsNotDominant() {
         XCTAssertFalse(
             CandidateLiveTranscriptPresentation.shouldShowBubble(

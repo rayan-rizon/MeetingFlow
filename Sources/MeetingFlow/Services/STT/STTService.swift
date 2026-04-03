@@ -587,12 +587,18 @@ public final class STTService: ObservableObject {
                 if totalSystemAudioChunks <= 5 {
                     systemAudioDiagnostic = "Chunks flowing (\(totalSystemAudioChunks)) — no energy yet"
                 }
-                        // Update speaker-speech-active state for UI (drives bubble visibility).
-                // Mirrors isSystemAudioPlayingNow so the bubble appears before text arrives.
-                let speakerActive = systemPipeline.isSpeechDetected || isSystemAudioPlayingNow
-                if isSpeakerSpeechActive != speakerActive {
-                    isSpeakerSpeechActive = speakerActive
-                }
+            }
+
+            // Update speaker-speech-active state for UI (drives bubble visibility).
+            // Keep active while speaker pipeline is still transcribing to avoid
+            // candidate-side false "transcribing" after speaker turn completion.
+            let speakerActive = systemPipeline.isSpeechDetected ||
+                isSystemAudioPlayingNow ||
+                isSystemCloudTranscribing ||
+                isSystemTranscribing ||
+                !speakerPartialTranscript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            if isSpeakerSpeechActive != speakerActive {
+                isSpeakerSpeechActive = speakerActive
             }
 
         }
@@ -1206,7 +1212,31 @@ public final class STTService: ObservableObject {
             // through the standard text-similarity dedup pipeline (which has the
             // full speaker transcript to compare against by commit time).
             // Uses the 2.0s active window to cover natural inter-sentence pauses.
-            if isSystemAudioServiceRunning && isSystemAudioPlayingNow && !text.isEmpty {
+            let speakerPipelineActive = isSystemAudioServiceRunning && (
+                isSystemAudioPlayingNow ||
+                systemPipeline.isSpeechDetected ||
+                isSystemCloudTranscribing ||
+                isSystemTranscribing ||
+                !speakerPartialTranscript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            )
+
+            let recentSpeakerActivity = isSystemAudioServiceRunning && (
+                isSystemAudioRecentlyActiveForAttribution ||
+                isSystemAudioFlowing ||
+                isSystemCloudTranscribing ||
+                isSystemTranscribing ||
+                !speakerPartialTranscript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                !confirmedSpeakerTranscript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            )
+
+            let overlapsSpeakerText = Self.shouldSuppressMicDuplicateInterviewer(
+                micText: text,
+                systemTexts: liveSystemTranscriptCandidates(),
+                systemAudioEnabled: isSystemAudioServiceRunning,
+                recentSystemActivity: recentSpeakerActivity
+            )
+
+            if (speakerPipelineActive || overlapsSpeakerText) && !text.isEmpty {
                 partialTranscript = ""
                 reconcileCandidateLiveTranscriptSuppression()
                 return
@@ -1467,7 +1497,13 @@ public final class STTService: ObservableObject {
         isReconcilingCandidateLiveTranscript = true
         defer { isReconcilingCandidateLiveTranscript = false }
 
-        let speakerIsActive = isSystemAudioServiceRunning && (systemPipeline.isSpeechDetected || isSystemAudioPlayingNow)
+        let speakerIsActive = isSystemAudioServiceRunning && (
+            systemPipeline.isSpeechDetected ||
+            isSystemAudioPlayingNow ||
+            isSystemCloudTranscribing ||
+            isSystemTranscribing ||
+            !speakerPartialTranscript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        )
         let micDominant = Self.isMicDominantForSpeakerPriority(
             micLevel: micLevel,
             systemAudioLevel: systemAudioLevel
@@ -1757,12 +1793,15 @@ public final class STTService: ObservableObject {
         }
 
         let turn = turnAssembly(for: source)
+        let hasLiveSpeakerText = !speakerPartialTranscript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let recentSpeakerActivity = isSystemAudioRecentlyActiveForAttribution || isSystemAudioFlowing || hasLiveSpeakerText || isSystemCloudTranscribing || isSystemTranscribing
+
         if source == .microphone,
            Self.shouldSuppressMicDuplicateInterviewer(
                 micText: text,
                 systemTexts: liveSystemTranscriptCandidates(),
                 systemAudioEnabled: isSystemAudioServiceRunning,
-                recentSystemActivity: isSystemAudioRecentlyActiveForAttribution || isSystemAudioFlowing
+            recentSystemActivity: recentSpeakerActivity
            ) {
             partialTranscript = ""
             turn.speakerOverride = .interviewer

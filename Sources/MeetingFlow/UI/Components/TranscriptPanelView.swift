@@ -13,6 +13,10 @@ enum CandidateLiveTranscriptPresentation {
         speakerActive: Bool,
         micDominantOverSpeaker: Bool
     ) -> Bool {
+        _ = isMicTranscribing
+        _ = isMicCloudTranscribing
+        _ = micDominantOverSpeaker
+
         guard isListening else { return false }
         guard !suppressionActive else { return false }
         // Always show if there is actual candidate text to display.
@@ -22,8 +26,9 @@ enum CandidateLiveTranscriptPresentation {
         // that triggers VAD and even transcription — only actual text
         // (checked above) warrants showing the bubble during speaker speech.
         if speakerActive { return false }
-        // No speaker activity — show for any mic activity.
-        return isMicTranscribing || isMicCloudTranscribing || isSpeechDetected
+        // Don't show "transcribing"-only state with empty candidate text.
+        // This avoids false candidate bubbles caused by post-speaker bleed-through.
+        return isSpeechDetected
     }
 
     static func shouldRetainGraceText(

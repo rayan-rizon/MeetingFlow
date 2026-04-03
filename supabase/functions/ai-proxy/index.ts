@@ -8,7 +8,7 @@ const openaiApiKey = Deno.env.get("OPENAI_API_KEY") || "";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-request-type, x-model, x-streaming, x-audio-duration",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-request-type, x-model, x-streaming, x-audio-duration, x-cached-content",
 };
 
 // In-memory rate limiter per user (resets on function cold start)
@@ -92,8 +92,11 @@ async function checkPlanAndUsage(userId: string): Promise<{
 async function proxyGeminiStream(
   prompt: string,
   systemInstruction: string | null,
+  cachedContent: string | null,
   model: string,
   temperature: number,
+  topP: number,
+  topK: number,
   maxOutputTokens: number | null,
 ): Promise<Response> {
   const method = "streamGenerateContent";
@@ -103,17 +106,19 @@ async function proxyGeminiStream(
     contents: [{ role: "user", parts: [{ text: prompt }] }],
     generationConfig: {
       temperature,
-      topP: 0.95,
-      topK: 40,
+      topP,
+      topK,
     },
   };
 
-  if (maxOutputTokens) {
+  if (typeof maxOutputTokens === "number") {
     body.generationConfig.maxOutputTokens = maxOutputTokens;
   }
 
-  if (systemInstruction) {
-    body.systemInstruction = { parts: [{ text: systemInstruction }] };
+  if (cachedContent) {
+    body.cached_content = cachedContent;
+  } else if (systemInstruction) {
+    body.system_instruction = { parts: [{ text: systemInstruction }] };
   }
 
   const response = await fetch(url, {
@@ -137,8 +142,11 @@ async function proxyGeminiStream(
 async function proxyGeminiGenerate(
   prompt: string,
   systemInstruction: string | null,
+  cachedContent: string | null,
   model: string,
   temperature: number,
+  topP: number,
+  topK: number,
   maxOutputTokens: number | null,
 ): Promise<Response> {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiApiKey}`;
@@ -147,17 +155,19 @@ async function proxyGeminiGenerate(
     contents: [{ role: "user", parts: [{ text: prompt }] }],
     generationConfig: {
       temperature,
-      topP: 0.95,
-      topK: 40,
+      topP,
+      topK,
     },
   };
 
-  if (maxOutputTokens) {
+  if (typeof maxOutputTokens === "number") {
     body.generationConfig.maxOutputTokens = maxOutputTokens;
   }
 
-  if (systemInstruction) {
-    body.systemInstruction = { parts: [{ text: systemInstruction }] };
+  if (cachedContent) {
+    body.cached_content = cachedContent;
+  } else if (systemInstruction) {
+    body.system_instruction = { parts: [{ text: systemInstruction }] };
   }
 
   const response = await fetch(url, {
@@ -181,6 +191,8 @@ async function proxyGeminiVision(
   systemInstruction: string | null,
   model: string,
   temperature: number,
+  topP: number,
+  topK: number,
   maxOutputTokens: number | null,
 ): Promise<Response> {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiApiKey}`;
@@ -194,17 +206,17 @@ async function proxyGeminiVision(
     contents: [{ role: "user", parts }],
     generationConfig: {
       temperature,
-      topP: 0.95,
-      topK: 40,
+      topP,
+      topK,
     },
   };
 
-  if (maxOutputTokens) {
+  if (typeof maxOutputTokens === "number") {
     body.generationConfig.maxOutputTokens = maxOutputTokens;
   }
 
   if (systemInstruction) {
-    body.systemInstruction = { parts: [{ text: systemInstruction }] };
+    body.system_instruction = { parts: [{ text: systemInstruction }] };
   }
 
   const response = await fetch(url, {
@@ -284,6 +296,7 @@ Deno.serve(async (req: Request) => {
 
   const requestType = req.headers.get("x-request-type") || "gemini_stream";
   const requestedModel = req.headers.get("x-model") || "gemini-2.5-flash";
+  const cachedContentHeader = req.headers.get("x-cached-content");
 
   const startTime = Date.now();
 
@@ -296,33 +309,55 @@ Deno.serve(async (req: Request) => {
     } else if (requestType === "gemini_vision") {
       // Vision (multimodal) — screen capture analysis
       const body = await req.json();
+      const systemInstruction = body.system_instruction || body.systemInstruction || null;
+      const topP = body.topP ?? 0.95;
+      const topK = body.topK ?? 40;
+      const maxOutputTokens = body.maxOutputTokens ?? body.max_output_tokens ?? 1024;
       response = await proxyGeminiVision(
         body.prompt,
         body.image_base64,
         body.image_mime_type || "image/jpeg",
-        body.system_instruction || null,
+        systemInstruction,
         requestedModel,
         body.temperature ?? 0.2,
-        body.max_output_tokens || 1024,
+        topP,
+        topK,
+        maxOutputTokens,
       );
     } else if (requestType === "gemini_generate") {
       const body = await req.json();
+      const systemInstruction = body.system_instruction || body.systemInstruction || null;
+      const cachedContent = body.cached_content || cachedContentHeader || null;
+      const topP = body.topP ?? 0.95;
+      const topK = body.topK ?? 40;
+      const maxOutputTokens = body.maxOutputTokens ?? body.max_output_tokens ?? null;
       response = await proxyGeminiGenerate(
         body.prompt,
-        body.system_instruction || null,
+        systemInstruction,
+        cachedContent,
         requestedModel,
         body.temperature ?? 0.7,
-        body.max_output_tokens || null,
+        topP,
+        topK,
+        maxOutputTokens,
       );
     } else {
       // Default: gemini_stream
       const body = await req.json();
+      const systemInstruction = body.system_instruction || body.systemInstruction || null;
+      const cachedContent = body.cached_content || cachedContentHeader || null;
+      const topP = body.topP ?? 0.95;
+      const topK = body.topK ?? 40;
+      const maxOutputTokens = body.maxOutputTokens ?? body.max_output_tokens ?? null;
       response = await proxyGeminiStream(
         body.prompt,
-        body.system_instruction || null,
+        systemInstruction,
+        cachedContent,
         requestedModel,
         body.temperature ?? 0.7,
-        body.max_output_tokens || null,
+        topP,
+        topK,
+        maxOutputTokens,
       );
     }
 
