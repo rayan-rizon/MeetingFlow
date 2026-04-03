@@ -21,7 +21,7 @@ struct AuthGateView: View {
                 // Brand amber glow behind logo
                 RadialGradient(
                     colors: [
-                        Color.brandOrange.opacity(0.18),
+                        Color.brandOrange.opacity(0.12),
                         Color.clear
                     ],
                     center: .init(x: 0.5, y: 0.15),

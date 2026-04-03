@@ -21,7 +21,12 @@ export const metadata: Metadata = {
   title: "Meeting Flow | Interview Intelligence Control Surface",
   description:
     "Meeting Flow combines native desktop clients with a Supabase and Stripe web control surface for setup, billing, and account workflows.",
-  metadataBase: new URL(appConfig.siteUrl)
+  metadataBase: new URL(appConfig.siteUrl),
+  // Preconnect hints for external resources
+  other: {
+    preconnect: "https://images.unsplash.com",
+    "dns-prefetch": "https://images.unsplash.com",
+  },
 };
 
 export default async function RootLayout({

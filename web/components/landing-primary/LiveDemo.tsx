@@ -18,25 +18,119 @@ export function LiveDemo() {
   const y = useTransform(scrollYProgress, [0, 1], [100, -100]);
 
   return (
-    <section id="live-demo" ref={sectionRef} className="relative pt-32 pb-12 px-6 bg-[#0a0a0a] overflow-hidden">
+    <section id="live-demo" ref={sectionRef} className="relative pt-20 pb-12 px-6 bg-[#0a0a0a] overflow-hidden">
+      {/* Animated grid background */}
+      <div className="absolute inset-0 opacity-[0.03]">
+        <div 
+          className="absolute inset-0"
+          style={{
+            backgroundImage: `
+              linear-gradient(rgba(245,158,11,0.3) 1px, transparent 1px),
+              linear-gradient(90deg, rgba(245,158,11,0.3) 1px, transparent 1px)
+            `,
+            backgroundSize: '60px 60px',
+          }}
+        />
+      </div>
+
+      {/* Floating gradient orbs */}
+      <div className="absolute inset-0 overflow-hidden pointer-events-none">
+        {[...Array(5)].map((_, i) => (
+          <motion.div
+            key={`orb-${i}`}
+            className="absolute rounded-full blur-[100px]"
+            style={{
+              width: 300 + i * 100,
+              height: 300 + i * 100,
+              left: `${20 + i * 15}%`,
+              top: `${10 + i * 20}%`,
+              background: i % 2 === 0 
+                ? 'radial-gradient(circle, rgba(245,158,11,0.15) 0%, transparent 70%)'
+                : 'radial-gradient(circle, rgba(251,191,36,0.1) 0%, transparent 70%)',
+            }}
+            animate={{
+              x: [0, 50, -30, 0],
+              y: [0, -40, 30, 0],
+              scale: [1, 1.2, 0.9, 1],
+            }}
+            transition={{
+              duration: 15 + i * 3,
+              repeat: Infinity,
+              ease: "easeInOut",
+              delay: i * 2,
+            }}
+          />
+        ))}
+      </div>
+
+      {/* Animated light beams */}
+      <div className="absolute inset-0 overflow-hidden pointer-events-none">
+        {[...Array(3)].map((_, i) => (
+          <motion.div
+            key={`beam-${i}`}
+            className="absolute h-[1px] w-[200%]"
+            style={{
+              top: `${30 + i * 25}%`,
+              left: '-50%',
+              background: 'linear-gradient(90deg, transparent 0%, rgba(245,158,11,0.3) 50%, transparent 100%)',
+            }}
+            animate={{
+              x: ['-100%', '100%'],
+              opacity: [0, 1, 0],
+            }}
+            transition={{
+              duration: 8 + i * 2,
+              repeat: Infinity,
+              ease: "easeInOut",
+              delay: i * 3,
+            }}
+          />
+        ))}
+      </div>
+
+      {/* Pulsing rings */}
+      <div className="absolute inset-0 overflow-hidden pointer-events-none">
+        {[...Array(3)].map((_, i) => (
+          <motion.div
+            key={`ring-${i}`}
+            className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#f59e0b]/20"
+            style={{
+              width: 200 + i * 150,
+              height: 200 + i * 150,
+            }}
+            animate={{
+              scale: [1, 1.3, 1],
+              opacity: [0.1, 0.3, 0.1],
+            }}
+            transition={{
+              duration: 4 + i,
+              repeat: Infinity,
+              ease: "easeInOut",
+              delay: i * 1.5,
+            }}
+          />
+        ))}
+      </div>
+
       {/* Animated background particles */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        {[...Array(20)].map((_, i) => (
+        {[...Array(30)].map((_, i) => (
           <motion.div
             key={i}
             className="absolute w-1 h-1 bg-[#f59e0b] rounded-full"
             style={{
-              left: `${(i * 13) % 100}%`,
-              top: `${(i * 29) % 100}%`,
+              left: `${(i * 7) % 100}%`,
+              top: `${(i * 13) % 100}%`,
             }}
             animate={{
-              opacity: [0.2, 0.8, 0.2],
-              scale: [1, 1.5, 1],
+              opacity: [0.1, 0.6, 0.1],
+              scale: [1, 2, 1],
+              y: [0, -20, 0],
             }}
             transition={{
-              duration: 3 + (i % 5) * 0.35,
+              duration: 4 + (i % 5) * 0.5,
               repeat: Infinity,
-              delay: (i % 6) * 0.25,
+              delay: (i % 8) * 0.3,
             }}
           />
         ))}
@@ -45,11 +139,11 @@ export function LiveDemo() {
       {/* Parallax gradient */}
       <motion.div
         style={{ y }}
-        className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] rounded-full opacity-10 blur-[120px] pointer-events-none"
+        className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[800px] rounded-full opacity-15 blur-[150px] pointer-events-none"
       >
         <div
           style={{
-            background: "radial-gradient(circle, #f59e0b 0%, transparent 70%)",
+            background: "radial-gradient(circle, #f59e0b 0%, #fbbf24 30%, transparent 70%)",
           }}
           className="w-full h-full"
         />
@@ -116,11 +210,19 @@ export function LiveDemo() {
         >
           <AnimatedTranscription />
           
-          {/* Floating feature badges */}
+          {/* Floating feature badges with animation */}
           <motion.div
             initial={{ opacity: 0, x: -20 }}
-            animate={inView ? { opacity: 1, x: 0 } : {}}
-            transition={{ delay: 0.8, duration: 0.6 }}
+            animate={inView ? { 
+              opacity: 1, 
+              x: 0,
+              y: [0, -10, 0],
+            } : {}}
+            transition={{ 
+              opacity: { delay: 0.8, duration: 0.6 },
+              x: { delay: 0.8, duration: 0.6 },
+              y: { duration: 4, repeat: Infinity, ease: "easeInOut" }
+            }}
             className="absolute -left-4 top-1/4 hidden lg:block"
           >
             <div className="bg-[#0a0a0a] border border-[#f59e0b]/30 rounded-xl p-3 shadow-[0_0_30px_rgba(245,158,11,0.15)]">
@@ -135,8 +237,16 @@ export function LiveDemo() {
 
           <motion.div
             initial={{ opacity: 0, x: 20 }}
-            animate={inView ? { opacity: 1, x: 0 } : {}}
-            transition={{ delay: 1, duration: 0.6 }}
+            animate={inView ? { 
+              opacity: 1, 
+              x: 0,
+              y: [0, 10, 0],
+            } : {}}
+            transition={{ 
+              opacity: { delay: 1, duration: 0.6 },
+              x: { delay: 1, duration: 0.6 },
+              y: { duration: 5, repeat: Infinity, ease: "easeInOut", delay: 1 }
+            }}
             className="absolute -right-4 top-2/3 hidden lg:block"
           >
             <div className="bg-[#0a0a0a] border border-[#f59e0b]/30 rounded-xl p-3 shadow-[0_0_30px_rgba(245,158,11,0.15)]">

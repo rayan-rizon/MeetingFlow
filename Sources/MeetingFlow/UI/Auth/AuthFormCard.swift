@@ -26,9 +26,9 @@ struct AuthFormCard: View {
             }
             .padding(4)
             .background(Color.white.opacity(0.06))
-            .clipShape(RoundedRectangle(cornerRadius: 14))
+            .clipShape(RoundedRectangle(cornerRadius: 10))
             .overlay(
-                RoundedRectangle(cornerRadius: 14)
+                RoundedRectangle(cornerRadius: 10)
                     .stroke(Color.white.opacity(0.06), lineWidth: 1)
             )
             .padding(.bottom, 2)
@@ -114,7 +114,7 @@ struct AuthFormCard: View {
                         endPoint: .bottomTrailing
                     )
                 )
-                .clipShape(Capsule())
+                .clipShape(RoundedRectangle(cornerRadius: 10))
                 .shadow(color: Color.brandOrange.opacity(0.4), radius: 12, x: 0, y: 6)
             }
             .buttonStyle(AuthButtonStyle())
@@ -145,9 +145,9 @@ struct AuthFormCard: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 13)
                 .background(Color.white.opacity(0.07))
-                .clipShape(Capsule())
+                .clipShape(RoundedRectangle(cornerRadius: 10))
                 .overlay(
-                    Capsule().stroke(Color.white.opacity(0.1), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 10).stroke(Color.white.opacity(0.1), lineWidth: 1)
                 )
             }
             .buttonStyle(AuthButtonStyle())
@@ -200,24 +200,24 @@ struct AuthFormCard: View {
             HStack(spacing: 6) {
                 Image(systemName: icon)
                     .font(.system(size: 11, weight: isSelected ? .bold : .medium))
-                    .foregroundColor(isSelected ? .black : Color(white: 0.5))
+                    .foregroundColor(isSelected ? .white : Color(white: 0.5))
                 Text(title)
                     .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
-                    .foregroundColor(isSelected ? .black : Color(white: 0.5))
+                    .foregroundColor(isSelected ? .white : Color(white: 0.5))
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 9)
             .background(
                 Group {
                     if isSelected {
-                        Capsule()
-                            .fill(Color.brandOrange)
+                        RoundedRectangle(cornerRadius: 8)
+                            .fill(Color.white.opacity(0.12))
                     } else {
                         Color.clear
                     }
                 }
             )
-            .clipShape(Capsule())
+            .clipShape(RoundedRectangle(cornerRadius: 8))
         }
         .buttonStyle(.plain)
     }

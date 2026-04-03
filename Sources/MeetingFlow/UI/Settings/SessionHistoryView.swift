@@ -42,7 +42,7 @@ struct SessionHistoryView: View {
                         }
                         .padding(16)
                     }
-                    .frame(width: 280)
+                    .frame(minWidth: 240, idealWidth: 280, maxWidth: 320)
                     .background(Color(NSColor.windowBackgroundColor).opacity(0.5))
 
                     Divider()
@@ -164,9 +164,10 @@ private struct SessionDetailView: View {
                                     .font(.system(size: 11, weight: .medium))
                                 Text(tab.rawValue)
                                     .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                    .lineLimit(1)
                             }
                             .foregroundStyle(selectedTab == tab ? .primary : (isDisabled ? .quaternary : .secondary))
-                            .padding(.horizontal, 16)
+                            .padding(.horizontal, 12)
                             .padding(.vertical, 6)
 
                             Rectangle()

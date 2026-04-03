@@ -16,9 +16,69 @@ struct ControlBarView: View {
     @State private var isHoveringSettings = false
     @State private var isHoveringStart = false
     @State private var isHoveringSignIn = false
+    @State private var isHoveringMinimize = false
+    @AppStorage("isControlBarMinimized") private var isMinimized: Bool = false
 
     var body: some View {
-        HStack(spacing: 16) {
+        Group {
+            if isMinimized {
+                minimizedBar
+            } else {
+                expandedBar
+            }
+        }
+        .animation(.spring(response: 0.38, dampingFraction: 0.82), value: isMinimized)
+    }
+
+    // MARK: - Minimized Pill
+
+    /// Ultra-compact pill: waveform icon + optional live dot + expand chevron
+    private var minimizedBar: some View {
+        HStack(spacing: 8) {
+            // Waveform icon
+            Image(systemName: "waveform.circle.fill")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 22, height: 22)
+                .foregroundStyle(
+                    colorScheme == .dark ? Color.black.opacity(0.6) : Color.white,
+                    LinearGradient(colors: [.yellow, .brandOrange],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing)
+                )
+                .accessibilityHidden(true)
+
+            // Live recording indicator (only visible during active meeting)
+            if sttService.isListening {
+                Circle()
+                    .fill(Color.red)
+                    .frame(width: 6, height: 6)
+                    .shadow(color: .red.opacity(0.8), radius: 3)
+                    .symbolEffect(.pulse, isActive: true)
+                    .transition(.scale.combined(with: .opacity))
+            }
+
+            // Expand button
+            Button(action: toggleMinimize) {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(.primary.opacity(isHoveringMinimize ? 1.0 : 0.6))
+                    .rotationEffect(.degrees(isHoveringMinimize ? 180 : 0))
+                    .frame(width: 20, height: 20)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .onHover { isHoveringMinimize = $0 }
+            .accessibilityLabel("Expand control bar")
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .transition(.opacity.combined(with: .scale(scale: 0.92)))
+    }
+
+    // MARK: - Expanded Bar
+
+    private var expandedBar: some View {
+        HStack(spacing: 10) {
             
             // App Icon
             Image(systemName: "waveform.circle.fill")
@@ -132,28 +192,68 @@ struct ControlBarView: View {
                 NotificationCenter.default.post(name: .toggleTranscript, object: nil)
             }
             
-            profileChipButton
-                .buttonStyle(.plain)
-                .onHover { hovering in
-                    isHoveringProfile = hovering
-                }
-                .popover(isPresented: $showProfilePopover, arrowEdge: .bottom) {
-                    ControlBarProfilePopover(isPresented: $showProfilePopover)
-                }
+            HStack(spacing: 8) {
+                profileChipButton
+                    .buttonStyle(.plain)
+                    .onHover { hovering in
+                        isHoveringProfile = hovering
+                    }
+                    .popover(isPresented: $showProfilePopover, arrowEdge: .bottom) {
+                        ControlBarProfilePopover(isPresented: $showProfilePopover)
+                    }
 
-            settingsGearButton
-                .buttonStyle(.plain)
-                .onHover { hovering in
-                    isHoveringSettings = hovering
-                }
-                .padding(.trailing, 8)
-                .popover(isPresented: $showSettingsPopover, arrowEdge: .bottom) {
-                    ControlBarSettingsPopover(isPresented: $showSettingsPopover)
-                }
+                settingsGearButton
+                    .buttonStyle(.plain)
+                    .onHover { hovering in
+                        isHoveringSettings = hovering
+                    }
+                    .popover(isPresented: $showSettingsPopover, arrowEdge: .bottom) {
+                        ControlBarSettingsPopover(isPresented: $showSettingsPopover)
+                    }
+
+                // Minimize / collapse button
+                minimizeButton
+            }
+            .padding(.trailing, 8)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 4)
+        .transition(.opacity.combined(with: .scale(scale: 0.96)))
         // Background and border moved to UnifiedView
+    }
+
+    // MARK: - Minimize Button
+
+    private var minimizeButton: some View {
+        Button(action: toggleMinimize) {
+            Image(systemName: "chevron.right")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(isHoveringMinimize ? .primary : .secondary)
+                .rotationEffect(.degrees(isHoveringMinimize ? -90 : 0))
+                .frame(width: 28, height: 28)
+                .background(
+                    Circle()
+                        .fill(Color.primary.opacity(isHoveringMinimize ? 0.08 : 0.0))
+                )
+                .contentShape(Rectangle())
+                .animation(.spring(response: 0.3, dampingFraction: 0.65), value: isHoveringMinimize)
+        }
+        .buttonStyle(.plain)
+        .onHover { isHoveringMinimize = $0 }
+        .accessibilityLabel("Minimize control bar")
+        .accessibilityHint("Collapses the bar to a compact icon")
+    }
+
+    // MARK: - Minimize Toggle
+
+    private func toggleMinimize() {
+        withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) {
+            isMinimized.toggle()
+        }
+        NotificationCenter.default.post(
+            name: .controlBarMinimized,
+            object: isMinimized
+        )
     }
     
     private func toggleMeeting() {

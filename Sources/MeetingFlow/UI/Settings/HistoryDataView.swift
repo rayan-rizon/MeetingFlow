@@ -4,11 +4,24 @@ public struct HistoryDataView: View {
     @State private var isClearingCache = false
     @State private var showWipeConfirm = false
     @State private var cacheCleared = false
+    @ObservedObject private var auth = SupabaseService.shared
 
     public init() {}
     
     public var body: some View {
-        VStack(alignment: .leading, spacing: 32) {
+        Group {
+            if !auth.isAuthenticated {
+                VStack(spacing: 16) {
+                    Image(systemName: "lock.fill")
+                        .font(.system(size: 40))
+                        .foregroundStyle(.tertiary)
+                    Text("Sign in to view your history and manage data.")
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                VStack(alignment: .leading, spacing: 32) {
             
             // --- SECTION 1: SESSION HISTORY ---
             ModernSettingsSection("Meeting History", icon: "clock.arrow.circlepath") {
@@ -76,7 +89,8 @@ public struct HistoryDataView: View {
                     }
                 }
             }
-
+                }
+            }
         }
     }
 

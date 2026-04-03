@@ -1,14 +1,12 @@
-import { MarketingShell } from "@/components/marketing/marketing-shell";
-import { getMarketingPlans } from "@/lib/marketing-plans";
+import { Metadata } from "next";
+import PricingPageClient from "./PricingClient";
 
-export default async function PricingPage() {
-  const plans = await getMarketingPlans();
-  return (
-    <MarketingShell
-      ctaHref="/sign-in?next=/app/billing"
-      ctaLabel="Start with an account"
-      showInlinePricing
-      plans={plans}
-    />
-  );
+export const metadata: Metadata = {
+  title: "Pricing | Meeting Flow",
+  description:
+    "Simple, transparent pricing for Meeting Flow. Choose from Starter, Professional, or Unlimited plans. Localized BDT pricing for Bangladesh.",
+};
+
+export default function PricingPage() {
+  return <PricingPageClient />;
 }

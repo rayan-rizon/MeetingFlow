@@ -444,7 +444,7 @@ public final class SupabaseService: ObservableObject, @unchecked Sendable {
     public func fetchPlans() async throws -> [PlanRow] {
         return try await get(
             path: "/rest/v1/subscription_plans?is_active=eq.true&order=sort_order",
-            authenticated: true
+            authenticated: false
         )
     }
 

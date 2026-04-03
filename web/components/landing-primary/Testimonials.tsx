@@ -1,6 +1,9 @@
 import { motion, useInView } from "framer-motion";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
+import Image from "next/image";
+import gsap from "gsap";
 import { Star } from "lucide-react";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { SectionBadge } from "./SectionBadge";
 
 const testimonials = [
@@ -57,10 +60,41 @@ const testimonials = [
 export function Testimonials() {
   const titleRef = useRef(null);
   const titleInView = useInView(titleRef, { once: true });
+  const marqueeRef = useRef<HTMLDivElement>(null);
+  const reducedMotion = useReducedMotion();
+
+  // GSAP marquee animation
+  useEffect(() => {
+    if (!marqueeRef.current || reducedMotion) return;
+
+    const container = marqueeRef.current;
+    const scrollWidth = container.scrollWidth / 2;
+
+    const tween = gsap.to(container, {
+      x: -scrollWidth,
+      duration: 40,
+      ease: "none",
+      repeat: -1,
+    });
+
+    // Pause on hover
+    const handleMouseEnter = () => tween.pause();
+    const handleMouseLeave = () => tween.resume();
+
+    container.addEventListener("mouseenter", handleMouseEnter);
+    container.addEventListener("mouseleave", handleMouseLeave);
+
+    return () => {
+      tween.kill();
+      container.removeEventListener("mouseenter", handleMouseEnter);
+      container.removeEventListener("mouseleave", handleMouseLeave);
+    };
+  }, [reducedMotion]);
 
   return (
-    <section className="py-28 px-6 bg-[#0a0a0a]">
-      <div className="max-w-7xl mx-auto">
+    <section className="pt-20 pb-12 bg-[#0a0a0a] overflow-hidden">
+      {/* Title stays centered */}
+      <div className="max-w-7xl mx-auto px-6">
         <motion.div
           ref={titleRef}
           initial={{ opacity: 0, y: 30 }}
@@ -72,14 +106,15 @@ export function Testimonials() {
             <SectionBadge>Success Stories</SectionBadge>
           </div>
           <h2
-            className="text-white"
+            className="text-white leading-tight"
             style={{
               fontFamily: "'Syne', sans-serif",
               fontWeight: 800,
               fontSize: "clamp(2rem, 4vw, 3rem)",
             }}
           >
-            Professionals who{" "}
+            Professionals who
+            <br />
             <span
               style={{
                 background: "linear-gradient(135deg, #f6a50d, #fbbf24)",
@@ -92,58 +127,72 @@ export function Testimonials() {
             </span>
           </h2>
         </motion.div>
+      </div>
 
-        <div className="hidden md:block md:columns-3 md:gap-5">
-          {testimonials.map((t, i) => (
-            <motion.div
-              key={t.name}
-              initial={{ opacity: 0, y: 40 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ duration: 0.55, delay: (i % 3) * 0.1 }}
-              className="mb-5 break-inside-avoid bg-[#0f0f0f] border border-[#1a1a1a] rounded-2xl p-7 hover:border-[#f6a50d]/30 hover:shadow-[0_0_30px_rgba(245,158,11,0.05)] transition-all duration-300 group"
-            >
-              {/* Stars */}
-              <div className="flex gap-1 mb-5">
-                {Array.from({ length: t.stars }).map((_, j) => (
-                  <Star key={j} size={14} className="fill-[#f6a50d] text-[#f6a50d]" />
-                ))}
-              </div>
-
-              <p
-                className="text-[#9ca3af] mb-8 leading-relaxed"
-                style={{ fontFamily: "'Inter', sans-serif", fontSize: "0.95rem" }}
+      {/* Full-width marquee */}
+      <div className="hidden md:block relative overflow-hidden">
+        {/* Soft edge fades matching background */}
+        <div className="absolute left-0 top-0 bottom-0 w-6 bg-gradient-to-r from-[#0a0a0a] to-transparent z-10 pointer-events-none" />
+        <div className="absolute right-0 top-0 bottom-0 w-6 bg-gradient-to-l from-[#0a0a0a] to-transparent z-10 pointer-events-none" />
+        
+        <div 
+          ref={marqueeRef}
+          className="flex gap-5 will-change-transform py-2 px-6"
+          style={{ width: "fit-content" }}
+        >
+            {/* Double the testimonials for seamless loop */}
+            {[...testimonials, ...testimonials].map((t, i) => (
+              <div
+                key={`${t.name}-${i}`}
+                className="w-[380px] flex-shrink-0 bg-[#0f0f0f] border border-[#1a1a1a] rounded-2xl p-7 hover:border-[#f6a50d]/30 hover:shadow-[0_0_30px_rgba(245,158,11,0.05)] transition-all duration-300 group"
               >
-                "{t.quote}"
-              </p>
+                {/* Stars */}
+                <div className="flex gap-1 mb-5">
+                  {Array.from({ length: t.stars }).map((_, j) => (
+                    <Star key={j} size={14} className="fill-[#f6a50d] text-[#f6a50d]" />
+                  ))}
+                </div>
 
-              <div className="flex items-center gap-4">
-                <img
-                  src={t.avatar}
-                  alt={t.name}
-                  className="w-12 h-12 rounded-full object-cover border-2 border-[#1f1f1f] group-hover:border-[#f6a50d]/50 transition-colors"
-                />
-                <div>
-                  <div
-                    className="text-white"
-                    style={{ fontFamily: "'Syne', sans-serif", fontWeight: 700, fontSize: "1rem" }}
-                  >
-                    {t.name}
+                <p
+                  className="text-[#9ca3af] mb-8 leading-relaxed"
+                  style={{ fontFamily: "'Inter', sans-serif", fontSize: "0.95rem" }}
+                >
+                  "{t.quote}"
+                </p>
+
+                <div className="flex items-center gap-4">
+                  <div className="relative w-12 h-12 rounded-full overflow-hidden border-2 border-[#1f1f1f] group-hover:border-[#f6a50d]/50 transition-colors">
+                    <Image
+                      src={t.avatar}
+                      alt={t.name}
+                      fill
+                      sizes="48px"
+                      className="object-cover"
+                      loading="lazy"
+                    />
                   </div>
-                  <div
-                    className="text-[#6b7280]"
-                    style={{ fontFamily: "'Inter', sans-serif", fontSize: "0.8rem", fontWeight: 500 }}
-                  >
-                    {t.role}
+                  <div>
+                    <div
+                      className="text-white"
+                      style={{ fontFamily: "'Syne', sans-serif", fontWeight: 700, fontSize: "1rem" }}
+                    >
+                      {t.name}
+                    </div>
+                    <div
+                      className="text-[#6b7280]"
+                      style={{ fontFamily: "'Inter', sans-serif", fontSize: "0.8rem", fontWeight: 500 }}
+                    >
+                      {t.role}
+                    </div>
                   </div>
                 </div>
               </div>
-            </motion.div>
-          ))}
+            ))}
+          </div>
         </div>
         
-        {/* Mobile fallback */}
-        <div className="flex flex-col gap-5 md:hidden">
+        {/* Mobile fallback - stays centered */}
+        <div className="flex flex-col gap-5 md:hidden px-6">
           {testimonials.map((t, i) => (
             <motion.div
               key={t.name}
@@ -168,11 +217,16 @@ export function Testimonials() {
               </p>
 
               <div className="flex items-center gap-4">
-                <img
-                  src={t.avatar}
-                  alt={t.name}
-                  className="w-12 h-12 rounded-full object-cover border border-[#252525]"
-                />
+                <div className="relative w-12 h-12 rounded-full overflow-hidden border border-[#252525]">
+                  <Image
+                    src={t.avatar}
+                    alt={t.name}
+                    fill
+                    sizes="48px"
+                    className="object-cover"
+                    loading="lazy"
+                  />
+                </div>
                 <div>
                   <div
                     className="text-white"
@@ -191,7 +245,6 @@ export function Testimonials() {
             </motion.div>
           ))}
         </div>
-      </div>
     </section>
   );
 }

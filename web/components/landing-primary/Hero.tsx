@@ -1,19 +1,80 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { motion, useScroll, useTransform } from "framer-motion";
 import { Apple, ArrowRight, Mic, Sparkles, Star, Zap } from "lucide-react";
+import { useEffect, useRef } from "react";
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { appConfig } from "@/lib/config";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { SectionBadge } from "./SectionBadge";
-import { useRef } from "react";
 
 const BRAND = "#f6a50d";
 
+// Register ScrollTrigger
+if (typeof window !== "undefined") {
+  gsap.registerPlugin(ScrollTrigger);
+}
+
 export function Hero() {
   const ref = useRef<HTMLDivElement>(null);
+  const glowRef = useRef<HTMLDivElement>(null);
+  const mockupRef = useRef<HTMLDivElement>(null);
+  const reducedMotion = useReducedMotion();
+  
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end start"] });
-  const mockupY = useTransform(scrollYProgress, [0, 1], [0, 60]);
-  const mockupOpacity = useTransform(scrollYProgress, [0, 0.6], [1, 0]);
+  const mockupY = useTransform(scrollYProgress, [0, 1], [0, 80]);
+  const mockupOpacity = useTransform(scrollYProgress, [0, 0.5], [1, 0]);
+  const contentOpacity = useTransform(scrollYProgress, [0, 0.3], [1, 0]);
+
+  // GSAP parallax for background glows
+  useEffect(() => {
+    if (typeof window === "undefined" || reducedMotion || !glowRef.current) return;
+
+    const glows = glowRef.current.querySelectorAll(".parallax-glow");
+    
+    const tweens = Array.from(glows).map((glow, index) => {
+      const speed = 0.3 + index * 0.15;
+      return gsap.to(glow, {
+        y: `${speed * 100}px`,
+        ease: "none",
+        scrollTrigger: {
+          trigger: ref.current,
+          start: "top top",
+          end: "bottom top",
+          scrub: speed,
+        },
+      });
+    });
+
+    return () => {
+      tweens.forEach((tween) => tween.kill());
+    };
+  }, [reducedMotion]);
+
+  // GSAP mockup entrance
+  useEffect(() => {
+    if (typeof window === "undefined" || reducedMotion || !mockupRef.current) return;
+
+    const ctx = gsap.context(() => {
+      gsap.fromTo(
+        mockupRef.current,
+        { opacity: 0, y: 60, scale: 0.95 },
+        {
+          opacity: 1,
+          y: 0,
+          scale: 1,
+          duration: 1,
+          delay: 0.8,
+          ease: "power3.out",
+        }
+      );
+    }, ref);
+
+    return () => ctx.revert();
+  }, [reducedMotion]);
 
   const primaryDownloadHref =
     appConfig.downloads.mac !== "#"
@@ -26,14 +87,14 @@ export function Hero() {
   return (
     <section
       ref={ref}
-      className="relative min-h-screen flex flex-col items-center justify-center overflow-hidden bg-[#080808]"
+      className="relative min-h-screen flex flex-col items-center justify-center overflow-hidden bg-[#080808] will-change-transform"
       style={{ paddingTop: "96px", paddingBottom: "80px" }}
     >
-      {/* ── Layered background glows ─────────────────────────────── */}
-      <div className="pointer-events-none absolute inset-0">
+      {/* ── Layered background glows with GSAP parallax ───────────────── */}
+      <div ref={glowRef} className="pointer-events-none absolute inset-0 overflow-hidden">
         {/* Primary amber radial */}
         <div
-          className="absolute left-1/2 -translate-x-1/2 rounded-full"
+          className="parallax-glow absolute left-1/2 -translate-x-1/2 rounded-full will-change-transform"
           style={{
             top: "-180px",
             width: "900px",
@@ -44,7 +105,7 @@ export function Hero() {
         />
         {/* Secondary warm right */}
         <div
-          className="absolute"
+          className="parallax-glow absolute will-change-transform"
           style={{
             top: "10%",
             right: "-10%",
@@ -69,7 +130,10 @@ export function Hero() {
         />
       </div>
 
-      <div className="relative z-10 max-w-7xl mx-auto px-6 w-full">
+      <motion.div 
+        className="relative z-10 max-w-7xl mx-auto px-6 w-full"
+        style={{ opacity: contentOpacity }}
+      >
         <div className="flex flex-col items-center text-center">
           {/* Badge */}
           <motion.div
@@ -133,12 +197,12 @@ export function Hero() {
               href={primaryDownloadHref}
               target={isExternalDownload ? "_blank" : undefined}
               rel={isExternalDownload ? "noreferrer" : undefined}
-              className="group relative flex items-center gap-3 rounded-full text-black overflow-hidden transition-all duration-300 hover:scale-[1.03] hover:shadow-[0_16px_48px_rgba(245,164,13,0.45)] active:scale-[0.97]"
+              className="group relative flex items-center gap-3 rounded-full text-[#1a0f00] overflow-hidden transition-all duration-300 hover:scale-[1.03] hover:shadow-[0_16px_48px_rgba(245,164,13,0.45)] active:scale-[0.97]"
               style={{
                 background: `linear-gradient(135deg, ${BRAND} 0%, #d97706 100%)`,
                 fontWeight: 700,
                 fontSize: "0.925rem",
-                padding: "14px 28px",
+                padding: "14px 20px",
                 letterSpacing: "-0.01em",
                 boxShadow: `0 8px 32px rgba(245,164,13,0.32)`,
               }}
@@ -171,49 +235,55 @@ export function Hero() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ delay: 0.72, duration: 0.8 }}
-            className="flex flex-col sm:flex-row items-center justify-center gap-6 mb-18"
+            className="flex flex-col sm:flex-row items-center justify-center gap-5 mb-12"
           >
-            <div className="flex -space-x-2.5">
+            <div className="flex -space-x-3">
               {[
-                "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=80&h=80&fit=crop",
-                "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=80&h=80&fit=crop",
-                "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=80&h=80&fit=crop",
-                "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=80&h=80&fit=crop",
-              ].map((src, i) => (
-                <img
-                  key={i}
-                  src={src}
-                  alt="User"
-                  className="w-9 h-9 rounded-full border-2 border-[#080808] object-cover shadow-md"
-                />
+                { src: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=80&h=80&fit=crop", alt: "User 1" },
+                { src: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=80&h=80&fit=crop", alt: "User 2" },
+                { src: "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=80&h=80&fit=crop", alt: "User 3" },
+                { src: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=80&h=80&fit=crop", alt: "User 4" },
+              ].map((user, i) => (
+                <div key={i} className="relative w-10 h-10 rounded-full border-2 border-[#111] shadow-lg hover:scale-110 hover:z-10 transition-transform duration-300 overflow-hidden">
+                  <Image
+                    src={user.src}
+                    alt={user.alt}
+                    fill
+                    sizes="40px"
+                    className="object-cover"
+                    priority={i < 2}
+                  />
+                </div>
               ))}
             </div>
             <div className="flex flex-col items-start gap-1">
               <div className="flex items-center gap-1">
                 {Array.from({ length: 5 }).map((_, i) => (
-                  <Star key={i} size={13} className="fill-[#f6a50d] text-[#f6a50d]" />
+                  <Star key={i} size={14} className="fill-[#f6a50d] text-[#f6a50d]" />
                 ))}
-                <span className="ml-1.5 text-xs font-bold text-white/80">4.9</span>
+                <span className="ml-1.5 text-sm font-bold text-white/90">4.9</span>
               </div>
-              <span className="text-[#5d6475] text-sm">
+              <span className="text-[#6b7280] text-sm">
                 Trusted by <span className="text-white font-semibold">2,400+</span> professionals
               </span>
             </div>
-            <div className="hidden sm:flex items-center gap-2 rounded-full border border-white/8 bg-white/[0.03] px-4 py-2">
-              <div className="w-2 h-2 rounded-full bg-green-400 animate-pulse shadow-[0_0_6px_rgba(74,222,128,0.8)]" />
-              <span className="text-xs font-medium text-white/60">1,240 active sessions today</span>
+            <div className="hidden sm:flex items-center gap-2 rounded-full border border-[#f6a50d]/20 bg-[#f6a50d]/5 px-4 py-2">
+              <div className="w-2 h-2 rounded-full bg-green-400 animate-pulse shadow-[0_0_8px_rgba(74,222,128,0.8)]" />
+              <span className="text-xs font-medium text-[#9ca3af]">1,240 active sessions today</span>
             </div>
           </motion.div>
         </div>
 
-        {/* ── App mockup ────────────────────────────────────────── */}
-        <motion.div
-          style={{ y: mockupY, opacity: mockupOpacity, maxWidth: "1020px" }}
-          initial={{ opacity: 0, y: 64, scale: 0.96 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={{ delay: 0.85, duration: 1.1, ease: [0.22, 1, 0.36, 1] }}
-          className="relative mx-auto mt-4"
+        {/* ── App mockup with GSAP + Framer ───────────────────────── */}
+        <div
+          ref={mockupRef}
+          style={{ maxWidth: "1020px" }}
+          className="relative mx-auto mt-4 will-change-transform"
         >
+          <motion.div
+            style={{ y: mockupY, opacity: mockupOpacity }}
+            className="relative"
+          >
           {/* Bottom glow */}
           <div
             className="absolute -bottom-12 left-1/2 -translate-x-1/2 w-3/4 h-36 opacity-40"
@@ -346,7 +416,7 @@ export function Hero() {
                       className="w-6 h-6 rounded-lg flex items-center justify-center"
                       style={{ background: `linear-gradient(135deg, ${BRAND}, #d97706)`, boxShadow: `0 4px 12px ${BRAND}40` }}
                     >
-                      <Sparkles size={12} className="text-black" />
+                      <Sparkles size={12} className="text-[#1a0f00]" />
                     </div>
                     <span className="text-white text-sm font-bold">AI Suggestion</span>
                   </div>
@@ -387,7 +457,7 @@ export function Hero() {
                     Regenerate
                   </button>
                   <button
-                    className="flex-1 py-2 rounded-xl text-xs font-bold text-black transition-all hover:shadow-lg"
+                    className="flex-1 py-2 rounded-xl text-xs font-bold text-[#1a0f00] transition-all hover:shadow-lg"
                     style={{
                       background: `linear-gradient(135deg, ${BRAND}, #d97706)`,
                       boxShadow: `0 4px 16px ${BRAND}30`,
@@ -415,6 +485,7 @@ export function Hero() {
           </div>
         </motion.div>
       </div>
+      </motion.div>
 
       <style>{`
         @keyframes bounce {

@@ -92,10 +92,10 @@ export default function AppHomePage() {
           <p className="mt-2 text-slate-400">Here's your intelligence snapshot for Meeting Flow.</p>
         </div>
         <Link 
-          href="/app/setup" 
+          href="/app/profile" 
           className="group flex items-center gap-2 text-[10px] font-black text-ember-400 hover:text-ember-300 transition-colors uppercase tracking-[0.2em]"
         >
-          Quick Setup Profile <ChevronRight className="h-3 w-3 group-hover:translate-x-1 transition-transform" />
+          Account Profile <ChevronRight className="h-3 w-3 group-hover:translate-x-1 transition-transform" />
         </Link>
       </motion.div>
 
@@ -146,8 +146,8 @@ export default function AppHomePage() {
                     </p>
                     <p className="text-xs text-slate-400 mt-1">{setupProfile?.company_name || "No company targeted"}</p>
                   </div>
-                  <Link href="/app/setup" className="mt-8 flex w-max items-center gap-2 text-xs font-bold text-cyan-500 group-hover:text-cyan-400 transition-colors uppercase tracking-widest">
-                     Update Profile <ArrowUpRight className="h-3 w-3 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+                  <Link href="/app/profile" className="mt-8 flex w-max items-center gap-2 text-xs font-bold text-cyan-500 group-hover:text-cyan-400 transition-colors uppercase tracking-widest">
+                     Edit Profile <ArrowUpRight className="h-3 w-3 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
                   </Link>
                </div>
             </div>
@@ -206,8 +206,8 @@ export default function AppHomePage() {
              <p className="text-xs text-slate-400 leading-relaxed mb-6">
                {setupProfile?.role ? `Targeted as ${setupProfile.role} at ${setupProfile.company_name || 'Generic'}.` : "No profile configured yet."}
              </p>
-             <Link href="/app/setup" className="flex items-center gap-1.5 text-[10px] font-black text-ember-400 hover:text-ember-300 group uppercase tracking-[0.2em] transition-colors w-max">
-               Edit Context <ChevronRight className="h-3 w-3 group-hover:translate-x-1 transition-transform" />
+             <Link href="/app/profile" className="flex items-center gap-1.5 text-[10px] font-black text-ember-400 hover:text-ember-300 group uppercase tracking-[0.2em] transition-colors w-max">
+               Edit Profile <ChevronRight className="h-3 w-3 group-hover:translate-x-1 transition-transform" />
              </Link>
           </motion.div>
         </aside>

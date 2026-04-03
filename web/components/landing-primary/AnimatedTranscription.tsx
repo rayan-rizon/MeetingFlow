@@ -21,7 +21,7 @@ export function AnimatedTranscription() {
   }, []);
 
   return (
-    <div className="relative w-full max-w-md mx-auto">
+    <div className="relative w-full max-w-xl mx-auto">
       <div className="bg-gradient-to-b from-[#111] to-[#0a0a0a] border border-[#1f1f1f] rounded-2xl p-6 shadow-[0_20px_60px_rgba(0,0,0,0.5)] h-[340px] flex flex-col">
         {/* Header */}
         <div className="flex items-center justify-between mb-6 flex-shrink-0">

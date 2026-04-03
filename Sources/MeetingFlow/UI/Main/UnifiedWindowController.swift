@@ -24,6 +24,7 @@ public class UnifiedWindowController: NSWindowController {
         subscribeToEvents()
         subscribeToSettings()
         subscribeToCodePanelToggle()
+        subscribeToMinimize()
     }
 
     required init?(coder: NSCoder) {
@@ -71,9 +72,9 @@ public class UnifiedWindowController: NSWindowController {
     }
 
     public func show() {
+        // Re-verify position on show only when not expanded with transcript
         if let frame = panel?.frame, frame.height < 100 {
-             // Re-verify top positioning on show if it's in bar mode
-             panel?.setFrame(calculateInitialFrame(), display: true)
+            panel?.setFrame(calculateInitialFrame(), display: true)
         }
         panel?.makeKeyAndOrderFront(nil)
         panel?.orderFrontRegardless()
@@ -269,15 +270,18 @@ public class UnifiedWindowController: NSWindowController {
         guard let screen = NSScreen.screens.first else { return NSRect(x: 100, y: 100, width: 540, height: 400) }
         let screenFrame = screen.visibleFrame
         
+        // Width is ALWAYS the full expanded width — never changes with minimized state.
+        // Only height varies: 36pt minimized, 56pt expanded.
         let savedWidth = UserDefaults.standard.double(forKey: "overlayWidth")
-        var width: CGFloat = savedWidth > 400 ? CGFloat(savedWidth) : 540
-        if width > 600 { width = 540 } // Re-force compact width for existing users
-        let height: CGFloat = 56 // Fixed altura for the control bar on startup
+        let width: CGFloat = (savedWidth > 400 && savedWidth <= 600) ? CGFloat(savedWidth) : 540
+        
+        let isMinimized = UserDefaults.standard.bool(forKey: "isControlBarMinimized")
+        let height: CGFloat = isMinimized ? 36 : 56
         
         // Explicitly calculate the Y coordinate relative to the top of the visible area
         // screenFrame.maxY is the top edge (just below menu bar)
         let xPos = screenFrame.origin.x + (screenFrame.width - width) / 2
-        let yPos = screenFrame.maxY - height - 20 
+        let yPos = screenFrame.maxY - height - 20
         
         return NSRect(x: xPos, y: yPos, width: width, height: height)
     }
@@ -303,6 +307,39 @@ public class UnifiedWindowController: NSWindowController {
                     context.timingFunction = CAMediaTimingFunction(name: .easeOut)
                     panel.animator().setFrame(frame, display: true)
                 }
+            }
+            .store(in: &cancellables)
+    }
+
+    /// Animates ONLY the window height between minimized (36pt) and expanded (56pt).
+    /// Width is intentionally kept constant to prevent horizontal drift / layout glitches
+    /// caused by SwiftUI's hosting view resizing racing against NSAnimationContext.
+    private func subscribeToMinimize() {
+        NotificationCenter.default.publisher(for: .controlBarMinimized)
+            .compactMap { $0.object as? Bool }
+            .receive(on: RunLoop.main)
+            .sink { [weak self] minimized in
+                guard let self, let panel = self.panel else { return }
+
+                // Don't resize if transcript is open — leave height alone
+                guard panel.frame.height <= 80 else { return }
+
+                let targetHeight: CGFloat = minimized ? 36 : 56
+                var frame = panel.frame
+
+                // Only adjust Y origin to keep top edge pinned; width stays untouched
+                let heightDelta = targetHeight - frame.size.height
+                frame.origin.y -= heightDelta
+                frame.size.height = targetHeight
+
+                NSAnimationContext.runAnimationGroup { ctx in
+                    ctx.duration = 0.3
+                    ctx.allowsImplicitAnimation = true
+                    ctx.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                    panel.animator().setFrame(frame, display: true)
+                }
+
+                AppLogger.ui.info("Control bar \(minimized ? "minimized" : "expanded") → height=\(targetHeight)")
             }
             .store(in: &cancellables)
     }

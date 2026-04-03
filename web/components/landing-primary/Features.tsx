@@ -1,5 +1,7 @@
 import { motion, useInView } from "framer-motion";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
 import {
   Globe,
   Shield,
@@ -10,7 +12,15 @@ import {
   Layers,
   Clock,
 } from "lucide-react";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { SectionBadge } from "./SectionBadge";
+
+const BRAND = "#f6a50d";
+
+// Register ScrollTrigger
+if (typeof window !== "undefined") {
+  gsap.registerPlugin(ScrollTrigger);
+}
 
 const features = [
   {
@@ -73,8 +83,29 @@ function FeatureCard({
   index: number;
 }) {
   const ref = useRef(null);
+  const cardRef = useRef<HTMLDivElement>(null);
   const inView = useInView(ref, { once: true, margin: "-60px" });
+  const reducedMotion = useReducedMotion();
   const Icon = feature.icon;
+
+  // GSAP floating animation
+  useEffect(() => {
+    if (!cardRef.current || reducedMotion) return;
+
+    // Subtle floating animation
+    const floatTween = gsap.to(cardRef.current, {
+      y: -6,
+      duration: 2 + (index % 3) * 0.3,
+      ease: "sine.inOut",
+      yoyo: true,
+      repeat: -1,
+      delay: index * 0.15,
+    });
+
+    return () => {
+      floatTween.kill();
+    };
+  }, [index, reducedMotion]);
 
   return (
     <motion.div
@@ -82,10 +113,14 @@ function FeatureCard({
       initial={{ opacity: 0, y: 40 }}
       animate={inView ? { opacity: 1, y: 0 } : {}}
       transition={{ duration: 0.55, delay: (index % 4) * 0.1, ease: "easeOut" }}
-      className={`group relative bg-gradient-to-b from-[#111] to-[#0a0a0a] border border-[#1f1f1f] rounded-3xl p-8 hover:border-[#f6a50d]/40 transition-all duration-500 overflow-hidden ${
+      className={`group relative ${
         feature.large ? "md:col-span-2" : ""
       }`}
     >
+      <div
+        ref={cardRef}
+        className="h-full bg-gradient-to-b from-[#111] to-[#0a0a0a] border border-[#1f1f1f] rounded-3xl p-8 hover:border-[#f6a50d]/40 transition-all duration-500 overflow-hidden will-change-transform"
+      >
       {/* Hover glow */}
       <div
         className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-700 pointer-events-none"
@@ -127,6 +162,7 @@ function FeatureCard({
             "radial-gradient(circle at bottom right, rgba(245,158,11,0.2), transparent 70%)",
         }}
       />
+      </div>
     </motion.div>
   );
 }
@@ -138,7 +174,7 @@ export function Features() {
   return (
     <section
       id="features"
-      className="py-28 px-6"
+      className="pt-20 pb-12 px-6"
       style={{ background: "linear-gradient(to bottom, #0d0d0d, #0a0a0a)" }}
     >
       <div className="max-w-7xl mx-auto">

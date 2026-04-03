@@ -9,6 +9,8 @@ import AppKit
 struct SubscriptionView: View {
 
     @ObservedObject var subscriptionService = SubscriptionService.shared
+    @ObservedObject var auth = SupabaseService.shared
+    
     @State private var promoCode = ""
     @State private var promoMessage: String?
     @State private var promoIsValid: Bool?
@@ -72,20 +74,33 @@ struct SubscriptionView: View {
                 paymentFailureBanner
             }
 
-            // Current Plan Card
-            currentPlanCard
+            // Content based on auth state
+            if !auth.isAuthenticated {
+                signedOutHero
+            } else {
+                // Current Plan Card
+                currentPlanCard
 
-            // Usage Meters
-            usageSection
+                // Usage Meters
+                usageSection
+            }
 
             // Plan Comparison
             planComparisonSection
 
-            // Promo Code
-            promoCodeSection
+            if auth.isAuthenticated {
+                // Promo Code
+                promoCodeSection
 
-            // Billing Management
-            billingSection
+                // Billing Management
+                billingSection
+            } else {
+                // Simplified footer for signed out
+                Text("Join thousands of professionals using Meeting Flow Pro.")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.tertiary)
+                    .padding(.top, 8)
+            }
         }
         .task {
             await subscriptionService.refresh()
@@ -124,6 +139,59 @@ struct SubscriptionView: View {
         }, message: {
             Text(checkoutError ?? "Could not open the checkout page. Please check your connection and try again.")
         })
+    }
+
+    // MARK: - Signed Out Hero
+
+    private var signedOutHero: some View {
+        VStack(spacing: 16) {
+            ZStack {
+                Circle()
+                    .fill(LinearGradient(colors: [.brandOrange.opacity(0.3), .purple.opacity(0.3)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .frame(width: 80, height: 80)
+                    .blur(radius: 20)
+                
+                Image(systemName: "sparkles")
+                    .font(.system(size: 40, weight: .light))
+                    .foregroundStyle(LinearGradient(colors: [.brandOrange, .white], startPoint: .topLeading, endPoint: .bottomTrailing))
+            }
+            .padding(.bottom, 8)
+            
+            VStack(spacing: 8) {
+                Text("Ready to Go Pro?")
+                    .font(.system(size: 28, weight: .bold))
+                
+                Text("Unlock unlimited AI-powered meeting insights, advanced models, and personalized interview preparation.")
+                    .font(.system(size: 14))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 40)
+            }
+            
+            Button {
+                (NSApp.delegate as? AppDelegate)?.showAuthGate()
+            } label: {
+                Text("Sign In to Unlock")
+                    .font(.system(size: 13, weight: .semibold))
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, 10)
+                    .background(Color.brandOrange)
+                    .foregroundColor(.black)
+                    .clipShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 8)
+        }
+        .padding(.vertical, 32)
+        .frame(maxWidth: .infinity)
+        .background(
+            RoundedRectangle(cornerRadius: 20)
+                .fill(Color.white.opacity(0.03))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 20)
+                        .stroke(Color.white.opacity(0.08), lineWidth: 1)
+                )
+        )
     }
 
     // MARK: - Current Plan Card
@@ -421,8 +489,14 @@ struct SubscriptionView: View {
                     }
                 }
 
-                if canUpgrade && !isCurrent {
-                    Button(action: { upgradeAction(plan) }) {
+                if !isCurrent {
+                    Button(action: { 
+                        if auth.isAuthenticated {
+                            upgradeAction(plan) 
+                        } else {
+                            (NSApp.delegate as? AppDelegate)?.showAuthGate()
+                        }
+                    }) {
                         HStack(spacing: 4) {
                             if upgradingPlanId == plan.id {
                                 ProgressView()
@@ -430,14 +504,14 @@ struct SubscriptionView: View {
                                     .scaleEffect(0.6)
                                 Text("Opening checkout…")
                             } else {
-                                Text("Upgrade")
+                                Text(auth.isAuthenticated ? "Upgrade" : "Get Started")
                             }
                         }
                         .font(.system(size: 11, weight: .semibold))
                         .padding(.horizontal, 12)
                         .padding(.vertical, 5)
-                        .background(Color.brandOrange)
-                        .foregroundColor(.black)
+                        .background(canUpgrade ? Color.brandOrange : Color.white.opacity(0.12))
+                        .foregroundColor(canUpgrade ? .black : .primary)
                         .clipShape(Capsule())
                     }
                     .buttonStyle(.plain)

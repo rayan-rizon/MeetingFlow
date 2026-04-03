@@ -42,7 +42,7 @@ function PasswordInput({
 }) {
   const [show, setShow] = useState(false);
   return (
-    <div className="relative group flex items-center gap-3 rounded-2xl border border-white/8 bg-white/[0.03] px-4 py-3 transition-all duration-400 hover:border-white/14 hover:bg-white/[0.05] focus-within:-translate-y-px focus-within:shadow-[0_4px_24px_rgba(245,164,13,0.14)]"
+    <div className="relative group flex items-center gap-3 rounded-2xl border border-[#f6a50d]/15 bg-white/[0.03] px-4 py-3 transition-all duration-400 hover:border-[#f6a50d]/25 hover:bg-white/[0.05] focus-within:-translate-y-px focus-within:shadow-[0_4px_24px_rgba(245,164,13,0.14)]"
       style={{ borderColor: undefined }}
     >
       <Lock className="h-4 w-4 shrink-0 text-[#4b5563] transition-colors duration-400 group-focus-within:text-[#f6a50d]" />
@@ -166,6 +166,18 @@ export function AuthForm() {
     >
       {/* ── Mode tabs ──────────────────────────────────── */}
       <div className="relative mb-7 inline-flex w-full rounded-2xl border border-white/[0.07] bg-white/[0.03] p-1.5 gap-1">
+        {/* Animated sliding background */}
+        <motion.div
+          layoutId="tab-bg"
+          className="absolute top-1.5 bottom-1.5 rounded-xl"
+          style={{
+            background: `linear-gradient(135deg, ${BRAND}, #d97706)`,
+            left: mode === "signin" ? "6px" : "calc(50% + 2px)",
+            right: mode === "signin" ? "calc(50% + 2px)" : "6px",
+            width: "calc(50% - 8px)",
+          }}
+          transition={{ type: "spring", stiffness: 400, damping: 30 }}
+        />
         {(["signin", "signup"] as Mode[]).map((m) => (
           <button
             key={m}
@@ -175,14 +187,6 @@ export function AuthForm() {
               mode === m ? "text-black" : "text-[#5d6475] hover:text-white"
             }`}
           >
-            {mode === m && (
-              <motion.div
-                layoutId="tab-bg"
-                className="absolute inset-0 -z-10 rounded-xl"
-                style={{ background: `linear-gradient(135deg, ${BRAND}, #d97706)` }}
-                transition={{ type: "spring", bounce: 0.18, duration: 0.4 }}
-              />
-            )}
             {m === "signin" ? "Sign In" : "Create Account"}
           </button>
         ))}
@@ -219,7 +223,7 @@ export function AuthForm() {
           disabled={busy}
           whileHover={{ y: -1, boxShadow: "0 8px 20px -4px rgba(255,255,255,0.06)" }}
           whileTap={{ scale: 0.99 }}
-          className="group inline-flex w-full items-center justify-center gap-3 rounded-2xl border border-white/10 bg-white/[0.03] px-5 py-3 text-sm font-semibold text-white transition-all duration-200 hover:border-white/16 hover:bg-white/[0.06] disabled:cursor-not-allowed disabled:opacity-50"
+          className="group inline-flex w-full items-center justify-center gap-3 rounded-2xl border border-[#f6a50d]/20 bg-white/[0.03] px-5 py-3 text-sm font-semibold text-white transition-all duration-200 hover:border-[#f6a50d]/30 hover:bg-white/[0.06] disabled:cursor-not-allowed disabled:opacity-50"
         >
           <GoogleIcon />
           Continue with Google
@@ -244,7 +248,7 @@ export function AuthForm() {
               transition={{ duration: 0.28, ease: [0.04, 0.62, 0.23, 0.98] }}
             >
               <label className="mb-2 block text-xs font-semibold text-[#8b8f9a]">Full name</label>
-              <div className="group flex items-center gap-3 rounded-2xl border border-white/8 bg-white/[0.03] px-4 py-3 transition-all duration-300 hover:border-white/14 hover:bg-white/[0.05] focus-within:-translate-y-px focus-within:shadow-[0_4px_24px_rgba(245,164,13,0.14)]">
+              <div className="group flex items-center gap-3 rounded-2xl border border-[#f6a50d]/15 bg-white/[0.03] px-4 py-3 transition-all duration-300 hover:border-[#f6a50d]/25 hover:bg-white/[0.05] focus-within:-translate-y-px focus-within:shadow-[0_4px_24px_rgba(245,164,13,0.14)]">
                 <UserPlus className="h-4 w-4 shrink-0 text-[#4b5563] transition-colors duration-300 group-focus-within:text-[#f6a50d]" />
                 <input
                   value={fullName}
@@ -261,7 +265,7 @@ export function AuthForm() {
         {/* Email */}
         <motion.div layout="position">
           <label className="mb-2 block text-xs font-semibold text-[#8b8f9a]">Email address</label>
-          <div className="group flex items-center gap-3 rounded-2xl border border-white/8 bg-white/[0.03] px-4 py-3 transition-all duration-300 hover:border-white/14 hover:bg-white/[0.05] focus-within:-translate-y-px focus-within:shadow-[0_4px_24px_rgba(245,164,13,0.14)]">
+          <div className="group flex items-center gap-3 rounded-2xl border border-[#f6a50d]/15 bg-white/[0.03] px-4 py-3 transition-all duration-300 hover:border-[#f6a50d]/25 hover:bg-white/[0.05] focus-within:-translate-y-px focus-within:shadow-[0_4px_24px_rgba(245,164,13,0.14)]">
             <Mail className="h-4 w-4 shrink-0 text-[#4b5563] transition-colors duration-300 group-focus-within:text-[#f6a50d]" />
             <input
               type="email"

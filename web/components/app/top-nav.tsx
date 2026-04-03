@@ -17,15 +17,15 @@ export function TopNav({
   const appNavItems = [
     { name: "Pricing", href: "/pricing" },
     { name: "App", href: "/app" },
-    { name: "Setup", href: "/app/setup" },
-    { name: "Billing", href: "/app/billing" }
+    { name: "Billing", href: "/app/billing" },
+    { name: "Profile", href: "/app/profile" },
   ];
 
   const marketingNavItems = [
     { name: "Product", href: "/" },
     { name: "Features", href: "/#features" },
-    { name: "Pricing", href: "/#pricing" },
-    { name: "Privacy", href: "/#privacy" }
+    { name: "Pricing", href: "/pricing" },
+    { name: "Privacy", href: "/#privacy" },
   ];
 
   const navItems = isAuthenticated ? appNavItems : marketingNavItems;
@@ -43,15 +43,22 @@ export function TopNav({
     return null;
   }
 
+  function isActive(href: string): boolean {
+    if (href.includes("#")) return false;
+    // exact match for root-level, prefix match for nested /app/*
+    if (href === "/app") return pathname === "/app";
+    return pathname === href || pathname.startsWith(href + "/");
+  }
+
   return (
-    <motion.header 
+    <motion.header
       initial={{ y: -20, opacity: 0 }}
       animate={{ y: 0, opacity: 1 }}
-      className="sticky top-0 z-50 border-b border-white/10 bg-black/55 shadow-xl backdrop-blur-xl"
+      className="sticky top-0 z-50 border-b border-white/10 bg-black/60 shadow-xl backdrop-blur-xl"
     >
       <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4 md:px-10 lg:px-12">
-        <Link 
-          href="/" 
+        <Link
+          href="/"
           className="group flex items-center gap-2 font-display text-2xl font-bold tracking-tight text-shell transition-transform active:scale-95"
         >
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-ember-300 to-ember-500 shadow-[0_0_15px_rgba(251,191,36,0.3)] transition-shadow group-hover:shadow-[0_0_20px_rgba(251,191,36,0.5)]">
@@ -62,21 +69,26 @@ export function TopNav({
 
         <nav className="hidden items-center gap-1 text-sm md:flex">
           {navItems.map((item) => {
-            const normalizedHref = item.href.split("#")[0] || "/";
-            const isRootAnchor = item.href.startsWith("/#");
-            const isActive = !isRootAnchor && pathname === normalizedHref;
+            const active = isActive(item.href);
             return (
-              <Link 
+              <Link
                 key={item.href}
-                href={item.href} 
+                href={item.href}
                 className={cn(
-                  "relative rounded-full px-4 py-2 transition-all duration-300",
-                  isActive 
-                    ? "bg-white/10 text-ember-200"
-                    : "text-slate-300 hover:bg-white/10 hover:text-white"
+                  "relative rounded-full px-4 py-2 text-sm font-medium transition-all duration-200",
+                  active
+                    ? "bg-white/12 text-white font-semibold"
+                    : "text-slate-400 hover:bg-white/8 hover:text-white"
                 )}
               >
-                {item.name}
+                {active && (
+                  <motion.div
+                    layoutId="nav-active-pill"
+                    className="absolute inset-0 rounded-full bg-white/10"
+                    transition={{ type: "spring", stiffness: 350, damping: 30 }}
+                  />
+                )}
+                <span className="relative">{item.name}</span>
               </Link>
             );
           })}

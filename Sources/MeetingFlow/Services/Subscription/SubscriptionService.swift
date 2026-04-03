@@ -320,7 +320,9 @@ public final class SubscriptionService: ObservableObject {
 
     // MARK: - Init
 
-    private init() {}
+    private init() {
+        self.allPlans = fallbackPlans
+    }
 
     public func reset() {
         currentPlan = nil
@@ -340,13 +342,24 @@ public final class SubscriptionService: ObservableObject {
 
     /// Refresh all subscription and usage data from Supabase.
     public func refresh() async {
-        guard SupabaseService.shared.isAuthenticated else { return }
         isLoading = true
 
         do {
-            // Fetch plans
+            // Fetch plans (publicly accessible)
             let fetchedPlans = try await SupabaseService.shared.fetchPlans()
             allPlans = fetchedPlans.isEmpty ? fallbackPlans : fetchedPlans
+        } catch {
+            AppLogger.network.warning("Plan fetch failed: \(error.localizedDescription) — using fallbacks")
+            if allPlans.isEmpty { allPlans = fallbackPlans }
+        }
+
+        guard SupabaseService.shared.isAuthenticated else { 
+            isLoading = false
+            return 
+        }
+
+        do {
+            // Fetch user subscription (requires auth)
 
             // Fetch user subscription
             let subArray: [UserSubscriptionResponse] = try await fetchSubscriptionArray()

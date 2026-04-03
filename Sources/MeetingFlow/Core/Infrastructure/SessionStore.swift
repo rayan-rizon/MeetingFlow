@@ -213,6 +213,7 @@ public final class SessionStore: ObservableObject {
         let targetIndexURL = indexURL
         let targetSessionsDir = sessionsDir
         let targetLegacyURL = legacyFileURL
+        let expectedScopeID = currentScopeID
 
         persistenceQueue.async {
             // Try loading index first
@@ -220,6 +221,7 @@ public final class SessionStore: ObservableObject {
                let decoded = try? JSONDecoder().decode([SessionSummary].self, from: data) {
                 let sorted = decoded.sorted { $0.date > $1.date }
                 DispatchQueue.main.async {
+                    guard SessionStore.shared.currentScopeID == expectedScopeID else { return }
                     SessionStore.shared.summaries = sorted
                 }
                 return
@@ -249,6 +251,7 @@ public final class SessionStore: ObservableObject {
             try? FileManager.default.removeItem(at: targetLegacyURL)
 
             DispatchQueue.main.async {
+                guard SessionStore.shared.currentScopeID == expectedScopeID else { return }
                 SessionStore.shared.summaries = sums
                 SessionStore.shared.sessions = sorted
             }

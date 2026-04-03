@@ -9,6 +9,7 @@ struct UnifiedView: View {
     @State private var isResizing: Bool = false
     @State private var isHandleHovered: Bool = false
     @AppStorage("overlayOpacity") private var overlayOpacity: Double = 0.95
+    @AppStorage("isControlBarMinimized") private var isMinimized: Bool = false
     
     var body: some View {
         VStack(spacing: 0) {
@@ -159,7 +160,7 @@ struct UnifiedView: View {
     
     @ViewBuilder
     private var backgroundShape: some Shape {
-        RoundedRectangle(cornerRadius: showTranscript ? 22 : 28, style: .continuous)
+        RoundedRectangle(cornerRadius: showTranscript ? 22 : (isMinimized ? 18 : 28), style: .continuous)
     }
 }
 

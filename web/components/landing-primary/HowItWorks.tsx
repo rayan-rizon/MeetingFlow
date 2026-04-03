@@ -1,7 +1,15 @@
 import { motion, useInView } from "framer-motion";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { Mic, FileText, Cpu, Eye } from "lucide-react";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { SectionBadge } from "./SectionBadge";
+
+// Register ScrollTrigger
+if (typeof window !== "undefined") {
+  gsap.registerPlugin(ScrollTrigger);
+}
 
 const steps = [
   {
@@ -40,8 +48,33 @@ const steps = [
 
 function StepCard({ step, index }: { step: typeof steps[0]; index: number }) {
   const ref = useRef(null);
+  const cardRef = useRef<HTMLDivElement>(null);
   const inView = useInView(ref, { once: true, margin: "-80px" });
+  const reducedMotion = useReducedMotion();
   const Icon = step.icon;
+
+  // GSAP entrance animation with scale
+  useEffect(() => {
+    if (!cardRef.current || reducedMotion) return;
+
+    gsap.fromTo(
+      cardRef.current,
+      { opacity: 0, y: 50, scale: 0.95 },
+      {
+        opacity: 1,
+        y: 0,
+        scale: 1,
+        duration: 0.6,
+        delay: index * 0.15,
+        ease: "power3.out",
+        scrollTrigger: {
+          trigger: cardRef.current,
+          start: "top 85%",
+          toggleActions: "play none none none",
+        },
+      }
+    );
+  }, [index, reducedMotion]);
 
   return (
     <motion.div
@@ -49,23 +82,26 @@ function StepCard({ step, index }: { step: typeof steps[0]; index: number }) {
       initial={{ opacity: 0, y: 50 }}
       animate={inView ? { opacity: 1, y: 0 } : {}}
       transition={{ duration: 0.6, delay: index * 0.15, ease: "easeOut" }}
-      className="relative group"
+      className="pt-20 pb-12 px-6 relative overflow-hidden"
     >
       {/* Connector line (not on last) */}
       {index < steps.length - 1 && (
         <div className="hidden lg:block absolute top-10 left-[calc(100%_+_0px)] w-full h-px z-0">
-          <div
-            className="h-px w-full"
+          <motion.div
+            initial={{ scaleX: 0 }}
+            animate={inView ? { scaleX: 1 } : {}}
+            transition={{ duration: 0.8, delay: index * 0.15 + 0.3, ease: "easeOut" }}
+            className="h-px w-full origin-left"
             style={{
-              background:
-                "linear-gradient(to right, rgba(245,158,11,0.4), rgba(245,158,11,0.05))",
+              background: "linear-gradient(to right, rgba(245,158,11,0.4), rgba(245,158,11,0.05))",
             }}
           />
         </div>
       )}
 
       <div
-        className="relative z-10 bg-gradient-to-b from-[#111] to-[#0a0a0a] border border-[#1f1f1f] rounded-3xl p-6 hover:border-[#f6a50d]/40 transition-all duration-500 cursor-default group-hover:-translate-y-2"
+        ref={cardRef}
+        className="relative z-10 bg-gradient-to-b from-[#111] to-[#0a0a0a] border border-[#1f1f1f] rounded-3xl p-6 hover:border-[#f6a50d]/40 transition-all duration-500 cursor-default will-change-transform hover:-translate-y-2"
         style={{
           boxShadow: "0 10px 40px rgba(0,0,0,0.5)",
         }}
@@ -123,7 +159,7 @@ export function HowItWorks() {
   const titleInView = useInView(titleRef, { once: true });
 
   return (
-    <section id="how-it-works" className="bg-[#0a0a0a] py-28 px-6">
+    <section id="how-it-works" className="pt-20 pb-12 px-6 bg-[#0a0a0a]">
       <div className="max-w-7xl mx-auto">
         <motion.div
           ref={titleRef}

@@ -1,8 +1,16 @@
 import Link from "next/link";
 import { motion, useInView } from "framer-motion";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { Check, Zap } from "lucide-react";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { SectionBadge } from "./SectionBadge";
+
+// Register ScrollTrigger
+if (typeof window !== "undefined") {
+  gsap.registerPlugin(ScrollTrigger);
+}
 
 const plans = [
   {
@@ -64,10 +72,43 @@ const plans = [
 export function Pricing() {
   const [annual, setAnnual] = useState(false);
   const titleRef = useRef(null);
+  const cardsRef = useRef<HTMLDivElement>(null);
   const titleInView = useInView(titleRef, { once: true });
+  const reducedMotion = useReducedMotion();
+
+  // GSAP flip-in animation for pricing cards
+  useEffect(() => {
+    if (!cardsRef.current || reducedMotion) return;
+
+    const cards = cardsRef.current.querySelectorAll(".pricing-card");
+
+    gsap.fromTo(
+      cards,
+      { 
+        opacity: 0, 
+        y: 60, 
+        rotateX: -15,
+        scale: 0.95,
+      },
+      {
+        opacity: 1,
+        y: 0,
+        rotateX: 0,
+        scale: 1,
+        duration: 0.8,
+        stagger: 0.15,
+        ease: "power3.out",
+        scrollTrigger: {
+          trigger: cardsRef.current,
+          start: "top 85%",
+          toggleActions: "play none none none",
+        },
+      }
+    );
+  }, [reducedMotion]);
 
   return (
-    <section id="pricing" className="py-28 px-6 bg-[#0d0d0d]">
+    <section id="pricing" className="pt-20 pb-12 px-6 bg-[#0d0d0d]">
       <div className="max-w-7xl mx-auto">
         <motion.div
           ref={titleRef}
@@ -138,29 +179,29 @@ export function Pricing() {
         </motion.div>
 
         {/* Plans */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-16 items-center">
-          {plans.map((plan, i) => (
+        <div ref={cardsRef} className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-16 items-center" style={{ perspective: "1000px" }}>
+          {plans.map((plan) => (
             <motion.div
-              key={plan.name}
-              initial={{ opacity: 0, y: 40 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ duration: 0.55, delay: i * 0.12 }}
-              className={`relative rounded-3xl p-8 flex flex-col border transition-all duration-300 group hover:-translate-y-2 ${
+              key={plan.id}
+              className={`pricing-card relative rounded-3xl p-8 flex flex-col border transition-all duration-300 group hover:-translate-y-2 ${
                 plan.popular
-                  ? "border-[#f6a50d]/50 bg-gradient-to-b from-[#111] to-[#0a0a0a] scale-105 z-10"
+                  ? "border-[#f6a50d]/50 bg-gradient-to-b from-[#1a1200] to-[#0f0a00] z-10"
                   : "border-[#1a1a1a] bg-[#0f0f0f] hover:border-[#f6a50d]/30 z-0"
               }`}
-              style={
-                plan.popular
-                  ? { boxShadow: "0 20px 80px rgba(245,158,11,0.15)" }
-                  : { boxShadow: "0 10px 40px rgba(0,0,0,0.5)" }
-              }
+              style={{ 
+                boxShadow: plan.popular ? "0 20px 60px rgba(246,165,13,0.15)" : "0 10px 40px rgba(0,0,0,0.5)",
+                transformStyle: "preserve-3d",
+              }}
+              whileHover={{ 
+                boxShadow: plan.popular 
+                  ? "0 30px 80px rgba(246,165,13,0.25)" 
+                  : "0 20px 50px rgba(0,0,0,0.6)",
+              }}
             >
               {plan.popular && (
                 <div className="absolute -top-4 left-1/2 -translate-x-1/2 shadow-xl shadow-[#f6a50d]/20 rounded-full">
                   <div
-                    className="flex items-center gap-1.5 px-5 py-2 rounded-full text-black text-xs"
+                    className="flex items-center gap-1.5 px-5 py-2 rounded-full text-[#1a0f00] text-xs"
                     style={{
                       background: "linear-gradient(135deg, #f6a50d, #d97706)",
                       fontFamily: "'Inter', sans-serif",
@@ -196,15 +237,23 @@ export function Pricing() {
                     style={{
                       fontFamily: "'Syne', sans-serif",
                       fontWeight: 800,
-                      fontSize: "2.8rem",
-                      color: plan.popular ? "#f6a50d" : "white",
+                      fontSize: "3rem",
+                      letterSpacing: "-0.02em",
                       lineHeight: 1,
+                      ...(plan.popular
+                        ? {
+                            background: "linear-gradient(135deg, #f6a50d, #fbbf24)",
+                            WebkitBackgroundClip: "text",
+                            WebkitTextFillColor: "transparent",
+                            backgroundClip: "text",
+                          }
+                        : { color: "white" }),
                     }}
                   >
                     ${annual ? plan.price.annual : plan.price.monthly}
                   </span>
                   <span
-                    className="text-[#4b5563] text-sm"
+                    className="text-[#4b5563] text-sm font-medium"
                     style={{ fontFamily: "'Inter', sans-serif" }}
                   >
                     /mo

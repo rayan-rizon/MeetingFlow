@@ -1,7 +1,15 @@
 import { motion, useInView } from "framer-motion";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { Lock, ShieldCheck, EyeOff, Server, Key, UserCheck } from "lucide-react";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { SectionBadge } from "./SectionBadge";
+
+// Register ScrollTrigger
+if (typeof window !== "undefined") {
+  gsap.registerPlugin(ScrollTrigger);
+}
 
 const privacyPoints = [
   {
@@ -44,12 +52,39 @@ const privacyPoints = [
 
 export function Privacy() {
   const titleRef = useRef(null);
+  const gridRef = useRef<HTMLDivElement>(null);
   const titleInView = useInView(titleRef, { once: true });
+  const reducedMotion = useReducedMotion();
+
+  // GSAP stagger reveal for privacy cards
+  useEffect(() => {
+    if (!gridRef.current || reducedMotion) return;
+
+    const cards = gridRef.current.querySelectorAll(".privacy-card");
+
+    gsap.fromTo(
+      cards,
+      { opacity: 0, y: 40, scale: 0.95 },
+      {
+        opacity: 1,
+        y: 0,
+        scale: 1,
+        duration: 0.6,
+        stagger: 0.1,
+        ease: "power3.out",
+        scrollTrigger: {
+          trigger: gridRef.current,
+          start: "top 85%",
+          toggleActions: "play none none none",
+        },
+      }
+    );
+  }, [reducedMotion]);
 
   return (
     <section
       id="privacy"
-      className="py-28 px-6 relative overflow-hidden"
+      className="pt-20 pb-12 px-6 relative overflow-hidden"
       style={{ background: "linear-gradient(to bottom, #0a0a0a, #0d0d0d)" }}
     >
       {/* Background decoration */}
@@ -101,30 +136,64 @@ export function Privacy() {
               not an afterthought. Professional conversations are sensitive. We treat them that way.
             </p>
 
-            {/* Shield visual */}
-            <div className="relative inline-block">
-              <div
-                className="w-28 h-28 rounded-2xl flex items-center justify-center"
-                style={{
-                  background: "linear-gradient(135deg, rgba(245,158,11,0.12), rgba(245,158,11,0.04))",
-                  border: "1px solid rgba(245,158,11,0.2)",
-                }}
-              >
-                <ShieldCheck size={52} className="text-[#f6a50d]" />
+            {/* Shield visual - Animated */}
+            <div className="relative flex justify-center">
+              <div className="relative inline-block">
+                {/* Animated outer ring */}
+                <motion.div
+                  className="absolute inset-0 rounded-3xl"
+                  style={{ border: "1px solid rgba(245,158,11,0.15)" }}
+                  animate={{ scale: [1, 1.05, 1], opacity: [0.5, 1, 0.5] }}
+                  transition={{ duration: 3, repeat: Infinity, ease: "easeInOut" }}
+                />
+                <motion.div
+                  className="w-32 h-32 rounded-2xl flex items-center justify-center relative"
+                  style={{
+                    background: "linear-gradient(135deg, rgba(245,158,11,0.15), rgba(245,158,11,0.05))",
+                    border: "1px solid rgba(245,158,11,0.25)",
+                  }}
+                  whileHover={{ scale: 1.05 }}
+                  transition={{ type: "spring", stiffness: 300 }}
+                >
+                  <motion.div
+                    animate={{ rotate: [0, 5, -5, 0] }}
+                    transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
+                  >
+                    <ShieldCheck size={56} className="text-[#f6a50d]" />
+                  </motion.div>
+                </motion.div>
+                
+                {/* Floating lock icon */}
+                <motion.div
+                  className="absolute -top-3 -right-3 w-10 h-10 rounded-full flex items-center justify-center"
+                  style={{ background: "rgba(245,158,11,0.2)", border: "1px solid rgba(245,158,11,0.4)" }}
+                  animate={{ y: [0, -4, 0], scale: [1, 1.1, 1] }}
+                  transition={{ duration: 2.5, repeat: Infinity, ease: "easeInOut" }}
+                >
+                  <Lock size={16} className="text-[#f6a50d]" />
+                </motion.div>
+                
+                {/* Floating accent dots */}
+                <motion.div
+                  className="absolute -bottom-2 -left-2 w-8 h-8 rounded-full"
+                  style={{ background: "rgba(245,158,11,0.35)" }}
+                  animate={{ scale: [1, 1.2, 1], opacity: [0.5, 0.8, 0.5] }}
+                  transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
+                />
+                <motion.div
+                  className="absolute top-1/2 -right-4 w-3 h-3 rounded-full bg-[#f6a50d]"
+                  animate={{ y: [0, -8, 0], opacity: [0.4, 1, 0.4] }}
+                  transition={{ duration: 3, repeat: Infinity, ease: "easeInOut", delay: 0.5 }}
+                />
+                <motion.div
+                  className="absolute -left-4 top-1/3 w-2 h-2 rounded-full bg-[#f6a50d]"
+                  animate={{ y: [0, 6, 0], opacity: [0.3, 0.8, 0.3] }}
+                  transition={{ duration: 2.8, repeat: Infinity, ease: "easeInOut", delay: 1 }}
+                />
               </div>
-              <div
-                className="absolute -top-2 -right-2 w-8 h-8 rounded-full flex items-center justify-center"
-                style={{ background: "rgba(245,158,11,0.15)", border: "1px solid rgba(245,158,11,0.3)" }}
-              >
-                <Lock size={14} className="text-[#f6a50d]" />
-              </div>
-              <div
-                className="absolute -bottom-2 -left-2 w-6 h-6 rounded-full"
-                style={{ background: "rgba(245,158,11,0.3)" }}
-              />
             </div>
 
-            <div className="mt-8 flex flex-wrap gap-2">
+            <div className="mt-8 flex flex-wrap justify-center gap-2">
               {["GDPR", "CCPA", "SOC 2 Type II", "AES-256"].map((badge) => (
                 <span
                   key={badge}
@@ -138,7 +207,7 @@ export function Privacy() {
           </motion.div>
 
           {/* Right - Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div ref={gridRef} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             {privacyPoints.map((point, i) => {
               const Icon = point.icon;
               return (
@@ -148,27 +217,30 @@ export function Privacy() {
                   whileInView={{ opacity: 1, y: 0 }}
                   viewport={{ once: true }}
                   transition={{ duration: 0.5, delay: i * 0.08 }}
-                  className="bg-[#0f0f0f] border border-[#1a1a1a] rounded-xl p-5 hover:border-[#f6a50d]/20 transition-colors group"
+                  whileHover={{ y: -4, transition: { duration: 0.2 } }}
+                  className="privacy-card group relative bg-gradient-to-b from-[#111] to-[#0a0a0a] border border-[#1f1f1f] rounded-2xl p-6 hover:border-[#f6a50d]/30 transition-all duration-500 overflow-hidden"
                 >
-                  <div
-                    className="w-9 h-9 rounded-lg flex items-center justify-center mb-3"
+                  <motion.div
+                    className="w-10 h-10 rounded-xl flex items-center justify-center mb-3"
                     style={{ background: "rgba(245,158,11,0.1)" }}
+                    whileHover={{ scale: 1.1, rotate: 5 }}
+                    transition={{ type: "spring", stiffness: 400 }}
                   >
-                    <Icon size={16} className="text-[#f6a50d]" />
-                  </div>
+                    <Icon size={18} className="text-[#f6a50d]" />
+                  </motion.div>
                   <h4
                     className="text-white mb-1.5"
                     style={{
                       fontFamily: "'Syne', sans-serif",
                       fontWeight: 600,
-                      fontSize: "0.9rem",
+                      fontSize: "0.95rem",
                     }}
                   >
                     {point.title}
                   </h4>
                   <p
                     className="text-[#4b5563] leading-relaxed"
-                    style={{ fontFamily: "'Inter', sans-serif", fontSize: "0.8rem" }}
+                    style={{ fontFamily: "'Inter', sans-serif", fontSize: "0.85rem" }}
                   >
                     {point.description}
                   </p>

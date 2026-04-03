@@ -39,7 +39,7 @@ struct AuthTextField: View {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .stroke(
                     isFocused 
-                    ? Color(red: 1.0, green: 0.62, blue: 0.04) // Bright orange border
+                    ? Color(red: 1.0, green: 0.62, blue: 0.04).opacity(0.7)
                     : Color.clear,
                     lineWidth: 1
                 )

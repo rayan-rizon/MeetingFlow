@@ -16,4 +16,6 @@ extension Notification.Name {
     static let codePanelToggled = Notification.Name("codePanelToggled")
     /// Posted after a successful Stripe checkout to trigger a success banner in SubscriptionView.
     static let subscriptionUpgraded = Notification.Name("subscriptionUpgraded")
+    /// Control bar minimized/expanded — object is a Bool (true = minimized).
+    static let controlBarMinimized = Notification.Name("controlBarMinimized")
 }

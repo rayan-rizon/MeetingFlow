@@ -204,6 +204,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                         // Reset all application settings to defaults
                         SettingsResetUtility.resetAllSettings()
                         
+                        // Close any open persistent windows
+                        self.settingsWindow?.close()
+                        self.onboardingWindow?.close()
+                        
+                        // Force back to authentication gate
+                        self.showAuthGate()
+                        
                         AppLogger.app.info("AppDelegate: session cleared after sign out")
                     }
                 }
