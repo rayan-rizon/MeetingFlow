@@ -7,33 +7,42 @@ import { Navbar } from "./Navbar";
 import { Hero } from "./Hero";
 import { LogoBar } from "./LogoBar";
 
-// Dynamic imports for below-fold sections
+// Dynamic imports for below-fold sections (ssr:false prevents server-rendering animation-heavy components)
 const HowItWorks = dynamic(() => import("./HowItWorks").then((m) => ({ default: m.HowItWorks })), {
   loading: () => <div className="h-96 bg-[#0a0a0a]" />,
+  ssr: false,
 });
 const Features = dynamic(() => import("./Features").then((m) => ({ default: m.Features })), {
   loading: () => <div className="h-96 bg-[#0d0d0d]" />,
+  ssr: false,
 });
 const LiveDemo = dynamic(() => import("./LiveDemo").then((m) => ({ default: m.LiveDemo })), {
   loading: () => <div className="h-96 bg-[#0a0a0a]" />,
+  ssr: false,
 });
 const UseCases = dynamic(() => import("./UseCases").then((m) => ({ default: m.UseCases })), {
   loading: () => <div className="h-96 bg-[#0a0a0a]" />,
+  ssr: false,
 });
 const Testimonials = dynamic(() => import("./Testimonials").then((m) => ({ default: m.Testimonials })), {
   loading: () => <div className="h-96 bg-[#0a0a0a]" />,
+  ssr: false,
 });
 const Pricing = dynamic(() => import("./Pricing").then((m) => ({ default: m.Pricing })), {
   loading: () => <div className="h-96 bg-[#0d0d0d]" />,
+  ssr: false,
 });
 const Privacy = dynamic(() => import("./Privacy").then((m) => ({ default: m.Privacy })), {
   loading: () => <div className="h-96 bg-[#0a0a0a]" />,
+  ssr: false,
 });
 const CTASection = dynamic(() => import("./CTASection").then((m) => ({ default: m.CTASection })), {
   loading: () => <div className="h-96 bg-[#0a0a0a]" />,
+  ssr: false,
 });
 const Footer = dynamic(() => import("./Footer").then((m) => ({ default: m.Footer })), {
   loading: () => <div className="h-48 bg-[#080808]" />,
+  ssr: false,
 });
 
 export function LandingPage() {

@@ -6,11 +6,6 @@ import { Lock, ShieldCheck, EyeOff, Server, Key, UserCheck } from "lucide-react"
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { SectionBadge } from "./SectionBadge";
 
-// Register ScrollTrigger
-if (typeof window !== "undefined") {
-  gsap.registerPlugin(ScrollTrigger);
-}
-
 const privacyPoints = [
   {
     icon: Lock,

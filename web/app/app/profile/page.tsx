@@ -95,10 +95,11 @@ export default function ProfilePage() {
     fetchData();
   }, [fetchData]);
 
+  const showAffiliate = process.env.NEXT_PUBLIC_AFFILIATE_ENABLED === "true";
   const tabs: { id: Tab; label: string }[] = [
     { id: "account", label: "Your Account" },
     { id: "billing", label: "Billing" },
-    { id: "affiliate", label: "Affiliate" },
+    ...(showAffiliate ? [{ id: "affiliate" as Tab, label: "Affiliate" }] : []),
   ];
 
   return (

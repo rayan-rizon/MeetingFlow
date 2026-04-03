@@ -6,11 +6,6 @@ import { Mic, FileText, Cpu, Eye } from "lucide-react";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { SectionBadge } from "./SectionBadge";
 
-// Register ScrollTrigger
-if (typeof window !== "undefined") {
-  gsap.registerPlugin(ScrollTrigger);
-}
-
 const steps = [
   {
     icon: Mic,

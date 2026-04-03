@@ -17,11 +17,6 @@ import { SectionBadge } from "./SectionBadge";
 
 const BRAND = "#f6a50d";
 
-// Register ScrollTrigger
-if (typeof window !== "undefined") {
-  gsap.registerPlugin(ScrollTrigger);
-}
-
 const features = [
   {
     icon: Zap,

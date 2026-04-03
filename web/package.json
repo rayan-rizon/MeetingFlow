@@ -30,6 +30,6 @@
     "typescript": "^5.9.3"
   },
   "devDependencies": {
-    "eslint-config-next": "16.2.1"
+    "eslint-config-next": "^15.5.14"
   }
 }
