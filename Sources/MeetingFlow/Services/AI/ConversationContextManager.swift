@@ -153,10 +153,16 @@ public final class ConversationContextManager: ObservableObject {
         // Deduplicate: if unchanged since last turn, include only a minimal marker.
         let screenSection = buildScreenContextSection()
 
+        // Pad the utterance with punctuation if missing to prevent Gemini from treating
+        // it as a fill-in-the-blank autocomplete task.
+        let cleanText = turn.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let hasTerminal = [".", "?", "!"].contains(where: { cleanText.hasSuffix($0) })
+        let punctuatedText = hasTerminal ? cleanText : cleanText + "."
+
         return """
         \(historySection)
         \(pinnedSection)\(screenSection)
-        \(promptLeadIn(for: turn)): <user_speech>\(turn.text)</user_speech>
+        \(promptLeadIn(for: turn)): <user_speech>\(punctuatedText)</user_speech>
         \(promptReplyCue(for: turn))
         """
     }

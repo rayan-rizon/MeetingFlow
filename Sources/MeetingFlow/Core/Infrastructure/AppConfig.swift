@@ -82,7 +82,7 @@ public enum AppConfig {
     public static let streamAbortTimeoutSeconds: Double = 10.0
     /// If no new token arrives for this duration mid-stream, treat as complete.
     /// Catches stalled streams where the server stops sending without a [DONE] marker.
-    public static let streamIdleTimeoutSeconds: Double = 3.0
+    public static let streamIdleTimeoutSeconds: Double = 2.0
     /// Minimum characters that must stream before idle/abort timeout logic fires.
     /// Prevents a timeout from triggering before any real content has arrived.
     public static let streamMinCharactersBeforeTimeout: Int = 80

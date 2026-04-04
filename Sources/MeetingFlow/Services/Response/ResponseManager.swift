@@ -330,6 +330,7 @@ public final class ResponseManager: ObservableObject {
         }
 
         generationTask?.cancel()
+        speculativeTask?.cancel() // Abort background speculation to free up Gemini rate limits/bandwidth
         latestInterviewerTurn = turn
 
         isGenerating = true
