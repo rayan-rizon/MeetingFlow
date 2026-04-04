@@ -381,56 +381,44 @@ struct OverlayView: View {
 
     @ViewBuilder
     private var statusText: some View {
-        if responseManager.isGenerating {
-            HStack(spacing: 5) {
-                Text("Generating")
-                TypingIndicator()
-            }
-        } else if sttService.isListening {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(sttService.isSystemAudioServiceRunning ? "Listening…" : "Listening (Mic only)")
-                if sttService.isSystemAudioServiceRunning {
-                    HStack(spacing: 4) {
-                        SystemAudioIndicator(sttService: sttService)
-                        Text("Meeting Audio")
-                            .font(.system(size: 8, design: .rounded))
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-        } else if !responseManager.isOnline {
-            HStack(spacing: 3) {
-                Image(systemName: "wifi.slash").font(.system(size: 9))
+        HStack(spacing: 6) {
+            if responseManager.isGenerating {
+                Image(systemName: "brain.fill")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.blue)
+                Text("Generating response")
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                    .foregroundStyle(.primary)
+            } else if sttService.isListening {
+                Image(systemName: sttService.isSystemAudioServiceRunning ? "ear.fill" : "mic.fill")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.green)
+                Text(sttService.isSystemAudioServiceRunning ? "Listening to meeting" : "Listening (mic)")
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                    .foregroundStyle(.primary)
+            } else if !responseManager.isOnline {
+                Image(systemName: "wifi.slash")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.red)
                 Text("Offline")
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                    .foregroundStyle(.primary)
+            } else {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                Text("Ready")
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                    .foregroundStyle(.secondary)
             }
-        } else {
-            HStack(spacing: 5) {
-                Image(systemName: "macwindow.badge.plus")
-                    .font(.system(size: 10, weight: .bold))
-                Text("TRANSCRIPT")
-                    .tracking(1.0)
-                
-                // Show remaining credits beside TRANSCRIPT if near limit
-                if (subscriptionService.isNearLimit || subscriptionService.isApproachingLimit) && !subscriptionService.isAtLimit {
-                    let totalUsed = subscriptionService.creditsUsed + subscriptionService.pendingLocalCredits
-                    let remaining = max(0, subscriptionService.creditLimit - Int(totalUsed))
-                    Text("• \(remaining) credits remaining")
-                        .font(.system(size: 9, weight: .medium, design: .monospaced))
-                        .foregroundStyle(.secondary.opacity(0.7))
-                        .padding(.leading, 4)
-                }
+            
+            // Metronome indicator for voice delivery feedback
+            if isMetronomeEnabled && sttService.isListening && sttService.voiceDeliveryState != .good {
+                MetronomeDot(state: sttService.voiceDeliveryState)
+                    .padding(.leading, 4)
+                    .transition(.opacity.combined(with: .scale))
+                    .animation(.easeInOut(duration: 0.4), value: sttService.voiceDeliveryState)
             }
-            .font(.system(size: 10, weight: .bold, design: .rounded))
-        }
-
-        // Metronome Indicator (Top Center) — uses isListening + state != .good
-        // The 2-second linger in STTService handles delayed reset, so we don't
-        // need to gate on isSpeechDetected (which resets instantly on pause).
-        if isMetronomeEnabled && sttService.isListening && sttService.voiceDeliveryState != .good {
-            MetronomeDot(state: sttService.voiceDeliveryState)
-                .padding(.leading, 8)
-                .transition(.opacity.combined(with: .scale))
-                .animation(.easeInOut(duration: 0.4), value: sttService.voiceDeliveryState)
         }
     }
 
@@ -467,6 +455,11 @@ struct OverlayView: View {
                             InteractionBubblesLoadingView(responseManager: responseManager)
 
                             Color.clear.frame(height: 1).id("response-bottom")
+                            
+                            // Bottom padding for better focus on new content
+                            Color.clear
+                                .frame(height: 80)
+                                .id("response-bottom-spacer")
                         }
                         .padding(.horizontal, 22)
                         .padding(.bottom, 20)
@@ -524,12 +517,77 @@ struct OverlayView: View {
         let history = responseManager.responseHistory.dropLast()
         let isStreamingOrDisplayed = !responseManager.streamingText.isEmpty || responseManager.isGenerating || responseManager.displayedResponse != nil
         
-        return ForEach(Array(history.enumerated()), id: \.element.id) { index, pastResponse in
-            ResponseCard(
+        // Only show history in a compact collapsed section, not expanded cards
+        return ForEach(Array(history.suffix(2).enumerated()), id: \.element.id) { index, pastResponse in
+            CompactResponseCard(
                 response: pastResponse,
                 isLatest: index == history.count - 1 && !isStreamingOrDisplayed,
                 fontSize: CGFloat(transcriptFontSize) + (isFocusMode ? 8.0 : 0.0)
             )
+        }
+    }
+
+    private struct CompactResponseCard: View {
+        @Environment(\.colorScheme) var colorScheme
+        let response: AIResponse
+        let isLatest: Bool
+        let fontSize: CGFloat
+        
+        @State private var isExpanded = false
+        
+        var body: some View {
+            Button {
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                    isExpanded.toggle()
+                }
+            } label: {
+                VStack(alignment: .leading, spacing: isExpanded ? 10 : 6) {
+                    if let questionText = response.questionText, !questionText.isEmpty {
+                        HStack(spacing: 4) {
+                            Text("Q:")
+                                .font(.system(size: max(9, fontSize - 3), weight: .bold, design: .rounded))
+                                .foregroundStyle(.secondary.opacity(0.6))
+                            Text(questionText)
+                                .font(.system(size: max(9, fontSize - 3), weight: .medium, design: .default))
+                                .foregroundStyle(.secondary.opacity(0.5))
+                                .lineLimit(1)
+                            Spacer()
+                        }
+                    }
+                    
+                    if isExpanded {
+                        // Full response with markdown formatting
+                        FormattedResponseText(text: response.text, fontSize: fontSize)
+                            .lineSpacing(4)
+                    } else {
+                        // Truncated answer preview with markdown stripped for clean display
+                        let plainText = response.text
+                            .replacingOccurrences(of: "**", with: "")
+                            .replacingOccurrences(of: "*", with: "")
+                            .replacingOccurrences(of: "__", with: "")
+                            .replacingOccurrences(of: "_", with: "")
+                            .replacingOccurrences(of: "`", with: "")
+                        
+                        Text(plainText.prefix(100) + (plainText.count > 100 ? "…" : ""))
+                            .font(.system(size: max(10, fontSize - 2), weight: .regular, design: .rounded))
+                            .foregroundStyle(.primary.opacity(0.75))
+                            .lineLimit(2)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, isExpanded ? 14 : 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .buttonStyle(.plain)
+            .background(
+                RoundedRectangle(cornerRadius: isExpanded ? 14 : 10, style: .continuous)
+                    .fill(Color.primary.opacity(colorScheme == .dark ? (isExpanded ? 0.1 : 0.06) : (isExpanded ? 0.06 : 0.03)))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: isExpanded ? 14 : 10, style: .continuous)
+                    .stroke(Color.blue.opacity(isExpanded ? 0.25 : 0.1), lineWidth: isExpanded ? 1 : 0.5)
+            )
+            .padding(.bottom, 6)
         }
     }
 
@@ -701,7 +759,7 @@ struct OverlayView: View {
     @ViewBuilder
     private var silenceCoachSection: some View {
         if sttService.isProlongedSilence && !responseManager.isGenerating && (isLoadingFollowUps || !cachedFollowUps.isEmpty) {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
                     Image(systemName: "ear")
                         .font(.system(size: 10, weight: .bold))
@@ -710,53 +768,61 @@ struct OverlayView: View {
                         .font(.system(size: 10, weight: .bold, design: .rounded))
                         .foregroundStyle(.secondary.opacity(0.9))
                         .tracking(1.2)
+                    Spacer()
                 }
-                .padding(.horizontal, 22)
+                .padding(.horizontal, 14)
+                .padding(.top, 6)
 
                 if isLoadingFollowUps && cachedFollowUps.isEmpty {
-                    HStack(spacing: 8) {
+                    HStack(spacing: 6) {
                         ProgressView()
-                            .controlSize(.small)
+                            .controlSize(.mini)
+                            .scaleEffect(0.7)
                             .tint(.purple)
-                        Text("Finding follow-up suggestions…")
-                            .font(.system(size: CGFloat(transcriptFontSize) - 1, weight: .medium, design: .rounded))
+                        Text("Finding suggestions…")
+                            .font(.system(size: 11, weight: .medium, design: .rounded))
                             .foregroundStyle(.secondary)
                     }
-                    .padding(.horizontal, 22)
-                    .padding(.bottom, 12)
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 6)
                 } else {
                     ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
+                        HStack(spacing: 6) {
                             ForEach(cachedFollowUps, id: \.self) { suggestion in
                                 Text(suggestion.text)
-                                    .font(.system(size: CGFloat(transcriptFontSize) - 1, weight: .medium, design: .rounded))
-                                    .foregroundStyle(.primary.opacity(0.8))
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 8)
+                                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                                    .foregroundStyle(.primary.opacity(0.85))
+                                    .lineLimit(1)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 5)
                                     .background(
-                                        ZStack {
-                                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                                .fill(colorScheme == .dark ? Color.black.opacity(0.3) : Color.white.opacity(0.4))
-                                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                                .fill(Color.purple.opacity(colorScheme == .light ? 0.08 : 0.06))
-                                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                                .fill(.thinMaterial)
-                                        }
+                                        Capsule()
+                                            .fill(.thinMaterial)
                                     )
                                     .overlay(
-                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        Capsule()
                                             .strokeBorder(
-                                                Color.purple.opacity(colorScheme == .light ? 0.35 : 0.15),
+                                                Color.purple.opacity(colorScheme == .light ? 0.3 : 0.15),
                                                 lineWidth: 0.5
                                             )
                                     )
                             }
                         }
-                        .padding(.horizontal, 22)
-                        .padding(.bottom, 12)
+                        .padding(.horizontal, 14)
+                        .padding(.bottom, 6)
                     }
                 }
             }
+            .background(
+                ZStack {
+                    // Blur background
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(.ultraThinMaterial)
+                    // Subtle tint
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Color.purple.opacity(colorScheme == .light ? 0.04 : 0.06))
+                }
+            )
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .animation(.spring(response: 0.4, dampingFraction: 0.8), value: sttService.isProlongedSilence)
         }

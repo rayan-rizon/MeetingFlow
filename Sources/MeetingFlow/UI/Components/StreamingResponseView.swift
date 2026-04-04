@@ -28,42 +28,28 @@ struct StreamingResponseView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // ── Card header: label + generating status ─────────────────────
-
-
-            // ── Question context ───────────────────────────────────────────
-            if let q = activeQuestionText, !q.isEmpty {
-                HStack(alignment: .top, spacing: 8) {
-                    Text("Q")
-                        .font(.system(size: 9, weight: .black, design: .rounded))
-                        .foregroundStyle(.white)
-                        .frame(width: 17, height: 17)
-                        .background(Circle().fill(Color.blue.opacity(0.65)))
-                    Text(q)
-                        .font(.system(size: max(10, fontSize - 2), weight: .medium))
-                        .foregroundStyle(.primary.opacity(0.65))
-                        .italic()
-                        .lineLimit(3)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(.horizontal, 14)
-                .padding(.bottom, 9)
-                .transition(.opacity)
-
-                // Thin divider between Q and answer
-                Rectangle()
-                    .fill(Color.blue.opacity(0.13))
-                    .frame(height: 1)
-                    .padding(.horizontal, 10)
-            }
-
             // ── Answer content ─────────────────────────────────────────────
+            // Note: Question is NOT shown here - it's already visible in the transcript panel
+            // This avoids visual duplication and keeps the AI panel focused on the answer
             Group {
                 if responseManager.isGenerating && streamingText.isEmpty {
-                    ThinkingIndicatorView()
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 12)
-                        .transition(.opacity)
+                    // Show thinking indicator with label
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 4) {
+                            Image(systemName: "brain.fill")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(.blue)
+                            Text("Architecting answer...")
+                                .font(.system(size: 11, weight: .medium, design: .rounded))
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                        }
+                        ThinkingIndicatorView()
+                            .padding(.top, 4)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                    .transition(.opacity)
                 } else if !streamingText.isEmpty {
                     StreamingTextView(
                         text: streamingText,
@@ -132,7 +118,7 @@ struct StreamingResponseView: View {
 private struct ThinkingIndicatorView: View {
     @State private var animateDots = false
 
-    private let indicatorColor = Color(red: 246.0 / 255.0, green: 165.0 / 255.0, blue: 13.0 / 255.0)
+    private let indicatorColor: Color = .blue
 
     var body: some View {
         HStack(spacing: 7) {

@@ -59,10 +59,9 @@ struct ControlBarView: View {
 
             // Expand button
             Button(action: toggleMinimize) {
-                Image(systemName: "chevron.right")
+                Image(systemName: isHoveringMinimize ? "chevron.left" : "chevron.right")
                     .font(.system(size: 10, weight: .bold))
                     .foregroundStyle(.primary.opacity(isHoveringMinimize ? 1.0 : 0.6))
-                    .rotationEffect(.degrees(isHoveringMinimize ? 180 : 0))
                     .frame(width: 20, height: 20)
                     .contentShape(Rectangle())
             }
@@ -226,10 +225,9 @@ struct ControlBarView: View {
 
     private var minimizeButton: some View {
         Button(action: toggleMinimize) {
-            Image(systemName: "chevron.right")
+            Image(systemName: isHoveringMinimize ? "chevron.left" : "chevron.right")
                 .font(.system(size: 10, weight: .bold))
                 .foregroundStyle(isHoveringMinimize ? .primary : .secondary)
-                .rotationEffect(.degrees(isHoveringMinimize ? -90 : 0))
                 .frame(width: 28, height: 28)
                 .background(
                     Circle()

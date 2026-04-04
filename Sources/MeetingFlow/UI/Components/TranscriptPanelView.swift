@@ -21,14 +21,9 @@ enum CandidateLiveTranscriptPresentation {
         guard !suppressionActive else { return false }
         // Always show if there is actual candidate text to display.
         if hasCandidateText { return true }
-        // While the speaker is talking, suppress the candidate bubble
-        // (wave bars, "LISTENING" label). The mic picks up bleed-through
-        // that triggers VAD and even transcription — only actual text
-        // (checked above) warrants showing the bubble during speaker speech.
-        if speakerActive { return false }
-        // Don't show "transcribing"-only state with empty candidate text.
-        // This avoids false candidate bubbles caused by post-speaker bleed-through.
-        return isSpeechDetected
+        // Don't show empty bubble when speaker just stopped
+        // The candidate bubble should only show with actual text
+        return false
     }
 
     static func shouldRetainGraceText(
@@ -51,8 +46,9 @@ struct TranscriptPanelView: View {
     
     private var hasInterviewerTranscript: Bool {
         if !sttService.speakerPartialTranscript.isEmpty { return true }
-        // Handoff buffer: keep mounted for 500ms after commit (wave bars visible, no duplicate text)
-        return Date().timeIntervalSince(sttService.lastSpeakerCommitTime) < 0.5
+        // Handoff buffer: keep mounted briefly after commit
+        // Reduced to 0ms - only show if there's actual text
+        return false
     }
 
     private var hasCandidateLiveActivity: Bool {
@@ -214,6 +210,11 @@ struct TranscriptPanelView: View {
                             .id("live-bottom")
                             .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .trailing)))
                         }
+
+                        // Bottom padding for better focus on new content
+                        Color.clear
+                            .frame(height: 60)
+                            .id("transcript-bottom-spacer")
 
                         // Scroll anchor
                         Color.clear.frame(height: 1).id("transcript-bottom")
