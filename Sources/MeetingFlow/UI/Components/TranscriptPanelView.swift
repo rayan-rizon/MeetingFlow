@@ -3,6 +3,14 @@ import SwiftUI
 // MARK: - TranscriptPanelView
 
 enum CandidateLiveTranscriptPresentation {
+    static func shouldRetainGraceText(
+        isSpeechDetected: Bool,
+        suppressionActive: Bool
+    ) -> Bool {
+        _ = isSpeechDetected
+        return !suppressionActive
+    }
+
     static func shouldShowBubble(
         isListening: Bool,
         suppressionActive: Bool,
@@ -26,12 +34,6 @@ enum CandidateLiveTranscriptPresentation {
         return false
     }
 
-    static func shouldRetainGraceText(
-        isSpeechDetected: Bool,
-        suppressionActive: Bool
-    ) -> Bool {
-        isSpeechDetected && !suppressionActive
-    }
 }
 
 struct TranscriptPanelView: View {
@@ -45,10 +47,29 @@ struct TranscriptPanelView: View {
     @State private var showingOnlyPinned = false
     
     private var hasInterviewerTranscript: Bool {
-        if !sttService.speakerPartialTranscript.isEmpty { return true }
-        // Handoff buffer: keep mounted briefly after commit
-        // Reduced to 0ms - only show if there's actual text
-        return false
+        !sttService.speakerPartialTranscript
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .isEmpty
+    }
+
+    private var shouldShowInterviewerLiveBubble: Bool {
+        guard sttService.isListening else { return false }
+
+        let hasProcessing = sttService.isSystemCloudTranscribing || sttService.isSystemTranscribing
+        let hasEnergyNow = sttService.systemAudioLevel > (AppConfig.systemAudioEnergyThreshold * 0.85)
+        let justCommitted = Date().timeIntervalSince(sttService.lastSpeakerCommitTime) < 0.75
+
+        if hasInterviewerTranscript || hasProcessing {
+            return true
+        }
+
+        // Avoid re-mounting an empty live bubble right after commit handoff,
+        // which appears as a short flicker duplicate before disappearing.
+        if justCommitted {
+            return false
+        }
+
+        return sttService.isSpeakerSpeechActive && hasEnergyNow
     }
 
     private var hasCandidateLiveActivity: Bool {
@@ -179,7 +200,7 @@ struct TranscriptPanelView: View {
                         }
 
                         // 1.5) Live Interviewer Partial Transcript
-                        if sttService.isListening && (hasInterviewerTranscript || sttService.isSpeakerSpeechActive || sttService.isSystemCloudTranscribing || sttService.isSystemTranscribing) {
+                        if shouldShowInterviewerLiveBubble {
                             LiveTranscriptBubble(
                                 speaker: .interviewer,
                                 text: sttService.speakerPartialTranscript,
@@ -191,7 +212,9 @@ struct TranscriptPanelView: View {
                                 sttService: sttService
                             )
                             .id("live-interviewer")
-                            .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .leading)))
+                            // Removing the scale/opacity transition to prevent layout surge 
+                            // and "overlap flicker" when commit replaces it with a static bubble
+                            .transition(.identity)
                         }
 
                         // 2) Live Partial Transcript (Candidate)
@@ -208,7 +231,7 @@ struct TranscriptPanelView: View {
                                 sttService: sttService
                             )
                             .id("live-bottom")
-                            .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .trailing)))
+                            .transition(.identity)
                         }
 
                         // Bottom padding for better focus on new content
@@ -222,18 +245,18 @@ struct TranscriptPanelView: View {
                     .padding(.horizontal, 20)
                     .padding(.vertical, 16)
                 }
-                .onChange(of: contextManager.history.count) { _ in
+                .onChange(of: contextManager.history.count) { _, _ in
                     withAnimation(.linear(duration: 0.1)) {
                         proxy.scrollTo("transcript-bottom", anchor: .bottom)
                     }
                 }
-                .onChange(of: sttService.partialTranscript) { _ in
+                .onChange(of: sttService.partialTranscript) { _, _ in
                     proxy.scrollTo("transcript-bottom", anchor: .bottom)
                 }
-                .onChange(of: sttService.speakerPartialTranscript) { _ in
+                .onChange(of: sttService.speakerPartialTranscript) { _, _ in
                     proxy.scrollTo("transcript-bottom", anchor: .bottom)
                 }
-                .onChange(of: contextManager.pinnedTurnIDs) { pinnedIDs in
+                .onChange(of: contextManager.pinnedTurnIDs) { _, pinnedIDs in
                     if pinnedIDs.isEmpty {
                         showingOnlyPinned = false
                     }
@@ -459,7 +482,9 @@ private struct LiveTranscriptBubble: View {
 
     private var labelText: String {
         if isModelLoading    { return "LOADING MODEL..." }
-        if isCloudProcessing { return "TRANSCRIBING..." }
+        // To prevent flicker during natural speech pauses where the engine is quickly 
+        // finalizing chunks, only show "TRANSCRIBING..." if we don't have text yet.
+        if isCloudProcessing && !hasText { return "TRANSCRIBING..." }
         if isInterviewer     { return "SPEAKER" }
         return hasText ? "LIVE TRANSCRIPT" : "LISTENING"
     }
@@ -467,7 +492,7 @@ private struct LiveTranscriptBubble: View {
     private var labelColor: Color {
         let isLight = colorScheme == .light
         if isModelLoading    { return Color.orange.opacity(isLight ? 0.9 : 0.7) }
-        if isCloudProcessing { return accentColor.opacity(isLight ? 0.9 : 0.65) }
+        if isCloudProcessing && !hasText { return accentColor.opacity(isLight ? 0.9 : 0.65) }
         return accentColor.opacity(hasText ? (isLight ? 0.9 : 0.65) : (isLight ? 0.75 : 0.45))
     }
 
@@ -475,7 +500,7 @@ private struct LiveTranscriptBubble: View {
         VStack(alignment: isInterviewer ? .leading : .trailing, spacing: 5) {
             // ── Label row ───────────────────────────────────────────────────
             HStack(spacing: 5) {
-                if isModelLoading || isCloudProcessing {
+                if isModelLoading || (isCloudProcessing && !hasText) {
                     ProgressView().scaleEffect(0.38)
                 } else {
                     ZStack {
@@ -551,27 +576,10 @@ private struct LiveTranscriptBubble: View {
                             showTextGracePeriod = true
                             graceTimer?.invalidate()
                             graceTimer = nil
-                        } else if CandidateLiveTranscriptPresentation.shouldRetainGraceText(
-                            isSpeechDetected: isSpeechDetected,
-                            suppressionActive: suppressionActive
-                        ) {
-                            // Text is empty but VAD still detects speech — keep the last
-                            // text visible while we wait for the next partial to arrive.
-                            graceTimer?.invalidate()
-                            graceTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: false) { [self] _ in
-                                // Only dismiss if speech hasn't resumed in the meantime.
-                                if !isSpeechDetected {
-                                    withAnimation { showTextGracePeriod = false }
-                                }
-                            }
                         } else {
                             // Speech ended — text was committed to history.
                             // Clear grace text immediately: the history bubble now shows this
                             // text, keeping it visible here too creates a visual duplicate.
-                            // The 500ms handoff buffer in hasCandidateLiveActivity keeps the
-                            // bubble mounted with wave bars as a clean visual cue.
-                            // If the user starts speaking again, onChange(of: isSpeechDetected)
-                            // cancels any pending timer and restores the bubble instantly.
                             showTextGracePeriod = false
                             graceTimer?.invalidate()
                             graceTimer = nil

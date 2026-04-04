@@ -86,16 +86,26 @@ public final class ResponseManager: ObservableObject {
     private func subscribeToTranscriptions() {
         EventBus.shared.subscribeToTranscriptions { [weak self] turn in
             guard let self else { return }
-            Task { @MainActor in
+            
+            let updateHistory: @MainActor () -> Void = {
                 self.context.addTurn(turn)
                 Task {
                     await PrefetchManager.shared.invalidateCurrentSuggestions()
+                    // generateResponse guards against non-interviewer turns internally;
+                    // do NOT cancel or clear the active response when the candidate speaks —
+                    // the AI response should remain visible while the candidate is answering.
+                    await self.generateResponse(for: turn)
                 }
-                
-                // generateResponse guards against non-interviewer turns internally;
-                // do NOT cancel or clear the active response when the candidate speaks —
-                // the AI response should remain visible while the candidate is answering.
-                await self.generateResponse(for: turn)
+            }
+            
+            if Thread.isMainThread {
+                MainActor.assumeIsolated {
+                    updateHistory()
+                }
+            } else {
+                Task { @MainActor in
+                    updateHistory()
+                }
             }
         }
         .store(in: &cancellables)
@@ -262,6 +272,8 @@ public final class ResponseManager: ObservableObject {
         }
         
         let responseId = UUID()
+        clearStreamingTask?.cancel()
+        clearStreamingTask = nil
         isGenerating = true
         streamingText = ""
         EventBus.shared.publish(.responseGenerationStarted(responseId: responseId))
@@ -330,7 +342,9 @@ public final class ResponseManager: ObservableObject {
         }
 
         generationTask?.cancel()
-        speculativeTask?.cancel() // Abort background speculation to free up Gemini rate limits/bandwidth
+        clearStreamingTask?.cancel()
+        clearStreamingTask = nil
+        // Do NOT cancel speculativeTask here! Let consumeSpeculativeResponse() check it.
         latestInterviewerTurn = turn
 
         isGenerating = true
@@ -432,24 +446,28 @@ public final class ResponseManager: ObservableObject {
         var streamDegenerate = false
         var lastTokenTime = Date()
         var tokenBuffer = ""
-        var lastFlushTime = Date()
+        var lastFlushTime = Date.distantPast
         var lastHealthCheckLength = 0
 
         do {
             let useAdaptive = UserDefaults.standard.bool(forKey: "adaptiveModelSelection")
             let model = useAdaptive ? costOptimizedModel(for: turn) : selectedPrimaryModel()
+            let liveTokenBudget = Self.liveTokenBudget(for: model, policy: policy, category: turn.questionCategory)
+            let timeoutMinCharacters = Self.streamTimeoutMinCharacters(for: model)
             primaryRequestsThisSession += 1
             let stream = await apiClient.streamResponseEvents(
                 prompt: prompt,
                 systemInstruction: systemInstruction,
                 model: model,
                 temperature: temperature,
-                maxOutputTokens: policy.maxOutputTokens,
+                maxOutputTokens: liveTokenBudget,
                 topP: policy.topP,
                 topK: policy.topK
             )
 
-            let abortDeadline = Date().addingTimeInterval(AppConfig.streamAbortTimeoutSeconds)
+            let streamIdleTimeout = Self.streamIdleTimeout(for: model)
+            let streamAbortTimeout = Self.streamAbortTimeout(for: model)
+            let abortDeadline = Date().addingTimeInterval(streamAbortTimeout)
 
             // Monitor for stream idle and abort timeouts in a parallel task
             let streamMonitor = Task { [weak self] in
@@ -462,14 +480,14 @@ public final class ResponseManager: ObservableObject {
                     let textLength = fullText.count
 
                     // Stream idle: no token for streamIdleTimeoutSeconds and we have some content
-                    if idleElapsed >= AppConfig.streamIdleTimeoutSeconds && textLength >= AppConfig.streamMinCharactersBeforeTimeout {
+                    if idleElapsed >= streamIdleTimeout && textLength >= timeoutMinCharacters {
                         AppLogger.ai.warning("Stream idle timeout (\(Int(idleElapsed))s). Delivering partial response (\(textLength) chars).")
                         streamTimedOut = true
                         break
                     }
 
                     // Stream abort: total stream time exceeded
-                    if now > abortDeadline && textLength >= AppConfig.streamMinCharactersBeforeTimeout {
+                    if now > abortDeadline && textLength >= timeoutMinCharacters {
                         AppLogger.ai.warning("Stream abort timeout. Delivering partial response (\(textLength) chars).")
                         streamTimedOut = true
                         break
@@ -503,11 +521,11 @@ public final class ResponseManager: ObservableObject {
                     }
 
                     // Flush token buffer every ~16ms (≈60fps) for smooth word-by-word reveal.
-                    // Delay initial UI flush until 100+ characters to buffer against short degenerate streams
-                    // (like echoing the prompt) ensuring they don't flash on screen before we trigger a recovery.
+                    // Start painting from the first token to minimize perceived TTFT in the overlay.
                     let now = Date()
-                    if fullText.count >= 100 && now.timeIntervalSince(lastFlushTime) >= 0.016 {
-                        streamingText = fullText
+                    let previewText = Self.normalizedStreamingPreviewText(fullText)
+                    if Self.shouldRenderStreamingPreview(previewText) && now.timeIntervalSince(lastFlushTime) >= 0.016 {
+                        streamingText = previewText
                         EventBus.shared.publish(.responseToken(token: tokenBuffer, responseId: responseId))
                         tokenBuffer = ""
                         lastFlushTime = now
@@ -517,13 +535,13 @@ public final class ResponseManager: ObservableObject {
                 }
             }
 
-            // Flush any remaining buffered tokens ONLY if we've already started streaming to the UI
-            // (>= 100 chars) OR if the short stream is complete and healthy enough to be accepted.
-            // This prevents the UI from freezing on 3-4 degenerate words while the background retry handles it.
+            // Flush any remaining buffered tokens once we've streamed at least one character,
+            // or if the short stream is complete and healthy enough to be accepted.
             if !tokenBuffer.isEmpty {
+                let previewText = Self.normalizedStreamingPreviewText(fullText)
                 let willAccept = !streamTimedOut && !streamDegenerate && Self.shouldAcceptCompletedStream(fullText: fullText, finishedCleanly: finishedCleanly)
-                if fullText.count >= 100 || willAccept {
-                    streamingText = fullText
+                if Self.shouldRenderStreamingPreview(previewText) || willAccept {
+                    streamingText = previewText
                     EventBus.shared.publish(.responseToken(token: tokenBuffer, responseId: responseId))
                 }
             }
@@ -542,12 +560,17 @@ public final class ResponseManager: ObservableObject {
 
                 if likelyCutOff || !hasTerminalEnding {
                     AppLogger.ai.warning("Timed-out stream appears cut off. Attempting non-stream recovery.")
+                    let recoveryTokens = Self.recoveryTokenBudget(
+                        model: model,
+                        liveTokenBudget: liveTokenBudget,
+                        policy: policy
+                    )
                     if let recovered = try await recoverIncompleteStream(
                         prompt: prompt,
                         systemInstruction: systemInstruction,
                         model: model,
                         temperature: temperature,
-                        maxOutputTokens: policy.alternativeMaxOutputTokens
+                        maxOutputTokens: recoveryTokens
                     ), !ResponseQualityValidator.isLikelyCutOff(recovered, minimumWordsForSignal: 8) {
                         fullText = recovered
                         streamTimedOut = false
@@ -555,6 +578,7 @@ public final class ResponseManager: ObservableObject {
                         prompt: prompt,
                         systemInstruction: systemInstruction,
                         turn: turn,
+                        primaryModel: model,
                         policy: policy,
                         temperature: temperature,
                         start: start,
@@ -587,6 +611,7 @@ public final class ResponseManager: ObservableObject {
                         prompt: prompt,
                         systemInstruction: systemInstruction,
                         turn: turn,
+                        primaryModel: model,
                         policy: policy,
                         temperature: temperature,
                         start: start,
@@ -603,12 +628,17 @@ public final class ResponseManager: ObservableObject {
 
             if !streamTimedOut && !streamDegenerate && !Self.shouldAcceptCompletedStream(fullText: fullText, finishedCleanly: finishedCleanly) {
                 AppLogger.ai.warning("Gemini stream ended without terminal marker. Retrying once with non-streaming generation.")
+                let recoveryTokens = Self.recoveryTokenBudget(
+                    model: model,
+                    liveTokenBudget: liveTokenBudget,
+                    policy: policy
+                )
                 guard let recovered = try await recoverIncompleteStream(
                     prompt: prompt,
                     systemInstruction: systemInstruction,
                     model: model,
                     temperature: temperature,
-                    maxOutputTokens: policy.alternativeMaxOutputTokens
+                    maxOutputTokens: recoveryTokens
                 ), !recovered.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                     await deliverTemplateResponse(for: turn, responseId: responseId, start: start)
                     return
@@ -618,12 +648,17 @@ public final class ResponseManager: ObservableObject {
 
             if ResponseQualityValidator.isLikelyCutOff(fullText, minimumWordsForSignal: max(8, policy.minWords / 3)) {
                 AppLogger.ai.warning("Response appears cut off after stream processing. Retrying once before fallback.")
+                let recoveryTokens = Self.recoveryTokenBudget(
+                    model: model,
+                    liveTokenBudget: liveTokenBudget,
+                    policy: policy
+                )
                 if let recovered = try await recoverIncompleteStream(
                     prompt: prompt,
                     systemInstruction: systemInstruction,
                     model: model,
                     temperature: temperature,
-                    maxOutputTokens: policy.alternativeMaxOutputTokens
+                    maxOutputTokens: recoveryTokens
                 ), !ResponseQualityValidator.isLikelyCutOff(recovered, minimumWordsForSignal: 8) {
                     fullText = recovered
                     streamTimedOut = false
@@ -631,6 +666,7 @@ public final class ResponseManager: ObservableObject {
                     prompt: prompt,
                     systemInstruction: systemInstruction,
                     turn: turn,
+                    primaryModel: model,
                     policy: policy,
                     temperature: temperature,
                     start: start,
@@ -650,12 +686,20 @@ public final class ResponseManager: ObservableObject {
             }
 
             let usage = await apiClient.consumeLatestTokenUsage()
+            let ttftMs = await apiClient.consumeLatestTTFTMs()
 
             let latencyMs = Int(Date().timeIntervalSince(start) * 1000)
             let inputTokens = usage?.promptTokenCount ?? Self.estimateTokens(in: prompt, languageCode: turn.detectedLanguage)
             let outputTokens = usage?.candidatesTokenCount ?? Self.estimateTokens(in: fullText, languageCode: turn.detectedLanguage)
             inputTokensThisSession  += inputTokens
             outputTokensThisSession += outputTokens
+
+            await PerformanceProfiler.shared.recordModelLatency(
+                model: model,
+                e2eMs: Double(latencyMs),
+                ttftMs: ttftMs.map(Double.init),
+                timedOut: streamTimedOut || streamDegenerate
+            )
 
             // Post-generation quality validation
             let baseConfidence: Float = streamTimedOut ? 0.70 : 0.85
@@ -700,20 +744,49 @@ public final class ResponseManager: ObservableObject {
                     prompt: prompt,
                     systemInstruction: systemInstruction,
                     turn: turn,
+                    primaryModel: model,
                     policy: policy,
                     temperature: temperature,
                     start: start,
                     responseId: responseId
                 ) {
-                    fullText = retried
+                    if Self.shouldAcceptRefinedReplacement(original: fullText, refined: retried, question: turn.text, expectedLanguage: turn.detectedLanguage) {
+                        fullText = retried
+                    }
                 } else {
                     await deliverTemplateResponse(for: turn, responseId: responseId, start: start)
                     return
                 }
             }
 
+            // Additional relevance guard: catch short, generic acknowledgements
+            // that don't answer the user's actual question (common on low-cost tiers).
+            if ResponseQualityValidator.isLikelyGenericOffTopic(
+                fullText,
+                question: turn.text,
+                expectedLanguage: turn.detectedLanguage
+            ) {
+                AppLogger.ai.warning("Detected likely generic/off-topic response. Attempting relevance retry.")
+                if let retried = await qualityRetry(
+                    prompt: prompt,
+                    systemInstruction: systemInstruction,
+                    turn: turn,
+                    primaryModel: model,
+                    policy: policy,
+                    temperature: temperature,
+                    start: start,
+                    responseId: responseId,
+                    forceRelevance: true
+                ) {
+                    if Self.shouldAcceptRefinedReplacement(original: fullText, refined: retried, question: turn.text, expectedLanguage: turn.detectedLanguage) {
+                        fullText = retried
+                    }
+                }
+            }
+
             let confidence = quality.requiresReplacement ? Float(0.65) : quality.adjustedConfidence
 
+            fullText = Self.normalizedStreamingPreviewText(fullText)
             let sanitizedText = ResponseOutputSanitizer.sanitize(fullText)
             let response = AIResponse(
                 id: responseId,
@@ -801,12 +874,29 @@ public final class ResponseManager: ObservableObject {
         prompt: String,
         systemInstruction: String,
         turn: ConversationTurn,
+        primaryModel: GeminiModel,
         policy: AdaptiveResponsePolicy,
         temperature: Double,
         start: Date,
-        responseId: UUID
+        responseId: UUID,
+        forceRelevance: Bool = false
     ) async -> String? {
-        let retryTokens = max(64, Int(Double(policy.maxOutputTokens) * AppConfig.qualityRetryMaxOutputTokensMultiplier))
+        let liveBudget = Self.liveTokenBudget(
+            for: primaryModel,
+            policy: policy,
+            category: turn.questionCategory
+        )
+        let retryTokens = max(96, Int(Double(liveBudget) * 0.7))
+        let retryModel: GeminiModel = {
+            switch primaryModel {
+            case .gemini25FlashLite:
+                return .gemini25Flash
+            case .gemini25Pro, .gemini3Pro:
+                return .gemini25Flash
+            default:
+                return AppConfig.fallbackGeminiModel
+            }
+        }()
 
         // Append a corrective hint based on detected issues
         let languageHint: String
@@ -815,14 +905,17 @@ public final class ResponseManager: ObservableObject {
         } else {
             languageHint = ""
         }
-        let retryPrompt = prompt + "\n\n(Directly answer the question with a complete response and finish your final sentence. Avoid truncation or dangling endings.\(languageHint))"
+        let relevanceHint = forceRelevance
+            ? " Include at least two concrete details from the question. Do not give generic encouragement or meta-commentary."
+            : ""
+        let retryPrompt = prompt + "\n\n(Directly answer the question with a complete response and finish your final sentence. Avoid truncation or dangling endings.\(languageHint)\(relevanceHint))"
 
         do {
             primaryRequestsThisSession += 1
             let retried = try await apiClient.generateResponse(
                 prompt: retryPrompt,
                 systemInstruction: systemInstruction,
-                model: AppConfig.fallbackGeminiModel,
+                model: retryModel,
                 temperature: min(temperature + 0.05, 1.0),
                 maxOutputTokens: retryTokens
             )
@@ -841,6 +934,15 @@ public final class ResponseManager: ObservableObject {
 
             if retryQuality.requiresReplacement {
                 AppLogger.ai.warning("Quality retry also failed (confidence=\(retryQuality.adjustedConfidence))")
+                return nil
+            }
+
+            if ResponseQualityValidator.isLikelyGenericOffTopic(
+                trimmed,
+                question: turn.text,
+                expectedLanguage: turn.detectedLanguage
+            ) {
+                AppLogger.ai.warning("Quality retry still generic/off-topic")
                 return nil
             }
 
@@ -945,17 +1047,25 @@ public final class ResponseManager: ObservableObject {
         
         // Calculate dynamic delay based on word count (8ms per word + buffer)
         let wordCount = response.text.split(whereSeparator: { $0.isWhitespace }).count
-        let revealMs = wordCount * 8
-        let totalDelay = min(max(revealMs + 800, 1500), 10000)
+        let revealMs = wordCount * 6
+        let totalDelay = min(max(revealMs + 400, 1000), 10000)
 
         // Clear streamingText AFTER the word-reveal animation completes.
         // We track this task to ensure we don't accidentally wipe a new incoming stream.
+        let deliveredText = response.text
         clearStreamingTask?.cancel()
         clearStreamingTask = Task { @MainActor [weak self] in
             guard let self else { return }
             do {
                 try await Task.sleep(for: .milliseconds(totalDelay))
                 guard !Task.isCancelled else { return }
+                // Only clear if this task still corresponds to the latest delivered text
+                // and no newer generation has started.
+                guard !self.isGenerating,
+                      self.streamingQuestionText == nil,
+                      self.streamingText == deliveredText else {
+                    return
+                }
                 self.streamingText = ""
             } catch {}
         }
@@ -1328,8 +1438,89 @@ public final class ResponseManager: ObservableObject {
 
     nonisolated static func shouldAcceptCompletedStream(fullText: String, finishedCleanly: Bool) -> Bool {
         let trimmed = fullText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard finishedCleanly, !trimmed.isEmpty else { return false }
-        return !ResponseQualityValidator.isLikelyCutOff(trimmed)
+        guard !trimmed.isEmpty else { return false }
+        if finishedCleanly { return true }
+
+        // Some providers/proxies can end a stream without an explicit [DONE] marker.
+        // Accept clearly complete responses to avoid unnecessary fallback re-generation
+        // that causes "stuck then full response" UI hand-offs.
+        let wordCount = trimmed.split(whereSeparator: { $0.isWhitespace }).count
+        return wordCount >= 12 && hasTerminalEnding(trimmed)
+    }
+
+    nonisolated static func streamIdleTimeout(for model: GeminiModel) -> TimeInterval {
+        switch model {
+        case .gemini25FlashLite, .gemini25Flash, .gemini2Flash, .gemini3Flash:
+            return min(AppConfig.streamIdleTimeoutSeconds, 2.2)
+        case .gemini25Pro, .gemini3Pro:
+            return min(max(AppConfig.streamIdleTimeoutSeconds, 3.2), 4.2)
+        }
+    }
+
+    nonisolated static func streamAbortTimeout(for model: GeminiModel) -> TimeInterval {
+        switch model {
+        case .gemini25FlashLite, .gemini25Flash, .gemini2Flash, .gemini3Flash:
+            return min(AppConfig.streamAbortTimeoutSeconds, 10.0)
+        case .gemini25Pro, .gemini3Pro:
+            return min(max(AppConfig.streamAbortTimeoutSeconds, 12.0), 14.0)
+        }
+    }
+
+    nonisolated static func streamTimeoutMinCharacters(for model: GeminiModel) -> Int {
+        switch model {
+        case .gemini25FlashLite:
+            return 16
+        case .gemini25Flash, .gemini2Flash, .gemini3Flash:
+            return 24
+        case .gemini25Pro, .gemini3Pro:
+            return 32
+        }
+    }
+
+    nonisolated static func liveTokenBudget(
+        for model: GeminiModel,
+        policy: AdaptiveResponsePolicy,
+        category: QuestionCategory
+    ) -> Int {
+        let baseCap: Int
+        switch model {
+        case .gemini25FlashLite:
+            baseCap = 180
+        case .gemini25Flash, .gemini2Flash, .gemini3Flash:
+            baseCap = 240
+        case .gemini25Pro, .gemini3Pro:
+            baseCap = 320
+        }
+
+        let categoryBoost: Int
+        switch category {
+        case .systemDesign, .caseStudy:
+            categoryBoost = 80
+        case .behavioral, .technical:
+            categoryBoost = 40
+        default:
+            categoryBoost = 0
+        }
+
+        let capped = min(policy.maxOutputTokens, baseCap + categoryBoost)
+        return max(96, capped)
+    }
+
+    nonisolated static func recoveryTokenBudget(
+        model: GeminiModel,
+        liveTokenBudget: Int,
+        policy: AdaptiveResponsePolicy
+    ) -> Int {
+        let recoveryCap: Int
+        switch model {
+        case .gemini25FlashLite, .gemini25Flash, .gemini2Flash, .gemini3Flash:
+            recoveryCap = 300
+        case .gemini25Pro, .gemini3Pro:
+            recoveryCap = 420
+        }
+
+        let budget = max(liveTokenBudget, Int(Double(liveTokenBudget) * 1.25))
+        return min(max(128, budget), min(policy.alternativeMaxOutputTokens, recoveryCap))
     }
 
     nonisolated static func hasTerminalEnding(_ text: String) -> Bool {
@@ -1337,6 +1528,70 @@ public final class ResponseManager: ObservableObject {
         guard let last = trimmed.last else { return false }
         let terminalCharacters: Set<Character> = [".", "!", "?", ")", "]", "}", "\"", "'"]
         return terminalCharacters.contains(last)
+    }
+
+    nonisolated static func shouldRenderStreamingPreview(_ text: String) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+
+        let compact = trimmed.replacingOccurrences(of: " ", with: "")
+        let knownArtifacts: Set<String> = ["\"\"", "(\"\")", "“”", "('')", "''"]
+        if knownArtifacts.contains(compact) {
+            return false
+        }
+
+        if trimmed.rangeOfCharacter(from: .alphanumerics) != nil {
+            return true
+        }
+
+        // For non-alphanumeric starts (e.g., bullets/code fences), wait for a slightly
+        // longer chunk to avoid flashing punctuation-only placeholders.
+        let meaningfulScalars = trimmed.unicodeScalars.filter {
+            !CharacterSet.whitespacesAndNewlines.contains($0) &&
+            !CharacterSet.punctuationCharacters.contains($0) &&
+            !CharacterSet.symbols.contains($0)
+        }
+        return !meaningfulScalars.isEmpty || trimmed.count >= 6
+    }
+
+    nonisolated static func normalizedStreamingPreviewText(_ text: String) -> String {
+        var output = text
+
+        // Remove common transient prefix artifacts seen in early stream chunks.
+        let knownPrefixArtifacts = ["(\"\")", "\"\"", "“”", "('')", "''"]
+        for artifact in knownPrefixArtifacts where output.hasPrefix(artifact) {
+            output.removeFirst(artifact.count)
+            output = output.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+
+        // Clean simple markdown emphasis markers from the live preview so text
+        // doesn't visibly morph when final formatting/sanitization is applied.
+        output = output.replacingOccurrences(of: "**", with: "")
+        output = output.replacingOccurrences(of: "__", with: "")
+
+        return output
+    }
+
+    nonisolated static func shouldAcceptRefinedReplacement(
+        original: String,
+        refined: String,
+        question: String,
+        expectedLanguage: String?
+    ) -> Bool {
+        let originalTrimmed = original.trimmingCharacters(in: .whitespacesAndNewlines)
+        let refinedTrimmed = refined.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !originalTrimmed.isEmpty, !refinedTrimmed.isEmpty else { return false }
+
+        // Always accept when original is clearly degraded.
+        if ResponseQualityValidator.isLikelyCutOff(originalTrimmed) ||
+            ResponseQualityValidator.isLikelyGenericOffTopic(originalTrimmed, question: question, expectedLanguage: expectedLanguage) {
+            return true
+        }
+
+        // For otherwise coherent streamed answers, reject drastic rewrites that
+        // would visibly "change the answer" after the user already read it.
+        let similarity = jaccardWordSimilarity(originalTrimmed, refinedTrimmed)
+        return similarity >= 0.55
     }
 
     nonisolated static func shouldUseTemplateFallback(for error: AppError, isOnline: Bool) -> Bool {
@@ -1465,6 +1720,8 @@ public final class ResponseManager: ObservableObject {
         sessionCost = 0
         questionsAnswered = 0
         generationTask?.cancel()
+        clearStreamingTask?.cancel()
+        clearStreamingTask = nil
         usageRefreshTask?.cancel()
         usageRefreshTask = nil
         sessionSaved = false

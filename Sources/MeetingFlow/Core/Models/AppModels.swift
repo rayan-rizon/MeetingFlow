@@ -249,10 +249,28 @@ public enum GeminiModel: String, CaseIterable, Sendable {
         switch self {
         case .gemini25Flash: return "Gemini 2.5 Flash"
         case .gemini25Pro:   return "Gemini 2.5 Pro"
-        case .gemini2Flash:  return "Gemini 2 Flash"
+        case .gemini2Flash:  return "Gemini 2.0 Flash"
         case .gemini25FlashLite: return "Gemini 2.5 Flash Lite"
-        case .gemini3Flash:  return "Gemini 3 Flash"
-        case .gemini3Pro:    return "Gemini 3 Pro"
+        case .gemini3Flash:  return "Gemini 3.0 Flash"
+        case .gemini3Pro:    return "Gemini 3.0 Pro"
+        }
+    }
+
+    /// One-line guidance shown in Settings to help users choose quickly.
+    public var useCaseHint: String {
+        switch self {
+        case .gemini25FlashLite:
+            return "Fastest and cheapest. Best for quick, short replies."
+        case .gemini2Flash:
+            return "Fast and stable. Great for everyday interview Q&A."
+        case .gemini25Flash:
+            return "Best balance of quality and speed for most users."
+        case .gemini3Flash:
+            return "Fast with stronger reasoning; currently routed to a stable 2.5 backend."
+        case .gemini25Pro:
+            return "Deepest reasoning. Use for complex/system design answers."
+        case .gemini3Pro:
+            return "Deep reasoning; currently routed to a stable 2.5 Pro backend."
         }
     }
 
@@ -320,7 +338,7 @@ public enum AppError: Error, LocalizedError, Sendable {
         case .modelOverloaded:               return "AI model is busy. Falling back to template."
         case .contextWindowExceeded:         return "Conversation too long. Summarizing history."
         case .safetyFiltered(let r):         return "Response filtered: \(r)"
-        case .apiResponseMalformed:          return "Unexpected API response format."
+        case .apiResponseMalformed:          return "Selected model returned an incompatible response."
         case .networkUnavailable:            return "No internet connection. Using offline mode."
         case .timeout(let t):               return "Request timed out after \(Int(t))s."
         case .requestFailed(let c, _):       return "API request failed (HTTP \(c))."
@@ -372,6 +390,8 @@ public enum AppError: Error, LocalizedError, Sendable {
             return "Too many requests. Wait a moment before trying again."
         case .requestFailed(let code, _) where code >= 500:
             return "AI service temporarily unavailable. Try again in a few seconds."
+        case .apiResponseMalformed:
+            return "This model is not available right now. Try Gemini 2.5 Flash."
         default:
             return localizedDescription
         }

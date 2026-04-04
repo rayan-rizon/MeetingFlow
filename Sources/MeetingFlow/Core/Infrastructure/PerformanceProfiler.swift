@@ -56,6 +56,20 @@ public actor PerformanceProfiler {
     private var speculativeHits: Int = 0
     private var speculativeAttempts: Int = 0
 
+    // Model-specific latency telemetry (rolling window)
+    private var modelE2ELatencyMs: [GeminiModel: [Double]] = [:]
+    private var modelTTFTLatencyMs: [GeminiModel: [Double]] = [:]
+    private var modelTimeouts: [GeminiModel: Int] = [:]
+    private var modelAttempts: [GeminiModel: Int] = [:]
+
+    public struct ModelLatencySnapshot: Sendable {
+        public let model: GeminiModel
+        public let averageE2EMs: Double
+        public let averageTTFTMs: Double
+        public let timeoutRatePercent: Double
+        public let samples: Int
+    }
+
     // MARK: - Recording
 
     /// Record a latency sample for the given metric kind.
@@ -89,6 +103,82 @@ public actor PerformanceProfiler {
     public func recordSpeculativeResult(hit: Bool) {
         speculativeAttempts += 1
         if hit { speculativeHits += 1 }
+    }
+
+    /// Record per-model latency telemetry for adaptive model selection decisions.
+    public func recordModelLatency(
+        model: GeminiModel,
+        e2eMs: Double,
+        ttftMs: Double?,
+        timedOut: Bool
+    ) {
+        modelE2ELatencyMs[model, default: []].append(e2eMs)
+        if modelE2ELatencyMs[model]!.count > maxSamplesPerMetric {
+            modelE2ELatencyMs[model]!.removeFirst()
+        }
+
+        if let ttftMs {
+            modelTTFTLatencyMs[model, default: []].append(ttftMs)
+            if modelTTFTLatencyMs[model]!.count > maxSamplesPerMetric {
+                modelTTFTLatencyMs[model]!.removeFirst()
+            }
+        }
+
+        modelAttempts[model, default: 0] += 1
+        if timedOut {
+            modelTimeouts[model, default: 0] += 1
+        }
+    }
+
+    /// Returns true if recent model performance indicates we should downgrade.
+    public func shouldDowngrade(model: GeminiModel) -> Bool {
+        let attempts = modelAttempts[model, default: 0]
+        guard attempts >= 3 else { return false }
+
+        let avgE2E = averageModelE2E(model: model)
+        let timeoutRate = modelTimeoutRatePercent(model: model)
+
+        let e2eThreshold: Double
+        switch model {
+        case .gemini25FlashLite:
+            e2eThreshold = 6500
+        case .gemini2Flash, .gemini25Flash, .gemini3Flash:
+            e2eThreshold = 9500
+        case .gemini25Pro, .gemini3Pro:
+            e2eThreshold = 14000
+        }
+
+        return avgE2E > e2eThreshold || timeoutRate >= 25
+    }
+
+    public func averageModelE2E(model: GeminiModel) -> Double {
+        let samples = modelE2ELatencyMs[model] ?? []
+        guard !samples.isEmpty else { return 0 }
+        return samples.reduce(0, +) / Double(samples.count)
+    }
+
+    public func averageModelTTFT(model: GeminiModel) -> Double {
+        let samples = modelTTFTLatencyMs[model] ?? []
+        guard !samples.isEmpty else { return 0 }
+        return samples.reduce(0, +) / Double(samples.count)
+    }
+
+    public func modelTimeoutRatePercent(model: GeminiModel) -> Double {
+        let attempts = modelAttempts[model, default: 0]
+        guard attempts > 0 else { return 0 }
+        let timeouts = modelTimeouts[model, default: 0]
+        return Double(timeouts) / Double(attempts) * 100.0
+    }
+
+    public func modelLatencySnapshot(model: GeminiModel) -> ModelLatencySnapshot {
+        let attempts = modelAttempts[model, default: 0]
+        return ModelLatencySnapshot(
+            model: model,
+            averageE2EMs: averageModelE2E(model: model),
+            averageTTFTMs: averageModelTTFT(model: model),
+            timeoutRatePercent: modelTimeoutRatePercent(model: model),
+            samples: attempts
+        )
     }
 
     /// Stream completion rate as a percentage (0–100).
@@ -191,5 +281,9 @@ public actor PerformanceProfiler {
         totalStreamAttempts = 0
         speculativeHits = 0
         speculativeAttempts = 0
+        modelE2ELatencyMs.removeAll()
+        modelTTFTLatencyMs.removeAll()
+        modelTimeouts.removeAll()
+        modelAttempts.removeAll()
     }
 }

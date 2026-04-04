@@ -52,7 +52,22 @@ public final class SubscriptionService: ObservableObject {
 
     public var availableGeminiModels: [GeminiModel] {
         let resolved = allowedModels.compactMap(GeminiModel.init(rawValue:))
-        return resolved.isEmpty ? GeminiModel.allCases : resolved
+        let preferredOrder: [GeminiModel] = [
+            .gemini25FlashLite,
+            .gemini2Flash,
+            .gemini25Flash,
+            .gemini25Pro,
+            .gemini3Flash,
+            .gemini3Pro,
+        ]
+
+        let source = resolved.isEmpty ? preferredOrder : resolved
+        var seen = Set<String>()
+        let ordered = preferredOrder.filter { model in
+            source.contains(model) && seen.insert(model.rawValue).inserted
+        }
+        let remainder = source.filter { seen.insert($0.rawValue).inserted }
+        return ordered + remainder
     }
 
     /// Check if a specific model is available on the current plan.

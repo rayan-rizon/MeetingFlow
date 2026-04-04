@@ -43,6 +43,66 @@ public struct ResponseQualityScore: Sendable {
 
 public enum ResponseQualityValidator {
 
+    // MARK: - Relevance Guard
+
+    /// Detect short, generic acknowledgements that fail to answer the actual question.
+    public static func isLikelyGenericOffTopic(
+        _ responseText: String,
+        question: String,
+        expectedLanguage: String?
+    ) -> Bool {
+        let response = responseText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let questionTrimmed = question.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !response.isEmpty, !questionTrimmed.isEmpty else { return false }
+
+        // Only run this strict check for English-like content for now.
+        if let expectedLanguage, !expectedLanguage.isEmpty, expectedLanguage != "en" {
+            return false
+        }
+
+        let responseLower = response.lowercased()
+        let responseWords = responseLower.split(whereSeparator: { $0.isWhitespace }).count
+
+        let genericOpeners = [
+            "that sounds like",
+            "sounds like a great",
+            "great plan",
+            "that's a great",
+            "good plan",
+            "excellent plan"
+        ]
+        let hasGenericOpening = genericOpeners.contains { responseLower.contains($0) }
+
+        let stopWords: Set<String> = [
+            "the", "a", "an", "and", "or", "but", "in", "on", "at", "to", "for", "of", "with", "it", "is",
+            "are", "was", "were", "be", "been", "being", "this", "that", "these", "those", "you", "your", "i"
+        ]
+        let questionKeywords = Set(
+            questionTrimmed
+                .lowercased()
+                .split(whereSeparator: { $0.isWhitespace })
+                .map { $0.trimmingCharacters(in: .punctuationCharacters) }
+                .filter { $0.count > 3 && !stopWords.contains($0) }
+        )
+
+        guard questionKeywords.count >= 3 else { return false }
+
+        let keywordMatches = questionKeywords.filter { responseLower.contains($0) }.count
+
+        // Very short responses with no keyword grounding are likely off-topic.
+        if keywordMatches == 0 && responseWords <= 14 {
+            return true
+        }
+
+        // Generic acknowledgement-style openings should be rejected only when they
+        // are both short and fully detached from question keywords.
+        if hasGenericOpening && responseWords <= 24 && keywordMatches == 0 {
+            return true
+        }
+
+        return false
+    }
+
     // MARK: - Main Validation
 
     /// Validate a completed AI response and return an adjusted quality score.

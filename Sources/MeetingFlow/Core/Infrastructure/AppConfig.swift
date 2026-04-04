@@ -18,8 +18,8 @@ public enum AppConfig {
     /// Raise to 0.025 if you get spurious triggers; lower to 0.010 for very quiet environments.
     public static let vadThreshold: Float = 0.015
     /// VAD silence hangover in milliseconds — how long silence must persist before ending a speech segment.
-    /// 1200ms covers natural breathing pauses while staying responsive for live interview pacing.
-    public static let vadSilenceHangoverMs: Int = 1200
+    /// 800ms strictly optimizes for live meeting responsiveness.
+    public static let vadSilenceHangoverMs: Int = 800
     /// VAD speech onset in milliseconds — consecutive energetic chunks before starting a segment.
     /// 100ms = ~1 chunk at 0.3s chunk rate. Detects speech quickly without spurious triggers.
     public static let vadSpeechOnsetMs: Int = 100
@@ -27,14 +27,14 @@ public enum AppConfig {
     /// Used for local engines (Whisper, Apple Speech). Cloud engines use cloudTurnCommitDelay.
     public static let turnCommitDelay: TimeInterval = 2.0
     /// Extended commit delay for cloud STT engines to cover API round-trip latency.
-    /// Covers P95 OpenAI latency (~5s) with margin. Post-final acceleration ensures fast commits.
-    public static let cloudTurnCommitDelay: TimeInterval = 8.0
+    /// Tuned for live meetings: enough for cloud STT finalization without adding long handoff lag.
+    public static let cloudTurnCommitDelay: TimeInterval = 5.0
     /// Shorter commit window applied after a confirmed final transcription returns.
     /// Replaces the full turnCommitDelay once text is confirmed — allows quick commit
     /// while still catching sentence continuations (e.g. "I have... five years of experience").
-    /// 1.5 s covers natural inter-sentence pauses without delaying the AI response by more
-    /// than 0.7 s vs the old 0.8 s value (the bubble is visible throughout, not blank).
-    public static let postTranscriptionCommitDelay: TimeInterval = 1.5
+    /// 0.45s minimizes handoff latency after a final transcript while still allowing
+    /// tiny follow-up fragments to land before the turn is committed.
+    public static let postTranscriptionCommitDelay: TimeInterval = 0.45
     /// Maximum audio window for streaming partial transcriptions (seconds).
     public static let maxPartialAudioSeconds: Double = 15.0
     /// Minimum accumulated audio before firing the first streaming partial (seconds).
@@ -72,17 +72,17 @@ public enum AppConfig {
     /// Number of conversation turns to keep before summarizing.
     public static let maxHistoryTurns: Int = 20
     /// Request timeout in seconds.
-    public static let apiTimeoutSeconds: Double = 8.0
+    public static let apiTimeoutSeconds: Double = 12.0
     /// Maximum seconds to wait for the first SSE data line after connection is established.
     /// Catches hung streams where the server accepts but never sends data.
     /// Gemini Flash TTFT is typically 300-800ms; 6s provides 8-20x margin.
     public static let sseFirstTokenTimeoutSeconds: Double = 6.0
     /// Abort stream and deliver partial content after this many seconds.
     /// In real-time coaching, a partial good answer in 4s beats a perfect answer in 12s.
-    public static let streamAbortTimeoutSeconds: Double = 10.0
+    public static let streamAbortTimeoutSeconds: Double = 14.0
     /// If no new token arrives for this duration mid-stream, treat as complete.
     /// Catches stalled streams where the server stops sending without a [DONE] marker.
-    public static let streamIdleTimeoutSeconds: Double = 2.0
+    public static let streamIdleTimeoutSeconds: Double = 2.8
     /// Minimum characters that must stream before idle/abort timeout logic fires.
     /// Prevents a timeout from triggering before any real content has arrived.
     public static let streamMinCharactersBeforeTimeout: Int = 80

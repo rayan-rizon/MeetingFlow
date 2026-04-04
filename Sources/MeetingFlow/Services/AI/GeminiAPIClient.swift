@@ -39,6 +39,7 @@ public actor GeminiAPIClient {
     private let rateLimiter = RateLimitManager()
     private let circuitBreaker = CircuitBreaker()
     private var latestTokenUsage: GeminiTokenUsage?
+    private var latestTTFTMs: Int?
 
     /// Stable device fingerprint for concurrent session detection.
     /// Uses the hardware UUID on macOS (persists across app reinstalls).
@@ -166,7 +167,7 @@ public actor GeminiAPIClient {
                 }
 
                 // Circuit breaker: skip primary if circuit is open
-                let fallback = AppConfig.fallbackGeminiModel
+                let fallback = Self.compatibilityFallbackModel(for: resolvedModel)
                 let circuitAllows = await self.circuitBreaker.shouldAllowRequest()
                 if !circuitAllows && resolvedModel != fallback {
                     AppLogger.network.info("CircuitBreaker open: routing to fallback model \(fallback.rawValue, privacy: .public)")
@@ -175,6 +176,7 @@ public actor GeminiAPIClient {
                 let startTime = Date()
                 do {
                     self.latestTokenUsage = nil
+                    self.latestTTFTMs = nil
                     // Enforce client-side rate limit as a courtesy
                     try await rateLimiter.waitForAvailableSlot()
                     try Task.checkCancellation()
@@ -190,7 +192,11 @@ public actor GeminiAPIClient {
                         maxOutputTokens: maxOutputTokens,
                         requestType: "gemini_stream"
                     )
-                    request.timeoutInterval = AppConfig.apiTimeoutSeconds
+                    let primaryFirstTokenTimeout = Self.firstTokenTimeoutSeconds(for: resolvedModel)
+                    request.timeoutInterval = min(
+                        AppConfig.apiTimeoutSeconds,
+                        max(primaryFirstTokenTimeout + 2.0, 6.0)
+                    )
 
                     await rateLimiter.recordRequest()
 
@@ -208,7 +214,9 @@ public actor GeminiAPIClient {
                     let sawDoneMarker = try await self.processSSEStream(
                         bytes: bytes, continuation: continuation,
                         traceId: traceId, startTime: startTime,
-                        modelName: resolvedModel.rawValue, applyFirstTokenTimeout: true
+                        modelName: resolvedModel.rawValue,
+                        applyFirstTokenTimeout: true,
+                        firstTokenTimeoutSeconds: primaryFirstTokenTimeout
                     )
 
                     await rateLimiter.recordSuccess()
@@ -226,9 +234,15 @@ public actor GeminiAPIClient {
                     let isRetriable: Bool = {
                         if case .modelOverloaded = appError { return true }
                         if case .rateLimitExceeded = appError { return true }
+                        if case .apiResponseMalformed = appError {
+                            return Self.shouldFallbackAfterMalformed(for: resolvedModel)
+                        }
+                        if Self.shouldFallbackAfterHTTPError(appError, model: resolvedModel) {
+                            return true
+                        }
                         return false
                     }()
-                    let fallback = AppConfig.fallbackGeminiModel
+                    let fallback = Self.compatibilityFallbackModel(for: resolvedModel)
                     if isRetriable && AppConfig.enableModelFallback && resolvedModel != fallback {
                         AppLogger.ai.warning("Primary model \(resolvedModel.rawValue, privacy: .public) unavailable, falling back to \(fallback.rawValue, privacy: .public)")
                         do {
@@ -238,7 +252,13 @@ public actor GeminiAPIClient {
                                 topP: topP, topK: topK,
                                 maxOutputTokens: maxOutputTokens, requestType: "gemini_stream"
                             )
-                            let (fbBytes, fbResponse) = try await session.bytes(for: fallbackRequest)
+                            var mutableFallbackRequest = fallbackRequest
+                            let fallbackFirstTokenTimeout = Self.firstTokenTimeoutSeconds(for: fallback)
+                            mutableFallbackRequest.timeoutInterval = min(
+                                AppConfig.apiTimeoutSeconds,
+                                max(fallbackFirstTokenTimeout + 2.0, 6.0)
+                            )
+                            let (fbBytes, fbResponse) = try await session.bytes(for: mutableFallbackRequest)
                             guard let fbHttp = fbResponse as? HTTPURLResponse else {
                                 throw AppError.apiResponseMalformed
                             }
@@ -246,7 +266,9 @@ public actor GeminiAPIClient {
                             let fbSawDone = try await self.processSSEStream(
                                 bytes: fbBytes, continuation: continuation,
                                 traceId: traceId, startTime: startTime,
-                                modelName: fallback.rawValue, applyFirstTokenTimeout: false
+                                modelName: fallback.rawValue,
+                                applyFirstTokenTimeout: true,
+                                firstTokenTimeoutSeconds: fallbackFirstTokenTimeout
                             )
                             await self.circuitBreaker.recordSuccess()
                             continuation.yield(.completed(cleanly: fbSawDone))
@@ -273,6 +295,53 @@ public actor GeminiAPIClient {
                         continuation.finish()
                         return
                     }
+
+                    if AppConfig.enableModelFallback,
+                       nsError.domain == NSURLErrorDomain,
+                       nsError.code == NSURLErrorTimedOut {
+                        let fallback = Self.compatibilityFallbackModel(for: resolvedModel)
+                        if fallback != resolvedModel {
+                            AppLogger.ai.warning("Primary model timed out before stream start; retrying with fallback \(fallback.rawValue, privacy: .public)")
+                            do {
+                                var timeoutFallbackRequest = try await self.buildProxyRequest(
+                                    prompt: prompt,
+                                    systemInstruction: systemInstruction,
+                                    model: fallback,
+                                    temperature: temperature,
+                                    topP: topP,
+                                    topK: topK,
+                                    maxOutputTokens: maxOutputTokens,
+                                    requestType: "gemini_stream"
+                                )
+                                let fallbackFirstTokenTimeout = Self.firstTokenTimeoutSeconds(for: fallback)
+                                timeoutFallbackRequest.timeoutInterval = min(
+                                    AppConfig.apiTimeoutSeconds,
+                                    max(fallbackFirstTokenTimeout + 2.0, 6.0)
+                                )
+                                let (fbBytes, fbResponse) = try await session.bytes(for: timeoutFallbackRequest)
+                                guard let fbHttp = fbResponse as? HTTPURLResponse else {
+                                    throw AppError.apiResponseMalformed
+                                }
+                                try validateHTTPResponse(fbHttp)
+                                let fbSawDone = try await self.processSSEStream(
+                                    bytes: fbBytes,
+                                    continuation: continuation,
+                                    traceId: traceId,
+                                    startTime: startTime,
+                                    modelName: fallback.rawValue,
+                                    applyFirstTokenTimeout: true,
+                                    firstTokenTimeoutSeconds: fallbackFirstTokenTimeout
+                                )
+                                await self.circuitBreaker.recordSuccess()
+                                continuation.yield(.completed(cleanly: fbSawDone))
+                                continuation.finish()
+                                return
+                            } catch {
+                                AppLogger.ai.error("Timeout fallback model also failed: \(error.localizedDescription, privacy: .public)")
+                            }
+                        }
+                    }
+
                     // Phase 4: Enqueue transient failures
                     if nsError.domain == NSURLErrorDomain {
                         await DeadLetterQueue.shared.enqueue(
@@ -322,6 +391,41 @@ public actor GeminiAPIClient {
             let parsed = try parseNonStreamingResponse(data)
             latestTokenUsage = parsed.usage
             return parsed.text
+        } catch let appError as AppError {
+            let fallback = Self.compatibilityFallbackModel(for: model)
+            if AppConfig.enableModelFallback,
+               fallback != model,
+               (Self.shouldFallbackAfterMalformed(for: model) || Self.shouldFallbackAfterHTTPError(appError, model: model)),
+               {
+                   if case .apiResponseMalformed = appError { return true }
+                   if Self.shouldFallbackAfterHTTPError(appError, model: model) { return true }
+                   return false
+               }() {
+                AppLogger.ai.warning("Non-streaming request failed for \(model.rawValue, privacy: .public); retrying with fallback \(fallback.rawValue, privacy: .public)")
+
+                let fallbackRequest = try await buildProxyRequest(
+                    prompt: prompt,
+                    systemInstruction: systemInstruction,
+                    model: fallback,
+                    temperature: temperature,
+                    maxOutputTokens: maxOutputTokens,
+                    requestType: "gemini_generate"
+                )
+
+                await rateLimiter.recordRequest()
+                let (fallbackData, fallbackResponse) = try await session.data(for: fallbackRequest)
+
+                guard let fallbackHTTP = fallbackResponse as? HTTPURLResponse else {
+                    throw AppError.apiResponseMalformed
+                }
+                try validateHTTPResponse(fallbackHTTP)
+                await storeCachedContentIfPresent(fallbackHTTP, systemInstruction: systemInstruction)
+
+                let parsed = try parseNonStreamingResponse(fallbackData)
+                latestTokenUsage = parsed.usage
+                return parsed.text
+            }
+            throw appError
         } catch is CancellationError {
             throw CancellationError()
         } catch {
@@ -401,6 +505,12 @@ public actor GeminiAPIClient {
         return usage
     }
 
+    public func consumeLatestTTFTMs() -> Int? {
+        let ttft = latestTTFTMs
+        latestTTFTMs = nil
+        return ttft
+    }
+
     // MARK: - Proxy Request Building
 
     /// Build an authenticated request to the Supabase ai-proxy Edge Function.
@@ -417,6 +527,7 @@ public actor GeminiAPIClient {
     ) async throws -> URLRequest {
         let proxyURL = SupabaseService.proxyURL
         let token = try await SupabaseService.shared.getAccessToken()
+        let requestModel = Self.requestCompatibleModel(for: model)
 
         var request = URLRequest(url: proxyURL)
         request.httpMethod = "POST"
@@ -424,7 +535,8 @@ public actor GeminiAPIClient {
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue(SupabaseService.getAnonKey(), forHTTPHeaderField: "apikey")
         request.setValue(requestType, forHTTPHeaderField: "x-request-type")
-        request.setValue(model.rawValue, forHTTPHeaderField: "x-model")
+        request.setValue(requestModel.rawValue, forHTTPHeaderField: "x-model")
+        request.setValue(model.rawValue, forHTTPHeaderField: "x-requested-model")
         request.setValue(Self.deviceFingerprint, forHTTPHeaderField: "x-device-id")
 
         if requestType == "gemini_stream" {
@@ -552,19 +664,20 @@ public actor GeminiAPIClient {
         traceId: String,
         startTime: Date,
         modelName: String,
-        applyFirstTokenTimeout: Bool
+        applyFirstTokenTimeout: Bool,
+        firstTokenTimeoutSeconds: Double
     ) async throws -> Bool {
         var firstTokenLogged = false
         var sawDoneMarker = false
         let firstTokenDeadline = applyFirstTokenTimeout
-            ? Date().addingTimeInterval(AppConfig.sseFirstTokenTimeoutSeconds)
+            ? Date().addingTimeInterval(firstTokenTimeoutSeconds)
             : Date.distantFuture
 
         for try await line in bytes.lines {
             try Task.checkCancellation()
 
             if !firstTokenLogged && Date() > firstTokenDeadline {
-                throw AppError.requestFailed(statusCode: 0, body: "Stream timeout: no data received within \(Int(AppConfig.sseFirstTokenTimeoutSeconds))s")
+                throw AppError.requestFailed(statusCode: 0, body: "Stream timeout: no data received within \(Int(firstTokenTimeoutSeconds))s")
             }
 
             guard line.hasPrefix("data: ") else { continue }
@@ -583,6 +696,7 @@ public actor GeminiAPIClient {
 
             if !firstTokenLogged {
                 let latencyMs = Int(Date().timeIntervalSince(startTime) * 1000)
+                latestTTFTMs = latencyMs
                 AppLogger.network.info("[trace=\(traceId, privacy: .public)] Gemini first token: \(latencyMs, privacy: .public)ms model=\(modelName, privacy: .public)")
                 firstTokenLogged = true
                 await PerformanceProfiler.shared.record(.ttft, valueMs: Double(latencyMs))
@@ -592,6 +706,67 @@ public actor GeminiAPIClient {
         }
 
         return sawDoneMarker
+    }
+
+    private nonisolated static func compatibilityFallbackModel(for model: GeminiModel) -> GeminiModel {
+        switch model {
+        case .gemini3Pro:
+            return .gemini25Pro
+        case .gemini25Pro:
+            return .gemini25Flash
+        case .gemini3Flash:
+            return .gemini25Flash
+        default:
+            return AppConfig.fallbackGeminiModel
+        }
+    }
+
+    private nonisolated static func requestCompatibleModel(for model: GeminiModel) -> GeminiModel {
+        switch model {
+        case .gemini3Flash:
+            return .gemini25Flash
+        case .gemini3Pro:
+            return .gemini25Pro
+        default:
+            return model
+        }
+    }
+
+    private nonisolated static func shouldFallbackAfterMalformed(for model: GeminiModel) -> Bool {
+        switch model {
+        case .gemini25Pro, .gemini3Pro:
+            return true
+        default:
+            return false
+        }
+    }
+
+    private nonisolated static func shouldFallbackAfterHTTPError(_ error: AppError, model: GeminiModel) -> Bool {
+        guard case .requestFailed(let statusCode, _) = error else { return false }
+        guard compatibilityFallbackModel(for: model) != model else { return false }
+        if statusCode == 404 { return true }
+
+        // Some unsupported/preview model IDs can hang and trigger a synthetic
+        // statusCode=0 stream timeout before a real HTTP status is surfaced.
+        if statusCode == 0 {
+            switch model {
+            case .gemini3Flash, .gemini3Pro:
+                return true
+            default:
+                return false
+            }
+        }
+
+        return false
+    }
+
+    private nonisolated static func firstTokenTimeoutSeconds(for model: GeminiModel) -> Double {
+        switch model {
+        case .gemini25FlashLite, .gemini25Flash, .gemini2Flash, .gemini3Flash:
+            return min(AppConfig.sseFirstTokenTimeoutSeconds, 3.5)
+        case .gemini25Pro, .gemini3Pro:
+            return min(max(AppConfig.sseFirstTokenTimeoutSeconds, 5.5), 7.0)
+        }
     }
 
     // MARK: - Response Parsing

@@ -886,7 +886,11 @@ public final class STTService: ObservableObject {
         // Refresh speaker-active state after VAD has processed this chunk.
         // systemPipeline.isSpeechDetected may have changed above, so re-sync the published flag.
         if source == .systemAudio {
-            let nowActive = systemPipeline.isSpeechDetected || isSystemAudioPlayingNow
+            let nowActive = systemPipeline.isSpeechDetected ||
+                isSystemAudioPlayingNow ||
+                isSystemCloudTranscribing ||
+                isSystemTranscribing ||
+                !speakerPartialTranscript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             if isSpeakerSpeechActive != nowActive {
                 isSpeakerSpeechActive = nowActive
             }
@@ -1834,8 +1838,7 @@ public final class STTService: ObservableObject {
         let speakerName = speaker == .interviewer ? "SPEAKER" : "CANDIDATE"
         let srcName = source == .microphone ? "🎤" : "🔊"
         AppLogger.stt.info("📢 \(srcName) COMMITTED Turn: \"\(conversationTurn.text.prefix(60), privacy: .public)…\" speaker=\(speakerName, privacy: .public)")
-        EventBus.shared.publish(.transcriptionFinal(conversationTurn))
-
+        
         // Feed candidate turns to confidence analyzer for real-time delivery coaching
         if speaker == .candidate {
             let pipeline = source == .microphone ? micPipeline : systemPipeline
@@ -1843,6 +1846,10 @@ public final class STTService: ObservableObject {
             SpeechConfidenceAnalyzer.shared.analyze(segment: text, speakingDuration: duration)
         }
 
+        // IMPORTANT: Clear partial state BEFORE publishing the final turn event.
+        // This ensures the UI evaluates the layout (hiding the live bubble and showing the
+        // committed history bubble) in a single pass, preventing the bubble from flashing
+        // briefly before disappearing.
         if source == .microphone {
             self.lastMicCommitTime = Date()
             self.partialTranscript = ""
@@ -1850,6 +1857,9 @@ public final class STTService: ObservableObject {
             self.lastSpeakerCommitTime = Date()
             self.speakerPartialTranscript = ""
         }
+
+        EventBus.shared.publish(.transcriptionFinal(conversationTurn))
+
         reconcileCandidateLiveTranscriptSuppression()
         turnAssembly(for: source).speakerOverride = nil
         turnAssembly(for: source).finalState = .committed

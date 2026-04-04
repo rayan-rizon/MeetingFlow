@@ -42,20 +42,14 @@ public final class RustCoreCoordinator: ObservableObject {
     /// Call this once at app launch (e.g., in AppDelegate.applicationDidFinishLaunching).
     /// Reads the API key from Keychain and configures the Rust Gemini client.
     public func initialize() async {
-        do {
-            // API keys are now managed server-side via ai-proxy Edge Function.
-            // RustCoreCoordinator's GeminiClient is no longer used for API calls.
-            // If a local key exists (legacy), still configure the bridge for compatibility.
-            if let apiKey = try? KeychainService.retrieve(key: KeychainService.Keys.supabaseAccessToken) {
-                await gemini.configure(apiKey: apiKey)
-            }
-            isReady = true
-            AppLogger.ai.info("RustCoreCoordinator: initialized ✓ (API calls now route through proxy)")
-        } catch {
-            initError = error.localizedDescription
-            AppLogger.ai.error("RustCoreCoordinator: init failed — \(error, privacy: .public)")
-            // Fall back gracefully: the app still works with pure-Swift implementations
+        // API keys are now managed server-side via ai-proxy Edge Function.
+        // RustCoreCoordinator's GeminiClient is no longer used for API calls.
+        // If a local key exists (legacy), still configure the bridge for compatibility.
+        if let apiKey = try? KeychainService.retrieve(key: KeychainService.Keys.supabaseAccessToken) {
+            await gemini.configure(apiKey: apiKey)
         }
+        isReady = true
+        AppLogger.ai.info("RustCoreCoordinator: initialized ✓ (API calls now route through proxy)")
     }
 }
 #else

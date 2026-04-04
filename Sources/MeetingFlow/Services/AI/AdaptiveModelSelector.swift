@@ -75,27 +75,43 @@ public actor AdaptiveModelSelector {
 
     /// Select the optimal model for the current network conditions.
     /// Returns the user's preferred model when network is good, downgrades otherwise.
-    public func selectModel() -> GeminiModel {
-        guard overrideActive else { return userPreferredModel }
-
-        switch currentTier {
-        case .excellent, .good:
-            return userPreferredModel
-        case .fair:
-            // Downgrade to Flash if user was on Pro
-            switch userPreferredModel {
-            case .gemini25Pro, .gemini3Pro:
-                return .gemini25Flash
-            default:
-                return userPreferredModel
+    public func selectModel() async -> GeminiModel {
+        let tierAdjusted: GeminiModel
+        if overrideActive {
+            switch currentTier {
+            case .excellent, .good:
+                tierAdjusted = userPreferredModel
+            case .fair:
+                // Downgrade to Flash if user was on Pro
+                switch userPreferredModel {
+                case .gemini25Pro, .gemini3Pro:
+                    tierAdjusted = .gemini25Flash
+                default:
+                    tierAdjusted = userPreferredModel
+                }
+            case .poor:
+                // Use the lightest available model
+                tierAdjusted = .gemini25FlashLite
+            case .offline:
+                // Templates only — model won't be used, but return cheapest
+                tierAdjusted = .gemini25FlashLite
             }
-        case .poor:
-            // Use the lightest available model
-            return .gemini25FlashLite
-        case .offline:
-            // Templates only — model won't be used, but return cheapest
-            return .gemini25FlashLite
+        } else {
+            tierAdjusted = userPreferredModel
         }
+
+        // Latency-based override: if the chosen model has been consistently slow recently,
+        // step down one tier to protect live-meeting responsiveness.
+        let shouldDowngrade = await PerformanceProfiler.shared.shouldDowngrade(model: tierAdjusted)
+        guard shouldDowngrade else { return tierAdjusted }
+
+        let downgraded = latencyFallback(for: tierAdjusted)
+        if downgraded != tierAdjusted {
+            AppLogger.network.warning(
+                "AdaptiveModelSelector: latency override \(tierAdjusted.rawValue, privacy: .public) → \(downgraded.rawValue, privacy: .public)"
+            )
+        }
+        return downgraded
     }
 
     /// Whether the model is currently being overridden from user preference.
@@ -103,4 +119,15 @@ public actor AdaptiveModelSelector {
 
     /// Current network quality tier.
     public var networkTier: NetworkQualityTier { currentTier }
+
+    private func latencyFallback(for model: GeminiModel) -> GeminiModel {
+        switch model {
+        case .gemini3Pro, .gemini25Pro:
+            return .gemini25Flash
+        case .gemini3Flash, .gemini25Flash, .gemini2Flash:
+            return .gemini25FlashLite
+        case .gemini25FlashLite:
+            return .gemini25FlashLite
+        }
+    }
 }

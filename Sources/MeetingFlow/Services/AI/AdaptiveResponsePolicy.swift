@@ -95,10 +95,10 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
 
             switch turn.questionCategory {
             case .behavioral, .caseStudy, .systemDesign:
-                let floor: AdaptiveResponseBand = profile.length == .concise ? .standard : .expanded
+                let floor: AdaptiveResponseBand = profile.length == .concise ? .short : .standard
                 band = max(band, floor)
             case .technical, .situational, .roleplay:
-                let floor: AdaptiveResponseBand = profile.length == .concise ? .short : .standard
+                let floor: AdaptiveResponseBand = .short
                 band = max(band, floor)
             case .smallTalk:
                 band = min(band, .short)
@@ -177,13 +177,13 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
     private static func sentenceAndWordBudget(for band: AdaptiveResponseBand) -> (minSentences: Int, maxSentences: Int, minWords: Int, maxWords: Int) {
         switch band {
         case .micro:
-            return (1, 2, 4, 28)
+            return (1, 2, 4, 24)
         case .short:
-            return (2, 3, 14, 60)
+            return (1, 3, 12, 48)
         case .standard:
-            return (3, 5, 50, 140)
+            return (2, 4, 28, 96)
         case .expanded:
-            return (5, 9, 200, 350)
+            return (3, 6, 60, 160)
         }
     }
 
@@ -192,18 +192,18 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
 
         let baseBudget: Int
         switch (profile.length, band) {
-        case (.concise, .micro): baseBudget = 64
-        case (.concise, .short): baseBudget = 128
-        case (.concise, .standard): baseBudget = 224
-        case (.concise, .expanded): baseBudget = 320
-        case (.detailed, .micro): baseBudget = 80
-        case (.detailed, .short): baseBudget = 176
-        case (.detailed, .standard): baseBudget = 320
-        case (.detailed, .expanded): baseBudget = 576
-        case (.comprehensive, .micro): baseBudget = 96
-        case (.comprehensive, .short): baseBudget = 224
-        case (.comprehensive, .standard): baseBudget = 448
-        case (.comprehensive, .expanded): baseBudget = 1024
+        case (.concise, .micro): baseBudget = 48
+        case (.concise, .short): baseBudget = 96
+        case (.concise, .standard): baseBudget = 160
+        case (.concise, .expanded): baseBudget = 220
+        case (.detailed, .micro): baseBudget = 64
+        case (.detailed, .short): baseBudget = 128
+        case (.detailed, .standard): baseBudget = 220
+        case (.detailed, .expanded): baseBudget = 320
+        case (.comprehensive, .micro): baseBudget = 72
+        case (.comprehensive, .short): baseBudget = 160
+        case (.comprehensive, .standard): baseBudget = 280
+        case (.comprehensive, .expanded): baseBudget = 420
         }
 
         return min(baseBudget * multiplier, profile.length.maxOutputTokens)

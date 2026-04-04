@@ -202,20 +202,41 @@ public struct AudioModelSettingsView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Inference Model")
                                 .font(.system(size: 13, weight: .semibold))
-                            Text("Higher models provide deeper analysis.")
+                            Text("Choose by speed vs depth based on your current need.")
                                 .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
                         }
                         Spacer()
                         Picker("", selection: selectedModelBinding) {
-                            ForEach(subscriptionService.availableGeminiModels, id: \.rawValue) { model in
-                                Text(model.displayName).tag(model.rawValue)
+                            ForEach(allModelOptions, id: \.rawValue) { model in
+                                Text(modelOptionLabel(for: model)).tag(model.rawValue)
+                                    .disabled(!isModelSelectable(model))
                             }
                         }
                         .pickerStyle(.menu)
                         .controlSize(.large)
                         .frame(width: 220)
                     }
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 8) {
+                            modelPill(title: "Speed", value: speedHint(for: activeGeminiModel), color: .blue)
+                            modelPill(title: "Quality", value: qualityHint(for: activeGeminiModel), color: .green)
+                        }
+
+                        Text(activeGeminiModel.useCaseHint)
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.primary.opacity(0.9))
+
+                        Text("Tip: Use Flash Lite for lowest latency, Flash for daily use, and Pro for complex reasoning when a slower response is acceptable.")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                            .lineSpacing(2)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 10)
+                    .background(Color.secondary.opacity(0.08))
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
 
                     HStack {
                         VStack(alignment: .leading, spacing: 0) {
@@ -295,5 +316,64 @@ public struct AudioModelSettingsView: View {
         Task {
             await AdaptiveModelSelector.shared.setUserPreference(subscriptionService.effectiveModel(from: clamped))
         }
+    }
+
+    private var activeGeminiModel: GeminiModel {
+        subscriptionService.effectiveModel(from: selectedModel)
+    }
+
+    private var allModelOptions: [GeminiModel] {
+        [
+            .gemini25FlashLite,
+            .gemini2Flash,
+            .gemini25Flash,
+            .gemini25Pro,
+            .gemini3Flash,
+            .gemini3Pro,
+        ]
+    }
+
+    private func isModelSelectable(_ model: GeminiModel) -> Bool {
+        // Before subscription data loads, let the user see/select all options.
+        if subscriptionService.currentPlan == nil {
+            return true
+        }
+        return subscriptionService.isModelAllowed(model)
+    }
+
+    private func modelOptionLabel(for model: GeminiModel) -> String {
+        isModelSelectable(model) ? model.displayName : "\(model.displayName) (Locked)"
+    }
+
+    private func speedHint(for model: GeminiModel) -> String {
+        switch model {
+        case .gemini25FlashLite: return "Fastest"
+        case .gemini2Flash, .gemini25Flash, .gemini3Flash: return "Fast"
+        case .gemini25Pro, .gemini3Pro: return "Slower"
+        }
+    }
+
+    private func qualityHint(for model: GeminiModel) -> String {
+        switch model {
+        case .gemini25FlashLite: return "Good"
+        case .gemini2Flash, .gemini25Flash: return "Strong"
+        case .gemini3Flash: return "Very Strong"
+        case .gemini25Pro, .gemini3Pro: return "Best"
+        }
+    }
+
+    private func modelPill(title: String, value: String, color: Color) -> some View {
+        HStack(spacing: 6) {
+            Text(title)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.secondary)
+            Text(value)
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(color)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .background(color.opacity(0.12))
+        .clipShape(Capsule())
     }
 }

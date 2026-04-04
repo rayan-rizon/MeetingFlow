@@ -288,9 +288,8 @@ final class WordRevealController: ObservableObject {
     private var targetWordCount: Int = 0
     private var generationDone: Bool = false
 
-    /// 8ms per word ≈ 125 words/sec. Fast enough that a 100-word response takes ~800ms,
-    /// slow enough to feel distinctly word-by-word rather than instant.
-    private let nsPerWord: UInt64 = 8_000_000
+    /// 3ms per word keeps the typing feel while reducing perceived lag during long answers.
+    private let nsPerWord: UInt64 = 3_000_000
 
     // MARK: Public API
 
@@ -473,16 +472,9 @@ struct StreamingWordRevealText: View {
         let words = splitWords(text)
         let visible = Array(words.prefix(controller.visibleWordCount))
         let joined = visible.joined(separator: " ")
-        let sanitized = StreamingTextView.sanitizeStreamingMarkdown(joined)
 
         HStack(alignment: .lastTextBaseline, spacing: 0) {
-            Group {
-                if let attributed = try? AttributedString(markdown: sanitized) {
-                    Text(attributed)
-                } else {
-                    Text(joined)
-                }
-            }
+            Text(joined)
             .font(.system(size: fontSize, weight: .medium, design: .default))
             .foregroundStyle(.primary.opacity(0.95))
             .textSelection(.enabled)

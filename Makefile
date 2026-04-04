@@ -138,6 +138,11 @@ test-comprehensive:
 	@echo "🧪 Running Comprehensive AI Evaluation Tests (~16-18 min, ~120 API calls)..."
 	@swift test --filter ComprehensiveAIEvaluationTests 2>&1
 
+## Run model latency benchmark tests (live API)
+test-latency:
+	@echo "⚡ Running model latency benchmark tests (all Gemini models)..."
+	@swift test --filter ModelLatencyBenchmarkTests 2>&1
+
 ## Reset app permissions (e.g., microphone TCC permission if stuck in denied state)
 reset-permissions:
 	@echo "→ Resetting microphone permission for MeetingFlow..."
@@ -211,6 +216,7 @@ help:
 	@echo "  make test-settings    Run settings impact tests (~2 min)"
 	@echo "  make test-context     Run context relevance tests (~2 min)"
 	@echo "  make test-quality     Run all response quality tests (~5-10 min)"
+	@echo "  make test-latency     Run all-model live latency benchmark"
 	@echo ""
 	@echo "  make reset-onboarding Reset first-launch flag"
 	@echo "  make reset-permissions Reset microphone TCC permission"
