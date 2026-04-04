@@ -33,29 +33,27 @@ struct StreamingResponseView: View {
             // This avoids visual duplication and keeps the AI panel focused on the answer
             Group {
                 if responseManager.isGenerating && streamingText.isEmpty {
-                    // Show thinking indicator with label
+                    // Thinking state — animated sparkle label + pulsing dots
                     VStack(alignment: .leading, spacing: 8) {
-                        HStack(spacing: 4) {
-                            Image(systemName: "brain.fill")
+                        HStack(spacing: 5) {
+                            Image(systemName: "sparkles")
                                 .font(.system(size: 10, weight: .semibold))
                                 .foregroundStyle(.blue)
-                            Text("Architecting answer...")
-                                .font(.system(size: 11, weight: .medium, design: .rounded))
-                                .foregroundStyle(.secondary)
-                            Spacer()
+                            ThinkingLabel()
                         }
                         ThinkingIndicatorView()
-                            .padding(.top, 4)
+                            .padding(.top, 2)
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 12)
-                    .transition(.opacity)
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
                 } else if !streamingText.isEmpty {
-                    StreamingTextView(
+                    // Class-controller-based word-by-word reveal — see WordRevealController
+                    // for why this must be class-based (struct self-capture is stale in Tasks)
+                    StreamingWordRevealText(
                         text: streamingText,
                         isStreaming: responseManager.isGenerating,
-                        fontSize: fontSize,
-                        weight: .medium
+                        fontSize: fontSize
                     )
                     .lineSpacing(5)
                     .padding(.horizontal, 14)
@@ -140,5 +138,38 @@ private struct ThinkingIndicatorView: View {
         .onAppear {
             animateDots = true
         }
+    }
+}
+
+// MARK: - ThinkingLabel
+
+/// Animated label that cycles through thinking phrases for a premium AI feel.
+private struct ThinkingLabel: View {
+    private let phrases = ["Thinking...", "Generating...", "Composing..."]
+    @State private var currentIndex = 0
+    @State private var visible = true
+    @State private var timer: Timer?
+
+    var body: some View {
+        Text(phrases[currentIndex])
+            .font(.system(size: 11, weight: .medium, design: .rounded))
+            .foregroundStyle(.secondary)
+            .opacity(visible ? 1 : 0)
+            .animation(.easeInOut(duration: 0.3), value: visible)
+            .onAppear {
+                timer = Timer.scheduledTimer(withTimeInterval: 1.8, repeats: true) { _ in
+                    Task { @MainActor in
+                        withAnimation { visible = false }
+                        try? await Task.sleep(for: .milliseconds(320))
+                        currentIndex = (currentIndex + 1) % phrases.count
+                        withAnimation { visible = true }
+                    }
+                }
+                RunLoop.main.add(timer!, forMode: .common)
+            }
+            .onDisappear {
+                timer?.invalidate()
+                timer = nil
+            }
     }
 }

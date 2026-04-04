@@ -500,9 +500,9 @@ public final class ResponseManager: ObservableObject {
                         }
                     }
 
-                    // Flush token buffer every 50ms to smooth UI re-renders
+                    // Flush token buffer every ~16ms (≈60fps) for smooth word-by-word reveal
                     let now = Date()
-                    if now.timeIntervalSince(lastFlushTime) >= 0.05 {
+                    if now.timeIntervalSince(lastFlushTime) >= 0.016 {
                         streamingText = fullText
                         EventBus.shared.publish(.responseToken(token: tokenBuffer, responseId: responseId))
                         tokenBuffer = ""
@@ -924,11 +924,26 @@ public final class ResponseManager: ObservableObject {
     // MARK: - Response Delivery
 
     private func deliver(response: AIResponse, streaming: Bool) async {
+        // Force the UI to have the definitive final text so that cache hits,
+        // speculative hits, and recovered responses (which didn't stream)
+        // are correctly driven through the word-reveal animation.
+        streamingText = response.text
+
         currentResponse = response
         responseHistory.append(response)
-        streamingText = ""
         isGenerating = false
         streamingQuestionText = nil
+        
+        // Calculate dynamic delay based on word count (8ms per word + buffer)
+        let wordCount = response.text.split(whereSeparator: { $0.isWhitespace }).count
+        let revealMs = wordCount * 8
+        let totalDelay = min(max(revealMs + 800, 1500), 10000)
+
+        // Clear streamingText AFTER the word-reveal animation completes.
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(totalDelay))
+            self?.streamingText = ""
+        }
         selectedAlternativeIndex = 0
         questionsAnswered += 1
         updateCostEstimate()
