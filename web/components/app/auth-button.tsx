@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { LogOut, User } from "lucide-react";
+import { CircleUserRound, LogOut } from "lucide-react";
 
 export function AuthButton({
   isAuthenticated
@@ -25,8 +25,8 @@ export function AuthButton({
 
   return (
     <div className="flex items-center gap-3">
-       <Link href="/app/profile" className="hidden sm:flex h-9 w-9 items-center justify-center rounded-full bg-white/5 border border-white/10 text-slate-400 hover:text-white hover:bg-white/10 transition-all">
-          <User className="h-4 w-4" />
+       <Link href="/dashboard/profile" className="hidden sm:flex h-9 w-9 items-center justify-center rounded-full bg-white/5 border border-white/10 text-slate-400 hover:text-white hover:bg-white/10 transition-all">
+         <CircleUserRound className="h-4 w-4" />
        </Link>
        <button
         type="button"

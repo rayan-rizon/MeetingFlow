@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Manrope, Sora } from "next/font/google";
 import "@/app/globals.css";
 import { TopNav } from "@/components/app/top-nav";
+import { PageTransition } from "@/components/app/page-transition";
 import { createClient } from "@/lib/supabase/server";
 import { appConfig } from "@/lib/config";
 
@@ -22,7 +23,6 @@ export const metadata: Metadata = {
   description:
     "Meeting Flow combines native desktop clients with a Supabase and Stripe web control surface for setup, billing, and account workflows.",
   metadataBase: new URL(appConfig.siteUrl),
-  // Preconnect hints for external resources
   other: {
     preconnect: "https://images.unsplash.com",
     "dns-prefetch": "https://images.unsplash.com",
@@ -43,9 +43,9 @@ export default async function RootLayout({
     <html lang="en">
       <body className={`${displayFont.variable} ${bodyFont.variable} min-h-screen bg-graphite font-sans text-white antialiased overflow-x-hidden`}>
         <TopNav isAuthenticated={Boolean(user)} />
-        <div className="relative min-h-screen">
+        <PageTransition>
           {children}
-        </div>
+        </PageTransition>
       </body>
     </html>
   );

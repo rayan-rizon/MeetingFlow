@@ -70,14 +70,14 @@ export function Privacy() {
           >
             <span
               className="text-[#f5a40d] text-sm uppercase tracking-[0.2em] block mb-4"
-              style={{ fontFamily: "'Inter', sans-serif", fontWeight: 600 }}
+              style={{ fontFamily: "var(--font-body)", fontWeight: 600 }}
             >
               Privacy & Security
             </span>
             <h2
               className="text-white mb-6"
               style={{
-                fontFamily: "'Syne', sans-serif",
+                fontFamily: "var(--font-display)",
                 fontWeight: 800,
                 fontSize: "clamp(2rem, 4vw, 2.8rem)",
                 lineHeight: 1.15,
@@ -97,7 +97,7 @@ export function Privacy() {
             </h2>
             <p
               className="text-[#6b7280] leading-relaxed mb-8"
-              style={{ fontFamily: "'Inter', sans-serif", fontSize: "1rem" }}
+              style={{ fontFamily: "var(--font-body)", fontSize: "1rem" }}
             >
               MeetingFlow was designed from the ground up with privacy as a first-class citizen — 
               not an afterthought. Professional conversations are sensitive. We treat them that way.
@@ -131,7 +131,7 @@ export function Privacy() {
                 <span
                   key={badge}
                   className="text-xs px-3 py-1.5 rounded-full border border-[#f5a40d]/20 text-[#f5a40d] bg-[#f5a40d]/5"
-                  style={{ fontFamily: "'Inter', sans-serif", fontWeight: 500 }}
+                  style={{ fontFamily: "var(--font-body)", fontWeight: 500 }}
                 >
                   {badge}
                 </span>
@@ -161,7 +161,7 @@ export function Privacy() {
                   <h4
                     className="text-white mb-1.5"
                     style={{
-                      fontFamily: "'Syne', sans-serif",
+                      fontFamily: "var(--font-display)",
                       fontWeight: 600,
                       fontSize: "0.9rem",
                     }}
@@ -170,7 +170,7 @@ export function Privacy() {
                   </h4>
                   <p
                     className="text-[#4b5563] leading-relaxed"
-                    style={{ fontFamily: "'Inter', sans-serif", fontSize: "0.8rem" }}
+                    style={{ fontFamily: "var(--font-body)", fontSize: "0.8rem" }}
                   >
                     {point.description}
                   </p>

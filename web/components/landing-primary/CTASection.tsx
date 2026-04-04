@@ -135,7 +135,7 @@ export function CTASection() {
                 <div
                   className="text-white mb-2 tracking-tight drop-shadow-[0_0_15px_rgba(245,158,11,0.3)]"
                   style={{
-                    fontFamily: "'Syne', sans-serif",
+                    fontFamily: "var(--font-display)",
                     fontWeight: 800,
                     fontSize: "clamp(1.8rem, 3vw, 2.5rem)",
                   }}
@@ -144,7 +144,7 @@ export function CTASection() {
                 </div>
                 <div
                   className="text-[#f6a50d] text-xs font-semibold uppercase tracking-widest"
-                  style={{ fontFamily: "'Inter', sans-serif" }}
+                  style={{ fontFamily: "var(--font-body)" }}
                 >
                   {stat.label}
                 </div>

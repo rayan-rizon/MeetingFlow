@@ -41,8 +41,8 @@ export async function POST(request: Request) {
       body: JSON.stringify({
         plan_id: body.planId,
         billing_interval: body.billingInterval ?? "monthly",
-        success_url: absoluteUrl("/app/billing"),
-        cancel_url: absoluteUrl("/app/billing")
+        success_url: absoluteUrl("/dashboard/billing"),
+        cancel_url: absoluteUrl("/dashboard/billing")
       })
     }
   );

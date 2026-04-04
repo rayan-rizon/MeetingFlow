@@ -108,7 +108,7 @@ export function Testimonials() {
           <h2
             className="text-white leading-tight"
             style={{
-              fontFamily: "'Syne', sans-serif",
+              fontFamily: "var(--font-display)",
               fontWeight: 800,
               fontSize: "clamp(2rem, 4vw, 3rem)",
             }}
@@ -155,7 +155,7 @@ export function Testimonials() {
 
                 <p
                   className="text-[#9ca3af] mb-8 leading-relaxed"
-                  style={{ fontFamily: "'Inter', sans-serif", fontSize: "0.95rem" }}
+                  style={{ fontFamily: "var(--font-body)", fontSize: "0.95rem" }}
                 >
                   "{t.quote}"
                 </p>
@@ -174,13 +174,13 @@ export function Testimonials() {
                   <div>
                     <div
                       className="text-white"
-                      style={{ fontFamily: "'Syne', sans-serif", fontWeight: 700, fontSize: "1rem" }}
+                      style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: "1rem" }}
                     >
                       {t.name}
                     </div>
                     <div
                       className="text-[#6b7280]"
-                      style={{ fontFamily: "'Inter', sans-serif", fontSize: "0.8rem", fontWeight: 500 }}
+                      style={{ fontFamily: "var(--font-body)", fontSize: "0.8rem", fontWeight: 500 }}
                     >
                       {t.role}
                     </div>
@@ -211,7 +211,7 @@ export function Testimonials() {
 
               <p
                 className="text-[#9ca3af] mb-6 leading-relaxed"
-                style={{ fontFamily: "'Inter', sans-serif", fontSize: "0.95rem" }}
+                style={{ fontFamily: "var(--font-body)", fontSize: "0.95rem" }}
               >
                 "{t.quote}"
               </p>
@@ -230,13 +230,13 @@ export function Testimonials() {
                 <div>
                   <div
                     className="text-white"
-                    style={{ fontFamily: "'Syne', sans-serif", fontWeight: 700, fontSize: "1rem" }}
+                    style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: "1rem" }}
                   >
                     {t.name}
                   </div>
                   <div
                     className="text-[#6b7280]"
-                    style={{ fontFamily: "'Inter', sans-serif", fontSize: "0.8rem" }}
+                    style={{ fontFamily: "var(--font-body)", fontSize: "0.8rem" }}
                   >
                     {t.role}
                   </div>

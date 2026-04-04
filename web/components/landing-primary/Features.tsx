@@ -135,7 +135,7 @@ function FeatureCard({
       <h3
         className="text-white mb-3 tracking-wide"
         style={{
-          fontFamily: "'Syne', sans-serif",
+          fontFamily: "var(--font-display)",
           fontWeight: 700,
           fontSize: "1.15rem",
         }}
@@ -144,7 +144,7 @@ function FeatureCard({
       </h3>
       <p
         className="text-[#8a8f98] leading-relaxed"
-        style={{ fontFamily: "'Inter', sans-serif", fontSize: "0.95rem" }}
+        style={{ fontFamily: "var(--font-body)", fontSize: "0.95rem" }}
       >
         {feature.description}
       </p>
@@ -186,7 +186,7 @@ export function Features() {
           <h2
             className="text-white"
             style={{
-              fontFamily: "'Syne', sans-serif",
+              fontFamily: "var(--font-display)",
               fontWeight: 800,
               fontSize: "clamp(2rem, 4vw, 3rem)",
             }}
@@ -206,7 +206,7 @@ export function Features() {
           </h2>
           <p
             className="text-[#6b7280] mt-4 max-w-xl mx-auto"
-            style={{ fontFamily: "'Inter', sans-serif", fontSize: "1rem", lineHeight: 1.7 }}
+            style={{ fontFamily: "var(--font-body)", fontSize: "1rem", lineHeight: 1.7 }}
           >
             Built for professionals who can't afford to hesitate. Every feature is 
             designed to keep you sharp, confident, and in control.

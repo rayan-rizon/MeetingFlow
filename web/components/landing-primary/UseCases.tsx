@@ -92,7 +92,7 @@ export function UseCases() {
           <h2
             className="text-white"
             style={{
-              fontFamily: "'Syne', sans-serif",
+              fontFamily: "var(--font-display)",
               fontWeight: 800,
               fontSize: "clamp(2rem, 4vw, 3rem)",
             }}
@@ -122,7 +122,7 @@ export function UseCases() {
                   ? "text-[#f6a50d]"
                   : "text-[#6b7280] hover:text-[#9ca3af]"
               }`}
-              style={{ fontFamily: "'Inter', sans-serif", fontWeight: 500 }}
+              style={{ fontFamily: "var(--font-body)", fontWeight: 500 }}
             >
               {active === c.id && (
                 <motion.div
@@ -153,7 +153,7 @@ export function UseCases() {
             <h3
               className="text-white mb-4"
               style={{
-                fontFamily: "'Syne', sans-serif",
+                fontFamily: "var(--font-display)",
                 fontWeight: 700,
                 fontSize: "1.7rem",
               }}
@@ -162,7 +162,7 @@ export function UseCases() {
             </h3>
             <p
               className="text-[#6b7280] mb-8 leading-relaxed"
-              style={{ fontFamily: "'Inter', sans-serif", fontSize: "1rem" }}
+              style={{ fontFamily: "var(--font-body)", fontSize: "1rem" }}
             >
               {current.description}
             </p>
@@ -174,7 +174,7 @@ export function UseCases() {
                   </div>
                   <span
                     className="text-[#9ca3af] text-sm"
-                    style={{ fontFamily: "'Inter', sans-serif" }}
+                    style={{ fontFamily: "var(--font-body)" }}
                   >
                     {point}
                   </span>
@@ -187,7 +187,7 @@ export function UseCases() {
               style={{
                 width: "fit-content",
                 background: "linear-gradient(135deg, #f6a50d, #d97706)",
-                fontFamily: "'Inter', sans-serif",
+                fontFamily: "var(--font-body)",
                 fontWeight: 700,
                 boxShadow: "0 8px 25px rgba(245,158,11,0.25)"
               }}
@@ -227,11 +227,11 @@ export function UseCases() {
             >
               <div className="flex items-center gap-2 mb-2">
                 <div className="w-2 h-2 rounded-full bg-[#f6a50d] shadow-[0_0_8px_#f6a50d] animate-pulse" />
-                <span className="text-[#f6a50d] text-xs uppercase tracking-widest" style={{ fontFamily: "'Inter', sans-serif", fontWeight: 700 }}>
+                <span className="text-[#f6a50d] text-xs uppercase tracking-widest" style={{ fontFamily: "var(--font-body)", fontWeight: 700 }}>
                   AI Response Ready
                 </span>
               </div>
-              <p className="text-[#e5e7eb] text-sm leading-relaxed" style={{ fontFamily: "'Inter', sans-serif" }}>
+              <p className="text-[#e5e7eb] text-sm leading-relaxed" style={{ fontFamily: "var(--font-body)" }}>
                 "Our ARR grew 3x in 12 months, driven by reducing customer acquisition cost by 40% through..."
               </p>
             </motion.div>

@@ -118,7 +118,7 @@ export function Pricing() {
           <h2
             className="text-white"
             style={{
-              fontFamily: "'Syne', sans-serif",
+              fontFamily: "var(--font-display)",
               fontWeight: 800,
               fontSize: "clamp(2rem, 4vw, 3rem)",
             }}
@@ -137,7 +137,7 @@ export function Pricing() {
           </h2>
           <p
             className="text-[#6b7280] mt-4 max-w-xl mx-auto"
-            style={{ fontFamily: "'Inter', sans-serif", fontSize: "1rem", lineHeight: 1.7 }}
+            style={{ fontFamily: "var(--font-body)", fontSize: "1rem", lineHeight: 1.7 }}
           >
             Straightforward pricing with no hidden fees. Every plan includes a 7-day free trial.
             Cancel anytime.
@@ -147,7 +147,7 @@ export function Pricing() {
           <div className="flex items-center justify-center gap-3 mt-8">
             <span
               className={`text-sm transition-colors ${!annual ? "text-white" : "text-[#4b5563]"}`}
-              style={{ fontFamily: "'Inter', sans-serif" }}
+              style={{ fontFamily: "var(--font-body)" }}
             >
               Monthly
             </span>
@@ -165,7 +165,7 @@ export function Pricing() {
             </button>
             <span
               className={`text-sm transition-colors ${annual ? "text-white" : "text-[#4b5563]"}`}
-              style={{ fontFamily: "'Inter', sans-serif" }}
+              style={{ fontFamily: "var(--font-body)" }}
             >
               Annual{" "}
               <span className="text-[#f6a50d] text-xs ml-1">Save 20%</span>
@@ -199,7 +199,7 @@ export function Pricing() {
                     className="flex items-center gap-1.5 px-5 py-2 rounded-full text-[#1a0f00] text-xs"
                     style={{
                       background: "linear-gradient(135deg, #f6a50d, #d97706)",
-                      fontFamily: "'Inter', sans-serif",
+                      fontFamily: "var(--font-body)",
                       fontWeight: 700,
                       letterSpacing: "0.5px",
                     }}
@@ -214,7 +214,7 @@ export function Pricing() {
                 <h3
                   className="text-white mb-1"
                   style={{
-                    fontFamily: "'Syne', sans-serif",
+                    fontFamily: "var(--font-display)",
                     fontWeight: 700,
                     fontSize: "1.2rem",
                   }}
@@ -223,14 +223,14 @@ export function Pricing() {
                 </h3>
                 <p
                   className="text-[#6b7280] text-sm mb-5"
-                  style={{ fontFamily: "'Inter', sans-serif" }}
+                  style={{ fontFamily: "var(--font-body)" }}
                 >
                   {plan.description}
                 </p>
                 <div className="flex items-baseline gap-1">
                   <span
                     style={{
-                      fontFamily: "'Syne', sans-serif",
+                      fontFamily: "var(--font-display)",
                       fontWeight: 800,
                       fontSize: "3rem",
                       letterSpacing: "-0.02em",
@@ -249,7 +249,7 @@ export function Pricing() {
                   </span>
                   <span
                     className="text-[#4b5563] text-sm font-medium"
-                    style={{ fontFamily: "'Inter', sans-serif" }}
+                    style={{ fontFamily: "var(--font-body)" }}
                   >
                     /mo
                   </span>
@@ -265,7 +265,7 @@ export function Pricing() {
                     />
                     <span
                       className="text-[#9ca3af] text-sm"
-                      style={{ fontFamily: "'Inter', sans-serif" }}
+                      style={{ fontFamily: "var(--font-body)" }}
                     >
                       {feat}
                     </span>
@@ -277,7 +277,7 @@ export function Pricing() {
                 href={`/sign-in?next=/app/billing&plan=${plan.id}`}
                 className="relative inline-flex w-full items-center justify-center py-4 rounded-xl text-sm transition-all duration-300 overflow-hidden group/btn"
                 style={{
-                  fontFamily: "'Inter', sans-serif",
+                  fontFamily: "var(--font-body)",
                   fontWeight: 600,
                   ...(plan.popular
                     ? {
@@ -306,7 +306,7 @@ export function Pricing() {
 
         <div
           className="text-center max-w-2xl mx-auto text-[#6b7280]"
-          style={{ fontSize: "var(--body-small)", fontFamily: "'Inter', sans-serif" }}
+          style={{ fontSize: "var(--body-small)", fontFamily: "var(--font-body)" }}
         >
           Flexible access tiers with no usage tables. Choose the plan that matches how often you use MeetingFlow.
         </div>

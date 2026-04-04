@@ -10,7 +10,7 @@ export function LogoBar() {
       <div className="max-w-7xl mx-auto px-6 mb-6 text-center">
         <p
           className="text-[#4b5563] text-sm uppercase tracking-[0.2em]"
-          style={{ fontFamily: "'Inter', sans-serif", fontWeight: 500 }}
+          style={{ fontFamily: "var(--font-body)", fontWeight: 500 }}
         >
           Used by professionals at
         </p>
@@ -31,7 +31,7 @@ export function LogoBar() {
               key={i}
               className="text-[#2e2e2e] whitespace-nowrap hover:text-[#f5a40d]/40 transition-colors"
               style={{
-                fontFamily: "'Syne', sans-serif",
+                fontFamily: "var(--font-display)",
                 fontWeight: 700,
                 fontSize: "1.15rem",
                 letterSpacing: "0.05em",

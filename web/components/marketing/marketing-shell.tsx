@@ -126,7 +126,7 @@ export function MarketingShell({
       ? appConfig.downloads.mac
       : appConfig.downloads.windows !== "#"
         ? appConfig.downloads.windows
-        : "/app";
+        : "/dashboard";
 
   const isExternalDownload = primaryDownloadHref.startsWith("http");
 
@@ -427,7 +427,7 @@ export function MarketingShell({
                   </ul>
 
                   <Link
-                    href={`/sign-in?next=/app/billing&plan=${plan.id}`}
+                    href={`/sign-in?next=/dashboard/billing&plan=${plan.id}`}
                     className={cn(
                       "mt-7 inline-flex h-12 items-center justify-center gap-2 rounded-full text-sm font-semibold uppercase tracking-[0.14em] transition-all",
                       plan.featured
@@ -583,7 +583,7 @@ export function MarketingShell({
             <div className="space-y-2">
               <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#efd7a3]">Product</p>
               <Link href="/pricing" className="block hover:text-white">Pricing</Link>
-              <Link href="/app" className="block hover:text-white">Workspace</Link>
+              <Link href="/dashboard" className="block hover:text-white">Workspace</Link>
             </div>
             <div className="space-y-2">
               <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#efd7a3]">Legal</p>

@@ -1,32 +1,50 @@
+"use client";
+
 import { redirect } from "next/navigation";
-import { ArrowRight, Bot, Laptop, Mic, Sparkles, Shield } from "lucide-react";
+import { ArrowRight, Laptop, Mic, Sparkles, Shield } from "lucide-react";
+import { motion } from "framer-motion";
 import { AuthForm } from "@/components/auth/auth-form";
 import { Footer } from "@/components/landing-primary/Footer";
-import { Navbar } from "@/components/landing-primary/Navbar";
-import { createClient } from "@/lib/supabase/server";
-
-export const metadata = {
-  title: "Sign In — Meeting Flow",
-  description: "Sign in to access your AI-powered meeting co-pilot.",
-};
+import { createClient } from "@/lib/supabase/client";
 
 const BRAND = "#f6a50d";
 
-export default async function SignInPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ next?: string }>;
-}) {
-  const params = await searchParams;
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+const containerVariants = {
+  hidden: { opacity: 0 },
+  show: {
+    opacity: 1,
+    transition: {
+      staggerChildren: 0.08,
+      delayChildren: 0.1,
+    },
+  },
+};
 
-  if (user) {
-    redirect(params.next ?? "/app");
-  }
+const itemVariants = {
+  hidden: { opacity: 0, y: 16 },
+  show: {
+    opacity: 1,
+    y: 0,
+    transition: {
+      duration: 0.5,
+      ease: [0.22, 1, 0.36, 1] as const,
+    },
+  },
+};
 
+const cardVariants = {
+  hidden: { opacity: 0, y: 20 },
+  show: {
+    opacity: 1,
+    y: 0,
+    transition: {
+      duration: 0.5,
+      ease: [0.22, 1, 0.36, 1] as const,
+    },
+  },
+};
+
+export default function SignInPage() {
   const highlights = [
     {
       icon: Mic,
@@ -52,12 +70,9 @@ export default async function SignInPage({
 
   return (
     <div className="min-h-screen bg-[#080808]">
-      <Navbar />
-
       <main className="relative isolate min-h-screen overflow-hidden">
         {/* ── Background atmosphere ────────────────────────────── */}
         <div className="pointer-events-none absolute inset-0 -z-10">
-          {/* Primary brand glow top-center */}
           <div
             className="absolute left-1/2 -translate-x-1/2"
             style={{
@@ -68,7 +83,6 @@ export default async function SignInPage({
               filter: "blur(4px)",
             }}
           />
-          {/* Left ambient */}
           <div
             className="absolute"
             style={{
@@ -80,7 +94,6 @@ export default async function SignInPage({
               filter: "blur(60px)",
             }}
           />
-          {/* Dot grid */}
           <div
             className="absolute inset-0 opacity-20"
             style={{
@@ -91,11 +104,15 @@ export default async function SignInPage({
         </div>
 
         <div className="mx-auto grid max-w-6xl gap-16 px-6 pb-24 pt-32 md:px-10 md:pt-36 lg:grid-cols-[1fr_28rem] lg:items-center">
-
           {/* ── Left copy column ─────────────────────────────────── */}
-          <section className="max-w-xl space-y-10">
+          <motion.section
+            variants={containerVariants}
+            initial="hidden"
+            animate="show"
+            className="max-w-xl space-y-10"
+          >
             {/* Eyebrow */}
-            <div className="animate-fade-up-soft" style={{ animationDelay: "60ms" }}>
+            <motion.div variants={itemVariants}>
               <span
                 className="inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-xs font-bold uppercase tracking-[0.22em]"
                 style={{
@@ -107,10 +124,10 @@ export default async function SignInPage({
                 <span className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: BRAND }} />
                 Meeting Flow
               </span>
-            </div>
+            </motion.div>
 
             {/* Heading */}
-            <div className="animate-fade-up-soft space-y-4" style={{ animationDelay: "120ms" }}>
+            <motion.div variants={itemVariants} className="space-y-4">
               <h1
                 className="text-white"
                 style={{
@@ -141,12 +158,12 @@ export default async function SignInPage({
                 Sign in to sync your automated notes, manage integrations, and keep your
                 meeting insights everywhere you work.
               </p>
-            </div>
+            </motion.div>
 
             {/* Jump-back CTA pill */}
-            <div className="animate-fade-up-soft" style={{ animationDelay: "180ms" }}>
+            <motion.div variants={itemVariants}>
               <a
-                href="/app"
+                href="/dashboard"
                 className="group inline-flex items-center gap-2.5 rounded-full border px-4 py-2.5 text-sm text-slate-300 transition-all hover:text-white"
                 style={{
                   borderColor: `${BRAND}25`,
@@ -161,20 +178,16 @@ export default async function SignInPage({
                 </span>
                 Jump right back into your workspace
               </a>
-            </div>
+            </motion.div>
 
             {/* Feature cards */}
-            <div
-              className="grid grid-cols-2 gap-3 animate-fade-up-soft"
-              style={{ animationDelay: "240ms" }}
-            >
-              {highlights.map(({ icon: Icon, title, description }, index) => (
-                <div
+            <motion.div variants={containerVariants} className="grid grid-cols-2 gap-3">
+              {highlights.map(({ icon: Icon, title, description }) => (
+                <motion.div
                   key={title}
+                  variants={cardVariants}
                   className="group relative overflow-hidden rounded-2xl border border-white/[0.07] bg-white/[0.03] p-4 transition-all duration-500 hover:-translate-y-1 hover:border-white/[0.14] hover:bg-white/[0.06]"
-                  style={{ animationDelay: `${280 + index * 80}ms` }}
                 >
-                  {/* Top shimmer line */}
                   <div
                     className="absolute inset-x-0 top-0 h-px opacity-0 transition-opacity duration-300 group-hover:opacity-100"
                     style={{ background: `linear-gradient(90deg, transparent, ${BRAND}60, transparent)` }}
@@ -195,15 +208,19 @@ export default async function SignInPage({
                   <p className="text-xs leading-relaxed text-[#6b7280] group-hover:text-[#8b8f9a] transition-colors duration-300">
                     {description}
                   </p>
-                </div>
+                </motion.div>
               ))}
-            </div>
-          </section>
+            </motion.div>
+          </motion.section>
 
           {/* ── Auth form column ──────────────────────────────────── */}
-          <div className="animate-fade-up-soft" style={{ animationDelay: "160ms" }}>
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5, delay: 0.2, ease: "easeOut" }}
+          >
             <AuthForm />
-          </div>
+          </motion.div>
         </div>
       </main>
 

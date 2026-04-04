@@ -86,14 +86,14 @@ export function UseCases() {
         >
           <span
             className="text-[#f5a40d] text-sm uppercase tracking-[0.2em] block mb-4"
-            style={{ fontFamily: "'Inter', sans-serif", fontWeight: 600 }}
+            style={{ fontFamily: "var(--font-body)", fontWeight: 600 }}
           >
             Use Cases
           </span>
           <h2
             className="text-white"
             style={{
-              fontFamily: "'Syne', sans-serif",
+              fontFamily: "var(--font-display)",
               fontWeight: 800,
               fontSize: "clamp(2rem, 4vw, 3rem)",
             }}
@@ -123,7 +123,7 @@ export function UseCases() {
                   ? "bg-[#f5a40d]/15 border border-[#f5a40d]/40 text-[#f5a40d]"
                   : "border border-[#1f1f1f] text-[#6b7280] hover:border-[#2a2a2a] hover:text-[#9ca3af]"
               }`}
-              style={{ fontFamily: "'Inter', sans-serif", fontWeight: 500 }}
+              style={{ fontFamily: "var(--font-body)", fontWeight: 500 }}
             >
               <span>{c.emoji}</span>
               {c.label}
@@ -145,7 +145,7 @@ export function UseCases() {
             <h3
               className="text-white mb-4"
               style={{
-                fontFamily: "'Syne', sans-serif",
+                fontFamily: "var(--font-display)",
                 fontWeight: 700,
                 fontSize: "1.7rem",
               }}
@@ -154,7 +154,7 @@ export function UseCases() {
             </h3>
             <p
               className="text-[#6b7280] mb-8 leading-relaxed"
-              style={{ fontFamily: "'Inter', sans-serif", fontSize: "1rem" }}
+              style={{ fontFamily: "var(--font-body)", fontSize: "1rem" }}
             >
               {current.description}
             </p>
@@ -166,7 +166,7 @@ export function UseCases() {
                   </div>
                   <span
                     className="text-[#9ca3af] text-sm"
-                    style={{ fontFamily: "'Inter', sans-serif" }}
+                    style={{ fontFamily: "var(--font-body)" }}
                   >
                     {point}
                   </span>
@@ -177,7 +177,7 @@ export function UseCases() {
               className="mt-10 flex items-center gap-2 px-7 py-3.5 rounded-xl text-black text-sm relative overflow-hidden group/btn"
               style={{
                 background: "linear-gradient(135deg, #f5a40d, #f5a40d)",
-                fontFamily: "'Inter', sans-serif",
+                fontFamily: "var(--font-body)",
                 fontWeight: 700,
                 boxShadow: "0 8px 25px rgba(245,164,13,0.25)"
               }}
@@ -217,11 +217,11 @@ export function UseCases() {
             >
               <div className="flex items-center gap-2 mb-2">
                 <div className="w-2 h-2 rounded-full bg-[#f5a40d] shadow-[0_0_8px_#f5a40d] animate-pulse" />
-                <span className="text-[#f5a40d] text-xs uppercase tracking-widest" style={{ fontFamily: "'Inter', sans-serif", fontWeight: 700 }}>
+                <span className="text-[#f5a40d] text-xs uppercase tracking-widest" style={{ fontFamily: "var(--font-body)", fontWeight: 700 }}>
                   AI Response Ready
                 </span>
               </div>
-              <p className="text-[#e5e7eb] text-sm leading-relaxed" style={{ fontFamily: "'Inter', sans-serif" }}>
+              <p className="text-[#e5e7eb] text-sm leading-relaxed" style={{ fontFamily: "var(--font-body)" }}>
                 "Our ARR grew 3x in 12 months, driven by reducing customer acquisition cost by 40% through..."
               </p>
             </motion.div>

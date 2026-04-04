@@ -70,7 +70,8 @@ export function CTASection() {
               fontWeight: 800,
               fontSize: 'clamp(2rem, 5vw, 3.5rem)',
               lineHeight: 1.1,
-              letterSpacing: '-0.02em'
+              letterSpacing: '-0.02em',
+              fontFamily: 'var(--font-display)'
             }}
           >
             Your next meeting could{" "}
@@ -94,6 +95,7 @@ export function CTASection() {
               lineHeight: 1.6,
               letterSpacing: '0.01em',
               maxWidth: "560px",
+              fontFamily: 'var(--font-body)'
             }}
           >
             Join 2,400+ professionals using MeetingFlow to show up sharper, 
@@ -144,7 +146,7 @@ export function CTASection() {
                 <div
                   className="text-white mb-2 tracking-tight drop-shadow-[0_0_15px_rgba(245,164,13,0.3)]"
                   style={{
-                    fontFamily: "'Syne', sans-serif",
+                    fontFamily: "var(--font-display)",
                     fontWeight: 800,
                     fontSize: "clamp(1.8rem, 3vw, 2.5rem)",
                   }}
@@ -153,7 +155,7 @@ export function CTASection() {
                 </div>
                 <div
                   className="text-[#f5a40d] text-xs font-semibold uppercase tracking-widest"
-                  style={{ fontFamily: "'Inter', sans-serif" }}
+                  style={{ fontFamily: "var(--font-body)" }}
                 >
                   {stat.label}
                 </div>

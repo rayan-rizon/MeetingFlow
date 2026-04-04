@@ -2,7 +2,19 @@
 
 import { useState } from "react";
 
-export function BillingActions() {
+import { PRICING_PLANS } from "@/app/pricing/PricingClient";
+
+type Plan = {
+  id: string;
+  name: string;
+  sort_order: number;
+  price_usd_cents: number;
+  credit_limit: number;
+  usage_limit_minutes: number;
+  features: Record<string, any> | null;
+};
+
+export function BillingActions({ plans, currentPlanId }: { plans: Plan[], currentPlanId: string }) {
   const [loading, setLoading] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -54,23 +66,10 @@ export function BillingActions() {
   return (
     <div className="space-y-6">
       <div className="grid gap-4 md:grid-cols-3">
-        {[
-          { 
-            id: "starter", 
-            name: "Starter",
-            description: "A minimal package designed to let you dip your toes in before committing."
-          },
-          { 
-            id: "pro", 
-            name: "Pro",
-            description: "The ideal balance of credits and features for everyday professionals."
-          },
-          { 
-            id: "premium", 
-            name: "Premium",
-            description: "Maximum intelligence credits and runtime for power users who need it all."
-          }
-        ].map((plan) => (
+        {plans.filter(p => p.price_usd_cents > 0).map((plan) => {
+          const staticPlan = PRICING_PLANS.find((sp) => sp.id === plan.id);
+          const desc = plan.features?.description || staticPlan?.description || "Experience Meeting Flow with higher limits.";
+          return (
           <div
             key={plan.id}
             className="rounded-3xl border border-white/5 bg-white/[0.01] p-6 hover:bg-white/[0.03] flex flex-col justify-between transition-colors"
@@ -78,7 +77,7 @@ export function BillingActions() {
             <div>
               <h3 className="font-display font-medium text-3xl text-white">{plan.name}</h3>
               <p className="mt-3 text-[13px] leading-relaxed text-slate-400">
-                {plan.description}
+                {desc}
               </p>
             </div>
             <div className="mt-6 flex flex-wrap gap-2">
@@ -100,7 +99,8 @@ export function BillingActions() {
               </button>
             </div>
           </div>
-        ))}
+          );
+        })}
       </div>
 
       <div className="rounded-3xl border border-white/5 bg-white/[0.01] p-8 hover:bg-white/[0.03] transition-colors group">

@@ -86,14 +86,14 @@ export function Pricing() {
         >
           <span
             className="text-[#f5a40d] text-sm uppercase tracking-[0.2em] block mb-4"
-            style={{ fontFamily: "'Inter', sans-serif", fontWeight: 600 }}
+            style={{ fontFamily: "var(--font-body)", fontWeight: 600 }}
           >
             Pricing
           </span>
           <h2
             className="text-white"
             style={{
-              fontFamily: "'Syne', sans-serif",
+              fontFamily: "var(--font-display)",
               fontWeight: 800,
               fontSize: "clamp(2rem, 4vw, 3rem)",
             }}
@@ -112,7 +112,7 @@ export function Pricing() {
           </h2>
           <p
             className="text-[#6b7280] mt-4 max-w-xl mx-auto"
-            style={{ fontFamily: "'Inter', sans-serif", fontSize: "1rem", lineHeight: 1.7 }}
+            style={{ fontFamily: "var(--font-body)", fontSize: "1rem", lineHeight: 1.7 }}
           >
             Credit-based system with no hidden fees. Every plan includes a 7-day free trial. 
             Cancel anytime.
@@ -122,7 +122,7 @@ export function Pricing() {
           <div className="flex items-center justify-center gap-3 mt-8">
             <span
               className={`text-sm transition-colors ${!annual ? "text-white" : "text-[#4b5563]"}`}
-              style={{ fontFamily: "'Inter', sans-serif" }}
+              style={{ fontFamily: "var(--font-body)" }}
             >
               Monthly
             </span>
@@ -140,7 +140,7 @@ export function Pricing() {
             </button>
             <span
               className={`text-sm transition-colors ${annual ? "text-white" : "text-[#4b5563]"}`}
-              style={{ fontFamily: "'Inter', sans-serif" }}
+              style={{ fontFamily: "var(--font-body)" }}
             >
               Annual{" "}
               <span className="text-[#f5a40d] text-xs ml-1">Save 20%</span>
@@ -174,7 +174,7 @@ export function Pricing() {
                     className="flex items-center gap-1.5 px-5 py-2 rounded-full text-black text-xs"
                     style={{
                       background: "linear-gradient(135deg, #f5a40d, #f5a40d)",
-                      fontFamily: "'Inter', sans-serif",
+                      fontFamily: "var(--font-body)",
                       fontWeight: 700,
                       letterSpacing: "0.5px",
                     }}
@@ -189,7 +189,7 @@ export function Pricing() {
                 <h3
                   className="text-white mb-1"
                   style={{
-                    fontFamily: "'Syne', sans-serif",
+                    fontFamily: "var(--font-display)",
                     fontWeight: 700,
                     fontSize: "1.2rem",
                   }}
@@ -198,14 +198,14 @@ export function Pricing() {
                 </h3>
                 <p
                   className="text-[#6b7280] text-sm mb-5"
-                  style={{ fontFamily: "'Inter', sans-serif" }}
+                  style={{ fontFamily: "var(--font-body)" }}
                 >
                   {plan.description}
                 </p>
                 <div className="flex items-baseline gap-1">
                   <span
                     style={{
-                      fontFamily: "'Syne', sans-serif",
+                      fontFamily: "var(--font-display)",
                       fontWeight: 800,
                       fontSize: "2.8rem",
                       color: plan.popular ? "#f5a40d" : "white",
@@ -216,7 +216,7 @@ export function Pricing() {
                   </span>
                   <span
                     className="text-[#4b5563] text-sm"
-                    style={{ fontFamily: "'Inter', sans-serif" }}
+                    style={{ fontFamily: "var(--font-body)" }}
                   >
                     /mo
                   </span>
@@ -227,7 +227,7 @@ export function Pricing() {
                     style={{
                       borderColor: plan.popular ? "rgba(245,164,13,0.3)" : "#252525",
                       color: plan.popular ? "#f5a40d" : "#4b5563",
-                      fontFamily: "'Inter', sans-serif",
+                      fontFamily: "var(--font-body)",
                     }}
                   >
                     ⚡ {plan.credits.toLocaleString()} credits/mo
@@ -244,7 +244,7 @@ export function Pricing() {
                     />
                     <span
                       className="text-[#9ca3af] text-sm"
-                      style={{ fontFamily: "'Inter', sans-serif" }}
+                      style={{ fontFamily: "var(--font-body)" }}
                     >
                       {feat}
                     </span>
@@ -255,7 +255,7 @@ export function Pricing() {
               <button
                 className="w-full py-4 rounded-xl text-sm transition-all duration-300 relative overflow-hidden group/btn"
                 style={{
-                  fontFamily: "'Inter', sans-serif",
+                  fontFamily: "var(--font-body)",
                   fontWeight: 600,
                   ...(plan.popular
                     ? {
@@ -292,7 +292,7 @@ export function Pricing() {
         >
           <h4
             className="text-white mb-6 text-center"
-            style={{ fontFamily: "'Syne', sans-serif", fontWeight: 700, fontSize: "1.1rem" }}
+            style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: "1.1rem" }}
           >
             Credit Usage Reference
           </h4>
@@ -304,13 +304,13 @@ export function Pricing() {
               >
                 <span
                   className="text-[#9ca3af] text-sm"
-                  style={{ fontFamily: "'Inter', sans-serif" }}
+                  style={{ fontFamily: "var(--font-body)" }}
                 >
                   {item.action}
                 </span>
                 <span
                   className="text-[#f5a40d] text-sm"
-                  style={{ fontFamily: "'Inter', sans-serif", fontWeight: 600 }}
+                  style={{ fontFamily: "var(--font-body)", fontWeight: 600 }}
                 >
                   {item.cost}
                 </span>

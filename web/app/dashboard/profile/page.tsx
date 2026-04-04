@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
@@ -25,18 +25,11 @@ import {
   Loader2,
 } from "lucide-react";
 import Link from "next/link";
+import { DashboardSkeleton } from "@/components/app/dashboard-skeleton";
 
-type Tab = "account" | "billing" | "affiliate";
+type Tab = "account" | "affiliate";
 
-type Plan = {
-  id: string;
-  name: string;
-  sort_order: number;
-  price_usd_cents: number;
-  credit_limit: number;
-  usage_limit_minutes: number;
-  features: Record<string, boolean> | null;
-};
+
 
 function getInitials(name: string | null | undefined, email: string | null | undefined): string {
   if (name) {
@@ -60,47 +53,38 @@ function getAvatarGradient(initials: string) {
 }
 
 export default function ProfilePage() {
-  const [activeTab, setActiveTab] = useState<Tab>("account");
   const [userData, setUserData] = useState<any>(null);
-  const [plans, setPlans] = useState<Plan[]>([]);
-  const [subscription, setSubscription] = useState<any>(null);
-  const [usage, setUsage] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
-  const supabase = createClient();
+  const supabase = useMemo(() => createClient(), []);
   const router = useRouter();
 
-  const fetchData = useCallback(async () => {
-    setLoading(true);
-    const { data: { user } } = await supabase.auth.getUser();
-
-    const [
-      { data: sub },
-      { data: usageSummary },
-      { data: plansData },
-    ] = await Promise.all([
-      supabase.from("user_subscriptions").select("plan_id,status,current_period_end,current_period_start,cancel_at_period_end").maybeSingle(),
-      supabase.from("usage_summaries").select("total_minutes,total_requests,total_credits,period_start").order("period_start", { ascending: false }).limit(1).maybeSingle(),
-      supabase.from("subscription_plans").select("id,name,sort_order,price_usd_cents,credit_limit,usage_limit_minutes,features").eq("is_active", true).order("sort_order"),
-    ]);
-
-    setUserData(user);
-    setSubscription(sub);
-    setUsage(usageSummary);
-    setPlans((plansData as Plan[]) ?? []);
-    setLoading(false);
-  }, [supabase]);
-
   useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+    let cancelled = false;
 
-  const showAffiliate = process.env.NEXT_PUBLIC_AFFILIATE_ENABLED === "true";
-  const tabs: { id: Tab; label: string }[] = [
-    { id: "account", label: "Your Account" },
-    { id: "billing", label: "Billing" },
-    ...(showAffiliate ? [{ id: "affiliate" as Tab, label: "Affiliate" }] : []),
-  ];
+    async function fetchData() {
+      setLoading(true);
+      try {
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+
+        if (!cancelled) {
+          setUserData(user);
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }
+
+    fetchData();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [supabase]);
 
   return (
     <motion.div
@@ -110,40 +94,11 @@ export default function ProfilePage() {
       className="space-y-8"
     >
       {/* Page header */}
-      <div>
-        <p className="text-[10px] font-black uppercase tracking-[0.3em] text-ember-400 mb-2">
-          Settings
-        </p>
-        <h1 className="font-display text-3xl font-bold tracking-tight text-white md:text-4xl">
-          Profile
-        </h1>
-      </div>
+      <h1 className="font-display text-2xl font-bold tracking-tight text-white">
+        Profile
+      </h1>
 
-      {/* Tab bar */}
-      <div className="flex items-center gap-1 border-b border-white/10 pb-0">
-        {tabs.map((tab) => (
-          <button
-            key={tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            className={`relative px-5 py-3 text-sm font-semibold transition-colors duration-200 ${
-              activeTab === tab.id
-                ? "text-white"
-                : "text-slate-400 hover:text-slate-200"
-            }`}
-          >
-            {tab.label}
-            {activeTab === tab.id && (
-              <motion.div
-                layoutId="profile-tab-indicator"
-                className="absolute bottom-0 left-0 right-0 h-[2px] bg-ember-400 rounded-full"
-                transition={{ type: "spring", stiffness: 400, damping: 35 }}
-              />
-            )}
-          </button>
-        ))}
-      </div>
-
-      {/* Tab content */}
+      {/* Content */}
       <AnimatePresence mode="wait">
         {loading ? (
           <motion.div
@@ -151,27 +106,17 @@ export default function ProfilePage() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="flex items-center justify-center py-24"
           >
-            <Loader2 className="h-6 w-6 animate-spin text-slate-500" />
+            <DashboardSkeleton />
           </motion.div>
         ) : (
           <motion.div
-            key={activeTab}
-            initial={{ opacity: 0, x: 12 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -12 }}
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -12 }}
             transition={{ duration: 0.25, ease: "easeOut" }}
           >
-            {activeTab === "account" && (
-              <AccountTab user={userData} supabase={supabase} router={router} />
-            )}
-            {activeTab === "billing" && (
-              <BillingTab subscription={subscription} usage={usage} plans={plans} />
-            )}
-            {activeTab === "affiliate" && (
-              <AffiliateTab user={userData} />
-            )}
+            <AccountTab user={userData} supabase={supabase} router={router} />
           </motion.div>
         )}
       </AnimatePresence>
@@ -377,183 +322,6 @@ function AccountTab({ user, supabase, router }: { user: any; supabase: any; rout
             <span className="font-medium">Log Out</span>
           </button>
         </div>
-      </div>
-    </div>
-  );
-}
-
-/* ─── Billing Tab ─── */
-function BillingTab({
-  subscription,
-  usage,
-  plans,
-}: {
-  subscription: any;
-  usage: any;
-  plans: Plan[];
-}) {
-  const currentPlan = plans.find((p) => p.id === (subscription?.plan_id ?? "free"));
-  const minutesUsed = usage?.total_minutes ?? 0;
-  const creditsUsed = Math.round(usage?.total_credits ?? 0);
-  const minutesLimit = currentPlan?.usage_limit_minutes ?? 0;
-  const creditsLimit = currentPlan?.credit_limit ?? 0;
-  const minutesPct = minutesLimit > 0 ? Math.min((minutesUsed / minutesLimit) * 100, 100) : 0;
-  const creditsPct = creditsLimit > 0 ? Math.min((creditsUsed / creditsLimit) * 100, 100) : 0;
-
-  function formatDate(iso: string | undefined) {
-    if (!iso) return "—";
-    return new Date(iso).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
-  }
-
-  return (
-    <div className="space-y-6 max-w-3xl">
-      {/* Current plan card */}
-      <div className="rounded-[1.5rem] border border-white/10 bg-white/[0.02] p-7 space-y-6">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500 mb-1">Current Plan</p>
-            <h2 className="text-2xl font-display font-bold text-white capitalize">
-              {currentPlan?.name ?? "Free"}
-            </h2>
-            <p className="text-sm text-emerald-400 font-semibold mt-0.5 capitalize">
-              {subscription?.status ?? "active"}
-            </p>
-          </div>
-          <div className="flex flex-col items-end gap-3">
-            <div className="rounded-full border border-ember-400/30 bg-ember-400/10 px-4 py-1.5 text-xs font-black uppercase tracking-widest text-ember-300">
-              {currentPlan?.price_usd_cents
-                ? `$${(currentPlan.price_usd_cents / 100).toFixed(2)}/mo`
-                : "Free"}
-            </div>
-          </div>
-        </div>
-
-        {/* Usage bars */}
-        <div className="grid gap-4 md:grid-cols-2">
-          <UsageBar
-            icon={<Clock className="h-3.5 w-3.5" />}
-            label="Runtime Minutes"
-            used={minutesUsed.toFixed(1)}
-            total={minutesLimit}
-            pct={minutesPct}
-            color="ember"
-          />
-          <UsageBar
-            icon={<Zap className="h-3.5 w-3.5" />}
-            label="AI Credits"
-            used={creditsUsed}
-            total={creditsLimit}
-            pct={creditsPct}
-            color="cyan"
-          />
-        </div>
-
-        {subscription?.current_period_end && (
-          <p className="text-xs text-slate-500">
-            Renews on{" "}
-            <span className="text-slate-300 font-medium">{formatDate(subscription.current_period_end)}</span>
-            {subscription.cancel_at_period_end && (
-              <span className="ml-2 text-amber-400">(Cancels at period end)</span>
-            )}
-          </p>
-        )}
-      </div>
-
-      {/* Available plans */}
-      <div className="rounded-[1.5rem] border border-white/[0.06] bg-white/[0.01] p-7">
-        <p className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500 mb-5">
-          Available Plans
-        </p>
-        <div className="space-y-3">
-          {plans.map((plan) => {
-            const isCurrent = plan.id === (subscription?.plan_id ?? "free");
-            return (
-              <motion.div
-                key={plan.id}
-                whileHover={{ scale: 1.005 }}
-                transition={{ type: "spring", stiffness: 300, damping: 25 }}
-                className={`rounded-2xl border p-4 transition-colors ${
-                  isCurrent
-                    ? "border-ember-400/40 bg-ember-400/[0.05]"
-                    : "border-white/10 bg-slate-950/30 hover:border-white/20"
-                }`}
-              >
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <h3 className="text-sm font-semibold capitalize text-white">{plan.name}</h3>
-                    {isCurrent && (
-                      <span className="rounded-full bg-ember-400/15 px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.15em] text-ember-400">
-                        Current
-                      </span>
-                    )}
-                    <p className="text-xs text-slate-400 hidden sm:block">
-                      {plan.credit_limit.toLocaleString()} credits · {plan.usage_limit_minutes} min/mo
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-3 shrink-0">
-                    <p className="text-sm font-bold text-white">
-                      {plan.price_usd_cents === 0 ? "Free" : `$${(plan.price_usd_cents / 100).toFixed(2)}/mo`}
-                    </p>
-                    {!isCurrent && (
-                      <Link
-                        href="/app/billing"
-                        className="flex items-center gap-1 text-xs font-bold text-ember-400 hover:text-ember-300 transition-colors"
-                      >
-                        Upgrade <ExternalLink className="h-3 w-3" />
-                      </Link>
-                    )}
-                  </div>
-                </div>
-              </motion.div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Manage billing CTA */}
-      <div className="flex gap-3">
-        <Link
-          href="/app/billing"
-          className="flex items-center gap-2 rounded-[1rem] border border-white/10 bg-white/[0.04] px-6 py-3 text-sm font-bold text-slate-200 hover:bg-white/[0.08] hover:text-white transition-all"
-        >
-          <CreditCard className="h-4 w-4" />
-          Manage Billing Portal
-        </Link>
-      </div>
-    </div>
-  );
-}
-
-function UsageBar({ icon, label, used, total, pct, color }: {
-  icon: React.ReactNode;
-  label: string;
-  used: string | number;
-  total: number;
-  pct: number;
-  color: "ember" | "cyan";
-}) {
-  const barColor = color === "ember" ? "bg-ember-400" : "bg-cyan-400";
-  const textColor = color === "ember" ? "text-ember-400" : "text-cyan-400";
-
-  return (
-    <div className="rounded-2xl border border-white/[0.06] bg-white/[0.02] p-5 space-y-3">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2 text-slate-400">
-          {icon}
-          <span className="text-xs font-semibold">{label}</span>
-        </div>
-        <p className={`text-sm font-display font-bold ${textColor}`}>
-          {used}<span className="text-slate-500 font-normal text-xs"> / {total}</span>
-        </p>
-      </div>
-      <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
-        <motion.div
-          initial={{ scaleX: 0 }}
-          animate={{ scaleX: pct / 100 }}
-          transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
-          style={{ transformOrigin: "left" }}
-          className={`h-full rounded-full ${barColor} shadow-[0_0_8px_currentColor] opacity-90`}
-        />
       </div>
     </div>
   );

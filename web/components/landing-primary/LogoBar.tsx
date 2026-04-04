@@ -29,7 +29,7 @@ export function LogoBar() {
               key={i}
               className="text-[#2e2e2e] whitespace-nowrap hover:text-[#f6a50d]/40 transition-colors"
               style={{
-                fontFamily: "'Syne', sans-serif",
+                fontFamily: "var(--font-display)",
                 fontWeight: 700,
                 fontSize: "1.15rem",
                 letterSpacing: "0.05em",

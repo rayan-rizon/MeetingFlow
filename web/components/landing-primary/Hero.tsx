@@ -76,7 +76,7 @@ export function Hero() {
       ? appConfig.downloads.mac
       : appConfig.downloads.windows !== "#"
         ? appConfig.downloads.windows
-        : "/app";
+        : "/dashboard";
   const isExternalDownload = primaryDownloadHref.startsWith("http");
 
   return (

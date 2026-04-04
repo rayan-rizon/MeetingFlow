@@ -20,7 +20,7 @@ export function Footer() {
               </div>
               <span
                 className="text-white"
-                style={{ fontFamily: "'Syne', sans-serif", fontWeight: 700, fontSize: "1.1rem" }}
+                style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: "1.1rem" }}
               >
                 Meeting<span className="text-[#f5a40d]">Flow</span>
               </span>
@@ -49,7 +49,7 @@ export function Footer() {
               <h5
                 className="text-white mb-4"
                 style={{
-                  fontFamily: "'Syne', sans-serif",
+                  fontFamily: "var(--font-display)",
                   fontWeight: 600,
                   fontSize: "0.875rem",
                 }}

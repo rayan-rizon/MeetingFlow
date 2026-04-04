@@ -30,7 +30,7 @@ export function Hero() {
           <span className="w-2 h-2 rounded-full bg-[#f5a40d] animate-pulse" />
           <span
             className="text-[#f5a40d]"
-            style={{ fontSize: 'var(--label-large)', fontWeight: 700, letterSpacing: '0.05em' }}
+            style={{ fontSize: 'var(--label-large)', fontWeight: 700, letterSpacing: '0.05em', fontFamily: 'var(--font-body)' }}
           >
             AI-Powered Real-Time Meeting Assistant
           </span>
@@ -47,6 +47,7 @@ export function Hero() {
             fontSize: 'clamp(2.25rem, 6vw, 3.5rem)',
             lineHeight: 1.1,
             letterSpacing: '-0.02em',
+            fontFamily: 'var(--font-display)',
           }}
         >
           Never Miss a Beat{" "}
@@ -74,6 +75,7 @@ export function Hero() {
             fontWeight: 400,
             lineHeight: 1.6,
             letterSpacing: '0.01em',
+            fontFamily: 'var(--font-body)',
           }}
         >
           MeetingFlow listens, transcribes, and generates AI-powered contextual responses in real time — 
@@ -145,7 +147,7 @@ export function Hero() {
             </div>
             <span
               className="text-[#6b7280] text-sm"
-              style={{ fontFamily: "'Inter', sans-serif" }}
+              style={{ fontFamily: "var(--font-body)" }}
             >
               Trusted by <span className="text-white">2,400+</span> professionals
             </span>
@@ -182,7 +184,7 @@ export function Hero() {
               <div className="flex-1 flex justify-center">
                 <div className="flex items-center gap-2 bg-gradient-to-r from-[#1f1f1f] to-[#161616] border border-[#2a2a2a] shadow-inner rounded-md px-4 py-1.5">
                   <div className="w-2 h-2 rounded-full bg-[#f5a40d] shadow-[0_0_8px_#f5a40d] animate-pulse" />
-                  <span className="text-[#9ca3af] text-xs font-medium tracking-wide" style={{ fontFamily: "'Inter', sans-serif" }}>
+                  <span className="text-[#9ca3af] text-xs font-medium tracking-wide" style={{ fontFamily: 'var(--font-body)' }}>
                     MeetingFlow • Listening...
                   </span>
                 </div>
@@ -196,9 +198,9 @@ export function Hero() {
                 <div className="flex items-center justify-between mb-6">
                   <div className="flex items-center gap-2">
                     <Mic className="text-[#f5a40d]" size={16} />
-                    <span className="text-[#f5a40d] text-xs uppercase tracking-[0.15em]" style={{ fontFamily: "'Inter', sans-serif", fontWeight: 700 }}>Live Transcript</span>
+                    <span className="text-[#f5a40d] text-xs uppercase tracking-[0.15em]" style={{ fontFamily: 'var(--font-body)', fontWeight: 700 }}>Live Transcript</span>
                   </div>
-                  <span className="text-[#4b5563] text-xs font-medium" style={{ fontFamily: "'Inter', sans-serif" }}>04:12</span>
+                  <span className="text-[#4b5563] text-xs font-medium" style={{ fontFamily: 'var(--font-body)' }}>04:12</span>
                 </div>
                 <div className="space-y-4">
                   {[
@@ -213,7 +215,7 @@ export function Hero() {
                       transition={{ delay: 1 + (i * 0.2) }}
                       className={`flex flex-col gap-1 ${msg.isUser ? "items-end" : "items-start"}`}
                     >
-                      <span className="text-[#6b7280] text-[10px] font-medium tracking-wide uppercase" style={{ fontFamily: "'Inter', sans-serif" }}>
+                      <span className="text-[#6b7280] text-[10px] font-medium tracking-wide uppercase" style={{ fontFamily: 'var(--font-body)' }}>
                         {msg.speaker} • {msg.time}
                       </span>
                       <div
@@ -223,7 +225,7 @@ export function Hero() {
                             : "bg-[#161616] border border-[#252525]"
                         }`}
                       >
-                        <p className="text-[#d1d5db] text-sm" style={{ fontFamily: "'Inter', sans-serif", lineHeight: 1.6 }}>
+                        <p className="text-[#d1d5db] text-sm" style={{ fontFamily: 'var(--font-body)', lineHeight: 1.6 }}>
                           {msg.text}
                         </p>
                       </div>
@@ -240,7 +242,7 @@ export function Hero() {
                         />
                       ))}
                     </div>
-                    <span className="text-[#6b7280] text-xs font-medium" style={{ fontFamily: "'Inter', sans-serif" }}>Transcribing...</span>
+                    <span className="text-[#6b7280] text-xs font-medium" style={{ fontFamily: 'var(--font-body)' }}>Transcribing...</span>
                   </div>
                 </div>
               </div>
@@ -254,11 +256,11 @@ export function Hero() {
                     <div className="w-6 h-6 rounded bg-gradient-to-br from-[#f5a40d] to-[#f5a40d] flex items-center justify-center shadow-lg shadow-[#f5a40d]/20">
                       <span className="text-black text-xs font-bold">✦</span>
                     </div>
-                    <span className="text-white text-sm font-bold tracking-wide" style={{ fontFamily: "'Inter', sans-serif" }}>AI Suggestion</span>
+                    <span className="text-white text-sm font-bold tracking-wide" style={{ fontFamily: 'var(--font-body)' }}>AI Suggestion</span>
                   </div>
                   <div className="flex items-center gap-1.5 bg-[#1a1a1a] px-2 py-1 rounded border border-[#2a2a2a]">
                     <Zap size={10} className="text-[#f5a40d]" />
-                    <span className="text-[#9ca3af] text-[10px] font-medium" style={{ fontFamily: "'Inter', sans-serif" }}>2.1s</span>
+                    <span className="text-[#9ca3af] text-[10px] font-medium" style={{ fontFamily: 'var(--font-body)' }}>2.1s</span>
                   </div>
                 </div>
                 <div className="flex-1 space-y-4">
@@ -266,7 +268,7 @@ export function Hero() {
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     transition={{ delay: 2, duration: 1 }}
-                    className="text-[#f3f4f6] text-sm leading-relaxed" style={{ fontFamily: "'Inter', sans-serif" }}
+                    className="text-[#f3f4f6] text-sm leading-relaxed" style={{ fontFamily: 'var(--font-body)' }}
                   >
                     "At Acme Corp, I designed a microservices architecture serving 50M+ requests/day. We implemented horizontal pod autoscaling and Redis caching to handle 10x traffic spikes during peak hours — achieving 99.97% uptime."
                   </motion.p>
@@ -278,14 +280,14 @@ export function Hero() {
                     className="bg-[#f5a40d]/5 border border-[#f5a40d]/10 rounded-lg p-3 flex gap-3"
                   >
                     <span className="text-lg">💡</span>
-                    <p className="text-[#9ca3af] text-xs leading-relaxed" style={{ fontFamily: "'Inter', sans-serif" }}>
+                    <p className="text-[#9ca3af] text-xs leading-relaxed" style={{ fontFamily: 'var(--font-body)' }}>
                       Mention the migration from monolith and cost savings achieved (reduced AWS bill by 30%).
                     </p>
                   </motion.div>
                 </div>
                 <div className="flex gap-3 mt-6">
-                  <button className="flex-1 py-2 rounded-lg text-xs font-medium border border-[#2a2a2a] text-[#9ca3af] hover:text-white hover:border-[#4b5563] transition-colors" style={{ fontFamily: "'Inter', sans-serif" }}>Regenerate</button>
-                  <button className="flex-1 py-2 rounded-lg text-xs font-bold bg-gradient-to-r from-[#f5a40d] to-[#f5a40d] text-black shadow-lg shadow-[#f5a40d]/20 hover:shadow-[#f5a40d]/40 transition-shadow" style={{ fontFamily: "'Inter', sans-serif" }}>Copy Script</button>
+                  <button className="flex-1 py-2 rounded-lg text-xs font-medium border border-[#2a2a2a] text-[#9ca3af] hover:text-white hover:border-[#4b5563] transition-colors" style={{ fontFamily: 'var(--font-body)' }}>Regenerate</button>
+                  <button className="flex-1 py-2 rounded-lg text-xs font-bold bg-gradient-to-r from-[#f5a40d] to-[#f5a40d] text-black shadow-lg shadow-[#f5a40d]/20 hover:shadow-[#f5a40d]/40 transition-shadow" style={{ fontFamily: 'var(--font-body)' }}>Copy Script</button>
                 </div>
               </div>
             </div>
@@ -295,14 +297,14 @@ export function Hero() {
               <div className="flex items-center gap-5">
                 <div className="flex items-center gap-1.5">
                   <div className="w-2 h-2 rounded-full bg-green-500" />
-                  <span className="text-[#6b7280] text-xs font-medium" style={{ fontFamily: "'Inter', sans-serif" }}>Gemini Pro 1.5</span>
+                  <span className="text-[#6b7280] text-xs font-medium" style={{ fontFamily: "var(--font-body)" }}>Gemini Pro 1.5</span>
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <span className="text-[#6b7280] text-xs font-medium" style={{ fontFamily: "'Inter', sans-serif" }}>🌐 EN</span>
+                  <span className="text-[#6b7280] text-xs font-medium" style={{ fontFamily: "var(--font-body)" }}>🌐 EN</span>
                 </div>
               </div>
               <div className="flex items-center gap-2 bg-[#f5a40d]/10 px-3 py-1 rounded-full border border-[#f5a40d]/20">
-                <span className="text-[#f5a40d] text-xs font-bold" style={{ fontFamily: "'Inter', sans-serif" }}>⚡ 1,240 credits</span>
+                <span className="text-[#f5a40d] text-xs font-bold" style={{ fontFamily: 'var(--font-body)' }}>⚡ 1,240 credits</span>
               </div>
             </div>
           </div>

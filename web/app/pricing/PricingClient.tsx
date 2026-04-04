@@ -24,12 +24,12 @@ const BDT_RATE = 110; // 1 USD ≈ 110 BDT
 type Currency = "USD" | "BDT";
 type Billing = "monthly" | "annual";
 
-const plans = [
+export const PRICING_PLANS = [
   {
     id: "starter",
     name: "Starter",
     badge: null,
-    description: "For occasional interviews and lighter weekly meeting prep.",
+    description: "A minimal package designed to let you dip your toes in before committing.",
     price: { monthly: 9.99, annual: 7.99 },
     bdtPrice: { monthly: 999, annual: 799 },
     featured: false,
@@ -52,13 +52,13 @@ const plans = [
   },
   {
     id: "pro",
-    name: "Professional",
-    badge: "Most Popular",
-    description: "The balanced choice for daily professionals and sales teams.",
+    name: "Pro",
+    badge: null,
+    description: "The ideal balance of credits and features for everyday professionals.",
     price: { monthly: 14.99, annual: 11.99 },
     bdtPrice: { monthly: 1499, annual: 1199 },
-    featured: true,
-    color: "ember",
+    featured: false,
+    color: "slate",
     icon: <Star className="h-5 w-5" />,
     features: [
       { label: "Gemini Pro + Flash", included: true },
@@ -76,14 +76,14 @@ const plans = [
     ctaPlan: "pro",
   },
   {
-    id: "unlimited",
-    name: "Unlimited",
-    badge: "Power Users",
-    description: "Maximum allowance for executives and intensive daily schedules.",
+    id: "premium",
+    name: "Premium",
+    badge: null,
+    description: "Maximum intelligence credits and runtime for power users who need it all.",
     price: { monthly: 19.99, annual: 15.99 },
     bdtPrice: { monthly: 1999, annual: 1599 },
     featured: false,
-    color: "amber",
+    color: "slate",
     icon: <Sparkles className="h-5 w-5" />,
     features: [
       { label: "Gemini Pro 1.5 + Pro", included: true },
@@ -97,8 +97,8 @@ const plans = [
       { label: "Advanced analytics", included: true },
       { label: "Team sharing (up to 5)", included: true },
     ],
-    cta: "Go Unlimited",
-    ctaPlan: "unlimited",
+    cta: "Go Premium",
+    ctaPlan: "premium",
   },
 ];
 
@@ -166,11 +166,34 @@ function useBangladeshDetect(): { detected: boolean; ready: boolean } {
   return { detected, ready };
 }
 
-export default function PricingPageClient() {
+export default function PricingPageClient({ dbPlans = [] }: { dbPlans?: any[] }) {
   const [billing, setBilling] = useState<Billing>("monthly");
   const [currency, setCurrency] = useState<Currency>("USD");
   const [openFaq, setOpenFaq] = useState<number | null>(null);
   const { detected, ready } = useBangladeshDetect();
+
+  // Merge database plans into static UI plans
+  const mergedPlans = PRICING_PLANS.map((p) => {
+    const dbPlan = dbPlans.find((d) => d.id === p.id);
+    if (!dbPlan) return p;
+    return {
+      ...p,
+      price: {
+        monthly: dbPlan.price_usd_cents / 100,
+        annual: (dbPlan.price_usd_cents * 0.8) / 100,
+      },
+      bdtPrice: {
+        monthly: dbPlan.price_bdt_cents,
+        annual: Math.floor(dbPlan.price_bdt_cents * 0.8),
+      },
+      features: [
+        ...p.features.slice(0, 2),
+        { label: `${dbPlan.credit_limit.toLocaleString()} AI credits / mo`, included: true },
+        { label: `${dbPlan.usage_limit_minutes} min runtime / mo`, included: true },
+        ...p.features.slice(4),
+      ],
+    };
+  });
 
   // Auto-switch to BDT when Bangladesh detected
   useEffect(() => {
@@ -303,7 +326,7 @@ export default function PricingPageClient() {
 
         {/* ── Pricing cards ── */}
         <div className="grid gap-6 lg:grid-cols-3 lg:items-stretch">
-          {plans.map((plan, index) => {
+          {mergedPlans.map((plan, index) => {
             const price =
               currency === "BDT"
                 ? plan.bdtPrice[billing]
@@ -480,7 +503,7 @@ export default function PricingPageClient() {
                   <th className="p-5 text-left text-xs font-black uppercase tracking-[0.2em] text-slate-500">
                     Feature
                   </th>
-                  {plans.map((p) => (
+                  {mergedPlans.map((p) => (
                     <th
                       key={p.id}
                       className={cn(
@@ -521,7 +544,7 @@ export default function PricingPageClient() {
                           "p-5 text-center font-medium",
                           v === "—"
                             ? "text-white/20"
-                            : plans[vi].featured
+                            : mergedPlans[vi]?.featured
                               ? "text-ember-200"
                               : "text-slate-300",
                           v === "✓" && "text-emerald-400"

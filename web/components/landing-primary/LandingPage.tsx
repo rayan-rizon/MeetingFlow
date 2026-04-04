@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
-import { Navbar } from "./Navbar";
 import { Hero } from "./Hero";
 import { LogoBar } from "./LogoBar";
 
@@ -84,7 +83,6 @@ export function LandingPage() {
         scrollBehavior: "smooth",
       }}
     >
-      <Navbar />
       <main>
         <Hero />
         <LogoBar />

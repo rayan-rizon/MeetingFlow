@@ -195,8 +195,8 @@ export function HowItWorks() {
           className="mt-12 mx-auto max-w-2xl"
         >
           <div className="flex items-center justify-between mb-2">
-            <span className="text-[#4b5563] text-xs" style={{ fontFamily: "'Inter', sans-serif" }}>Meeting starts</span>
-            <span className="text-[#f5a40d] text-xs" style={{ fontFamily: "'Inter', sans-serif" }}>Response in ~2-3s</span>
+            <span className="text-[#4b5563] text-xs" style={{ fontFamily: "var(--font-body)" }}>Meeting starts</span>
+            <span className="text-[#f5a40d] text-xs" style={{ fontFamily: "var(--font-body)" }}>Response in ~2-3s</span>
           </div>
           <div className="h-1.5 bg-[#1a1a1a] rounded-full overflow-hidden">
             <motion.div
@@ -212,7 +212,7 @@ export function HowItWorks() {
           </div>
           <div className="flex justify-between mt-1">
             {["Audio Capture", "VAD", "Transcription", "AI Generation", "Display"].map((label) => (
-              <span key={label} className="text-[#2d2d2d] text-xs hidden sm:block" style={{ fontFamily: "'Inter', sans-serif" }}>
+              <span key={label} className="text-[#2d2d2d] text-xs hidden sm:block" style={{ fontFamily: "var(--font-body)" }}>
                 {label}
               </span>
             ))}

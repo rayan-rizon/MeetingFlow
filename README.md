@@ -32,7 +32,14 @@ windows/MeetingFlow.Core/      Shared Windows-side support library
 shared/crates/core/            Rust shared core
 shared/bindings/               Generated Swift and C# bindings
 docs/                          Maintained contributor documentation
+web/                           Primary Next.js web app served on port 3000
+landing page/                  Isolated Vite prototype served on port 5173
 ```
+
+## Web Front Ends
+
+- `web/` is the canonical web app. Use this for the active landing page, auth, billing, and app routes.
+- `landing page/` is an isolated prototype. Keep it separate from the main app while you finish work, then remove it when you no longer need it.
 
 ## Platform Requirements
 

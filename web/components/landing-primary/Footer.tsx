@@ -27,13 +27,12 @@ const baseFooterLinks: Record<string, FooterLink[]> = {
   Company: [
     { label: "Sign In", href: "/sign-in" },
     { label: "Pricing Page", href: "/pricing" },
-    { label: "Workspace", href: "/app" },
-    { label: "Account Setup", href: "/app/setup" }
+    { label: "Dashboard", href: "/dashboard" }
   ],
   Support: [
     { label: "Account Access", href: "/sign-in" },
     { label: "Reset Password", href: "/reset-password" },
-    { label: "Billing", href: "/app/billing" },
+    { label: "Billing", href: "/dashboard/billing" },
     { label: "Privacy Section", href: "/#privacy" }
   ],
   "Use Cases": [
@@ -53,7 +52,7 @@ export function Footer() {
       ? appConfig.downloads.mac
       : appConfig.downloads.windows !== "#"
         ? appConfig.downloads.windows
-        : "/app";
+        : "/dashboard";
 
   const isExternalDownload = primaryDownloadHref.startsWith("http");
 
@@ -83,7 +82,7 @@ export function Footer() {
               </div>
               <span
                 className="text-white"
-                style={{ fontFamily: "'Syne', sans-serif", fontWeight: 700, fontSize: "1.1rem" }}
+                style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: "1.1rem" }}
               >
                 Meeting<span className="text-[#f6a50d]">Flow</span>
               </span>
@@ -116,7 +115,7 @@ export function Footer() {
               <h5
                 className="text-white mb-4"
                 style={{
-                  fontFamily: "'Syne', sans-serif",
+                  fontFamily: "var(--font-display)",
                   fontWeight: 600,
                   fontSize: "0.95rem",
                 }}

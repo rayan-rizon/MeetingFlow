@@ -21,6 +21,8 @@ export function Navbar() {
   const [scrolled, setScrolled] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [currentHash, setCurrentHash] = useState("");
+  const [hoveredLink, setHoveredLink] = useState<string | null>(null);
   const pathname = usePathname();
   const { scrollY } = useScroll();
 
@@ -40,12 +42,35 @@ export function Navbar() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const syncHash = () => {
+      setCurrentHash(window.location.hash);
+    };
+
+    syncHash();
+    window.addEventListener("hashchange", syncHash);
+
+    return () => {
+      window.removeEventListener("hashchange", syncHash);
+    };
+  }, []);
+
+  const isLinkActive = (href: string): boolean => {
+    if (href === "/") {
+      return currentHash === "";
+    }
+    const hash = href.split("#")[1];
+    return currentHash === `#${hash}`;
+  };
+
   const primaryDownloadHref =
     appConfig.downloads.mac !== "#"
       ? appConfig.downloads.mac
       : appConfig.downloads.windows !== "#"
         ? appConfig.downloads.windows
-        : "/app";
+        : "/dashboard";
 
   const isExternalDownload = primaryDownloadHref.startsWith("http");
   const utilityLink =
@@ -90,25 +115,51 @@ export function Navbar() {
 
         {/* Desktop links */}
         <div className="hidden md:flex items-center gap-2">
-          {links.map((link) => (
-            <a
-              key={link.label}
-              href={link.href}
-              className="relative px-5 py-2.5 rounded-full text-[#9ca3af] font-medium transition-all duration-300 hover:text-white group overflow-hidden"
-              style={{ fontSize: "0.95rem" }}
-            >
-              {/* Glassmorphism hover background */}
-              <span className="absolute inset-0 rounded-full bg-white/[0.04] border border-white/[0.1] opacity-0 group-hover:opacity-100 transition-all duration-300 scale-95 group-hover:scale-100" />
-              
-              {/* Brand gradient line on hover */}
-              <span
-                className="absolute bottom-1.5 left-1/2 -translate-x-1/2 h-[2px] w-0 group-hover:w-1/3 transition-all duration-300 rounded-full"
-                style={{ background: `linear-gradient(90deg, transparent, ${BRAND}, transparent)` }}
-              />
-              
-              <span className="relative z-10">{link.label}</span>
-            </a>
-          ))}
+          {links.map((link) => {
+            const active = isLinkActive(link.href);
+            const isHovered = hoveredLink === link.label;
+            return (
+              <a
+                key={link.label}
+                href={link.href}
+                onMouseEnter={() => setHoveredLink(link.label)}
+                onMouseLeave={() => setHoveredLink(null)}
+                className={`relative px-5 py-2.5 rounded-full font-medium transition-colors duration-200 group overflow-hidden ${
+                  active
+                    ? "text-white"
+                    : "text-[#9ca3af] hover:text-white"
+                }`}
+                style={{ fontSize: "0.95rem" }}
+              >
+                {/* Smooth background transition */}
+                {(active || isHovered) && (
+                  <span
+                    className="absolute inset-0 rounded-full border border-white/[0.1] bg-white/[0.04]"
+                    style={{
+                      opacity: active ? 0.08 : 0.04,
+                      transition: "opacity 200ms ease-out",
+                    }}
+                  />
+                )}
+                
+                {/* Smooth glowing underline */}
+                {(active || isHovered) && (
+                  <span
+                    className="absolute bottom-1.5 left-1/2 -translate-x-1/2 h-[2px] rounded-full"
+                    style={{
+                      width: "33%",
+                      background: `linear-gradient(90deg, transparent, ${BRAND}, transparent)`,
+                      boxShadow: `0 0 8px ${BRAND}cc, 0 0 16px ${BRAND}88, 0 0 24px ${BRAND}44`,
+                      opacity: active ? 1 : 0.6,
+                      transition: "opacity 200ms ease-out",
+                    }}
+                  />
+                )}
+                
+                <span className="relative z-10">{link.label}</span>
+              </a>
+            );
+          })}
         </div>
 
         {/* Desktop CTAs */}

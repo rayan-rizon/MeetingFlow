@@ -71,7 +71,7 @@ export function AuthForm() {
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
   const requestedPlan = searchParams.get("plan");
-  const next = searchParams.get("next") ?? "/app";
+  const next = searchParams.get("next") ?? "/dashboard";
 
   const [mode, setMode] = useState<Mode>("signin");
   const [fullName, setFullName] = useState("");

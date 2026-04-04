@@ -44,7 +44,7 @@ export default async function BillingPage() {
 
   return (
     <div className="space-y-8">
-      <div className="grid gap-6 lg:grid-cols-[0.95fr_1.05fr]">
+      <div className="grid gap-6 lg:grid-cols-2">
         {/* Current subscription card */}
         <div className="rounded-[1.75rem] border border-white/5 bg-white/[0.02] p-8 hover:bg-white/[0.03] transition-colors group shadow-panel">
           <p className="text-[10px] uppercase font-black tracking-[0.2em] text-slate-500 mb-2">
@@ -104,55 +104,39 @@ export default async function BillingPage() {
           </div>
         </div>
 
-          {/* Available plans card */}
-        <div className="rounded-[1.75rem] border border-white/5 bg-white/[0.01] p-8 shadow-panel hover:bg-white/[0.02] transition-colors">
-          <p className="text-[10px] uppercase font-black tracking-[0.2em] text-slate-500 mb-6">
-            Available plans
-          </p>
-          <div className="mt-5 space-y-3">
-            {(typedPlans ?? []).map((plan) => {
-              const isCurrent =
-                plan.id === (subscription?.plan_id ?? "free");
-              return (
-                <div
-                  key={plan.id}
-                  className={`rounded-2xl border p-4 transition-colors ${
-                    isCurrent
-                      ? "border-[#f6a50d]/40 bg-[#f6a50d]/[0.06]"
-                      : "border-white/10 bg-slate-950/30"
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex-1 min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-base font-semibold capitalize text-white">
-                          {plan.name}
-                        </h3>
-                        {isCurrent && (
-                          <span className="rounded-full bg-[#f6a50d]/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.18em] text-[#f6a50d]">
-                            Current
-                          </span>
-                        )}
-                      </div>
-                      <p className="mt-0.5 text-xs text-slate-400">
-                        {plan.credit_limit.toLocaleString()}{" "}
-                        credits &middot; {plan.usage_limit_minutes} min/mo
-                      </p>
-                    </div>
-                    <div className="shrink-0 text-right">
-                      <p className="text-sm font-bold text-white">
-                        {formatPrice(plan.price_usd_cents)}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
+        {/* Quick Actions / Plan Summary */}
+        <div className="rounded-[1.75rem] border border-white/5 bg-white/[0.01] p-8 shadow-panel hover:bg-white/[0.02] transition-colors flex flex-col justify-between">
+          <div>
+            <p className="text-[10px] uppercase font-black tracking-[0.2em] text-slate-500 mb-4">
+              Plan Management
+            </p>
+            <h3 className="font-display font-medium text-2xl text-white">
+              {currentPlan && currentPlan.price_usd_cents > 0 ? "Manage your subscription" : "Upgrade your plan"}
+            </h3>
+            <p className="mt-2 text-sm text-slate-400">
+              {currentPlan && currentPlan.price_usd_cents > 0 
+                ? "View available plans below or manage your billing settings through the Stripe portal."
+                : "You're currently on the Free plan. Upgrade to unlock more credits and features."}
+            </p>
+          </div>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <a 
+              href="#upgrade-plans"
+              className="inline-flex items-center rounded-xl bg-ember-500 hover:bg-ember-400 px-5 py-2.5 text-xs font-bold text-slate-950 transition-colors"
+            >
+              {currentPlan && currentPlan.price_usd_cents > 0 ? "Change Plan" : "View Plans"}
+            </a>
+            <a 
+              href="#billing-portal"
+              className="inline-flex items-center rounded-xl border border-white/10 bg-transparent hover:bg-white/5 px-5 py-2.5 text-xs font-bold text-slate-200 transition-colors"
+            >
+              Billing Portal
+            </a>
           </div>
         </div>
       </div>
 
-      <BillingActions />
+      <BillingActions plans={typedPlans ?? []} currentPlanId={subscription?.plan_id ?? "free"} />
     </div>
   );
 }

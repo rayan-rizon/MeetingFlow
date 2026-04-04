@@ -1,7 +1,11 @@
 
-  # Create app landing page
+  # Isolated Vite Landing Page Prototype
 
-  This is a code bundle for Create app landing page. The original project is available at https://www.figma.com/design/H261MwRm73yX2jqyNW2g15/Create-app-landing-page.
+  This folder is an isolated landing page prototype. It is not the primary web app.
+
+  The original design source is available at https://www.figma.com/design/H261MwRm73yX2jqyNW2g15/Create-app-landing-page.
+
+  Use this only while you are comparing or refining the prototype. The main product web app lives in `web/` and is the version served on port 3000.
 
   ## Running the code
 

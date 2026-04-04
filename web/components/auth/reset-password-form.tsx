@@ -40,7 +40,7 @@ export function ResetPasswordForm() {
 
       setSuccess("Password updated. Redirecting to your account.");
       setTimeout(() => {
-        router.push("/app");
+        router.push("/dashboard");
         router.refresh();
       }, 900);
     } catch (caught) {
