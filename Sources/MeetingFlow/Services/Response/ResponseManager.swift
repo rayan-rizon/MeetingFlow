@@ -62,6 +62,7 @@ public final class ResponseManager: ObservableObject {
     private var alternativesTask: Task<Void, Never>?
     private var usageRefreshTask: Task<Void, Never>?
     private var speculativeTask: Task<Void, Never>?
+    private var clearStreamingTask: Task<Void, Never>?
     private var speculativePartialText: String?
     private var speculativeResponse: String?
     private var alternativesRequestID: Int = 0
@@ -500,9 +501,11 @@ public final class ResponseManager: ObservableObject {
                         }
                     }
 
-                    // Flush token buffer every ~16ms (≈60fps) for smooth word-by-word reveal
+                    // Flush token buffer every ~16ms (≈60fps) for smooth word-by-word reveal.
+                    // Delay initial UI flush until 100+ characters to buffer against short degenerate streams
+                    // (like echoing the prompt) ensuring they don't flash on screen before we trigger a recovery.
                     let now = Date()
-                    if now.timeIntervalSince(lastFlushTime) >= 0.016 {
+                    if fullText.count >= 100 && now.timeIntervalSince(lastFlushTime) >= 0.016 {
                         streamingText = fullText
                         EventBus.shared.publish(.responseToken(token: tokenBuffer, responseId: responseId))
                         tokenBuffer = ""
@@ -513,10 +516,15 @@ public final class ResponseManager: ObservableObject {
                 }
             }
 
-            // Flush any remaining buffered tokens
+            // Flush any remaining buffered tokens ONLY if we've already started streaming to the UI
+            // (>= 100 chars) OR if the short stream is complete and healthy enough to be accepted.
+            // This prevents the UI from freezing on 3-4 degenerate words while the background retry handles it.
             if !tokenBuffer.isEmpty {
-                streamingText = fullText
-                EventBus.shared.publish(.responseToken(token: tokenBuffer, responseId: responseId))
+                let willAccept = !streamTimedOut && !streamDegenerate && Self.shouldAcceptCompletedStream(fullText: fullText, finishedCleanly: finishedCleanly)
+                if fullText.count >= 100 || willAccept {
+                    streamingText = fullText
+                    EventBus.shared.publish(.responseToken(token: tokenBuffer, responseId: responseId))
+                }
             }
 
             streamMonitor.cancel()
@@ -940,9 +948,15 @@ public final class ResponseManager: ObservableObject {
         let totalDelay = min(max(revealMs + 800, 1500), 10000)
 
         // Clear streamingText AFTER the word-reveal animation completes.
-        Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .milliseconds(totalDelay))
-            self?.streamingText = ""
+        // We track this task to ensure we don't accidentally wipe a new incoming stream.
+        clearStreamingTask?.cancel()
+        clearStreamingTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                try await Task.sleep(for: .milliseconds(totalDelay))
+                guard !Task.isCancelled else { return }
+                self.streamingText = ""
+            } catch {}
         }
         selectedAlternativeIndex = 0
         questionsAnswered += 1
