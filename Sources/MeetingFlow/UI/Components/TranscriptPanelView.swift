@@ -36,6 +36,47 @@ enum CandidateLiveTranscriptPresentation {
 
 }
 
+enum SpeakerLiveTranscriptPresentation {
+    static func shouldShowBubble(
+        isListening: Bool,
+        liveText: String,
+        latestCommittedText: String,
+        isCloudProcessing: Bool,
+        isSpeechDetected: Bool,
+        hasRecentEnergy: Bool,
+        justCommitted: Bool
+    ) -> Bool {
+        guard isListening else { return false }
+
+        let normalizedLiveText = liveText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let normalizedCommittedText = latestCommittedText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let liveTextAlreadyHandedOff = justCommitted &&
+            !normalizedLiveText.isEmpty &&
+            !normalizedCommittedText.isEmpty &&
+            normalizedLiveText == normalizedCommittedText
+
+        if liveTextAlreadyHandedOff {
+            return false
+        }
+
+        if !normalizedLiveText.isEmpty {
+            return true
+        }
+
+        // Avoid a processing spinner immediately after the same text has already
+        // been committed into history. The committed bubble is now the source of truth.
+        if justCommitted {
+            return false
+        }
+
+        if isCloudProcessing {
+            return true
+        }
+
+        return isSpeechDetected && hasRecentEnergy
+    }
+}
+
 struct TranscriptPanelView: View {
     @ObservedObject var sttService: STTService
     @ObservedObject var contextManager: ConversationContextManager
@@ -53,23 +94,20 @@ struct TranscriptPanelView: View {
     }
 
     private var shouldShowInterviewerLiveBubble: Bool {
-        guard sttService.isListening else { return false }
-
         let hasProcessing = sttService.isSystemCloudTranscribing || sttService.isSystemTranscribing
         let hasEnergyNow = sttService.systemAudioLevel > (AppConfig.systemAudioEnergyThreshold * 0.85)
         let justCommitted = Date().timeIntervalSince(sttService.lastSpeakerCommitTime) < 0.75
-
-        if hasInterviewerTranscript || hasProcessing {
-            return true
-        }
-
-        // Avoid re-mounting an empty live bubble right after commit handoff,
-        // which appears as a short flicker duplicate before disappearing.
-        if justCommitted {
-            return false
-        }
-
-        return sttService.isSpeakerSpeechActive && hasEnergyNow
+        let latestCommittedSpeakerText = contextManager.history.last(where: { $0.speaker == .interviewer })?.text
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return SpeakerLiveTranscriptPresentation.shouldShowBubble(
+            isListening: sttService.isListening,
+            liveText: sttService.speakerPartialTranscript,
+            latestCommittedText: latestCommittedSpeakerText,
+            isCloudProcessing: hasProcessing,
+            isSpeechDetected: sttService.isSpeakerSpeechActive,
+            hasRecentEnergy: hasEnergyNow,
+            justCommitted: justCommitted
+        )
     }
 
     private var hasCandidateLiveActivity: Bool {
@@ -246,15 +284,19 @@ struct TranscriptPanelView: View {
                     .padding(.vertical, 16)
                 }
                 .onChange(of: contextManager.history.count) { _, _ in
-                    withAnimation(.linear(duration: 0.1)) {
+                    withAnimation(.easeOut(duration: 0.25)) {
                         proxy.scrollTo("transcript-bottom", anchor: .bottom)
                     }
                 }
                 .onChange(of: sttService.partialTranscript) { _, _ in
-                    proxy.scrollTo("transcript-bottom", anchor: .bottom)
+                    withAnimation(.easeOut(duration: 0.15)) {
+                        proxy.scrollTo("transcript-bottom", anchor: .bottom)
+                    }
                 }
                 .onChange(of: sttService.speakerPartialTranscript) { _, _ in
-                    proxy.scrollTo("transcript-bottom", anchor: .bottom)
+                    withAnimation(.easeOut(duration: 0.15)) {
+                        proxy.scrollTo("transcript-bottom", anchor: .bottom)
+                    }
                 }
                 .onChange(of: contextManager.pinnedTurnIDs) { _, pinnedIDs in
                     if pinnedIDs.isEmpty {
@@ -555,20 +597,22 @@ private struct LiveTranscriptBubble: View {
                             .animation(.spring(response: 0.35, dampingFraction: 0.85), value: hasText || showTextGracePeriod)
 
                         // ── Live partial text ─────────────────────────────────
-                        // InstantText: no animation — instant swap like Apple
-                        // Dictation. Animation causes crossfade "flash" on every
-                        // 300ms partial.
-                        InstantText(
-                            text: hasText ? text : lastNonEmptyText,
+                        // WordByWordText: Reveals text word-by-word with incremental
+                        // animation. Prevents the "restart from scratch" flicker
+                        // during live transcription updates.
+                        WordByWordText(
+                            fullText: hasText ? text : lastNonEmptyText,
                             fontSize: fontSize,
                             weight: .medium,
+                            speed: 0.03, // Extra fast for live feel
                             multilineAlignment: isInterviewer ? .leading : .trailing
                         )
                         .foregroundStyle(.primary.opacity(0.80))
                         .padding(.horizontal, 16)
                         .padding(.vertical, 12)
                         .opacity((hasText || showTextGracePeriod) ? 1 : 0)
-                        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: hasText || showTextGracePeriod)
+                        // Using a very subtle transition for the text container
+                        .animation(.easeOut(duration: 0.1), value: hasText || showTextGracePeriod)
                     }
                     .onChange(of: text) { _, newText in
                         if !newText.isEmpty {
@@ -650,9 +694,8 @@ private struct LiveTranscriptBubble: View {
                         }
                     )
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    // Animate container sizing smoothly as text changes, but NO crossfade
-                    .animation(.easeOut(duration: 0.15), value: text)
-                    .animation(.easeOut(duration: 0.15), value: hasText)
+                    .shadow(color: Color.black.opacity(colorScheme == .light ? 0.04 : 0.08), 
+                            radius: 4, x: 0, y: 2)
                     .id("stt-bubble-\(isInterviewer)")
                 }
             }

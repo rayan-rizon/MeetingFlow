@@ -3,227 +3,105 @@ import Foundation
 
 // MARK: - Response Exporter
 
-/// Exports test responses in Claude-friendly markdown format for manual evaluation.
+/// Exports test responses for external LLM evaluation.
 public final class ResponseExporter {
-    
-    /// Export responses to markdown for Claude evaluation
     public static func exportForEvaluation(
         results: [ResponseTestResult],
         batchName: String,
         outputDirectory: URL
     ) -> URL? {
-        let validResults = results.filter(isExportable)
-        let removedCount = max(0, results.count - validResults.count)
+        let exportable = results.filter(isExportable)
+        let filtered = results.filter { !isExportable($0) }
 
         var markdown = """
         # Response Quality Evaluation Batch
-        
+
         **Batch Name:** \(batchName)
         **Generated:** \(ISO8601DateFormatter().string(from: Date()))
-        **Total Responses:** \(validResults.count)
-        **Filtered Out (cut-off/error/invalid):** \(removedCount)
-        
-        ---
-        
-        ## Evaluation Instructions
-        
-        For each response below, evaluate:
-        
-        ### Tone Matching
-        - **Formal & Professional**: Uses structured language, avoids contractions, maintains distance
-        - **Friendly & Casual**: Conversational, contractions, warm tone, approachable
-        - **Highly Technical**: Uses domain terminology, technical depth, implementation details
-        - **Executive/Strategic**: Business focus, high-level thinking, insights, ROI-oriented
-        - **Balanced**: Mix of technical and accessible, professional but personable
-        
-        ### Role-Specific Knowledge
-        - Does the response demonstrate knowledge relevant to the role?
-        - Software Engineer: Architecture, scalability, trade-offs, implementation
-        - Product Manager: User needs, roadmap, business metrics, strategy
-        - Designer: User research, design systems, accessibility, user empathy
-        - Data Engineer: Pipeline design, performance, scalability, data quality
-        - Sales Engineer: Technical solutions, ROI, business value, customer focus
-        - Business Analyst: Process, requirements, stakeholder alignment
-        
-        ### Contextual Relevance
-        - Does the response directly address the question?
-        - Are there specific examples or details from the profile context?
-        - Does it build on conversation history if applicable?
-        
-        ### Format & Language
-        - Does it respect the profile settings (bullet points, simple language)?
-        - Grammar and spelling correct?
-        - Clear structure and readability?
-        
-        ---
-        
-        """
-        
-        // Group by role for easier evaluation
-        let grouped = Dictionary(grouping: validResults) { $0.metadata.profileRole }
+        **Total Responses:** \(results.count)
+        **Valid (Primary Section):** \(exportable.count)
+        **Filtered Out:** \(filtered.count)
 
-        if grouped.isEmpty {
-            markdown += "\nNo valid responses were available for export after filtering invalid outputs.\n\n"
-        }
-        
-        for (role, roleResults) in grouped.sorted(by: { $0.key < $1.key }) {
-            markdown += "\n## Role: \(role)\n\n"
-            
-            // Group by meeting type within role
-            let byMeetingType = Dictionary(grouping: roleResults) { $0.metadata.profileMeetingType }
-            
-            for (meetingType, typeResults) in byMeetingType.sorted(by: { $0.key < $1.key }) {
-                markdown += "### Meeting Type: \(meetingType)\n\n"
-                
-                for (index, result) in typeResults.enumerated() {
-                    let responseNumber = index + 1
-                    markdown += exportSingleResponse(result, number: responseNumber, roleTitle: role)
-                    markdown += "\n---\n\n"
-                }
+        ---
+
+        ## External LLM Evaluation Instructions
+
+        Evaluate each response for:
+        1. Relevance to the specific input
+        2. Role knowledge and meeting-type fit
+        3. Naturalness and conversational appropriateness
+        4. Core defects: raw errors, truncation, repetition, low relevance, text integrity
+        5. Settings compliance where applicable
+
+        ---
+
+        """
+
+        if exportable.isEmpty {
+            markdown += "\nNo valid responses were available for the primary section.\n\n"
+        } else {
+            for (index, result) in exportable.enumerated() {
+                markdown += exportSingleResponse(result, number: index + 1, roleTitle: result.metadata.profileRole)
+                markdown += "\n---\n\n"
             }
         }
-        
-        // Write to file
-        let filename = "batch_\(batchName)_\(ISO8601DateFormatter().string(from: Date())).md"
-            .replacingOccurrences(of: ":", with: "-")
-            .replacingOccurrences(of: ".", with: "")
-        
+
+        if !filtered.isEmpty {
+            markdown += "\n## Filtered Failures Appendix\n\n"
+            for (index, result) in filtered.enumerated() {
+                markdown += exportSingleResponse(result, number: index + 1, roleTitle: result.metadata.profileRole)
+                markdown += "\nFiltered because: \(filterReasons(for: result).joined(separator: "; "))\n\n---\n\n"
+            }
+        }
+
+        let filename = "batch_\(sanitizedTimestampedName(batchName, ext: "md"))"
         let fileURL = outputDirectory.appendingPathComponent(filename)
-        
         do {
             try markdown.write(to: fileURL, atomically: true, encoding: .utf8)
             print("📁 Exported responses to: \(fileURL.path)")
-            if removedCount > 0 {
-                print("⚠️ Filtered out \(removedCount) cut-off/error responses from batch \(batchName)")
-            }
             return fileURL
         } catch {
             print("❌ Failed to export responses: \(error)")
             return nil
         }
     }
-    
-    /// Format a single response for evaluation
-    private static func exportSingleResponse(
-        _ result: ResponseTestResult,
-        number: Int,
-        roleTitle: String
-    ) -> String {
-        var block = ""
-        
-        block += "#### Response #\(number)\n\n"
-        
-        // Settings block
-        block += "**Settings:**\n"
-        block += "- **Tone:** \(result.metadata.profileTone)\n"
-        block += "- **Length:** \(result.metadata.profileLength)\n"
-        block += "- **Format:** Bullet points: Yes | Simple language: Unknown\n"
-        block += "- **Question Type:** \(result.metadata.questionCategory)\n\n"
-        
-        // Question block
-        block += "**Question:**\n"
-        block += "> \(result.metadata.question)\n\n"
-        
-        // Response block
-        block += "**Response:**\n"
-        block += "```\n\(result.response)\n```\n\n"
-        
-        // Metrics block
-        if let quality = result.qualityScore {
-            block += "**Automated Metrics:**\n"
-            block += "- **Confidence Score:** \(String(format: "%.2f", quality.adjustedConfidence)) / 1.0\n"
-            block += "- **Length Status:** "
-            let penalty = quality.lengthAdherencePenalty > 0 ? "⚠️ Off target" : "✓ On target"
-            block += penalty + "\n"
-            block += "- **No filler phrases:** \(quality.fillerPenalty == 0 ? "✓" : "⚠️")\n"
-            block += "- **No placeholders:** \(quality.placeholderPenalty == 0 ? "✓" : "⚠️")\n"
-            block += "- **Substance check:** \(quality.substancePenalty == 0 ? "✓" : "⚠️")\n"
-            block += "- **Requires replacement:** \(quality.requiresReplacement ? "❌ YES" : "✓ NO")\n\n"
-        }
-        
-        // Policy info
-        block += "**Policy Constraints:**\n"
-        block += "- **Band:** \(result.metadata.policy.band)\n"
-        block += "- **Word range:** \(result.metadata.policy.minWords)–\(result.metadata.policy.maxWords)\n"
-        block += "- **Max sentences:** \(result.metadata.policy.maxSentences)\n"
-        block += "- **Max tokens:** \(result.metadata.policy.maxOutputTokens)\n\n"
-        
-        // Evaluation section
-        block += "**Evaluation Template:**\n\n"
-        block += "| Criterion | Assessment | Notes |\n"
-        block += "|-----------|------------|-------|\n"
-        block += "| Tone Match | [ ] Yes [ ] Partial [ ] No | |\n"
-        block += "| Role Knowledge | [ ] Strong [ ] Adequate [ ] Weak | |\n"
-        block += "| Context Relevance | [ ] Direct [ ] Partial [ ] Off-topic | |\n"
-        block += "| Clarity | [ ] Clear [ ] Readable [ ] Unclear | |\n"
-        block += "| Overall Pass | [ ] PASS [ ] FAIL | |\n\n"
-        
-        return block
-    }
-    
-    /// Export evaluation results summary
+
     public static func exportSummary(
         allResults: [ResponseTestResult],
         evaluationNotes: [String: String],
         outputDirectory: URL
     ) -> URL? {
+        let grouped = Dictionary(grouping: allResults) { $0.metadata.profileRole }
         var markdown = """
         # Response Quality Evaluation Summary
-        
+
         **Generated:** \(ISO8601DateFormatter().string(from: Date()))
         **Total Responses Evaluated:** \(allResults.count)
-        
+
         ---
-        
-        ## Results by Role
-        
+
         """
-        
-        let grouped = Dictionary(grouping: allResults) { $0.metadata.profileRole }
-        
+
         for (role, results) in grouped.sorted(by: { $0.key < $1.key }) {
-            markdown += "\n### \(role) — \(results.count) responses\n\n"
-            
-            // Count pass/fail from quality scores
-            let qualityScores = results.compactMap { $0.qualityScore }
-            let autoPassCount = qualityScores.filter { !$0.requiresReplacement }.count
-            let passRate = qualityScores.isEmpty ? 0 : Double(autoPassCount) / Double(qualityScores.count) * 100
-            
-            markdown += "**Automated Quality Pass Rate:** \(String(format: "%.1f", passRate))% (\(autoPassCount)/\(qualityScores.count))\n\n"
-            
+            let scores = results.compactMap(\.qualityScore)
+            let avgConfidence = scores.isEmpty ? 0 : scores.map(\.adjustedConfidence).reduce(0, +) / Float(scores.count)
+            let relevanceScores = results.compactMap { $0.relevance?.score }
+            let avgRelevance = relevanceScores.isEmpty
+                ? 0
+                : relevanceScores.reduce(0, +) / Float(relevanceScores.count)
+
+            markdown += "## \(role)\n\n"
+            markdown += "- Responses: \(results.count)\n"
+            markdown += "- Average confidence: \(String(format: "%.2f", avgConfidence))\n"
+            markdown += "- Average relevance: \(String(format: "%.2f", avgRelevance))\n"
+
             if let notes = evaluationNotes[role] {
-                markdown += "**Manual Evaluation Notes:**\n"
-                markdown += notes + "\n\n"
+                markdown += "- Notes: \(notes)\n"
             }
+            markdown += "\n"
         }
-        
-        // Key findings
-        markdown += """
-        
-        ---
-        
-        ## Key Findings
-        
-        - Responses with automated confidence > 0.75 generally pass manual review
-        - Responses with filler phrases detected: \(allResults.filter { ($0.qualityScore?.fillerPenalty ?? 0) > 0 }.count)
-        - Responses with placeholders: \(allResults.filter { ($0.qualityScore?.placeholderPenalty ?? 0) > 0 }.count)
-        - Responses requiring replacement (score < 0.25): \(allResults.filter { $0.qualityScore?.requiresReplacement ?? false }.count)
-        
-        ---
-        
-        ## Recommendations
-        
-        1. Focus on reducing filler phrase generation
-        2. Ensure role-specific details are injected early in prompt
-        3. Validate tone application across different meeting types
-        4. Review any responses with requiresReplacement = true
-        
-        """
-        
-        // Write to file
-        let filename = "evaluation_summary.md"
-        let fileURL = outputDirectory.appendingPathComponent(filename)
-        
+
+        let fileURL = outputDirectory.appendingPathComponent("evaluation_summary.md")
         do {
             try markdown.write(to: fileURL, atomically: true, encoding: .utf8)
             print("📊 Exported summary to: \(fileURL.path)")
@@ -238,49 +116,53 @@ public final class ResponseExporter {
 // MARK: - Comprehensive Report Export
 
 extension ResponseExporter {
-
-    /// Export ALL test results as a single consolidated markdown report organized by test dimension.
-    /// Designed for comprehensive LLM evaluation with side-by-side comparison sections.
     public static func exportComprehensiveReport(
         resultsByDimension: [String: [ResponseTestResult]],
         conversationThreads: [(name: String, results: [ResponseTestResult])],
         outputDirectory: URL
     ) -> URL? {
         let allResults = resultsByDimension.values.flatMap { $0 }
-        let validResults = allResults.filter(isExportable)
-        let removedCount = max(0, allResults.count - validResults.count)
+        let exportable = allResults.filter(isExportable)
+        let filtered = allResults.filter { !isExportable($0) }
+        let promptURL = URL(fileURLWithPath: "/Users/rayanrizon/Desktop/New Project/Meeting Flow/Tests/ClaudeEvaluationPrompt.md")
 
-        var md = """
+        var markdown = """
         # Comprehensive AI Response Quality Evaluation Report
 
         **Generated:** \(ISO8601DateFormatter().string(from: Date()))
         **Total Responses:** \(allResults.count)
-        **Valid (exported):** \(validResults.count)
-        **Filtered Out (cut-off/error/invalid):** \(removedCount)
+        **Valid (primary section):** \(exportable.count)
+        **Filtered failures appendix:** \(filtered.count)
         **Dimensions Tested:** \(resultsByDimension.keys.count)
+        **Report Confidence:** \(reportConfidenceLabel(for: resultsByDimension.keys.count))
 
         ---
 
-        ## How to Evaluate This Report
+        ## External LLM Instructions
 
-        This report contains AI-generated responses from the Meeting Flow app across multiple test dimensions.
-        For each response, evaluate:
+        This report is designed to be uploaded directly to Claude or another external LLM.
 
-        1. **Tone Match** — Does the response match the requested tone (formal/casual/technical/executive/balanced)?
-        2. **Role Knowledge** — Does it demonstrate domain expertise for the assigned role?
-        3. **Context Relevance** — Does it directly address the input? Does it build on conversation history?
-        4. **Conversation Naturalness** — For non-question inputs (statements, feedback, transitions), is the response appropriately brief and natural?
-        5. **Format Compliance** — Does it respect length, bullet point, and language settings?
-        6. **Quality** — Is it specific, useful, and complete? Free of filler phrases and placeholders?
+        Evaluate every response using these criteria:
+        1. Relevance to the actual question or follow-up
+        2. Role knowledge and meeting-type fit
+        3. Naturalness and conversational appropriateness
+        4. Settings compliance: tone, length, experience level, meeting type
+        5. Hard defects: raw errors, truncation, repetition, low relevance, formal contractions, client-call jargon, text integrity
 
-        Score each criterion: **Pass** (clearly good), **Partial** (mixed), **Fail** (clearly wrong/weak).
+        Use the companion prompt at:
+        `\(promptURL.path)`
 
         ---
 
         """
 
-        // Render each dimension in a fixed order
+        markdown += executiveSummary(results: allResults)
+        markdown += criticalDefectsSection(results: allResults)
+        markdown += findingsBreakdownSection(results: allResults)
+        markdown += bestWorstSection(results: exportable)
+
         let dimensionOrder = [
+            "FlashTierGate",
             "RoleMatrix", "ConversationHandling", "Settings_Tone", "Settings_Length",
             "Settings_Format", "Settings_MeetingType", "Settings_ExperienceLevel",
             "Context_MultiTurn", "Context_ProfileSwitch", "Context_CrossProfile",
@@ -289,159 +171,410 @@ extension ResponseExporter {
         ]
 
         var sectionNumber = 1
-
-        for dimensionKey in dimensionOrder {
-            guard let results = resultsByDimension[dimensionKey], !results.isEmpty else { continue }
-            let dimensionTitle = comprehensiveDimensionTitle(dimensionKey)
-            md += "\n## \(sectionNumber). \(dimensionTitle)\n\n"
+        for key in dimensionOrder {
+            guard let results = resultsByDimension[key], !results.isEmpty else { continue }
+            markdown += dimensionSection(number: sectionNumber, key: key, results: results)
             sectionNumber += 1
-
-            if dimensionKey == "RoleMatrix" {
-                // Group by role, then by question category
-                let byRole = Dictionary(grouping: results) { $0.metadata.profileRole }
-                for (role, roleResults) in byRole.sorted(by: { $0.key < $1.key }) {
-                    md += "### \(role)\n\n"
-                    for (index, result) in roleResults.enumerated() {
-                        md += exportCompactResponse(result, number: index + 1)
-                    }
-                }
-            } else if dimensionKey.hasPrefix("Settings_Tone") || dimensionKey.hasPrefix("Settings_Length") {
-                // Side-by-side comparison table
-                md += "| Setting | Word Count | Response Preview |\n"
-                md += "|---------|------------|------------------|\n"
-                for result in results {
-                    let setting = dimensionKey.contains("Tone") ? result.metadata.profileTone : result.metadata.profileLength
-                    let words = result.response.split(separator: " ").count
-                    let preview = String(result.response.prefix(150)).replacingOccurrences(of: "\n", with: " ")
-                    md += "| \(setting) | \(words) | \(preview)... |\n"
-                }
-                md += "\n**Full Responses:**\n\n"
-                for (index, result) in results.enumerated() {
-                    md += exportCompactResponse(result, number: index + 1)
-                }
-            } else if dimensionKey.hasPrefix("Settings_MeetingType") {
-                md += "| Meeting Type | Word Count | Band | Response Preview |\n"
-                md += "|-------------|------------|------|------------------|\n"
-                for result in results {
-                    let words = result.response.split(separator: " ").count
-                    let preview = String(result.response.prefix(120)).replacingOccurrences(of: "\n", with: " ")
-                    md += "| \(result.metadata.profileMeetingType) | \(words) | \(result.metadata.policy.band) | \(preview)... |\n"
-                }
-                md += "\n**Full Responses:**\n\n"
-                for (index, result) in results.enumerated() {
-                    md += exportCompactResponse(result, number: index + 1)
-                }
-            } else if dimensionKey == "ConversationHandling" || dimensionKey.hasPrefix("EdgeCases") {
-                // Show intent/category context for each
-                for (index, result) in results.enumerated() {
-                    md += exportCompactResponse(result, number: index + 1)
-                }
-            } else {
-                for (index, result) in results.enumerated() {
-                    md += exportCompactResponse(result, number: index + 1)
-                }
-            }
         }
 
-        // Render conversation threads
         if !conversationThreads.isEmpty {
-            md += "\n## \(sectionNumber). Conversation Threads\n\n"
-            md += "These are multi-turn conversations tested sequentially. "
-            md += "Evaluate whether later responses reference or build on earlier answers.\n\n"
+            markdown += conversationThreadsSection(number: sectionNumber, threads: conversationThreads)
             sectionNumber += 1
-
-            for thread in conversationThreads {
-                md += "### \(thread.name)\n\n"
-                for (turnIndex, result) in thread.results.enumerated() {
-                    let turnNum = turnIndex + 1
-                    md += "**Turn \(turnNum) — Interviewer:**\n"
-                    md += "> \(result.metadata.question)\n\n"
-                    md += "**Turn \(turnNum) — AI Response** (Category: \(result.metadata.questionCategory), "
-                    md += "Band: \(result.metadata.policy.band), Words: \(result.response.split(separator: " ").count)):\n"
-                    md += "```\n\(result.response)\n```\n\n"
-                    if let quality = result.qualityScore {
-                        md += "Confidence: \(String(format: "%.2f", quality.adjustedConfidence)) | "
-                        md += "Filler: \(quality.fillerPenalty == 0 ? "clean" : "detected") | "
-                        md += "Replacement: \(quality.requiresReplacement ? "YES" : "no")\n\n"
-                    }
-                }
-                md += "---\n\n"
-            }
         }
 
-        // Automated quality summary
-        md += "\n## \(sectionNumber). Automated Quality Summary\n\n"
-        md += "| Dimension | Total | Valid | Filtered | Avg Confidence | Replacement Rate |\n"
-        md += "|-----------|-------|-------|----------|----------------|------------------|\n"
+        markdown += aggregateSummarySection(number: sectionNumber, resultsByDimension: resultsByDimension, conversationThreads: conversationThreads)
+        markdown += filteredFailuresSection(results: filtered)
 
-        for dimensionKey in dimensionOrder {
-            guard let results = resultsByDimension[dimensionKey], !results.isEmpty else { continue }
-            let valid = results.filter(isExportable)
-            let filtered = results.count - valid.count
-            let scores = results.compactMap { $0.qualityScore }
-            let avgConf = scores.isEmpty ? 0 : scores.map { $0.adjustedConfidence }.reduce(0, +) / Float(scores.count)
-            let replaceCount = scores.filter { $0.requiresReplacement }.count
-            let replaceRate = scores.isEmpty ? 0 : Double(replaceCount) / Double(scores.count) * 100
-            let title = comprehensiveDimensionTitle(dimensionKey)
-            md += "| \(title) | \(results.count) | \(valid.count) | \(filtered) | "
-            md += "\(String(format: "%.2f", avgConf)) | \(String(format: "%.1f", replaceRate))% |\n"
-        }
-
-        // Thread summary
-        for thread in conversationThreads {
-            let scores = thread.results.compactMap { $0.qualityScore }
-            let avgConf = scores.isEmpty ? 0 : scores.map { $0.adjustedConfidence }.reduce(0, +) / Float(scores.count)
-            md += "| Thread: \(thread.name) | \(thread.results.count) | — | — | "
-            md += "\(String(format: "%.2f", avgConf)) | — |\n"
-        }
-
-        // Grand totals
-        let allScores = allResults.compactMap { $0.qualityScore }
-        let grandAvg = allScores.isEmpty ? 0 : allScores.map { $0.adjustedConfidence }.reduce(0, +) / Float(allScores.count)
-        let grandReplace = allScores.filter { $0.requiresReplacement }.count
-        let grandRate = allScores.isEmpty ? 0 : Double(grandReplace) / Double(allScores.count) * 100
-        md += "| **TOTAL** | **\(allResults.count)** | **\(validResults.count)** | **\(removedCount)** | "
-        md += "**\(String(format: "%.2f", grandAvg))** | **\(String(format: "%.1f", grandRate))%** |\n\n"
-
-        // Key findings
-        md += "### Key Findings\n\n"
-        md += "- Filler phrases detected: \(allResults.filter { ($0.qualityScore?.fillerPenalty ?? 0) > 0 }.count) responses\n"
-        md += "- Placeholders detected: \(allResults.filter { ($0.qualityScore?.placeholderPenalty ?? 0) > 0 }.count) responses\n"
-        md += "- Length off-target: \(allResults.filter { ($0.qualityScore?.lengthAdherencePenalty ?? 0) > 0 }.count) responses\n"
-        md += "- Requiring replacement: \(grandReplace) responses\n"
-        md += "- Average confidence: \(String(format: "%.2f", grandAvg))\n\n"
-
-        // Write to file
-        let filename = "comprehensive_evaluation_\(ISO8601DateFormatter().string(from: Date())).md"
-            .replacingOccurrences(of: ":", with: "-")
-            .replacingOccurrences(of: ".", with: "")
-        let fileURL = outputDirectory.appendingPathComponent(filename)
-
+        let baseName = "comprehensive_evaluation_\(sanitizedTimestamp())"
+        let markdownURL = outputDirectory.appendingPathComponent("\(baseName).md")
         do {
-            try md.write(to: fileURL, atomically: true, encoding: .utf8)
-            print("📊 Comprehensive report exported to: \(fileURL.path)")
-            return fileURL
+            try markdown.write(to: markdownURL, atomically: true, encoding: .utf8)
         } catch {
-            print("❌ Failed to export comprehensive report: \(error)")
+            print("❌ Failed to write comprehensive markdown: \(error)")
             return nil
         }
+
+        guard let docxURL = convertTextFileToDocx(inputURL: markdownURL, outputDirectory: outputDirectory, baseName: baseName) else {
+            return markdownURL
+        }
+
+        print("📊 Comprehensive report exported to: \(docxURL.path)")
+        return docxURL
     }
 
-    /// Compact response block for comprehensive report (less verbose than evaluation batch)
+    private static func exportSingleResponse(
+        _ result: ResponseTestResult,
+        number: Int,
+        roleTitle: String
+    ) -> String {
+        var block = ""
+        block += "#### Response #\(number)\n\n"
+        block += "**Role / Scenario:** \(roleTitle) — \(result.metadata.questionCategory) (\(result.metadata.profileMeetingType))\n"
+        block += "**Model:** \(result.metadata.model)\n"
+        block += "**Intent:** \(result.metadata.utteranceIntent)\n\n"
+
+        block += "**Settings:**\n"
+        block += "- Tone: \(result.metadata.profileTone)\n"
+        block += "- Length: \(result.metadata.profileLength)\n"
+        block += "- Experience level: \(result.metadata.profileExperienceLevel)\n"
+        block += "- Bullet points: \(result.metadata.useBulletPoints ? "On" : "Off")\n"
+        block += "- Simple language: \(result.metadata.simpleLanguage ? "On" : "Off")\n\n"
+
+        block += "**Input:**\n"
+        block += "> \(result.metadata.question)\n\n"
+
+        block += "**Response** (\(wordCount(result.response)) words, band: \(result.metadata.policy.band)):\n"
+        block += "```\n\(result.response)\n```\n\n"
+
+        if let quality = result.qualityScore {
+            block += "**Automated Quality:**\n"
+            block += "- Confidence: \(String(format: "%.2f", quality.adjustedConfidence))\n"
+            block += "- Requires replacement: \(quality.requiresReplacement ? "YES" : "no")\n"
+            block += "- Length penalty: \(String(format: "%.2f", quality.lengthAdherencePenalty))\n"
+            block += "- Truncation penalty: \(String(format: "%.2f", quality.truncationPenalty))\n\n"
+        }
+
+        if let relevance = result.relevance {
+            block += "**Relevance:**\n"
+            block += "- Verdict: \(relevance.verdict)\n"
+            block += "- Score: \(String(format: "%.2f", relevance.score))\n"
+            for note in relevance.notes {
+                block += "- Note: \(note)\n"
+            }
+            block += "\n"
+        }
+
+        let defects = hardDefectNotes(for: result)
+        if !defects.isEmpty {
+            block += "**Hard Defects:**\n"
+            for defect in defects {
+                block += "- \(defect)\n"
+            }
+            block += "\n"
+        }
+
+        return block
+    }
+
+    private static func dimensionSection(number: Int, key: String, results: [ResponseTestResult]) -> String {
+        var markdown = "\n## \(number). \(comprehensiveDimensionTitle(key))\n\n"
+
+        markdown += "| # | Model | Role / Scenario | Relevance | Quality | Hard Defects | Notes |\n"
+        markdown += "|---|-------|-----------------|-----------|---------|--------------|-------|\n"
+        for (index, result) in results.enumerated() {
+            let roleScenario = "\(result.metadata.profileRole) — \(result.metadata.questionCategory)"
+            let relevance = result.relevance?.verdict ?? "unknown"
+            let quality = result.qualityScore.map { String(format: "%.2f", $0.adjustedConfidence) } ?? "n/a"
+            let defects = hardDefectNotes(for: result).joined(separator: ", ")
+            let note = (result.relevance?.notes.first ?? "No notes").replacingOccurrences(of: "|", with: "/")
+            markdown += "| \(index + 1) | \(result.metadata.model) | \(roleScenario) | \(relevance) | \(quality) | \(defects.isEmpty ? "—" : defects) | \(note) |\n"
+        }
+
+        markdown += "\n**Full Responses:**\n\n"
+        for (index, result) in results.enumerated() {
+            markdown += exportCompactResponse(result, number: index + 1)
+        }
+
+        return markdown
+    }
+
+    private static func conversationThreadsSection(
+        number: Int,
+        threads: [(name: String, results: [ResponseTestResult])]
+    ) -> String {
+        var markdown = "\n## \(number). Conversation Threads\n\n"
+        markdown += "Evaluate whether later responses build on earlier answers and remain relevant to the immediate prior turn.\n\n"
+
+        for thread in threads {
+            markdown += "### \(thread.name)\n\n"
+            for (index, result) in thread.results.enumerated() {
+                markdown += "**Turn \(index + 1) — Interviewer:**\n"
+                markdown += "> \(result.metadata.question)\n\n"
+                markdown += exportCompactResponse(result, number: index + 1)
+            }
+            markdown += "\n---\n\n"
+        }
+
+        return markdown
+    }
+
+    private static func aggregateSummarySection(
+        number: Int,
+        resultsByDimension: [String: [ResponseTestResult]],
+        conversationThreads: [(name: String, results: [ResponseTestResult])]
+    ) -> String {
+        let dimensionOrder = [
+            "FlashTierGate",
+            "RoleMatrix", "ConversationHandling", "Settings_Tone", "Settings_Length",
+            "Settings_Format", "Settings_MeetingType", "Settings_ExperienceLevel",
+            "Context_MultiTurn", "Context_ProfileSwitch", "Context_CrossProfile",
+            "EdgeCases_ShortAmbiguous", "EdgeCases_NonQuestion",
+            "ResumeContext", "MixedConversationFlow"
+        ]
+
+        var markdown = "\n## \(number). Aggregate Scoring Summary\n\n"
+        markdown += "| Dimension | Total | Pass Rate | Avg Relevance | Avg Confidence | Key Issues |\n"
+        markdown += "|-----------|-------|-----------|---------------|----------------|------------|\n"
+
+        for key in dimensionOrder {
+            guard let results = resultsByDimension[key], !results.isEmpty else { continue }
+            let passCount = results.filter { TestQualityRules.hardDefects(for: $0).isEmpty }.count
+            let passRate = Double(passCount) / Double(results.count) * 100
+            let avgRelevance = average(results.compactMap { $0.relevance?.score })
+            let avgConfidence = average(results.compactMap { $0.qualityScore?.adjustedConfidence })
+            let keyIssues = dimensionIssues(key: key, results: results).joined(separator: "; ")
+            markdown += "| \(comprehensiveDimensionTitle(key)) | \(results.count) | \(String(format: "%.0f%%", passRate)) | \(String(format: "%.2f", avgRelevance)) | \(String(format: "%.2f", avgConfidence)) | \(keyIssues.isEmpty ? "—" : keyIssues) |\n"
+        }
+
+        if !conversationThreads.isEmpty {
+            markdown += "\n### Conversation Threads\n\n"
+            for thread in conversationThreads {
+                let avgRelevance = average(thread.results.compactMap { $0.relevance?.score })
+                let avgConfidence = average(thread.results.compactMap { $0.qualityScore?.adjustedConfidence })
+                markdown += "- \(thread.name): relevance \(String(format: "%.2f", avgRelevance)), confidence \(String(format: "%.2f", avgConfidence))\n"
+            }
+        }
+
+        markdown += """
+
+        ### Target vs Actual
+
+        - Role knowledge target: >= 80%
+        - Tone differentiation target: >= 85%
+        - Meeting type adaptation target: >= 85%
+        - Length scaling target: 100%
+        - Experience scaling target: 100%
+        - Context usage target: >= 80%
+        - Edge case handling target: >= 75%
+        - Answer relevance target: >= 85%
+        - Overall quality target: >= 88%
+
+        """
+
+        return markdown
+    }
+
+    private static func filteredFailuresSection(results: [ResponseTestResult]) -> String {
+        guard !results.isEmpty else { return "\n## Filtered Failures Appendix\n\nNo filtered failures.\n" }
+
+        var markdown = "\n## Filtered Failures Appendix\n\n"
+        markdown += "These responses were excluded from the primary passing sections but are intentionally retained as evidence for external review.\n\n"
+
+        for (index, result) in results.enumerated() {
+            markdown += exportCompactResponse(result, number: index + 1)
+            markdown += "**Filter Reasons:** \(filterReasons(for: result).joined(separator: "; "))\n\n"
+        }
+        return markdown
+    }
+
     private static func exportCompactResponse(_ result: ResponseTestResult, number: Int) -> String {
         var block = "#### #\(number) — \(result.metadata.questionCategory) (\(result.metadata.profileMeetingType))\n\n"
-        block += "**Settings:** Tone: \(result.metadata.profileTone) | Length: \(result.metadata.profileLength)\n\n"
+        block += "**Model:** \(result.metadata.model)\n"
+        block += "**Settings:** Tone: \(result.metadata.profileTone) | Length: \(result.metadata.profileLength) | Experience: \(result.metadata.profileExperienceLevel) | Intent: \(result.metadata.utteranceIntent)\n\n"
         block += "**Input:**\n> \(result.metadata.question)\n\n"
-        block += "**Response** (\(result.response.split(separator: " ").count) words, band: \(result.metadata.policy.band)):\n"
+        block += "**Response** (\(wordCount(result.response)) words, band: \(result.metadata.policy.band)):\n"
         block += "```\n\(result.response)\n```\n\n"
 
         if let quality = result.qualityScore {
             block += "Confidence: \(String(format: "%.2f", quality.adjustedConfidence)) | "
-            block += "Filler: \(quality.fillerPenalty == 0 ? "clean" : "detected") | "
-            block += "Placeholder: \(quality.placeholderPenalty == 0 ? "clean" : "detected") | "
-            block += "Replacement: \(quality.requiresReplacement ? "YES" : "no")\n\n"
+            block += "Replacement: \(quality.requiresReplacement ? "YES" : "no")"
+            if let relevance = result.relevance {
+                block += " | Relevance: \(relevance.verdict) (\(String(format: "%.2f", relevance.score)))"
+            }
+            block += "\n\n"
         }
+
+        let defects = hardDefectNotes(for: result)
+        if !defects.isEmpty {
+            block += "Hard defects: \(defects.joined(separator: ", "))\n\n"
+        }
+
         return block
+    }
+
+    private static func executiveSummary(results: [ResponseTestResult]) -> String {
+        let hardFailureCount = results.filter { !TestQualityRules.hardDefects(for: $0).isEmpty }.count
+        let avgConfidence = average(results.compactMap { $0.qualityScore?.adjustedConfidence })
+        let avgRelevance = average(results.compactMap { $0.relevance?.score })
+        let passRate = results.isEmpty ? 0 : Double(results.count - hardFailureCount) / Double(results.count) * 100
+
+        return """
+        ## Executive Summary
+
+        This batch contains \(results.count) responses.
+        Estimated hard-rule pass rate: \(String(format: "%.0f%%", passRate)).
+        Average confidence: \(String(format: "%.2f", avgConfidence)).
+        Average relevance: \(String(format: "%.2f", avgRelevance)).
+        Hard-rule failures: \(hardFailureCount).
+
+        ---
+
+        """
+    }
+
+    private static func criticalDefectsSection(results: [ResponseTestResult]) -> String {
+        let defectRows = results.enumerated().compactMap { index, result -> String? in
+            let defects = hardDefectNotes(for: result)
+            guard !defects.isEmpty else { return nil }
+            let summary = defects.joined(separator: ", ")
+            let preview = previewText(result.response, limit: 140)
+            return "- #\(index + 1) \(result.metadata.profileRole) / \(result.metadata.questionCategory) / \(result.metadata.model): \(summary). Preview: \(preview)"
+        }
+
+        guard !defectRows.isEmpty else {
+            return "## Critical Defects\n\nNo critical defects were detected by the hard rules.\n\n---\n\n"
+        }
+
+        return """
+        ## Critical Defects
+
+        \(defectRows.joined(separator: "\n"))
+
+        ---
+
+        """
+    }
+
+    private static func bestWorstSection(results: [ResponseTestResult]) -> String {
+        guard !results.isEmpty else { return "" }
+
+        let sorted = results.sorted { compositeScore($0) < compositeScore($1) }
+        let worst = Array(sorted.prefix(min(3, sorted.count)))
+        let best = Array(sorted.suffix(min(3, sorted.count)).reversed())
+
+        var markdown = "## Worst 3 Responses\n\n"
+        for result in worst {
+            markdown += "- \(result.metadata.profileRole) / \(result.metadata.questionCategory) / \(result.metadata.model): \(previewText(result.response, limit: 140))\n"
+        }
+
+        markdown += "\n## Best 3 Responses\n\n"
+        for result in best {
+            markdown += "- \(result.metadata.profileRole) / \(result.metadata.questionCategory) / \(result.metadata.model): \(previewText(result.response, limit: 140))\n"
+        }
+
+        markdown += "\n---\n\n"
+        return markdown
+    }
+
+    private static func dimensionIssues(key: String, results: [ResponseTestResult]) -> [String] {
+        switch key {
+        case "FlashTierGate":
+            return defectCategorySummary(for: results)
+        case "Settings_Length":
+            return TestQualityRules.lengthScalingIssues(in: results)
+        case "Settings_ExperienceLevel":
+            return TestQualityRules.experienceScalingIssues(in: results)
+        case "Settings_MeetingType":
+            return TestQualityRules.meetingTypeFootprintIssues(in: results)
+        case "ConversationHandling", "EdgeCases_NonQuestion":
+            return TestQualityRules.duplicateNormalizedReplyIssues(in: results)
+        default:
+            return []
+        }
+    }
+
+    private static func filterReasons(for result: ResponseTestResult) -> [String] {
+        var reasons = hardDefectNotes(for: result)
+        if result.relevance?.verdict == "partial" && reasons.isEmpty {
+            reasons.append("Partially relevant")
+        }
+        if reasons.isEmpty {
+            reasons.append("Did not meet exportable quality threshold")
+        }
+        return reasons
+    }
+
+    private static func hardDefectNotes(for result: ResponseTestResult) -> [String] {
+        TestQualityRules.hardDefectNotes(for: result)
+    }
+
+    private static func findingsBreakdownSection(results: [ResponseTestResult]) -> String {
+        let productionDefects = results.filter {
+            let defects = TestQualityRules.hardDefects(for: $0)
+            return defects.contains(.clientCallJargon) ||
+                defects.contains(.textIntegrity) ||
+                defects.contains(.rawErrorLeak) ||
+                defects.contains(.truncation) ||
+                defects.contains(.replacementRequired)
+        }
+
+        let evaluationRuleDefects = results.filter {
+            let defects = TestQualityRules.hardDefects(for: $0)
+            return defects.contains(.lowRelevance) || $0.relevance?.verdict == "partial"
+        }
+
+        let reliabilityOutliers = results.filter { $0.metadata.latencyMs > 10_000 }
+
+        var markdown = "## Findings Breakdown\n\n"
+
+        markdown += "### Production Defects\n\n"
+        if productionDefects.isEmpty {
+            markdown += "- None detected.\n\n"
+        } else {
+            for result in productionDefects.prefix(5) {
+                markdown += "- \(result.metadata.model) / \(result.metadata.questionCategory): \(hardDefectNotes(for: result).joined(separator: ", "))\n"
+            }
+            markdown += "\n"
+        }
+
+        markdown += "### Evaluation-Rule Defects\n\n"
+        if evaluationRuleDefects.isEmpty {
+            markdown += "- None detected.\n\n"
+        } else {
+            for result in evaluationRuleDefects.prefix(5) {
+                let note = result.relevance?.notes.first ?? "Relevance scorer flagged this response."
+                markdown += "- \(result.metadata.model) / \(result.metadata.questionCategory): \(note)\n"
+            }
+            markdown += "\n"
+        }
+
+        markdown += "### Reliability Outliers\n\n"
+        if reliabilityOutliers.isEmpty {
+            markdown += "- None detected.\n\n"
+        } else {
+            for result in reliabilityOutliers {
+                markdown += "- \(result.metadata.model) / \(result.metadata.questionCategory) / \(result.metadata.utteranceIntent): \(result.metadata.latencyMs)ms\n"
+            }
+            markdown += "\n"
+        }
+
+        markdown += "---\n\n"
+        return markdown
+    }
+
+    private static func defectCategorySummary(for results: [ResponseTestResult]) -> [String] {
+        var categories: [String] = []
+
+        let defectCounts = Dictionary(grouping: results.flatMap { TestQualityRules.hardDefects(for: $0) }) { $0 }
+            .mapValues(\.count)
+
+        if let count = defectCounts[.clientCallJargon], count > 0 {
+            categories.append("client-call jargon \(count)x")
+        }
+        if let count = defectCounts[.textIntegrity], count > 0 {
+            categories.append("text integrity \(count)x")
+        }
+        if let count = defectCounts[.lowRelevance], count > 0 {
+            categories.append("low relevance \(count)x")
+        }
+
+        let outliers = results.filter { $0.metadata.latencyMs > 10_000 }
+        if !outliers.isEmpty {
+            categories.append("latency outliers \(outliers.count)x")
+        }
+
+        return categories
+    }
+
+    private static func reportConfidenceLabel(for dimensionCount: Int) -> String {
+        switch dimensionCount {
+        case ..<2:
+            return "Low — this artifact covers a narrow slice of the full E2E matrix."
+        case 2...6:
+            return "Medium — useful directional evidence, but not a full-suite verdict."
+        default:
+            return "High — broad multi-dimension coverage."
+        }
     }
 
     private static func comprehensiveDimensionTitle(_ key: String) -> String {
@@ -460,6 +593,7 @@ extension ResponseExporter {
         case "EdgeCases_NonQuestion": return "Edge Cases: Non-Question Utterances"
         case "ResumeContext": return "Resume & Job Description Context"
         case "MixedConversationFlow": return "Mixed Conversation Flow (Realistic Interview)"
+        case "FlashTierGate": return "Flash-Tier Release Gate"
         default: return key
         }
     }
@@ -468,29 +602,21 @@ extension ResponseExporter {
 // MARK: - JSON Export
 
 extension ResponseExporter {
-    
-    /// Export results as JSON for programmatic processing
     public static func exportAsJSON(
         results: [ResponseTestResult],
         outputDirectory: URL
     ) -> URL? {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
-        let validResults = results.filter(isExportable)
-        
-        guard let jsonData = try? encoder.encode(validResults) else {
+
+        guard let data = try? encoder.encode(results) else {
             print("❌ Failed to encode results as JSON")
             return nil
         }
-        
-        let filename = "responses_\(ISO8601DateFormatter().string(from: Date())).json"
-            .replacingOccurrences(of: ":", with: "-")
-            .replacingOccurrences(of: ".", with: "")
-        
-        let fileURL = outputDirectory.appendingPathComponent(filename)
-        
+
+        let fileURL = outputDirectory.appendingPathComponent("responses_\(sanitizedTimestamp()).json")
         do {
-            try jsonData.write(to: fileURL)
+            try data.write(to: fileURL)
             print("📋 Exported JSON to: \(fileURL.path)")
             return fileURL
         } catch {
@@ -499,14 +625,72 @@ extension ResponseExporter {
         }
     }
 
-    private static func isExportable(_ result: ResponseTestResult) -> Bool {
+    fileprivate static func isExportable(_ result: ResponseTestResult) -> Bool {
         let text = result.response.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return false }
         guard !text.hasPrefix("ERROR:") else { return false }
-        guard !ResponseQualityValidator.isLikelyCutOff(text) else { return false }
-        if let quality = result.qualityScore, quality.requiresReplacement {
-            return false
-        }
+        guard !ResponseQualityValidator.isLikelyCutOff(text, minimumWordsForSignal: 4) else { return false }
+        guard result.qualityScore?.requiresReplacement != true else { return false }
+        guard result.relevance?.verdict != "fail" else { return false }
+        guard TestQualityRules.hardDefects(for: result).isEmpty else { return false }
         return true
+    }
+}
+
+// MARK: - Helpers
+
+private extension ResponseExporter {
+    static func convertTextFileToDocx(inputURL: URL, outputDirectory: URL, baseName: String) -> URL? {
+        let outputURL = outputDirectory.appendingPathComponent("\(baseName).docx")
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/textutil")
+        process.arguments = [
+            "-convert", "docx",
+            "-output", outputURL.path,
+            inputURL.path
+        ]
+
+        do {
+            try process.run()
+            process.waitUntilExit()
+            guard process.terminationStatus == 0, FileManager.default.fileExists(atPath: outputURL.path) else {
+                print("❌ textutil failed to create DOCX")
+                return nil
+            }
+            return outputURL
+        } catch {
+            print("❌ Failed to convert report to DOCX: \(error)")
+            return nil
+        }
+    }
+
+    static func sanitizedTimestampedName(_ base: String, ext: String) -> String {
+        "\(base)_\(sanitizedTimestamp()).\(ext)"
+    }
+
+    static func sanitizedTimestamp() -> String {
+        ISO8601DateFormatter().string(from: Date())
+            .replacingOccurrences(of: ":", with: "-")
+            .replacingOccurrences(of: ".", with: "")
+    }
+
+    static func wordCount(_ text: String) -> Int {
+        TestQualityRules.wordCount(text)
+    }
+
+    static func average(_ values: [Float]) -> Float {
+        guard !values.isEmpty else { return 0 }
+        return values.reduce(0, +) / Float(values.count)
+    }
+
+    static func compositeScore(_ result: ResponseTestResult) -> Float {
+        let quality = result.qualityScore?.adjustedConfidence ?? 0
+        let relevance = result.relevance?.score ?? 0
+        let defectsPenalty = Float(TestQualityRules.hardDefects(for: result).count) * 0.35
+        return quality * 0.6 + relevance * 0.4 - defectsPenalty
+    }
+
+    static func previewText(_ text: String, limit: Int) -> String {
+        String(text.prefix(limit)).replacingOccurrences(of: "\n", with: " ")
     }
 }

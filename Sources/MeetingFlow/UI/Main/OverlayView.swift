@@ -49,6 +49,7 @@ struct OverlayView: View {
     
     @State private var teleprompterOffset: CGFloat = 0
     @State private var teleprompterTimer: Timer?
+    @State private var responseAutoScrollTask: Task<Void, Never>?
 
     // Orb state derived from combined service states
     private var orbState: PulsingOrb.OrbState {
@@ -263,6 +264,10 @@ struct OverlayView: View {
             isLoadingFollowUps: $isLoadingFollowUps,
             followUpRequestID: $followUpRequestID
         ))
+        .onDisappear {
+            responseAutoScrollTask?.cancel()
+            responseAutoScrollTask = nil
+        }
     }
 
 
@@ -465,8 +470,9 @@ struct OverlayView: View {
                         .padding(.bottom, 20)
                     }
                     .onChange(of: streamingText) {
-                        // Auto-scroll as text streams in
-                        proxy.scrollTo("response-bottom", anchor: .bottom)
+                        scheduleResponseAutoScroll {
+                            proxy.scrollTo("response-bottom", anchor: .bottom)
+                        }
                     }
                     .onChange(of: responseManager.responseHistory.count) {
                         withAnimation {
@@ -796,16 +802,39 @@ struct OverlayView: View {
                                     .padding(.horizontal, 10)
                                     .padding(.vertical, 5)
                                     .background(
-                                        Capsule()
-                                            .fill(.thinMaterial)
+                                        ZStack {
+                                            Capsule()
+                                                .fill(.thinMaterial)
+                                            Capsule()
+                                                .fill(Color.primary.opacity(colorScheme == .light ? 0.03 : 0.05))
+                                        }
                                     )
                                     .overlay(
-                                        Capsule()
-                                            .strokeBorder(
-                                                Color.purple.opacity(colorScheme == .light ? 0.3 : 0.15),
-                                                lineWidth: 0.5
-                                            )
+                                        ZStack {
+                                            // Specular highlight on the top edge
+                                            Capsule()
+                                                .stroke(
+                                                    LinearGradient(
+                                                        colors: [
+                                                            .white.opacity(colorScheme == .light ? 0.4 : 0.2),
+                                                            .clear,
+                                                            .purple.opacity(0.2)
+                                                        ],
+                                                        startPoint: .topLeading,
+                                                        endPoint: .bottomTrailing
+                                                    ),
+                                                    lineWidth: 0.5
+                                                )
+                                            
+                                            // Subtle color border
+                                            Capsule()
+                                                .strokeBorder(
+                                                    Color.purple.opacity(colorScheme == .light ? 0.15 : 0.1),
+                                                    lineWidth: 0.4
+                                                )
+                                        }
                                     )
+                                    .shadow(color: Color.black.opacity(0.03), radius: 2, x: 0, y: 1)
                             }
                         }
                         .padding(.horizontal, 14)
@@ -815,12 +844,24 @@ struct OverlayView: View {
             }
             .background(
                 ZStack {
-                    // Blur background
+                    // "Liquid" glass effect: heavier material but lower contrast
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .fill(.ultraThinMaterial)
-                    // Subtle tint
+                    
+                    // Very faint organic purple tint (almost gray/neutral)
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(Color.purple.opacity(colorScheme == .light ? 0.04 : 0.06))
+                        .fill(Color.purple.opacity(colorScheme == .light ? 0.015 : 0.03))
+                    
+                    // Specular top edge for the whole container
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(
+                            LinearGradient(
+                                colors: [.white.opacity(0.12), .clear],
+                                startPoint: .topLeading,
+                                endPoint: .center
+                            ),
+                            lineWidth: 0.5
+                        )
                 }
             )
             .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -1027,6 +1068,15 @@ struct OverlayView: View {
     }
 
     // ── Helpers ───────────────────────────────────────────────────────
+
+    private func scheduleResponseAutoScroll(action: @escaping @MainActor () -> Void) {
+        responseAutoScrollTask?.cancel()
+        responseAutoScrollTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(60))
+            guard !Task.isCancelled else { return }
+            action()
+        }
+    }
 
     private func copyResponse() {
         // Find best text to copy: current streaming or last successful history item

@@ -750,7 +750,7 @@ public actor GeminiAPIClient {
         // statusCode=0 stream timeout before a real HTTP status is surfaced.
         if statusCode == 0 {
             switch model {
-            case .gemini3Flash, .gemini3Pro:
+            case .gemini25Flash, .gemini2Flash, .gemini25Pro, .gemini3Flash, .gemini3Pro:
                 return true
             default:
                 return false
@@ -786,11 +786,16 @@ public actor GeminiAPIClient {
 
     func parseNonStreamingResponse(_ data: Data) throws -> GeminiParsedResponse {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let text = Self.extractJoinedText(from: json),
-              !text.isEmpty
+              let extracted = Self.extractJoinedText(from: json)
         else {
             throw AppError.apiResponseMalformed
         }
+        
+        let text = extracted.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else {
+            throw AppError.apiResponseMalformed
+        }
+        
         return GeminiParsedResponse(text: text, usage: extractUsageMetadata(from: json))
     }
 
@@ -841,11 +846,61 @@ public actor GeminiAPIClient {
             return nil
         }
 
-        let text = parts
-            .compactMap { $0["text"] as? String }
-            .joined()
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = joinTextParts(parts.compactMap { $0["text"] as? String })
 
         return text.isEmpty ? nil : text
+    }
+
+    nonisolated private static func joinTextParts(_ fragments: [String]) -> String {
+        return fragments.joined()
+    }
+
+    nonisolated private static func shouldInsertSpace(between accumulatedText: String, and nextFragment: String) -> Bool {
+        guard
+            let last = accumulatedText.last(where: { !$0.isWhitespace }),
+            let first = nextFragment.first(where: { !$0.isWhitespace })
+        else {
+            return false
+        }
+
+        if accumulatedText.last?.isWhitespace == true || nextFragment.first?.isWhitespace == true {
+            return false
+        }
+
+        let closingPunctuation: Set<Character> = [",", ".", "!", "?", ";", ":", ")", "]", "}", "\""]
+        let openingPunctuation: Set<Character> = ["(", "[", "{", "\""]
+        let apostrophes: Set<Character> = ["'", "’"]
+        let sentencePunctuation: Set<Character> = [".", "!", "?", ";", ":"]
+
+        if apostrophes.contains(first) || closingPunctuation.contains(first) {
+            return false
+        }
+
+        if openingPunctuation.contains(last) {
+            return false
+        }
+
+        if last.isLetter || last.isNumber {
+            return first.isLetter || first.isNumber
+        }
+
+        if sentencePunctuation.contains(last) && (first.isLetter || first.isNumber) {
+            return true
+        }
+
+        if isStandaloneBulletMarker(in: accumulatedText) && (first.isLetter || first.isNumber) {
+            return true
+        }
+
+        return false
+    }
+
+    nonisolated private static func isStandaloneBulletMarker(in text: String) -> Bool {
+        let trimmedLine = text
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .last?
+            .trimmingCharacters(in: .whitespaces) ?? text.trimmingCharacters(in: .whitespaces)
+
+        return trimmedLine == "-" || trimmedLine == "•" || trimmedLine == "*"
     }
 }

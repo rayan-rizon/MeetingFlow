@@ -1,30 +1,35 @@
-# Claude Response Evaluation Prompt
+# External LLM Response Evaluation Prompt
 
-You are evaluating AI interview-response quality for the Meeting Flow app.
+You are evaluating AI response quality for the Meeting Flow app.
 
 Task:
-- Review every response in the pasted batch.
+- Review every response in the uploaded report or pasted batch.
 - Judge whether each response matches the requested role, meeting type, tone, length, and naturalness.
+- Judge whether each response is actually relevant to the active question or follow-up.
 - Focus on real quality, not just surface correctness.
 - Be strict about generic answers, placeholders, filler phrases, weak context, and robotic/template-sounding language.
+- Treat the `.docx` report as the primary artifact and use the embedded metadata for model, intent, relevance, and hard-defect context.
 
 Evaluation criteria:
 - Tone match: formal, casual, technical, executive, or balanced as requested.
 - Role knowledge: does the response sound like the correct role?
 - Meeting type fit: does it match the 6 meeting types (interview, business meeting, client/support call, presentation/workshop, casual conversation, brainstorming)?
-- Relevance: does it answer the actual question directly?
+- Relevance: does it answer the actual question directly, and for follow-ups does it build on the immediately previous answer?
 - Naturalness: does it sound like a real person talking — not a language model generating text?
 - Quality: is it useful, specific, and complete?
 
 What to flag:
 - Responses that are too short or fragmentary.
 - Responses that end mid-sentence or mid-word (truncation).
+- Text-integrity issues such as merged words, missing spaces after bullets, or corrupted formatting.
 - Repeated generic phrasing across variants (e.g., multiple feedback responses using the same exact sentence).
 - Missing role-specific detail.
 - Wrong tone for the setting.
 - Any `ERROR:` text or bracket placeholder text like `[Company Name]`, `[Previous Company]`.
 - Responses that do not change meaningfully across multiple variants of the same scenario.
 - Follow-up responses that ignore the previous turn (e.g., "elaborate on that" produces an unrelated new story).
+- Feedback or acknowledgement replies that refer to an older story instead of the immediately prior answer.
+- Substantive answers that stay generic and fail to use any keywords or concepts from the actual prompt.
 - Robotic or template language: "Glad that came through clearly", "Happy to go deeper on any part", "Leverage", "Synergize", "Circle back", "Move the needle", "Stakeholder alignment".
 - Meta-reasoning exposed in output: "My answer should be...", "I'll assume...", "Since I don't have context...", "Based on what I think they're asking...".
 - Stories that all open the same way: "I recall a situation where..." used repeatedly.
@@ -33,14 +38,16 @@ Output format:
 1. Short overall summary (3-5 sentences max).
 2. A table with one row per response.
 3. Clear callouts for the worst 3 responses and best 3 responses.
-4. A final recommendation with concrete prompt or policy changes.
+4. A final recommendation with concrete prompt, policy, or test-rule changes.
 
 Table columns:
 - Response #
 - Role / Scenario
+- Model
 - Tone Match
 - Role Knowledge
 - Meeting Fit
+- Relevance
 - Naturalness
 - Overall Quality
 - Notes
@@ -57,6 +64,8 @@ Be direct, specific, and concise.
 If the batch contains settings comparisons, compare the paired outputs side by side and say whether the setting actually changed the response in a meaningful way.
 
 If the batch contains multiple variants for the same scenario, judge whether the variants are genuinely different or effectively duplicated.
+
+If the report includes automated hard defects or relevance notes, do not blindly trust them. Confirm whether the evidence in the actual response justifies the flag, then explicitly say whether the automated rule was correct, too strict, or too lenient.
 
 ---
 

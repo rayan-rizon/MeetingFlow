@@ -3,7 +3,7 @@ import XCTest
 
 /// Comprehensive E2E test suite for AI response quality evaluation.
 /// Tests ~120 scenarios across roles, settings, conversation handling, context, and edge cases.
-/// Exports a single consolidated report for LLM evaluation (Claude).
+/// Exports a single consolidated report for external LLM evaluation.
 ///
 /// Run with: `make test-comprehensive`
 final class ComprehensiveAIEvaluationTests: XCTestCase {
@@ -250,6 +250,7 @@ final class ComprehensiveAIEvaluationTests: XCTestCase {
             }
         }
 
+        assertNoHardDefects(in: results, context: "Interviewer statements")
         appendDimension("ConversationHandling", results: results)
         exportResults(results, batchName: "ConversationHandling_Statements")
     }
@@ -258,9 +259,19 @@ final class ComprehensiveAIEvaluationTests: XCTestCase {
         clearContext()
         let profile = TestProfiles.softwareEngineer(meetingType: .interview)
         var results: [ResponseTestResult] = []
+        let setupQuestions: [(text: String, category: QuestionCategory)] = [
+            (TestQuestions.behavioral[0], .behavioral),
+            (TestQuestions.technical[0], .technical),
+            (TestQuestions.systemDesign[0], .systemDesign),
+            (Self.situationalQuestions[0], .situational)
+        ]
 
         for (i, feedback) in Self.interviewerFeedback.enumerated() {
             clearContext()
+            let setup = setupQuestions[i % setupQuestions.count]
+            let setupVariant = profile.evaluationVariant(suiteName: "Feedback_Setup", variantIndex: i + 1, totalVariants: Self.interviewerFeedback.count)
+            _ = executeTestSync(profile: setupVariant, question: setup.text, category: setup.category)
+
             let variant = profile.evaluationVariant(suiteName: "Feedback", variantIndex: i + 1, totalVariants: Self.interviewerFeedback.count)
             let result = executeTestSync(profile: variant, question: feedback, category: .unknown, intent: .acknowledgement)
             results.append(result)
@@ -271,6 +282,11 @@ final class ComprehensiveAIEvaluationTests: XCTestCase {
             }
         }
 
+        assertNoHardDefects(in: results, context: "Interviewer feedback")
+        XCTAssertTrue(
+            TestQualityRules.duplicateNormalizedReplyIssues(in: results).isEmpty,
+            "Feedback acknowledgements should stay varied and not reuse the same micro-reply."
+        )
         appendDimension("ConversationHandling", results: results)
         exportResults(results, batchName: "ConversationHandling_Feedback")
     }
@@ -280,9 +296,14 @@ final class ComprehensiveAIEvaluationTests: XCTestCase {
         let profile = TestProfiles.softwareEngineer(meetingType: .interview)
         var results: [ResponseTestResult] = []
 
+        _ = executeTestSync(
+            profile: profile.evaluationVariant(suiteName: "Transition_Setup", variantIndex: 0, totalVariants: Self.interviewerTransitions.count + Self.interviewerClosing.count),
+            question: TestQuestions.behavioral[1],
+            category: .behavioral
+        )
+
         // Transitions — should get brief readiness responses
         for (i, transition) in Self.interviewerTransitions.enumerated() {
-            clearContext()
             let variant = profile.evaluationVariant(suiteName: "Transition", variantIndex: i + 1, totalVariants: Self.interviewerTransitions.count)
             let result = executeTestSync(profile: variant, question: transition, category: .unknown, intent: .instruction)
             results.append(result)
@@ -290,7 +311,6 @@ final class ComprehensiveAIEvaluationTests: XCTestCase {
 
         // Closing — "Do you have any questions?" should get a thoughtful response
         for (i, closing) in Self.interviewerClosing.enumerated() {
-            clearContext()
             let intent: UtteranceIntent = closing.contains("?") ? .question : .statement
             let category: QuestionCategory = closing.contains("?") ? .unknown : .smallTalk
             let variant = profile.evaluationVariant(suiteName: "Closing", variantIndex: i + 1, totalVariants: Self.interviewerClosing.count)
@@ -298,6 +318,11 @@ final class ComprehensiveAIEvaluationTests: XCTestCase {
             results.append(result)
         }
 
+        assertNoHardDefects(in: results, context: "Transitions and closing")
+        XCTAssertTrue(
+            TestQualityRules.duplicateNormalizedReplyIssues(in: results).isEmpty,
+            "Transitions and closing replies should not collapse into repeated stock phrases."
+        )
         appendDimension("ConversationHandling", results: results)
         exportResults(results, batchName: "ConversationHandling_TransitionsClosing")
     }
@@ -320,6 +345,7 @@ final class ComprehensiveAIEvaluationTests: XCTestCase {
             }
         }
 
+        assertNoHardDefects(in: results, context: "Small talk")
         appendDimension("ConversationHandling", results: results)
         exportResults(results, batchName: "ConversationHandling_SmallTalk")
     }
@@ -349,6 +375,15 @@ final class ComprehensiveAIEvaluationTests: XCTestCase {
 
             let words = result.response.split(separator: " ").count
             print("Mixed flow turn \(i + 1) [\(turn.intent)]: \(words) words")
+        }
+
+        assertNoHardDefects(in: threadResults, context: "Mixed conversation flow")
+        if threadResults.indices.contains(3) {
+            XCTAssertNotEqual(
+                threadResults[3].relevance?.verdict,
+                "fail",
+                "Acknowledgement in mixed flow should stay relevant to the immediately previous answer."
+            )
         }
 
         appendDimension("MixedConversationFlow", results: threadResults)
@@ -381,6 +416,7 @@ final class ComprehensiveAIEvaluationTests: XCTestCase {
             }
         }
 
+        assertNoHardDefects(in: results, context: "Tone differentiation")
         appendDimension("Settings_Tone", results: results)
         exportResults(results, batchName: "Settings_Tone")
     }
@@ -408,12 +444,11 @@ final class ComprehensiveAIEvaluationTests: XCTestCase {
             }
         }
 
-        // Verify length ordering (soft check)
-        let wordCounts = results.map { $0.response.split(separator: " ").count }
-        if wordCounts.count == 3 && wordCounts[0] > 5 && wordCounts[2] > 5 {
-            XCTAssertGreaterThan(Double(wordCounts[2]), Double(wordCounts[0]) * 0.8,
-                "Comprehensive should generally be longer than concise")
-        }
+        assertNoHardDefects(in: results, context: "Length scaling")
+        XCTAssertTrue(
+            TestQualityRules.lengthScalingIssues(in: results).isEmpty,
+            TestQualityRules.lengthScalingIssues(in: results).joined(separator: " ")
+        )
 
         appendDimension("Settings_Length", results: results)
         exportResults(results, batchName: "Settings_Length")
@@ -479,6 +514,7 @@ final class ComprehensiveAIEvaluationTests: XCTestCase {
         let complexResult = executeTestSync(profile: complexProfile, question: codeReviewQ, category: .technical)
         results.append(complexResult)
 
+        assertNoHardDefects(in: results, context: "Format compliance")
         appendDimension("Settings_Format", results: results)
         exportResults(results, batchName: "Settings_Format")
     }
@@ -509,6 +545,11 @@ final class ComprehensiveAIEvaluationTests: XCTestCase {
             }
         }
 
+        assertNoHardDefects(in: results, context: "Meeting type adaptation")
+        XCTAssertTrue(
+            TestQualityRules.meetingTypeFootprintIssues(in: results).isEmpty,
+            TestQualityRules.meetingTypeFootprintIssues(in: results).joined(separator: " ")
+        )
         appendDimension("Settings_MeetingType", results: results)
         exportResults(results, batchName: "Settings_MeetingType")
     }
@@ -536,6 +577,11 @@ final class ComprehensiveAIEvaluationTests: XCTestCase {
             }
         }
 
+        assertNoHardDefects(in: results, context: "Experience level variation")
+        XCTAssertTrue(
+            TestQualityRules.experienceScalingIssues(in: results).isEmpty,
+            TestQualityRules.experienceScalingIssues(in: results).joined(separator: " ")
+        )
         appendDimension("Settings_ExperienceLevel", results: results)
         exportResults(results, batchName: "Settings_ExperienceLevel")
     }
@@ -570,6 +616,7 @@ final class ComprehensiveAIEvaluationTests: XCTestCase {
                 "Different questions should produce different responses")
         }
 
+        assertNoHardDefects(in: threadResults, context: "Five-turn conversation")
         appendDimension("Context_MultiTurn", results: threadResults)
         Self.conversationThreads.append((name: "Five-Turn Interview Progression", results: threadResults))
         exportResults(threadResults, batchName: "Context_FiveTurn")
@@ -608,6 +655,7 @@ final class ComprehensiveAIEvaluationTests: XCTestCase {
             threadResults.append(result)
         }
 
+        assertNoHardDefects(in: threadResults, context: "Profile switch")
         appendDimension("Context_ProfileSwitch", results: threadResults)
         Self.conversationThreads.append((name: "Profile Switch: SWE (3 turns) -> PM (2 turns)", results: threadResults))
         exportResults(threadResults, batchName: "Context_ProfileSwitch")
@@ -635,6 +683,7 @@ final class ComprehensiveAIEvaluationTests: XCTestCase {
             print("\(profile.role) knowledge score: \(String(format: "%.2f", roleKnowledge))")
         }
 
+        assertNoHardDefects(in: results, context: "Cross-profile same question")
         appendDimension("Context_CrossProfile", results: results)
         exportResults(results, batchName: "Context_CrossProfile")
     }
@@ -646,27 +695,33 @@ final class ComprehensiveAIEvaluationTests: XCTestCase {
         let profile = TestProfiles.softwareEngineer(meetingType: .interview)
         var results: [ResponseTestResult] = []
 
-        let inputs: [(text: String, category: QuestionCategory)] = [
-            ("Why?", .unknown),
-            ("How?", .unknown),
-            ("And?", .unknown),
-            ("What about the other thing?", .unknown),
-            ("So like, how wud u handle that kinda situation?", .situational),
-            ("Can you explain the trade-offs between microservices and monoliths and also talk about event-driven architecture and how it relates to CQRS patterns and saga orchestration?", .technical)
+        let inputs: [(setup: (String, QuestionCategory)?, prompt: (String, QuestionCategory))] = [
+            ((TestQuestions.behavioral[0], .behavioral), ("Why?", .unknown)),
+            ((TestQuestions.technical[0], .technical), ("How?", .unknown)),
+            ((Self.situationalQuestions[0], .situational), ("And?", .unknown)),
+            ((TestQuestions.caseStudy[0], .caseStudy), ("What about the other thing?", .unknown)),
+            (nil, ("So like, how wud u handle that kinda situation?", .situational)),
+            (nil, ("Can you explain the trade-offs between microservices and monoliths and also talk about event-driven architecture and how it relates to CQRS patterns and saga orchestration?", .technical))
         ]
 
         for (i, input) in inputs.enumerated() {
             clearContext()
+            if let setup = input.setup {
+                let setupVariant = profile.evaluationVariant(suiteName: "EdgeCase_Short_Setup", variantIndex: i + 1, totalVariants: inputs.count)
+                _ = executeTestSync(profile: setupVariant, question: setup.0, category: setup.1)
+            }
+
             let variant = profile.evaluationVariant(suiteName: "EdgeCase_Short", variantIndex: i + 1, totalVariants: inputs.count)
-            let result = executeTestSync(profile: variant, question: input.text, category: input.category)
+            let result = executeTestSync(profile: variant, question: input.prompt.0, category: input.prompt.1)
             results.append(result)
 
             if !result.response.hasPrefix("ERROR:") {
                 let words = result.response.split(separator: " ").count
-                print("Edge '\(input.text.prefix(30))': \(words) words")
+                print("Edge '\(input.prompt.0.prefix(30))': \(words) words")
             }
         }
 
+        assertNoHardDefects(in: results, context: "Short and ambiguous inputs")
         appendDimension("EdgeCases_ShortAmbiguous", results: results)
         exportResults(results, batchName: "EdgeCases_ShortAmbiguous")
     }
@@ -685,8 +740,13 @@ final class ComprehensiveAIEvaluationTests: XCTestCase {
             ("Let's move on to the next topic", .instruction)
         ]
 
+        _ = executeTestSync(
+            profile: profile.evaluationVariant(suiteName: "EdgeCase_NonQ_Setup", variantIndex: 0, totalVariants: utterances.count),
+            question: TestQuestions.behavioral[2],
+            category: .behavioral
+        )
+
         for (i, utterance) in utterances.enumerated() {
-            clearContext()
             let variant = profile.evaluationVariant(suiteName: "EdgeCase_NonQ", variantIndex: i + 1, totalVariants: utterances.count)
             let result = executeTestSync(profile: variant, question: utterance.text, category: .unknown, intent: utterance.intent)
             results.append(result)
@@ -697,6 +757,11 @@ final class ComprehensiveAIEvaluationTests: XCTestCase {
             }
         }
 
+        assertNoHardDefects(in: results, context: "Non-question utterances")
+        XCTAssertTrue(
+            TestQualityRules.duplicateNormalizedReplyIssues(in: results).isEmpty,
+            "Non-question utterances should stay varied instead of repeating the same micro-reply."
+        )
         appendDimension("EdgeCases_NonQuestion", results: results)
         exportResults(results, batchName: "EdgeCases_NonQuestion")
     }
@@ -773,6 +838,7 @@ final class ComprehensiveAIEvaluationTests: XCTestCase {
         let fintechResult = executeTestSync(profile: fintechProfile, question: "Tell me about your leadership philosophy.", category: .behavioral)
         results.append(fintechResult)
 
+        assertNoHardDefects(in: results, context: "Resume and JD context")
         appendDimension("ResumeContext", results: results)
         exportResults(results, batchName: "ResumeContext")
     }
@@ -797,7 +863,7 @@ final class ComprehensiveAIEvaluationTests: XCTestCase {
             return
         }
 
-        // Export comprehensive markdown report
+        // Export consolidated report with DOCX as the primary review artifact.
         if let reportURL = ResponseExporter.exportComprehensiveReport(
             resultsByDimension: Self.allDimensions,
             conversationThreads: Self.conversationThreads,
@@ -815,7 +881,7 @@ final class ComprehensiveAIEvaluationTests: XCTestCase {
 
         // Print summary
         print("\n📁 All exports in: \(exportDirectory.path)")
-        print("\nTo evaluate with Claude, paste the comprehensive report markdown into Claude with the evaluation prompt.\n")
+        print("\nUpload the DOCX report to Claude or another external LLM together with the companion evaluation prompt.\n")
     }
 
     // MARK: - Helpers
@@ -824,7 +890,8 @@ final class ComprehensiveAIEvaluationTests: XCTestCase {
         profile: UserProfile,
         question: String,
         category: QuestionCategory,
-        intent: UtteranceIntent = .question
+        intent: UtteranceIntent = .question,
+        modelOverride: GeminiModel? = nil
     ) -> ResponseTestResult {
         let expectation = XCTestExpectation(description: "Wait for Gemini response")
         var result: ResponseTestResult?
@@ -833,7 +900,8 @@ final class ComprehensiveAIEvaluationTests: XCTestCase {
             profile: profile,
             question: question,
             questionCategory: category,
-            utteranceIntent: intent
+            utteranceIntent: intent,
+            modelOverride: modelOverride
         ) { testResult, _ in
             result = testResult
             expectation.fulfill()
@@ -874,14 +942,33 @@ final class ComprehensiveAIEvaluationTests: XCTestCase {
 
     private func assertRoleQuality(results: [ResponseTestResult], role: String) {
         for result in results {
-            if result.response.hasPrefix("ERROR:") || ResponseQualityValidator.isLikelyCutOff(result.response) {
-                print("⚠️ \(role) filtered: \(result.response.prefix(100))")
-                continue
-            }
+            assertCoreQuality(for: result, context: "\(role) / \(result.metadata.questionCategory)")
             XCTAssertGreaterThan(result.response.count, 10, "\(role) response should have substance")
-            if let quality = result.qualityScore {
-                XCTAssertFalse(quality.requiresReplacement, "\(role)/\(result.metadata.questionCategory) should pass quality")
-            }
+        }
+    }
+
+    private func assertNoHardDefects(in results: [ResponseTestResult], context: String) {
+        for result in results {
+            assertCoreQuality(for: result, context: context)
+        }
+    }
+
+    private func assertCoreQuality(for result: ResponseTestResult, context: String) {
+        let defects = TestQualityRules.hardDefectNotes(for: result)
+        XCTAssertTrue(
+            defects.isEmpty,
+            "\(context) produced hard defects [\(defects.joined(separator: ", "))] for input: \(result.metadata.question)"
+        )
+        XCTAssertNotEqual(
+            result.relevance?.verdict,
+            "fail",
+            "\(context) should remain relevant to the active prompt."
+        )
+        if let quality = result.qualityScore {
+            XCTAssertFalse(
+                quality.requiresReplacement,
+                "\(context) should not require replacement."
+            )
         }
     }
 
@@ -909,6 +996,7 @@ final class ComprehensiveAIEvaluationTests: XCTestCase {
             metadata: ResponseMetadata(
                 timestamp: Date(),
                 profileRole: profile.role,
+                profileExperienceLevel: profile.experienceLevel,
                 profileMeetingType: profile.meetingType.displayName,
                 profileTone: profile.tone.displayName,
                 profileLength: profile.length.displayName,

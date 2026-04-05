@@ -36,9 +36,11 @@ public final class AudioCaptureService: ObservableObject {
         label: "com.interviewai.audio.processing",
         qos: .userInitiated
     )
-    private var sampleBuffer: [Float] = []
     private var cancellables = Set<AnyCancellable>()
     private var audioConverter: AVAudioConverter?
+    private let processingState = ProcessingState(
+        chunkSize: Int(AppConfig.audioSampleRate * AppConfig.audioChunkDuration)
+    )
 
     // MARK: - Init
 
@@ -107,9 +109,11 @@ public final class AudioCaptureService: ObservableObject {
         }
         
         let localConverter = self.audioConverter
+        let processingQueue = self.processingQueue
+        let processingState = self.processingState
 
         // Install tap — fires on AVAudioEngine's private thread.
-        // We IMMEDIATELY dispatch to our serial queue to avoid all @MainActor issues.
+        // Keep extraction, metering, chunk assembly, and event publication off-main.
         input.installTap(onBus: 0, bufferSize: 4096, format: hardwareFormat) { [weak self] buffer, _ in
             guard let self else { return }
             // Take a copy of the buffer data immediately (buffer is reused by engine)
@@ -117,9 +121,20 @@ public final class AudioCaptureService: ObservableObject {
                                                          hardwareFormat: hardwareFormat,
                                                          targetFormat: targetFormat,
                                                          converter: localConverter)
-            self.processingQueue.async {
-                Task { @MainActor in
-                    self.processOnQueue(samples: samples)
+            processingQueue.async { [weak self] in
+                guard let self else { return }
+                let result = processingState.process(samples: samples)
+                guard !result.isEmpty else { return }
+
+                Task { @MainActor [weak self] in
+                    self?.inputLevel = result.level
+                }
+
+                EventBus.shared.publish(.audioLevel(rms: result.rms))
+                EventBus.shared.publish(.audioPitchReady(pitch: result.zcr))
+
+                for chunk in result.chunks {
+                    EventBus.shared.publish(.audioChunkReady(AudioChunk(samples: chunk)))
                 }
             }
         }
@@ -146,48 +161,13 @@ public final class AudioCaptureService: ObservableObject {
         inputNode   = nil
         audioConverter = nil
         isCapturing = false
-        Task { @MainActor in self.sampleBuffer.removeAll() }
+        let processingQueue = self.processingQueue
+        let processingState = self.processingState
+        processingQueue.async {
+            processingState.reset()
+        }
         AppLogger.audio.info("Audio capture stopped")
         EventBus.shared.publish(.speechEnded(duration: 0))
-    }
-
-    // MARK: - Buffer Processing (called on processingQueue)
-
-    private func processOnQueue(samples: [Float]) {
-        guard !samples.isEmpty else { return }
-
-        // Update level meter (RMS)
-        var rms: Float = 0
-        vDSP_rmsqv(samples, 1, &rms, vDSP_Length(samples.count))
-        let level = min(1.0, rms * 10)
-        
-        // Zero-Crossing Rate for pitch estimation
-        var zeroCrossings = 0
-        for i in 1..<samples.count {
-            if (samples[i-1] >= 0 && samples[i] < 0) || (samples[i-1] < 0 && samples[i] >= 0) {
-                zeroCrossings += 1
-            }
-        }
-        let zcr = Float(zeroCrossings) / Float(samples.count)
-
-        DispatchQueue.main.async { [weak self] in
-            self?.inputLevel = level
-        }
-
-        // Publish raw metrics for Metronome/Visualizer
-        EventBus.shared.publish(.audioLevel(rms: rms))
-        EventBus.shared.publish(.audioPitchReady(pitch: zcr))
-
-        sampleBuffer.append(contentsOf: samples)
-        let chunkSize = Int(AppConfig.audioSampleRate * AppConfig.audioChunkDuration)
-
-        while sampleBuffer.count >= chunkSize {
-            let chunk = AudioChunk(samples: Array(sampleBuffer.prefix(chunkSize)))
-            sampleBuffer.removeFirst(chunkSize)
-            // Publish directly from processingQueue — EventBus routes each subscriber
-            // to its own queue via .receive(on:), so no main-thread wrapping is needed here.
-            EventBus.shared.publish(.audioChunkReady(chunk))
-        }
     }
 
     // MARK: - Sample Extraction (safe to call from audio thread — pure memory reads)
@@ -285,5 +265,54 @@ public final class AudioCaptureService: ObservableObject {
                 }
             }
         }
+    }
+}
+
+private struct AudioProcessingResult {
+    let level: Float
+    let rms: Float
+    let zcr: Float
+    let chunks: [[Float]]
+
+    var isEmpty: Bool { chunks.isEmpty && rms == 0 && zcr == 0 && level == 0 }
+}
+
+/// Queue-confined audio processing state for meter updates and fixed-size chunking.
+private final class ProcessingState: @unchecked Sendable {
+    private let chunkBuffer: FloatSampleChunkBuffer
+
+    init(chunkSize: Int) {
+        self.chunkBuffer = FloatSampleChunkBuffer(chunkSize: chunkSize)
+    }
+
+    func process(samples: [Float]) -> AudioProcessingResult {
+        guard !samples.isEmpty else {
+            return AudioProcessingResult(level: 0, rms: 0, zcr: 0, chunks: [])
+        }
+
+        var rms: Float = 0
+        vDSP_rmsqv(samples, 1, &rms, vDSP_Length(samples.count))
+        let level = min(1.0, rms * 10)
+
+        var zeroCrossings = 0
+        for i in 1..<samples.count {
+            if (samples[i - 1] >= 0 && samples[i] < 0) || (samples[i - 1] < 0 && samples[i] >= 0) {
+                zeroCrossings += 1
+            }
+        }
+        let zcr = Float(zeroCrossings) / Float(samples.count)
+
+        chunkBuffer.append(samples)
+
+        return AudioProcessingResult(
+            level: level,
+            rms: rms,
+            zcr: zcr,
+            chunks: chunkBuffer.drainChunks()
+        )
+    }
+
+    func reset() {
+        chunkBuffer.clear()
     }
 }

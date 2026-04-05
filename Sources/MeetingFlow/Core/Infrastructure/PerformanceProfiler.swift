@@ -88,9 +88,10 @@ public actor PerformanceProfiler {
     }
 
     /// Record a prefetch result.
-    public func recordPrefetchResult(hit: Bool) {
-        prefetchTotal += 1
-        if hit { prefetchHits += 1 }
+    public func recordPrefetchResult(hit: Bool, count: Int = 1) {
+        guard count > 0 else { return }
+        prefetchTotal += count
+        if hit { prefetchHits += count }
     }
 
     /// Record a stream completion result (clean vs. truncated/failed).

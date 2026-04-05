@@ -138,10 +138,15 @@ struct WordByWordText: View {
         animationTask?.cancel()
         
         animationTask = Task { @MainActor in
+            // For live transcription, use a slightly more dynamic speed.
+            // Fast at first, then steady.
             while visibleWordCount < targetWordsCount {
                 guard !Task.isCancelled else { break }
                 visibleWordCount += 1
-                try? await Task.sleep(nanoseconds: UInt64(speed * 1_000_000_000))
+                
+                // Adaptive speed: first 3 words of a sentence appear faster
+                let currentSpeed = visibleWordCount < 3 ? speed * 0.5 : speed
+                try? await Task.sleep(nanoseconds: UInt64(currentSpeed * 1_000_000_000))
             }
             previousWordCount = visibleWordCount
         }
@@ -282,11 +287,13 @@ final class WordRevealController: ObservableObject {
     @Published var visibleWordCount: Int = 0
     @Published var cursorVisible: Bool = true
     @Published var isRevealDone: Bool = false
+    @Published private(set) var displayText: String = ""
 
     private var revealTask: Task<Void, Never>?
     private var cursorTask: Task<Void, Never>?
     private var targetWordCount: Int = 0
     private var generationDone: Bool = false
+    private var allWords: [String] = []
 
     /// 3ms per word keeps the typing feel while reducing perceived lag during long answers.
     private let nsPerWord: UInt64 = 3_000_000
@@ -294,8 +301,18 @@ final class WordRevealController: ObservableObject {
     // MARK: Public API
 
     /// New text chunk arrived from SSE stream.
-    func received(wordCount newTarget: Int) {
-        guard newTarget > 0 else { return }
+    func received(text newText: String) {
+        let newWords = Self.splitWords(newText)
+        allWords = newWords
+        let newTarget = newWords.count
+
+        guard newTarget > 0 else {
+            targetWordCount = 0
+            displayText = ""
+            visibleWordCount = 0
+            return
+        }
+
         if revealTask == nil || revealTask!.isCancelled {
             startReveal(to: newTarget)
         } else {
@@ -332,15 +349,34 @@ final class WordRevealController: ObservableObject {
         generationDone = false
         isRevealDone = false
         cursorVisible = true
-        targetWordCount = initial
+        visibleWordCount = 0
+        displayText = ""
+        targetWordCount = 0
         if animate {
-            visibleWordCount = 0
             if initial > 0 { startReveal(to: initial) }
         } else {
+            targetWordCount = initial
             visibleWordCount = initial
+            displayText = allWords.joined(separator: " ")
             isRevealDone = true
         }
         startCursorBlink()
+    }
+
+    func replaceText(_ newText: String, animate: Bool) {
+        allWords = Self.splitWords(newText)
+        reset(wordCount: allWords.count, animate: animate)
+    }
+
+    func showAll(text newText: String) {
+        allWords = Self.splitWords(newText)
+        teardown()
+        generationDone = true
+        cursorVisible = false
+        targetWordCount = allWords.count
+        visibleWordCount = allWords.count
+        displayText = allWords.joined(separator: " ")
+        isRevealDone = true
     }
 
     func teardown() {
@@ -358,6 +394,13 @@ final class WordRevealController: ObservableObject {
             guard let self else { return }
             while self.visibleWordCount < self.targetWordCount {
                 guard !Task.isCancelled else { return }
+                guard self.visibleWordCount < self.allWords.count else { break }
+                let nextWord = self.allWords[self.visibleWordCount]
+                if self.displayText.isEmpty {
+                    self.displayText = nextWord
+                } else {
+                    self.displayText += " " + nextWord
+                }
                 self.visibleWordCount += 1
                 try? await Task.sleep(nanoseconds: self.nsPerWord)
             }
@@ -378,6 +421,10 @@ final class WordRevealController: ObservableObject {
                 self.cursorVisible.toggle()
             }
         }
+    }
+
+    private static func splitWords(_ text: String) -> [String] {
+        text.split(separator: " ", omittingEmptySubsequences: true).map(String.init)
     }
 }
 
@@ -407,25 +454,17 @@ struct StreamingWordRevealText: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Group {
-            if !controller.isRevealDone {
-                streamingBody
-            } else {
-                FormattedResponseText(text: text, fontSize: fontSize, weight: .medium)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .animation(.easeInOut(duration: 0.2), value: controller.isRevealDone)
+        streamingBody
         .onChange(of: text) { oldText, newText in
             if reduceMotion {
-                controller.visibleWordCount = wordCount(newText)
+                controller.showAll(text: newText)
             } else {
                 // If the stream recovered/retried, the new text won't be an append of the old text.
                 // Reset the reveal to 0 so we don't instantly pop in the first N words of the new response.
-                if !oldText.isEmpty, !newText.hasPrefix(oldText.prefix(min(10, oldText.count))) {
-                    controller.reset(wordCount: wordCount(newText), animate: true)
+                if !oldText.isEmpty, !Self.isCompatibleStreamingUpdate(from: oldText, to: newText) {
+                    controller.replaceText(newText, animate: true)
                 } else {
-                    controller.received(wordCount: wordCount(newText))
+                    controller.received(text: newText)
                 }
             }
         }
@@ -438,9 +477,8 @@ struct StreamingWordRevealText: View {
             }
         }
         .onAppear {
-            let count = wordCount(text)
             guard !reduceMotion else {
-                controller.reset(wordCount: count, animate: false)
+                controller.showAll(text: text)
                 return
             }
             // ALWAYS animate, even when isStreaming is already false.
@@ -454,12 +492,12 @@ struct StreamingWordRevealText: View {
             //
             // onChange(of: isStreaming) also never fires in this scenario because
             // the value was never `true` during this view's lifetime.
-            controller.reset(wordCount: count, animate: count > 0)
+            controller.replaceText(text, animate: wordCount(text) > 0)
             if !isStreaming {
                 // Streaming already ended — stop cursor, mark generationDone.
                 // The reveal task from reset() will run to completion and set
                 // isRevealDone = true when finished.
-                controller.streamingEnded(totalWords: count)
+                controller.streamingEnded(totalWords: wordCount(text))
             }
         }
         .onDisappear {
@@ -469,16 +507,12 @@ struct StreamingWordRevealText: View {
 
     @ViewBuilder
     private var streamingBody: some View {
-        let words = splitWords(text)
-        let visible = Array(words.prefix(controller.visibleWordCount))
-        let joined = visible.joined(separator: " ")
-
         HStack(alignment: .lastTextBaseline, spacing: 0) {
-            Text(joined)
-            .font(.system(size: fontSize, weight: .medium, design: .default))
-            .foregroundStyle(.primary.opacity(0.95))
-            .textSelection(.enabled)
-            .fixedSize(horizontal: false, vertical: true)
+            Text(controller.displayText)
+                .font(.system(size: fontSize, weight: .medium, design: .default))
+                .foregroundStyle(.primary.opacity(0.95))
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
 
             // Cursor fades out when streaming ends; disappears when reveal is done
             if !controller.isRevealDone {
@@ -494,6 +528,31 @@ struct StreamingWordRevealText: View {
     private func wordCount(_ s: String) -> Int { splitWords(s).count }
     private func splitWords(_ s: String) -> [String] {
         s.split(separator: " ", omittingEmptySubsequences: true).map(String.init)
+    }
+
+    private static func isCompatibleStreamingUpdate(from oldText: String, to newText: String) -> Bool {
+        if newText.hasPrefix(oldText) {
+            return true
+        }
+
+        let normalize: (String) -> String = { text in
+            var normalized = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            normalized = normalized.replacingOccurrences(of: "**", with: "")
+            normalized = normalized.replacingOccurrences(of: "__", with: "")
+
+            let prefixes = ["- ", "* ", "• "]
+            for prefix in prefixes where normalized.hasPrefix(prefix) {
+                normalized.removeFirst(prefix.count)
+                break
+            }
+
+            return normalized
+        }
+
+        let normalizedOld = normalize(oldText)
+        let normalizedNew = normalize(newText)
+        guard !normalizedOld.isEmpty, !normalizedNew.isEmpty else { return false }
+        return normalizedNew.hasPrefix(normalizedOld)
     }
 }
 

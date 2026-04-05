@@ -140,18 +140,17 @@ public final class SystemAudioCaptureService: NSObject, ObservableObject {
 /// Isolated from @MainActor using its own serial queue.
 private final class AudioChunkAccumulator: @unchecked Sendable {
     private let queue = DispatchQueue(label: "com.meetingflow.systemaudio.accumulator")
-    private var buffer: [Float] = []
-    private let chunkSize: Int = Int(AppConfig.audioSampleRate * AppConfig.audioChunkDuration)
+    private let chunkBuffer = FloatSampleChunkBuffer(
+        chunkSize: Int(AppConfig.audioSampleRate * AppConfig.audioChunkDuration)
+    )
     private var publishedCount: Int = 0
 
     func append(samples: [Float]) {
         queue.async { [self] in
             guard !samples.isEmpty else { return }
-            buffer.append(contentsOf: samples)
+            chunkBuffer.append(samples)
 
-            while buffer.count >= chunkSize {
-                let chunkSamples = Array(buffer.prefix(chunkSize))
-                buffer.removeFirst(chunkSize)
+            for chunkSamples in chunkBuffer.drainChunks() {
                 publishedCount += 1
 
                 let chunk = AudioChunk(samples: chunkSamples)
@@ -169,7 +168,7 @@ private final class AudioChunkAccumulator: @unchecked Sendable {
 
     func reset() {
         queue.async { [self] in
-            buffer.removeAll()
+            chunkBuffer.clear()
         }
     }
 }

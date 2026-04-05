@@ -272,6 +272,34 @@ final class STTHardeningTests: XCTestCase {
         )
     }
 
+    func testSpeakerLiveBubbleHidesRetainedCommitDuplicate() {
+        XCTAssertFalse(
+            SpeakerLiveTranscriptPresentation.shouldShowBubble(
+                isListening: true,
+                liveText: "Thank you for giving me the opportunity to be interviewed today.",
+                latestCommittedText: "Thank you for giving me the opportunity to be interviewed today.",
+                isCloudProcessing: false,
+                isSpeechDetected: true,
+                hasRecentEnergy: true,
+                justCommitted: true
+            )
+        )
+    }
+
+    func testSpeakerLiveBubbleSuppressesProcessingSpinnerImmediatelyAfterCommit() {
+        XCTAssertFalse(
+            SpeakerLiveTranscriptPresentation.shouldShowBubble(
+                isListening: true,
+                liveText: "",
+                latestCommittedText: "Thank you for giving me the opportunity to be interviewed today.",
+                isCloudProcessing: true,
+                isSpeechDetected: false,
+                hasRecentEnergy: false,
+                justCommitted: true
+            )
+        )
+    }
+
     func testMicDominanceRequiresAbsoluteOrRelativeStrength() {
         XCTAssertFalse(
             STTService.isMicDominantForSpeakerPriority(

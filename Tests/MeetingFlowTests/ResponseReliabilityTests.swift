@@ -56,6 +56,70 @@ final class GeminiAPIClientParserTests: XCTestCase {
         XCTAssertEqual(parsed.text, "Clear communication matters because it helps teams stay aligned.")
         XCTAssertEqual(parsed.usage?.promptTokenCount, 31)
     }
+
+    func testParseSSEChunkInsertsBoundarySpaceWhenFragmentsFuseWords() async {
+        let json = """
+        {
+          "candidates": [
+            {
+              "content": {
+                "parts": [
+                  { "text": "The" },
+                  { "text": "most important thing is reliability." }
+                ]
+              }
+            }
+          ]
+        }
+        """
+
+        let parsed = await GeminiAPIClient.shared.parseSSEChunk(json)
+        XCTAssertEqual(parsed?.text, "The most important thing is reliability.")
+    }
+
+    func testParseNonStreamingResponsePreservesPunctuationAndContractions() async throws {
+        let data = Data("""
+        {
+          "candidates": [
+            {
+              "content": {
+                "parts": [
+                  { "text": "(" },
+                  { "text": "Client-friendly" },
+                  { "text": ")" },
+                  { "text": " " },
+                  { "text": "I'm" },
+                  { "text": " ready." }
+                ]
+              }
+            }
+          ]
+        }
+        """.utf8)
+
+        let parsed = try await GeminiAPIClient.shared.parseNonStreamingResponse(data)
+        XCTAssertEqual(parsed.text, "(Client-friendly) I'm ready.")
+    }
+
+    func testParseSSEChunkAddsSpaceAfterStandaloneBulletMarker() async {
+        let json = """
+        {
+          "candidates": [
+            {
+              "content": {
+                "parts": [
+                  { "text": "-" },
+                  { "text": "First point" }
+                ]
+              }
+            }
+          ]
+        }
+        """
+
+        let parsed = await GeminiAPIClient.shared.parseSSEChunk(json)
+        XCTAssertEqual(parsed?.text, "- First point")
+    }
 }
 
 @MainActor
@@ -71,6 +135,107 @@ final class ResponseManagerReliabilityTests: XCTestCase {
     func testIncompleteStreamIsNotAcceptedAsFinal() {
         XCTAssertFalse(ResponseManager.shouldAcceptCompletedStream(fullText: "Partial answer", finishedCleanly: false))
         XCTAssertTrue(ResponseManager.shouldAcceptCompletedStream(fullText: "Complete answer", finishedCleanly: true))
+    }
+
+    func testShortVisibleFlashPreviewArmsTimeoutRecovery() {
+        XCTAssertTrue(
+            ResponseManager.shouldArmStreamTimeout(
+                textLength: 7,
+                hasRenderedPreview: true,
+                model: .gemini25Flash
+            )
+        )
+        XCTAssertFalse(
+            ResponseManager.shouldArmStreamTimeout(
+                textLength: 7,
+                hasRenderedPreview: false,
+                model: .gemini25Flash
+            )
+        )
+    }
+
+    func testStreamingPreviewNormalizationRemovesTransientListMarkers() {
+        XCTAssertEqual(
+            ResponseManager.normalizedStreamingPreviewText("- I'm ready to help."),
+            "I'm ready to help."
+        )
+        XCTAssertEqual(
+            ResponseManager.normalizedStreamingPreviewText("-That's a great tip."),
+            "That's a great tip."
+        )
+        XCTAssertEqual(
+            ResponseManager.normalizedStreamingPreviewText("1. Start with the user problem."),
+            "Start with the user problem."
+        )
+    }
+
+    func testStreamingPreviewSuppressesGenericAcknowledgementBeforeFinalResponse() {
+        let turn = ConversationTurn(
+            speaker: .interviewer,
+            text: "Sure that throughout the interview you have good posture, you smile and you demonstrate really good manners.",
+            confidence: 0.95,
+            questionCategory: .unknown,
+            utteranceIntent: .statement
+        )
+        let policy = AdaptiveResponsePolicy.resolve(for: turn, profile: UserProfile(length: .concise))
+
+        XCTAssertFalse(
+            ResponseManager.shouldDisplayStreamingPreview(
+                "Got it.",
+                question: turn.text,
+                expectedLanguage: "en",
+                policy: policy
+            )
+        )
+        XCTAssertFalse(
+            ResponseManager.shouldDisplayStreamingPreview(
+                "Absolutely, I'll keep that in mind.",
+                question: turn.text,
+                expectedLanguage: "en",
+                policy: policy
+            )
+        )
+        XCTAssertTrue(
+            ResponseManager.shouldDisplayStreamingPreview(
+                "Absolutely, I'll keep that in mind throughout the interview.",
+                question: turn.text,
+                expectedLanguage: "en",
+                policy: policy
+            )
+        )
+    }
+
+    func testMicroStreamingPreviewWaitsForCompletedSentence() {
+        let policy = AdaptiveResponsePolicy(
+            utteranceIntent: .acknowledgement,
+            band: .micro,
+            minSentences: 1,
+            maxSentences: 2,
+            minWords: 4,
+            maxWords: 24,
+            maxOutputTokens: 96,
+            prefersBullets: false,
+            allowsMultipleParagraphs: false,
+            shouldLeadWithDirectAnswer: true,
+            speakabilityHint: ""
+        )
+
+        XCTAssertFalse(
+            ResponseManager.shouldDisplayStreamingPreview(
+                "Absolutely",
+                question: "Thanks for the reminder.",
+                expectedLanguage: "en",
+                policy: policy
+            )
+        )
+        XCTAssertTrue(
+            ResponseManager.shouldDisplayStreamingPreview(
+                "Absolutely.",
+                question: "Thanks for the reminder.",
+                expectedLanguage: "en",
+                policy: policy
+            )
+        )
     }
 
     func testRegenerateFallbackPolicyUsesTemplateForTransportFailures() {

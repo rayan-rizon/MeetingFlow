@@ -207,9 +207,14 @@ public enum TestQuestions {
 public struct ResponseMetadata: Codable {
     public let timestamp: Date
     public let profileRole: String
+    public let profileExperienceLevel: String
     public let profileMeetingType: String
     public let profileTone: String
     public let profileLength: String
+    public let utteranceIntent: String
+    public let useBulletPoints: Bool
+    public let simpleLanguage: Bool
+    public let model: String
     public let question: String
     public let questionCategory: String
     public let inputTokens: Int
@@ -224,6 +229,42 @@ public struct ResponseMetadata: Codable {
         public let maxSentences: Int
         public let maxOutputTokens: Int
     }
+
+    public init(
+        timestamp: Date,
+        profileRole: String,
+        profileExperienceLevel: String = "Mid-Level",
+        profileMeetingType: String,
+        profileTone: String,
+        profileLength: String,
+        utteranceIntent: String = UtteranceIntent.question.displayName,
+        useBulletPoints: Bool = false,
+        simpleLanguage: Bool = false,
+        model: String = "unknown",
+        question: String,
+        questionCategory: String,
+        inputTokens: Int,
+        outputTokens: Int,
+        policy: PolicySnapshot,
+        latencyMs: Int
+    ) {
+        self.timestamp = timestamp
+        self.profileRole = profileRole
+        self.profileExperienceLevel = profileExperienceLevel
+        self.profileMeetingType = profileMeetingType
+        self.profileTone = profileTone
+        self.profileLength = profileLength
+        self.utteranceIntent = utteranceIntent
+        self.useBulletPoints = useBulletPoints
+        self.simpleLanguage = simpleLanguage
+        self.model = model
+        self.question = question
+        self.questionCategory = questionCategory
+        self.inputTokens = inputTokens
+        self.outputTokens = outputTokens
+        self.policy = policy
+        self.latencyMs = latencyMs
+    }
 }
 
 /// Complete response test result with metadata
@@ -231,6 +272,7 @@ public struct ResponseTestResult: Codable {
     public let response: String
     public let metadata: ResponseMetadata
     public let qualityScore: QualityScoreSnapshot?
+    public let relevance: RelevanceSnapshot?
     
     public struct QualityScoreSnapshot: Codable {
         public let adjustedConfidence: Float
@@ -249,6 +291,24 @@ public struct ResponseTestResult: Codable {
             questionEchoPenalty + substancePenalty + languageMismatchPenalty +
             coherencePenalty + truncationPenalty
         }
+    }
+
+    public struct RelevanceSnapshot: Codable {
+        public let score: Float
+        public let verdict: String
+        public let notes: [String]
+    }
+
+    public init(
+        response: String,
+        metadata: ResponseMetadata,
+        qualityScore: QualityScoreSnapshot?,
+        relevance: RelevanceSnapshot? = nil
+    ) {
+        self.response = response
+        self.metadata = metadata
+        self.qualityScore = qualityScore
+        self.relevance = relevance
     }
 }
 
@@ -285,6 +345,7 @@ public final class ResponseTestHarness {
         question: String,
         questionCategory: QuestionCategory,
         utteranceIntent: UtteranceIntent = .question,
+        modelOverride: GeminiModel? = nil,
         completion: @escaping ResponseCallback
     ) {
         // Dispatch to main thread for @MainActor operations
@@ -294,6 +355,7 @@ public final class ResponseTestHarness {
                 question: question,
                 questionCategory: questionCategory,
                 utteranceIntent: utteranceIntent,
+                modelOverride: modelOverride,
                 completion: completion
             )
         }
@@ -305,6 +367,7 @@ public final class ResponseTestHarness {
         question: String,
         questionCategory: QuestionCategory,
         utteranceIntent: UtteranceIntent = .question,
+        modelOverride: GeminiModel? = nil,
         completion: @escaping ResponseCallback
     ) {
         let startTime = Date()
@@ -327,9 +390,35 @@ public final class ResponseTestHarness {
         
         let responseManager = ResponseManager.shared
         let policy = AdaptiveResponsePolicy.resolve(for: turn, profile: profile)
+        let priorSubstantiveAnswer = responseManager.responseHistory
+            .reversed()
+            .first { $0.text.split(whereSeparator: { $0.isWhitespace }).count >= 12 }?
+            .text
+        let priorAnswer = priorSubstantiveAnswer ?? responseManager.currentResponse?.text ?? responseManager.responseHistory.last?.text
+        let previousSelectedModel = UserDefaults.standard.string(forKey: "selectedModel")
+        let previousAdaptiveSelection = UserDefaults.standard.object(forKey: "adaptiveModelSelection") as? Bool
         
         // Start response generation via Gemini API, with retry/backoff for transient rate limits.
         Task { @MainActor in
+            if let modelOverride {
+                UserDefaults.standard.set(modelOverride.rawValue, forKey: "selectedModel")
+                UserDefaults.standard.set(false, forKey: "adaptiveModelSelection")
+            }
+
+            defer {
+                if let previousSelectedModel {
+                    UserDefaults.standard.set(previousSelectedModel, forKey: "selectedModel")
+                } else {
+                    UserDefaults.standard.removeObject(forKey: "selectedModel")
+                }
+
+                if let previousAdaptiveSelection {
+                    UserDefaults.standard.set(previousAdaptiveSelection, forKey: "adaptiveModelSelection")
+                } else {
+                    UserDefaults.standard.removeObject(forKey: "adaptiveModelSelection")
+                }
+            }
+
             var resolvedResponse: AIResponse?
             var resolvedError: String?
 
@@ -385,6 +474,7 @@ public final class ResponseTestHarness {
             let responseText = resolvedResponse?.text.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             let inputTokens = resolvedResponse?.inputTokens ?? 0
             let outputTokens = resolvedResponse?.outputTokens ?? 0
+            let modelUsed = resolvedResponse?.model.rawValue ?? modelOverride?.rawValue ?? GeminiModel.gemini25FlashLite.rawValue
             
             let latency = Int(Date().timeIntervalSince(startTime) * 1000)
             
@@ -400,9 +490,14 @@ public final class ResponseTestHarness {
             let metadata = ResponseMetadata(
                 timestamp: Date(),
                 profileRole: profile.role,
+                profileExperienceLevel: profile.experienceLevel,
                 profileMeetingType: profile.meetingType.displayName,
                 profileTone: profile.tone.displayName,
                 profileLength: profile.length.displayName,
+                utteranceIntent: utteranceIntent.displayName,
+                useBulletPoints: profile.useBulletPoints,
+                simpleLanguage: profile.simpleLanguage,
+                model: modelUsed,
                 question: question,
                 questionCategory: questionCategory.displayName,
                 inputTokens: inputTokens,
@@ -430,11 +525,22 @@ public final class ResponseTestHarness {
                 truncationPenalty: quality.truncationPenalty,
                 requiresReplacement: quality.requiresReplacement
             )
+
+            let finalResponseText = responseText.isEmpty ? "ERROR: \(resolvedError ?? "No response from Gemini API")" : responseText
+            let relevanceSnapshot = TestQualityRules.assessRelevance(
+                responseText: finalResponseText,
+                question: question,
+                questionCategory: questionCategory,
+                utteranceIntent: utteranceIntent,
+                expectedLanguage: profile.interviewLanguage,
+                priorAnswer: priorAnswer
+            )
             
             let testResult = ResponseTestResult(
-                response: responseText.isEmpty ? "ERROR: \(resolvedError ?? "No response from Gemini API")" : responseText,
+                response: finalResponseText,
                 metadata: metadata,
-                qualityScore: qualitySnapshot
+                qualityScore: qualitySnapshot,
+                relevance: relevanceSnapshot
             )
             
             self.results.add(testResult)
@@ -526,8 +632,10 @@ public final class ResponseTestHarness {
 
         service.pendingLocalCredits = 0
 
-        // Force the fastest/cheapest model for E2E tests — flash-lite is sufficient for quality evaluation
-        UserDefaults.standard.set(GeminiModel.gemini25FlashLite.rawValue, forKey: "selectedModel")
+        // Default E2E baseline is flash-lite unless a test explicitly overrides it.
+        if UserDefaults.standard.string(forKey: "selectedModel") == nil {
+            UserDefaults.standard.set(GeminiModel.gemini25FlashLite.rawValue, forKey: "selectedModel")
+        }
     }
     
     /// Get all collected results

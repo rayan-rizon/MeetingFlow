@@ -323,7 +323,10 @@ public final class ConversationContextManager: ObservableObject {
         prompt += "\n\n\(questionGuidance)"
 
         // ── Formatting ───────────────────────────────────────────────────────
-        if profile.useBulletPoints {
+        let forceProse = profile.meetingType == .clientCall
+        let forcePlainLanguage = profile.meetingType == .clientCall
+
+        if !forceProse && profile.useBulletPoints {
             prompt += "\n\nFormat your response as a bullet list using • or - for each distinct item. Do NOT use bold inline text as a substitute for bullets — use actual bullet points. Every distinct point must be its own bullet. Even if you would naturally write a paragraph, restructure it into bullets when listing multiple points."
         } else {
             prompt += "\n\nWrite in flowing prose. Avoid bullet points — this is a spoken conversation."
@@ -332,7 +335,7 @@ public final class ConversationContextManager: ObservableObject {
         prompt += "\n\nUse short paragraphs with a blank line between shifts in idea. Avoid dense walls of text. Most short answers should stay in a single compact paragraph."
         prompt += "\n\nUse **Markdown bold** to highlight the most important anchor words and key phrases in your response to make it easy to scan quickly."
 
-        if profile.simpleLanguage {
+        if forcePlainLanguage || profile.simpleLanguage {
             prompt += "\n\nSpeak plainly. If you use technical terms, explain them briefly. No jargon or acronyms unless the other person uses them first."
         }
 
@@ -651,7 +654,7 @@ public final class ConversationContextManager: ObservableObject {
         case .meeting:
             return "BUSINESS MEETING: You are a colleague, not a job candidate. Do NOT use STAR format. Do NOT narrate a structured story. Reference experience in 1-2 direct sentences, then move to the point. Skip credentials — get to the decision or insight. Target 50-80 words for competency or experience questions — be concise. In a business meeting, people want the insight, not the full story."
         case .clientCall:
-            return "CRITICAL CONTEXT — CLIENT CALL: You are a subject-matter expert helping the client — NOT a job candidate. Your FIRST sentence must acknowledge the client's situation or need directly. BANNED openers: 'I understand you're looking to gauge my experience', 'you're looking to get a sense of my background', 'given my X years of experience', 'I have experience with...', or any sentence that starts by talking about yourself. Start instead with: 'That's a great area to dig into — here's how I'd approach it.', 'Absolutely, let me walk you through that.', or 'Happy to help with that — the key thing to know is...' Never use STAR format. Never list credentials. Frame every answer as: how does this help the client right now? Use PLAIN LANGUAGE that a non-technical client can understand. Do NOT mention specific technologies (Kafka, Kubernetes, saga patterns, Redis, etc.) unless the client mentioned them first. Instead of 'we implemented a saga pattern with compensating transactions', say 'we set up a system that automatically handles failures and ensures everything stays in sync.'"
+            return "CRITICAL CONTEXT — CLIENT CALL: You are a subject-matter expert helping the client — NOT a job candidate. Your FIRST sentence must acknowledge the client's situation or reliability/business concern directly, and it must be client-oriented rather than biography-oriented. BANNED openers: 'I understand you're looking to gauge my experience', 'you're looking to get a sense of my background', 'given my X years of experience', 'I have experience with...', or any sentence that starts by talking about yourself. Start instead with: 'That's a great area to dig into — here's how I'd approach it.', 'Absolutely, let me walk you through that.', or 'Happy to help with that — the key thing to know is...' Never use STAR format. Never list credentials. Frame every answer as: how does this help the client right now? Use PLAIN LANGUAGE that a non-technical client can understand. Do NOT mention specific technologies or named infrastructure (Kafka, Kubernetes, saga patterns, Redis, gRPC, Terraform, etc.) unless the client mentioned them first. If you must reference a technical concept, explain it immediately in everyday language."
         case .presentation:
             return "You are in teaching/presentation mode. Give at least 4 sentences. Start with the single most important principle or takeaway, then demonstrate it with a specific example. Do NOT give a one-liner — you are educating a room, not answering an interview question."
         case .brainstorming:

@@ -132,7 +132,14 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
             break
         }
 
-        let budgets = sentenceAndWordBudget(for: band)
+        band = adjustedBandForExperienceLevel(
+            band,
+            profile: profile,
+            category: turn.questionCategory,
+            intent: turn.utteranceIntent
+        )
+
+        let budgets = sentenceAndWordBudget(for: band, profile: profile)
         let prefersBullets = profile.useBulletPoints && shouldUseBullets(for: lowercasedText, band: band, category: turn.questionCategory)
 
         return AdaptiveResponsePolicy(
@@ -174,16 +181,40 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
         }
     }
 
-    private static func sentenceAndWordBudget(for band: AdaptiveResponseBand) -> (minSentences: Int, maxSentences: Int, minWords: Int, maxWords: Int) {
+    private static func sentenceAndWordBudget(
+        for band: AdaptiveResponseBand,
+        profile: UserProfile
+    ) -> (minSentences: Int, maxSentences: Int, minWords: Int, maxWords: Int) {
         switch band {
         case .micro:
             return (1, 2, 4, 24)
         case .short:
-            return (1, 3, 12, 48)
+            switch profile.length {
+            case .concise:
+                return (1, 3, 12, 48)
+            case .detailed:
+                return (1, 3, 18, 64)
+            case .comprehensive:
+                return (2, 4, 24, 80)
+            }
         case .standard:
-            return (2, 4, 28, 96)
+            switch profile.length {
+            case .concise:
+                return (2, 4, 28, 96)
+            case .detailed:
+                return (3, 6, 70, 180)
+            case .comprehensive:
+                return (4, 7, 110, 260)
+            }
         case .expanded:
-            return (3, 6, 60, 160)
+            switch profile.length {
+            case .concise:
+                return (3, 6, 60, 160)
+            case .detailed:
+                return (4, 8, 140, 280)
+            case .comprehensive:
+                return (6, 10, 300, 520)
+            }
         }
     }
 
@@ -198,15 +229,41 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
         case (.concise, .expanded): baseBudget = 220
         case (.detailed, .micro): baseBudget = 64
         case (.detailed, .short): baseBudget = 128
-        case (.detailed, .standard): baseBudget = 220
-        case (.detailed, .expanded): baseBudget = 320
+        case (.detailed, .standard): baseBudget = 320
+        case (.detailed, .expanded): baseBudget = 520
         case (.comprehensive, .micro): baseBudget = 72
-        case (.comprehensive, .short): baseBudget = 160
-        case (.comprehensive, .standard): baseBudget = 280
-        case (.comprehensive, .expanded): baseBudget = 420
+        case (.comprehensive, .short): baseBudget = 192
+        case (.comprehensive, .standard): baseBudget = 420
+        case (.comprehensive, .expanded): baseBudget = 960
         }
 
         return min(baseBudget * multiplier, profile.length.maxOutputTokens)
+    }
+
+    private static func adjustedBandForExperienceLevel(
+        _ band: AdaptiveResponseBand,
+        profile: UserProfile,
+        category: QuestionCategory,
+        intent: UtteranceIntent
+    ) -> AdaptiveResponseBand {
+        guard intent == .question else { return band }
+
+        let level = profile.experienceLevel.lowercased()
+        let depthSensitiveCategories: Set<QuestionCategory> = [
+            .behavioral, .technical, .situational, .competency, .caseStudy, .systemDesign
+        ]
+
+        guard depthSensitiveCategories.contains(category) else { return band }
+
+        if level.contains("senior") || level.contains("lead") || level.contains("principal") || level.contains("staff") || level.contains("director") {
+            return profile.length == .concise ? max(band, .standard) : max(band, .expanded)
+        }
+
+        if level.contains("junior") || level.contains("entry") || level.contains("associate") {
+            return min(band, .standard)
+        }
+
+        return band
     }
 
     private static func shouldLeadDirectly(intent: UtteranceIntent, category: QuestionCategory) -> Bool {

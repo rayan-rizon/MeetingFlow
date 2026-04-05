@@ -29,12 +29,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: - applicationDidFinishLaunching
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
-        // Initialize Sentry
-        SentrySDK.start { options in
-            options.dsn = "https://6fafd6aa801fff7ddabd420c72a98177@o4511048158150656.ingest.de.sentry.io/4511150603501648"
-            options.debug = true // Set to true to see Sentry debug output
-            options.tracesSampleRate = 1.0 // Instead of deprecated enableTracing
-        }
+        configureSentry()
 
         AppLogger.app.info("Meeting Flow starting up…")
 
@@ -97,6 +92,27 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
 
         NSApp.mainMenu = mainMenu
+    }
+
+    private func configureSentry() {
+        let environment = ProcessInfo.processInfo.environment
+        #if DEBUG
+        let isDevelopmentBuild = true
+        #else
+        let isDevelopmentBuild = false
+        #endif
+
+        let sentryDebugEnabled = environment["MEETINGFLOW_SENTRY_DEBUG"] == "1" || isDevelopmentBuild
+        let defaultTraceSampleRate = isDevelopmentBuild ? 0.25 : 0.05
+        let tracesSampleRate = environment["MEETINGFLOW_SENTRY_TRACE_SAMPLE_RATE"]
+            .flatMap(Double.init) ?? defaultTraceSampleRate
+
+        SentrySDK.start { options in
+            options.dsn = "https://6fafd6aa801fff7ddabd420c72a98177@o4511048158150656.ingest.de.sentry.io/4511150603501648"
+            options.debug = sentryDebugEnabled
+            options.tracesSampleRate = NSNumber(value: tracesSampleRate)
+            options.environment = isDevelopmentBuild ? "development" : "production"
+        }
     }
 
     private func setupStatusBar() {

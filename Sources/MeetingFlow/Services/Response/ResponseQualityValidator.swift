@@ -43,6 +43,30 @@ public struct ResponseQualityScore: Sendable {
 
 public enum ResponseQualityValidator {
 
+    private static let clientCallJargonTerms: [String] = [
+        "kafka", "kubernetes", "redis", "cassandra", "graphql", "microservices",
+        "event-driven", "latency", "throughput", "sharding", "cqrs", "saga",
+        "distributed tracing", "grpc", "terraform", "helm", "istio"
+    ]
+
+    private static let clientCallSelfFocusedPrefixes: [String] = [
+        "i have experience",
+        "my experience",
+        "in my experience",
+        "i led",
+        "i built",
+        "i managed",
+        "at my previous company"
+    ]
+
+    private static let knownMergedFragments: [String] = [
+        "thekey", "themost", "focuson", "goingwell", "digginginto", "directlytranslates",
+        "toreproduce", "confirmthe", "meantthat", "duringpeak", "wherethe",
+        "increasedoperational", "latencyona", "stabledelivery", "criticalincidents",
+        "apidesigns", "directlydrive", "thismeant", "thisallowed", "myapproach",
+        "asituation", "irecall", "forthat", "andthe"
+    ]
+
     // MARK: - Relevance Guard
 
     /// Detect short, generic acknowledgements that fail to answer the actual question.
@@ -97,6 +121,48 @@ public enum ResponseQualityValidator {
         // Generic acknowledgement-style openings should be rejected only when they
         // are both short and fully detached from question keywords.
         if hasGenericOpening && responseWords <= 24 && keywordMatches == 0 {
+            return true
+        }
+
+        return false
+    }
+
+    // MARK: - Client Call Guard
+
+    public static func hasUnpromptedClientCallJargon(
+        responseText: String,
+        question: String
+    ) -> Bool {
+        let response = responseText.lowercased()
+        let prompt = question.lowercased()
+
+        return clientCallJargonTerms.contains { jargon in
+            response.contains(jargon) && !prompt.contains(jargon)
+        }
+    }
+
+    public static func hasSelfFocusedClientCallOpening(_ responseText: String) -> Bool {
+        let opening = responseText
+            .split(whereSeparator: { ".!?".contains($0) })
+            .first?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased() ?? ""
+
+        guard !opening.isEmpty else { return false }
+        return clientCallSelfFocusedPrefixes.contains { opening.hasPrefix($0) }
+    }
+
+    public static func hasTextIntegrityIssues(_ responseText: String) -> Bool {
+        let lowered = responseText.lowercased()
+        if knownMergedFragments.contains(where: { lowered.contains($0) }) {
+            return true
+        }
+
+        if responseText.range(of: #"(^|\n)[\-•\*][A-Za-z]"#, options: .regularExpression) != nil {
+            return true
+        }
+
+        if responseText.range(of: #"[a-z][A-Z][a-z]"#, options: .regularExpression) != nil {
             return true
         }
 

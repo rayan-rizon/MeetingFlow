@@ -230,7 +230,6 @@ public actor PrefetchManager {
     /// Record a prefetch hit (the prefetched answer was actually used).
     public func recordHit(for key: String) {
         prefetchHits += 1
-        totalPrefetched = max(totalPrefetched, prefetchHits)
         EventBus.shared.publish(.prefetchCompleted(questionKey: key, hit: true))
         Task {
             await PerformanceProfiler.shared.recordPrefetchResult(hit: true)
@@ -300,6 +299,7 @@ public actor PrefetchManager {
                 : Array(generated.prefix(AppConfig.prefetchMaxConcurrent))
             latestSuggestions = effectiveItems.map(\.question)
 
+            var storedCount = 0
             for prediction in effectiveItems {
                 guard !prediction.answer.isEmpty else { continue }
 
@@ -324,6 +324,11 @@ public actor PrefetchManager {
                     storedCategory: category
                 )
                 totalPrefetched += 1
+                storedCount += 1
+            }
+
+            if storedCount > 0 {
+                await PerformanceProfiler.shared.recordPrefetchResult(hit: false, count: storedCount)
             }
 
             let elapsed = Int(Date().timeIntervalSince(start) * 1000)

@@ -281,6 +281,7 @@ public final class STTService: ObservableObject {
         var chunkCount: Int = 0
         var partialProcessingTask: Task<Void, Never>?
         var finalProcessingTask: Task<Void, Never>?
+        var partialRefreshQueued: Bool = false
 
         /// Monotonically increasing counter incremented on every new transcription task.
         /// Used to detect and discard stale partial results — fixes the race condition
@@ -307,6 +308,7 @@ public final class STTService: ObservableObject {
             partialProcessingTask = nil
             finalProcessingTask?.cancel()
             finalProcessingTask = nil
+            partialRefreshQueued = false
             transcriptionGeneration = 0
             speechStartTime = nil
             partialPeakLength = 0
@@ -322,6 +324,7 @@ public final class STTService: ObservableObject {
             partialProcessingTask = nil
             finalProcessingTask?.cancel()
             finalProcessingTask = nil
+            partialRefreshQueued = false
             transcriptionGeneration = 0
             speechStartTime = nil
             partialPeakLength = 0
@@ -702,76 +705,12 @@ public final class STTService: ObservableObject {
 
             // Streaming trigger — fires every `streamingInterval` seconds of NEW audio,
             // but only after at least `minPartialAudioSeconds` of total audio is accumulated.
-            // This ensures Whisper has enough context for reliable results on the first partial.
-            let newFrames = pipeline.speechFrames.count - pipeline.lastTranscribedFrameCount
-            let newSeconds = Double(newFrames) / AppConfig.audioSampleRate
-            let totalAudioSeconds = Double(pipeline.speechFrames.count) / AppConfig.audioSampleRate
-
-            if newSeconds >= AppConfig.streamingInterval && totalAudioSeconds >= AppConfig.minPartialAudioSeconds {
-                // BUGFIX: Disable partials for cloud-based engines to avoid immediate rate limiting.
-                // OpenAI has strict RPM limits on free tiers (and even paid tiers for high-freq audio).
-                let transcriptionEngineRaw = UserDefaults.standard.string(forKey: "transcriptionEngine") ?? TranscriptionEngine.whisper.rawValue
-                let currentEngine = TranscriptionEngine(rawValue: transcriptionEngineRaw) ?? .whisper
-                
-                // Determine whether to fire a new partial transcription task.
-                let shouldFirePartial: Bool = {
-                    // ── Speaker (system audio) pipeline ───────────────────────────────
-                    // NEVER use "latest-wins" cancellation here.
-                    // Whisper inference takes 1–3 s per segment. Firing and cancelling
-                    // a new partial every 0.3 s means EVERY partial is cancelled before
-                    // it returns — so the speaker bubble shows nothing until speech ends.
-                    // Fix: wait for the in-flight partial to finish, then fire the next.
-                    // This delivers a text update every ~Whisper-latency seconds (~1–2 s)
-                    // which is far better than "only on pause".
-                    if source == .systemAudio {
-                        if pipeline.partialProcessingTask != nil { return false }
-                        // Cloud engine: also throttle to respect rate limits
-                        if currentEngine == .gpt4oMiniTranscribe {
-                            let minCloudPartialInterval: TimeInterval = 2.0
-                            if let lastPartial = lastSystemCloudPartialTime,
-                               Date().timeIntervalSince(lastPartial) < minCloudPartialInterval {
-                                return false
-                            }
-                            lastSystemCloudPartialTime = Date()
-                        }
-                        return true
-                    }
-                    // ── Candidate (microphone) pipeline ───────────────────────────────
-                    // No cloud partials (rate-limit protection).
-                    // Local engines use "latest wins" — cancel stale partial, start fresh.
-                    return currentEngine != .gpt4oMiniTranscribe
-                }()
-
-                if shouldFirePartial {
-                    // Mic pipeline: "latest wins" — cancel stale partial, start with newest audio.
-                    // Speaker pipeline: never cancel (must complete to show text mid-sentence).
-                    if source == .microphone {
-                        pipeline.partialProcessingTask?.cancel()
-                    }
-
-                    // Increment generation counter so stale results can be detected and discarded.
-                    pipeline.transcriptionGeneration += 1
-                    let generation = pipeline.transcriptionGeneration
-                    turn.requestID = generation
-
-                    let maxPartialSamples = Int(AppConfig.maxPartialAudioSeconds * AppConfig.audioSampleRate)
-                    let samplesToTranscribe = Array(pipeline.speechFrames.suffix(maxPartialSamples))
-                    pipeline.lastTranscribedFrameCount = pipeline.speechFrames.count
-
-                    let capturedSource = source
-                    pipeline.partialProcessingTask = Task { [weak self] in
-                        await self?.transcribe(samples: samplesToTranscribe, isFinal: false, source: capturedSource, generation: generation)
-                        await MainActor.run { [weak self] in
-                            guard let self else { return }
-                            if capturedSource == .microphone, self.micPipeline.transcriptionGeneration == generation {
-                                self.micPipeline.partialProcessingTask = nil
-                            } else if capturedSource == .systemAudio, self.systemPipeline.transcriptionGeneration == generation {
-                                self.systemPipeline.partialProcessingTask = nil
-                            }
-                        }
-                    }
-                }
-            }
+            // Local engines no longer cancel the in-flight partial for mic input:
+            // that strategy looked responsive on paper but in practice caused Whisper
+            // partials to be cancelled forever, so candidate text only appeared after
+            // a final transcript landed. We now keep one task in flight and queue one
+            // refresh with the newest audio.
+            scheduleStreamingPartialIfNeeded(for: source)
 
             // Safety cap
             let maxSamples = Int(AppConfig.maxWhisperContextSeconds * AppConfig.audioSampleRate)
@@ -1251,6 +1190,70 @@ public final class STTService: ObservableObject {
         }
 
         reconcileCandidateLiveTranscriptSuppression()
+    }
+
+    private func scheduleStreamingPartialIfNeeded(for source: AudioSource) {
+        let pipeline = source == .microphone ? micPipeline : systemPipeline
+        guard pipeline.isSpeechDetected, !pipeline.speechFrames.isEmpty else {
+            pipeline.partialRefreshQueued = false
+            return
+        }
+
+        let transcriptionEngineRaw = UserDefaults.standard.string(forKey: "transcriptionEngine") ?? TranscriptionEngine.whisper.rawValue
+        let currentEngine = TranscriptionEngine(rawValue: transcriptionEngineRaw) ?? .whisper
+
+        if source == .microphone && currentEngine == .gpt4oMiniTranscribe {
+            pipeline.partialRefreshQueued = false
+            return
+        }
+
+        let newFrames = pipeline.speechFrames.count - pipeline.lastTranscribedFrameCount
+        let newSeconds = Double(newFrames) / AppConfig.audioSampleRate
+        let totalAudioSeconds = Double(pipeline.speechFrames.count) / AppConfig.audioSampleRate
+        guard totalAudioSeconds >= AppConfig.minPartialAudioSeconds,
+              newSeconds >= AppConfig.streamingInterval else {
+            return
+        }
+
+        if let task = pipeline.partialProcessingTask, !task.isCancelled {
+            pipeline.partialRefreshQueued = true
+            return
+        }
+
+        if source == .systemAudio && currentEngine == .gpt4oMiniTranscribe {
+            let minCloudPartialInterval: TimeInterval = 2.0
+            if let lastPartial = lastSystemCloudPartialTime,
+               Date().timeIntervalSince(lastPartial) < minCloudPartialInterval {
+                return
+            }
+            lastSystemCloudPartialTime = Date()
+        }
+
+        pipeline.partialRefreshQueued = false
+        pipeline.transcriptionGeneration += 1
+        let generation = pipeline.transcriptionGeneration
+        turnAssembly(for: source).requestID = generation
+
+        let maxPartialSamples = Int(AppConfig.maxPartialAudioSeconds * AppConfig.audioSampleRate)
+        let samplesToTranscribe = Array(pipeline.speechFrames.suffix(maxPartialSamples))
+        pipeline.lastTranscribedFrameCount = pipeline.speechFrames.count
+
+        let capturedSource = source
+        pipeline.partialProcessingTask = Task { [weak self] in
+            await self?.transcribe(samples: samplesToTranscribe, isFinal: false, source: capturedSource, generation: generation)
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+
+                let activePipeline = capturedSource == .microphone ? self.micPipeline : self.systemPipeline
+                guard activePipeline.transcriptionGeneration == generation else { return }
+
+                activePipeline.partialProcessingTask = nil
+
+                if activePipeline.partialRefreshQueued {
+                    self.scheduleStreamingPartialIfNeeded(for: capturedSource)
+                }
+            }
+        }
     }
 
     private func beginCloudRequest(for source: AudioSource) {
@@ -1847,23 +1850,33 @@ public final class STTService: ObservableObject {
         }
 
         // IMPORTANT: Clear partial state BEFORE publishing the final turn event.
-        // This ensures the UI evaluates the layout (hiding the live bubble and showing the
-        // committed history bubble) in a single pass, preventing the bubble from flashing
-        // briefly before disappearing.
+        // Keep speaker live text around for one short handoff tick so the committed
+        // history bubble can mount before the live bubble disappears. TranscriptPanelView
+        // suppresses the duplicate live speaker bubble once it sees the committed text.
         if source == .microphone {
             self.lastMicCommitTime = Date()
             self.partialTranscript = ""
         } else {
             self.lastSpeakerCommitTime = Date()
-            self.speakerPartialTranscript = ""
         }
 
         EventBus.shared.publish(.transcriptionFinal(conversationTurn))
 
+        if source == .systemAudio {
+            let committedSpeakerText = text
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(140))
+                guard let self else { return }
+                guard self.speakerPartialTranscript.trimmingCharacters(in: .whitespacesAndNewlines) == committedSpeakerText else { return }
+                guard !self.systemPipeline.isSpeechDetected else { return }
+                self.speakerPartialTranscript = ""
+            }
+        }
+
         reconcileCandidateLiveTranscriptSuppression()
         turnAssembly(for: source).speakerOverride = nil
         turnAssembly(for: source).finalState = .committed
-        AppLogger.stt.debug("💬 Turn committed — partial cleared immediately")
+        AppLogger.stt.debug("💬 Turn committed — live bubble handoff scheduled")
     }
 
     /// Cancel all pending turn commit tasks.

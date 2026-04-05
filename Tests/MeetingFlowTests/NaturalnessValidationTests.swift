@@ -229,6 +229,10 @@ final class NaturalnessValidationTests: XCTestCase {
             XCTAssertFalse(result.response.localizedCaseInsensitiveContains(jargon),
                 "Client call response contains tech jargon '\(jargon)': \(result.response.prefix(120))")
         }
+        XCTAssertFalse(
+            ResponseQualityValidator.hasSelfFocusedClientCallOpening(result.response),
+            "Client call response opened by talking about the speaker instead of the client: \(result.response.prefix(120))"
+        )
 
         let words = result.response.split(separator: " ").count
         print("Client call: \(words) words — \(result.response.prefix(120))...")
