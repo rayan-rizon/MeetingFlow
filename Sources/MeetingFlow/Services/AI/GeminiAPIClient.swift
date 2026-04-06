@@ -537,7 +537,6 @@ public actor GeminiAPIClient {
         request.setValue(requestType, forHTTPHeaderField: "x-request-type")
         request.setValue(requestModel.rawValue, forHTTPHeaderField: "x-model")
         request.setValue(model.rawValue, forHTTPHeaderField: "x-requested-model")
-        request.setValue(Self.deviceFingerprint, forHTTPHeaderField: "x-device-id")
 
         if requestType == "gemini_stream" {
             request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
@@ -605,43 +604,6 @@ public actor GeminiAPIClient {
         return nil
     }
 
-    private func buildRequestBody(
-        prompt: String,
-        systemInstruction: String? = nil,
-        temperature: Double,
-        maxOutputTokens: Int? = nil,
-        topP: Double? = nil,
-        topK: Int? = nil
-    ) throws -> Data {
-        var body: [String: Any] = [
-            "contents": [
-                ["role": "user", "parts": [["text": prompt]]]
-            ],
-            "generationConfig": [
-                "temperature": temperature,
-                "topP": topP ?? 0.90,
-                "topK": topK ?? 30,
-                "maxOutputTokens": maxOutputTokens ?? AppConfig.maxOutputTokens,
-                "candidateCount": 1,
-            ],
-            "safetySettings": [
-                ["category": "HARM_CATEGORY_HARASSMENT",       "threshold": "BLOCK_MEDIUM_AND_ABOVE"],
-                ["category": "HARM_CATEGORY_HATE_SPEECH",      "threshold": "BLOCK_MEDIUM_AND_ABOVE"],
-                ["category": "HARM_CATEGORY_SEXUALLY_EXPLICIT","threshold": "BLOCK_MEDIUM_AND_ABOVE"],
-                ["category": "HARM_CATEGORY_DANGEROUS_CONTENT","threshold": "BLOCK_MEDIUM_AND_ABOVE"],
-            ]
-        ]
-
-        // P0: Use Gemini's native system_instruction field — separates system prompt
-        // from user content, enabling future context caching (cached tokens billed at 25%)
-        if let sysPrompt = systemInstruction, !sysPrompt.isEmpty {
-            body["system_instruction"] = [
-                "parts": [["text": sysPrompt]]
-            ]
-        }
-
-        return try JSONSerialization.data(withJSONObject: body, options: [])
-    }
 
     // MARK: - Rate Limit Auto-Detection
 

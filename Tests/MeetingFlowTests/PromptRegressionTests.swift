@@ -79,7 +79,7 @@ final class ConversationContextSummaryRegressionTests: XCTestCase {
         )
         let policy = AdaptiveResponsePolicy.resolve(for: turn, profile: profileManager.activeProfile)
 
-        let prompt = ConversationContextManager.shared.buildSystemInstruction(for: turn, policy: policy)
+        let prompt = ConversationContextManager.shared.buildSystemInstruction()
 
         XCTAssertFalse(prompt.contains("ROLE CONTEXT"))
         XCTAssertFalse(prompt.contains("YOUR BACKGROUND"))
@@ -91,7 +91,7 @@ final class ConversationContextSummaryRegressionTests: XCTestCase {
         XCTAssertTrue(sanitized.hasSuffix("\n- "))
     }
 
-    func testBuildSystemInstructionAddsAdaptiveTurnGuidance() {
+    func testBuildPromptAddsAdaptiveTurnGuidance() {
         let turn = ConversationTurn(
             speaker: .interviewer,
             text: "Hi, can you hear me properly?",
@@ -101,7 +101,7 @@ final class ConversationContextSummaryRegressionTests: XCTestCase {
         )
         let policy = AdaptiveResponsePolicy.resolve(for: turn, profile: ProfileManager.shared.activeProfile)
 
-        let prompt = ConversationContextManager.shared.buildSystemInstruction(for: turn, policy: policy)
+        let prompt = ConversationContextManager.shared.buildPrompt(for: turn, policy: policy)
 
         XCTAssertTrue(prompt.contains("CURRENT RESPONSE MODE:"))
         XCTAssertTrue(prompt.contains(policy.band.displayName))

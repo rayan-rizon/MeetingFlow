@@ -50,13 +50,24 @@ public enum ResponseQualityValidator {
     ]
 
     private static let clientCallSelfFocusedPrefixes: [String] = [
-        "i have experience",
-        "my experience",
-        "in my experience",
-        "i led",
-        "i built",
-        "i managed",
-        "at my previous company"
+        "i have experience with",
+        "i have a lot of experience",
+        "my experience with",
+        "my background in",
+        "in my experience,",
+        "i've spent years",
+        "i've worked extensively",
+        "i've been doing this",
+        "i spent several years",
+        "i led the",
+        "i built the",
+        "i managed the",
+        "at my previous company",
+        "at my last company"
+    ]
+    private static let clientCallPreferredOpeners: [String] = [
+        "absolutely", "happy to help", "it sounds like", "from your perspective",
+        "for your situation", "the key thing for you", "that makes sense"
     ]
 
     private static let knownMergedFragments: [String] = [
@@ -149,6 +160,9 @@ public enum ResponseQualityValidator {
             .lowercased() ?? ""
 
         guard !opening.isEmpty else { return false }
+        if clientCallPreferredOpeners.contains(where: { opening.hasPrefix($0) }) {
+            return false
+        }
         return clientCallSelfFocusedPrefixes.contains { opening.hasPrefix($0) }
     }
 

@@ -68,7 +68,9 @@ public enum AppConfig {
     /// Default generation temperature.
     public static let generationTemperature: Double = 0.4
     /// Maximum conversation history tokens sent to Gemini.
-    public static let maxContextTokens: Int = 12_000
+    /// Set to 10,000 (down from 12,000) to account for actual system prompt overhead
+    /// of ~2,000–4,000 tokens that the old history budget calculation did not reserve.
+    public static let maxContextTokens: Int = 10_000
     /// Number of conversation turns to keep before summarizing.
     public static let maxHistoryTurns: Int = 20
     /// Request timeout in seconds.
@@ -95,10 +97,12 @@ public enum AppConfig {
     /// Maximum number of lines retained in the deterministic history summary.
     public static let historySummaryMaxItems = 6
     /// Character budgets for prompt profile sections.
-    public static let promptCompanyNameMaxCharacters = 120
-    public static let promptJobDescriptionMaxCharacters = 1_800
-    public static let promptResumeMaxCharacters = 2_400
-    public static let promptExtraContextMaxCharacters = 1_200
+    /// Reduced from (2400/1800/1200/120) — beyond ~1k chars LLMs average over injected text
+    /// rather than using it precisely, and shorter limits save ~350 tokens per request.
+    public static let promptCompanyNameMaxCharacters = 80
+    public static let promptJobDescriptionMaxCharacters = 1_200
+    public static let promptResumeMaxCharacters = 1_600
+    public static let promptExtraContextMaxCharacters = 900
 
     // MARK: - Credit Costs
     /// Credits charged per AI response, keyed by model tier.

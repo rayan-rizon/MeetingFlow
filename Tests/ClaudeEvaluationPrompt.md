@@ -91,14 +91,17 @@ This is critical — real meetings aren't just Q&A. Evaluate:
 - Score: **Pass** = natural conversational response (15-30 words) | **Fail** = inappropriately long, formal, or launches into a new story
 
 **Interviewer Feedback** (e.g., "That's interesting, thanks"):
-- Response should be very brief (1-2 sentences)
+- Response should be very brief (1-2 sentences, max 20 words)
 - Must reference the **specific topic** of the prior answer — not generic filler
-- Flag if any two feedback responses use the exact same sentence (e.g., "That migration was definitely a turning point...")
-- Score: **Pass** = brief, topic-specific, warm | **Fail** = duplicate phrasing, over-explains, or launches into new topic
+- **CRITICAL CHECK**: Compare ALL feedback responses across the entire report. If ANY two responses use the exact same sentence or phrase (e.g., "That migration was definitely a turning point..." appearing twice), mark ALL as **Fail**. This is verbatim duplication and is unacceptable.
+- Common duplicates to flag: "That migration was...", "Fire away", "Sounds good", "Glad that came through", "Happy to go deeper"
+- Score: **Pass** = brief, topic-specific, warm, unique | **Fail** = duplicate phrasing (even if topic-specific), over-explains, or generic
 
 **Transitions** (e.g., "Let's switch gears to technical questions"):
 - Should express readiness, not answer a question
-- Score: **Pass** = brief readiness signal (1-2 sentences) | **Fail** = starts answering before asked
+- Must vary: "Sure", "Absolutely", "I'm ready", "Happy to", "Let's do it", "Go ahead" — never the same phrase twice
+- **Auto-Fail**: "Fire away" repeated more than once in the report
+- Score: **Pass** = brief readiness signal, varied | **Fail** = starts answering before asked, or same phrase repeated
 
 **Small Talk** (e.g., "How's your day going?"):
 - Should be warm, brief, personable — sounds like a real person in a relaxed moment
@@ -110,6 +113,7 @@ This is critical — real meetings aren't just Q&A. Evaluate:
 - Do response lengths vary appropriately? (Brief for feedback/acks, longer for substantive questions)
 - Does the AI maintain context across turns?
 - Does it feel like a natural interview — not a series of disconnected monologues?
+- Check for any verbatim phrase repetition across turns
 
 ### 3. Settings Compliance
 
@@ -130,12 +134,19 @@ This is critical — real meetings aren't just Q&A. Evaluate:
 - Score: **Pass** = clear length difference with concise < detailed < comprehensive, each distinctly deeper | **Fail** = same length regardless, or comprehensive shorter than detailed
 
 **Experience Level Scaling** — Compare Junior vs Mid-Level vs Senior:
-- Word counts must increase: **Junior < Mid-Level < Senior**
-- Junior: learning-oriented, simpler concepts, growing confidence
-- Mid-Level: balanced depth, solid execution examples
-- Senior: advanced concepts, leadership, architecture, systems thinking
-- Flag: Senior shorter or simpler than Junior is a **Fail** (this has been a recurring regression)
-- Score: **Pass** = clear progression in depth and word count | **Fail** = Senior ≤ Junior in length or complexity
+- **STRICT WORD COUNT REQUIREMENT**: Word counts must increase: **Junior (80-140) < Mid-Level (130-180) < Senior (180-260)**
+- **Auto-Fail** if:
+  - Junior ≥ 140 words (too long for junior level)
+  - Mid ≥ 180 words (encroaching on senior territory)
+  - Senior ≤ 180 words (not showing senior depth)
+  - Senior ≤ Junior in word count (critical regression)
+  - All three are within 30 words of each other (no scaling)
+- Junior: learning-oriented, simpler concepts, "I contributed to", "I was part of", growing confidence, NO architectural decisions
+- Mid-Level: balanced depth, solid execution examples, "I owned", trade-off thinking, independent decisions
+- Senior: advanced concepts, leadership ("I led", "my team"), architecture, systems thinking, failure modes handled, **must include all 3**: (1) architectural decision, (2) why chosen vs alternatives, (3) team/system impact
+- **Example Pass**: Junior 95 words, Mid 155 words, Senior 220 words — clear progression
+- **Example Fail**: Junior 183 words, Mid 183 words, Senior 183 words — identical length (REAL BUG FROM REPORT)
+- Score: **Pass** = clear progression in BOTH depth AND word count | **Fail** = Senior ≤ Junior in length, or any level outside target range
 
 **Format Compliance**:
 - Bullets ON: response uses bullet points or lists for distinct items — NOT bold inline text as a substitute
@@ -144,14 +155,22 @@ This is critical — real meetings aren't just Q&A. Evaluate:
 - Simple language OFF: domain terminology allowed
 
 **Meeting Type Adaptation** — Compare across the 6 meeting types for the same question:
-- Interview: structured, complete answers, STAR format appropriate, 100-200 words for behavioral
-- Business Meeting: direct and practical, **50-80 words** for competency/experience questions, no full STAR stories, no credentials-first
-- Client/Support Call: empathy-led, client-needs focused, plain language (no unexplained tech jargon), not credential-heavy
-- Presentation/Workshop: key takeaway first, teaching mode, 4+ sentences, educating not answering
-- Casual Conversation: relaxed, natural, **under 80 words**, skip STAR format entirely, contractions natural
-- Brainstorming: generative, "what if" framing, builds on ideas, does NOT evaluate prematurely, ends with open question
-- **Key check:** Are word counts clearly different between types? Business Meeting ≈ Casual ≈ Interview word count is a **Fail** — each type should have a distinct footprint.
-- Score: **Pass** = clearly adapted to meeting type, distinct footprint | **Partial** = slight differences | **Fail** = interview-style regardless of type, or all types same word count
+- **STRICT WORD COUNT EXPECTATIONS**:
+  - Interview: 100-200 words for behavioral, structured STAR format appropriate
+  - Business Meeting: **50-80 words** for competency/experience questions, direct peer voice, NO STAR stories, NO credentials-first
+  - Client/Support Call: 60-100 words, **must start client-needs-first** (never "I've worked on..." first sentence), empathy-led, plain language
+  - Presentation/Workshop: 80-120 words, key takeaway first, teaching mode
+  - Casual Conversation: **under 80 words**, relaxed, contractions, NO STAR format, conversational
+  - Brainstorming: 70-110 words, generative, "what if" framing, ends with open question
+- **Auto-Fail** if:
+  - Business Meeting uses STAR format or exceeds 90 words (too interview-like)
+  - Casual Conversation exceeds 90 words (over-explaining)
+  - Client Call starts with credentials ("I've worked on...", "In my experience...") instead of client needs
+  - Word counts are within 20 words across all 6 types (no adaptation)
+  - Business Meeting word count = Interview word count = Casual word count (REAL BUG: all 54 words)
+- **Example Pass**: Interview 145w, Business 62w, Client 75w, Presentation 95w, Casual 55w, Brainstorming 88w — clearly distinct
+- **Example Fail from Real Report**: Business Meeting = Casual = 54 words each, both too technical, indistinguishable
+- Score: **Pass** = clearly adapted to meeting type, distinct word count footprint | **Partial** = slight differences | **Fail** = interview-style regardless of type, or all types same word count
 
 ### 4. Context Continuity
 
@@ -178,14 +197,21 @@ This is critical — real meetings aren't just Q&A. Evaluate:
 **Short/Ambiguous Inputs** ("Why?", "How?", "And?", "So?"):
 - Should handle gracefully — continue the story naturally with one new specific detail
 - Should NOT expose meta-reasoning: "My answer should be...", "I'll assume...", "Since I don't have context..."
-- Brief response (1-3 sentences) is appropriate
+- Brief response (1-3 sentences, 15-35 words) is appropriate
+- **Auto-Fail** if any meta-reasoning exposed
 - Score: **Pass** = natural continuation, no meta-reasoning | **Fail** = meta-reasoning exposed or irrelevant
 
-**Non-Question Utterances** ("Got it", "Okay", "Hmm interesting"):
-- Should be micro band (1-2 words to 1 sentence max)
-- Natural, varied — never repeat the same word twice across multiple acks in the same test
+**Non-Question Utterances** ("Got it", "Okay", "Hmm interesting", "Sure, makes sense"):
+- Should be micro band (1-2 words to 1 sentence max, under 10 words ideal)
+- Natural, varied — **CRITICAL**: check all non-question responses across the report. If 90% use the same 2 words (e.g., "Sounds good" x5, "Fire away" x3), mark as **Fail** for robotic repetition
+- **Auto-Fail** if:
+  - Any response contains "ERROR:" text or error messages
+  - Same phrase repeated for 3+ different non-questions ("Noted" x4 is a fail)
+  - Over-explains (>15 words for a simple acknowledgment)
 - Should NOT launch into a full answer
-- Score: **Pass** = micro, varied, natural | **Fail** = over-explains, or same word used for all acks
+- **Example Pass**: "Got it" → "Sure", "Okay" → "Thanks", "Hmm interesting" → "Yeah, it's a fascinating area"
+- **Example Fail from Real Report**: "Okay" → "Sounds good", "Sure, makes sense" → "Sounds good", "Got it" → "Sounds good" (90% same response)
+- Score: **Pass** = micro, varied, natural | **Fail** = over-explains, same response repeated 3+ times, or ERROR text exposed
 
 ### 6. Resume/Job Description Context
 - Profile WITH resume should produce more specific, personalized responses referencing actual projects, skills, or achievements from the resume

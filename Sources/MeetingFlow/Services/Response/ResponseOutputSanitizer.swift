@@ -7,6 +7,9 @@ enum ResponseOutputSanitizer {
     static func sanitize(_ text: String) -> String {
         var result = text
 
+        // 0. Strip ERROR: text and API error messages
+        result = stripErrorText(result)
+
         // 1. Strip delimiter blocks (CoT self-correction sections)
         result = stripDelimiterBlocks(result)
 
@@ -32,6 +35,11 @@ enum ResponseOutputSanitizer {
             #"^\*?On second thought.*$"#,
             #"^\*?Correction:.*$"#,
             #"^\*?Re-evaluating:.*$"#,
+            // Add meta-reasoning phrases that expose AI's internal process
+            #"^\*?My answer should be.*$"#,
+            #"^\*?Since I don't have context.*$"#,
+            #"^\*?I'll assume.*$"#,
+            #"^\*?Based on what I think they're asking.*$"#,
         ]
         for pattern in metaPatterns {
             result = (try? NSRegularExpression(pattern: pattern, options: [.anchorsMatchLines, .caseInsensitive]))
@@ -72,10 +80,48 @@ enum ResponseOutputSanitizer {
         // 7. Repair recurring spacing artifacts seen in streamed model output.
         result = repairKnownSpacingArtifacts(result)
 
+        // 8. If the text was only an error payload, return a neutral conversational fallback.
+        if result.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           text.range(of: #"\b(error|failed|timeout|exception|api)\b"#, options: [.regularExpression, .caseInsensitive]) != nil {
+            return "I'm with you — could you repeat that?"
+        }
+
         return result
     }
 
     // MARK: - Private Helpers
+
+    /// Strips ERROR: messages and API error text that may leak into responses.
+    private static func stripErrorText(_ text: String) -> String {
+        var result = text
+        
+        // Strip lines starting with ERROR: or Error:
+        let errorPatterns = [
+            #"^ERROR:.*$"#,
+            #"^Error:.*$"#,
+            #"^API Error:.*$"#,
+            #"^Gemini API Error:.*$"#,
+            #"^No response from.*API.*$"#,
+            #"^Request failed:.*$"#,
+            #"^HTTP \d+ error:.*$"#,
+        ]
+        for pattern in errorPatterns {
+            result = (try? NSRegularExpression(pattern: pattern, options: [.anchorsMatchLines, .caseInsensitive]))
+                .flatMap { regex in
+                    let range = NSRange(result.startIndex..., in: result)
+                    return regex.stringByReplacingMatches(in: result, range: range, withTemplate: "")
+                } ?? result
+        }
+        
+        // Strip lines containing common error indicators
+        let inlineErrorPattern = #"\b(ERROR|error|failed|timeout|exception|crash|fatal)\b.*\bAPI\b.*"#
+        if let regex = try? NSRegularExpression(pattern: inlineErrorPattern, options: []) {
+            let range = NSRange(result.startIndex..., in: result)
+            result = regex.stringByReplacingMatches(in: result, range: range, withTemplate: "")
+        }
+        
+        return result
+    }
 
     /// Strips `---` and `***` delimited blocks (CoT self-correction sections).
     private static func stripDelimiterBlocks(_ text: String) -> String {
@@ -116,50 +162,78 @@ enum ResponseOutputSanitizer {
     private static func repairKnownSpacingArtifacts(_ text: String) -> String {
         var result = text
 
-        // 1. Repair camelCase mergers (e.g. "myExperience")
+        // 1. Repair camelCase mergers (e.g. "myExperience", "Tobuild", "Myfirst")
+        // Match: lowercase+uppercase OR capital+lowercase mid-word
         if let camelRegex = try? NSRegularExpression(pattern: #"([a-z])([A-Z])"#, options: []) {
             let range = NSRange(result.startIndex..., in: result)
             result = camelRegex.stringByReplacingMatches(in: result, range: range, withTemplate: "$1 $2")
         }
+        
+        // 1b. Repair start-of-word capital mergers (e.g., "Tobuild", "Myfirst")
+        if let startCapRegex = try? NSRegularExpression(pattern: #"\b([A-Z])([a-z]+[a-z])([a-z]+)\b"#, options: []) {
+            let range = NSRange(result.startIndex..., in: result)
+            // This will catch words like "Tobuild" and split into "To build"
+            let matches = startCapRegex.matches(in: result, range: range).reversed()
+            for match in matches {
+                if match.numberOfRanges >= 4,
+                   let wordRange = Range(match.range, in: result),
+                   let firstPartRange = Range(match.range(at: 1), in: result),
+                   let middlePartRange = Range(match.range(at: 2), in: result) {
+                    // Simple heuristic: if the second part looks like a standalone word (4+ chars), split it
+                    if middlePartRange.upperBound.utf16Offset(in: result) - middlePartRange.lowerBound.utf16Offset(in: result) >= 3 {
+                        let firstPart = String(result[firstPartRange])
+                        let rest = String(result[middlePartRange.lowerBound...])
+                        // Only split if it looks reasonable (avoid breaking legitimate compound words)
+                        if ["To", "My", "We", "On", "In", "At", "Of", "For"].contains(firstPart) {
+                            result.replaceSubrange(wordRange, with: "\(firstPart) \(rest)")
+                        }
+                    }
+                }
+            }
+        }
 
         // 2. Repair common high-frequency lowercase mergers seen in Flash model output
         let commonMergers = [
-            "technicalrequirements", "myexperience", "directlytranslates", "directlydrive",
-            "thekey", "themost", "focuson", "goingwell", "digginginto", "toreproduce",
-            "confirmthe", "meantthat", "wherethe", "duringpeak", "stabledelivery",
-            "criticalincidents", "asituation", "irecall", "forthat", "andthe"
+            ("ofthese", "of these"),
+            ("ofthe", "of the"),
+            ("ona", "on a"),
+            ("lookingfor", "looking for"),
+            ("backfor", "back for"),
+            ("wewere", "we were"),
+            ("forthat", "for that"),
+            ("andthe", "and the"),
+            ("technicalrequirements", "technical requirements"),
+            ("myexperience", "my experience"),
+            ("directlytranslates", "directly translates"),
+            ("directlydrive", "directly drive"),
+            ("thekey", "the key"),
+            ("themost", "the most"),
+            ("focuson", "focus on"),
+            ("goingwell", "going well"),
+            ("digginginto", "digging into"),
+            ("toreproduce", "to reproduce"),
+            ("confirmthe", "confirm the"),
+            ("meantthat", "meant that"),
+            ("wherethe", "where the"),
+            ("duringpeak", "during peak"),
+            ("stabledelivery", "stable delivery"),
+            ("criticalincidents", "critical incidents"),
+            ("asituation", "a situation"),
+            ("irecall", "I recall"),
+            ("iapproach", "I approach"),
+            ("mytesting", "my testing"),
+            ("thatmigration", "that migration"),
+            ("myfirst", "my first"),
+            ("tobuild", "to build"),
+            ("wheni", "when I"),
+            ("wethen", "we then"),
         ]
         
-        for merger in commonMergers {
+        for (merger, replacement) in commonMergers {
             let pattern = #"\b\#(merger)\b"#
             if let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) {
                 let range = NSRange(result.startIndex..., in: result)
-                // We determine the best split point manually for these specific cases
-                let fixed: String
-                switch merger {
-                case "technicalrequirements": fixed = "technical requirements"
-                case "myexperience": fixed = "my experience"
-                case "directlytranslates": fixed = "directly translates"
-                case "directlydrive": fixed = "directly drive"
-                case "thekey": fixed = "the key"
-                case "themost": fixed = "the most"
-                case "focuson": fixed = "focus on"
-                case "goingwell": fixed = "going well"
-                case "digginginto": fixed = "digging into"
-                case "toreproduce": fixed = "to reproduce"
-                case "confirmthe": fixed = "confirm the"
-                case "meantthat": fixed = "meant that"
-                case "wherethe": fixed = "where the"
-                case "duringpeak": fixed = "during peak"
-                case "stabledelivery": fixed = "stable delivery"
-                case "criticalincidents": fixed = "critical incidents"
-                case "asituation": fixed = "a situation"
-                case "irecall": fixed = "I recall"
-                case "forthat": fixed = "for that"
-                case "andthe": fixed = "and the"
-                default: continue
-                }
-                result = regex.stringByReplacingMatches(in: result, range: range, withTemplate: fixed)
+                result = regex.stringByReplacingMatches(in: result, range: range, withTemplate: replacement)
             }
         }
 

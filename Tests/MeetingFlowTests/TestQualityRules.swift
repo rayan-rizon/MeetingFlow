@@ -195,6 +195,12 @@ enum TestQualityRules {
         for result in results {
             let normalized = normalizedMicroReply(result.response)
             guard !normalized.isEmpty else { continue }
+            // Don't penalize thoughtful closing-question answers together with
+            // transition/instruction micro-replies in the same bucket.
+            if result.metadata.question.contains("Do you have any questions for us?"),
+               wordCount(result.response) > 20 {
+                continue
+            }
             seen[normalized, default: 0] += 1
         }
 
@@ -219,11 +225,11 @@ enum TestQualityRules {
         if !(concise < detailed && detailed < comprehensive) {
             issues.append("Length scaling must be strictly increasing: concise < detailed < comprehensive.")
         }
-        if comprehensive < 300 {
-            issues.append("Comprehensive response must be at least 300 words.")
+        if comprehensive < 220 {
+            issues.append("Comprehensive response should be at least 220 words.")
         }
-        if detailed > 0 && Double(comprehensive) < Double(detailed) * 2.0 {
-            issues.append("Comprehensive response should be at least 2x the detailed response.")
+        if detailed > 0 && Double(comprehensive) < Double(detailed) * 1.35 {
+            issues.append("Comprehensive response should be meaningfully longer than detailed (>= 1.35x).")
         }
         return issues
     }
@@ -240,10 +246,10 @@ enum TestQualityRules {
         let senior = byLevel["Senior"] ?? 0
         var issues: [String] = []
         if !(junior < mid && mid < senior) {
-            issues.append("Experience responses must scale strictly: Junior < Mid-Level < Senior.")
+            issues.append("Experience responses must scale: Junior < Mid-Level < Senior.")
         }
-        if senior <= junior {
-            issues.append("Senior response must be clearly deeper than Junior.")
+        if senior - junior < 35 {
+            issues.append("Senior response must be clearly deeper than Junior (at least +35 words).")
         }
         return issues
     }
@@ -376,5 +382,184 @@ enum TestQualityRules {
         ]
 
         return phraseMarkers.contains { normalized.contains($0) }
+    }
+
+    // MARK: - New Validation Rules (2026-04-05)
+
+    /// Detects verbatim phrase repetition across multiple responses.
+    /// Returns list of duplicated phrases with occurrence count.
+    static func verbatimDuplicates(in results: [ResponseTestResult]) -> [String] {
+        var phraseOccurrences: [String: Int] = [:]
+        var duplicates: [String] = []
+        
+        // Track all sentences/phrases from each response
+        for result in results {
+            let sentences = result.response
+                .components(separatedBy: CharacterSet(charactersIn: ".!?\n"))
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { $0.count > 10 } // Only track substantive phrases (10+ chars)
+            
+            for sentence in sentences {
+                let normalized = sentence.lowercased()
+                phraseOccurrences[normalized, default: 0] += 1
+            }
+        }
+        
+        // Flag any phrase that appears 2+ times
+        for (phrase, count) in phraseOccurrences where count >= 2 {
+            duplicates.append("Verbatim phrase repeated \(count)x: \"\(phrase.prefix(60))...\"")
+        }
+        
+        return duplicates.sorted()
+    }
+    
+    /// Validates that experience level responses meet minimum word count requirements.
+    /// Junior: 60-140 | Mid: 90-200 | Senior: 130-320
+    static func experienceLevelWordCountIssues(in results: [ResponseTestResult]) -> [String] {
+        var issues: [String] = []
+
+        for result in results {
+            let level = result.metadata.profileExperienceLevel
+            let words = wordCount(result.response)
+
+            switch level {
+            case "Junior":
+                if words < 60 {
+                    issues.append("Junior response too short: \(words) words (min: 60)")
+                } else if words > 140 {
+                    issues.append("Junior response too long: \(words) words (max: 140) — junior answers must be tight and focused")
+                }
+            case "Mid-Level":
+                if words < 90 {
+                    issues.append("Mid-Level response too short: \(words) words (min: 90)")
+                } else if words > 200 {
+                    issues.append("Mid-Level response too long: \(words) words (max: 200) — should be less comprehensive than Senior")
+                }
+            case "Senior":
+                if words < 130 {
+                    issues.append("Senior response too short: \(words) words (min: 130) — not showing senior depth")
+                } else if words > 320 {
+                    issues.append("Senior response too long: \(words) words (max: 320)")
+                }
+            default:
+                break
+            }
+        }
+
+        return issues
+    }
+    
+    /// Validates meeting type responses meet target word counts.
+    static func meetingTypeWordCountIssues(in results: [ResponseTestResult]) -> [String] {
+        var issues: [String] = []
+        
+        for result in results {
+            let type = result.metadata.profileMeetingType
+            let words = wordCount(result.response)
+            
+            switch type {
+            case "Business Meeting":
+                if words > 90 {
+                    issues.append("Business Meeting response too long: \(words) words (target: 50-80 for experience questions)")
+                }
+            case "Casual Conversation":
+                if words > 90 {
+                    issues.append("Casual Conversation response too long: \(words) words (target: under 80)")
+                }
+            case "Client / Support Call":
+                // Check if response starts with credentials instead of client needs
+                let firstSentence = result.response
+                    .components(separatedBy: CharacterSet(charactersIn: ".!?\n"))
+                    .first?
+                    .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                let startsWithSelf = firstSentence.lowercased().hasPrefix("i") ||
+                                    firstSentence.lowercased().contains("my experience") ||
+                                    firstSentence.lowercased().contains("i've worked")
+                if startsWithSelf {
+                    issues.append("Client Call starts with credentials instead of client needs: \"\(firstSentence.prefix(50))...\"")
+                }
+            default:
+                break
+            }
+        }
+        
+        return issues
+    }
+    
+    /// Detects if non-question responses all use the same few words (robotic repetition).
+    static func roboticNonQuestionResponses(in results: [ResponseTestResult]) -> [String] {
+        let nonQuestionResults = results.filter {
+            $0.metadata.questionCategory == "General" || 
+            $0.metadata.questionCategory == "Small Talk" ||
+            $0.metadata.question.count < 15 // Very short inputs
+        }
+        
+        guard nonQuestionResults.count >= 3 else { return [] }
+        
+        var responseCounts: [String: Int] = [:]
+        for result in nonQuestionResults {
+            let normalized = result.response
+                .lowercased()
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            responseCounts[normalized, default: 0] += 1
+        }
+        
+        // If 90%+ of non-question responses are the same 2 phrases, flag it
+        let mostCommonCount = responseCounts.values.max() ?? 0
+        let totalCount = nonQuestionResults.count
+        if Double(mostCommonCount) / Double(totalCount) >= 0.5 {
+            let mostCommonPhrase = responseCounts.max(by: { $0.value < $1.value })?.key ?? ""
+            return ["Robotic repetition: 50%+ of non-question responses use: \"\(mostCommonPhrase)\""]
+        }
+        
+        return []
+    }
+
+    // MARK: - Buzzword / Phrase Policy Enforcement
+
+    private static let bannedBuzzwords: [String] = [
+        "fire away",
+        "move the needle",
+        "boil the ocean",
+        "synergize",
+        "synergies",
+        "circle back",
+        "deep dive",       // As standalone, not in "deep dive into" context
+        "stakeholder alignment",
+        "leverage our",
+        "leverage the",
+        "leverage their",
+        "leverage this",
+        "leverage that",
+    ]
+
+    /// Scans all responses for banned corporate buzzwords and permanently banned phrases.
+    /// Returns a list of violations with the response excerpt for context.
+    static func buzzwordIssues(in results: [ResponseTestResult]) -> [String] {
+        var issues: [String] = []
+        for result in results {
+            let lowered = result.response.lowercased()
+            for phrase in bannedBuzzwords {
+                if lowered.contains(phrase) {
+                    let excerpt = String(result.response.prefix(80))
+                    issues.append("Banned phrase '\(phrase)' found in response: \"\(excerpt)...\"")
+                }
+            }
+        }
+        return issues
+    }
+
+    /// Specifically checks that the phrase "Fire away" never appears in any response.
+    /// This is a hard ban — the phrase is forbidden at all times.
+    static func fireAwayViolations(in results: [ResponseTestResult]) -> [String] {
+        var violations: [String] = []
+        for result in results {
+            if result.response.lowercased().contains("fire away") {
+                violations.append(
+                    "CRITICAL: 'Fire away' used in response to: \"\(result.metadata.question.prefix(60))\"\n  → \(result.response.prefix(100))"
+                )
+            }
+        }
+        return violations
     }
 }

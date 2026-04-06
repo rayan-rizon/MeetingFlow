@@ -550,6 +550,13 @@ final class ComprehensiveAIEvaluationTests: XCTestCase {
             TestQualityRules.meetingTypeFootprintIssues(in: results).isEmpty,
             TestQualityRules.meetingTypeFootprintIssues(in: results).joined(separator: " ")
         )
+        
+        // NEW: Validate meeting type word count targets
+        XCTAssert(
+            TestQualityRules.meetingTypeWordCountIssues(in: results).isEmpty,
+            TestQualityRules.meetingTypeWordCountIssues(in: results).joined(separator: " | ")
+        )
+        
         appendDimension("Settings_MeetingType", results: results)
         exportResults(results, batchName: "Settings_MeetingType")
     }
@@ -582,6 +589,13 @@ final class ComprehensiveAIEvaluationTests: XCTestCase {
             TestQualityRules.experienceScalingIssues(in: results).isEmpty,
             TestQualityRules.experienceScalingIssues(in: results).joined(separator: " ")
         )
+        
+        // NEW: Validate experience level word count requirements
+        XCTAssert(
+            TestQualityRules.experienceLevelWordCountIssues(in: results).isEmpty,
+            TestQualityRules.experienceLevelWordCountIssues(in: results).joined(separator: " | ")
+        )
+        
         appendDimension("Settings_ExperienceLevel", results: results)
         exportResults(results, batchName: "Settings_ExperienceLevel")
     }
@@ -762,6 +776,13 @@ final class ComprehensiveAIEvaluationTests: XCTestCase {
             TestQualityRules.duplicateNormalizedReplyIssues(in: results).isEmpty,
             "Non-question utterances should stay varied instead of repeating the same micro-reply."
         )
+        
+        // NEW: Check for robotic repetition in non-question responses
+        XCTAssert(
+            TestQualityRules.roboticNonQuestionResponses(in: results).isEmpty,
+            TestQualityRules.roboticNonQuestionResponses(in: results).joined(separator: " | ")
+        )
+        
         appendDimension("EdgeCases_NonQuestion", results: results)
         exportResults(results, batchName: "EdgeCases_NonQuestion")
     }

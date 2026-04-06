@@ -385,7 +385,7 @@ public enum AppError: Error, LocalizedError, Sendable {
         case .timeout:
             return "Request timed out — the AI took too long to respond."
         case .invalidAPIKey:
-            return "API key issue — please sign out and back in."
+            return "Session expired or invalid. Please sign out and back in to reconnect."
         case .requestFailed(let code, _) where code == 429:
             return "Too many requests. Wait a moment before trying again."
         case .requestFailed(let code, _) where code >= 500:

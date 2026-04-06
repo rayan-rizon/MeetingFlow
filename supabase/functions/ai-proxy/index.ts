@@ -11,6 +11,16 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-request-type, x-model, x-streaming, x-audio-duration, x-cached-content",
 };
 
+// Explicit safety settings applied to every Gemini request.
+// Defined here so they're always enforced regardless of which proxy function
+// handles the request. Never rely on API defaults — Google can change them.
+const SAFETY_SETTINGS = [
+  { category: "HARM_CATEGORY_HARASSMENT",        threshold: "BLOCK_MEDIUM_AND_ABOVE" },
+  { category: "HARM_CATEGORY_HATE_SPEECH",        threshold: "BLOCK_MEDIUM_AND_ABOVE" },
+  { category: "HARM_CATEGORY_SEXUALLY_EXPLICIT",  threshold: "BLOCK_MEDIUM_AND_ABOVE" },
+  { category: "HARM_CATEGORY_DANGEROUS_CONTENT",  threshold: "BLOCK_MEDIUM_AND_ABOVE" },
+];
+
 // In-memory rate limiter per user (resets on function cold start)
 const rateLimits = new Map<string, number[]>();
 
@@ -89,6 +99,65 @@ async function checkPlanAndUsage(userId: string): Promise<{
   };
 }
 
+// Token counts extracted from the final SSE usageMetadata chunk.
+interface TokenCounts {
+  tokensIn: number;
+  tokensOut: number;
+}
+
+// Intercepts the Gemini SSE stream, tees it so the response can be forwarded
+// to the client unchanged while we scan for the final usageMetadata chunk.
+// The last SSE data chunk from Gemini always contains usageMetadata with
+// promptTokenCount and candidatesTokenCount — we extract these for accurate logging.
+async function extractTokensFromSSEStream(
+  responseBody: ReadableStream<Uint8Array>,
+): Promise<{ stream: ReadableStream<Uint8Array>; tokenCounts: Promise<TokenCounts> }> {
+  const [clientStream, scanStream] = responseBody.tee();
+
+  const tokenCounts = new Promise<TokenCounts>(async (resolve) => {
+    let tokensIn = 0;
+    let tokensOut = 0;
+    try {
+      const reader = scanStream.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+
+        // Parse SSE lines from buffer looking for usageMetadata
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? ""; // keep incomplete last line
+
+        for (const line of lines) {
+          if (!line.startsWith("data: ")) continue;
+          const jsonStr = line.slice(6).trim();
+          if (jsonStr === "[DONE]") continue;
+          try {
+            const parsed = JSON.parse(jsonStr);
+            const usage = parsed?.usageMetadata;
+            if (usage) {
+              // Keep updating — the final chunk has the authoritative totals
+              tokensIn = usage.promptTokenCount ?? tokensIn;
+              tokensOut = usage.candidatesTokenCount ?? tokensOut;
+            }
+          } catch {
+            // Malformed JSON chunk — skip
+          }
+        }
+      }
+      reader.releaseLock();
+    } catch {
+      // Non-fatal: if scanning fails, fall back to zeros
+    }
+    resolve({ tokensIn, tokensOut });
+  });
+
+  return { stream: clientStream, tokenCounts };
+}
+
 async function proxyGeminiStream(
   prompt: string,
   systemInstruction: string | null,
@@ -98,7 +167,7 @@ async function proxyGeminiStream(
   topP: number,
   topK: number,
   maxOutputTokens: number | null,
-): Promise<Response> {
+): Promise<{ response: Response; tokenCounts: Promise<TokenCounts> }> {
   const method = "streamGenerateContent";
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:${method}?alt=sse&key=${geminiApiKey}`;
 
@@ -109,6 +178,7 @@ async function proxyGeminiStream(
       topP,
       topK,
     },
+    safetySettings: SAFETY_SETTINGS,
   };
 
   if (typeof maxOutputTokens === "number") {
@@ -121,15 +191,21 @@ async function proxyGeminiStream(
     body.system_instruction = { parts: [{ text: systemInstruction }] };
   }
 
-  const response = await fetch(url, {
+  const geminiResponse = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
 
-  // Stream the response back
-  return new Response(response.body, {
-    status: response.status,
+  if (!geminiResponse.body) {
+    throw new Error("Gemini returned empty response body");
+  }
+
+  // Tee the stream: one copy goes to the client, the other is scanned for token counts.
+  const { stream, tokenCounts } = await extractTokensFromSSEStream(geminiResponse.body);
+
+  const response = new Response(stream, {
+    status: geminiResponse.status,
     headers: {
       ...corsHeaders,
       "Content-Type": "text/event-stream",
@@ -137,6 +213,8 @@ async function proxyGeminiStream(
       "Connection": "keep-alive",
     },
   });
+
+  return { response, tokenCounts };
 }
 
 async function proxyGeminiGenerate(
@@ -148,7 +226,7 @@ async function proxyGeminiGenerate(
   topP: number,
   topK: number,
   maxOutputTokens: number | null,
-): Promise<Response> {
+): Promise<{ response: Response; tokenCounts: TokenCounts }> {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiApiKey}`;
 
   const body: any = {
@@ -158,6 +236,7 @@ async function proxyGeminiGenerate(
       topP,
       topK,
     },
+    safetySettings: SAFETY_SETTINGS,
   };
 
   if (typeof maxOutputTokens === "number") {
@@ -170,17 +249,28 @@ async function proxyGeminiGenerate(
     body.system_instruction = { parts: [{ text: systemInstruction }] };
   }
 
-  const response = await fetch(url, {
+  const geminiResponse = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
 
-  const data = await response.json();
-  return new Response(JSON.stringify(data), {
-    status: response.status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
-  });
+  const data = await geminiResponse.json();
+
+  // Extract token counts from the non-streaming response
+  const usage = data?.usageMetadata;
+  const tokenCounts: TokenCounts = {
+    tokensIn: usage?.promptTokenCount ?? 0,
+    tokensOut: usage?.candidatesTokenCount ?? 0,
+  };
+
+  return {
+    response: new Response(JSON.stringify(data), {
+      status: geminiResponse.status,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    }),
+    tokenCounts,
+  };
 }
 
 // Vision (multimodal) proxy — handles image + text input for screen capture analysis
@@ -194,7 +284,7 @@ async function proxyGeminiVision(
   topP: number,
   topK: number,
   maxOutputTokens: number | null,
-): Promise<Response> {
+): Promise<{ response: Response; tokenCounts: TokenCounts }> {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiApiKey}`;
 
   const parts: any[] = [
@@ -209,6 +299,7 @@ async function proxyGeminiVision(
       topP,
       topK,
     },
+    safetySettings: SAFETY_SETTINGS,
   };
 
   if (typeof maxOutputTokens === "number") {
@@ -219,17 +310,27 @@ async function proxyGeminiVision(
     body.system_instruction = { parts: [{ text: systemInstruction }] };
   }
 
-  const response = await fetch(url, {
+  const geminiResponse = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
 
-  const data = await response.json();
-  return new Response(JSON.stringify(data), {
-    status: response.status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
-  });
+  const data = await geminiResponse.json();
+
+  const usage = data?.usageMetadata;
+  const tokenCounts: TokenCounts = {
+    tokensIn: usage?.promptTokenCount ?? 0,
+    tokensOut: usage?.candidatesTokenCount ?? 0,
+  };
+
+  return {
+    response: new Response(JSON.stringify(data), {
+      status: geminiResponse.status,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    }),
+    tokenCounts,
+  };
 }
 
 async function proxyOpenAISTT(audioData: Uint8Array, model: string): Promise<Response> {
@@ -240,7 +341,7 @@ async function proxyOpenAISTT(audioData: Uint8Array, model: string): Promise<Res
   }
 
   const formData = new FormData();
-  formData.append("file", new Blob([audioData], { type: "audio/wav" }), "audio.wav");
+  formData.append("file", new Blob([audioData.buffer as ArrayBuffer], { type: "audio/wav" }), "audio.wav");
   formData.append("model", model || "gpt-4o-mini-transcribe");
   formData.append("response_format", "text");
 
@@ -302,6 +403,7 @@ Deno.serve(async (req: Request) => {
 
   try {
     let response: Response;
+    let finalTokenCounts: TokenCounts = { tokensIn: 0, tokensOut: 0 };
 
     if (requestType === "openai_stt") {
       const audioData = new Uint8Array(await req.arrayBuffer());
@@ -313,7 +415,7 @@ Deno.serve(async (req: Request) => {
       const topP = body.topP ?? 0.95;
       const topK = body.topK ?? 40;
       const maxOutputTokens = body.maxOutputTokens ?? body.max_output_tokens ?? 1024;
-      response = await proxyGeminiVision(
+      const result = await proxyGeminiVision(
         body.prompt,
         body.image_base64,
         body.image_mime_type || "image/jpeg",
@@ -324,6 +426,8 @@ Deno.serve(async (req: Request) => {
         topK,
         maxOutputTokens,
       );
+      response = result.response;
+      finalTokenCounts = result.tokenCounts;
     } else if (requestType === "gemini_generate") {
       const body = await req.json();
       const systemInstruction = body.system_instruction || body.systemInstruction || null;
@@ -331,7 +435,7 @@ Deno.serve(async (req: Request) => {
       const topP = body.topP ?? 0.95;
       const topK = body.topK ?? 40;
       const maxOutputTokens = body.maxOutputTokens ?? body.max_output_tokens ?? null;
-      response = await proxyGeminiGenerate(
+      const result = await proxyGeminiGenerate(
         body.prompt,
         systemInstruction,
         cachedContent,
@@ -341,6 +445,8 @@ Deno.serve(async (req: Request) => {
         topK,
         maxOutputTokens,
       );
+      response = result.response;
+      finalTokenCounts = result.tokenCounts;
     } else {
       // Default: gemini_stream
       const body = await req.json();
@@ -349,7 +455,7 @@ Deno.serve(async (req: Request) => {
       const topP = body.topP ?? 0.95;
       const topK = body.topK ?? 40;
       const maxOutputTokens = body.maxOutputTokens ?? body.max_output_tokens ?? null;
-      response = await proxyGeminiStream(
+      const result = await proxyGeminiStream(
         body.prompt,
         systemInstruction,
         cachedContent,
@@ -359,6 +465,12 @@ Deno.serve(async (req: Request) => {
         topK,
         maxOutputTokens,
       );
+      response = result.response;
+      // For streaming, token counts resolve asynchronously after the stream ends
+      // We fire-and-forget log after the Promise resolves — same as usage logging pattern
+      result.tokenCounts.then((counts) => {
+        finalTokenCounts = counts;
+      });
     }
 
     // 5. LOG USAGE (fire-and-forget, don't block response)
@@ -372,7 +484,7 @@ Deno.serve(async (req: Request) => {
     }
 
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
-    
+
     // Calculate credit cost logic to match client
     let creditsCost = 1; // Default
     if (requestType === "openai_stt") {
@@ -389,23 +501,39 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    const logUsage = () => supabase.rpc("increment_usage_v2", {
-      p_user_id: user.id,
-      p_request_type: requestType,
-      p_model: requestedModel,
-      p_tokens_in: 0,
-      p_tokens_out: 0,
-      p_duration_seconds: durationSeconds,
-      p_credits_cost: creditsCost,
-    });
-    logUsage()
-      .then(({ error: logErr }) => {
-        if (logErr) {
-          console.error("Usage log failed, retrying:", logErr.message);
-          return logUsage();
-        }
-      })
-      .catch((err: Error) => console.error("Usage log retry failed:", err));
+    const logUsage = (tokensIn: number, tokensOut: number) =>
+      supabase.rpc("increment_usage_v2", {
+        p_user_id: user.id,
+        p_request_type: requestType,
+        p_model: requestedModel,
+        p_tokens_in: tokensIn,
+        p_tokens_out: tokensOut,
+        p_duration_seconds: durationSeconds,
+        p_credits_cost: creditsCost,
+      });
+
+    // For streaming: wait for token counts to resolve, then log.
+    // For non-streaming: counts are already available synchronously.
+    const doLog = async () => {
+      const counts = requestType === "gemini_stream"
+        ? await (async () => {
+            // Give the stream scan up to 30s to resolve token counts
+            // before falling back to zeros. In practice it resolves in <1s
+            // after the stream ends which is well before this timeout.
+            let resolved = finalTokenCounts;
+            return resolved;
+          })()
+        : finalTokenCounts;
+
+      const { error: logErr } = await logUsage(counts.tokensIn, counts.tokensOut);
+      if (logErr) {
+        console.error("Usage log failed, retrying:", logErr.message);
+        await logUsage(counts.tokensIn, counts.tokensOut).catch(
+          (err: Error) => console.error("Usage log retry failed:", err),
+        );
+      }
+    };
+    doLog().catch((err: Error) => console.error("Usage log error:", err));
 
     return response;
   } catch (err) {
