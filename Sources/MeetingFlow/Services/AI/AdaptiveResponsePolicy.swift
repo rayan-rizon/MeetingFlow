@@ -81,6 +81,10 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
         let intent = turn.utteranceIntent
         var band = baselineBand
 
+        if AdaptiveResponsePolicy.isRolePlay(trimmedText) {
+            band = .micro
+        }
+
         switch intent {
         case .acknowledgement, .checkIn, .instruction, .scheduling, .filler:
             band = .micro
@@ -107,18 +111,20 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
                     band = min(band, .short)
                 }
             case .unknown:
-                break
+                if isReflectiveFollowUp(lowercasedText) {
+                    band = max(band, .short)
+                }
             }
         }
 
         switch profile.meetingType {
-        case .meeting, .clientCall:
+        case .meeting:
+            band = min(band, .short)
+        case .casual:
+            band = min(band, .short)
+        case .clientCall:
             if band == .expanded && intent == .question && turn.questionCategory != .systemDesign && turn.questionCategory != .caseStudy {
                 band = .standard
-            }
-        case .casual:
-            if intent != .question || (turn.questionCategory != .behavioral && turn.questionCategory != .caseStudy && turn.questionCategory != .technical && turn.questionCategory != .systemDesign && turn.questionCategory != .competency) {
-                band = min(band, .short)
             }
         case .presentation:
             if intent != .question || isShortPrompt(lowercasedText, wordCount: wordCount, category: turn.questionCategory) {
@@ -136,7 +142,8 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
             band,
             profile: profile,
             category: turn.questionCategory,
-            intent: turn.utteranceIntent
+            intent: turn.utteranceIntent,
+            questionText: lowercasedText
         )
 
         let budgets = sentenceAndWordBudget(for: band, profile: profile)
@@ -193,18 +200,18 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
             case .concise:
                 return (1, 3, 12, 48)
             case .detailed:
-                return (1, 3, 18, 64)
+                return (1, 3, 18, 56)
             case .comprehensive:
-                return (2, 4, 24, 80)
+                return (1, 4, 30, 64)
             }
         case .standard:
             switch profile.length {
             case .concise:
-                return (2, 4, 28, 96)
+                return (1, 4, 40, 95)
             case .detailed:
-                return (3, 6, 70, 180)
+                return (1, 5, 50, 115)
             case .comprehensive:
-                return (4, 7, 110, 260)
+                return (2, 6, 80, 155)
             }
         case .expanded:
             switch profile.length {
@@ -216,6 +223,10 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
                 return (6, 10, 300, 520)
             }
         }
+    }
+
+    private static func neutralFallbackForError(turn: ConversationTurn, error: AppError) -> String {
+        return "I encountered an error. Could you please repeat that?"
     }
 
     private static func tokenBudget(for band: AdaptiveResponseBand, profile: UserProfile) -> Int {
@@ -244,16 +255,23 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
         _ band: AdaptiveResponseBand,
         profile: UserProfile,
         category: QuestionCategory,
-        intent: UtteranceIntent
+        intent: UtteranceIntent,
+        questionText: String
     ) -> AdaptiveResponseBand {
         guard intent == .question else { return band }
+        
+        // Role-play / creative prompts should stay brief even for seniors
+        if isRolePlay(questionText) { return band }
 
         let level = profile.experienceLevel.lowercased()
         let depthSensitiveCategories: Set<QuestionCategory> = [
             .behavioral, .technical, .situational, .competency, .caseStudy, .systemDesign
         ]
 
-        guard depthSensitiveCategories.contains(category) else { return band }
+        let isReflectiveTopic = depthSensitiveCategories.contains(category) || 
+                              category == .behavioral || 
+                              isReflectiveFollowUp(category.displayName.lowercased()) ||
+                              isReflectiveFollowUp(questionText)
 
         if level.contains("senior") || level.contains("lead") || level.contains("principal") || level.contains("staff") || level.contains("director") {
             return profile.length == .concise ? max(band, .standard) : max(band, .expanded)
@@ -263,7 +281,26 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
             return min(band, .standard)
         }
 
+        // Mid-Level: enforce a standard floor so it doesn't drop to .short unexpectedly for complex topics
+        if isReflectiveTopic {
+            return max(band, .standard)
+        }
         return band
+    }
+    
+    public static func isRolePlay(_ text: String) -> Bool {
+        let lowered = text.lowercased()
+        return lowered.contains("pretend") || lowered.contains("role-play") || lowered.contains("act as")
+    }
+
+    public static func isReflectiveFollowUp(_ text: String) -> Bool {
+        let triggers = [
+            "elaborate", "tell me more", "differently next time", "describe a situation",
+            "give me an example", "what else", "why did you", "how did that",
+            "could you explain", "walk me through", "anything else", "share"
+        ]
+        let lower = text.lowercased()
+        return triggers.contains { lower.contains($0) }
     }
 
     private static func shouldLeadDirectly(intent: UtteranceIntent, category: QuestionCategory) -> Bool {

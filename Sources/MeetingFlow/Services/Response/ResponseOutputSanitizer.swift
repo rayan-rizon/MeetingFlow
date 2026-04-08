@@ -79,6 +79,7 @@ enum ResponseOutputSanitizer {
 
         // 7. Repair recurring spacing artifacts seen in streamed model output.
         result = repairKnownSpacingArtifacts(result)
+        result = repairSplitProperNouns(result)
 
         // 8. If the text was only an error payload, return a neutral conversational fallback.
         if result.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -242,6 +243,39 @@ enum ResponseOutputSanitizer {
             result = bulletRegex.stringByReplacingMatches(in: result, range: range, withTemplate: "$1$2 ")
         }
 
+        return result
+    }
+    
+    private static let splitProperNounMap: [(broken: String, fixed: String)] = [
+        ("postgre sql", "PostgreSQL"),
+        ("no sql",      "NoSQL"),
+        ("my sql",      "MySQL"),
+        ("mongo db",    "MongoDB"),
+        ("dynamo db",   "DynamoDB"),
+        ("rabbit mq",   "RabbitMQ"),
+        ("io t",        "IoT"),
+        ("graph ql",    "GraphQL"),
+        ("git hub",     "GitHub"),
+        ("git lab",     "GitLab"),
+        ("kube rnetes", "Kubernetes"),
+        ("terra form",  "Terraform"),
+    ]
+    
+    private static func repairSplitProperNouns(_ text: String) -> String {
+        var result = text
+        for (broken, fixed) in splitProperNounMap {
+            let pattern = #"\b\#(broken)\b"#
+            if let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) {
+                let range = NSRange(result.startIndex..., in: result)
+                result = regex.stringByReplacingMatches(in: result, range: range, withTemplate: fixed)
+            }
+        }
+        
+        // Also fix percentage splitting e.g. "3 0%" -> "30%", "4 5%" -> "45%"
+        if let regex = try? NSRegularExpression(pattern: #"\b(\d)\s(\d+%)\b"#, options: []) {
+            let range = NSRange(result.startIndex..., in: result)
+            result = regex.stringByReplacingMatches(in: result, range: range, withTemplate: "$1$2")
+        }
         return result
     }
 }

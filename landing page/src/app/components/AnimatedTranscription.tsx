@@ -1,6 +1,8 @@
 import { motion } from "framer-motion";
 import { useState, useEffect } from "react";
-import { Mic, Sparkles } from "lucide-react";
+import { Sparkles } from "lucide-react";
+import { MicAnim } from "./animations/StepIcons";
+import { VoiceWave } from "./animations/VoiceWave";
 
 const transcriptLines = [
   { speaker: "Interviewer", text: "Tell me about your experience with AI systems.", time: 0 },
@@ -24,25 +26,15 @@ export function AnimatedTranscription() {
         {/* Header */}
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-2">
-            <motion.div
-              animate={{ scale: [1, 1.2, 1] }}
-              transition={{ duration: 2, repeat: Infinity }}
-            >
-              <Mic className="text-[#f5a40d]" size={18} />
-            </motion.div>
+            <div className="scale-75 -ml-2">
+              <MicAnim />
+            </div>
             <span className="text-[#f5a40d] uppercase tracking-wider" style={{ fontSize: 'var(--label-small)', fontWeight: 700 }}>
               Live Transcript
             </span>
           </div>
-          <div className="flex gap-1">
-            {[0, 1, 2].map((i) => (
-              <motion.div
-                key={i}
-                className="w-1 h-4 bg-[#f5a40d] rounded-full"
-                animate={{ scaleY: [0.5, 1, 0.5] }}
-                transition={{ duration: 1, repeat: Infinity, delay: i * 0.2 }}
-              />
-            ))}
+          <div className="scale-75 h-4 overflow-hidden">
+            <VoiceWave />
           </div>
         </div>
 

@@ -1,10 +1,10 @@
 import { motion, useInView } from "framer-motion";
 import { useRef } from "react";
-import { Mic, FileText, Cpu, Eye } from "lucide-react";
+import { MicAnim, FileAnim, CpuAnim, EyeAnim } from "./animations/StepIcons";
 
 const steps = [
   {
-    icon: Mic,
+    icon: MicAnim,
     number: "01",
     title: "Listen",
     description:
@@ -13,7 +13,7 @@ const steps = [
     color: "#f5a40d",
   },
   {
-    icon: FileText,
+    icon: FileAnim,
     number: "02",
     title: "Transcribe",
     description:
@@ -22,7 +22,7 @@ const steps = [
     color: "#fac842",
   },
   {
-    icon: Cpu,
+    icon: CpuAnim,
     number: "03",
     title: "Generate",
     description:
@@ -31,7 +31,7 @@ const steps = [
     color: "#f5a40d",
   },
   {
-    icon: Eye,
+    icon: EyeAnim,
     number: "04",
     title: "Display",
     description:
@@ -83,10 +83,15 @@ function StepCard({ step, index }: { step: typeof steps[0]; index: number }) {
         {/* Step number */}
         <div className="flex items-center justify-between mb-8">
           <div
-            className="w-14 h-14 rounded-2xl flex items-center justify-center shadow-inner"
+            className="w-14 h-14 rounded-2xl flex items-center justify-center shadow-inner relative overflow-hidden"
             style={{ background: `linear-gradient(135deg, ${step.color}25, ${step.color}05)`, border: `1px solid ${step.color}30` }}
           >
-            <Icon size={26} style={{ color: step.color }} />
+            <Icon color={step.color} />
+            <motion.div 
+               className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"
+               animate={{ x: ['-100%', '100%'] }}
+               transition={{ duration: 1.5, repeat: Infinity, ease: 'linear' }}
+            />
           </div>
           <span
             className="text-[#1a1a1a] transition-colors duration-500 group-hover:text-[#2a2a2a]"
