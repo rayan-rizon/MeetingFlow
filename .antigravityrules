@@ -2,7 +2,7 @@
 
 You are working on **Meeting Flow**, a cross-platform AI interview assistant. This application has two native clients that MUST be kept in strict feature parity:
 1. **macOS Client**: Native Swift / SwiftUI app (`Sources/MeetingFlow/`).
-2. **Windows Client**: Native C# / .NET 8 WPF app (`windows/MeetingFlow.Windows/`).
+2. **Windows Client**: Native C# / .NET 10 app (WinUI 3 primary, WPF fallback).
 
 Whenever you are asked to make any changes, fix any bugs, or add new features, you **MUST** follow these rules:
 

@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using MeetingFlow.Windows.Models;
+using MeetingFlow.WinUI.Models;
 
 namespace MeetingFlow.WinUI.Services;
 

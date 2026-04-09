@@ -5,6 +5,7 @@ using MeetingFlow.WinUI.Services;
 using MeetingFlow.WinUI.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 
@@ -154,6 +155,26 @@ public sealed partial class AuthWindow : Window
             SignUpTab.FontWeight = Microsoft.UI.Text.FontWeights.Normal;
             SignUpTab.Foreground = (SolidColorBrush)RootGrid.Resources["TextMuted"];
         }
+
+        // Tab switch content animation (macOS: spring(0.35, 0.8))
+        AnimateTabSwitchContent();
+    }
+
+    private void AnimateTabSwitchContent()
+    {
+        if (GlassCard is null) return;
+        var storyboard = new Storyboard();
+        var fadeAnim = new DoubleAnimation
+        {
+            From = 0.7,
+            To = 1.0,
+            Duration = new Duration(TimeSpan.FromMilliseconds(300)),
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        };
+        Storyboard.SetTarget(fadeAnim, GlassCard);
+        Storyboard.SetTargetProperty(fadeAnim, "Opacity");
+        storyboard.Children.Add(fadeAnim);
+        storyboard.Begin();
     }
 
     // ── Forgot Password Dialog ───────────────────────────────

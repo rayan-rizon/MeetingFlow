@@ -1,6 +1,6 @@
 using System;
 using System.Threading.Tasks;
-using MeetingFlow.Windows.Models;
+using MeetingFlow.Models;
 
 namespace MeetingFlow.Windows.Services;
 

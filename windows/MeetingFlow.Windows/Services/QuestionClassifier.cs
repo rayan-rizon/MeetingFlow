@@ -1,5 +1,5 @@
 using System.Text.RegularExpressions;
-using MeetingFlow.Windows.Models;
+using MeetingFlow.Models;
 
 namespace MeetingFlow.Windows.Services;
 

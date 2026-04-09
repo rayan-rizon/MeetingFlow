@@ -13,8 +13,9 @@ namespace MeetingFlow.WinUI.Controls;
 /// Renders AI response text with basic markdown formatting (bold, italic, bullets, code).
 /// Matches macOS FormattedResponseText.swift functionality.
 /// </summary>
-public sealed class FormattedResponseText : RichTextBlock
+public sealed class FormattedResponseText : ContentControl
 {
+    private readonly RichTextBlock _rtb = new();
     public static readonly DependencyProperty MarkdownTextProperty =
         DependencyProperty.Register(nameof(MarkdownText), typeof(string), typeof(FormattedResponseText),
             new PropertyMetadata("", OnTextChanged));
@@ -40,9 +41,16 @@ public sealed class FormattedResponseText : RichTextBlock
         if (d is FormattedResponseText block) block.RenderMarkdown();
     }
 
+    public FormattedResponseText()
+    {
+        _rtb.IsTextSelectionEnabled = true;
+        _rtb.TextWrapping = TextWrapping.Wrap;
+        Content = _rtb;
+    }
+
     private void RenderMarkdown()
     {
-        Blocks.Clear();
+        _rtb.Blocks.Clear();
         var text = MarkdownText;
         if (string.IsNullOrEmpty(text)) return;
 
@@ -56,7 +64,7 @@ public sealed class FormattedResponseText : RichTextBlock
                 // Empty line → spacing paragraph
                 var spacer = new Paragraph { Margin = new Thickness(0, 4, 0, 4) };
                 spacer.Inlines.Add(new Run { Text = " " });
-                Blocks.Add(spacer);
+                _rtb.Blocks.Add(spacer);
                 continue;
             }
 
@@ -80,7 +88,7 @@ public sealed class FormattedResponseText : RichTextBlock
                 AddFormattedInlines(paragraph, line);
             }
 
-            Blocks.Add(paragraph);
+            _rtb.Blocks.Add(paragraph);
         }
     }
 

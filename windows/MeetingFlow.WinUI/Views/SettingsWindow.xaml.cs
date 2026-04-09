@@ -27,6 +27,35 @@ public sealed partial class SettingsWindow : Window
         WindowHelper.ApplyModernWindowStyle(this);
         ThemeManager.Initialize(this);
 
+        // macOS: 800×650 ideal, no minimize/maximize
+        var appWindow = Microsoft.UI.Windowing.AppWindow.GetFromWindowId(
+            Microsoft.UI.Win32Interop.GetWindowIdFromWindow(
+                WinRT.Interop.WindowNative.GetWindowHandle(this)));
+
+        // Size to macOS ideal: 800×650
+        appWindow.Resize(new Windows.Graphics.SizeInt32(800, 650));
+
+        // Hide minimize/maximize, keep close (macOS settings window parity)
+        if (appWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
+        {
+            presenter.IsMinimizable = false;
+            presenter.IsMaximizable = false;
+            presenter.IsResizable = true;
+        }
+
+        // Center on screen
+        var display = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(
+            Microsoft.UI.Win32Interop.GetWindowIdFromWindow(
+                WinRT.Interop.WindowNative.GetWindowHandle(this)),
+            Microsoft.UI.Windowing.DisplayAreaFallback.Primary);
+        if (display is not null)
+        {
+            var workArea = display.WorkArea;
+            int x = (workArea.Width - 800) / 2 + workArea.X;
+            int y = (workArea.Height - 650) / 2 + workArea.Y;
+            appWindow.Move(new Windows.Graphics.PointInt32(x, y));
+        }
+
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
     }
 
@@ -37,13 +66,29 @@ public sealed partial class SettingsWindow : Window
             ViewModel.LoadSessions();
     }
 
+    private void SettingsCloseButton_Click(object sender, RoutedEventArgs e)
+    {
+        this.Close();
+    }
+
+    private void AnimateTabChange()
+    {
+        if (ContentGrid is null) return;
+        AnimationHelper.FadeIn(ContentGrid, TimeSpan.FromMilliseconds(250), 8);
+    }
+
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(SettingsViewModel.SelectedTabIndex) &&
-            ViewModel.SelectedTabIndex == SettingsViewModel.HistoryTabIndex)
+        if (e.PropertyName == nameof(SettingsViewModel.SelectedTabIndex))
         {
-            ViewModel.LoadSessions();
-            UpdateNoSessionsLabel();
+            // Liquid tab transition animation
+            AnimateTabChange();
+
+            if (ViewModel.SelectedTabIndex == SettingsViewModel.HistoryTabIndex)
+            {
+                ViewModel.LoadSessions();
+                UpdateNoSessionsLabel();
+            }
         }
 
         if (e.PropertyName == nameof(SettingsViewModel.SelectedSession))
@@ -266,13 +311,17 @@ public sealed partial class SettingsWindow : Window
     /// <summary>
     /// x:Bind function helper — returns Visible when tabIndex == expected.
     /// </summary>
-    public static Visibility IsTabVisible(int tabIndex, int expected)
+    public Visibility IsTabVisible(int tabIndex, int expected)
         => tabIndex == expected ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>x:Bind helper — returns Collapsed when value is true, Visible when false.</summary>
+    public Visibility InverseVisibility(bool value) =>
+        value ? Visibility.Collapsed : Visibility.Visible;
 
     /// <summary>
     /// x:Bind function helper — collapses element when text is null or empty.
     /// </summary>
-    public static Visibility IsTextVisible(string? text)
+    public Visibility IsTextVisible(string? text)
         => string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
 
     private void Window_Closed(object sender, WindowEventArgs args)

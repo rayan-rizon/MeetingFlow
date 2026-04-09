@@ -42,6 +42,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     private bool _isLoadingFollowUps;
     private bool _isOnline = true;
     private bool _isExpanded = AppPreferences.Shared.OverlayExpanded;
+    private bool _isBarMinimized;
     private bool _isSettingsPopupOpen;
     private string _searchQuery = string.Empty;
     private bool _isSearching = false;
@@ -83,6 +84,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         NextResponseCommand = new WinUIRelayCommand(NextResponse);
         PrevResponseCommand = new WinUIRelayCommand(PrevResponse);
         ToggleExpandedCommand = new WinUIRelayCommand(() => IsExpanded = !IsExpanded);
+        ToggleBarMinimizedCommand = new WinUIRelayCommand(() => IsBarMinimized = !IsBarMinimized);
         CopyResponseCommand = new WinUIRelayCommand(CopyCurrentResponse);
         ToggleSettingsPopupCommand = new WinUIRelayCommand(() => IsSettingsPopupOpen = !IsSettingsPopupOpen);
         TogglePinCommand = new WinUIRelayCommand<TranscriptItem>(item =>
@@ -128,6 +130,8 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         });
         OpenFullSettingsCommand = new WinUIRelayCommand(() =>
             EventBus.Shared.PublishSettingsOpenRequested("general"));
+        ShowAuthGateCommand = new WinUIRelayCommand(() =>
+            EventBus.Shared.PublishOpenAuthRequested());
         QuitCommand = new WinUIRelayCommand(() =>
             Application.Current.Exit());
 
@@ -518,6 +522,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public WinUIRelayCommand<Guid> SetActiveProfileCommand { get; }
     public WinUIRelayCommand SignOutCommand { get; }
     public WinUIRelayCommand OpenFullSettingsCommand { get; }
+    public WinUIRelayCommand ShowAuthGateCommand { get; }
     public WinUIRelayCommand QuitCommand { get; }
 
     // ── Meeting Report (macOS MeetingReportView parity) ──────
@@ -656,6 +661,21 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    public bool IsBarMinimized
+    {
+        get => _isBarMinimized;
+        set
+        {
+            if (!SetField(ref _isBarMinimized, value)) return;
+            OnPropertyChanged(nameof(ShowExpandedBar));
+            BarMinimizedChanged?.Invoke(value);
+        }
+    }
+
+    public bool ShowExpandedBar => !_isBarMinimized;
+
+    public event Action<bool>? BarMinimizedChanged;
+
     // ── Usage Limits ─────────────────────────────────────────
 
     public bool ShowUsageNearLimitHint
@@ -679,6 +699,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public ICommand NextResponseCommand { get; }
     public ICommand PrevResponseCommand { get; }
     public ICommand ToggleExpandedCommand { get; }
+    public ICommand ToggleBarMinimizedCommand { get; }
     public ICommand CopyResponseCommand { get; }
     public ICommand ToggleSettingsPopupCommand { get; }
     public ICommand TogglePinCommand { get; }

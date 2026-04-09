@@ -22,6 +22,7 @@ public static class AppLogger
     public static readonly LogCategory Core  = new("CORE");
     public static readonly LogCategory Net   = new("NET");
     public static readonly LogCategory Auth  = new("AUTH");
+    public static readonly LogCategory App   = new("APP");
 
     private static readonly string[] SensitivePatterns =
     [

@@ -11,8 +11,9 @@ namespace MeetingFlow.WinUI.Controls;
 /// Real-time speech delivery quality indicator matching macOS ConfidenceCoachView.swift.
 /// Shows a colored ring + actionable tip based on speech confidence score.
 /// </summary>
-public sealed class ConfidenceCoachView : Border
+public sealed class ConfidenceCoachView : ContentControl
 {
+    private readonly Border _border = new();
     public static readonly DependencyProperty ScoreProperty =
         DependencyProperty.Register(nameof(Score), typeof(double), typeof(ConfidenceCoachView),
             new PropertyMetadata(0.0, OnScoreChanged));
@@ -39,9 +40,9 @@ public sealed class ConfidenceCoachView : Border
 
     public ConfidenceCoachView()
     {
-        CornerRadius = new CornerRadius(16);
-        Padding = new Thickness(10, 6, 10, 6);
-        Background = new SolidColorBrush(Windows.UI.Color.FromArgb(30, 255, 255, 255));
+        _border.CornerRadius = new CornerRadius(16);
+        _border.Padding = new Thickness(10, 6, 10, 6);
+        _border.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(30, 255, 255, 255));
 
         var panel = new StackPanel
         {
@@ -79,7 +80,8 @@ public sealed class ConfidenceCoachView : Border
         panel.Children.Add(_ring);
         panel.Children.Add(_scoreLabel);
         panel.Children.Add(_tipLabel);
-        Child = panel;
+        _border.Child = panel;
+        Content = _border;
 
         UpdateVisual();
     }

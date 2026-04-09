@@ -1,0 +1,82 @@
+<!-- Light.xaml — Light theme matching macOS adaptive color scheme -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- ═══ Background & Surface ═══ -->
+    <SolidColorBrush x:Key="AppBackground" Color="#FFF0F4FA"/>
+    <SolidColorBrush x:Key="OverlayBackground" Color="#E6F5F7FB"/>
+    <SolidColorBrush x:Key="CardBackground" Color="#80FFFFFF"/>
+    <SolidColorBrush x:Key="CardBackgroundElevated" Color="#CCFFFFFF"/>
+    <SolidColorBrush x:Key="SidebarBackground" Color="#FFE8EDF5"/>
+    <SolidColorBrush x:Key="SettingsBackground" Color="#FFF0F4FA"/>
+
+    <!-- ═══ Borders & Strokes ═══ -->
+    <SolidColorBrush x:Key="CardBorder" Color="#14000000"/>
+    <SolidColorBrush x:Key="CardBorderSubtle" Color="#0A000000"/>
+    <SolidColorBrush x:Key="SpecularEdge" Color="#08000000"/>
+    <SolidColorBrush x:Key="DividerLine" Color="#12000000"/>
+
+    <!-- ═══ Text ═══ -->
+    <SolidColorBrush x:Key="TextPrimary" Color="#111827"/>
+    <SolidColorBrush x:Key="TextSecondary" Color="#6B7280"/>
+    <SolidColorBrush x:Key="TextDimmed" Color="#9CA3AF"/>
+    <SolidColorBrush x:Key="TextOnAccent" Color="#FFFFFF"/>
+
+    <!-- ═══ Accent Colors ═══ -->
+    <SolidColorBrush x:Key="AccentOrange" Color="#F6A50D"/>
+    <SolidColorBrush x:Key="AccentGreen" Color="#10B981"/>
+    <SolidColorBrush x:Key="AccentBlue" Color="#2563EB"/>
+    <SolidColorBrush x:Key="AccentRed" Color="#EF4444"/>
+    <SolidColorBrush x:Key="AccentAmber" Color="#F6A50D"/>
+    <SolidColorBrush x:Key="AccentIndigo" Color="#4F46E5"/>
+    <SolidColorBrush x:Key="AccentPurple" Color="#7C3AED"/>
+    <SolidColorBrush x:Key="AccentTeal" Color="#14B8A6"/>
+
+    <!-- ═══ Speaker Colors ═══ -->
+    <SolidColorBrush x:Key="SpeakerBubble" Color="#200059B3"/>
+    <SolidColorBrush x:Key="SpeakerText" Color="#0059B3"/>
+    <SolidColorBrush x:Key="CandidateBubble" Color="#20008033"/>
+    <SolidColorBrush x:Key="CandidateText" Color="#008033"/>
+    <SolidColorBrush x:Key="AIBubble" Color="#20C57D0F"/>
+    <SolidColorBrush x:Key="AIText" Color="#C57D0F"/>
+
+    <!-- ═══ Interactive States ═══ -->
+    <SolidColorBrush x:Key="HoverBackground" Color="#0A000000"/>
+    <SolidColorBrush x:Key="PressedBackground" Color="#12000000"/>
+    <SolidColorBrush x:Key="SelectedBackground" Color="#15000000"/>
+
+    <!-- ═══ Status Colors ═══ -->
+    <SolidColorBrush x:Key="StatusSuccess" Color="#16A34A"/>
+    <SolidColorBrush x:Key="StatusWarning" Color="#D97706"/>
+    <SolidColorBrush x:Key="StatusError" Color="#DC2626"/>
+    <SolidColorBrush x:Key="StatusInfo" Color="#2563EB"/>
+
+    <!-- ═══ Code Panel ═══ -->
+    <SolidColorBrush x:Key="CodeBackground" Color="#FFF8FAFC"/>
+    <SolidColorBrush x:Key="CodeBorder" Color="#14000000"/>
+
+    <!-- ═══ Corner Radii ═══ -->
+    <!-- macOS: cards=14, large container=22, compact bar=28 -->
+    <CornerRadius x:Key="CardRadius">14</CornerRadius>
+    <CornerRadius x:Key="SmallCardRadius">8</CornerRadius>
+    <CornerRadius x:Key="LargeCardRadius">22</CornerRadius>
+    <CornerRadius x:Key="CompactBarRadius">28</CornerRadius>
+    <CornerRadius x:Key="PillRadius">20</CornerRadius>
+    <CornerRadius x:Key="ButtonRadius">6</CornerRadius>
+
+    <!-- ═══ Thickness ═══ -->
+    <Thickness x:Key="CardPadding">14</Thickness>
+    <Thickness x:Key="SectionPadding">20</Thickness>
+
+    <!-- ═══ Glass Morphism Brushes (macOS light mode parity) ═══ -->
+    <!-- Layer 1: Frosted white foundation (white@0.20) -->
+    <SolidColorBrush x:Key="GlassFoundation" Color="#33FFFFFF"/>
+    <!-- Layer 2: AcrylicBrush applied in code-behind (DesktopAcrylicController) -->
+    <!-- Layer 3: Secondary material for depth -->
+    <SolidColorBrush x:Key="GlassOverlay" Color="#1AFFFFFF"/>
+    <!-- Card glass: semi-transparent white -->
+    <SolidColorBrush x:Key="GlassCard" Color="#80FFFFFF"/>
+    <!-- Inner bevel highlight (white@0.40) -->
+    <SolidColorBrush x:Key="GlassInnerBevel" Color="#66FFFFFF"/>
+</ResourceDictionary>

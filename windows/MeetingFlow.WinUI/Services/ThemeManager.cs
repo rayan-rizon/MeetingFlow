@@ -58,6 +58,8 @@ internal static class ThemeManager
     public static ElementTheme CurrentElementTheme =>
         ShouldUseLightTheme() ? ElementTheme.Light : ElementTheme.Dark;
 
+    public static bool IsDark => !ShouldUseLightTheme();
+
     private static bool ShouldUseLightTheme()
     {
         var pref = AppPreferences.Shared.Theme;

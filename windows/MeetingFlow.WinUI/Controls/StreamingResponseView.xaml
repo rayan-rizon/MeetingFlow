@@ -60,9 +60,7 @@
                 <!-- Streaming / completed response text -->
                 <local:FormattedResponseText x:Name="ResponseText"
                                              MarkdownText="{x:Bind DisplayText, Mode=OneWay}"
-                                             ResponseFontSize="14"
-                                             TextWrapping="Wrap"
-                                             IsTextSelectionEnabled="True"/>
+                                             ResponseFontSize="14"/>
 
                 <!-- Streaming cursor -->
                 <TextBlock x:Name="CursorBlink"

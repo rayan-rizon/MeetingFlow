@@ -15,8 +15,9 @@ namespace MeetingFlow.WinUI.Controls;
 /// When the query is empty the block renders as a plain RichTextBlock with no overhead.
 /// </para>
 /// </summary>
-public sealed class HighlightTextBlock : RichTextBlock
+public sealed class HighlightTextBlock : ContentControl
 {
+    private readonly RichTextBlock _rtb = new();
     // ── Source text ───────────────────────────────────────────────────────
 
     public static readonly DependencyProperty SourceTextProperty =
@@ -59,6 +60,11 @@ public sealed class HighlightTextBlock : RichTextBlock
             b.HighlightTerm = (string?)e.NewValue ?? string.Empty;
     }
 
+    public HighlightTextBlock()
+    {
+        Content = _rtb;
+    }
+
     // ── Change callback ───────────────────────────────────────────────────
 
     private static void OnPropertyUpdated(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -70,8 +76,8 @@ public sealed class HighlightTextBlock : RichTextBlock
 
     private void Render()
     {
-        Blocks.Clear();
-        TextHighlighters.Clear();
+        _rtb.Blocks.Clear();
+        _rtb.TextHighlighters.Clear();
 
         var text = SourceText ?? string.Empty;
         var term = HighlightTerm ?? string.Empty;
@@ -79,7 +85,7 @@ public sealed class HighlightTextBlock : RichTextBlock
         // Always place the whole text in a single Run for layout stability.
         var para = new Paragraph();
         para.Inlines.Add(new Run { Text = text });
-        Blocks.Add(para);
+        _rtb.Blocks.Add(para);
 
         if (string.IsNullOrEmpty(term) || string.IsNullOrEmpty(text))
             return;
@@ -102,6 +108,6 @@ public sealed class HighlightTextBlock : RichTextBlock
         }
 
         if (highlighter.Ranges.Count > 0)
-            TextHighlighters.Add(highlighter);
+            _rtb.TextHighlighters.Add(highlighter);
     }
 }

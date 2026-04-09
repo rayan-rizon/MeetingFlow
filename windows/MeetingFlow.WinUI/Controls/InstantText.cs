@@ -15,7 +15,7 @@ namespace MeetingFlow.WinUI.Controls;
 /// </para>
 /// <para>Mirrors macOS <c>InstantText</c> view used in <c>TranscriptPanelView.swift</c>.</para>
 /// </summary>
-public sealed class InstantText : Control
+public sealed class InstantText : ContentControl
 {
     // ── Dependency Properties ─────────────────────────────────────────────
 
@@ -38,7 +38,7 @@ public sealed class InstantText : Control
             nameof(TextWeight),
             typeof(FontWeight),
             typeof(InstantText),
-            new PropertyMetadata(FontWeights.Medium, OnTextWeightChanged));
+            new PropertyMetadata(new FontWeight { Weight = 500 }, OnTextWeightChanged));
 
     public static readonly DependencyProperty MultilineAlignmentProperty =
         DependencyProperty.Register(

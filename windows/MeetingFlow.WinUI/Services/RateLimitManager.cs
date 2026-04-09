@@ -33,6 +33,26 @@ public sealed class RateLimitManager
         }
     }
 
+    public void SetMaxRequestsPerMinute(int maxRpm)
+    {
+        lock (_lock) { _maxPerMinute = maxRpm; }
+    }
+
+    public void UpdateDetectedLimit(int detectedRpm)
+    {
+        lock (_lock)
+        {
+            if (detectedRpm > 0 && detectedRpm < _maxPerMinute)
+                _maxPerMinute = detectedRpm;
+        }
+    }
+
+    public Task WaitForAvailableSlotAsync(CancellationToken ct = default)
+        => WaitForAvailableSlot(ct);
+
+    /// <summary>No-op shim — the slot is already recorded by <see cref="WaitForAvailableSlot"/>.</summary>
+    public void RecordRequest() { }
+
     public async Task WaitForAvailableSlot(CancellationToken ct = default)
     {
         while (!ct.IsCancellationRequested)

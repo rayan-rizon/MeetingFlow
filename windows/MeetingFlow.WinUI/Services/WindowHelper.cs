@@ -112,7 +112,7 @@ public static class WindowHelper
         };
 
         _acrylicController.SetSystemBackdropConfiguration(_backdropConfig);
-        _acrylicController.AddSystemBackdropTarget(window.As<ICompositionSupportsSystemBackdrop>());
+        _acrylicController.AddSystemBackdropTarget(WinRT.CastExtensions.As<ICompositionSupportsSystemBackdrop>(window));
     }
 
     /// <summary>Update backdrop theme (call when theme changes).</summary>

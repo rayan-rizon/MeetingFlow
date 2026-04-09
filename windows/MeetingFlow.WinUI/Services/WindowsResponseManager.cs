@@ -12,6 +12,8 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using MeetingReportModel = MeetingFlow.WinUI.Models.MeetingReportModel;
+using SpeakerLabel = MeetingFlow.WinUI.Models.SpeakerLabel;
 using Microsoft.UI.Dispatching;
 using uniffi.interview_ai_core;
 
@@ -55,7 +57,7 @@ internal sealed class WindowsResponseManager : IDisposable
     private readonly ContextManager _contextManager = new();
     private readonly List<ConversationTurn> _sessionTurns = [];
     private readonly HttpClient _httpClient = CreateOptimizedHttpClient();
-    private readonly RateLimitManager _rateLimiter = new();
+    private readonly RateLimitManager _rateLimiter = RateLimitManager.Shared;
     private readonly object _requestLock = new();
 
     /// Stable device fingerprint for concurrent session detection.
@@ -410,7 +412,9 @@ internal sealed class WindowsResponseManager : IDisposable
         }
         catch (HttpRequestException ex) when (IsTransientNetworkError(ex))
         {
-            DeadLetterQueue.Shared.Enqueue(prompt, systemPrompt, selectedModelRaw, baseTemp, maxTokens);
+            DeadLetterQueue.Shared.Enqueue(
+                $"AI-retry-{selectedModelRaw}",
+                () => GenerateViaProxyAsync(prompt, systemPrompt, selectedModelRaw, baseTemp, maxTokens));
             AppLogger.AI.Warning($"Transient network error, enqueued to dead letter queue: {ex.Message}");
             EventBus.Shared.PublishError(new ErrorEvent("AI", ex.Message, ex));
         }
@@ -843,7 +847,7 @@ Recent Conversation:
         => BuildHistorySectionForPrompt(_sessionTurns, currentQuestion);
 
     private string BuildSystemPrompt(UserProfileModel profile, string detectedLanguage, TurnAnalysis analysis)
-        => BuildSystemPromptText(profile, detectedLanguage, analysis, ViewModels.WindowsScreenContextBridge.SharedContext);
+        => BuildSystemPromptText(profile, detectedLanguage, analysis, ViewModels.WinUIScreenContextBridge.SharedContext);
 
     private static string BuildSystemPromptText(UserProfileModel profile, string detectedLanguage, TurnAnalysis analysis, string? screenContext)
     {
@@ -1145,7 +1149,7 @@ Recent Conversation:
         prompt.Append(historySection);
 
         // Inject pinned turns (user-selected key moments)
-        var pinnedSection = ViewModels.WindowsPinnedTurnsBridge.BuildPinnedSection();
+        var pinnedSection = ViewModels.WinUIPinnedTurnsBridge.BuildPinnedSection();
         if (!string.IsNullOrEmpty(pinnedSection))
         {
             prompt.Append(pinnedSection);

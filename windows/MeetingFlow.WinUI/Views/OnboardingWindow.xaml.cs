@@ -1,4 +1,6 @@
 using System;
+using System.Runtime.CompilerServices;
+using System.Threading.Tasks;
 using MeetingFlow.WinUI.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -8,26 +10,28 @@ using Windows.UI;
 
 namespace MeetingFlow.WinUI.Views;
 
-/// <summary>
-/// 6-step first-run onboarding wizard matching macOS flow.
-/// Collects profile, meeting type, audio preferences, and AI preferences.
-/// </summary>
 public sealed partial class OnboardingWindow : Window
 {
-    private int _currentPage = 0;
-    private const int TotalPages = 6;
-    private string _selectedMeetingType = "Interview";
+    public bool Completed { get; private set; }
 
     public OnboardingWindow()
     {
         this.InitializeComponent();
+
         Title = "Welcome to Meeting Flow";
         ExtendsContentIntoTitleBar = true;
         WindowHelper.ApplyModernWindowStyle(this);
         WindowHelper.SetWindowSize(this, 580, 680);
 
-        // Center on screen
+        // No minimize/maximize for onboarding (macOS parity)
         var appWindow = this.AppWindow;
+        if (appWindow?.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
+        {
+            presenter.IsMinimizable = false;
+            presenter.IsMaximizable = false;
+            presenter.IsResizable = false;
+        }
+
         if (appWindow is not null)
         {
             var displayArea = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(
@@ -38,173 +42,208 @@ public sealed partial class OnboardingWindow : Window
             appWindow.Move(new Windows.Graphics.PointInt32(cx, cy));
         }
 
-        UpdateDots();
-        UpdateNavButtons();
+        BackBtn.Click += (_, _) => Logic.Back(this);
+        NextBtn.Click += (_, _) => Logic.Next(this);
+        PagesFlip.SelectionChanged += (_, _) => Logic.SelectionChanged(this);
+        MicPermissionBtn.Click += async (_, _) => await Logic.RequestMicAsync(this);
+        MtInterview.PointerPressed += (_, _) => Logic.SelectMeetingType(this, MtInterview);
+        MtTeam.PointerPressed += (_, _) => Logic.SelectMeetingType(this, MtTeam);
+        MtClient.PointerPressed += (_, _) => Logic.SelectMeetingType(this, MtClient);
+        MtPresentation.PointerPressed += (_, _) => Logic.SelectMeetingType(this, MtPresentation);
+        MtOneOnOne.PointerPressed += (_, _) => Logic.SelectMeetingType(this, MtOneOnOne);
+        MtBrainstorm.PointerPressed += (_, _) => Logic.SelectMeetingType(this, MtBrainstorm);
+
+        Logic.Initialize(this);
     }
 
-    // ── Page Navigation ───────────────────────────────────────
+    private void BackBtn_Click(object sender, RoutedEventArgs e) { }
+    private void NextBtn_Click(object sender, RoutedEventArgs e) { }
+    private void PagesFlip_SelectionChanged(object sender, SelectionChangedEventArgs e) { }
+    private void MeetingType_Pressed(object sender, PointerRoutedEventArgs e) { }
+    private async void MicPermissionBtn_Click(object sender, RoutedEventArgs e) { await Task.CompletedTask; }
 
-    private void NextBtn_Click(object sender, RoutedEventArgs e)
+    private static class Logic
     {
-        SaveCurrentPage();
-        if (_currentPage < TotalPages - 1)
+        private const int TotalPages = 6;
+        private static readonly ConditionalWeakTable<OnboardingWindow, State> States = new();
+
+        private sealed class State
         {
-            PagesFlip.SelectedIndex = ++_currentPage;
+            public int CurrentPage;
+            public string SelectedMeetingType = "Interview";
         }
-        else
+
+        private static State GetState(OnboardingWindow window) => States.GetOrCreateValue(window);
+
+        public static void Initialize(OnboardingWindow window)
         {
-            // Finish
-            AppPreferences.Shared.OnboardingComplete = true;
-            this.Close();
+            UpdateDots(window);
+            UpdateNavButtons(window);
         }
-    }
 
-    private void BackBtn_Click(object sender, RoutedEventArgs e)
-    {
-        if (_currentPage > 0)
-            PagesFlip.SelectedIndex = --_currentPage;
-    }
-
-    private void PagesFlip_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        _currentPage = PagesFlip.SelectedIndex;
-        UpdateDots();
-        UpdateNavButtons();
-
-        // Populate recap on last page
-        if (_currentPage == 5)
-            PopulateRecap();
-    }
-
-    // ── Meeting Type Card Selection ───────────────────────────
-
-    private void MeetingType_Pressed(object sender, PointerRoutedEventArgs e)
-    {
-        if (sender is Border border && border.Tag is string tag)
+        public static void Next(OnboardingWindow window)
         {
-            _selectedMeetingType = tag;
-            HighlightMeetingTypeCard(tag);
-        }
-    }
-
-    private void HighlightMeetingTypeCard(string selected)
-    {
-        var cards = new[] { MtInterview, MtTeam, MtClient, MtPresentation, MtOneOnOne, MtBrainstorm };
-        var tags = new[] { "Interview", "Team Meeting", "Client Call", "Presentation", "One-on-One", "Brainstorm" };
-        var accentBrush = new SolidColorBrush(Color.FromArgb(255, 91, 155, 255));
-        var inactiveBrush = new SolidColorBrush(Color.FromArgb(40, 255, 255, 255));
-
-        for (int i = 0; i < cards.Length; i++)
-        {
-            bool isSelected = tags[i] == selected;
-            cards[i].BorderThickness = new Thickness(isSelected ? 2 : 1);
-            cards[i].BorderBrush = isSelected ? accentBrush : inactiveBrush;
-            if (isSelected)
-                cards[i].Background = new SolidColorBrush(Color.FromArgb(26, 91, 155, 255));
-            else
-                cards[i].Background = new SolidColorBrush(Color.FromArgb(10, 255, 255, 255));
-        }
-    }
-
-    // ── Mic Permission ────────────────────────────────────────
-
-    private async void MicPermissionBtn_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            var capture = new Windows.Media.Capture.MediaCapture();
-            await capture.InitializeAsync(new Windows.Media.Capture.MediaCaptureInitializationSettings
+            var state = GetState(window);
+            SaveCurrentPage(window, state);
+            if (state.CurrentPage < TotalPages - 1)
             {
-                StreamingCaptureMode = Windows.Media.Capture.StreamingCaptureMode.Audio
-            });
-            capture.Dispose();
-            MicPermissionBtn.Content = "Microphone Access Granted \u2713";
-            MicPermissionBtn.IsEnabled = false;
+                window.PagesFlip.SelectedIndex = ++state.CurrentPage;
+            }
+            else
+            {
+                AppPreferences.Shared.OnboardingComplete = true;
+                window.Completed = true;
+                window.Close();
+            }
         }
-        catch
+
+        public static void Back(OnboardingWindow window)
         {
-            MicPermissionBtn.Content = "Permission Denied \u2014 Check Windows Settings";
+            var state = GetState(window);
+            if (state.CurrentPage > 0)
+                window.PagesFlip.SelectedIndex = --state.CurrentPage;
         }
-    }
 
-    // ── Save Preferences ──────────────────────────────────────
-
-    private void SaveCurrentPage()
-    {
-        switch (_currentPage)
+        public static void SelectionChanged(OnboardingWindow window)
         {
-            case 1: // Profile
-                if (!string.IsNullOrWhiteSpace(NameBox?.Text))
-                    AppPreferences.Shared.UserName = NameBox.Text.Trim();
-                if (!string.IsNullOrWhiteSpace(RoleBox?.Text))
-                    AppPreferences.Shared.JobRole = RoleBox.Text.Trim();
-                if (IndustryBox?.SelectedItem is ComboBoxItem industryItem)
-                    AppPreferences.Shared.Industry = industryItem.Content?.ToString() ?? "Technology";
-                if (ExperienceLevelBox?.SelectedItem is ComboBoxItem expItem)
-                    AppPreferences.Shared.ExperienceLevel = expItem.Content?.ToString() ?? "Mid-Level (3–5 years)";
-                break;
+            var state = GetState(window);
+            state.CurrentPage = window.PagesFlip.SelectedIndex;
+            UpdateDots(window);
+            UpdateNavButtons(window);
 
-            case 2: // Meeting type
-                AppPreferences.Shared.MeetingType = _selectedMeetingType;
-                break;
-
-            case 3: // Audio
-                AppPreferences.Shared.EnableSystemAudio = SystemAudioToggle?.IsOn ?? true;
-                if (AudioLangBox?.SelectedItem is ComboBoxItem langItem)
-                {
-                    var lang = langItem.Content?.ToString() ?? "Auto (Detect)";
-                    AppPreferences.Shared.MeetingAudioLanguage = lang == "Auto (Detect)" ? "Auto" : lang;
-                }
-                break;
-
-            case 4: // AI Preferences
-                if (ToneBox?.SelectedItem is ComboBoxItem toneItem)
-                    AppPreferences.Shared.ResponseTone = toneItem.Content?.ToString() ?? "Professional";
-                if (LengthBox?.SelectedItem is ComboBoxItem lengthItem)
-                {
-                    var length = lengthItem.Content?.ToString() ?? "Medium";
-                    AppPreferences.Shared.ResponseLength = length.StartsWith("Short") ? "Short"
-                        : length.StartsWith("Long") ? "Long" : "Medium";
-                }
-                AppPreferences.Shared.UseBulletPoints = BulletPointsToggle?.IsOn ?? true;
-                AppPreferences.Shared.SimpleLanguage = SimpleLangToggle?.IsOn ?? false;
-                break;
+            if (state.CurrentPage == 5)
+                PopulateRecap(window);
         }
-    }
 
-    private void PopulateRecap()
-    {
-        var role = AppPreferences.Shared.JobRole;
-        var name = AppPreferences.Shared.UserName;
-        RecapRole.Text = string.IsNullOrWhiteSpace(name)
-            ? $"Role: {role}"
-            : $"Profile: {name} — {role}";
-        RecapMeetingType.Text = $"Meeting type: {AppPreferences.Shared.MeetingType}";
-        var audioState = AppPreferences.Shared.EnableSystemAudio ? "System + Mic" : "Microphone only";
-        RecapAudio.Text = $"Audio: {audioState}";
-    }
+        public static void SelectMeetingType(OnboardingWindow window, object sender)
+        {
+            if (sender is Border border && border.Tag is string tag)
+            {
+                var state = GetState(window);
+                state.SelectedMeetingType = tag;
+                HighlightMeetingTypeCard(window, tag);
+            }
+        }
 
-    // ── UI Helpers ────────────────────────────────────────────
+        public static async Task RequestMicAsync(OnboardingWindow window)
+        {
+            try
+            {
+                var capture = new Windows.Media.Capture.MediaCapture();
+                await capture.InitializeAsync(new Windows.Media.Capture.MediaCaptureInitializationSettings
+                {
+                    StreamingCaptureMode = Windows.Media.Capture.StreamingCaptureMode.Audio
+                });
+                capture.Dispose();
+                window.MicPermissionBtn.Content = "Microphone Access Granted \u2713";
+                window.MicPermissionBtn.IsEnabled = false;
+            }
+            catch
+            {
+                window.MicPermissionBtn.Content = "Permission Denied \u2014 Check Windows Settings";
+            }
+        }
 
-    private void UpdateDots()
-    {
-        var active = new SolidColorBrush(Color.FromArgb(255, 246, 165, 13));   // orange
-        var inactive = new SolidColorBrush(Color.FromArgb(60, 255, 255, 255)); // dim white
+        private static void UpdateDots(OnboardingWindow window)
+        {
+            var state = GetState(window);
+            var active = new SolidColorBrush(Color.FromArgb(255, 246, 165, 13));
+            var inactive = new SolidColorBrush(Color.FromArgb(46, 255, 255, 255));
 
-        Dot0.Fill = _currentPage == 0 ? active : inactive;
-        Dot1.Fill = _currentPage == 1 ? active : inactive;
-        Dot2.Fill = _currentPage == 2 ? active : inactive;
-        Dot3.Fill = _currentPage == 3 ? active : inactive;
-        Dot4.Fill = _currentPage == 4 ? active : inactive;
-        Dot5.Fill = _currentPage == 5 ? active : inactive;
-    }
+            // macOS capsule dots: current = 24px wide, others = 8px wide
+            Border[] dots = { window.Dot0, window.Dot1, window.Dot2, window.Dot3, window.Dot4, window.Dot5 };
+            for (int i = 0; i < dots.Length; i++)
+            {
+                var dot = dots[i];
+                bool isCurrent = i == state.CurrentPage;
+                bool isCompleted = i <= state.CurrentPage;
+                dot.Background = isCompleted ? active : inactive;
+                dot.Width = isCurrent ? 24 : 8;
+            }
+        }
 
-    private void UpdateNavButtons()
-    {
-        BackBtn.Visibility = _currentPage > 0 ? Visibility.Visible : Visibility.Collapsed;
-        StepCountText.Text = $"{_currentPage + 1} of {TotalPages}";
+        private static void UpdateNavButtons(OnboardingWindow window)
+        {
+            var state = GetState(window);
+            window.BackBtn.Visibility = state.CurrentPage > 0 ? Visibility.Visible : Visibility.Collapsed;
+            window.StepCountText.Text = $"{state.CurrentPage + 1} of {TotalPages}";
+            window.NextBtn.Content = state.CurrentPage == TotalPages - 1 ? "Start Using Meeting Flow" : "Continue";
 
-        NextBtn.Content = _currentPage == TotalPages - 1 ? "Start Using Meeting Flow" : "Continue";
-        if (_currentPage == 0) NextBtn.Content = "Get Started";
+            if (state.CurrentPage == 0)
+                window.NextBtn.Content = "Get Started";
+        }
+
+        private static void SaveCurrentPage(OnboardingWindow window, State state)
+        {
+            switch (state.CurrentPage)
+            {
+                case 1:
+                    if (!string.IsNullOrWhiteSpace(window.NameBox?.Text))
+                        AppPreferences.Shared.UserName = window.NameBox.Text.Trim();
+                    if (!string.IsNullOrWhiteSpace(window.RoleBox?.Text))
+                        AppPreferences.Shared.JobRole = window.RoleBox.Text.Trim();
+                    if (window.IndustryBox?.SelectedItem is ComboBoxItem industryItem)
+                        AppPreferences.Shared.Industry = industryItem.Content?.ToString() ?? "Technology";
+                    if (window.ExperienceLevelBox?.SelectedItem is ComboBoxItem expItem)
+                        AppPreferences.Shared.ExperienceLevel = expItem.Content?.ToString() ?? "Mid-Level (3–5 years)";
+                    break;
+
+                case 2:
+                    AppPreferences.Shared.MeetingType = state.SelectedMeetingType;
+                    break;
+
+                case 3:
+                    AppPreferences.Shared.EnableSystemAudio = window.SystemAudioToggle?.IsOn ?? true;
+                    if (window.AudioLangBox?.SelectedItem is ComboBoxItem langItem)
+                    {
+                        var lang = langItem.Content?.ToString() ?? "Auto (Detect)";
+                        AppPreferences.Shared.MeetingAudioLanguage = lang == "Auto (Detect)" ? "Auto" : lang;
+                    }
+                    break;
+
+                case 4:
+                    if (window.ToneBox?.SelectedItem is ComboBoxItem toneItem)
+                        AppPreferences.Shared.ResponseTone = toneItem.Content?.ToString() ?? "Professional";
+                    if (window.LengthBox?.SelectedItem is ComboBoxItem lengthItem)
+                    {
+                        var length = lengthItem.Content?.ToString() ?? "Medium";
+                        AppPreferences.Shared.ResponseLength = length.StartsWith("Short") ? "Short"
+                            : length.StartsWith("Long") ? "Long" : "Medium";
+                    }
+                    AppPreferences.Shared.UseBulletPoints = window.BulletPointsToggle?.IsOn ?? true;
+                    AppPreferences.Shared.SimpleLanguage = window.SimpleLangToggle?.IsOn ?? false;
+                    break;
+            }
+        }
+
+        private static void PopulateRecap(OnboardingWindow window)
+        {
+            var role = AppPreferences.Shared.JobRole;
+            var name = AppPreferences.Shared.UserName;
+            window.RecapRole.Text = string.IsNullOrWhiteSpace(name)
+                ? $"Role: {role}"
+                : $"Profile: {name} — {role}";
+            window.RecapMeetingType.Text = $"Meeting type: {AppPreferences.Shared.MeetingType}";
+            var audioState = AppPreferences.Shared.EnableSystemAudio ? "System + Mic" : "Microphone only";
+            window.RecapAudio.Text = $"Audio: {audioState}";
+        }
+
+        private static void HighlightMeetingTypeCard(OnboardingWindow window, string selected)
+        {
+            var cards = new[] { window.MtInterview, window.MtTeam, window.MtClient, window.MtPresentation, window.MtOneOnOne, window.MtBrainstorm };
+            var tags = new[] { "Interview", "Team Meeting", "Client Call", "Presentation", "One-on-One", "Brainstorm" };
+            var accentBrush = new SolidColorBrush(Color.FromArgb(255, 91, 155, 255));
+            var inactiveBrush = new SolidColorBrush(Color.FromArgb(40, 255, 255, 255));
+
+            for (int i = 0; i < cards.Length; i++)
+            {
+                bool isSelected = tags[i] == selected;
+                cards[i].BorderThickness = new Thickness(isSelected ? 2 : 1);
+                cards[i].BorderBrush = isSelected ? accentBrush : inactiveBrush;
+                cards[i].Background = isSelected
+                    ? new SolidColorBrush(Color.FromArgb(26, 91, 155, 255))
+                    : new SolidColorBrush(Color.FromArgb(10, 255, 255, 255));
+            }
+        }
     }
 }

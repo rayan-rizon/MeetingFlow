@@ -14,7 +14,7 @@ This file is the contributor playbook for building, testing, and packaging the c
 
 ### Windows
 
-- .NET 8 SDK
+- .NET 10 SDK
 - Windows machine or equivalent environment for WPF builds
 - Visual Studio 2022 recommended for interactive debugging
 

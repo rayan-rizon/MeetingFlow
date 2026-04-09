@@ -8,8 +8,9 @@ namespace MeetingFlow.WinUI.Controls;
 /// Character-by-character text reveal animation matching macOS TypewriterText.swift.
 /// Uses DispatcherTimer for smooth character-by-character display.
 /// </summary>
-public sealed class TypewriterTextBlock : TextBlock
+public sealed class TypewriterTextBlock : ContentControl
 {
+    private readonly TextBlock _tb = new();
     private DispatcherTimer? _timer;
     private string _fullText = "";
     private int _charIndex;
@@ -46,6 +47,11 @@ public sealed class TypewriterTextBlock : TextBlock
 
     public event Action? AnimationComplete;
 
+    public TypewriterTextBlock()
+    {
+        Content = _tb;
+    }
+
     private static void OnSourceTextChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is TypewriterTextBlock block)
@@ -57,11 +63,11 @@ public sealed class TypewriterTextBlock : TextBlock
         _timer?.Stop();
         _fullText = text;
         _charIndex = 0;
-        Text = ShowCursor ? "▌" : "";
+        _tb.Text = ShowCursor ? "▌" : "";
 
         if (string.IsNullOrEmpty(text))
         {
-            Text = "";
+            _tb.Text = "";
             return;
         }
 
@@ -78,13 +84,13 @@ public sealed class TypewriterTextBlock : TextBlock
         if (_charIndex >= _fullText.Length)
         {
             _timer?.Stop();
-            Text = _fullText;
+            _tb.Text = _fullText;
             AnimationComplete?.Invoke();
             return;
         }
 
         _charIndex++;
         var revealed = _fullText[.._charIndex];
-        Text = ShowCursor ? revealed + "▌" : revealed;
+        _tb.Text = ShowCursor ? revealed + "▌" : revealed;
     }
 }

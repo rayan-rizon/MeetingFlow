@@ -262,10 +262,13 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
     public event PropertyChangedEventHandler? PropertyChanged;
 
     private void OnPropertyChanged([CallerMemberName] string? name = null)
-        => _dispatcherQueue.HasThreadAccess
-            ? PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name))
-            : _dispatcherQueue.TryEnqueue(DispatcherQueuePriority.Normal,
+    {
+        if (_dispatcherQueue.HasThreadAccess)
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+        else
+            _dispatcherQueue.TryEnqueue(DispatcherQueuePriority.Normal,
                 () => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name)));
+    }
 
     private bool SetField<T>(ref T field, T value, [CallerMemberName] string? name = null)
     {
