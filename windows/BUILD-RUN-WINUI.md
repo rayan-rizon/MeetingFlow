@@ -21,17 +21,28 @@ dotnet build windows/MeetingFlow.sln --configuration Release
 
 ## Run the App
 
+### Using .NET CLI (Recommended for Dev)
+
+Open PowerShell in the repository root and run:
+
+```powershell
+dotnet run --project "windows/MeetingFlow.WinUI/MeetingFlow.WinUI.csproj"
+```
+
+### From Build Output
+
 After building, run:
 
-```
+```powershell
 ./windows/MeetingFlow.WinUI/bin/Debug/net10.0-windows10.0.19041.0/win-x64/MeetingFlow.WinUI.exe
 ```
 
 Or for Release:
 
-```
+```powershell
 ./windows/MeetingFlow.WinUI/bin/Release/net10.0-windows10.0.19041.0/win-x64/MeetingFlow.WinUI.exe
 ```
+
 
 ## Verify with Parity Tests
 

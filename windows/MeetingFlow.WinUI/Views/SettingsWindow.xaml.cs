@@ -71,6 +71,16 @@ public sealed partial class SettingsWindow : Window
         this.Close();
     }
 
+    private void UploadResumeBtn_Click(object sender, RoutedEventArgs e)
+    {
+        // TODO: Implement file picker and upload
+    }
+
+    private void PasteParseBtn_Click(object sender, RoutedEventArgs e)
+    {
+        // TODO: Implement paste from clipboard and AI parsing
+    }
+
     private void AnimateTabChange()
     {
         if (ContentGrid is null) return;

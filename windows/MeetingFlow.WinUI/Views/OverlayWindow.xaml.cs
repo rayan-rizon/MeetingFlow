@@ -90,9 +90,9 @@ public sealed partial class OverlayWindow : Window
         // ── Always on top (macOS .floating window level) ──
         WindowHelper.SetTopmost(this, true);
 
-        // ── Start compact: ControlBar only (~48px), minimum width 540 ──
+        // ── Start compact: ControlBar only (~56px), minimum width 540 ──
         var savedWidth = Math.Max(540, (int)AppPreferences.Shared.OverlayWidth);
-        WindowHelper.SetWindowSize(this, savedWidth, 48);
+        WindowHelper.SetWindowSize(this, savedWidth, 56);
 
         // ── Stealth mode ──
         if (AppPreferences.Shared.StealthMode)
@@ -168,7 +168,8 @@ public sealed partial class OverlayWindow : Window
             // Get display scale from Window.Content's XamlRoot
             double scale = (Content?.XamlRoot?.RasterizationScale) ?? 1.0;
             int winW = appWindow.Size.Width;
-            int barH = ViewModel.IsBarMinimized ? (int)(36 * scale) : (int)(48 * scale);
+            // Minimized pill: 36px bar; expanded: 56px bar
+            int barH = ViewModel.IsBarMinimized ? (int)(36 * scale) : (int)(56 * scale);
             // Exclude the rightmost 80px for the resize handle area (bottom-right)
             var dragRegion = new RectInt32(0, 0, winW, barH);
 
@@ -187,8 +188,8 @@ public sealed partial class OverlayWindow : Window
     private void OnSizeChanged(object sender, WindowSizeChangedEventArgs args)
     {
         // Enforce minimum window size (macOS min 540×250 for overlay, 160×36 for minimized pill)
-        int minW = ViewModel.IsBarMinimized ? 160 : 540;
-        int minH = ViewModel.IsBarMinimized ? 36 : (ViewModel.IsExpanded ? 250 : 48);
+        int minW = ViewModel.IsBarMinimized ? 200 : 540;
+        int minH = ViewModel.IsBarMinimized ? 36 : (ViewModel.IsExpanded ? 250 : 56);
         bool tooSmall = args.Size.Width < minW || args.Size.Height < minH;
         if (tooSmall)
         {
@@ -207,10 +208,10 @@ public sealed partial class OverlayWindow : Window
 
     private void OnBarMinimizedChanged(bool minimized)
     {
-        // macOS: minimized pill ~160px wide × 36px tall, expanded uses saved width
+        // macOS: minimized pill ~200px wide × 36px tall, expanded uses saved width
         if (minimized)
         {
-            WindowHelper.SetWindowSize(this, 160, 36);
+            WindowHelper.SetWindowSize(this, 200, 36);
             UpdateContainerShape(cornerRadius: 18, showBorder: false);
         }
         else
@@ -218,7 +219,7 @@ public sealed partial class OverlayWindow : Window
             var w = Math.Max(540, Math.Min(1200, (int)AppPreferences.Shared.OverlayWidth));
             var barH = ViewModel.IsExpanded
                 ? Math.Max(250, Math.Min(1000, (int)AppPreferences.Shared.OverlayHeight))
-                : 48;
+                : 56;
             WindowHelper.SetWindowSize(this, w, barH);
             UpdateContainerShape(
                 cornerRadius: ViewModel.IsExpanded ? 22 : 28,
@@ -239,7 +240,7 @@ public sealed partial class OverlayWindow : Window
 
     private void OnExpansionChanged(bool expanded)
     {
-        // macOS: compact = ControlBar only (48px), expanded = saved height
+        // macOS: compact = ControlBar only (56px), expanded = saved height
         UpdateContainerShape(cornerRadius: expanded ? 22 : 28, showBorder: expanded);
 
         if (expanded)
@@ -251,7 +252,7 @@ public sealed partial class OverlayWindow : Window
         else
         {
             var w = Math.Max(540, Math.Min(1200, (int)AppPreferences.Shared.OverlayWidth));
-            WindowHelper.SetWindowSize(this, w, 48);
+            WindowHelper.SetWindowSize(this, w, 56);
         }
 
         // macOS: spring(0.35, 0.82) — animate ONLY the overlay content, not the full container
@@ -261,14 +262,16 @@ public sealed partial class OverlayWindow : Window
 
     /// <summary>
     /// Updates container corner radius and border to match macOS UnifiedView dynamic styling.
-    /// macOS: cornerRadius 28 (bar only), 22 (transcript showing), 18 (minimized).
+    /// Modified for WinUI 3: locked to 8px to perfectly match the DWM DesktopAcrylicController
+    /// rounded corners and prevent an extra outer-border glitch.
     /// Border: only visible when transcript is open (dark specular gradient).
     /// </summary>
     private void UpdateContainerShape(int cornerRadius, bool showBorder)
     {
         try
         {
-            var cr = new CornerRadius(cornerRadius);
+            // Win11 fix: force OS native corner radius (8) instead of passing 28/22/18
+            var cr = new CornerRadius(8);
             MainContainer.CornerRadius = cr;
             InnerContainer.CornerRadius = cr;
 
@@ -512,9 +515,11 @@ public sealed partial class OverlayWindow : Window
         if (SettingsGearButton is not null)
             AnimationHelper.ApplyGearHoverAnimation(SettingsGearButton);
 
-        // Minimize bar button
+        // Minimize/collapse bar buttons
         if (MinimizeBarButton is not null)
             AnimationHelper.ApplyHoverScale(MinimizeBarButton, hoverScale: 1.05f, pressScale: 0.90f);
+        if (CollapseBarButton is not null)
+            AnimationHelper.ApplyHoverScale(CollapseBarButton, hoverScale: 1.05f, pressScale: 0.90f);
 
         // Overlay action buttons
         if (FocusBtn is not null)

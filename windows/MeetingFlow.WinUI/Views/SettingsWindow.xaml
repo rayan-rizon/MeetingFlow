@@ -181,21 +181,6 @@
                         </StackPanel>
                     </ListBoxItem>
 
-                    <!-- 6: Privacy (Windows-specific) -->
-                    <ListBoxItem Margin="0,1" Padding="0" CornerRadius="8">
-                        <StackPanel Orientation="Horizontal" Spacing="12" Padding="12,10">
-                            <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE72E;" FontSize="16" Foreground="{StaticResource TextSecondary}"/>
-                            <TextBlock Text="Privacy" Style="{StaticResource NavText}"/>
-                        </StackPanel>
-                    </ListBoxItem>
-
-                    <!-- 8: About -->
-                    <ListBoxItem Margin="0,1" Padding="0" CornerRadius="8">
-                        <StackPanel Orientation="Horizontal" Spacing="12" Padding="12,10">
-                            <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE946;" FontSize="16" Foreground="{StaticResource TextSecondary}"/>
-                            <TextBlock Text="About" Style="{StaticResource NavText}"/>
-                        </StackPanel>
-                    </ListBoxItem>
                 </ListBox>
 
                 <!-- Account chip at bottom -->
@@ -241,83 +226,194 @@
             <Grid x:Name="ContentGrid" Margin="32,28,32,32">
 
                 <!-- ══════════════════════════════════════════════ -->
-                <!-- 0: Profile Tab                                -->
+                <!-- 0: Interview Setup (macOS parity)             -->
                 <!-- ══════════════════════════════════════════════ -->
-                <StackPanel Spacing="16"
+                <StackPanel Spacing="28"
                             Visibility="{x:Bind IsTabVisible(ViewModel.SelectedTabIndex, 0), Mode=OneWay}">
-                    <TextBlock Text="Interview Setup" Style="{StaticResource PageTitle}"/>
+                    <!-- Header with icon -->
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE77B;" FontSize="24" Foreground="{StaticResource AccentBlue}"/>
+                        <TextBlock Text="Interview Setup" Style="{StaticResource PageTitle}"/>
+                    </StackPanel>
 
-                    <!-- Identity section -->
+                    <!-- SMART PROFILE FILL -->
                     <Border Style="{StaticResource GlassCard}">
                         <StackPanel Spacing="16">
-                            <TextBlock Text="IDENTITY" Style="{StaticResource SectionHeader}"/>
-                            <StackPanel Spacing="8">
-                                <TextBlock Text="Display Name" FontSize="13" Foreground="{StaticResource TextSecondary}"/>
-                                <TextBox Text="{x:Bind ViewModel.ProfileName, Mode=TwoWay}"
-                                         PlaceholderText="Your name"/>
-                            </StackPanel>
-                            <StackPanel Spacing="8">
-                                <TextBlock Text="Role / Title" FontSize="13" Foreground="{StaticResource TextSecondary}"/>
-                                <TextBox Text="{x:Bind ViewModel.Role, Mode=TwoWay}"
-                                         PlaceholderText="e.g. Software Engineer"/>
-                            </StackPanel>
-                            <StackPanel Spacing="8">
-                                <TextBlock Text="Company" FontSize="13" Foreground="{StaticResource TextSecondary}"/>
-                                <TextBox Text="{x:Bind ViewModel.CompanyName, Mode=TwoWay}"
-                                         PlaceholderText="Your company name"/>
-                            </StackPanel>
+                            <TextBlock Text="SMART PROFILE FILL" Style="{StaticResource SectionHeader}"/>
+                            <TextBlock Text="Upload your resume or LinkedIn profile. We'll extract your details automatically."
+                                       FontSize="13"
+                                       Foreground="{StaticResource TextSecondary}"
+                                       TextWrapping="Wrap"/>
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Button Grid.Column="0"
+                                        x:Name="UploadResumeBtn"
+                                        Content="Upload Resume"
+                                        Click="UploadResumeBtn_Click"
+                                        HorizontalAlignment="Stretch"
+                                        Padding="0,12"
+                                        CornerRadius="10"
+                                        BorderThickness="1"
+                                        BorderBrush="{StaticResource CardBorder}"
+                                        Background="Transparent"
+                                        Foreground="{StaticResource TextPrimary}">
+                                    <Button.ContentTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                                                <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8B8;" FontSize="14"/>
+                                                <TextBlock Text="{Binding}" FontSize="13"/>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </Button.ContentTemplate>
+                                </Button>
+                                <Button Grid.Column="1"
+                                        x:Name="PasteParseBtn"
+                                        Content="Paste &amp; Autofill"
+                                        Click="PasteParseBtn_Click"
+                                        HorizontalAlignment="Stretch"
+                                        Padding="0,12"
+                                        CornerRadius="10"
+                                        Background="{StaticResource AccentBlue}"
+                                        BorderThickness="0"
+                                        Foreground="White"
+                                        FontWeight="SemiBold">
+                                    <Button.ContentTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                                                <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE9D9;" FontSize="14"/>
+                                                <TextBlock Text="{Binding}" FontSize="13"/>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </Button.ContentTemplate>
+                                </Button>
+                            </Grid>
+                            <TextBlock x:Name="ProfileParseErrorText"
+                                       FontSize="12"
+                                       Foreground="{StaticResource AccentRed}"
+                                       TextWrapping="Wrap"
+                                       Visibility="Collapsed"/>
                         </StackPanel>
                     </Border>
 
-                    <!-- Context for AI section -->
+                    <!-- TARGET JOB DETAILS -->
                     <Border Style="{StaticResource GlassCard}">
                         <StackPanel Spacing="16">
-                            <TextBlock Text="CONTEXT FOR AI" Style="{StaticResource SectionHeader}"/>
-                            <StackPanel Spacing="8">
-                                <TextBlock Text="Job Description / Context" FontSize="13" Foreground="{StaticResource TextSecondary}"/>
+                            <TextBlock Text="TARGET JOB DETAILS" Style="{StaticResource SectionHeader}"/>
+
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Company / Organization" FontSize="13" Foreground="{StaticResource TextSecondary}"/>
+                                <TextBox Text="{x:Bind ViewModel.CompanyName, Mode=TwoWay}"
+                                         PlaceholderText="Company name"
+                                         CornerRadius="8"
+                                         Background="{StaticResource CardBg}"
+                                         BorderBrush="{StaticResource CardBorder}"/>
+                            </StackPanel>
+
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Job Description" FontSize="13" Foreground="{StaticResource TextSecondary}"/>
                                 <TextBox Text="{x:Bind ViewModel.JobDescription, Mode=TwoWay}"
-                                         PlaceholderText="Paste job description or context..."
+                                         PlaceholderText="Paste job description here..."
                                          AcceptsReturn="True"
                                          Height="100"
-                                         TextWrapping="Wrap"/>
+                                         TextWrapping="Wrap"
+                                         CornerRadius="8"
+                                         Background="{StaticResource CardBg}"
+                                         BorderBrush="{StaticResource CardBorder}"/>
                             </StackPanel>
-                            <StackPanel Spacing="8">
-                                <TextBlock Text="Resume / Bio" FontSize="13" Foreground="{StaticResource TextSecondary}"/>
-                                <TextBox Text="{x:Bind ViewModel.ResumeText, Mode=TwoWay}"
-                                         PlaceholderText="Paste your resume text..."
-                                         AcceptsReturn="True"
-                                         Height="120"
-                                         TextWrapping="Wrap"/>
-                            </StackPanel>
-                        </StackPanel>
-                    </Border>
 
-                    <!-- Response Style section -->
-                    <Border Style="{StaticResource GlassCard}">
-                        <StackPanel Spacing="16">
-                            <TextBlock Text="RESPONSE STYLE" Style="{StaticResource SectionHeader}"/>
-                            <StackPanel Spacing="8">
+                            <StackPanel Spacing="10">
                                 <TextBlock Text="Meeting Type" FontSize="13" Foreground="{StaticResource TextSecondary}"/>
                                 <ComboBox ItemsSource="{x:Bind ViewModel.MeetingTypeOptions}"
                                           SelectedItem="{x:Bind ViewModel.MeetingType, Mode=TwoWay}"
-                                          HorizontalAlignment="Stretch"/>
+                                          HorizontalAlignment="Stretch"
+                                          CornerRadius="8"
+                                          Padding="12,8"/>
                             </StackPanel>
-                            <StackPanel Spacing="8">
+                        </StackPanel>
+                    </Border>
+
+                    <!-- AI RESPONSE PERSONA -->
+                    <Border Style="{StaticResource GlassCard}">
+                        <StackPanel Spacing="16">
+                            <TextBlock Text="AI RESPONSE PERSONA" Style="{StaticResource SectionHeader}"/>
+
+                            <StackPanel Spacing="10">
                                 <TextBlock Text="Tone" FontSize="13" Foreground="{StaticResource TextSecondary}"/>
                                 <ComboBox ItemsSource="{x:Bind ViewModel.ToneOptions}"
                                           SelectedItem="{x:Bind ViewModel.Tone, Mode=TwoWay}"
-                                          HorizontalAlignment="Stretch"/>
+                                          HorizontalAlignment="Stretch"
+                                          CornerRadius="8"
+                                          Padding="12,8"/>
                             </StackPanel>
-                            <StackPanel Spacing="8">
-                                <TextBlock Text="Response Length" FontSize="13" Foreground="{StaticResource TextSecondary}"/>
+
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Length" FontSize="13" Foreground="{StaticResource TextSecondary}"/>
                                 <ComboBox ItemsSource="{x:Bind ViewModel.ResponseLengthOptions}"
                                           SelectedItem="{x:Bind ViewModel.ResponseLength, Mode=TwoWay}"
-                                          HorizontalAlignment="Stretch"/>
+                                          HorizontalAlignment="Stretch"
+                                          CornerRadius="8"
+                                          Padding="12,8"/>
                             </StackPanel>
-                            <ToggleSwitch Header="Use Bullet Points"
-                                          IsOn="{x:Bind ViewModel.UseBulletPoints, Mode=TwoWay}"/>
-                            <ToggleSwitch Header="Simple Language"
-                                          IsOn="{x:Bind ViewModel.SimpleLanguage, Mode=TwoWay}"/>
+
+                            <Grid ColumnSpacing="16">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Spacing="4">
+                                    <TextBlock Text="Bullet Points" FontSize="13" Foreground="{StaticResource TextSecondary}"/>
+                                    <ToggleSwitch IsOn="{x:Bind ViewModel.UseBulletPoints, Mode=TwoWay}"
+                                                  OnContent="On" OffContent="Off"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Spacing="4">
+                                    <TextBlock Text="Simple Language" FontSize="13" Foreground="{StaticResource TextSecondary}"/>
+                                    <ToggleSwitch IsOn="{x:Bind ViewModel.SimpleLanguage, Mode=TwoWay}"
+                                                  OnContent="On" OffContent="Off"/>
+                                </StackPanel>
+                            </Grid>
+
+                        </StackPanel>
+                    </Border>
+
+                    <!-- LANGUAGE -->
+                    <Border Style="{StaticResource GlassCard}">
+                        <StackPanel Spacing="16">
+                            <TextBlock Text="LANGUAGE" Style="{StaticResource SectionHeader}"/>
+
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Output Language" FontSize="13" Foreground="{StaticResource TextSecondary}"/>
+                                <ComboBox x:Name="OutputLangBox"
+                                          HorizontalAlignment="Stretch"
+                                          CornerRadius="8"
+                                          Padding="12,8">
+                                    <ComboBoxItem Content="English" IsSelected="True"/>
+                                    <ComboBoxItem Content="Spanish"/>
+                                    <ComboBoxItem Content="French"/>
+                                    <ComboBoxItem Content="German"/>
+                                    <ComboBoxItem Content="Japanese"/>
+                                    <ComboBoxItem Content="Chinese"/>
+                                    <ComboBoxItem Content="Hindi"/>
+                                    <ComboBoxItem Content="Portuguese"/>
+                                </ComboBox>
+                            </StackPanel>
+
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Meeting Audio Language" FontSize="13" Foreground="{StaticResource TextSecondary}"/>
+                                <ComboBox x:Name="MeetingAudioLangBox"
+                                          HorizontalAlignment="Stretch"
+                                          CornerRadius="8"
+                                          Padding="12,8">
+                                    <ComboBoxItem Content="English (recommended)" IsSelected="True"/>
+                                    <ComboBoxItem Content="Spanish"/>
+                                    <ComboBoxItem Content="French"/>
+                                    <ComboBoxItem Content="German"/>
+                                    <ComboBoxItem Content="Japanese"/>
+                                    <ComboBoxItem Content="Chinese"/>
+                                </ComboBox>
+                            </StackPanel>
                         </StackPanel>
                     </Border>
                 </StackPanel>
@@ -1027,32 +1123,6 @@
                     </Border>
                 </StackPanel>
 
-                <!-- ══════════════════════════════════════════════ -->
-                <!-- 7: About Tab                                  -->
-                <!-- ══════════════════════════════════════════════ -->
-                <StackPanel Spacing="16"
-                            Visibility="{x:Bind IsTabVisible(ViewModel.SelectedTabIndex, 7), Mode=OneWay}">
-                    <TextBlock Text="About" Style="{StaticResource PageTitle}"/>
-
-                    <Border Style="{StaticResource GlassCard}" Padding="28">
-                        <StackPanel Spacing="12" HorizontalAlignment="Center">
-                            <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE768;"
-                                      FontSize="48" HorizontalAlignment="Center"
-                                      Foreground="{StaticResource AccentBlue}"/>
-                            <TextBlock Text="Meeting Flow" FontSize="20" FontWeight="Bold"
-                                       HorizontalAlignment="Center" Foreground="{StaticResource TextPrimary}"/>
-                            <TextBlock Text="Version 1.6 (Windows App SDK 1.6)"
-                                       FontSize="13"
-                                       Foreground="{StaticResource TextMuted}"
-                                       HorizontalAlignment="Center"/>
-                            <TextBlock Text="Real-time AI responses for interviews and meetings."
-                                       FontSize="13"
-                                       Foreground="{StaticResource TextSecondary}"
-                                       HorizontalAlignment="Center"
-                                       TextAlignment="Center"/>
-                        </StackPanel>
-                    </Border>
-                </StackPanel>
             </Grid>
         </ScrollViewer>
     </Grid>
