@@ -1,5 +1,8 @@
 import { motion } from "framer-motion";
 import { ArrowRight, Apple, Star, Mic, Zap } from "lucide-react";
+import { VoiceWave, FluidWave } from "./animations/VoiceWave";
+import { AIProcessingNode } from "./animations/AIProcessingNode";
+import { MicAnim } from "./animations/StepIcons";
 
 export function Hero() {
   return (
@@ -17,6 +20,9 @@ export function Hero() {
           backgroundImage: `radial-gradient(circle at 1px 1px, rgba(245,164,13,0.06) 1px, transparent 0)`,
           backgroundSize: "40px 40px",
         }} />
+        <div className="absolute top-[20%] left-0 w-full opacity-30 pointer-events-none">
+          <FluidWave />
+        </div>
       </div>
 
       <div className="relative z-10 max-w-7xl mx-auto px-6 text-center">
@@ -197,7 +203,9 @@ export function Hero() {
               <div className="flex-1 glass border-[#1f1f1f] rounded-xl p-5 shadow-inner">
                 <div className="flex items-center justify-between mb-6">
                   <div className="flex items-center gap-2">
-                    <Mic className="text-[#f5a40d]" size={16} />
+                    <div className="scale-75 -ml-2">
+                      <MicAnim />
+                    </div>
                     <span className="text-[#f5a40d] text-xs uppercase tracking-[0.15em]" style={{ fontFamily: 'var(--font-body)', fontWeight: 700 }}>Live Transcript</span>
                   </div>
                   <span className="text-[#4b5563] text-xs font-medium" style={{ fontFamily: 'var(--font-body)' }}>04:12</span>
@@ -232,17 +240,9 @@ export function Hero() {
                     </motion.div>
                   ))}
                   {/* Typing indicator */}
-                  <div className="flex items-center gap-2 mt-4 ml-2">
-                    <div className="flex gap-1">
-                      {[0, 1, 2].map((i) => (
-                        <div
-                          key={i}
-                          className="w-1.5 h-1.5 rounded-full bg-[#f5a40d]"
-                          style={{ animation: `bounce 1s infinite ${i * 0.15}s` }}
-                        />
-                      ))}
-                    </div>
-                    <span className="text-[#6b7280] text-xs font-medium" style={{ fontFamily: 'var(--font-body)' }}>Transcribing...</span>
+                  <div className="flex items-center gap-4 mt-6 ml-1">
+                    <VoiceWave />
+                    <span className="text-[#f5a40d]/70 text-xs font-bold tracking-widest uppercase italic" style={{ fontFamily: 'var(--font-body)' }}>Active Listening...</span>
                   </div>
                 </div>
               </div>
@@ -252,10 +252,8 @@ export function Hero() {
                 <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-[#f5a40d] to-[#f5a40d]" />
                 
                 <div className="flex items-center justify-between mb-5 mt-1">
-                  <div className="flex items-center gap-2">
-                    <div className="w-6 h-6 rounded bg-gradient-to-br from-[#f5a40d] to-[#f5a40d] flex items-center justify-center shadow-lg shadow-[#f5a40d]/20">
-                      <span className="text-black text-xs font-bold">✦</span>
-                    </div>
+                  <div className="flex items-center gap-3">
+                    <AIProcessingNode />
                     <span className="text-white text-sm font-bold tracking-wide" style={{ fontFamily: 'var(--font-body)' }}>AI Suggestion</span>
                   </div>
                   <div className="flex items-center gap-1.5 bg-[#1a1a1a] px-2 py-1 rounded border border-[#2a2a2a]">

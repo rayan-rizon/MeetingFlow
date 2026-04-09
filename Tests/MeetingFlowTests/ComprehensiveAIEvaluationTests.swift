@@ -21,6 +21,9 @@ final class ComprehensiveAIEvaluationTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
+        // Force Flash 2.0 for final comprehensive evaluation as requested.
+        UserDefaults.standard.set(GeminiModel.gemini2Flash.rawValue, forKey: "selectedModel")
+        
         testHarness = ResponseTestHarness(responseManager: ResponseManager.shared, minRequestIntervalSeconds: 2.0)
 
         // Clear response cache ONCE so prompt changes are evaluated with fresh API calls

@@ -124,14 +124,17 @@ public enum ResponseQualityValidator {
 
         let keywordMatches = questionKeywords.filter { responseLower.contains($0) }.count
 
-        // Very short responses with no keyword grounding are likely off-topic.
-        if keywordMatches == 0 && responseWords <= 14 {
+        // Very short responses with no keyword grounding are likely off-topic,
+        // EXCEPT if they are complete sentences that don't match generic acknowledgement patterns.
+        let isCompleteSentence = responseLower.contains(".") || responseLower.contains("!") || responseLower.contains("?")
+        
+        if keywordMatches == 0 && responseWords <= 14 && !isCompleteSentence {
             return true
         }
 
         // Generic acknowledgement-style openings should be rejected only when they
-        // are both short and fully detached from question keywords.
-        if hasGenericOpening && responseWords <= 24 && keywordMatches == 0 {
+        // are both short AND fully detached from question keywords AND not a complete thought.
+        if hasGenericOpening && responseWords <= 24 && keywordMatches == 0 && !isCompleteSentence {
             return true
         }
 
@@ -199,16 +202,19 @@ public enum ResponseQualityValidator {
 
         let lengthPenalty = checkLengthAdherence(wordCount: wordCount, policy: policy)
         let fillerPenalty = checkFillerOpening(trimmed)
+        let blocklistPenalty = checkVerbatimBlocklist(trimmed)
+        let duplicateSentencePenalty = checkDuplicateSentences(trimmed)
         let placeholderPenalty = checkPlaceholders(trimmed)
         let echoPenalty = checkQuestionEcho(responseText: trimmed, question: question)
-        let substancePenalty = checkMinimumSubstance(wordCount: wordCount, band: policy.band)
+        let isRolePlay = AdaptiveResponsePolicy.isRolePlay(question)
+        let substancePenalty = checkMinimumSubstance(wordCount: wordCount, band: policy.band, text: trimmed, isRolePlay: isRolePlay)
         let langPenalty = checkLanguageMismatch(responseText: trimmed, expectedLanguage: expectedLanguage)
-        let truncationPenalty = checkTruncationArtifact(trimmed, policy: policy)
+        let truncationPenalty = checkTruncationArtifact(trimmed, policy: policy, isRolePlay: isRolePlay)
 
         return ResponseQualityScore(
             baseConfidence: baseConfidence,
             lengthAdherencePenalty: lengthPenalty,
-            fillerPenalty: fillerPenalty,
+            fillerPenalty: fillerPenalty + blocklistPenalty + duplicateSentencePenalty,
             placeholderPenalty: placeholderPenalty,
             questionEchoPenalty: echoPenalty,
             substancePenalty: substancePenalty,
@@ -234,6 +240,13 @@ public enum ResponseQualityValidator {
                 }
                 break
             }
+        }
+        
+        // Strip verbatim blocklist phrases (can be anywhere in body)
+        for verbatim in verbatimBlocklist {
+            text = text.replacingOccurrences(of: verbatim, with: "", options: .caseInsensitive)
+            // also remove any double spaces left behind
+            text = text.replacingOccurrences(of: "  ", with: " ")
         }
 
         // Remove placeholder brackets
@@ -262,6 +275,41 @@ public enum ResponseQualityValidator {
             if ratio > 1.6 { return 0.20 }
             return 0.08
         }
+        return 0.0
+    }
+    
+    /// Check for exact-match systemic filler phrases injected anywhere in the body.
+    private static func checkVerbatimBlocklist(_ text: String) -> Float {
+        for verbatim in verbatimBlocklist {
+            if text.lowercased().contains(verbatim.lowercased()) {
+                return 0.25 // High enough to trigger requiresReplacement
+            }
+        }
+        return 0.0
+    }
+    
+    /// Check for duplicated sentences (verbatim repetition) within the same response text.
+    private static func checkDuplicateSentences(_ text: String) -> Float {
+        // Split text into sentences using standard punctuation.
+        let rawSentences = text.components(separatedBy: CharacterSet(charactersIn: ".?!"))
+        
+        var seenHashes = Set<Int>()
+        for raw in rawSentences {
+            let normalized = raw.lowercased()
+                .components(separatedBy: CharacterSet.alphanumerics.inverted)
+                .joined()
+            
+            // Only check substantial sentences (at least approx 5 words)
+            guard normalized.count >= 25 else { continue }
+            
+            let hash = normalized.hashValue
+            
+            if seenHashes.contains(hash) {
+                return 0.30 // Major penalty for duplicated sentence
+            }
+            seenHashes.insert(hash)
+        }
+        
         return 0.0
     }
 
@@ -316,12 +364,21 @@ public enum ResponseQualityValidator {
     }
 
     /// Check minimum substance — very short responses for standard/expanded bands are suspect.
-    private static func checkMinimumSubstance(wordCount: Int, band: AdaptiveResponseBand) -> Float {
+    private static func checkMinimumSubstance(wordCount: Int, band: AdaptiveResponseBand, text: String, isRolePlay: Bool = false) -> Float {
+        // If it's a complete sentence (ends in . ! ?), allow even short responses for all bands.
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let isComplete = trimmed.hasSuffix(".") || trimmed.hasSuffix("!") || trimmed.hasSuffix("?")
+        
+        if isRolePlay && wordCount >= 3 && isComplete {
+            return 0.0
+        }
+        
         switch band {
         case .standard, .expanded:
-            if wordCount < 10 { return 0.30 }
+            if wordCount < 5 { return 0.40 } // Extremely short is still bad
+            if wordCount < 10 && !isComplete { return 0.30 }
         case .short:
-            if wordCount < 5 { return 0.20 }
+            if wordCount < 3 { return 0.20 }
         case .micro:
             break // micro can be very short
         }
@@ -348,13 +405,18 @@ public enum ResponseQualityValidator {
     }
 
     /// Detect likely cut-off outputs (e.g. dangling endings, unbalanced markdown, abrupt truncation).
-    private static func checkTruncationArtifact(_ text: String, policy: AdaptiveResponsePolicy) -> Float {
-        let minWordsForSignal = max(2, min(24, policy.minWords / 3))
-        return isLikelyCutOff(text, minimumWordsForSignal: minWordsForSignal) ? 0.45 : 0.0
+    private static func checkTruncationArtifact(_ text: String, policy: AdaptiveResponsePolicy, isRolePlay: Bool = false) -> Float {
+        let minWordsForSignal = max(4, min(24, policy.minWords / 3))
+        return isLikelyCutOff(text, minimumWordsForSignal: minWordsForSignal, policy: policy, isRolePlay: isRolePlay) ? 0.45 : 0.0
     }
 
     /// Public helper used by runtime and test harness to reject incomplete outputs.
-    public static func isLikelyCutOff(_ responseText: String, minimumWordsForSignal: Int = 6) -> Bool {
+    public static func isLikelyCutOff(
+        _ responseText: String,
+        minimumWordsForSignal: Int = 6,
+        policy: AdaptiveResponsePolicy? = nil,
+        isRolePlay: Bool = false
+    ) -> Bool {
         let trimmed = responseText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return false }
 
@@ -409,8 +471,13 @@ public enum ResponseQualityValidator {
             }
         }
 
-        if !hasSentenceEnding && wordCount >= minimumWordsForSignal + 4 {
+        if !hasSentenceEnding && wordCount >= minimumWordsForSignal + 8 {
             return true
+        }
+
+        // For micro/short bands or role-play, allow missing punctuation as long as it's not mid-sentence.
+        if let policy, (policy.isBrief || isRolePlay), wordCount <= 12 {
+            return false
         }
 
         return CharacterSet.letters.contains(lastCharacter.unicodeScalars.first!) && !hasSentenceEnding
@@ -640,10 +707,11 @@ public enum ResponseQualityValidator {
 
     // MARK: - Constants
 
+    private static let verbatimBlocklist: [String] = [
+        "In practice, I make the trade-offs explicit early, validate with measurable outcomes, and align the team on execution details",
+    ]
+
     private static let fillerPhrases: [String] = [
-        "Great question!",
-        "Great question.",
-        "That's a great question",
         "Certainly!",
         "Certainly,",
         "Absolutely!",
