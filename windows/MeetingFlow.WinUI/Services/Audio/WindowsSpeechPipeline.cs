@@ -71,6 +71,28 @@ internal sealed class WindowsSpeechPipeline : IDisposable
         IsListening = true;
     }
 
+    /// <summary>
+    /// Phase 6B: Pre-warm Whisper by running a silent audio stub through the model.
+    /// Forces CoreML / ONNX model initialization before the first real speech turn.
+    /// macOS parity: macOS pre-warms the Neural Engine model at app launch.
+    /// Safe to call before StartAsync — does not require IsListening.
+    /// </summary>
+    public async Task WarmUpAsync()
+    {
+        try
+        {
+            // 0.5 s of silence at 16 kHz = 8 000 samples — enough to trigger model load
+            var silence = new float[8_000];
+            await _whisper.TranscribeAsync(silence);
+            AppLogger.STT.Info("Whisper model pre-warmed successfully");
+        }
+        catch (Exception ex)
+        {
+            // Non-fatal: first real turn will still work, just slightly slower
+            AppLogger.STT.Warning($"Whisper warm-up skipped: {ex.Message}");
+        }
+    }
+
     public void Stop()
     {
         if (!IsListening)

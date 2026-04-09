@@ -218,11 +218,3 @@ public class MeetingReport
     public string? AiInsights { get; set; }
 }
 
-public class ConversationTurn
-{
-    public DateTime Timestamp { get; set; } = DateTime.UtcNow;
-    public string Speaker { get; set; } = "candidate";
-    public string Text { get; set; } = "";
-    public string? AiResponse { get; set; }
-    public string? Category { get; set; }
-}

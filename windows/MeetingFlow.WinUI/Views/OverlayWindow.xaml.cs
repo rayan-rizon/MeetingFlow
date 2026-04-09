@@ -31,7 +31,6 @@ public sealed partial class OverlayWindow : Window
 
     // Composition for orb animations
     private Compositor? _compositor;
-    private ScalarKeyFrameAnimation? _orbBreathAnim;
 
     // Orb colors per state
     private static readonly Color OrbIdle = Color.FromArgb(255, 160, 160, 160);

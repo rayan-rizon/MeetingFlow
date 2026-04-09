@@ -24,11 +24,11 @@ public sealed class SyntaxHighlightedCodeBlock : ContentControl
         set => SetValue(CodeTextProperty, value);
     }
 
-    public static readonly DependencyProperty LanguageProperty =
+    public new static readonly DependencyProperty LanguageProperty =
         DependencyProperty.Register(nameof(Language), typeof(string), typeof(SyntaxHighlightedCodeBlock),
             new PropertyMetadata("", OnCodeChanged));
 
-    public string Language
+    public new string Language
     {
         get => (string)GetValue(LanguageProperty);
         set => SetValue(LanguageProperty, value);

@@ -1,4 +1,10 @@
+using System;
 using System.ComponentModel;
+using System.Text;
+using UglyToad.PdfPig;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.Storage.Pickers;
+using MeetingFlow.WinUI.Models;
 using MeetingFlow.WinUI.Services;
 using MeetingFlow.WinUI.ViewModels;
 using Microsoft.UI.Xaml;
@@ -15,7 +21,6 @@ public sealed partial class SettingsWindow : Window
 {
     public SettingsViewModel ViewModel { get; }
 
-    private bool _sessionTabWired;
 
     public SettingsWindow()
     {
@@ -71,14 +76,84 @@ public sealed partial class SettingsWindow : Window
         this.Close();
     }
 
-    private void UploadResumeBtn_Click(object sender, RoutedEventArgs e)
+    private async void UploadResumeBtn_Click(object sender, RoutedEventArgs e)
     {
-        // TODO: Implement file picker and upload
+        try
+        {
+            var picker = new FileOpenPicker();
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
+            picker.ViewMode = PickerViewMode.List;
+            picker.SuggestedStartLocation = PickerLocationId.DocumentsLibrary;
+            picker.FileTypeFilter.Add(".pdf");
+            picker.FileTypeFilter.Add(".txt");
+
+            var file = await picker.PickSingleFileAsync();
+            if (file is null) return;
+
+            string rawText;
+            if (file.FileType.Equals(".pdf", StringComparison.OrdinalIgnoreCase))
+            {
+                using var stream = await file.OpenStreamForReadAsync();
+                using var document = PdfDocument.Open(stream);
+                var sb = new StringBuilder();
+                foreach (var page in document.GetPages())
+                {
+                    sb.AppendLine(page.Text);
+                }
+                rawText = sb.ToString();
+            }
+            else
+            {
+                rawText = await Windows.Storage.FileIO.ReadTextAsync(file);
+            }
+
+            await ParseAndApplyResumeAsync(rawText);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Core.Error("Failed to open or parse file", ex);
+        }
     }
 
-    private void PasteParseBtn_Click(object sender, RoutedEventArgs e)
+    private async void PasteParseBtn_Click(object sender, RoutedEventArgs e)
     {
-        // TODO: Implement paste from clipboard and AI parsing
+        try
+        {
+            var dataPackageView = Clipboard.GetContent();
+            if (dataPackageView.Contains(StandardDataFormats.Text))
+            {
+                var text = await dataPackageView.GetTextAsync();
+                await ParseAndApplyResumeAsync(text);
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Core.Error("Failed to parse from clipboard", ex);
+        }
+    }
+
+    private async System.Threading.Tasks.Task ParseAndApplyResumeAsync(string rawText)
+    {
+        if (string.IsNullOrWhiteSpace(rawText)) return;
+
+        try
+        {
+            // Parse using the new AI Service
+            var result = await ResumeParsingService.Shared.ParseTextAsync(rawText);
+            
+            // Map to AppPreferences directly
+            AppPreferences.Shared.JobRole = result.Role;
+            AppPreferences.Shared.JobDescription = result.ExtraContext;
+            AppPreferences.Shared.ExperienceLevel = result.ExperienceLevel;
+            AppPreferences.Shared.Industry = result.Industry;
+            AppPreferences.Shared.ResumeText = rawText;
+            
+            AppLogger.Core.Info("Resume auto-filled successfully.");
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Core.Error("AI resume parsing failed", ex);
+        }
     }
 
     private void AnimateTabChange()
