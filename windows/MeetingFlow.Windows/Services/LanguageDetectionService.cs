@@ -1,5 +1,5 @@
 using System.Globalization;
-using MeetingFlow.Windows.Models;
+using MeetingFlow.Models;
 
 namespace MeetingFlow.Windows.Services;
 

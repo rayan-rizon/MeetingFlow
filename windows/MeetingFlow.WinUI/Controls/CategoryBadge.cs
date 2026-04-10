@@ -11,8 +11,10 @@ namespace MeetingFlow.WinUI.Controls;
 /// Question category pill badge matching macOS CategoryBadge.swift.
 /// Color-coded by question category with icon and label.
 /// </summary>
-public sealed class CategoryBadge : Border
+public sealed class CategoryBadge : ContentControl
 {
+    private readonly Border _border = new();
+
     public static readonly DependencyProperty CategoryProperty =
         DependencyProperty.Register(nameof(Category), typeof(string), typeof(CategoryBadge),
             new PropertyMetadata("General", OnCategoryChanged));
@@ -28,8 +30,9 @@ public sealed class CategoryBadge : Border
 
     public CategoryBadge()
     {
-        CornerRadius = new CornerRadius(12);
-        Padding = new Thickness(8, 3, 8, 3);
+        _border.CornerRadius = new CornerRadius(20); // Capsule shape
+        _border.Padding = new Thickness(8, 3, 8, 3);
+        _border.BorderThickness = new Thickness(0.5);
 
         var panel = new StackPanel
         {
@@ -40,21 +43,21 @@ public sealed class CategoryBadge : Border
         _icon = new FontIcon
         {
             FontFamily = new FontFamily("Segoe Fluent Icons"),
-            FontSize = 10,
-            Foreground = new SolidColorBrush(Colors.White)
+            FontSize = 8,
+            VerticalAlignment = VerticalAlignment.Center
         };
 
         _label = new TextBlock
         {
-            FontSize = 10,
+            FontSize = 9,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-            Foreground = new SolidColorBrush(Colors.White),
             VerticalAlignment = VerticalAlignment.Center
         };
 
         panel.Children.Add(_icon);
         panel.Children.Add(_label);
-        Child = panel;
+        _border.Child = panel;
+        Content = _border;
 
         UpdateVisual();
     }
@@ -83,7 +86,11 @@ public sealed class CategoryBadge : Border
         };
 
         _icon.Glyph = glyph;
+        _icon.Foreground = new SolidColorBrush(color);
         _label.Text = Category ?? "General";
-        Background = new SolidColorBrush(color);
+        _label.Foreground = new SolidColorBrush(color);
+        // macOS: 12% opacity fill + 20% opacity stroke
+        _border.Background = new SolidColorBrush(Color.FromArgb((byte)(255 * 0.12), color.R, color.G, color.B));
+        _border.BorderBrush = new SolidColorBrush(Color.FromArgb((byte)(255 * 0.20), color.R, color.G, color.B));
     }
 }

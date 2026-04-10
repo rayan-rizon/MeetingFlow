@@ -1,4 +1,10 @@
+using System;
 using System.ComponentModel;
+using System.Text;
+using UglyToad.PdfPig;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.Storage.Pickers;
+using MeetingFlow.WinUI.Models;
 using MeetingFlow.WinUI.Services;
 using MeetingFlow.WinUI.ViewModels;
 using Microsoft.UI.Xaml;
@@ -15,7 +21,6 @@ public sealed partial class SettingsWindow : Window
 {
     public SettingsViewModel ViewModel { get; }
 
-    private bool _sessionTabWired;
 
     public SettingsWindow()
     {
@@ -27,6 +32,35 @@ public sealed partial class SettingsWindow : Window
         WindowHelper.ApplyModernWindowStyle(this);
         ThemeManager.Initialize(this);
 
+        // macOS: 800×650 ideal, no minimize/maximize
+        var appWindow = Microsoft.UI.Windowing.AppWindow.GetFromWindowId(
+            Microsoft.UI.Win32Interop.GetWindowIdFromWindow(
+                WinRT.Interop.WindowNative.GetWindowHandle(this)));
+
+        // Size to macOS ideal: 800×650
+        appWindow.Resize(new Windows.Graphics.SizeInt32(800, 650));
+
+        // Hide minimize/maximize, keep close (macOS settings window parity)
+        if (appWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
+        {
+            presenter.IsMinimizable = false;
+            presenter.IsMaximizable = false;
+            presenter.IsResizable = true;
+        }
+
+        // Center on screen
+        var display = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(
+            Microsoft.UI.Win32Interop.GetWindowIdFromWindow(
+                WinRT.Interop.WindowNative.GetWindowHandle(this)),
+            Microsoft.UI.Windowing.DisplayAreaFallback.Primary);
+        if (display is not null)
+        {
+            var workArea = display.WorkArea;
+            int x = (workArea.Width - 800) / 2 + workArea.X;
+            int y = (workArea.Height - 650) / 2 + workArea.Y;
+            appWindow.Move(new Windows.Graphics.PointInt32(x, y));
+        }
+
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
     }
 
@@ -37,13 +71,109 @@ public sealed partial class SettingsWindow : Window
             ViewModel.LoadSessions();
     }
 
+    private void SettingsCloseButton_Click(object sender, RoutedEventArgs e)
+    {
+        this.Close();
+    }
+
+    private async void UploadResumeBtn_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var picker = new FileOpenPicker();
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
+            picker.ViewMode = PickerViewMode.List;
+            picker.SuggestedStartLocation = PickerLocationId.DocumentsLibrary;
+            picker.FileTypeFilter.Add(".pdf");
+            picker.FileTypeFilter.Add(".txt");
+
+            var file = await picker.PickSingleFileAsync();
+            if (file is null) return;
+
+            string rawText;
+            if (file.FileType.Equals(".pdf", StringComparison.OrdinalIgnoreCase))
+            {
+                using var stream = await file.OpenStreamForReadAsync();
+                using var document = PdfDocument.Open(stream);
+                var sb = new StringBuilder();
+                foreach (var page in document.GetPages())
+                {
+                    sb.AppendLine(page.Text);
+                }
+                rawText = sb.ToString();
+            }
+            else
+            {
+                rawText = await Windows.Storage.FileIO.ReadTextAsync(file);
+            }
+
+            await ParseAndApplyResumeAsync(rawText);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Core.Error("Failed to open or parse file", ex);
+        }
+    }
+
+    private async void PasteParseBtn_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var dataPackageView = Clipboard.GetContent();
+            if (dataPackageView.Contains(StandardDataFormats.Text))
+            {
+                var text = await dataPackageView.GetTextAsync();
+                await ParseAndApplyResumeAsync(text);
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Core.Error("Failed to parse from clipboard", ex);
+        }
+    }
+
+    private async System.Threading.Tasks.Task ParseAndApplyResumeAsync(string rawText)
+    {
+        if (string.IsNullOrWhiteSpace(rawText)) return;
+
+        try
+        {
+            // Parse using the new AI Service
+            var result = await ResumeParsingService.Shared.ParseTextAsync(rawText);
+            
+            // Map to AppPreferences directly
+            AppPreferences.Shared.JobRole = result.Role;
+            AppPreferences.Shared.JobDescription = result.ExtraContext;
+            AppPreferences.Shared.ExperienceLevel = result.ExperienceLevel;
+            AppPreferences.Shared.Industry = result.Industry;
+            AppPreferences.Shared.ResumeText = rawText;
+            
+            AppLogger.Core.Info("Resume auto-filled successfully.");
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Core.Error("AI resume parsing failed", ex);
+        }
+    }
+
+    private void AnimateTabChange()
+    {
+        if (ContentGrid is null) return;
+        AnimationHelper.FadeIn(ContentGrid, TimeSpan.FromMilliseconds(250), 8);
+    }
+
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(SettingsViewModel.SelectedTabIndex) &&
-            ViewModel.SelectedTabIndex == SettingsViewModel.HistoryTabIndex)
+        if (e.PropertyName == nameof(SettingsViewModel.SelectedTabIndex))
         {
-            ViewModel.LoadSessions();
-            UpdateNoSessionsLabel();
+            // Liquid tab transition animation
+            AnimateTabChange();
+
+            if (ViewModel.SelectedTabIndex == SettingsViewModel.HistoryTabIndex)
+            {
+                ViewModel.LoadSessions();
+                UpdateNoSessionsLabel();
+            }
         }
 
         if (e.PropertyName == nameof(SettingsViewModel.SelectedSession))
@@ -266,13 +396,17 @@ public sealed partial class SettingsWindow : Window
     /// <summary>
     /// x:Bind function helper — returns Visible when tabIndex == expected.
     /// </summary>
-    public static Visibility IsTabVisible(int tabIndex, int expected)
+    public Visibility IsTabVisible(int tabIndex, int expected)
         => tabIndex == expected ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>x:Bind helper — returns Collapsed when value is true, Visible when false.</summary>
+    public Visibility InverseVisibility(bool value) =>
+        value ? Visibility.Collapsed : Visibility.Visible;
 
     /// <summary>
     /// x:Bind function helper — collapses element when text is null or empty.
     /// </summary>
-    public static Visibility IsTextVisible(string? text)
+    public Visibility IsTextVisible(string? text)
         => string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
 
     private void Window_Closed(object sender, WindowEventArgs args)

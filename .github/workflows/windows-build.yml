@@ -14,7 +14,7 @@ on:
       - 'shared/**'
 
 env:
-  DOTNET_VERSION: '8.0.x'
+  DOTNET_VERSION: '10.0.x'
   DOTNET_NOLOGO: true
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
 
@@ -57,7 +57,7 @@ jobs:
 
   # ── Build and test the .NET solution ─────────────────────────────────────────
   build-dotnet:
-    name: Build & Test .NET 8
+    name: Build & Test .NET 10
     runs-on: windows-latest
     needs: build-rust-dll
 

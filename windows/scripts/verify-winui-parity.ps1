@@ -15,7 +15,7 @@ $repoRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $repoRoot
 
 if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
-    throw "dotnet SDK is not installed or not in PATH. Install .NET 8 SDK first."
+    throw "dotnet SDK is not installed or not in PATH. Install .NET 10 SDK first."
 }
 
 $solutionPath = Join-Path $repoRoot "MeetingFlow.sln"

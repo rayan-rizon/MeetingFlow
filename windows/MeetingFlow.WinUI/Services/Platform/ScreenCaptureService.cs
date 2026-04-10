@@ -53,6 +53,13 @@ public sealed class ScreenCaptureService
     /// <summary>Convert PNG bytes to base64 for vision API.</summary>
     public static string ToBase64(byte[] pngBytes) => Convert.ToBase64String(pngBytes);
 
+    /// <summary>Capture the primary screen and return a base64-encoded PNG string.</summary>
+    public async Task<string?> CaptureScreenBase64Async()
+    {
+        var bytes = await CaptureScreenAsync();
+        return bytes is { Length: > 0 } ? ToBase64(bytes) : null;
+    }
+
     // ── Win32 Interop ──────────────────────────────────────
 
     private const int SM_CXSCREEN = 0;

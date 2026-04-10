@@ -56,7 +56,7 @@ public sealed class AdaptiveResponsePolicy
         _ => 30,
     };
 
-    public int AlternativeMaxOutputTokens => Math.Min(MaxOutputTokens * 2 + 32, 960);
+    public int AlternativeMaxOutputTokens => Math.Min(MaxOutputTokens * 2 + 64, 1536); // macOS parity: 1536
 
     public string CacheVariantKey => string.Join("|",
         UtteranceIntent,
@@ -91,8 +91,29 @@ public sealed class AdaptiveResponsePolicy
         SpeakabilityHint = speakabilityHint;
     }
 
+    // ── Public Helpers (macOS parity) ──────────────────────────────────
+
+    public static bool IsRolePlay(string text)
+    {
+        var lower = text.ToLowerInvariant();
+        return lower.Contains("pretend") || lower.Contains("role-play") || lower.Contains("act as");
+    }
+
+    public static bool IsReflectiveFollowUp(string text)
+    {
+        var triggers = new[]
+        {
+            "elaborate", "tell me more", "differently next time", "describe a situation",
+            "give me an example", "what else", "why did you", "how did that",
+            "could you explain", "walk me through", "anything else", "share"
+        };
+        var lower = text.ToLowerInvariant();
+        return triggers.Any(lower.Contains);
+    }
+
     /// <summary>
     /// Resolve the adaptive response policy for a given turn and profile.
+    /// Port of resolve(for:profile:) (macOS).
     /// </summary>
     public static AdaptiveResponsePolicy Resolve(
         string text,
@@ -105,6 +126,9 @@ public sealed class AdaptiveResponsePolicy
         var wordCount = WordCount(trimmed);
         var baselineBand = BaselineBand(profile.ResponseLength);
         var band = baselineBand;
+
+        // Role-play → always micro (macOS parity)
+        if (IsRolePlay(trimmed)) band = AdaptiveResponseBand.Micro;
 
         // Intent-based band selection
         switch (intent.ToLowerInvariant())
@@ -210,7 +234,10 @@ public sealed class AdaptiveResponsePolicy
                 break;
         }
 
-        var budgets = SentenceAndWordBudget(band);
+        // Experience-level band adjustment (macOS parity)
+        band = AdjustedBandForExperienceLevel(band, profile, category, intent, lower);
+
+        var budgets = SentenceAndWordBudget(band, profile);
         var prefersBullets = profile.UseBulletPoints && ShouldUseBullets(lower, band, category);
 
         return new AdaptiveResponsePolicy(
@@ -258,15 +285,64 @@ public sealed class AdaptiveResponsePolicy
         return AdaptiveResponseBand.Standard; // Detailed
     }
 
+    /// <summary>Profile-aware sentence and word budgets. Port of sentenceAndWordBudget(for:profile:) (macOS).</summary>
     private static (int MinSentences, int MaxSentences, int MinWords, int MaxWords) SentenceAndWordBudget(
-        AdaptiveResponseBand band) => band switch
+        AdaptiveResponseBand band, UserProfileModel profile)
     {
-        AdaptiveResponseBand.Micro => (1, 1, 4, 18),
-        AdaptiveResponseBand.Short => (1, 2, 10, 40),
-        AdaptiveResponseBand.Standard => (2, 4, 35, 95),
-        AdaptiveResponseBand.Expanded => (4, 6, 80, 180),
-        _ => (2, 4, 35, 95)
-    };
+        var length = profile.ResponseLength ?? "Detailed";
+        return band switch
+        {
+            AdaptiveResponseBand.Micro => (1, 2, 4, 24),
+            AdaptiveResponseBand.Short => length switch
+            {
+                var l when l.StartsWith("Concise", StringComparison.OrdinalIgnoreCase)       => (1, 3, 12, 48),
+                var l when l.StartsWith("Comprehensive", StringComparison.OrdinalIgnoreCase) => (1, 4, 30, 64),
+                _ => (1, 3, 18, 56) // Detailed
+            },
+            AdaptiveResponseBand.Standard => length switch
+            {
+                var l when l.StartsWith("Concise", StringComparison.OrdinalIgnoreCase)       => (1, 4, 40, 95),
+                var l when l.StartsWith("Comprehensive", StringComparison.OrdinalIgnoreCase) => (2, 6, 80, 155),
+                _ => (1, 5, 50, 115) // Detailed
+            },
+            AdaptiveResponseBand.Expanded => length switch
+            {
+                var l when l.StartsWith("Concise", StringComparison.OrdinalIgnoreCase)       => (3, 6, 60, 160),
+                var l when l.StartsWith("Comprehensive", StringComparison.OrdinalIgnoreCase) => (6, 10, 300, 520),
+                _ => (4, 8, 140, 280) // Detailed
+            },
+            _ => (1, 5, 50, 115)
+        };
+    }
+
+    /// <summary>Adjust band based on user experience level (macOS parity).</summary>
+    private static AdaptiveResponseBand AdjustedBandForExperienceLevel(
+        AdaptiveResponseBand band, UserProfileModel profile, string category, string intent, string questionLower)
+    {
+        if (intent.ToLowerInvariant() != "question") return band;
+        if (IsRolePlay(questionLower)) return band;
+
+        var level = profile.ExperienceLevel.ToLowerInvariant();
+        var depthCategories = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "behavioral", "technical", "situational", "competency", "case study", "system design"
+        };
+        bool isReflective = depthCategories.Contains(category) || IsReflectiveFollowUp(questionLower);
+
+        if (level.Contains("senior") || level.Contains("lead") || level.Contains("principal")
+            || level.Contains("staff") || level.Contains("director"))
+        {
+            return (profile.ResponseLength ?? "").StartsWith("Concise", StringComparison.OrdinalIgnoreCase)
+                ? Max(band, AdaptiveResponseBand.Standard)
+                : Max(band, AdaptiveResponseBand.Expanded);
+        }
+
+        if (level.Contains("junior") || level.Contains("entry") || level.Contains("associate"))
+            return Min(band, AdaptiveResponseBand.Standard);
+
+        // Mid-level: enforce standard floor for reflective topics
+        return isReflective ? Max(band, AdaptiveResponseBand.Standard) : band;
+    }
 
     private static int TokenBudget(AdaptiveResponseBand band, UserProfileModel profile)
     {
@@ -309,6 +385,7 @@ public sealed class AdaptiveResponsePolicy
         if (i is "question" or "checkin" or "check-in" or "instruction" or "scheduling")
             return true;
 
+        // acknowledgement + statement: lead directly unless behavioral/case-study (macOS parity)
         var cat = category.ToLowerInvariant();
         return cat is not "behavioral" and not "case study";
     }

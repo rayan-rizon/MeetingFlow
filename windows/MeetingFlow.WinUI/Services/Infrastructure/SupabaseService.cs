@@ -109,28 +109,28 @@ public sealed class SupabaseService : INotifyPropertyChanged
     // ── Auth: Google OAuth ────────────────────────────────
     public async Task SignInWithGoogleAsync()
     {
-        var state = GenerateOAuthState();
-        SavePendingOAuthState(state);
-        var authURL = $"{ProjectURL}/auth/v1/authorize?provider=google&redirect_to={Uri.EscapeDataString(RedirectURL)}&state={Uri.EscapeDataString(state)}";
+        // DO NOT pass a custom &state= parameter to Supabase's authorize endpoint.
+        // Supabase generates and validates its own OAuth state internally.
+        // Adding a custom state causes "bad_oauth_state" / "invalid_request" errors.
+        var authURL = $"{ProjectURL}/auth/v1/authorize?provider=google&redirect_to={Uri.EscapeDataString(RedirectURL)}";
 
-        // Open the URL in the default browser
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
         {
             FileName = authURL,
             UseShellExecute = true
         });
 
-        // Note: The actual callback handling requires a custom URI protocol handler
-        // registered in the Windows registry. For now, the user can paste the callback URL.
         await Task.CompletedTask;
     }
 
     /// <summary>
-    /// Handle the OAuth callback URL (called from custom URI handler).
+    /// Handle the OAuth callback URL (called from custom URI handler: meetingflow://auth/callback).
+    /// Supabase returns access_token and refresh_token in the URL fragment on success.
     /// </summary>
     public async Task HandleOAuthCallbackAsync(string callbackUrl)
     {
         var uri = new Uri(callbackUrl);
+        // Supabase returns tokens in the fragment (#access_token=...&refresh_token=...)
         var fragment = uri.Fragment?.TrimStart('#') ?? uri.Query?.TrimStart('?') ?? "";
 
         var parameters = new Dictionary<string, string>();
@@ -141,24 +141,13 @@ public sealed class SupabaseService : INotifyPropertyChanged
                 parameters[parts[0]] = Uri.UnescapeDataString(parts[1]);
         }
 
-        var returnedState = parameters.TryGetValue("state", out var parsedState) ? parsedState : null;
-        var pendingState = ReadPendingOAuthState();
-        if (string.IsNullOrWhiteSpace(pendingState))
-        {
-            throw new SupabaseException("No Google sign-in is currently in progress.");
-        }
-
-        if (string.IsNullOrWhiteSpace(returnedState) ||
-            !string.Equals(returnedState, pendingState, StringComparison.Ordinal))
-        {
-            throw new SupabaseException("Google sign-in callback was rejected because the OAuth state did not match.");
-        }
+        // Check for error first
+        if (parameters.TryGetValue("error", out var error))
+            throw new SupabaseException($"OAuth error: {error} — {parameters.GetValueOrDefault("error_description", "")}");
 
         if (!parameters.TryGetValue("access_token", out var access) ||
             !parameters.TryGetValue("refresh_token", out var refresh))
-        {
-            throw new SupabaseException("Missing tokens in callback");
-        }
+            throw new SupabaseException("Missing tokens in OAuth callback");
 
         SetSession(access, refresh);
         ClearPendingOAuthState();
@@ -189,6 +178,8 @@ public sealed class SupabaseService : INotifyPropertyChanged
     }
 
     // ── Session Management ────────────────────────────────
+    public Task TryRestoreSessionAsync() => RestoreSessionAsync();
+
     private async Task RestoreSessionAsync()
     {
         if (_accessToken is null)

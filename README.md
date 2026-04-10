@@ -7,7 +7,7 @@ Meeting Flow is a desktop interview-assistance application with native macOS and
 ## Current Product Shape
 
 - macOS app built with Swift, AppKit, and SwiftUI.
-- Windows app built with .NET 8 and WinUI 3 (with a WPF fallback), utilizing MVVM-style architecture.
+- Windows app built with .NET 10 and WinUI 3 (with a WPF fallback), utilizing MVVM-style architecture.
 - Shared Rust core exposed through generated Swift and C# bindings.
 - Hybrid speech pipeline combining local transcription and cloud transcription.
 - Supabase-backed authentication, subscription state, and AI proxy access.
@@ -52,7 +52,7 @@ landing page/                  Isolated Vite prototype served on port 5173
 ### Windows
 
 - Windows 10/11
-- .NET 8 SDK
+- .NET 10 SDK
 - Visual Studio 2022 with Windows App SDK / WinUI 3 workloads
 
 ## Common Contributor Tasks
@@ -88,7 +88,7 @@ Notes:
 - The old `run.bat` path referenced by earlier docs does not exist in this repository.
 - For interactive Windows development, open `windows/MeetingFlow.sln` in Visual Studio or run the WinUI project directly from your normal .NET tooling.
 - WinUI is the primary target. WPF remains as a fallback.
-- **CI Build Verification**: When setting up CI/CD pipelines (e.g., GitHub Actions), ensure the Windows runner has the .NET 8 SDK installed. The WinUI project uses runtime identifiers (`win-x64;win-arm64`) and can be published as a self-contained or framework-dependent MSIX/unpackaged app.
+- **CI Build Verification**: When setting up CI/CD pipelines (e.g., GitHub Actions), ensure the Windows runner has the .NET 10 SDK installed. The WinUI project uses runtime identifiers (`win-x64;win-arm64`) and can be published as a self-contained or framework-dependent MSIX/unpackaged app.
 
 ## Working Assumptions
 

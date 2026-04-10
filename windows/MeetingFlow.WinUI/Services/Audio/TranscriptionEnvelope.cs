@@ -1,4 +1,4 @@
-using MeetingFlow.Windows.Models;
+using MeetingFlow.WinUI.Models;
 
 namespace MeetingFlow.WinUI.Services;
 

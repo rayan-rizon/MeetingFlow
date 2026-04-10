@@ -11,8 +11,9 @@ namespace MeetingFlow.WinUI.Controls;
 /// Regex-based syntax highlighting for code blocks.
 /// Matches macOS SyntaxHighlightedCodeView.
 /// </summary>
-public sealed class SyntaxHighlightedCodeBlock : RichTextBlock
+public sealed class SyntaxHighlightedCodeBlock : ContentControl
 {
+    private readonly RichTextBlock _rtb = new();
     public static readonly DependencyProperty CodeTextProperty =
         DependencyProperty.Register(nameof(CodeText), typeof(string), typeof(SyntaxHighlightedCodeBlock),
             new PropertyMetadata("", OnCodeChanged));
@@ -23,11 +24,11 @@ public sealed class SyntaxHighlightedCodeBlock : RichTextBlock
         set => SetValue(CodeTextProperty, value);
     }
 
-    public static readonly DependencyProperty LanguageProperty =
+    public new static readonly DependencyProperty LanguageProperty =
         DependencyProperty.Register(nameof(Language), typeof(string), typeof(SyntaxHighlightedCodeBlock),
             new PropertyMetadata("", OnCodeChanged));
 
-    public string Language
+    public new string Language
     {
         get => (string)GetValue(LanguageProperty);
         set => SetValue(LanguageProperty, value);
@@ -35,9 +36,10 @@ public sealed class SyntaxHighlightedCodeBlock : RichTextBlock
 
     public SyntaxHighlightedCodeBlock()
     {
-        FontFamily = new FontFamily("Cascadia Code, Consolas, Courier New");
-        FontSize = 12;
-        IsTextSelectionEnabled = true;
+        _rtb.FontFamily = new FontFamily("Cascadia Code, Consolas, Courier New");
+        _rtb.FontSize = 12;
+        _rtb.IsTextSelectionEnabled = true;
+        Content = _rtb;
     }
 
     private static void OnCodeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -54,7 +56,7 @@ public sealed class SyntaxHighlightedCodeBlock : RichTextBlock
 
     private void Render()
     {
-        Blocks.Clear();
+        _rtb.Blocks.Clear();
         var code = CodeText ?? "";
         if (string.IsNullOrEmpty(code)) return;
 
@@ -63,7 +65,7 @@ public sealed class SyntaxHighlightedCodeBlock : RichTextBlock
         {
             var paragraph = new Paragraph { Margin = new Thickness(0, 1, 0, 1) };
             HighlightLine(paragraph, line);
-            Blocks.Add(paragraph);
+            _rtb.Blocks.Add(paragraph);
         }
     }
 

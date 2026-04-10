@@ -12,6 +12,8 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using MeetingReportModel = MeetingFlow.WinUI.Models.MeetingReportModel;
+using SpeakerLabel = MeetingFlow.WinUI.Models.SpeakerLabel;
 using Microsoft.UI.Dispatching;
 using uniffi.interview_ai_core;
 
@@ -55,7 +57,7 @@ internal sealed class WindowsResponseManager : IDisposable
     private readonly ContextManager _contextManager = new();
     private readonly List<ConversationTurn> _sessionTurns = [];
     private readonly HttpClient _httpClient = CreateOptimizedHttpClient();
-    private readonly RateLimitManager _rateLimiter = new();
+    private readonly RateLimitManager _rateLimiter = RateLimitManager.Shared;
     private readonly object _requestLock = new();
 
     /// Stable device fingerprint for concurrent session detection.
@@ -141,6 +143,19 @@ internal sealed class WindowsResponseManager : IDisposable
             Category = category
         });
 
+        // Keep ConversationContextManager.Shared in sync so BuildSystemInstruction/BuildPrompt
+        // have current history for the macOS-faithful prompt pipeline.
+        ConversationContextManager.Shared.AddTurn(new ConversationTurn
+        {
+            Speaker = evt.Speaker.ToSessionSpeaker(),
+            Text = evt.Text,
+            Confidence = evt.Confidence,
+            DetectedLanguage = evt.DetectedLanguage,
+            Category = category,
+            UtteranceIntent = IntentToString(analysis?.Intent ?? UtteranceIntent.Unknown),
+            Timestamp = DateTime.UtcNow
+        });
+
         if (evt.Speaker != SpeakerLabel.Interviewer)
         {
             // Do NOT cancel pending work when the candidate speaks —
@@ -203,6 +218,7 @@ internal sealed class WindowsResponseManager : IDisposable
 
         CancelPendingWork();
         _contextManager.ClearHistory();
+        ConversationContextManager.Shared.Clear();
         _sessionTurns.Clear();
         QuestionsAnswered = 0;
         SessionCost = 0;
@@ -220,6 +236,7 @@ internal sealed class WindowsResponseManager : IDisposable
     {
         CancelPendingWork();
         _contextManager.ClearHistory();
+        ConversationContextManager.Shared.Clear();
         _sessionTurns.Clear();
         QuestionsAnswered = 0;
         SessionCost = 0;
@@ -410,7 +427,9 @@ internal sealed class WindowsResponseManager : IDisposable
         }
         catch (HttpRequestException ex) when (IsTransientNetworkError(ex))
         {
-            DeadLetterQueue.Shared.Enqueue(prompt, systemPrompt, selectedModelRaw, baseTemp, maxTokens);
+            DeadLetterQueue.Shared.Enqueue(
+                $"AI-retry-{selectedModelRaw}",
+                () => GenerateViaProxyAsync(prompt, systemPrompt, selectedModelRaw, baseTemp, maxTokens));
             AppLogger.AI.Warning($"Transient network error, enqueued to dead letter queue: {ex.Message}");
             EventBus.Shared.PublishError(new ErrorEvent("AI", ex.Message, ex));
         }
@@ -696,9 +715,20 @@ internal sealed class WindowsResponseManager : IDisposable
 
     private string BuildPrompt(string question, string category, string detectedLanguage, UserProfileModel profile, TurnAnalysis analysis, AdaptiveResponsePolicy? policy = null)
     {
-        var historySection = BuildHistorySection(question);
+        // Phase 5: Delegate to ConversationContextManager.Shared (macOS-faithful prompt pipeline)
+        var turn = new ConversationTurn
+        {
+            Speaker = "interviewer",
+            Text = question,
+            Category = category,
+            UtteranceIntent = IntentToString(analysis.Intent),
+            DetectedLanguage = detectedLanguage
+        };
 
-        return BuildPromptText(historySection, question, category, profile, analysis, policy);
+        // Update screen context so the prompt includes current screen state
+        ConversationContextManager.Shared.SetScreenContext(ViewModels.WinUIScreenContextBridge.SharedContext);
+
+        return ConversationContextManager.Shared.BuildPrompt(turn, policy);
     }
 
     internal static string DetectIntentLabel(string text)
@@ -843,7 +873,12 @@ Recent Conversation:
         => BuildHistorySectionForPrompt(_sessionTurns, currentQuestion);
 
     private string BuildSystemPrompt(UserProfileModel profile, string detectedLanguage, TurnAnalysis analysis)
-        => BuildSystemPromptText(profile, detectedLanguage, analysis, ViewModels.WindowsScreenContextBridge.SharedContext);
+    {
+        // Phase 5: Delegate to ConversationContextManager.Shared.BuildSystemInstruction().
+        // This provides the full macOS-faithful system prompt (CRITICAL/HARD RULES/SOUNDING HUMAN
+        // /experience-level framing/meeting-type context/tone/length/question guidance).
+        return ConversationContextManager.Shared.BuildSystemInstruction(profile);
+    }
 
     private static string BuildSystemPromptText(UserProfileModel profile, string detectedLanguage, TurnAnalysis analysis, string? screenContext)
     {
@@ -1145,7 +1180,7 @@ Recent Conversation:
         prompt.Append(historySection);
 
         // Inject pinned turns (user-selected key moments)
-        var pinnedSection = ViewModels.WindowsPinnedTurnsBridge.BuildPinnedSection();
+        var pinnedSection = ViewModels.WinUIPinnedTurnsBridge.BuildPinnedSection();
         if (!string.IsNullOrEmpty(pinnedSection))
         {
             prompt.Append(pinnedSection);
@@ -1196,6 +1231,19 @@ Recent Conversation:
             UtteranceIntent.Statement => "Your natural reply",
             _ => "Your brief reply",
         };
+
+    /// <summary>Maps internal UtteranceIntent to the string keys used by ConversationContextManager / AdaptiveResponsePolicy.</summary>
+    private static string IntentToString(UtteranceIntent intent) => intent switch
+    {
+        UtteranceIntent.Question        => "question",
+        UtteranceIntent.CheckIn         => "checkin",
+        UtteranceIntent.Acknowledgement => "acknowledgement",
+        UtteranceIntent.Instruction     => "instruction",
+        UtteranceIntent.Scheduling      => "scheduling",
+        UtteranceIntent.Statement       => "statement",
+        UtteranceIntent.Filler          => "filler",
+        _                               => "unknown"
+    };
 
     private static string BuildPromptIntentGuidance(UtteranceIntent intent, string category)
         => intent switch

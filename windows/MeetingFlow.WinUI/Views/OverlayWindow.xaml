@@ -37,32 +37,40 @@
             <SolidColorBrush x:Key="AccentOrange" Color="#F6A50D"/>
             <SolidColorBrush x:Key="SpeakerBubble" Color="#332979FF"/>
             <SolidColorBrush x:Key="CandidateBubble" Color="#3362CF91"/>
-            <SolidColorBrush x:Key="AIBubble" Color="#33C57D0F"/>
+            <SolidColorBrush x:Key="AIBubble" Color="#33F6A50D"/>
             <!-- macOS: cards=14, large=22, compact bar=28 -->
             <CornerRadius x:Key="CardRadius">14</CornerRadius>
             <CornerRadius x:Key="LargeCardRadius">22</CornerRadius>
             <CornerRadius x:Key="CompactBarRadius">28</CornerRadius>
             <CornerRadius x:Key="SmallCardRadius">8</CornerRadius>
             <CornerRadius x:Key="PillRadius">20</CornerRadius>
+
+            <!-- ── Glass Flyout Presenter: transparent bg so our custom Border is fully visible ── -->
+            <Style x:Key="GlassFlyoutPresenterStyle" TargetType="FlyoutPresenter">
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="BorderThickness" Value="0"/>
+                <Setter Property="Padding" Value="0"/>
+                <Setter Property="CornerRadius" Value="16"/>
+                <Setter Property="ScrollViewer.HorizontalScrollMode" Value="Disabled"/>
+                <Setter Property="ScrollViewer.VerticalScrollMode" Value="Disabled"/>
+                <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Hidden"/>
+                <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Hidden"/>
+            </Style>
         </Grid.Resources>
 
-        <!-- Main overlay container — transparent so DesktopAcrylicController bleeds through -->
+        <!-- XAML runtime workaround: UserControl reference needed for XBF loading in unpackaged WinAppSDK -->
+        <controls:TranscriptSearchBar Width="0" Height="0" Visibility="Collapsed" IsHitTestVisible="False"/>
+
+        <!-- Main overlay container — aligns with native Windows 11 DWM 8px corners to avoid outer border artifacts -->
         <Border x:Name="MainContainer"
                 Background="{StaticResource OverlayBg}"
-                CornerRadius="{StaticResource LargeCardRadius}"
-                BorderThickness="1">
-            <Border.BorderBrush>
-                <!-- macOS dark specular: white@35% → white@2% → white@10% (topLeading→bottomTrailing) -->
-                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                    <GradientStop Color="#59FFFFFF" Offset="0"/>
-                    <GradientStop Color="#05FFFFFF" Offset="0.5"/>
-                    <GradientStop Color="#1AFFFFFF" Offset="1"/>
-                </LinearGradientBrush>
-            </Border.BorderBrush>
+                CornerRadius="8"
+                BorderThickness="0">
 
             <!-- Blue tint overlay for depth -->
-            <Border Background="{StaticResource BlueTint}"
-                    CornerRadius="{StaticResource LargeCardRadius}"
+            <Border x:Name="InnerContainer"
+                    Background="{StaticResource BlueTint}"
+                    CornerRadius="8"
                     Padding="0">
 
                 <Grid RowSpacing="0">
@@ -74,442 +82,507 @@
                     <!-- ═══════════════════════════════════════════════════════ -->
                     <!-- ═══ CONTROL BAR (macOS ControlBarView parity) ═══════ -->
                     <!-- ═══════════════════════════════════════════════════════ -->
-                    <!-- Always visible; matches macOS horizontal toolbar with:  -->
-                    <!-- AppIcon | MeetingBtn | divider | NewSession | ShowHide | Profile chip | Settings gear -->
-                    <Border Grid.Row="0"
-                            x:Name="ControlBarDragArea"
-                            Height="56"
-                            Padding="16,0">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>  <!-- App icon -->
-                                <ColumnDefinition Width="Auto"/>  <!-- Meeting button -->
-                                <ColumnDefinition Width="Auto"/>  <!-- Divider -->
-                                <ColumnDefinition Width="Auto"/>  <!-- New Session -->
-                                <ColumnDefinition Width="Auto"/>  <!-- Show/Hide -->
-                                <ColumnDefinition Width="*"/>     <!-- Spacer -->
-                                <ColumnDefinition Width="Auto"/>  <!-- Profile chip -->
-                                <ColumnDefinition Width="Auto"/>  <!-- Settings gear -->
-                            </Grid.ColumnDefinitions>
+                    <Grid Grid.Row="0" x:Name="ControlBarDragArea">
 
-                            <!-- App Icon: gradient waveform (macOS waveform.circle.fill, yellow→orange) -->
-                            <Border Grid.Column="0"
-                                    Width="24" Height="24"
-                                    CornerRadius="12"
-                                    Margin="0,0,16,0"
-                                    VerticalAlignment="Center">
-                                <Border.Background>
-                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                        <GradientStop Color="#FFE040" Offset="0"/>
-                                        <GradientStop Color="#FF6A00" Offset="1"/>
-                                    </LinearGradientBrush>
-                                </Border.Background>
-                                <FontIcon FontFamily="Segoe Fluent Icons"
-                                          Glyph="&#xE8D4;"
-                                          FontSize="11"
-                                          Foreground="#CC000000"
-                                          HorizontalAlignment="Center"
-                                          VerticalAlignment="Center"/>
-                            </Border>
+                        <!-- ── MINIMIZED PILL (macOS: waveform icon + live dot + chevron.right) ── -->
+                        <Border x:Name="MinimizedBar"
+                                Visibility="{x:Bind ViewModel.IsBarMinimized, Mode=OneWay}"
+                                Height="36"
+                                Padding="10,0"
+                                HorizontalAlignment="Left"
+                                VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <!-- Gradient waveform icon circle -->
+                                <Border Width="22" Height="22" CornerRadius="11">
+                                    <Border.Background>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                            <GradientStop Color="#FFE040" Offset="0"/>
+                                            <GradientStop Color="#FF6A00" Offset="1"/>
+                                        </LinearGradientBrush>
+                                    </Border.Background>
+                                    <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE995;"
+                                              FontSize="10" Foreground="#CC000000"
+                                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <!-- Live indicator dot (red, visible only when listening) -->
+                                <Ellipse x:Name="MinLiveIndicator"
+                                         Width="6" Height="6"
+                                         Fill="{StaticResource AccentRed}"
+                                         Visibility="{x:Bind ViewModel.IsListening, Mode=OneWay}"
+                                         VerticalAlignment="Center"/>
+                                <!-- Expand chevron — chevron.right on macOS -->
+                                <Button x:Name="MinimizeBarButton"
+                                        Command="{x:Bind ViewModel.ToggleBarMinimizedCommand}"
+                                        Background="Transparent" BorderThickness="0"
+                                        Width="28" Height="28" Padding="0"
+                                        CornerRadius="14"
+                                        VerticalAlignment="Center"
+                                        ToolTipService.ToolTip="Expand control bar">
+                                    <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE76C;"
+                                              FontSize="10" Foreground="{StaticResource TextDimmed}"/>
+                                </Button>
+                            </StackPanel>
+                        </Border>
 
-                            <!-- Meeting Button: Sign In / Connecting / Start/Stop Meeting -->
-                            <!-- Loading state -->
-                            <Border Grid.Column="1"
-                                    Visibility="{x:Bind ViewModel.IsAuthLoading, Mode=OneWay}"
-                                    CornerRadius="20"
-                                    Padding="16,6"
-                                    VerticalAlignment="Center">
-                                <Border.Background>
-                                    <SolidColorBrush Color="#808080" Opacity="0.15"/>
-                                </Border.Background>
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <ProgressRing IsActive="True" Width="14" Height="14"
-                                                  Foreground="{StaticResource TextSecondary}"/>
-                                    <TextBlock Text="Connecting..."
-                                               FontSize="14" FontWeight="Bold"
-                                               FontFamily="{StaticResource RoundedFont}"
-                                               Foreground="{StaticResource TextSecondary}"
-                                               VerticalAlignment="Center"/>
-                                </StackPanel>
-                            </Border>
+                        <!-- ── EXPANDED BAR (macOS: HStack spacing:10, padding: .horizontal 16, .vertical 4) ── -->
+                        <Border x:Name="ExpandedBar"
+                                Visibility="{x:Bind ViewModel.ShowExpandedBar, Mode=OneWay}"
+                                Height="56"
+                                Padding="16,0">
+                            <Grid VerticalAlignment="Center">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>  <!-- App icon -->
+                                    <ColumnDefinition Width="Auto"/>  <!-- Loading/SignIn/Meeting state group -->
+                                    <ColumnDefinition Width="Auto"/>  <!-- Divider -->
+                                    <ColumnDefinition Width="Auto"/>  <!-- New Session -->
+                                    <ColumnDefinition Width="Auto"/>  <!-- Show/Hide -->
+                                    <ColumnDefinition Width="*"/>     <!-- Spacer -->
+                                    <ColumnDefinition Width="Auto"/>  <!-- Profile chip -->
+                                    <ColumnDefinition Width="Auto"/>  <!-- Settings gear -->
+                                    <ColumnDefinition Width="Auto"/>  <!-- Minimize chevron -->
+                                </Grid.ColumnDefinitions>
 
-                            <!-- Sign In button (unauthenticated) -->
-                            <Button Grid.Column="1"
-                                    x:Name="SignInButton"
-                                    Visibility="{x:Bind ViewModel.IsAuthenticated, Mode=OneWay, Converter={StaticResource BoolToInverseVisibilityConverter}}"
-                                    Command="{x:Bind ViewModel.OpenFullSettingsCommand}"
-                                    CornerRadius="20"
-                                    Padding="16,6"
-                                    VerticalAlignment="Center"
-                                    BorderThickness="0">
-                                <Button.Background>
-                                    <SolidColorBrush Color="#F6A50D" Opacity="1.0"/>
-                                </Button.Background>
-                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                <!-- App Icon: macOS waveform.circle.fill with gradient foreground -->
+                                <Border Grid.Column="0"
+                                        Width="24" Height="24"
+                                        CornerRadius="12"
+                                        Margin="0,0,10,0"
+                                        VerticalAlignment="Center">
+                                    <Border.Background>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                            <GradientStop Color="#FFE040" Offset="0"/>
+                                            <GradientStop Color="#FF6A00" Offset="1"/>
+                                        </LinearGradientBrush>
+                                    </Border.Background>
                                     <FontIcon FontFamily="Segoe Fluent Icons"
-                                              Glyph="&#xE77B;"
-                                              FontSize="14"
-                                              Foreground="White"/>
-                                    <TextBlock Text="Sign In"
-                                               FontSize="14" FontWeight="Bold"
-                                               FontFamily="{StaticResource RoundedFont}"
-                                               Foreground="White"/>
-                                </StackPanel>
-                            </Button>
+                                              Glyph="&#xE995;"
+                                              FontSize="11" Foreground="#CC000000"
+                                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
 
-                            <!-- Start/Stop Meeting button (authenticated) -->
-                            <Button Grid.Column="1"
-                                    x:Name="MeetingButton"
-                                    Visibility="{x:Bind ViewModel.IsAuthenticated, Mode=OneWay}"
-                                    Command="{x:Bind ViewModel.ToggleListeningCommand}"
-                                    CornerRadius="20"
-                                    Padding="16,7"
-                                    VerticalAlignment="Center"
-                                    BorderThickness="1">
-                                <Button.Background>
-                                    <SolidColorBrush x:Name="MeetingButtonBg" Color="#F6A50D"/>
-                                </Button.Background>
-                                <Button.BorderBrush>
-                                    <SolidColorBrush Color="#FFFFFF" Opacity="0.15"/>
-                                </Button.BorderBrush>
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <FontIcon x:Name="MeetingButtonIcon"
-                                              FontFamily="Segoe Fluent Icons"
-                                              Glyph="&#xE768;"
-                                              FontSize="15"
-                                              Foreground="White"/>
-                                    <TextBlock x:Name="MeetingButtonLabel"
-                                               Text="{x:Bind ViewModel.MeetingButtonText, Mode=OneWay}"
-                                               FontSize="14" FontWeight="Bold"
-                                               FontFamily="{StaticResource RoundedFont}"
-                                               Foreground="White"/>
-                                </StackPanel>
-                            </Button>
-
-                            <!-- Divider (macOS: 20px tall, 0.2 opacity) -->
-                            <Border Grid.Column="2"
-                                    Width="1" Height="20"
-                                    Margin="12,0"
-                                    VerticalAlignment="Center">
-                                <Border.Background>
-                                    <SolidColorBrush Color="#FFFFFF" Opacity="0.2"/>
-                                </Border.Background>
-                            </Border>
-
-                            <!-- New Session button (macOS: icon + "New Session" + "⌘ N" hints) -->
-                            <Button Grid.Column="3"
-                                    x:Name="NewSessionButton"
-                                    Command="{x:Bind ViewModel.ClearHistoryCommand}"
-                                    CornerRadius="20"
-                                    Padding="12,6"
-                                    VerticalAlignment="Center"
-                                    Background="Transparent"
-                                    BorderThickness="0">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <FontIcon FontFamily="Segoe Fluent Icons"
-                                              Glyph="&#xE710;"
-                                              FontSize="13" FontWeight="Bold"
-                                              Foreground="{StaticResource TextPrimary}"/>
-                                    <TextBlock Text="New Session"
-                                               FontSize="13" FontWeight="Bold"
-                                               FontFamily="{StaticResource RoundedFont}"
-                                               Foreground="{StaticResource TextPrimary}"/>
-                                    <!-- Keyboard hint: Ctrl + N -->
-                                    <StackPanel Orientation="Horizontal" Spacing="3">
-                                        <Border CornerRadius="4" Padding="4,1"
-                                                BorderThickness="1">
-                                            <Border.BorderBrush>
-                                                <SolidColorBrush Color="#FFFFFF" Opacity="0.25"/>
-                                            </Border.BorderBrush>
-                                            <Border.Background>
-                                                <SolidColorBrush Color="#FFFFFF" Opacity="0.06"/>
-                                            </Border.Background>
-                                            <TextBlock Text="Ctrl"
-                                                       FontSize="9" FontWeight="Bold"
-                                                       FontFamily="{StaticResource MonoFont}"
-                                                       Foreground="{StaticResource TextDimmed}"/>
-                                        </Border>
-                                        <Border CornerRadius="4" Padding="4,1"
-                                                BorderThickness="1">
-                                            <Border.BorderBrush>
-                                                <SolidColorBrush Color="#FFFFFF" Opacity="0.25"/>
-                                            </Border.BorderBrush>
-                                            <Border.Background>
-                                                <SolidColorBrush Color="#FFFFFF" Opacity="0.06"/>
-                                            </Border.Background>
-                                            <TextBlock Text="N"
-                                                       FontSize="9" FontWeight="Bold"
-                                                       FontFamily="{StaticResource MonoFont}"
-                                                       Foreground="{StaticResource TextDimmed}"/>
-                                        </Border>
+                                <!-- Loading state (macOS: ProgressView + "Connecting..." in gray capsule) -->
+                                <Border Grid.Column="1"
+                                        Visibility="{x:Bind ViewModel.IsAuthLoading, Mode=OneWay}"
+                                        CornerRadius="18" Padding="16,6"
+                                        VerticalAlignment="Center">
+                                    <Border.Background>
+                                        <SolidColorBrush Color="#808080" Opacity="0.15"/>
+                                    </Border.Background>
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <ProgressRing IsActive="True" Width="12" Height="12"
+                                                      Foreground="{StaticResource TextSecondary}"/>
+                                        <TextBlock Text="Connecting..."
+                                                   FontSize="14" FontWeight="Bold"
+                                                   FontFamily="{StaticResource RoundedFont}"
+                                                   Foreground="{StaticResource TextSecondary}"
+                                                   VerticalAlignment="Center"/>
                                     </StackPanel>
-                                </StackPanel>
-                            </Button>
+                                </Border>
 
-                            <!-- Show/Hide button (macOS: icon + "Show/Hide" + "⌥ Space" hints) -->
-                            <Button Grid.Column="4"
-                                    x:Name="ShowHideButton"
-                                    Command="{x:Bind ViewModel.ToggleExpandedCommand}"
-                                    CornerRadius="20"
-                                    Padding="12,6"
-                                    Margin="4,0,0,0"
-                                    VerticalAlignment="Center"
-                                    Background="Transparent"
-                                    BorderThickness="0">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <FontIcon FontFamily="Segoe Fluent Icons"
-                                              Glyph="&#xE7C4;"
-                                              FontSize="13" FontWeight="Bold"
-                                              Foreground="{StaticResource TextPrimary}"/>
-                                    <TextBlock Text="Show/Hide"
-                                               FontSize="13" FontWeight="Bold"
-                                               FontFamily="{StaticResource RoundedFont}"
-                                               Foreground="{StaticResource TextPrimary}"/>
-                                    <!-- Keyboard hint: Alt + Space -->
-                                    <StackPanel Orientation="Horizontal" Spacing="3">
-                                        <Border CornerRadius="4" Padding="4,1"
-                                                BorderThickness="1">
-                                            <Border.BorderBrush>
-                                                <SolidColorBrush Color="#FFFFFF" Opacity="0.25"/>
-                                            </Border.BorderBrush>
-                                            <Border.Background>
-                                                <SolidColorBrush Color="#FFFFFF" Opacity="0.06"/>
-                                            </Border.Background>
-                                            <TextBlock Text="Alt"
-                                                       FontSize="9" FontWeight="Bold"
-                                                       FontFamily="{StaticResource MonoFont}"
-                                                       Foreground="{StaticResource TextDimmed}"/>
-                                        </Border>
-                                        <Border CornerRadius="4" Padding="4,1"
-                                                BorderThickness="1">
-                                            <Border.BorderBrush>
-                                                <SolidColorBrush Color="#FFFFFF" Opacity="0.25"/>
-                                            </Border.BorderBrush>
-                                            <Border.Background>
-                                                <SolidColorBrush Color="#FFFFFF" Opacity="0.06"/>
-                                            </Border.Background>
-                                            <TextBlock Text="Space"
-                                                       FontSize="9" FontWeight="Bold"
-                                                       FontFamily="{StaticResource MonoFont}"
-                                                       Foreground="{StaticResource TextDimmed}"/>
-                                        </Border>
+                                <!-- Sign In button (unauthenticated, macOS: person.crop.circle.badge.plus + orange capsule) -->
+                                <Button Grid.Column="1"
+                                        x:Name="SignInButton"
+                                        Visibility="{x:Bind InverseVisibility(ViewModel.IsAuthenticated), Mode=OneWay}"
+                                        Command="{x:Bind ViewModel.ShowAuthGateCommand}"
+                                        CornerRadius="18" Padding="16,7"
+                                        VerticalAlignment="Center"
+                                        BorderThickness="0.5">
+                                    <Button.Background>
+                                        <SolidColorBrush Color="#F6A50D"/>
+                                    </Button.Background>
+                                    <Button.BorderBrush>
+                                        <SolidColorBrush Color="#FFFFFF" Opacity="0.15"/>
+                                    </Button.BorderBrush>
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <FontIcon FontFamily="Segoe Fluent Icons"
+                                                  Glyph="&#xE1E2;"
+                                                  FontSize="14" Foreground="White"/>
+                                        <TextBlock Text="Sign In"
+                                                   FontSize="14" FontWeight="Bold"
+                                                   FontFamily="{StaticResource RoundedFont}"
+                                                   Foreground="White"/>
                                     </StackPanel>
-                                </StackPanel>
-                            </Button>
+                                </Button>
 
-                            <!-- Profile Chip (macOS: glass pill with person icon + name + chevron) -->
-                            <Button Grid.Column="6"
-                                    x:Name="ProfileChipButton"
-                                    CornerRadius="20"
-                                    Padding="12,6"
-                                    VerticalAlignment="Center"
-                                    BorderThickness="1">
-                                <Button.Background>
-                                    <SolidColorBrush Color="#000000" Opacity="0.40"/>
-                                </Button.Background>
-                                <Button.BorderBrush>
-                                    <SolidColorBrush Color="#FFFFFF" Opacity="0.10"/>
-                                </Button.BorderBrush>
-                                <!-- Profile Flyout (macOS ControlBarProfilePopover: 260pt wide) -->
-                                <Button.Flyout>
-                                    <Flyout Placement="Bottom">
-                                        <Border Width="260" CornerRadius="16" Padding="16">
-                                            <Border.Background>
-                                                <SolidColorBrush Color="#000000" Opacity="0.80"/>
-                                            </Border.Background>
-                                            <StackPanel Spacing="12">
-                                                <TextBlock Text="Active Profile"
-                                                           FontSize="14" FontWeight="Bold"
+                                <!-- Start / Stop Meeting button (authenticated, orange → red capsule) -->
+                                <Button Grid.Column="1"
+                                        x:Name="MeetingButton"
+                                        Visibility="{x:Bind ViewModel.IsAuthenticated, Mode=OneWay}"
+                                        Command="{x:Bind ViewModel.ToggleListeningCommand}"
+                                        CornerRadius="18" Padding="16,7"
+                                        VerticalAlignment="Center"
+                                        BorderThickness="0.5">
+                                    <Button.Background>
+                                        <SolidColorBrush x:Name="MeetingButtonBg" Color="#F6A50D"/>
+                                    </Button.Background>
+                                    <Button.BorderBrush>
+                                        <SolidColorBrush Color="#FFFFFF" Opacity="0.15"/>
+                                    </Button.BorderBrush>
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <FontIcon x:Name="MeetingButtonIcon"
+                                                  FontFamily="Segoe Fluent Icons"
+                                                  Glyph="&#xE768;"
+                                                  FontSize="15" Foreground="White"/>
+                                        <TextBlock x:Name="MeetingButtonLabel"
+                                                   Text="{x:Bind ViewModel.MeetingButtonText, Mode=OneWay}"
+                                                   FontSize="14" FontWeight="Bold"
+                                                   FontFamily="{StaticResource RoundedFont}"
+                                                   Foreground="White"/>
+                                    </StackPanel>
+                                </Button>
+
+                                <!-- Divider (macOS: Divider().frame(height:20).opacity(0.2)) -->
+                                <Border Grid.Column="2"
+                                        Width="1" Height="20" Margin="10,0"
+                                        VerticalAlignment="Center">
+                                    <Border.Background>
+                                        <SolidColorBrush Color="#FFFFFF" Opacity="0.20"/>
+                                    </Border.Background>
+                                </Border>
+
+                                <!-- New Session — glass capsule: dark fill + icon + label + kbd hints -->
+                                <Button Grid.Column="3"
+                                        x:Name="NewSessionButton"
+                                        Command="{x:Bind ViewModel.ClearHistoryCommand}"
+                                        VerticalAlignment="Center"
+                                        Padding="0" BorderThickness="0"
+                                        Background="Transparent">
+                                    <Border CornerRadius="18" Padding="10,6" BorderThickness="0.5">
+                                        <Border.Background>
+                                            <SolidColorBrush Color="#000000" Opacity="0.40"/>
+                                        </Border.Background>
+                                        <Border.BorderBrush>
+                                            <SolidColorBrush Color="#FFFFFF" Opacity="0.10"/>
+                                        </Border.BorderBrush>
+                                        <StackPanel Orientation="Horizontal" Spacing="12">
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <FontIcon FontFamily="Segoe Fluent Icons"
+                                                          Glyph="&#xE948;" FontSize="13"
+                                                          Foreground="{StaticResource TextPrimary}"/>
+                                                <TextBlock Text="New Session" FontSize="13" FontWeight="Bold"
                                                            FontFamily="{StaticResource RoundedFont}"
                                                            Foreground="{StaticResource TextPrimary}"/>
-                                                <TextBlock Text="Choose the profile used for live coaching"
-                                                           FontSize="11"
-                                                           FontFamily="{StaticResource RoundedFont}"
-                                                           Foreground="{StaticResource TextDimmed}"
-                                                           TextWrapping="Wrap"/>
-                                                <!-- Profile list -->
-                                                <ItemsRepeater ItemsSource="{x:Bind ViewModel.Profiles}">
-                                                    <ItemsRepeater.Layout>
-                                                        <StackLayout Spacing="4"/>
-                                                    </ItemsRepeater.Layout>
-                                                    <ItemsRepeater.ItemTemplate>
-                                                        <DataTemplate x:DataType="services:UserProfileModel">
-                                                            <Button CommandParameter="{x:Bind Id}"
-                                                                    Command="{x:Bind ViewModel.SetActiveProfileCommand, ElementName=OverlayWindowRoot}"
-                                                                    HorizontalAlignment="Stretch"
-                                                                    HorizontalContentAlignment="Left"
-                                                                    Background="Transparent"
-                                                                    BorderThickness="0"
-                                                                    Padding="8,6"
-                                                                    CornerRadius="8">
-                                                                <TextBlock Text="{x:Bind ProfileName}"
-                                                                           FontSize="13"
-                                                                           FontFamily="{StaticResource RoundedFont}"
-                                                                           Foreground="{StaticResource TextPrimary}"/>
-                                                            </Button>
-                                                        </DataTemplate>
-                                                    </ItemsRepeater.ItemTemplate>
-                                                </ItemsRepeater>
-                                                <!-- Manage link -->
-                                                <Button Content="Manage Profiles in Settings"
-                                                        Command="{x:Bind ViewModel.OpenFullSettingsCommand}"
-                                                        HorizontalAlignment="Stretch"
-                                                        Background="Transparent"
-                                                        BorderThickness="0"
-                                                        FontSize="12"
-                                                        Foreground="{StaticResource AccentBlue}"/>
                                             </StackPanel>
-                                        </Border>
-                                    </Flyout>
-                                </Button.Flyout>
-                                <StackPanel Orientation="Horizontal" Spacing="7">
-                                    <FontIcon FontFamily="Segoe Fluent Icons"
-                                              Glyph="&#xE77B;"
-                                              FontSize="13"
-                                              Foreground="{StaticResource TextPrimary}"/>
-                                    <TextBlock Text="{x:Bind ViewModel.ActiveProfileName, Mode=OneWay}"
-                                               FontSize="13" FontWeight="SemiBold"
-                                               FontFamily="{StaticResource RoundedFont}"
-                                               Foreground="{StaticResource TextPrimary}"
-                                               MaxWidth="120"
-                                               TextTrimming="CharacterEllipsis"/>
-                                    <FontIcon FontFamily="Segoe Fluent Icons"
-                                              Glyph="&#xE70D;"
-                                              FontSize="9" FontWeight="Bold"
-                                              Foreground="{StaticResource TextDimmed}"/>
-                                </StackPanel>
-                            </Button>
+                                            <StackPanel Orientation="Horizontal" Spacing="3">
+                                                <Border CornerRadius="4" Padding="4,2" BorderThickness="0.5">
+                                                    <Border.Background><SolidColorBrush Color="#FFFFFF" Opacity="0.05"/></Border.Background>
+                                                    <Border.BorderBrush><SolidColorBrush Color="#FFFFFF" Opacity="0.20"/></Border.BorderBrush>
+                                                    <TextBlock Text="Ctrl" FontSize="9" FontWeight="SemiBold"
+                                                               FontFamily="{StaticResource MonoFont}"
+                                                               Foreground="{StaticResource TextDimmed}"/>
+                                                </Border>
+                                                <Border CornerRadius="4" Padding="4,2" BorderThickness="0.5">
+                                                    <Border.Background><SolidColorBrush Color="#FFFFFF" Opacity="0.05"/></Border.Background>
+                                                    <Border.BorderBrush><SolidColorBrush Color="#FFFFFF" Opacity="0.20"/></Border.BorderBrush>
+                                                    <TextBlock Text="N" FontSize="9" FontWeight="SemiBold"
+                                                               FontFamily="{StaticResource MonoFont}"
+                                                               Foreground="{StaticResource TextDimmed}"/>
+                                                </Border>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+                                </Button>
 
-                            <!-- Settings Gear (macOS: rotates 45° on hover, opens popover) -->
-                            <Button Grid.Column="7"
-                                    x:Name="SettingsGearButton"
-                                    CornerRadius="14"
-                                    Width="36" Height="36"
-                                    Padding="0"
-                                    Margin="4,0,0,0"
-                                    VerticalAlignment="Center"
-                                    Background="Transparent"
-                                    BorderThickness="0">
-                                <!-- Settings Flyout (macOS ControlBarSettingsPopover: 250pt wide) -->
-                                <Button.Flyout>
-                                    <Flyout Placement="Bottom">
-                                        <Border Width="250" CornerRadius="16" Padding="16">
-                                            <Border.Background>
-                                                <SolidColorBrush Color="#000000" Opacity="0.80"/>
-                                            </Border.Background>
-                                            <StackPanel Spacing="4">
-                                                <!-- Toggles -->
-                                                <Grid Padding="4,6">
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="*"/>
-                                                        <ColumnDefinition Width="Auto"/>
-                                                    </Grid.ColumnDefinitions>
-                                                    <TextBlock Grid.Column="0"
-                                                               Text="Capture System Audio"
-                                                               FontSize="13"
-                                                               FontFamily="{StaticResource RoundedFont}"
-                                                               Foreground="{StaticResource TextPrimary}"
-                                                               VerticalAlignment="Center"/>
-                                                    <ToggleSwitch Grid.Column="1"
-                                                                  IsOn="{x:Bind ViewModel.PopoverSystemAudioEnabled, Mode=TwoWay}"
-                                                                  OnContent="" OffContent=""
-                                                                  MinWidth="0" Margin="8,0,0,0"/>
-                                                </Grid>
-                                                <Grid Padding="4,6">
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="*"/>
-                                                        <ColumnDefinition Width="Auto"/>
-                                                    </Grid.ColumnDefinitions>
-                                                    <TextBlock Grid.Column="0"
-                                                               Text="Stealth Mode"
-                                                               FontSize="13"
-                                                               FontFamily="{StaticResource RoundedFont}"
-                                                               Foreground="{StaticResource TextPrimary}"
-                                                               VerticalAlignment="Center"/>
-                                                    <ToggleSwitch Grid.Column="1"
-                                                                  IsOn="{x:Bind ViewModel.PopoverStealthMode, Mode=TwoWay}"
-                                                                  OnContent="" OffContent=""
-                                                                  MinWidth="0" Margin="8,0,0,0"/>
-                                                </Grid>
-                                                <!-- Divider -->
-                                                <Border Height="1" Margin="0,4">
-                                                    <Border.Background>
-                                                        <SolidColorBrush Color="#FFFFFF" Opacity="0.10"/>
-                                                    </Border.Background>
-                                                </Border>
-                                                <!-- Full Settings -->
-                                                <Button Content="Full Settings"
-                                                        Command="{x:Bind ViewModel.OpenFullSettingsCommand}"
-                                                        HorizontalAlignment="Stretch"
-                                                        HorizontalContentAlignment="Left"
-                                                        Background="Transparent"
-                                                        BorderThickness="0"
-                                                        Padding="4,8"
-                                                        FontSize="13"
-                                                        FontFamily="{StaticResource RoundedFont}"
-                                                        Foreground="{StaticResource TextPrimary}"/>
-                                                <!-- Quit -->
-                                                <Button Content="Quit Meeting Flow"
-                                                        Command="{x:Bind ViewModel.QuitCommand}"
-                                                        HorizontalAlignment="Stretch"
-                                                        HorizontalContentAlignment="Left"
-                                                        Background="Transparent"
-                                                        BorderThickness="0"
-                                                        Padding="4,8"
-                                                        FontSize="13"
-                                                        FontFamily="{StaticResource RoundedFont}"
-                                                        Foreground="{StaticResource TextPrimary}"/>
-                                                <!-- Divider -->
-                                                <Border Height="1" Margin="0,4">
-                                                    <Border.Background>
-                                                        <SolidColorBrush Color="#FFFFFF" Opacity="0.10"/>
-                                                    </Border.Background>
-                                                </Border>
-                                                <!-- Auth: email + sign out -->
-                                                <TextBlock Text="{x:Bind ViewModel.CurrentUserEmail, Mode=OneWay}"
-                                                           FontSize="11"
+                                <!-- Show/Hide — glass capsule with Alt+Space kbd hint -->
+                                <Button Grid.Column="4"
+                                        x:Name="ShowHideButton"
+                                        Command="{x:Bind ViewModel.ToggleExpandedCommand}"
+                                        VerticalAlignment="Center"
+                                        Margin="4,0,0,0"
+                                        Padding="0" BorderThickness="0"
+                                        Background="Transparent">
+                                    <Border CornerRadius="18" Padding="10,6" BorderThickness="0.5">
+                                        <Border.Background>
+                                            <SolidColorBrush Color="#000000" Opacity="0.40"/>
+                                        </Border.Background>
+                                        <Border.BorderBrush>
+                                            <SolidColorBrush Color="#FFFFFF" Opacity="0.10"/>
+                                        </Border.BorderBrush>
+                                        <StackPanel Orientation="Horizontal" Spacing="12">
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <FontIcon FontFamily="Segoe Fluent Icons"
+                                                          Glyph="&#xE737;" FontSize="13"
+                                                          Foreground="{StaticResource TextPrimary}"/>
+                                                <TextBlock Text="Show/Hide" FontSize="13" FontWeight="Bold"
                                                            FontFamily="{StaticResource RoundedFont}"
-                                                           Foreground="{StaticResource TextDimmed}"
-                                                           Padding="4,0"/>
-                                                <Button Content="Sign Out"
-                                                        Command="{x:Bind ViewModel.SignOutCommand}"
-                                                        Visibility="{x:Bind ViewModel.IsAuthenticated, Mode=OneWay}"
-                                                        HorizontalAlignment="Stretch"
-                                                        HorizontalContentAlignment="Left"
-                                                        Background="Transparent"
-                                                        BorderThickness="0"
-                                                        Padding="4,8"
-                                                        FontSize="13"
-                                                        FontFamily="{StaticResource RoundedFont}"
-                                                        Foreground="{StaticResource AccentRed}"/>
-                                                <Button Content="Sign In"
-                                                        Command="{x:Bind ViewModel.OpenFullSettingsCommand}"
-                                                        Visibility="{x:Bind ViewModel.IsAuthenticated, Mode=OneWay, Converter={StaticResource BoolToInverseVisibilityConverter}}"
-                                                        HorizontalAlignment="Stretch"
-                                                        HorizontalContentAlignment="Left"
-                                                        Background="Transparent"
-                                                        BorderThickness="0"
-                                                        Padding="4,8"
-                                                        FontSize="13"
-                                                        FontFamily="{StaticResource RoundedFont}"
-                                                        Foreground="{StaticResource AccentBlue}"/>
+                                                           Foreground="{StaticResource TextPrimary}"/>
                                             </StackPanel>
-                                        </Border>
-                                    </Flyout>
-                                </Button.Flyout>
-                                <FontIcon x:Name="SettingsGearIcon"
-                                          FontFamily="Segoe Fluent Icons"
-                                          Glyph="&#xE713;"
-                                          FontSize="15"
-                                          Foreground="{StaticResource TextSecondary}"/>
-                            </Button>
-                        </Grid>
-                    </Border>
+                                            <StackPanel Orientation="Horizontal" Spacing="3">
+                                                <Border CornerRadius="4" Padding="4,2" BorderThickness="0.5">
+                                                    <Border.Background><SolidColorBrush Color="#FFFFFF" Opacity="0.05"/></Border.Background>
+                                                    <Border.BorderBrush><SolidColorBrush Color="#FFFFFF" Opacity="0.20"/></Border.BorderBrush>
+                                                    <TextBlock Text="Alt" FontSize="9" FontWeight="SemiBold"
+                                                               FontFamily="{StaticResource MonoFont}"
+                                                               Foreground="{StaticResource TextDimmed}"/>
+                                                </Border>
+                                                <Border CornerRadius="4" Padding="4,2" BorderThickness="0.5">
+                                                    <Border.Background><SolidColorBrush Color="#FFFFFF" Opacity="0.05"/></Border.Background>
+                                                    <Border.BorderBrush><SolidColorBrush Color="#FFFFFF" Opacity="0.20"/></Border.BorderBrush>
+                                                    <TextBlock Text="Space" FontSize="9" FontWeight="SemiBold"
+                                                               FontFamily="{StaticResource MonoFont}"
+                                                               Foreground="{StaticResource TextDimmed}"/>
+                                                </Border>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+                                </Button>
+
+                                <!-- Spacer -->
+                                <Grid Grid.Column="5"/>
+
+                                <!-- Profile Chip — glass capsule + macOS ControlBarProfilePopover flyout -->
+                                <Button Grid.Column="6"
+                                        x:Name="ProfileChipButton"
+                                        VerticalAlignment="Center"
+                                        Padding="0" BorderThickness="0"
+                                        Background="Transparent">
+                                    <Button.Flyout>
+                                        <!-- ShouldConstrainToRootBounds=False allows flyout to escape window bounds and appear above the bar -->
+                                        <Flyout Placement="Top"
+                                                ShouldConstrainToRootBounds="False"
+                                                FlyoutPresenterStyle="{StaticResource GlassFlyoutPresenterStyle}">
+                                            <Border Width="260" CornerRadius="16" Padding="16"
+                                                    BorderThickness="0.75">
+                                                <Border.Background>
+                                                    <SolidColorBrush Color="#0F0F14" Opacity="0.96"/>
+                                                </Border.Background>
+                                                <Border.BorderBrush>
+                                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                                        <GradientStop Color="#26FFFFFF" Offset="0"/>
+                                                        <GradientStop Color="#05FFFFFF" Offset="1"/>
+                                                    </LinearGradientBrush>
+                                                </Border.BorderBrush>
+                                                <StackPanel Spacing="10">
+                                                    <TextBlock Text="Active Profile"
+                                                               FontSize="14" FontWeight="Bold"
+                                                               FontFamily="{StaticResource RoundedFont}"
+                                                               Foreground="{StaticResource TextPrimary}"/>
+                                                    <TextBlock Text="Choose the profile used for live coaching"
+                                                               FontSize="11"
+                                                               FontFamily="{StaticResource RoundedFont}"
+                                                               Foreground="{StaticResource TextDimmed}"
+                                                               TextWrapping="Wrap"/>
+                                                    <Border Height="0.5" Opacity="0.15">
+                                                        <Border.Background><SolidColorBrush Color="White"/></Border.Background>
+                                                    </Border>
+                                                    <ItemsRepeater ItemsSource="{x:Bind ViewModel.Profiles}">
+                                                        <ItemsRepeater.Layout>
+                                                            <StackLayout Spacing="2"/>
+                                                        </ItemsRepeater.Layout>
+                                                        <ItemsRepeater.ItemTemplate>
+                                                            <DataTemplate x:DataType="services:UserProfileModel">
+                                                                <Button CommandParameter="{x:Bind Id}"
+                                                                        Command="{Binding ViewModel.SetActiveProfileCommand, ElementName=OverlayWindowRoot}"
+                                                                        HorizontalAlignment="Stretch"
+                                                                        HorizontalContentAlignment="Left"
+                                                                        Background="Transparent" BorderThickness="0"
+                                                                        Padding="10,6" CornerRadius="8">
+                                                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                                                        <FontIcon FontFamily="Segoe Fluent Icons"
+                                                                                  Glyph="&#xE73E;" FontSize="11"
+                                                                                  Foreground="{StaticResource AccentBlue}"/>
+                                                                        <TextBlock Text="{x:Bind ProfileName}"
+                                                                                   FontSize="13" FontWeight="Medium"
+                                                                                   FontFamily="{StaticResource RoundedFont}"
+                                                                                   Foreground="{StaticResource TextPrimary}"/>
+                                                                    </StackPanel>
+                                                                </Button>
+                                                            </DataTemplate>
+                                                        </ItemsRepeater.ItemTemplate>
+                                                    </ItemsRepeater>
+                                                    <Border Height="0.5" Opacity="0.15">
+                                                        <Border.Background><SolidColorBrush Color="White"/></Border.Background>
+                                                    </Border>
+                                                    <Button Command="{x:Bind ViewModel.OpenFullSettingsCommand}"
+                                                            HorizontalAlignment="Stretch"
+                                                            HorizontalContentAlignment="Left"
+                                                            Background="Transparent" BorderThickness="0"
+                                                            Padding="10,6" CornerRadius="8">
+                                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                                            <FontIcon FontFamily="Segoe Fluent Icons"
+                                                                      Glyph="&#xE9E9;" FontSize="11"
+                                                                      Foreground="{StaticResource TextSecondary}"/>
+                                                            <TextBlock Text="Manage Profiles in Settings"
+                                                                       FontSize="13" FontWeight="Medium"
+                                                                       FontFamily="{StaticResource RoundedFont}"
+                                                                       Foreground="{StaticResource TextSecondary}"/>
+                                                        </StackPanel>
+                                                    </Button>
+                                                </StackPanel>
+                                            </Border>
+                                        </Flyout>
+                                    </Button.Flyout>
+                                    <!-- Glass capsule outer shell (matching macOS .thinMaterial capsule) -->
+                                    <Border CornerRadius="18" Padding="12,6" BorderThickness="0.5">
+                                        <Border.Background>
+                                            <SolidColorBrush Color="#000000" Opacity="0.40"/>
+                                        </Border.Background>
+                                        <Border.BorderBrush>
+                                            <SolidColorBrush Color="#FFFFFF" Opacity="0.10"/>
+                                        </Border.BorderBrush>
+                                        <StackPanel Orientation="Horizontal" Spacing="7">
+                                            <FontIcon FontFamily="Segoe Fluent Icons"
+                                                      Glyph="&#xE77B;" FontSize="13"
+                                                      Foreground="{StaticResource TextPrimary}"/>
+                                            <TextBlock Text="{x:Bind ViewModel.ActiveProfileName, Mode=OneWay}"
+                                                       FontSize="13" FontWeight="SemiBold"
+                                                       FontFamily="{StaticResource RoundedFont}"
+                                                       Foreground="{StaticResource TextPrimary}"
+                                                       MaxWidth="110" TextTrimming="CharacterEllipsis"/>
+                                            <FontIcon FontFamily="Segoe Fluent Icons"
+                                                      Glyph="&#xE70D;" FontSize="9"
+                                                      Foreground="{StaticResource TextDimmed}"/>
+                                        </StackPanel>
+                                    </Border>
+                                </Button>
+
+                                <!-- Settings Gear (macOS: gearshape.fill rotates 45° on hover, opens ControlBarSettingsPopover) -->
+                                <Button Grid.Column="7"
+                                        x:Name="SettingsGearButton"
+                                        CornerRadius="16"
+                                        Width="36" Height="36"
+                                        Padding="0" Margin="6,0,0,0"
+                                        VerticalAlignment="Center"
+                                        Background="Transparent" BorderThickness="0"
+                                        ToolTipService.ToolTip="Settings">
+                                    <Button.Flyout>
+                                        <!-- ShouldConstrainToRootBounds=False + Placement=Top: appear above bar, escape window clipping -->
+                                        <Flyout Placement="Top"
+                                                ShouldConstrainToRootBounds="False"
+                                                FlyoutPresenterStyle="{StaticResource GlassFlyoutPresenterStyle}">
+                                            <!-- macOS ControlBarSettingsPopover -->
+                                            <Border Width="250" CornerRadius="16" Padding="16"
+                                                    BorderThickness="0.75">
+                                                <Border.Background>
+                                                    <SolidColorBrush Color="#0F0F14" Opacity="0.96"/>
+                                                </Border.Background>
+                                                <Border.BorderBrush>
+                                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                                        <GradientStop Color="#26FFFFFF" Offset="0"/>
+                                                        <GradientStop Color="#05FFFFFF" Offset="1"/>
+                                                    </LinearGradientBrush>
+                                                </Border.BorderBrush>
+                                                <StackPanel Spacing="2">
+                                                    <TextBlock Text="Settings"
+                                                               FontSize="14" FontWeight="Bold"
+                                                               FontFamily="{StaticResource RoundedFont}"
+                                                               Foreground="{StaticResource TextPrimary}"
+                                                               Margin="0,0,0,8"/>
+                                                    <Border Height="0.5" Margin="0,0,0,8" Opacity="0.15">
+                                                        <Border.Background><SolidColorBrush Color="White"/></Border.Background>
+                                                    </Border>
+                                                    <!-- Capture System Audio toggle -->
+                                                    <Grid Padding="4,6">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Text="Capture System Audio" FontSize="13"
+                                                                   FontFamily="{StaticResource RoundedFont}"
+                                                                   Foreground="{StaticResource TextPrimary}"
+                                                                   VerticalAlignment="Center"/>
+                                                        <ToggleSwitch Grid.Column="1"
+                                                                      IsOn="{x:Bind ViewModel.PopoverSystemAudioEnabled, Mode=TwoWay}"
+                                                                      OnContent="" OffContent=""
+                                                                      MinWidth="0" Margin="8,0,0,0"/>
+                                                    </Grid>
+                                                    <!-- Stealth Mode toggle -->
+                                                    <Grid Padding="4,6">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Text="Stealth Mode" FontSize="13"
+                                                                   FontFamily="{StaticResource RoundedFont}"
+                                                                   Foreground="{StaticResource TextPrimary}"
+                                                                   VerticalAlignment="Center"/>
+                                                        <ToggleSwitch Grid.Column="1"
+                                                                      IsOn="{x:Bind ViewModel.PopoverStealthMode, Mode=TwoWay}"
+                                                                      OnContent="" OffContent=""
+                                                                      MinWidth="0" Margin="8,0,0,0"/>
+                                                    </Grid>
+                                                    <Border Height="0.5" Margin="0,6" Opacity="0.15">
+                                                        <Border.Background><SolidColorBrush Color="White"/></Border.Background>
+                                                    </Border>
+                                                    <!-- Action rows — Full Settings, Quit -->
+                                                    <Button Content="Full Settings"
+                                                            Command="{x:Bind ViewModel.OpenFullSettingsCommand}"
+                                                            HorizontalAlignment="Stretch"
+                                                            HorizontalContentAlignment="Left"
+                                                            Background="Transparent" BorderThickness="0"
+                                                            Padding="10,7" CornerRadius="8" FontSize="13"
+                                                            FontFamily="{StaticResource RoundedFont}"
+                                                            Foreground="{StaticResource TextPrimary}"/>
+                                                    <Button Content="Quit Meeting Flow"
+                                                            Command="{x:Bind ViewModel.QuitCommand}"
+                                                            HorizontalAlignment="Stretch"
+                                                            HorizontalContentAlignment="Left"
+                                                            Background="Transparent" BorderThickness="0"
+                                                            Padding="10,7" CornerRadius="8" FontSize="13"
+                                                            FontFamily="{StaticResource RoundedFont}"
+                                                            Foreground="{StaticResource TextPrimary}"/>
+                                                    <Border Height="0.5" Margin="0,6" Opacity="0.15">
+                                                        <Border.Background><SolidColorBrush Color="White"/></Border.Background>
+                                                    </Border>
+                                                    <!-- Account section -->
+                                                    <TextBlock Text="{x:Bind ViewModel.CurrentUserEmail, Mode=OneWay}"
+                                                               FontSize="10" FontWeight="Medium"
+                                                               FontFamily="{StaticResource RoundedFont}"
+                                                               Foreground="{StaticResource TextDimmed}"
+                                                               Padding="10,0" Margin="0,4,0,0"/>
+                                                    <Button Content="Sign Out"
+                                                            Command="{x:Bind ViewModel.SignOutCommand}"
+                                                            Visibility="{x:Bind ViewModel.IsAuthenticated, Mode=OneWay}"
+                                                            HorizontalAlignment="Stretch"
+                                                            HorizontalContentAlignment="Left"
+                                                            Background="Transparent" BorderThickness="0"
+                                                            Padding="10,7" CornerRadius="8" FontSize="13"
+                                                            FontFamily="{StaticResource RoundedFont}"
+                                                            Foreground="{StaticResource AccentRed}"/>
+                                                    <Button Content="Sign In"
+                                                            Command="{x:Bind ViewModel.ShowAuthGateCommand}"
+                                                            Visibility="{x:Bind InverseVisibility(ViewModel.IsAuthenticated), Mode=OneWay}"
+                                                            HorizontalAlignment="Stretch"
+                                                            HorizontalContentAlignment="Left"
+                                                            Background="Transparent" BorderThickness="0"
+                                                            Padding="10,7" CornerRadius="8" FontSize="13"
+                                                            FontFamily="{StaticResource RoundedFont}"
+                                                            Foreground="{StaticResource AccentOrange}"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </Flyout>
+                                    </Button.Flyout>
+                                    <FontIcon x:Name="SettingsGearIcon"
+                                              FontFamily="Segoe Fluent Icons"
+                                              Glyph="&#xE713;"
+                                              FontSize="15"
+                                              Foreground="{StaticResource TextSecondary}"/>
+                                </Button>
+
+                                <!-- Collapse/Minimize Chevron (macOS: chevron.right, circular hover) -->
+                                <Button Grid.Column="8"
+                                        x:Name="CollapseBarButton"
+                                        Command="{x:Bind ViewModel.ToggleBarMinimizedCommand}"
+                                        CornerRadius="14"
+                                        Width="28" Height="28"
+                                        Padding="0" Margin="4,0,0,0"
+                                        VerticalAlignment="Center"
+                                        Background="Transparent" BorderThickness="0"
+                                        ToolTipService.ToolTip="Minimize control bar">
+                                    <FontIcon FontFamily="Segoe Fluent Icons"
+                                              Glyph="&#xE76B;"
+                                              FontSize="10"
+                                              Foreground="{StaticResource TextDimmed}"/>
+                                </Button>
+                            </Grid>
+                        </Border>
+                    </Grid>
 
                     <!-- ═══════════════════════════════════════════════════════ -->
                     <!-- ═══ OVERLAY CONTENT (collapsible, macOS OverlayView) ═ -->
                     <!-- ═══════════════════════════════════════════════════════ -->
                     <Border Grid.Row="1"
+                            x:Name="OverlayContentBorder"
                             Visibility="{x:Bind ViewModel.IsExpanded, Mode=OneWay}"
                             Padding="16,0,16,16">
                         <Grid RowSpacing="6">
@@ -687,14 +760,14 @@
                                           FontSize="13"
                                           Foreground="{StaticResource TextSecondary}"/>
                             </Button>
-                            <!-- New Session -->
+                            <!-- Clear -->
                             <Button Command="{x:Bind ViewModel.ClearHistoryCommand}"
                                     Width="28" Height="28"
                                     Padding="0"
                                     CornerRadius="14"
                                     Background="Transparent"
                                     BorderThickness="0"
-                                    ToolTipService.ToolTip="New Session">
+                                    ToolTipService.ToolTip="Clear Transcript">
                                 <FontIcon FontFamily="Segoe Fluent Icons"
                                           Glyph="&#xE74D;"
                                           FontSize="13"
@@ -728,7 +801,7 @@
                             </Button>
                         </StackPanel>
 
-                        <!-- Timer + Toggle + Settings -->
+                        <!-- Timer + Status badge -->
                         <StackPanel Grid.Column="4"
                                     Orientation="Horizontal"
                                     Spacing="6"
@@ -743,8 +816,8 @@
                                            Foreground="{StaticResource TextPrimary}"
                                            FontSize="11"/>
                             </Border>
-                            <!-- Show/Hide toggle -->
-                            <Button Content="{x:Bind ViewModel.TranscriptToggleText, Mode=OneWay}"
+                            <!-- Hide button (collapse overlay back to bar) -->
+                            <Button Content="Hide"
                                     Command="{x:Bind ViewModel.ToggleExpandedCommand}"
                                     FontSize="10"
                                     Padding="8,3"
@@ -752,16 +825,6 @@
                                     Background="{StaticResource CardBg}"
                                     Foreground="{StaticResource TextSecondary}"
                                     BorderThickness="0"/>
-                            <!-- Settings gear -->
-                            <Button Command="{x:Bind ViewModel.ToggleSettingsPopupCommand}"
-                                    Width="28" Height="28"
-                                    Padding="0"
-                                    CornerRadius="14"
-                                    Background="Transparent"
-                                    BorderThickness="0">
-                                <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE713;" FontSize="13"
-                                          Foreground="{StaticResource TextSecondary}"/>
-                            </Button>
                         </StackPanel>
                     </Grid>
 
@@ -1457,8 +1520,11 @@
 
                     <!-- ═══ FOLLOW-UP SUGGESTIONS (Silence Coach) ═══ -->
                     <Border Grid.Row="8"
+                            x:Name="FollowUpBorder"
                             Visibility="{x:Bind ViewModel.ShowFollowUpSection, Mode=OneWay}"
-                            Margin="0,2">
+                            Margin="0,2"
+                            Opacity="0"
+                            Loaded="FollowUpBorder_Loaded">
                         <StackPanel Spacing="4">
                             <!-- Header -->
                             <StackPanel Orientation="Horizontal" Spacing="6">

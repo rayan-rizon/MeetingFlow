@@ -57,6 +57,8 @@ Cargo.lock
 *.patch
 *.diff
 build_output.txt
+*.log
+*.binlog
 
 # VS Code
 .vscode/*

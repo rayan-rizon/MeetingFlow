@@ -1,6 +1,6 @@
 using System;
 using System.Threading.Tasks;
-using MeetingFlow.Windows.Models;
+using MeetingFlow.WinUI.Models;
 
 namespace MeetingFlow.WinUI.Services;
 
@@ -54,7 +54,7 @@ public sealed class STTServiceAdapter
         }
 
         // Detect language
-        var detectedLanguage = LanguageDetectionService.Shared.DetectLanguage(text);
+        var detectedLanguage = LanguageDetectionService.DetectLanguage(text);
 
         // If final, analyze for category and intent
         TurnIntentAnalysis? analysis = null;

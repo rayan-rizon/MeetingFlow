@@ -11,11 +11,11 @@ public static class AppConfig
     public const double AudioChunkDuration = 0.3;
     public const double SilenceDuration = 2.5;
     public const float VadThreshold = 0.015f;
-    public const int VadSilenceHangoverMs = 1200;
+    public const int VadSilenceHangoverMs = 800;              // macOS parity: 800ms
     public const int VadSpeechOnsetMs = 100;
-    public const double TurnCommitDelay = 2.5;                // raised from 1.5 — wider window before first Whisper result
-    public const double CloudTurnCommitDelay = 8.0;
-    public const double PostTranscriptionCommitDelay = 2.0;  // raised from 0.8 — 2s inter-sentence pause without committing
+    public const double TurnCommitDelay = 2.0;                // macOS parity: 2.0s
+    public const double CloudTurnCommitDelay = 5.0;           // macOS parity: 5.0s
+    public const double PostTranscriptionCommitDelay = 0.45; // macOS parity: 0.45s
     public const double MaxPartialAudioSeconds = 15.0;
     public const double MinPartialAudioSeconds = 0.3;
 
@@ -33,18 +33,18 @@ public static class AppConfig
     public const bool EnableModelFallback = true;
     public const int MaxOutputTokens = 2048;
     public const double GenerationTemperature = 0.4;
-    public const int MaxContextTokens = 12_000;
+    public const int MaxContextTokens = 10_000;              // macOS parity: 10,000
     public const int MaxHistoryTurns = 20;
-    public const double ApiTimeoutSeconds = 8.0;
+    public const double ApiTimeoutSeconds = 12.0;             // macOS parity: 12.0s
     public const double SseFirstTokenTimeoutSeconds = 6.0;
-    public const double StreamAbortTimeoutSeconds = 10.0;
-    public const double StreamIdleTimeoutSeconds = 3.0;
+    public const double StreamAbortTimeoutSeconds = 14.0;     // macOS parity: 14.0s
+    public const double StreamIdleTimeoutSeconds = 2.8;       // macOS parity: 2.8s
     public const int SummarizedHistoryRetentionTurns = 12;
     public const int HistorySummaryMaxItems = 6;
-    public const int PromptCompanyNameMaxCharacters = 120;
-    public const int PromptJobDescriptionMaxCharacters = 1_800;
-    public const int PromptResumeMaxCharacters = 2_400;
-    public const int PromptExtraContextMaxCharacters = 1_200;
+    public const int PromptCompanyNameMaxCharacters = 80;     // macOS parity: 80
+    public const int PromptJobDescriptionMaxCharacters = 1_200; // macOS parity: 1,200
+    public const int PromptResumeMaxCharacters = 1_600;       // macOS parity: 1,600
+    public const int PromptExtraContextMaxCharacters = 900;   // macOS parity: 900
     public const bool AutoGenerateAlternativesByDefault = false;
     public const double UsageRefreshDebounceSeconds = 1.5;
 
@@ -78,10 +78,10 @@ public static class AppConfig
     public const double FollowUpSuggestionAITimeoutSeconds = 2.5;
     public const int VerbatimHistoryTurns = 3;
     public const int CompressedHistoryMaxSentences = 2;
-    public const int SpeculativeMinWords = 8;
-    public const double SpeculativeSimilarityThreshold = 0.7;
-    public const double SpeculativeMinHitRatePercent = 30.0;
-    public const int SpeculativeMinAttemptsBeforeGating = 5;
+    public const int SpeculativeMinWords = 12;               // macOS parity: 12
+    public const double SpeculativeSimilarityThreshold = 0.85; // macOS parity: 0.85
+    public const double SpeculativeMinHitRatePercent = 40.0;  // macOS parity: 40.0
+    public const int SpeculativeMinAttemptsBeforeGating = 3;  // macOS parity: 3
     public const int StreamHealthCheckIntervalChars = 200;
     public const double StreamRepetitionThreshold = 0.85;
     public const double QualityRetryMaxOutputTokensMultiplier = 0.5;
@@ -93,6 +93,8 @@ public static class AppConfig
     // System audio / speaker suppression
     public const float SystemAudioEnergyThreshold = 0.004f;
     public const int SystemAudioFlushGraceChunks = 2;
+    public const double SystemAudioActiveWindowForSuppression = 0.8; // macOS parity
+    public const double OneSidedContainmentThreshold = 0.55;         // macOS parity
 
     // Metronome
     public const double MetronomeMaxWPM = 160.0;

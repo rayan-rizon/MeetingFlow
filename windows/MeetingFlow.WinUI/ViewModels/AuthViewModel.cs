@@ -53,6 +53,7 @@ public sealed class AuthViewModel : INotifyPropertyChanged
             ErrorMessage = null;
             SuccessMessage = null;
             OnPropertyChanged(nameof(SubmitButtonText));
+            OnPropertyChanged(nameof(SubmitButtonIcon));
             OnPropertyChanged(nameof(TogglePromptText));
             OnPropertyChanged(nameof(ToggleLinkText));
         }
@@ -111,6 +112,7 @@ public sealed class AuthViewModel : INotifyPropertyChanged
     public bool HasSuccess => !string.IsNullOrEmpty(SuccessMessage);
 
     public string SubmitButtonText => IsSignUp ? "Create Account" : "Sign In";
+    public string SubmitButtonIcon => IsSignUp ? "\uE8FA" : "\uE72A";
     public string TogglePromptText => IsSignUp ? "Already have an account?" : "Don't have an account?";
     public string ToggleLinkText => IsSignUp ? "Sign In" : "Create Account";
     public string TitleText => IsSignUp ? "Create Account" : "Welcome Back";

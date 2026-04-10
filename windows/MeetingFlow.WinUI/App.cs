@@ -1,11 +1,15 @@
 using System;
 using System.ComponentModel;
 using System.Threading.Tasks;
+using System.Web;
+using CommunityToolkit.Mvvm.Input;
 using MeetingFlow.WinUI.Services;
 using MeetingFlow.WinUI.ViewModels;
 using MeetingFlow.WinUI.Views;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.Windows.AppLifecycle;
 using TaskbarIcon = H.NotifyIcon.TaskbarIcon;
 
 namespace MeetingFlow.WinUI;
@@ -15,7 +19,7 @@ namespace MeetingFlow.WinUI;
 /// Full parity with macOS AppDelegate: tray icon, hotkeys, overlay, settings, auth,
 /// audio pipeline lifecycle, subscription sync, and scope transitions.
 /// </summary>
-public sealed class App : Application
+public sealed partial class App : Application
 {
     // ── Windows ──────────────────────────────────────────────
     private OverlayWindow? _overlayWindow;
@@ -34,15 +38,44 @@ public sealed class App : Application
 
     public App()
     {
-        this.Resources.MergedDictionaries.Add(new Microsoft.UI.Xaml.Controls.XamlControlsResources());
-
-        // Load theme dictionaries
-        this.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("ms-appx:///Themes/Shared.xaml") });
+        this.InitializeComponent();
     }
 
-    public static App? Current => (App?)Application.Current;
+    public static new App? Current => (App?)Application.Current;
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
+    {
+        try { OnLaunchedCore(args); }
+        catch (Exception ex)
+        {
+            try
+            {
+                AppLogger.Initialize();
+                AppLogger.Core.Error("Failed during app launch", ex);
+            }
+            catch
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Phase 6: Handle meetingflow:// URL scheme activation.
+    /// Wired via AppInstance.GetCurrent().Activated (WinUI 3 unpackaged protocol activation pattern).
+    /// macOS parity: mirrors NSApplicationDelegate.application(_:open:) deep-link handling.
+    /// </summary>
+    private void OnAppInstanceActivated(object? sender, AppActivationArguments args)
+    {
+        if (args.Kind == ExtendedActivationKind.Protocol
+            && args.Data is Windows.ApplicationModel.Activation.IProtocolActivatedEventArgs protocolArgs)
+        {
+            AppLogger.Core.Info($"URL scheme activated: {protocolArgs.Uri}");
+            _dispatcherQueue?.TryEnqueue(() => HandleUrlActivation(protocolArgs.Uri));
+        }
+    }
+
+    private void OnLaunchedCore(LaunchActivatedEventArgs args)
     {
         _dispatcherQueue = DispatcherQueue.GetForCurrentThread();
 
@@ -66,22 +99,41 @@ public sealed class App : Application
         // Show onboarding if first run
         if (!AppPreferences.Shared.OnboardingComplete)
         {
-            var onboarding = new OnboardingWindow();
-            onboarding.Activate();
-            onboarding.Closed += (_, _) =>
+            try
             {
-                AppPreferences.Shared.OnboardingComplete = true;
-                ShowOverlay();
-                SetupTray();
-                SetupHotkeys();
-                _ = StartAudioPipelineAsync();
-            };
-            return;
+                var onboarding = new OnboardingWindow();
+                onboarding.Closed += (_, _) =>
+                {
+                    if (!onboarding.Completed)
+                    {
+                        ShutdownApplication();
+                        return;
+                    }
+
+                    StartPrimaryShell();
+                };
+                onboarding.Activate();
+                return;
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Core.Error("Failed to show onboarding window", ex);
+            }
         }
 
-        ShowOverlay();
-        SetupTray();
+        StartPrimaryShell();
+    }
+
+    private void StartPrimaryShell()
+    {
+        try { ShowOverlay(); }
+        catch (Exception ex) { AppLogger.Core.Error("Failed to show overlay window", ex); }
+        try { SetupTray(); }
+        catch (Exception ex) { AppLogger.Core.Error("Failed to set up tray icon", ex); }
         _ = StartAudioPipelineAsync();
+
+        // Phase 6B: Pre-warm Whisper 2 s after shell start (macOS parity — macOS pre-warms Neural Engine).
+        _ = WarmUpWhisperAsync();
     }
 
     // ── Composition ───────────────────────────────────────────
@@ -117,6 +169,10 @@ public sealed class App : Application
 
         // Auth state transitions
         SupabaseService.Shared.PropertyChanged += HandleSupabaseStateChanged;
+
+        // Phase 6: Wire URL scheme (protocol) activation handler for meetingflow:// deep links
+        try { AppInstance.GetCurrent().Activated += OnAppInstanceActivated; }
+        catch (Exception ex) { AppLogger.Core.Warning($"Protocol activation hook failed: {ex.Message}"); }
 
         // Stealth mode reactivity
         AppPreferences.Shared.PropertyChanged += (_, e) =>
@@ -232,8 +288,16 @@ public sealed class App : Application
         _trayIcon = new TaskbarIcon
         {
             ToolTipText = "Meeting Flow",
-            IconSource = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(
-                new Uri("ms-appx:///Assets/AppIcon.ico"))
+            IconSource = new H.NotifyIcon.GeneratedIconSource
+            {
+                Text = "M",
+                FontSize = 72,
+                FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+                FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Segoe UI Variable Display"),
+                Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 246, 165, 13)),
+                Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 17, 19, 24)),
+                CornerRadius = new CornerRadius(24)
+            }
         };
 
         var menu = new MenuFlyout();
@@ -247,7 +311,7 @@ public sealed class App : Application
         menu.Items.Add(toggleItem);
 
         var settingsItem = new MenuFlyoutItem { Text = "Settings..." };
-        settingsItem.Click += (_, _) => _dispatcherQueue?.TryEnqueue(ShowSettingsWindow);
+        settingsItem.Click += (_, _) => _dispatcherQueue?.TryEnqueue(() => ShowSettingsWindow());
         menu.Items.Add(settingsItem);
 
         menu.Items.Add(new MenuFlyoutSeparator());
@@ -262,12 +326,11 @@ public sealed class App : Application
         menu.Items.Add(new MenuFlyoutSeparator());
 
         var quitItem = new MenuFlyoutItem { Text = "Quit Meeting Flow" };
-        quitItem.Click += (_, _) => _dispatcherQueue?.TryEnqueue(() => Exit());
+        quitItem.Click += (_, _) => _dispatcherQueue?.TryEnqueue(() => ShutdownApplication());
         menu.Items.Add(quitItem);
 
-        _trayIcon.ContextMenuMode = H.NotifyIcon.ContextMenuMode.PopupMenu;
-        _trayIcon.TrayPopup = menu;
-        _trayIcon.TrayLeftMouseDown += (_, _) => ToggleOverlay();
+        _trayIcon.ContextFlyout = menu;
+        _trayIcon.LeftClickCommand = new RelayCommand(ToggleOverlay);
 
         // Update stats when responses come in
         EventBus.Shared.OnResponseComplete += _ =>
@@ -331,6 +394,8 @@ public sealed class App : Application
             _authWindow = new AuthWindow();
             _authWindow.Closed += (_, _) => _authWindow = null;
         }
+        // Auth must appear above the always-on-top overlay
+        WindowHelper.SetTopmost(_authWindow, true);
         _authWindow.Activate();
     }
 
@@ -361,13 +426,87 @@ public sealed class App : Application
         if (_settingsWindow is null)
         {
             _settingsWindow = new SettingsWindow();
-            _settingsWindow.Closed += (_, _) => _settingsWindow = null;
+            _settingsWindow.Closed += (_, _) =>
+            {
+                _settingsWindow = null;
+                // Restore overlay topmost when settings closes
+                if (_overlayWindow is not null)
+                    WindowHelper.SetTopmost(_overlayWindow, true);
+            };
         }
         _settingsWindow.SelectTab(tabIndex);
+        // Settings must appear above the always-on-top overlay
+        WindowHelper.SetTopmost(_settingsWindow, true);
         _settingsWindow.Activate();
     }
 
     // ── Event Handlers ──────────────────────────────────────────
+    // ── URL Scheme Handler (Phase 6) ─────────────────────────
+
+    /// <summary>
+    /// Routes a meetingflow:// URI to the appropriate handler.
+    ///
+    /// Supported paths:
+    ///   meetingflow://auth/callback   — Supabase OAuth redirect
+    ///   meetingflow://subscription    — Opens subscription settings tab
+    ///   meetingflow://settings        — Opens settings (optional deep-link)
+    /// </summary>
+    private void HandleUrlActivation(Uri uri)
+    {
+        if (uri.Host.Equals("auth", StringComparison.OrdinalIgnoreCase)
+            || uri.AbsolutePath.StartsWith("/callback", StringComparison.OrdinalIgnoreCase))
+        {
+            // Forward the full URI to Supabase for token exchange
+            AppLogger.Auth.Info($"Auth callback received: {uri}");
+            _dispatcherQueue?.TryEnqueue(async () =>
+            {
+                try { await SupabaseService.Shared.HandleOAuthCallbackAsync(uri.ToString()); }
+                catch (Exception ex) { AppLogger.Auth.Error("OAuth callback failed", ex); }
+            });
+            return;
+        }
+
+        if (uri.Host.Equals("subscription", StringComparison.OrdinalIgnoreCase)
+            || uri.Host.Equals("billing", StringComparison.OrdinalIgnoreCase))
+        {
+            AppLogger.Core.Info("URL activation: opening subscription settings");
+            _dispatcherQueue?.TryEnqueue(() => ShowSettingsWindow(tabIndex: 6));
+            return;
+        }
+
+        if (uri.Host.Equals("settings", StringComparison.OrdinalIgnoreCase))
+        {
+            var tabParam = HttpUtility.ParseQueryString(uri.Query).Get("tab");
+            _dispatcherQueue?.TryEnqueue(() => EventBus.Shared.PublishSettingsOpenRequested(tabParam));
+            return;
+        }
+
+        AppLogger.Core.Info($"Unhandled meetingflow:// path: {uri}");
+    }
+
+    // ── Whisper Warm-up (Phase 6B) ───────────────────────────
+
+    /// <summary>
+    /// Pre-warms the Whisper model 2 seconds after shell start so the first
+    /// real transcription turn doesn't pay the cold-start penalty.
+    /// macOS parity: macOS pre-warms the Neural Engine/CoreML model at launch.
+    /// </summary>
+    private async Task WarmUpWhisperAsync()
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(2));
+            if (_speechPipeline is null) return;
+            await _speechPipeline.WarmUpAsync();
+            AppLogger.Core.Info("Whisper warm-up complete");
+        }
+        catch (Exception ex)
+        {
+            // Non-fatal — first real turn will still work, just slightly slower
+            AppLogger.Core.Warning($"Whisper warm-up failed (non-fatal): {ex.Message}");
+        }
+    }
+
     private void HandleSessionEvent(SessionEvent evt)
     {
         AppLogger.Core.Info($"Session event: {evt.Type}");
@@ -399,7 +538,7 @@ public sealed class App : Application
     }
 
     // ── Cleanup ──────────────────────────────────────────────
-    private void Exit()
+    private void ShutdownApplication()
     {
         EventBus.Shared.PublishAppWillTerminate();
         ProfileManager.Shared.FlushPendingSave();
