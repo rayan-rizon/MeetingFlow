@@ -11,6 +11,8 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="MSTest.TestAdapter" Version="3.5.2" />
+    <PackageReference Include="MSTest.TestFramework" Version="3.5.2" />
     <PackageReference Include="xunit" Version="2.9.0" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
@@ -24,7 +26,6 @@
 
   <!-- Reference shared Windows services for integration testing -->
   <ItemGroup>
-    <ProjectReference Include="..\MeetingFlow.Windows\MeetingFlow.Windows.csproj"/>
     <ProjectReference Include="..\MeetingFlow.Core\MeetingFlow.Core.csproj"/>
     <ProjectReference Include="..\MeetingFlow.WinUI\MeetingFlow.WinUI.csproj"/>
   </ItemGroup>

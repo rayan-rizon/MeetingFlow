@@ -42,7 +42,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Content Include="..\MeetingFlow.Windows\Libraries\interview_ai_core.dll">
+    <Content Include="Libraries\interview_ai_core.dll">
       <Link>interview_ai_core.dll</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>

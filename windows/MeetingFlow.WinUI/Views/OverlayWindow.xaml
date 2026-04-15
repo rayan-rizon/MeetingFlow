@@ -61,16 +61,16 @@
         <!-- XAML runtime workaround: UserControl reference needed for XBF loading in unpackaged WinAppSDK -->
         <controls:TranscriptSearchBar Width="0" Height="0" Visibility="Collapsed" IsHitTestVisible="False"/>
 
-        <!-- Main overlay container — aligns with native Windows 11 DWM 8px corners to avoid outer border artifacts -->
+        <!-- Main overlay container — pill shape (28pt radius). DWM set to DWMWCP_DONOTROUND so this XAML border is the sole rounded shape. -->
         <Border x:Name="MainContainer"
                 Background="{StaticResource OverlayBg}"
-                CornerRadius="8"
+                CornerRadius="28"
                 BorderThickness="0">
 
             <!-- Blue tint overlay for depth -->
             <Border x:Name="InnerContainer"
                     Background="{StaticResource BlueTint}"
-                    CornerRadius="8"
+                    CornerRadius="28"
                     Padding="0">
 
                 <Grid RowSpacing="0">
@@ -87,10 +87,18 @@
                         <!-- ── MINIMIZED PILL (macOS: waveform icon + live dot + chevron.right) ── -->
                         <Border x:Name="MinimizedBar"
                                 Visibility="{x:Bind ViewModel.IsBarMinimized, Mode=OneWay}"
+                                CornerRadius="18"
                                 Height="36"
                                 Padding="10,0"
+                                BorderThickness="0.5"
                                 HorizontalAlignment="Left"
                                 VerticalAlignment="Center">
+                            <Border.Background>
+                                <SolidColorBrush Color="#000000" Opacity="0.40"/>
+                            </Border.Background>
+                            <Border.BorderBrush>
+                                <SolidColorBrush Color="#FFFFFF" Opacity="0.12"/>
+                            </Border.BorderBrush>
                             <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                 <!-- Gradient waveform icon circle -->
                                 <Border Width="22" Height="22" CornerRadius="11">

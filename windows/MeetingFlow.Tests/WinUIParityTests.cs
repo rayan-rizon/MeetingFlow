@@ -1,6 +1,6 @@
 using Xunit;
 
-using WpfServices = MeetingFlow.Windows.Services;
+using WpfServices = MeetingFlow.WinUI.Services;
 using WinUiServices = MeetingFlow.WinUI.Services;
 
 namespace MeetingFlow.Tests;

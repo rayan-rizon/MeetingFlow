@@ -1,0 +1,210 @@
+<!-- Generic.xaml — Default control templates for all custom WinUI 3 controls.
+     WinUI 3 requires this file in Themes/ for DefaultStyleKey resolution.
+     Without it, custom Controls never get a template and OnApplyTemplate() never fires. -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:MeetingFlow.WinUI.Controls">
+
+    <!-- ═══ AudioLevelBars ═══════════════════════════════════════════════════
+         Mirrors macOS AudioLevelBars. The StackPanel named PART_Container is
+         populated imperatively in OnApplyTemplate() with 5 animated rectangles. -->
+    <Style TargetType="controls:AudioLevelBars">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="controls:AudioLevelBars">
+                    <StackPanel x:Name="PART_Container"
+                                Orientation="Horizontal"
+                                Spacing="2"
+                                VerticalAlignment="Center"
+                                HorizontalAlignment="Center"/>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ═══ PulsingOrb ═══════════════════════════════════════════════════════
+         The orb ellipse + outer ring Grid. Code-behind drives the pulse animation. -->
+    <Style TargetType="controls:PulsingOrb">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="controls:PulsingOrb">
+                    <Grid x:Name="PART_Root"
+                          Width="22" Height="22"
+                          HorizontalAlignment="Center"
+                          VerticalAlignment="Center">
+                        <Ellipse x:Name="PART_OuterRing"
+                                 Width="22" Height="22"
+                                 Opacity="0.25"/>
+                        <Ellipse x:Name="PART_MiddleRing"
+                                 Width="16" Height="16"
+                                 Opacity="0.4"
+                                 HorizontalAlignment="Center"
+                                 VerticalAlignment="Center"/>
+                        <Ellipse x:Name="PART_Core"
+                                 Width="10" Height="10"
+                                 HorizontalAlignment="Center"
+                                 VerticalAlignment="Center"/>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ═══ PillButton ═══════════════════════════════════════════════════════ -->
+    <Style TargetType="controls:PillButton" BasedOn="{StaticResource DefaultButtonStyle}">
+        <Setter Property="CornerRadius" Value="20"/>
+        <Setter Property="Padding" Value="12,6"/>
+        <Setter Property="MinHeight" Value="0"/>
+        <Setter Property="MinWidth" Value="0"/>
+    </Style>
+
+    <!-- ═══ InstantText ══════════════════════════════════════════════════════ -->
+    <Style TargetType="controls:InstantText">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="controls:InstantText">
+                    <TextBlock x:Name="PART_Text"
+                               Text="{TemplateBinding Content}"
+                               Foreground="{TemplateBinding Foreground}"
+                               FontSize="{TemplateBinding FontSize}"
+                               FontFamily="{TemplateBinding FontFamily}"
+                               FontWeight="{TemplateBinding FontWeight}"
+                               TextWrapping="Wrap"/>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ═══ TypewriterTextBlock ══════════════════════════════════════════════ -->
+    <Style TargetType="controls:TypewriterTextBlock">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="controls:TypewriterTextBlock">
+                    <TextBlock x:Name="PART_Text"
+                               Foreground="{TemplateBinding Foreground}"
+                               FontSize="{TemplateBinding FontSize}"
+                               FontFamily="{TemplateBinding FontFamily}"
+                               TextWrapping="Wrap"/>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ═══ HighlightTextBlock ═══════════════════════════════════════════════ -->
+    <Style TargetType="controls:HighlightTextBlock">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="controls:HighlightTextBlock">
+                    <RichTextBlock x:Name="PART_Rich"
+                                   FontSize="{TemplateBinding FontSize}"
+                                   FontFamily="{TemplateBinding FontFamily}"
+                                   TextWrapping="Wrap"/>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ═══ FormattedResponseText ════════════════════════════════════════════ -->
+    <Style TargetType="controls:FormattedResponseText">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="controls:FormattedResponseText">
+                    <RichTextBlock x:Name="PART_Rich"
+                                   FontSize="{TemplateBinding FontSize}"
+                                   FontFamily="{TemplateBinding FontFamily}"
+                                   TextWrapping="Wrap"/>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ═══ DotGridOverlay ═══════════════════════════════════════════════════ -->
+    <Style TargetType="controls:DotGridOverlay">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="controls:DotGridOverlay">
+                    <Canvas x:Name="PART_Canvas"
+                            HorizontalAlignment="Stretch"
+                            VerticalAlignment="Stretch"/>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ═══ LiquidBackground ═════════════════════════════════════════════════ -->
+    <Style TargetType="controls:LiquidBackground">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="controls:LiquidBackground">
+                    <Canvas x:Name="PART_Canvas"
+                            HorizontalAlignment="Stretch"
+                            VerticalAlignment="Stretch"/>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ═══ ConfidenceCoachView ══════════════════════════════════════════════ -->
+    <Style TargetType="controls:ConfidenceCoachView">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="controls:ConfidenceCoachView">
+                    <Border x:Name="PART_Root" CornerRadius="8" Padding="8,4">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock x:Name="PART_Label"
+                                       FontSize="11"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ═══ CategoryBadge ════════════════════════════════════════════════════ -->
+    <Style TargetType="controls:CategoryBadge">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="controls:CategoryBadge">
+                    <Border x:Name="PART_Root" CornerRadius="20" Padding="8,3">
+                        <TextBlock x:Name="PART_Text"
+                                   FontSize="10"
+                                   FontWeight="SemiBold"
+                                   VerticalAlignment="Center"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ═══ SyntaxHighlightedCodeBlock ═══════════════════════════════════════ -->
+    <Style TargetType="controls:SyntaxHighlightedCodeBlock">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="controls:SyntaxHighlightedCodeBlock">
+                    <Border x:Name="PART_Root" CornerRadius="8" Padding="12">
+                        <ScrollViewer HorizontalScrollMode="Auto"
+                                      HorizontalScrollBarVisibility="Auto"
+                                      VerticalScrollMode="Disabled">
+                            <RichTextBlock x:Name="PART_Rich" TextWrapping="NoWrap"/>
+                        </ScrollViewer>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ═══ FlowLayoutPanel ══════════════════════════════════════════════════ -->
+    <Style TargetType="controls:FlowLayoutPanel">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="controls:FlowLayoutPanel">
+                    <ItemsRepeater x:Name="PART_Repeater"/>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+</ResourceDictionary>

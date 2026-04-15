@@ -40,7 +40,8 @@ public static class WindowHelper
     private const int DWMSBT_TRANSIENTWINDOW = 3; // Acrylic
 
     // Corner preferences
-    private const int DWMWCP_ROUND = 2;
+    private const int DWMWCP_DONOTROUND = 1; // Let XAML Border control the shape exclusively
+    private const int DWMWCP_ROUND      = 2; // kept for reference, not used on overlay
 
     /// <summary>Apply modern glass + rounded corners styling to a WinUI 3 window.</summary>
     public static void ApplyModernWindowStyle(Window window, bool isTransient = false)
@@ -53,8 +54,9 @@ public static class WindowHelper
         int trueValue = 1;
         DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref trueValue, sizeof(int));
 
-        // 2. Enable rounded corners
-        int cornerPref = DWMWCP_ROUND;
+        // 2. Do NOT let DWM round the window — our XAML Border with CornerRadius="28"
+        //    is the sole rounded shape. DWMWCP_ROUND (2) clips our pill corners.
+        int cornerPref = DWMWCP_DONOTROUND;
         DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref cornerPref, sizeof(int));
 
         // 3. Enable backdrop (Mica / Acrylic)

@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
-using MeetingFlow.Windows.Services;
-using MeetingFlow.Windows.ViewModels;
+using MeetingFlow.WinUI.Services;
+using MeetingFlow.WinUI.ViewModels;
 using Xunit;
 
 namespace MeetingFlow.Tests;

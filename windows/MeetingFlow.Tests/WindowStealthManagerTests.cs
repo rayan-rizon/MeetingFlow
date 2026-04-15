@@ -2,9 +2,9 @@ using System;
 using System.Threading.Tasks;
 using System.Windows;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using MeetingFlow.Windows.Services;
+using MeetingFlow.WinUI.Services;
 
-namespace MeetingFlow.Windows.Tests;
+namespace MeetingFlow.WinUI.Tests;
 
 /// <summary>
 /// Integration tests for WindowStealthManager retry logic and error handling.

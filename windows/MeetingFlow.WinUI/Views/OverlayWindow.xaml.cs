@@ -135,6 +135,10 @@ public sealed partial class OverlayWindow : Window
         }
 
         UpdateOrbVisuals();
+
+        // ── Set initial pill shape: 28pt radius (collapsed control bar mode), no border ──
+        // This ensures the XAML CornerRadius="28" and code-behind are in sync from frame one.
+        MainContainer.Loaded += (_, _) => UpdateContainerShape(cornerRadius: 28, showBorder: false);
     }
 
     // ── Drag Region (caption area for the control bar) ───────
@@ -261,16 +265,16 @@ public sealed partial class OverlayWindow : Window
 
     /// <summary>
     /// Updates container corner radius and border to match macOS UnifiedView dynamic styling.
-    /// Modified for WinUI 3: locked to 8px to perfectly match the DWM DesktopAcrylicController
-    /// rounded corners and prevent an extra outer-border glitch.
+    /// Pill bar (collapsed): 28pt. Expanded overlay: 22pt. Minimized mini-pill: 18pt.
+    /// DWM is set to DWMWCP_DONOTROUND so these XAML radii are never clipped by the OS.
     /// Border: only visible when transcript is open (dark specular gradient).
     /// </summary>
     private void UpdateContainerShape(int cornerRadius, bool showBorder)
     {
         try
         {
-            // Win11 fix: force OS native corner radius (8) instead of passing 28/22/18
-            var cr = new CornerRadius(8);
+            // Apply the correct radius — callers pass 28 (pill), 22 (expanded), 18 (mini-pill)
+            var cr = new CornerRadius(cornerRadius);
             MainContainer.CornerRadius = cr;
             InnerContainer.CornerRadius = cr;
 

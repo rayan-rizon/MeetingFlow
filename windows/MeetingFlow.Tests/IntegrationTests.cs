@@ -1,6 +1,6 @@
 using System;
 using System.Threading.Tasks;
-using MeetingFlow.Windows.Services;
+using MeetingFlow.WinUI.Services;
 using Xunit;
 
 namespace MeetingFlow.Tests;
