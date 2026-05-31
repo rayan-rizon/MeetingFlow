@@ -73,6 +73,13 @@ build_output.txt
 .claude/
 .codex/
 .windsurf/
+.kiro/
+
+# Editor / IDE
+.vscode/settings.json
+.vscode/launch.json
+.vscode/tasks.json
+.vscode/extensions.json
 
 # Misc
 islands-dark/
