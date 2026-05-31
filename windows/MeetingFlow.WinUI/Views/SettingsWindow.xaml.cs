@@ -29,13 +29,26 @@ public sealed partial class SettingsWindow : Window
 
         Title = "Settings — Meeting Flow";
         ExtendsContentIntoTitleBar = true;
-        WindowHelper.ApplyModernWindowStyle(this);
+        WindowHelper.ApplyDarkWindowChrome(this);
         ThemeManager.Initialize(this);
 
         // macOS: 800×650 ideal, no minimize/maximize
         var appWindow = Microsoft.UI.Windowing.AppWindow.GetFromWindowId(
             Microsoft.UI.Win32Interop.GetWindowIdFromWindow(
                 WinRT.Interop.WindowNative.GetWindowHandle(this)));
+
+        appWindow.TitleBar.ExtendsContentIntoTitleBar = true;
+        appWindow.TitleBar.PreferredHeightOption = Microsoft.UI.Windowing.TitleBarHeightOption.Standard;
+        appWindow.TitleBar.ButtonBackgroundColor = Microsoft.UI.Colors.Transparent;
+        appWindow.TitleBar.ButtonForegroundColor = Color.FromArgb(230, 255, 255, 255);
+        appWindow.TitleBar.ButtonHoverBackgroundColor = Color.FromArgb(31, 255, 255, 255);
+        appWindow.TitleBar.ButtonHoverForegroundColor = Microsoft.UI.Colors.White;
+        appWindow.TitleBar.ButtonPressedBackgroundColor = Color.FromArgb(46, 255, 255, 255);
+        appWindow.TitleBar.ButtonPressedForegroundColor = Microsoft.UI.Colors.White;
+        appWindow.TitleBar.ButtonInactiveBackgroundColor = Microsoft.UI.Colors.Transparent;
+        appWindow.TitleBar.ButtonInactiveForegroundColor = Color.FromArgb(102, 255, 255, 255);
+
+        WindowHelper.ApplyAcrylicBackdrop(this, ThemeManager.IsDark);
 
         // Size to macOS ideal: 800×650
         appWindow.Resize(new Windows.Graphics.SizeInt32(800, 650));
@@ -62,18 +75,167 @@ public sealed partial class SettingsWindow : Window
         }
 
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
+        this.Closed += Window_Closed;
+
+        // Initialize ComboBox selections once the visual tree is ready. Persona/profile
+        // dropdowns are driven via SelectionChanged (not TwoWay x:Bind) to avoid a
+        // binding-engine re-entrancy crash when the setter mutates shared state and
+        // re-notifies synchronously during SelectionChanged.
+        if (this.Content is FrameworkElement root)
+            root.Loaded += SettingsRoot_Loaded;
+    }
+
+    private bool _initializingSelections;
+
+    private void SettingsRoot_Loaded(object sender, RoutedEventArgs e)
+    {
+        _initializingSelections = true;
+        try
+        {
+            SelectComboValue(ToneBox, ViewModel.Tone);
+            SelectComboValue(LengthBox, ViewModel.ResponseLength);
+            SelectComboValue(MeetingTypeBox, ViewModel.MeetingType);
+            SelectLanguageOption();
+            SelectComboValue(ModelBox, ViewModel.SelectedModel);
+            SelectComboValue(MeetingAudioLangBox, ViewModel.MeetingAudioLanguage);
+            SelectComboValue(WhisperModelBox, ViewModel.SelectedWhisperModel);
+            SelectComboValue(ThemeBox, ViewModel.Theme);
+            if (STTEngineBox is not null) STTEngineBox.SelectedIndex = ViewModel.SelectedSTTEngineIndex;
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Core.Error("Failed to initialize settings selections", ex);
+        }
+        finally
+        {
+            _initializingSelections = false;
+        }
+    }
+
+    /// <summary>Select the option whose text matches <paramref name="value"/> (or the
+    /// closest canonical match), without firing model writes.</summary>
+    private static void SelectComboValue(ComboBox? box, string? value)
+    {
+        if (box is null) return;
+        if (string.IsNullOrEmpty(value)) { box.SelectedIndex = -1; return; }
+
+        // Exact match first.
+        for (int i = 0; i < box.Items.Count; i++)
+        {
+            if (string.Equals(box.Items[i]?.ToString(), value, StringComparison.OrdinalIgnoreCase))
+            {
+                box.SelectedIndex = i;
+                return;
+            }
+        }
+
+        // Fallback: prefix match (e.g. stored "Detailed" → option "Detailed & Thorough").
+        for (int i = 0; i < box.Items.Count; i++)
+        {
+            var item = box.Items[i]?.ToString() ?? string.Empty;
+            if (item.StartsWith(value, StringComparison.OrdinalIgnoreCase) ||
+                value.StartsWith(item.Split(' ')[0], StringComparison.OrdinalIgnoreCase))
+            {
+                box.SelectedIndex = i;
+                return;
+            }
+        }
+
+        box.SelectedIndex = -1;
+    }
+
+    private void SelectLanguageOption()
+    {
+        if (OutputLangBox is null) return;
+        var code = ViewModel.InterviewLanguage;
+        for (int i = 0; i < ViewModel.OutputLanguageOptions.Count; i++)
+        {
+            if (string.Equals(ViewModel.OutputLanguageOptions[i].Code, code, StringComparison.OrdinalIgnoreCase))
+            {
+                OutputLangBox.SelectedIndex = i;
+                return;
+            }
+        }
+        OutputLangBox.SelectedIndex = 0; // default English
+    }
+
+    private void ToneBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_initializingSelections) return;
+        if (ToneBox?.SelectedItem is string value)
+            ViewModel.SetTone(value);
+    }
+
+    private void LengthBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_initializingSelections) return;
+        if (LengthBox?.SelectedItem is string value)
+            ViewModel.SetResponseLength(value);
+    }
+
+    private void MeetingTypeBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_initializingSelections) return;
+        if (MeetingTypeBox?.SelectedItem is string value)
+            ViewModel.SetMeetingType(value);
+    }
+
+    private void OutputLangBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_initializingSelections) return;
+        if (OutputLangBox?.SelectedItem is SupportedLanguageOption opt)
+            ViewModel.SetInterviewLanguage(opt.Code);
+    }
+
+    private void ModelBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_initializingSelections) return;
+        if (ModelBox?.SelectedItem is string value)
+            ViewModel.SetSelectedModel(value);
+    }
+
+    private void STTEngineBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_initializingSelections) return;
+        if (STTEngineBox is not null && STTEngineBox.SelectedIndex >= 0)
+            ViewModel.SetSelectedSTTEngineByIndex(STTEngineBox.SelectedIndex);
+    }
+
+    private void WhisperModelBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_initializingSelections) return;
+        if (WhisperModelBox?.SelectedItem is string value)
+            ViewModel.SetSelectedWhisperModel(value);
+    }
+
+    private void MeetingAudioLangBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_initializingSelections) return;
+        if (MeetingAudioLangBox?.SelectedItem is string value)
+            ViewModel.SetMeetingAudioLanguage(value);
+    }
+
+    private void ThemeBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_initializingSelections) return;
+        if (ThemeBox?.SelectedItem is string value)
+            ViewModel.SetTheme(value);
     }
 
     public void SelectTab(int index)
     {
-        ViewModel.SelectedTabIndex = index;
-        if (index == SettingsViewModel.HistoryTabIndex)
-            ViewModel.LoadSessions();
-    }
-
-    private void SettingsCloseButton_Click(object sender, RoutedEventArgs e)
-    {
-        this.Close();
+        try
+        {
+            ViewModel.SelectedTabIndex = index;
+            if (index == SettingsViewModel.HistoryTabIndex)
+                ViewModel.LoadSessions();
+            else if (index == SettingsViewModel.SubscriptionTabIndex)
+                ViewModel.RefreshSubscriptionCommand.Execute(null);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Core.Error("SelectTab failed", ex);
+        }
     }
 
     private async void UploadResumeBtn_Click(object sender, RoutedEventArgs e)
@@ -140,14 +302,37 @@ public sealed partial class SettingsWindow : Window
         {
             // Parse using the new AI Service
             var result = await ResumeParsingService.Shared.ParseTextAsync(rawText);
-            
-            // Map to AppPreferences directly
-            AppPreferences.Shared.JobRole = result.Role;
-            AppPreferences.Shared.JobDescription = result.ExtraContext;
-            AppPreferences.Shared.ExperienceLevel = result.ExperienceLevel;
-            AppPreferences.Shared.Industry = result.Industry;
-            AppPreferences.Shared.ResumeText = rawText;
-            
+
+            // Persist to the ACTIVE PROFILE — this is what the AI runtime reads.
+            // (Mirrors macOS InterviewSetupView.parseRawText writing to activeProfile.)
+            var profile = ProfileManager.Shared.ActiveProfile;
+            if (!string.IsNullOrWhiteSpace(result.Role)) profile.Role = result.Role;
+            if (!string.IsNullOrWhiteSpace(result.ExtraContext)) profile.ResumeText = result.ExtraContext;
+            else profile.ResumeText = rawText;
+            if (!string.IsNullOrWhiteSpace(result.ExperienceLevel)) profile.ExperienceLevel = result.ExperienceLevel;
+            if (!string.IsNullOrWhiteSpace(result.Industry)) profile.Industry = result.Industry;
+            ProfileManager.Shared.SaveProfile(profile);
+            ConversationContextManager.Shared.InvalidateSystemPromptCache();
+
+            // Keep onboarding/recap mirror fields in sync.
+            AppPreferences.Shared.JobRole = profile.Role;
+            AppPreferences.Shared.ExperienceLevel = profile.ExperienceLevel;
+            AppPreferences.Shared.Industry = profile.Industry;
+            AppPreferences.Shared.ResumeText = profile.ResumeText;
+
+            // Refresh the bound settings fields so the UI reflects the parsed values.
+            ViewModel.RefreshProfileFields();
+            // Re-sync the SelectionChanged-driven dropdowns to the parsed profile.
+            _initializingSelections = true;
+            try
+            {
+                SelectComboValue(ToneBox, ViewModel.Tone);
+                SelectComboValue(LengthBox, ViewModel.ResponseLength);
+                SelectComboValue(MeetingTypeBox, ViewModel.MeetingType);
+                SelectLanguageOption();
+            }
+            finally { _initializingSelections = false; }
+
             AppLogger.Core.Info("Resume auto-filled successfully.");
         }
         catch (Exception ex)
@@ -159,7 +344,10 @@ public sealed partial class SettingsWindow : Window
     private void AnimateTabChange()
     {
         if (ContentGrid is null) return;
-        AnimationHelper.FadeIn(ContentGrid, TimeSpan.FromMilliseconds(250), 8);
+        // Reset scroll position to top when switching tabs
+        ContentScrollViewer?.ChangeView(null, 0, null, true);
+        // Simple fade without slide to avoid layout offset issues
+        AnimationHelper.FadeIn(ContentGrid, TimeSpan.FromMilliseconds(200));
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -173,6 +361,10 @@ public sealed partial class SettingsWindow : Window
             {
                 ViewModel.LoadSessions();
                 UpdateNoSessionsLabel();
+            }
+            else if (ViewModel.SelectedTabIndex == SettingsViewModel.SubscriptionTabIndex)
+            {
+                ViewModel.RefreshSubscriptionCommand.Execute(null);
             }
         }
 
@@ -409,8 +601,22 @@ public sealed partial class SettingsWindow : Window
     public Visibility IsTextVisible(string? text)
         => string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
 
+    /// <summary>x:Bind helper — green dot when a companion device is connected, dim otherwise.</summary>
+    public Microsoft.UI.Xaml.Media.Brush DeviceDotBrush(bool connected)
+        => new Microsoft.UI.Xaml.Media.SolidColorBrush(connected
+            ? Color.FromArgb(0xFF, 0x22, 0xC5, 0x5E)
+            : Color.FromArgb(0x66, 0xFF, 0xFF, 0xFF));
+
     private void Window_Closed(object sender, WindowEventArgs args)
     {
-        ViewModel.Dispose();
+        try
+        {
+            ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            ViewModel.Dispose();
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Core.Error("Failed to dispose settings window", ex);
+        }
     }
 }

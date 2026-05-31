@@ -20,7 +20,7 @@ public sealed partial class OnboardingWindow : Window
 
         Title = "Welcome to Meeting Flow";
         ExtendsContentIntoTitleBar = true;
-        WindowHelper.ApplyModernWindowStyle(this);
+        WindowHelper.ApplyDarkWindowChrome(this);
         WindowHelper.SetWindowSize(this, 580, 680);
 
         // No minimize/maximize for onboarding (macOS parity)
@@ -91,6 +91,9 @@ public sealed partial class OnboardingWindow : Window
             }
             else
             {
+                // Seed the active profile from the values collected during onboarding so
+                // they actually reach the AI runtime (which reads ProfileManager.ActiveProfile).
+                ProfileManager.Shared.SeedFromPreferences();
                 AppPreferences.Shared.OnboardingComplete = true;
                 window.Completed = true;
                 window.Close();
@@ -215,6 +218,13 @@ public sealed partial class OnboardingWindow : Window
                     break;
             }
         }
+
+        /// <summary>
+        /// Copy the onboarding values from AppPreferences into the active UserProfile so
+        /// they shape AI responses. Delegates to ProfileManager.SeedFromPreferences.
+        /// </summary>
+        private static void SeedActiveProfileFromPreferences()
+            => ProfileManager.Shared.SeedFromPreferences();
 
         private static void PopulateRecap(OnboardingWindow window)
         {

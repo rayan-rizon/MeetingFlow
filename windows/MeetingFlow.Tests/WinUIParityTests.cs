@@ -228,7 +228,7 @@ public sealed class WinUiParityTests
             utterance: "Tell me about your experience with distributed systems.",
             category: "Technical");
 
-        Assert.Contains("you are not an AI", interviewPrompt.ToLowerInvariant());
+        Assert.Contains("you are not an ai", interviewPrompt.ToLowerInvariant());
         Assert.Contains("credible, informed colleague in a business meeting", businessPrompt.ToLowerInvariant());
         Assert.NotEqual(interviewPrompt, businessPrompt);
     }

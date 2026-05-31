@@ -70,6 +70,9 @@ public sealed class MeetingSessionService : IDisposable
         }
     }
 
+    /// <summary>Pre-warm the Whisper model (macOS parity — Neural Engine warm-up at launch).</summary>
+    public Task WarmUpAsync() => _speechPipeline.WarmUpAsync();
+
     public async Task StartSessionAsync(bool enableSystemAudio = false)
     {
         if (IsRunning)
@@ -110,6 +113,11 @@ public sealed class MeetingSessionService : IDisposable
 
         _speechPipeline.Stop();
         EventBus.Shared.PublishSessionEvent(new SessionEvent(SessionEventType.Stopped));
+
+        // macOS parity: stopping the meeting generates the post-meeting report and
+        // persists the session (ControlBarView.toggleMeeting → generateReport + saveCurrentSession).
+        var profile = ProfileManager.Shared.ActiveProfile;
+        _responseManager.SaveAndReset(profile.ProfileName, profile.Role, profile.Industry);
     }
 
     public void ClearHistory()

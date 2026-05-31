@@ -67,25 +67,36 @@ public sealed class SystemAudioService : IDisposable
         if (e.BytesRecorded == 0 || _loopback is null) return;
 
         var wf = _loopback.WaveFormat;
-        int channels = wf.Channels;
-        int bytesPerSample = wf.BitsPerSample / 8;
-        int sampleCount = e.BytesRecorded / bytesPerSample;
-        int monoCount = sampleCount / channels;
-        var mono = new float[monoCount];
+        int channels = Math.Max(1, wf.Channels);
+        int bytesPerSample = Math.Max(1, wf.BitsPerSample / 8);
+        int frameBytes = bytesPerSample * channels;
+        int frameCount = e.BytesRecorded / frameBytes;
+        var mono = new float[frameCount];
 
-        // Convert stereo/multi-channel 32-bit float to mono float
-        for (int i = 0; i < sampleCount; i += channels)
+        bool isFloat = wf.Encoding == WaveFormatEncoding.IeeeFloat;
+        bool isPcm16 = wf.Encoding == WaveFormatEncoding.Pcm && wf.BitsPerSample == 16;
+        bool isPcm32 = wf.Encoding == WaveFormatEncoding.Pcm && wf.BitsPerSample == 32;
+
+        // Mix all channels down to mono, decoding per the negotiated sample format.
+        // WASAPI loopback is usually 32-bit IEEE float, but can negotiate 16-bit PCM.
+        for (int frame = 0; frame < frameCount; frame++)
         {
             float sum = 0;
             for (int ch = 0; ch < channels; ch++)
             {
-                int offset = (i + ch) * bytesPerSample;
-                if (offset + 4 <= e.BytesRecorded)
+                int offset = (frame * channels + ch) * bytesPerSample;
+                if (offset + bytesPerSample > e.BytesRecorded) break;
+
+                if (isFloat)
+                    sum += BitConverter.ToSingle(e.Buffer, offset);
+                else if (isPcm16)
+                    sum += BitConverter.ToInt16(e.Buffer, offset) / 32768f;
+                else if (isPcm32)
+                    sum += BitConverter.ToInt32(e.Buffer, offset) / 2147483648f;
+                else if (bytesPerSample == 4) // unknown 32-bit → assume float
                     sum += BitConverter.ToSingle(e.Buffer, offset);
             }
-            int monoIndex = i / channels;
-            if (monoIndex < monoCount)
-                mono[monoIndex] = sum / channels;
+            mono[frame] = sum / channels;
         }
 
         // Resample to 16kHz if needed (WASAPI loopback is usually 48kHz)
@@ -113,6 +124,16 @@ public sealed class SystemAudioService : IDisposable
             OnError?.Invoke($"System audio capture stopped: {e.Exception.Message}");
         }
         IsCapturing = false;
+
+        // Detach handlers and dispose the capture device so a subsequent Start
+        // doesn't accumulate stale subscriptions on a reused object.
+        if (_loopback is not null)
+        {
+            _loopback.DataAvailable -= OnDataAvailable;
+            _loopback.RecordingStopped -= OnRecordingStopped;
+            _loopback.Dispose();
+            _loopback = null;
+        }
     }
 
     /// <summary>Simple linear resampling from one sample rate to another.</summary>

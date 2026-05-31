@@ -18,16 +18,15 @@ namespace MeetingFlow.WinUI.ViewModels;
 /// </summary>
 public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
 {
-    // ── Tab indices (9-tab WinUI layout: Subscription added at 6) ──
+    // ── Tab indices — must match the 6-item sidebar order in SettingsWindow.xaml ──
+    //   0 Interview Setup · 1 Audio & Models · 2 Appearance ·
+    //   3 Mobile Sync · 4 History & Data · 5 Subscription
     public const int ProfileTabIndex = 0;
-    public const int AiTabIndex = 1;
-    public const int AudioTabIndex = 2;
-    public const int AppearanceTabIndex = 3;
-    public const int PrivacyTabIndex = 4;
-    public const int HistoryTabIndex = 5;
-    public const int SubscriptionTabIndex = 6;
-    public const int MobileSyncTabIndex = 7;
-    public const int AboutTabIndex = 8;
+    public const int AudioTabIndex = 1;
+    public const int AppearanceTabIndex = 2;
+    public const int MobileSyncTabIndex = 3;
+    public const int HistoryTabIndex = 4;
+    public const int SubscriptionTabIndex = 5;
 
     private int _selectedTabIndex;
     private string _promoCode = string.Empty;
@@ -53,8 +52,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
             if (!string.IsNullOrWhiteSpace(planId))
                 _ = OpenUpgradeUrlAsync(planId);
         });
-        OpenBillingPortalCommand = new WinUIRelayCommand(() =>
-            Process.Start(new ProcessStartInfo { FileName = "https://billing.stripe.com/p/login/test", UseShellExecute = true }));
+        OpenBillingPortalCommand = new WinUIRelayCommand(() => _ = OpenBillingPortalAsync());
 
         DeleteSessionCommand = new WinUIRelayCommand<SessionHistoryItem>(item =>
         {
@@ -71,10 +69,19 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
             SelectedSession = item;
         });
 
+        CopyConnectionLinkCommand = new WinUIRelayCommand(CopyConnectionLink);
+
         SupabaseService.Shared.PropertyChanged += HandleSupabaseStateChanged;
-        EventBus.Shared.OnResponseComplete += _ => OnPropertyChanged(nameof(SessionStatsText));
-        EventBus.Shared.OnSessionEvent += _ => OnPropertyChanged(nameof(SessionStatsText));
+        SubscriptionService.Shared.PropertyChanged += HandleSubscriptionChanged;
+        LocalWebServer.Shared.PropertyChanged += HandleCompanionServerChanged;
+        EventBus.Shared.OnResponseComplete += HandleSessionStatsEvent;
+        EventBus.Shared.OnSessionEvent += HandleSessionStatsEvent;
+
+        RebuildPlanCards();
     }
+
+    private void HandleSessionStatsEvent(ResponseCompleteEvent _) => OnPropertyChanged(nameof(SessionStatsText));
+    private void HandleSessionStatsEvent(SessionEvent _) => OnPropertyChanged(nameof(SessionStatsText));
 
     /// <summary>Load sessions from disk — call when the History tab becomes visible.</summary>
     public void LoadSessions()
@@ -156,49 +163,102 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     public ICommand SelectSessionCommand { get; }
 
     // ── Profile ───────────────────────────────────────────────
+    //
+    // IMPORTANT: Interview-setup / persona fields are persisted to the ACTIVE
+    // PROFILE (ProfileManager), not to AppPreferences. The AI runtime
+    // (ConversationContextManager + WindowsResponseManager) reads exclusively from
+    // ProfileManager.Shared.ActiveProfile, so writing here is what actually shapes
+    // generated responses — matching macOS, where the settings panel binds directly
+    // to the active UserProfile. (Previously these wrote to AppPreferences and never
+    // reached the AI.)
+
+    /// <summary>Mutate the active profile in place, persist it, and invalidate the
+    /// cached system prompt so the next response reflects the change immediately.</summary>
+    private static void UpdateActiveProfile(Action<UserProfileModel> mutate)
+    {
+        var profile = ProfileManager.Shared.ActiveProfile;
+        mutate(profile);
+        ProfileManager.Shared.SaveProfile(profile);
+        ConversationContextManager.Shared.InvalidateSystemPromptCache();
+    }
+
+    /// <summary>Re-raise change notifications for every profile-backed field.
+    /// Called after resume auto-fill mutates the active profile out-of-band.</summary>
+    public void RefreshProfileFields()
+    {
+        OnPropertyChanged(nameof(Role));
+        OnPropertyChanged(nameof(CompanyName));
+        OnPropertyChanged(nameof(JobDescription));
+        OnPropertyChanged(nameof(JobPostURL));
+        OnPropertyChanged(nameof(ResumeText));
+        OnPropertyChanged(nameof(ExtraContext));
+        OnPropertyChanged(nameof(Tone));
+        OnPropertyChanged(nameof(ResponseLength));
+        OnPropertyChanged(nameof(MeetingType));
+        OnPropertyChanged(nameof(InterviewLanguage));
+        OnPropertyChanged(nameof(SelectedOutputLanguageOption));
+        OnPropertyChanged(nameof(UseBulletPoints));
+        OnPropertyChanged(nameof(SimpleLanguage));
+    }
+
     public string ProfileName
     {
+        // Display name for the profile chip lives in AppPreferences (macOS UserName).
         get => AppPreferences.Shared.UserName;
         set { AppPreferences.Shared.UserName = value; OnPropertyChanged(); }
     }
 
     public string Role
     {
-        get => AppPreferences.Shared.JobRole;
-        set { AppPreferences.Shared.JobRole = value; OnPropertyChanged(); }
+        get => ProfileManager.Shared.ActiveProfile.Role;
+        set { UpdateActiveProfile(p => p.Role = value ?? string.Empty); OnPropertyChanged(); }
     }
 
     public string CompanyName
     {
-        get => AppPreferences.Shared.CompanyName;
-        set { AppPreferences.Shared.CompanyName = value; OnPropertyChanged(); }
+        get => ProfileManager.Shared.ActiveProfile.CompanyName;
+        set { UpdateActiveProfile(p => p.CompanyName = value ?? string.Empty); OnPropertyChanged(); }
     }
 
     public string JobDescription
     {
-        get => AppPreferences.Shared.JobDescription;
-        set { AppPreferences.Shared.JobDescription = value; OnPropertyChanged(); }
+        get => ProfileManager.Shared.ActiveProfile.JobDescription;
+        set { UpdateActiveProfile(p => p.JobDescription = value ?? string.Empty); OnPropertyChanged(); }
+    }
+
+    public string JobPostURL
+    {
+        get => ProfileManager.Shared.ActiveProfile.JobPostURL;
+        set { UpdateActiveProfile(p => p.JobPostURL = value ?? string.Empty); OnPropertyChanged(); }
     }
 
     public string ResumeText
     {
-        get => AppPreferences.Shared.ResumeText;
-        set { AppPreferences.Shared.ResumeText = value; OnPropertyChanged(); }
+        get => ProfileManager.Shared.ActiveProfile.ResumeText;
+        set { UpdateActiveProfile(p => p.ResumeText = value ?? string.Empty); OnPropertyChanged(); }
     }
 
-    // ── AI Model Options ──────────────────────────────────────
+    public string ExtraContext
+    {
+        get => ProfileManager.Shared.ActiveProfile.ExtraContext;
+        set { UpdateActiveProfile(p => p.ExtraContext = value ?? string.Empty); OnPropertyChanged(); }
+    }
+
+    // ── AI Model Options (macOS GeminiModel.allCases parity) ──
     public List<string> ModelOptions { get; } =
     [
+        "gemini-2.5-flash-lite",
+        "gemini-2.0-flash",
         "gemini-2.5-flash",
         "gemini-2.5-pro",
-        "gemini-2.0-flash",
-        "gemini-2.5-flash-lite",
+        "gemini-3.0-flash",
+        "gemini-3.0-pro",
     ];
 
     public string SelectedModel
     {
         get => AppPreferences.Shared.SelectedModel;
-        set { AppPreferences.Shared.SelectedModel = value; OnPropertyChanged(); }
+        set { if (value is not null) { AppPreferences.Shared.SelectedModel = value; OnPropertyChanged(); } }
     }
 
     public bool AdaptiveModelSelection
@@ -213,54 +273,148 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         set { AppPreferences.Shared.AutoSuggest = value; OnPropertyChanged(); }
     }
 
-    // ── Response Style ────────────────────────────────────────
+    // ── Response Style (macOS ResponseTone.allCases parity) ───
     public List<string> ToneOptions { get; } =
     [
-        "Balanced", "Formal & Professional", "Friendly & Casual",
-        "Highly Technical", "Executive/Strategic"
+        "Formal & Professional", "Friendly & Casual",
+        "Highly Technical", "Executive/Strategic", "Balanced"
     ];
 
+    // macOS ResponseLength.allCases
     public List<string> ResponseLengthOptions { get; } =
     [
         "Concise & Direct", "Detailed & Thorough", "Comprehensive"
     ];
 
+    // macOS MeetingType.allCases (7 cases) — display names.
     public List<string> MeetingTypeOptions { get; } =
     [
-        "Interview", "Business Meeting", "Casual Conversation",
-        "Presentation/Speech", "Networking Event", "Sales / Client Meeting",
-        "Team Sync / Standup", "1:1 Meeting", "Brainstorming / Ideation",
-        "Project Planning", "Training / Workshop", "Customer Support / Success", "General"
+        "Interview", "Business Meeting", "Client / Support Call",
+        "Presentation / Workshop", "Casual Conversation",
+        "Brainstorming / Ideation", "General"
     ];
 
     public string Tone
     {
-        get => AppPreferences.Shared.ResponseTone;
-        set { AppPreferences.Shared.ResponseTone = value; OnPropertyChanged(); }
+        get => ProfileManager.Shared.ActiveProfile.Tone;
+        set { if (value is not null) { UpdateActiveProfile(p => p.Tone = value); OnPropertyChanged(); } }
+    }
+
+    /// <summary>
+    /// Apply a tone selection coming from the ComboBox SelectionChanged handler.
+    /// Code-behind drives this (rather than a TwoWay x:Bind SelectedItem) so the model
+    /// write never re-enters the binding engine synchronously inside SelectionChanged —
+    /// that re-entrancy was crashing the Settings window.
+    /// </summary>
+    public void SetTone(string? value)
+    {
+        if (string.IsNullOrEmpty(value) || value == ProfileManager.Shared.ActiveProfile.Tone) return;
+        UpdateActiveProfile(p => p.Tone = value);
     }
 
     public string ResponseLength
     {
-        get => AppPreferences.Shared.ResponseLength;
-        set { AppPreferences.Shared.ResponseLength = value; OnPropertyChanged(); }
+        get => ProfileManager.Shared.ActiveProfile.ResponseLength;
+        set { if (value is not null) { UpdateActiveProfile(p => p.ResponseLength = value); OnPropertyChanged(); } }
+    }
+
+    public void SetResponseLength(string? value)
+    {
+        if (string.IsNullOrEmpty(value) || value == ProfileManager.Shared.ActiveProfile.ResponseLength) return;
+        UpdateActiveProfile(p => p.ResponseLength = value);
     }
 
     public string MeetingType
     {
-        get => AppPreferences.Shared.MeetingType;
-        set { AppPreferences.Shared.MeetingType = value; OnPropertyChanged(); }
+        get => ProfileManager.Shared.ActiveProfile.MeetingType;
+        set { if (value is not null) { UpdateActiveProfile(p => p.MeetingType = value); OnPropertyChanged(); } }
+    }
+
+    public void SetMeetingType(string? value)
+    {
+        if (string.IsNullOrEmpty(value) || value == ProfileManager.Shared.ActiveProfile.MeetingType) return;
+        UpdateActiveProfile(p => p.MeetingType = value);
+    }
+
+    // ── Output / Interview Language (macOS SupportedLanguage.all) ──
+    public List<SupportedLanguageOption> OutputLanguageOptions { get; } = SupportedLanguageOption.All;
+
+    public string InterviewLanguage
+    {
+        get => ProfileManager.Shared.ActiveProfile.InterviewLanguage;
+        set { if (value is not null) { UpdateActiveProfile(p => p.InterviewLanguage = value); OnPropertyChanged(); } }
+    }
+
+    public void SetInterviewLanguage(string? code)
+    {
+        if (string.IsNullOrEmpty(code) || code == ProfileManager.Shared.ActiveProfile.InterviewLanguage) return;
+        UpdateActiveProfile(p => p.InterviewLanguage = code);
+    }
+
+    /// <summary>Two-way binding adapter mapping the language picker's selected option
+    /// to the stored <see cref="InterviewLanguage"/> code.</summary>
+    public SupportedLanguageOption? SelectedOutputLanguageOption
+    {
+        get => OutputLanguageOptions.FirstOrDefault(o =>
+                   string.Equals(o.Code, InterviewLanguage, StringComparison.OrdinalIgnoreCase))
+               ?? OutputLanguageOptions[0];
+        set
+        {
+            if (value is not null)
+            {
+                InterviewLanguage = value.Code;
+                OnPropertyChanged();
+            }
+        }
     }
 
     public bool UseBulletPoints
     {
-        get => AppPreferences.Shared.UseBulletPoints;
-        set { AppPreferences.Shared.UseBulletPoints = value; OnPropertyChanged(); }
+        get => ProfileManager.Shared.ActiveProfile.UseBulletPoints;
+        set { UpdateActiveProfile(p => p.UseBulletPoints = value); OnPropertyChanged(); }
     }
 
     public bool SimpleLanguage
     {
-        get => AppPreferences.Shared.SimpleLanguage;
-        set { AppPreferences.Shared.SimpleLanguage = value; OnPropertyChanged(); }
+        get => ProfileManager.Shared.ActiveProfile.SimpleLanguage;
+        set { UpdateActiveProfile(p => p.SimpleLanguage = value); OnPropertyChanged(); }
+    }
+
+    // ── SelectionChanged-driven setters (no self-notify → no binding re-entrancy) ──
+    public void SetSelectedModel(string? value)
+    {
+        if (string.IsNullOrEmpty(value) || value == AppPreferences.Shared.SelectedModel) return;
+        AppPreferences.Shared.SelectedModel = value;
+    }
+
+    public void SetSelectedSTTEngineByIndex(int index)
+    {
+        var value = index == 1 ? "gpt4o_mini_transcribe" : "whisper";
+        if (value == AppPreferences.Shared.TranscriptionEngine) return;
+        AppPreferences.Shared.TranscriptionEngine = value;
+        OnPropertyChanged(nameof(ShowWhisperModelSelector));
+        OnPropertyChanged(nameof(SelectedSTTEngineDescription));
+        OnPropertyChanged(nameof(SelectedSTTEngineAccuracy));
+        OnPropertyChanged(nameof(SelectedSTTEngineLatency));
+    }
+
+    public void SetSelectedWhisperModel(string? value)
+    {
+        if (string.IsNullOrEmpty(value) || value == AppPreferences.Shared.SelectedWhisperModel) return;
+        AppPreferences.Shared.SelectedWhisperModel = value;
+    }
+
+    public void SetMeetingAudioLanguage(string? value)
+    {
+        if (string.IsNullOrEmpty(value) || value == AppPreferences.Shared.MeetingAudioLanguage) return;
+        AppPreferences.Shared.MeetingAudioLanguage = value;
+    }
+
+    public void SetTheme(string? value)
+    {
+        if (string.IsNullOrEmpty(value) || value == AppPreferences.Shared.Theme) return;
+        AppPreferences.Shared.Theme = value;
+        ThemeManager.SetTheme(value);
     }
 
     // ── STT Engine ────────────────────────────────────────────
@@ -274,13 +428,26 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         "Local Whisper Model", "GPT-4o-mini (Cloud)"
     ];
 
+    /// <summary>
+    /// Index into <see cref="STTEngineDisplayOptions"/> bound by the engine picker.
+    /// Maps display label ⇄ canonical engine raw value stored in preferences, so the
+    /// ComboBox actually persists the selection (previously it had no binding).
+    /// </summary>
+    public int SelectedSTTEngineIndex
+    {
+        get => string.Equals(SelectedSTTEngine, "gpt4o_mini_transcribe", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+        set => SelectedSTTEngine = value == 1 ? "gpt4o_mini_transcribe" : "whisper";
+    }
+
     public string SelectedSTTEngine
     {
         get => AppPreferences.Shared.TranscriptionEngine;
         set
         {
+            if (value is null) return;
             AppPreferences.Shared.TranscriptionEngine = value;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(SelectedSTTEngineIndex));
             OnPropertyChanged(nameof(ShowWhisperModelSelector));
             OnPropertyChanged(nameof(SelectedSTTEngineDescription));
             OnPropertyChanged(nameof(SelectedSTTEngineAccuracy));
@@ -365,7 +532,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     public string MeetingAudioLanguage
     {
         get => AppPreferences.Shared.MeetingAudioLanguage;
-        set { AppPreferences.Shared.MeetingAudioLanguage = value; OnPropertyChanged(); }
+        set { if (value is not null) { AppPreferences.Shared.MeetingAudioLanguage = value; OnPropertyChanged(); } }
     }
 
     // ── Appearance ────────────────────────────────────────────
@@ -431,6 +598,113 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         set { AppPreferences.Shared.EnableProcessDisguise = value; OnPropertyChanged(); }
     }
 
+    // ── Mobile Sync / Companion (macOS MobileSyncView parity) ──
+    public ICommand CopyConnectionLinkCommand { get; }
+
+    public bool CompanionModeEnabled
+    {
+        get => AppPreferences.Shared.CompanionModeEnabled;
+        set
+        {
+            if (AppPreferences.Shared.CompanionModeEnabled == value) return;
+            AppPreferences.Shared.CompanionModeEnabled = value;
+            if (value) LocalWebServer.Shared.Start();
+            else LocalWebServer.Shared.Stop();
+            OnPropertyChanged();
+            RefreshCompanionState();
+        }
+    }
+
+    public bool IsCompanionRunning => LocalWebServer.Shared.IsRunning;
+
+    /// <summary>Show the QR/connection block only after the server is actually listening.</summary>
+    public bool ShowCompanionDetails => CompanionModeEnabled && LocalWebServer.Shared.IsRunning;
+
+    /// <summary>Show a spinner while the server is starting up.</summary>
+    public bool ShowCompanionSpinner => CompanionModeEnabled && !LocalWebServer.Shared.IsRunning;
+
+    public string CompanionUrlText => LocalWebServer.Shared.LocalUrl?.ToString() ?? string.Empty;
+
+    public Microsoft.UI.Xaml.Media.Imaging.BitmapImage? CompanionQrImage { get; private set; }
+
+    public int CompanionConnectedDevices => LocalWebServer.Shared.ConnectedDevices;
+
+    public string CompanionDeviceStatusText => CompanionConnectedDevices == 0
+        ? "No devices connected"
+        : $"{CompanionConnectedDevices} connected";
+
+    public bool HasCompanionDevices => CompanionConnectedDevices > 0;
+
+    private void HandleCompanionServerChanged(object? sender, PropertyChangedEventArgs e)
+        => RefreshCompanionState();
+
+    private void RefreshCompanionState()
+    {
+        RebuildCompanionQr();
+        OnPropertyChanged(nameof(IsCompanionRunning));
+        OnPropertyChanged(nameof(ShowCompanionDetails));
+        OnPropertyChanged(nameof(ShowCompanionSpinner));
+        OnPropertyChanged(nameof(CompanionUrlText));
+        OnPropertyChanged(nameof(CompanionConnectedDevices));
+        OnPropertyChanged(nameof(CompanionDeviceStatusText));
+        OnPropertyChanged(nameof(HasCompanionDevices));
+    }
+
+    private async void RebuildCompanionQr()
+    {
+        var url = LocalWebServer.Shared.LocalUrl?.ToString();
+        if (string.IsNullOrEmpty(url))
+        {
+            CompanionQrImage = null;
+            OnPropertyChanged(nameof(CompanionQrImage));
+            return;
+        }
+
+        try
+        {
+            using var generator = new QRCoder.QRCodeGenerator();
+            using var data = generator.CreateQrCode(url, QRCoder.QRCodeGenerator.ECCLevel.M);
+            var pngQr = new QRCoder.PngByteQRCode(data);
+            var pngBytes = pngQr.GetGraphic(10);
+
+            var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
+            using (var writer = new Windows.Storage.Streams.DataWriter(stream))
+            {
+                writer.WriteBytes(pngBytes);
+                await writer.StoreAsync();
+                await writer.FlushAsync();
+                writer.DetachStream();
+            }
+            stream.Seek(0);
+
+            var image = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
+            await image.SetSourceAsync(stream);
+            CompanionQrImage = image;
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Core.Error("Failed to build companion QR code", ex);
+            CompanionQrImage = null;
+        }
+        OnPropertyChanged(nameof(CompanionQrImage));
+    }
+
+    private void CopyConnectionLink()
+    {
+        var url = LocalWebServer.Shared.LocalUrl?.ToString();
+        if (string.IsNullOrEmpty(url)) return;
+        try
+        {
+            var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
+            package.SetText(url);
+            Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Core.Error("Failed to copy companion link", ex);
+        }
+    }
+
     // ── Auth / Account ────────────────────────────────────────
     public bool IsAuthenticated => SupabaseService.Shared.IsAuthenticated;
     public string CurrentUserEmail => SupabaseService.Shared.CurrentUser?.Email ?? "—";
@@ -477,14 +751,87 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         private set => SetField(ref _profileParseStatus, value);
     }
 
-    public string PlanBadgeText => "FREE";
-    public string PlanNameText => "Free Plan";
-    public string PlanDescriptionText => "25 questions per month";
-    public string QuestionsUsedText => "0 / 25";
-    public string CreditsUsedText => "0 min";
-    public string ResetDateText => "Auto-renews next month";
-    public string UsagePercentText => "0%";
-    public double UsageProgressBarValue => 0.0;
+    // ── Subscription Display (live, from SubscriptionService) ──
+    private SubscriptionService Sub => SubscriptionService.Shared;
+
+    /// <summary>
+    /// Plan comparison cards rendered in the Subscription tab. Populated from the live
+    /// Supabase plan list (SubscriptionService.AllPlans) — identical source to macOS
+    /// SubscriptionView.planComparisonSection. Falls back to the canonical default plans
+    /// when the network list has not loaded yet, so the cards are never empty or wrong.
+    /// </summary>
+    public ObservableCollection<PlanCardModel> PlanCards { get; } = [];
+
+    private void RebuildPlanCards()
+    {
+        PlanCards.Clear();
+        foreach (var card in PlanCardModel.Build(Sub))
+            PlanCards.Add(card);
+    }
+
+    public string PlanBadgeText => Sub.PlanId switch
+    {
+        "starter" => "STARTER",
+        "pro" => "PRO",
+        "unlimited" => "PREMIUM",
+        _ => "FREE"
+    };
+
+    public string PlanNameText => Sub.CurrentPlan?.Name ?? "Free Plan";
+
+    public string PlanDescriptionText
+    {
+        get
+        {
+            var limit = Sub.CurrentPlan?.UsageLimitMinutes ?? 20;
+            if (limit < 0) return "Unlimited usage";
+            return Sub.IsFreePlan ? "25 questions per month" : $"{limit} minutes per month";
+        }
+    }
+
+    public string QuestionsUsedText
+    {
+        get
+        {
+            var requests = Sub.UsageSummary?.TotalRequests ?? 0;
+            return Sub.IsFreePlan ? $"{requests} / 25" : $"{requests}";
+        }
+    }
+
+    public string CreditsUsedText
+    {
+        get
+        {
+            var used = (int)Math.Round(Sub.MinutesUsed + Sub.PendingLocalMinutes);
+            return $"{used} min";
+        }
+    }
+
+    public string ResetDateText
+    {
+        get
+        {
+            if (Sub.Subscription?.CurrentPeriodEnd is { } end && DateTimeOffset.TryParse(end, out var dt))
+                return dt.LocalDateTime.ToString("MMM d");
+            return "Auto-renews next month";
+        }
+    }
+
+    public string UsagePercentText => $"{(int)Math.Round(Sub.UsagePercent * 100)}%";
+    public double UsageProgressBarValue => Math.Clamp(Sub.UsagePercent * 100, 0, 100);
+
+    private void HandleSubscriptionChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        OnPropertyChanged(nameof(PlanBadgeText));
+        OnPropertyChanged(nameof(PlanNameText));
+        OnPropertyChanged(nameof(PlanDescriptionText));
+        OnPropertyChanged(nameof(QuestionsUsedText));
+        OnPropertyChanged(nameof(CreditsUsedText));
+        OnPropertyChanged(nameof(ResetDateText));
+        OnPropertyChanged(nameof(UsagePercentText));
+        OnPropertyChanged(nameof(UsageProgressBarValue));
+        RebuildPlanCards();
+    }
 
     // ── Command Implementations ───────────────────────────────
     private static void OpenAuthWindow()
@@ -494,7 +841,14 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
 
     private static async void SignOut()
     {
-        await SupabaseService.Shared.SignOutAsync();
+        try
+        {
+            await SupabaseService.Shared.SignOutAsync();
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Core.Error("Sign out failed", ex);
+        }
     }
 
     private static void ClearCache()
@@ -524,9 +878,21 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         PromoMessage = string.Empty;
         try
         {
-            await Task.Delay(500); // Placeholder — call SubscriptionService
-            PromoMessage = "Promo code applied.";
-            PromoIsSuccess = true;
+            var (isValid, discountPercent, errorMessage) =
+                await SubscriptionService.Shared.ValidatePromoCodeAsync(PromoCode);
+
+            if (isValid)
+            {
+                PromoMessage = discountPercent is > 0
+                    ? $"Promo applied — {discountPercent}% off. Continue to checkout to use it."
+                    : "Promo code is valid. Continue to checkout to use it.";
+                PromoIsSuccess = true;
+            }
+            else
+            {
+                PromoMessage = string.IsNullOrWhiteSpace(errorMessage) ? "Invalid promo code." : errorMessage;
+                PromoIsSuccess = false;
+            }
         }
         catch (Exception ex)
         {
@@ -539,19 +905,50 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     private async void RefreshSubscription()
     {
         if (!IsAuthenticated) return;
-        await Task.Delay(200); // Placeholder — call SubscriptionService
+        try
+        {
+            await SubscriptionService.Shared.RefreshAsync();
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Core.Error("Refresh subscription failed", ex);
+        }
         OnPropertyChanged(nameof(AccountStatusText));
+        HandleSubscriptionChanged(this, new PropertyChangedEventArgs(null));
     }
 
     private async Task OpenUpgradeUrlAsync(string planId)
     {
-        _ = planId;
-        await Task.CompletedTask;
-        Process.Start(new ProcessStartInfo
+        try
         {
-            FileName = "https://meetingflow.app/upgrade",
-            UseShellExecute = true
-        });
+            var url = await SubscriptionService.Shared.CreateCheckoutUrlAsync(
+                planId,
+                promoCode: string.IsNullOrWhiteSpace(PromoCode) ? null : PromoCode);
+            Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Core.Error("Failed to open checkout", ex);
+            // Fall back to the marketing upgrade page so the button is never a dead end.
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = "https://meetingflow.app/upgrade",
+                UseShellExecute = true
+            });
+        }
+    }
+
+    private async Task OpenBillingPortalAsync()
+    {
+        try
+        {
+            var url = await SubscriptionService.Shared.CreatePortalUrlAsync();
+            Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Core.Error("Failed to open billing portal", ex);
+        }
     }
 
     private void HandleSupabaseStateChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -565,6 +962,10 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     public void Dispose()
     {
         SupabaseService.Shared.PropertyChanged -= HandleSupabaseStateChanged;
+        SubscriptionService.Shared.PropertyChanged -= HandleSubscriptionChanged;
+        LocalWebServer.Shared.PropertyChanged -= HandleCompanionServerChanged;
+        EventBus.Shared.OnResponseComplete -= HandleSessionStatsEvent;
+        EventBus.Shared.OnSessionEvent -= HandleSessionStatsEvent;
     }
 
     private void OnPropertyChanged([CallerMemberName] string? name = null)

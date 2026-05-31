@@ -104,26 +104,33 @@ public final class NetworkMonitorService: @unchecked Sendable {
         URLSession.shared.dataTask(with: request) { [weak self] _, response, error in
             guard let self = self else { return }
 
-            if error != nil {
-                self.qualityTier = .poor
-                self.lastLatencyMs = 999
-            } else {
-                let latencyMs = Int(Date().timeIntervalSince(start) * 1000)
-                self.lastLatencyMs = latencyMs
-                self.qualityTier = NetworkQualityTier.from(latencyMs: latencyMs)
-            }
+            // Marshal all field mutations onto the private serial queue so they don't
+            // race with the NWPathMonitor handler / latency timer (which also use `queue`).
+            self.queue.async {
+                if error != nil {
+                    self.qualityTier = .poor
+                    self.lastLatencyMs = 999
+                } else {
+                    let latencyMs = Int(Date().timeIntervalSince(start) * 1000)
+                    self.lastLatencyMs = latencyMs
+                    self.qualityTier = NetworkQualityTier.from(latencyMs: latencyMs)
+                }
 
-            // Update adaptive model selector
-            Task {
-                await AdaptiveModelSelector.shared.updateNetworkQuality(self.qualityTier)
-            }
+                let tier = self.qualityTier
+                let latency = self.lastLatencyMs
 
-            // Publish quality change
-            EventBus.shared.publish(.networkQualityChanged(tier: self.qualityTier))
+                // Update adaptive model selector
+                Task {
+                    await AdaptiveModelSelector.shared.updateNetworkQuality(tier)
+                }
 
-            // Warn if latency exceeds threshold
-            if self.lastLatencyMs > AppConfig.networkLatencyWarningMs {
-                AppLogger.network.warning("Network latency high: \(self.lastLatencyMs, privacy: .public)ms (tier: \(self.qualityTier.rawValue, privacy: .public))")
+                // Publish quality change
+                EventBus.shared.publish(.networkQualityChanged(tier: tier))
+
+                // Warn if latency exceeds threshold
+                if latency > AppConfig.networkLatencyWarningMs {
+                    AppLogger.network.warning("Network latency high: \(latency, privacy: .public)ms (tier: \(tier.rawValue, privacy: .public))")
+                }
             }
         }.resume()
     }

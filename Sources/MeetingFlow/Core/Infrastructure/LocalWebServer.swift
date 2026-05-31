@@ -457,7 +457,24 @@ public final class LocalWebServer: ObservableObject {
             return false
         }
 
-        return receivedSecret == pairingSecret
+        return Self.constantTimeEquals(receivedSecret, pairingSecret)
+    }
+
+    /// Length-independent, content fixed-time string comparison to avoid leaking the
+    /// pairing secret through comparison timing.
+    nonisolated private static func constantTimeEquals(_ a: String, _ b: String) -> Bool {
+        let lhs = Array(a.utf8)
+        let rhs = Array(b.utf8)
+        var diff = lhs.count ^ rhs.count
+        let maxCount = max(lhs.count, rhs.count)
+        var i = 0
+        while i < maxCount {
+            let x = i < lhs.count ? Int(lhs[i]) : 0
+            let y = i < rhs.count ? Int(rhs[i]) : 0
+            diff |= x ^ y
+            i += 1
+        }
+        return diff == 0
     }
 
     nonisolated private static func requestTarget(from request: String) -> String? {

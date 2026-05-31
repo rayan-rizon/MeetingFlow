@@ -267,6 +267,10 @@ struct OverlayView: View {
         .onDisappear {
             responseAutoScrollTask?.cancel()
             responseAutoScrollTask = nil
+            // Stop the repeating teleprompter timer so it doesn't keep firing
+            // (and capturing the scroll proxy) after the overlay goes away.
+            teleprompterTimer?.invalidate()
+            teleprompterTimer = nil
         }
     }
 

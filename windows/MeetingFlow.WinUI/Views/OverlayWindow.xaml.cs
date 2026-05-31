@@ -7,6 +7,8 @@ using Microsoft.UI.Composition;
 using Microsoft.UI.Input;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.Foundation;
@@ -22,15 +24,42 @@ namespace MeetingFlow.WinUI.Views;
 /// </summary>
 public sealed partial class OverlayWindow : Window
 {
+    private const int CompactBarWidth = 860;
+    private const int MinimizedBarWidth = 110;
+    private const int CompactBarHeight = 44;
+    private const int MinimizedBarHeight = 32;
+    private const int MinExpandedHeight = 250;
+
     public OverlayViewModel ViewModel { get; }
+
+    // Screen-capture pipeline VM (capture → analyze → solve) mirrored into the code panel.
+    private readonly ScreenCaptureViewModel _screenCapture;
 
     // Resize state
     private bool _isResizing;
     private Point _resizeStartPointer;
     private Windows.Graphics.SizeInt32 _resizeStartSize;
 
+    // Manual drag state. Native caption dragging is disabled so the window can be borderless.
+    private bool _isDraggingWindow;
+    private PointInt32 _lastDragCursor;
+
     // Composition for orb animations
     private Compositor? _compositor;
+
+    // ── Height animation (macOS spring(0.4, 0.8) parity) ──
+    // We animate the WINDOW height ourselves because SetWindowPos is instant.
+    // Without this, expanding the overlay snaps the window to its target height
+    // in a single frame while the content slides in over 280ms — that mismatch
+    // is what reads as "the overlay is growing" to the user.
+    private DispatcherTimer? _heightAnimTimer;
+    private double _heightAnimStart;
+    private double _heightAnimTarget;
+    private int _heightAnimWidth;
+    private System.Diagnostics.Stopwatch? _heightAnimClock;
+    private TimeSpan _heightAnimDuration;
+    private Action? _heightAnimCompleted;
+    private bool _isAnimatingHeight;
 
     // Orb colors per state
     private static readonly Color OrbIdle = Color.FromArgb(255, 160, 160, 160);
@@ -58,8 +87,8 @@ public sealed partial class OverlayWindow : Window
         {
             presenter.IsMinimizable = false;
             presenter.IsMaximizable = false;
-            // NOTE: Do NOT call SetBorderAndTitleBar(false,false) — it strips WS_CAPTION
-            // which breaks WM_NCLBUTTONDOWN dragging and causes client-area clipping.
+            presenter.SetBorderAndTitleBar(false, false);
+            // Manual pointer dragging replaces native caption dragging.
         }
 
         // ── Collapse title bar to 0px so content fills the full window with no chrome ──
@@ -79,9 +108,11 @@ public sealed partial class OverlayWindow : Window
         // ── Apply DWM rounded corners + dark title bar ──
         WindowHelper.ApplyModernWindowStyle(this, isTransient: true);
 
-        // ── Apply real background blur (macOS .thinMaterial parity) ──
-        bool isDark = ThemeManager.IsDark;
-        WindowHelper.ApplyAcrylicBackdrop(this, isDark);
+        // ── NO DesktopAcrylicController here. ──
+        // The Composition-based acrylic isn't clipped by SetWindowRgn, so it paints a
+        // rectangular gray patch BEYOND the rounded pill — visible as the "gray bar"
+        // bug. Instead, the XAML Border with a solid dark OverlayBg + WS_POPUP rounded
+        // region gives a clean rounded pill with no rectangular bleed.
 
         // ── Non-activating tool window (macOS NSPanel parity) ──
         WindowHelper.SetToolWindow(this);
@@ -89,9 +120,32 @@ public sealed partial class OverlayWindow : Window
         // ── Always on top (macOS .floating window level) ──
         WindowHelper.SetTopmost(this, true);
 
+        // ── Strip ALL window chrome (macOS NSPanel.borderless parity) ──
+        // OverlappedPresenter.SetBorderAndTitleBar leaves a 1–2 px DWM rectangle
+        // around the rounded XAML pill. Converting the HWND to WS_POPUP removes
+        // every pixel of OS chrome so SetWindowRgn cleanly defines the shape.
+        WindowHelper.MakeBorderlessPopup(this);
+
         // ── Start compact: ControlBar only (~56px), minimum width 540 ──
-        var savedWidth = Math.Max(540, (int)AppPreferences.Shared.OverlayWidth);
-        WindowHelper.SetWindowSize(this, savedWidth, 56);
+        var savedWidth = Math.Max(CompactBarWidth, Math.Min(1200, (int)AppPreferences.Shared.OverlayWidth));
+        var savedHeight = Math.Max(MinExpandedHeight, Math.Min(1000, (int)AppPreferences.Shared.OverlayHeight));
+        if (ViewModel.IsBarMinimized && !ViewModel.IsExpanded)
+            SetLogicalWindowSize(MinimizedBarWidth, MinimizedBarHeight);
+        else if (ViewModel.IsExpanded)
+            SetLogicalWindowSize(savedWidth, savedHeight);
+        else
+            SetLogicalWindowSize(CompactBarWidth, CompactBarHeight);
+
+        // OverlayContentBorder visibility is code-driven (see OnExpansionChanged).
+        OverlayContentBorder.Visibility = ViewModel.IsExpanded
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+
+        // Position at top-center of the primary display (macOS:
+        //   xPos = screenFrame.origin.x + (screenFrame.width - width) / 2
+        //   yPos = screenFrame.maxY - height - 20
+        // — the WinUI Y-axis is top-down so we just offset 20pt from the top).
+        PositionWindowAtTopCenter();
 
         // ── Stealth mode ──
         if (AppPreferences.Shared.StealthMode)
@@ -107,6 +161,12 @@ public sealed partial class OverlayWindow : Window
         ViewModel.ExpansionChanged += OnExpansionChanged;
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
 
+        // ── Screen-capture → code panel wiring (macOS CodePanelView parity) ──
+        // ScreenCaptureViewModel runs the capture→analyze→solve pipeline; mirror its
+        // results into the overlay's CodePanelView and toggle ShowCodePanel.
+        _screenCapture = ScreenCaptureViewModel.Shared;
+        _screenCapture.PropertyChanged += OnScreenCapturePropertyChanged;
+
         // ── Get compositor for animations ──
         _compositor = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(MainContainer).Compositor;
 
@@ -120,9 +180,18 @@ public sealed partial class OverlayWindow : Window
         // reliable than WM_NCLBUTTONDOWN especially with extended title bar.
         MainContainer.Loaded += (_, _) => RefreshDragRegion();
         this.SizeChanged += (_, _) => RefreshDragRegion();
+        ControlBarDragArea.PointerPressed += ControlBarDragArea_PointerPressed;
+        ControlBarDragArea.PointerMoved += ControlBarDragArea_PointerMoved;
+        ControlBarDragArea.PointerReleased += ControlBarDragArea_PointerReleased;
+        ControlBarDragArea.PointerCanceled += ControlBarDragArea_PointerCanceled;
+        ControlBarDragArea.PointerCaptureLost += ControlBarDragArea_PointerCaptureLost;
 
         // ── Wire bar minimize handler ──
         ViewModel.BarMinimizedChanged += OnBarMinimizedChanged;
+
+        // ── Apply initial overlay opacity from preferences and listen for changes ──
+        ApplyOverlayOpacity(AppPreferences.Shared.OverlayOpacity);
+        AppPreferences.Shared.PropertyChanged += OnPreferencesChanged;
 
         // ── Wire hover animations (macOS scaleEffect + spring parity) ──
         WireHoverAnimations();
@@ -138,7 +207,28 @@ public sealed partial class OverlayWindow : Window
 
         // ── Set initial pill shape: 28pt radius (collapsed control bar mode), no border ──
         // This ensures the XAML CornerRadius="28" and code-behind are in sync from frame one.
-        MainContainer.Loaded += (_, _) => UpdateContainerShape(cornerRadius: 28, showBorder: false);
+        MainContainer.Loaded += (_, _) => UpdateContainerShape(
+            cornerRadius: ViewModel.IsExpanded ? 18 : (ViewModel.IsBarMinimized ? 16 : 22),
+            showBorder: ViewModel.IsExpanded);
+    }
+
+    private void PositionWindowAtTopCenter()
+    {
+        try
+        {
+            var appWindow = GetAppWindow();
+            if (appWindow is null) return;
+
+            var displayArea = Microsoft.UI.Windowing.DisplayArea.Primary;
+            var workArea = displayArea.WorkArea;
+            var size = appWindow.Size;
+            var topMarginPhysical = (int)Math.Round(20 * RasterizationScale);
+
+            int x = workArea.X + (workArea.Width - size.Width) / 2;
+            int y = workArea.Y + topMarginPhysical;
+            appWindow.Move(new PointInt32(x, y));
+        }
+        catch { /* Non-critical positioning */ }
     }
 
     // ── Drag Region (caption area for the control bar) ───────
@@ -168,18 +258,83 @@ public sealed partial class OverlayWindow : Window
             var appWindow = GetAppWindow();
             if (appWindow is null) return;
 
-            // Get display scale from Window.Content's XamlRoot
-            double scale = (Content?.XamlRoot?.RasterizationScale) ?? 1.0;
-            int winW = appWindow.Size.Width;
-            // Minimized pill: 36px bar; expanded: 56px bar
-            int barH = ViewModel.IsBarMinimized ? (int)(36 * scale) : (int)(56 * scale);
-            // Exclude the rightmost 80px for the resize handle area (bottom-right)
-            var dragRegion = new RectInt32(0, 0, winW, barH);
-
             var source = InputNonClientPointerSource.GetForWindowId(appWindow.Id);
-            source.SetRegionRects(NonClientRegionKind.Caption, new[] { dragRegion });
+            source.SetRegionRects(NonClientRegionKind.Caption, Array.Empty<RectInt32>());
         }
         catch { /* Non-critical; fall back to no drag */ }
+    }
+
+    private void ControlBarDragArea_PointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        if (e.Handled || IsInteractiveElement(e.OriginalSource as DependencyObject))
+            return;
+
+        var point = e.GetCurrentPoint(ControlBarDragArea);
+        if (!point.Properties.IsLeftButtonPressed)
+            return;
+
+        _isDraggingWindow = true;
+        _lastDragCursor = WindowHelper.GetCursorPosition();
+        ControlBarDragArea.CapturePointer(e.Pointer);
+        e.Handled = true;
+    }
+
+    private void ControlBarDragArea_PointerMoved(object sender, PointerRoutedEventArgs e)
+    {
+        if (!_isDraggingWindow)
+            return;
+
+        var point = e.GetCurrentPoint(ControlBarDragArea);
+        if (!point.Properties.IsLeftButtonPressed)
+        {
+            EndWindowDrag(e.Pointer);
+            return;
+        }
+
+        var cursor = WindowHelper.GetCursorPosition();
+        var dx = cursor.X - _lastDragCursor.X;
+        var dy = cursor.Y - _lastDragCursor.Y;
+        if (dx != 0 || dy != 0)
+        {
+            WindowHelper.MoveWindowBy(this, dx, dy);
+            _lastDragCursor = cursor;
+        }
+
+        e.Handled = true;
+    }
+
+    private void ControlBarDragArea_PointerReleased(object sender, PointerRoutedEventArgs e)
+    {
+        EndWindowDrag(e.Pointer);
+        e.Handled = true;
+    }
+
+    private void ControlBarDragArea_PointerCanceled(object sender, PointerRoutedEventArgs e) =>
+        EndWindowDrag(e.Pointer);
+
+    private void ControlBarDragArea_PointerCaptureLost(object sender, PointerRoutedEventArgs e) =>
+        _isDraggingWindow = false;
+
+    private void EndWindowDrag(Pointer pointer)
+    {
+        if (!_isDraggingWindow)
+            return;
+
+        _isDraggingWindow = false;
+        ControlBarDragArea.ReleasePointerCapture(pointer);
+    }
+
+    private static bool IsInteractiveElement(DependencyObject? source)
+    {
+        while (source is not null)
+        {
+            if (source is ButtonBase or ToggleSwitch or TextBox or ComboBox or ListBoxItem or Slider or FlyoutPresenter)
+                return true;
+
+            source = VisualTreeHelper.GetParent(source);
+        }
+
+        return false;
     }
 
     // ── Size Persistence ──────────────────────────────────────
@@ -190,43 +345,81 @@ public sealed partial class OverlayWindow : Window
 
     private void OnSizeChanged(object sender, WindowSizeChangedEventArgs args)
     {
-        // Enforce minimum window size (macOS min 540×250 for overlay, 160×36 for minimized pill)
-        int minW = ViewModel.IsBarMinimized ? 200 : 540;
-        int minH = ViewModel.IsBarMinimized ? 36 : (ViewModel.IsExpanded ? 250 : 56);
-        bool tooSmall = args.Size.Width < minW || args.Size.Height < minH;
+        // Enforce minimum window size (macOS min 540×250 for overlay, 160×36 for minimized pill).
+        // While the expand/collapse height animation is running we deliberately drive the
+        // window between the bar height (56) and the expanded height — the floor must
+        // follow the same logic or we'd clamp the animation back up to MinExpandedHeight.
+        int minW = ViewModel.IsBarMinimized ? MinimizedBarWidth : CompactBarWidth;
+        int minH;
+        if (ViewModel.IsBarMinimized)
+            minH = MinimizedBarHeight;
+        else if (_isAnimatingHeight)
+            minH = CompactBarHeight; // allow animation to descend to the bar height
+        else
+            minH = ViewModel.IsExpanded ? MinExpandedHeight : CompactBarHeight;
+
+        var effectiveWidth = AppWindow.Size.Width / RasterizationScale;
+        var effectiveHeight = AppWindow.Size.Height / RasterizationScale;
+        bool tooSmall = effectiveWidth < minW || effectiveHeight < minH;
         if (tooSmall)
         {
-            WindowHelper.SetWindowSize(this,
-                Math.Max(minW, (int)args.Size.Width),
-                Math.Max(minH, (int)args.Size.Height));
+            SetLogicalWindowSize(
+                Math.Max(minW, (int)Math.Round(effectiveWidth)),
+                Math.Max(minH, (int)Math.Round(effectiveHeight)));
             return; // Exit early; SizeChanged will fire again with correct size
         }
 
-        if (!_isResizing)
+        // Persist only user-driven sizes. Skip while:
+        //   • the resize handle is being dragged (handled at release),
+        //   • the expand/collapse animation is driving the height, or
+        //   • the bar is in compact mode (height=56 must NOT overwrite the user's
+        //     last expanded height — that's the macOS @AppStorage("overlayHeight") rule).
+        if (!_isResizing && !_isAnimatingHeight)
         {
-            AppPreferences.Shared.OverlayWidth = args.Size.Width;
-            AppPreferences.Shared.OverlayHeight = args.Size.Height;
+            // Only persist width when expanded — compact bar is always CompactBarWidth
+            if (ViewModel.IsExpanded && !ViewModel.IsBarMinimized)
+                AppPreferences.Shared.OverlayWidth = effectiveWidth;
+            if (ViewModel.IsExpanded && !ViewModel.IsBarMinimized && effectiveHeight >= MinExpandedHeight)
+                AppPreferences.Shared.OverlayHeight = effectiveHeight;
         }
+
+        ApplyWindowRegion();
     }
 
     private void OnBarMinimizedChanged(bool minimized)
     {
         // macOS: minimized pill ~200px wide × 36px tall, expanded uses saved width
+        if (ViewModel.IsExpanded)
+        {
+            UpdateContainerShape(cornerRadius: 22, showBorder: true);
+            RefreshDragRegion();
+            return;
+        }
+
+        // Cancel any in-flight height animation — minimize/restore takes priority
+        // over a still-running expand/collapse tween. Without this, the ticker
+        // would keep driving the height back to CompactBarHeight (56) and even
+        // re-stamp the saved width over our 200×36 pill.
+        StopHeightAnimation();
+
         if (minimized)
         {
-            WindowHelper.SetWindowSize(this, 200, 36);
             UpdateContainerShape(cornerRadius: 18, showBorder: false);
+            SetLogicalWindowSize(MinimizedBarWidth, MinimizedBarHeight);
         }
         else
         {
-            var w = Math.Max(540, Math.Min(1200, (int)AppPreferences.Shared.OverlayWidth));
+            // Compact bar always restores to CompactBarWidth; only expanded overlay uses saved OverlayWidth
+            var w = ViewModel.IsExpanded
+                ? Math.Max(CompactBarWidth, Math.Min(1200, (int)AppPreferences.Shared.OverlayWidth))
+                : CompactBarWidth;
             var barH = ViewModel.IsExpanded
-                ? Math.Max(250, Math.Min(1000, (int)AppPreferences.Shared.OverlayHeight))
-                : 56;
-            WindowHelper.SetWindowSize(this, w, barH);
+                ? Math.Max(MinExpandedHeight, Math.Min(1000, (int)AppPreferences.Shared.OverlayHeight))
+                : CompactBarHeight;
             UpdateContainerShape(
                 cornerRadius: ViewModel.IsExpanded ? 22 : 28,
                 showBorder: ViewModel.IsExpanded);
+            SetLogicalWindowSize(w, barH);
         }
 
         // Quick fade-in for newly visible bar state; refresh caption drag region
@@ -243,24 +436,46 @@ public sealed partial class OverlayWindow : Window
 
     private void OnExpansionChanged(bool expanded)
     {
-        // macOS: compact = ControlBar only (56px), expanded = saved height
+        // macOS UnifiedView shows/hides OverlayView with .transition(.move(edge: .top)
+        // .combined(with: .opacity)) inside an animated VStack. The window grows because
+        // the SwiftUI content does — bar height (56) → bar + overlay.
+        //
+        // WinUI 3 has no equivalent layout-driven window resize, so we explicitly:
+        //   1. Drive the OverlayContentBorder's visibility (no x:Bind — we own it).
+        //   2. Animate the window height with a cubic-ease-out timer (~280 ms).
+        //   3. Run a Composition slide+fade on the content in parallel.
+        // The two animations share the same easing so the bar never appears to
+        // "jump" away from the overlay.
         UpdateContainerShape(cornerRadius: expanded ? 22 : 28, showBorder: expanded);
 
         if (expanded)
         {
-            var w = Math.Max(540, Math.Min(1200, (int)AppPreferences.Shared.OverlayWidth));
-            var h = Math.Max(250, Math.Min(1000, (int)AppPreferences.Shared.OverlayHeight));
-            WindowHelper.SetWindowSize(this, w, h);
+            // Expanding: grow to saved overlay width (user may have resized previously)
+            var expandW = Math.Max(CompactBarWidth, Math.Min(1200, (int)AppPreferences.Shared.OverlayWidth));
+            var currentW = (int)Math.Round(AppWindow.Size.Width / RasterizationScale);
+            if (currentW != expandW)
+            {
+                var currentH = (int)Math.Round(AppWindow.Size.Height / RasterizationScale);
+                SetLogicalWindowSize(expandW, currentH);
+            }
+            OverlayContentBorder.Visibility = Visibility.Visible;
+            var targetH = Math.Max(MinExpandedHeight, Math.Min(1000, (int)AppPreferences.Shared.OverlayHeight));
+            AnimateContentTransition(true);
+            AnimateWindowHeight(targetH, TimeSpan.FromMilliseconds(320));
         }
         else
         {
-            var w = Math.Max(540, Math.Min(1200, (int)AppPreferences.Shared.OverlayWidth));
-            WindowHelper.SetWindowSize(this, w, 56);
+            // Collapsing: snap width back to compact pill width (680px)
+            var currentW2 = (int)Math.Round(AppWindow.Size.Width / RasterizationScale);
+            if (currentW2 != CompactBarWidth)
+            {
+                var currentH2 = (int)Math.Round(AppWindow.Size.Height / RasterizationScale);
+                SetLogicalWindowSize(CompactBarWidth, currentH2);
+            }
+            AnimateContentTransition(false);
+            AnimateWindowHeight(CompactBarHeight, TimeSpan.FromMilliseconds(260),
+                onCompleted: () => OverlayContentBorder.Visibility = Visibility.Collapsed);
         }
-
-        // macOS: spring(0.35, 0.82) — animate ONLY the overlay content, not the full container
-        // This prevents the control bar from going blank when the overlay hides.
-        AnimateContentTransition(expanded);
     }
 
     /// <summary>
@@ -298,50 +513,168 @@ public sealed partial class OverlayWindow : Window
                 MainContainer.BorderThickness = new Thickness(0);
                 MainContainer.BorderBrush = null;
             }
+
+            ApplyWindowRegion(cornerRadius);
         }
         catch { }
     }
 
-    private void AnimateContentTransition(bool expanded)
+    private void ApplyWindowRegion(int? cornerRadius = null)
     {
-        // Animate ONLY the overlay content border — NOT the MainContainer.
-        // Animating MainContainer would blank the control bar when hiding.
         try
         {
-            var target = OverlayContentBorder;
-            if (target is null || _compositor is null) return;
+            var size = AppWindow.Size;
+            var logicalRadius = cornerRadius ?? (ViewModel.IsExpanded ? 18 : (ViewModel.IsBarMinimized ? 16 : 22));
+            var physicalRadius = ToPhysicalPixels(logicalRadius);
+            WindowHelper.SetRoundedWindowRegion(this, size.Width, size.Height, physicalRadius);
+        }
+        catch { }
+    }
 
-            var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(target);
+    private double RasterizationScale =>
+        Content?.XamlRoot?.RasterizationScale ?? WindowHelper.GetRasterizationScale(this);
+
+    private int ToPhysicalPixels(double effectivePixels) =>
+        Math.Max(1, (int)Math.Round(effectivePixels * RasterizationScale));
+
+    private void SetLogicalWindowSize(int width, int height)
+    {
+        var pw = ToPhysicalPixels(width);
+        var ph = ToPhysicalPixels(height);
+        WindowHelper.SetWindowSize(this, pw, ph);
+
+        // CRITICAL: use the size we just set, NOT AppWindow.Size — the latter is
+        // stale until WM_SIZE pumps. Reading AppWindow.Size here was causing the
+        // SetWindowRgn to clip to the OLD bounds, so a 720-wide rectangle stayed
+        // behind the new 200-wide minimized pill (image 2 of the bug report).
+        var logicalRadius = ViewModel.IsExpanded ? 18 : (ViewModel.IsBarMinimized ? 16 : 22);
+        var physicalRadius = ToPhysicalPixels(logicalRadius);
+        WindowHelper.SetRoundedWindowRegion(this, pw, ph, physicalRadius);
+    }
+
+    private void AnimateContentTransition(bool expanded)
+    {
+        // Animate via XAML Opacity (NOT Composition Visual). Composition Visual.Opacity
+        // had a stale-resting-value bug where the animation would "release" and the
+        // visual stayed at 0 if `visual.Opacity = 0f` was the last explicit set.
+        // XAML Opacity is reliable and behaves identically to macOS .opacity transition.
+        try
+        {
+            if (OverlayContentBorder is null) return;
 
             if (expanded)
             {
-                // Fade in + scale spring (macOS spring response:0.38, dampingFraction:0.82)
-                var easing = _compositor.CreateCubicBezierEasingFunction(
-                    new System.Numerics.Vector2(0.2f, 0f), new System.Numerics.Vector2(0f, 1f));
-                var opacityAnim = _compositor.CreateScalarKeyFrameAnimation();
-                opacityAnim.InsertKeyFrame(0f, 0f);
-                opacityAnim.InsertKeyFrame(1f, 1f, easing);
-                opacityAnim.Duration = TimeSpan.FromMilliseconds(150);
-                visual.StartAnimation("Opacity", opacityAnim);
-
-                var scaleAnim = _compositor.CreateSpringVector3Animation();
-                scaleAnim.DampingRatio = 0.82f;
-                scaleAnim.Period = TimeSpan.FromMilliseconds(250);
-                scaleAnim.FinalValue = new System.Numerics.Vector3(1f, 1f, 1f);
-                visual.Scale = new System.Numerics.Vector3(0.97f, 0.97f, 1f);
-                visual.CenterPoint = new System.Numerics.Vector3(
-                    (float)(target.ActualWidth / 2), 0f, 0f);
-                visual.StartAnimation("Scale", scaleAnim);
+                // Force visible. Brief XAML opacity tween (the window-height animation
+                // already provides the slide-in feel).
+                OverlayContentBorder.Opacity = 1.0;
+                var fade = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation
+                {
+                    From = 0.0,
+                    To = 1.0,
+                    Duration = TimeSpan.FromMilliseconds(280),
+                    EasingFunction = new Microsoft.UI.Xaml.Media.Animation.CubicEase
+                    {
+                        EasingMode = Microsoft.UI.Xaml.Media.Animation.EasingMode.EaseOut
+                    }
+                };
+                Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(fade, OverlayContentBorder);
+                Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(fade, "Opacity");
+                var sb = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
+                sb.Children.Add(fade);
+                sb.Begin();
             }
             else
             {
-                // Instant hide — content is already removed via Visibility=Collapsed binding
-                // Just reset visual properties so next expand animates from clean state
-                visual.Opacity = 1f;
-                visual.Scale = new System.Numerics.Vector3(1f, 1f, 1f);
+                var fade = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation
+                {
+                    From = 1.0,
+                    To = 0.0,
+                    Duration = TimeSpan.FromMilliseconds(180),
+                    EasingFunction = new Microsoft.UI.Xaml.Media.Animation.CubicEase
+                    {
+                        EasingMode = Microsoft.UI.Xaml.Media.Animation.EasingMode.EaseOut
+                    }
+                };
+                Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(fade, OverlayContentBorder);
+                Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(fade, "Opacity");
+                var sb = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
+                sb.Children.Add(fade);
+                sb.Begin();
             }
         }
         catch { /* Animation is non-critical */ }
+    }
+
+    // ── Window-height animation (macOS layout-driven resize parity) ──
+
+    private void AnimateWindowHeight(int targetHeight, TimeSpan duration, Action? onCompleted = null)
+    {
+        // Stop any in-flight animation but DO NOT invoke its onCompleted — that callback
+        // belongs to the previous direction (e.g. it would hide OverlayContentBorder when
+        // the user starts an EXPAND mid-COLLAPSE, breaking the show/hide toggle).
+        if (_heightAnimTimer is not null)
+        {
+            _heightAnimTimer.Stop();
+            _heightAnimTimer.Tick -= HeightAnimTick;
+            _heightAnimTimer = null;
+        }
+        _heightAnimClock = null;
+        _heightAnimCompleted = null; // drop stale callback without invoking it
+        _isAnimatingHeight = false;
+
+        var currentHeight = AppWindow.Size.Height / RasterizationScale;
+        if (Math.Abs(currentHeight - targetHeight) < 0.5)
+        {
+            onCompleted?.Invoke();
+            return;
+        }
+
+        _heightAnimStart = currentHeight;
+        _heightAnimTarget = targetHeight;
+        // Snapshot the width at the START of the animation so concurrent resize
+        // events (e.g. bar minimize firing mid-tween) can't be undone by a tick
+        // that reads back a stale AppWindow.Size.Width.
+        _heightAnimWidth = (int)Math.Round(AppWindow.Size.Width / RasterizationScale);
+        _heightAnimDuration = duration;
+        _heightAnimCompleted = onCompleted;
+        _heightAnimClock = System.Diagnostics.Stopwatch.StartNew();
+        _isAnimatingHeight = true;
+
+        _heightAnimTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
+        _heightAnimTimer.Tick += HeightAnimTick;
+        _heightAnimTimer.Start();
+    }
+
+    private void HeightAnimTick(object? sender, object e)
+    {
+        if (_heightAnimClock is null) return;
+
+        var t = Math.Min(1.0, _heightAnimClock.Elapsed.TotalMilliseconds / _heightAnimDuration.TotalMilliseconds);
+        // Ease-out cubic — approximates the slope of macOS spring(0.4, 0.8).
+        var eased = 1.0 - Math.Pow(1.0 - t, 3.0);
+        var current = _heightAnimStart + (_heightAnimTarget - _heightAnimStart) * eased;
+        SetLogicalWindowSize(_heightAnimWidth, (int)Math.Round(current));
+
+        if (t >= 1.0)
+        {
+            StopHeightAnimation(invokeCompleted: true);
+        }
+    }
+
+    private void StopHeightAnimation(bool invokeCompleted = false)
+    {
+        if (_heightAnimTimer is not null)
+        {
+            _heightAnimTimer.Stop();
+            _heightAnimTimer.Tick -= HeightAnimTick;
+            _heightAnimTimer = null;
+        }
+        _heightAnimClock = null;
+        _isAnimatingHeight = false;
+        var done = _heightAnimCompleted;
+        _heightAnimCompleted = null;
+        if (invokeCompleted)
+            done?.Invoke();
     }
 
     private void FollowUpBorder_Loaded(object sender, RoutedEventArgs e)
@@ -373,6 +706,51 @@ public sealed partial class OverlayWindow : Window
             case nameof(OverlayViewModel.CurrentMeetingReport):
                 if (ReportPanel is not null && ViewModel.CurrentMeetingReport is { } report)
                     ReportPanel.SetReport(report);
+                break;
+        }
+    }
+
+    // ── Screen-capture results → CodePanelView (macOS parity) ──
+    private void OnScreenCapturePropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(ScreenCaptureViewModel.IsAnalyzing):
+                if (CodePanel is not null)
+                {
+                    CodePanel.IsAnalyzing = _screenCapture.IsAnalyzing;
+                    CodePanel.AnalysisStatusText = _screenCapture.StatusText;
+                }
+                break;
+
+            case nameof(ScreenCaptureViewModel.AnalysisResult):
+                if (_screenCapture.AnalysisResult is { } analysis && analysis.ContainsCode)
+                {
+                    CodePanel?.SetProblem(
+                        analysis.ProblemStatement,
+                        analysis.ExtractedCode,
+                        analysis.Language,
+                        analysis.Constraints);
+                    ViewModel.ShowCodePanel = true;
+                    ViewModel.IsExpanded = true;
+                }
+                break;
+
+            case nameof(ScreenCaptureViewModel.CodeSolution):
+                if (_screenCapture.CodeSolution is { } solution)
+                {
+                    var complexity = string.IsNullOrWhiteSpace(solution.TimeComplexity)
+                        ? string.Empty
+                        : $"Time: {solution.TimeComplexity}   Space: {solution.SpaceComplexity}";
+                    CodePanel?.SetSolution(solution.Approach, solution.Code, complexity);
+                    ViewModel.ShowCodePanel = true;
+                    ViewModel.IsExpanded = true;
+                }
+                break;
+
+            case nameof(ScreenCaptureViewModel.IsCodePanelVisible):
+                if (_screenCapture.IsCodePanelVisible)
+                    ViewModel.ShowCodePanel = true;
                 break;
         }
     }
@@ -462,7 +840,9 @@ public sealed partial class OverlayWindow : Window
         if (appWindow is not null)
         {
             var size = appWindow.Size;
-            _resizeStartSize = new Windows.Graphics.SizeInt32(size.Width, size.Height);
+            _resizeStartSize = new Windows.Graphics.SizeInt32(
+                (int)Math.Round(size.Width / RasterizationScale),
+                (int)Math.Round(size.Height / RasterizationScale));
         }
         e.Handled = true;
     }
@@ -475,10 +855,10 @@ public sealed partial class OverlayWindow : Window
         var deltaY = currentPos.Y - _resizeStartPointer.Y;
 
         // macOS constraints: min 540×250, max 1200×1000
-        var newWidth = Math.Max(540, Math.Min(1200, _resizeStartSize.Width + (int)deltaX));
-        var newHeight = Math.Max(250, Math.Min(1000, _resizeStartSize.Height + (int)deltaY));
+        var newWidth = Math.Max(CompactBarWidth, Math.Min(1200, _resizeStartSize.Width + (int)deltaX));
+        var newHeight = Math.Max(MinExpandedHeight, Math.Min(1000, _resizeStartSize.Height + (int)deltaY));
 
-        this.AppWindow?.Resize(new Windows.Graphics.SizeInt32((int)newWidth, (int)newHeight));
+        SetLogicalWindowSize((int)newWidth, (int)newHeight);
         e.Handled = true;
     }
 
@@ -492,8 +872,8 @@ public sealed partial class OverlayWindow : Window
         var appWindow = this.AppWindow;
         if (appWindow is not null)
         {
-            AppPreferences.Shared.OverlayWidth = appWindow.Size.Width;
-            AppPreferences.Shared.OverlayHeight = appWindow.Size.Height;
+            AppPreferences.Shared.OverlayWidth = appWindow.Size.Width / RasterizationScale;
+            AppPreferences.Shared.OverlayHeight = appWindow.Size.Height / RasterizationScale;
         }
         e.Handled = true;
     }
@@ -504,15 +884,15 @@ public sealed partial class OverlayWindow : Window
     {
         // ControlBar buttons — matching macOS scaleEffect(1.02-1.04) spring interactions
         if (MeetingButton is not null)
-            AnimationHelper.ApplyHoverScale(MeetingButton, hoverScale: 1.04f, pressScale: 0.95f);
+            AnimationHelper.ApplyHoverScale(MeetingButton, hoverScale: 1.0f, pressScale: 0.98f);
         if (SignInButton is not null)
-            AnimationHelper.ApplyHoverScale(SignInButton, hoverScale: 1.03f, pressScale: 0.95f);
+            AnimationHelper.ApplyHoverScale(SignInButton, hoverScale: 1.0f, pressScale: 0.98f);
         if (NewSessionButton is not null)
-            AnimationHelper.ApplyHoverScale(NewSessionButton, hoverScale: 1.02f, pressScale: 0.95f);
+            AnimationHelper.ApplyHoverScale(NewSessionButton, hoverScale: 1.0f, pressScale: 0.98f);
         if (ShowHideButton is not null)
-            AnimationHelper.ApplyHoverScale(ShowHideButton, hoverScale: 1.02f, pressScale: 0.95f);
+            AnimationHelper.ApplyHoverScale(ShowHideButton, hoverScale: 1.0f, pressScale: 0.98f);
         if (ProfileChipButton is not null)
-            AnimationHelper.ApplyHoverScale(ProfileChipButton, hoverScale: 1.02f, pressScale: 0.97f);
+            AnimationHelper.ApplyHoverScale(ProfileChipButton, hoverScale: 1.0f, pressScale: 0.98f);
 
         // Settings gear — rotation 45° + scale 1.15 on hover (macOS settingsGearButton)
         if (SettingsGearButton is not null)
@@ -520,22 +900,71 @@ public sealed partial class OverlayWindow : Window
 
         // Minimize/collapse bar buttons
         if (MinimizeBarButton is not null)
-            AnimationHelper.ApplyHoverScale(MinimizeBarButton, hoverScale: 1.05f, pressScale: 0.90f);
+            AnimationHelper.ApplyHoverScale(MinimizeBarButton, hoverScale: 1.0f, pressScale: 0.96f);
         if (CollapseBarButton is not null)
-            AnimationHelper.ApplyHoverScale(CollapseBarButton, hoverScale: 1.05f, pressScale: 0.90f);
+            AnimationHelper.ApplyHoverScale(CollapseBarButton, hoverScale: 1.0f, pressScale: 0.96f);
 
         // Overlay action buttons
         if (FocusBtn is not null)
-            AnimationHelper.ApplyHoverScale(FocusBtn, hoverScale: 1.02f, pressScale: 0.95f);
+            AnimationHelper.ApplyHoverScale(FocusBtn, hoverScale: 1.0f, pressScale: 0.98f);
     }
 
     // ── Cleanup ──────────────────────────────────────────────
 
     private void Window_Closed(object sender, WindowEventArgs args)
     {
+        StopHeightAnimation();
+
         ViewModel.Dispose();
         ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
         ViewModel.ExpansionChanged -= OnExpansionChanged;
+        _screenCapture.PropertyChanged -= OnScreenCapturePropertyChanged;
         ViewModel.BarMinimizedChanged -= OnBarMinimizedChanged;
+        AppPreferences.Shared.PropertyChanged -= OnPreferencesChanged;
+    }
+
+    // ── Overlay opacity (from Settings → Appearance → Overlay Opacity slider) ──
+    //
+    // OverlayOpacity from AppPreferences is a value 0.5–1.0. We apply it to the
+    // visible alpha channel of the OverlayBg / Root Grid Background. Both must
+    // change together — see the comment on Grid x:Name="RootGrid" in XAML.
+    private void OnPreferencesChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(AppPreferences.OverlayOpacity):
+                ApplyOverlayOpacity(AppPreferences.Shared.OverlayOpacity);
+                break;
+            case nameof(AppPreferences.StealthMode):
+                // Apply stealth (hide from screen capture) live as the user toggles in Settings.
+                WindowStealthManager.Apply(this, AppPreferences.Shared.StealthMode);
+                break;
+        }
+    }
+
+    private void ApplyOverlayOpacity(double opacity)
+    {
+        try
+        {
+            // Clamp 0.5–1.0 → alpha 128–255.
+            var clamped = Math.Clamp(opacity, 0.5, 1.0);
+            byte a = (byte)Math.Round(clamped * 255.0);
+
+            // Apply alpha to BOTH the root Grid (paints everything inside WS_POPUP region)
+            // AND the MainContainer Border (paints inside the XAML curve). Both must use
+            // identical alphas so the "gray bar" artifact stays suppressed at every opacity
+            // level. As alpha drops, the HWND surface bleeds through more — the desktop
+            // shows progressively. macOS NSPanel.alphaValue parity.
+            var tint = Color.FromArgb(a, 0x18, 0x18, 0x1C);
+            RootGrid.Background = new SolidColorBrush(tint);
+            MainContainer.Background = new SolidColorBrush(tint);
+
+            // Belt-and-suspenders: also apply MainContainer.Opacity so the BAR ITEMS
+            // (Sign In, New Session, Show/Hide capsules) themselves dim as the slider
+            // moves down. Capsules paint their own opaque-ish backgrounds, so background
+            // alpha alone wouldn't touch them.
+            MainContainer.Opacity = clamped;
+        }
+        catch { /* non-critical */ }
     }
 }

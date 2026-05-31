@@ -131,10 +131,13 @@ public sealed class SupabaseService : INotifyPropertyChanged
     {
         var uri = new Uri(callbackUrl);
         // Supabase returns tokens in the fragment (#access_token=...&refresh_token=...)
-        var fragment = uri.Fragment?.TrimStart('#') ?? uri.Query?.TrimStart('?') ?? "";
+        // but also check query string as a fallback for non-standard configurations.
+        var fragment = uri.Fragment?.TrimStart('#') ?? "";
+        var query = uri.Query?.TrimStart('?') ?? "";
+        var combined = string.IsNullOrEmpty(fragment) ? query : fragment;
 
         var parameters = new Dictionary<string, string>();
-        foreach (var pair in fragment.Split('&', StringSplitOptions.RemoveEmptyEntries))
+        foreach (var pair in combined.Split('&', StringSplitOptions.RemoveEmptyEntries))
         {
             var parts = pair.Split('=', 2);
             if (parts.Length == 2)
@@ -143,7 +146,19 @@ public sealed class SupabaseService : INotifyPropertyChanged
 
         // Check for error first
         if (parameters.TryGetValue("error", out var error))
-            throw new SupabaseException($"OAuth error: {error} — {parameters.GetValueOrDefault("error_description", "")}");
+        {
+            var description = parameters.GetValueOrDefault("error_description", "");
+            // Provide a helpful hint for the most common misconfiguration
+            if (error.Contains("oauth_state", StringComparison.OrdinalIgnoreCase) ||
+                description.Contains("oauth state", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new SupabaseException(
+                    "OAuth state mismatch. This usually means the Supabase project's Site URL " +
+                    "is set to localhost instead of meetingflow://auth/callback. " +
+                    "Check Supabase Dashboard → Authentication → URL Configuration.");
+            }
+            throw new SupabaseException($"OAuth error: {error} — {description}");
+        }
 
         if (!parameters.TryGetValue("access_token", out var access) ||
             !parameters.TryGetValue("refresh_token", out var refresh))

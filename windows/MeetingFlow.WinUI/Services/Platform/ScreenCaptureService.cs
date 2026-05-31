@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 
@@ -7,7 +8,9 @@ namespace MeetingFlow.WinUI.Services;
 
 /// <summary>
 /// Captures a screenshot of the primary screen for code analysis.
-/// Uses Windows Graphics Capture or GDI+ fallback.
+/// Output is a downscaled JPEG (max 1280px, ~60% quality) to match macOS
+/// ScreenCaptureService (controls Vision token cost and matches the
+/// image/jpeg mime the proxy expects).
 /// </summary>
 public sealed class ScreenCaptureService
 {
@@ -15,7 +18,11 @@ public sealed class ScreenCaptureService
 
     private ScreenCaptureService() { }
 
-    /// <summary>Capture the primary screen and return the image as a byte array (PNG).</summary>
+    // macOS parity: cap the longest edge at 1280px and encode JPEG @ ~0.6 quality.
+    private const int MaxImageDimension = 1280;
+    private const long JpegQuality = 60L;
+
+    /// <summary>Capture the primary screen and return the image as a byte array (downscaled JPEG).</summary>
     public async Task<byte[]?> CaptureScreenAsync()
     {
         try
@@ -32,15 +39,13 @@ public sealed class ScreenCaptureService
 
                 BitBlt(hdcMem, 0, 0, screenWidth, screenHeight, hdcScreen, 0, 0, SRCCOPY);
 
-                using var bitmap = System.Drawing.Image.FromHbitmap(hBitmap);
-                using var ms = new MemoryStream();
-                bitmap.Save(ms, System.Drawing.Imaging.ImageFormat.Png);
+                using var fullBitmap = System.Drawing.Image.FromHbitmap(hBitmap);
 
                 DeleteObject(hBitmap);
                 DeleteDC(hdcMem);
                 ReleaseDC(IntPtr.Zero, hdcScreen);
 
-                return ms.ToArray();
+                return EncodeDownscaledJpeg(fullBitmap);
             });
         }
         catch (Exception ex)
@@ -50,10 +55,44 @@ public sealed class ScreenCaptureService
         }
     }
 
-    /// <summary>Convert PNG bytes to base64 for vision API.</summary>
-    public static string ToBase64(byte[] pngBytes) => Convert.ToBase64String(pngBytes);
+    /// <summary>Downscale (preserving aspect ratio) to MaxImageDimension and encode as JPEG.</summary>
+    private static byte[] EncodeDownscaledJpeg(System.Drawing.Image source)
+    {
+        var scale = Math.Min(1.0,
+            (double)MaxImageDimension / Math.Max(source.Width, source.Height));
+        var targetWidth = Math.Max(1, (int)(source.Width * scale));
+        var targetHeight = Math.Max(1, (int)(source.Height * scale));
 
-    /// <summary>Capture the primary screen and return a base64-encoded PNG string.</summary>
+        using var resized = new System.Drawing.Bitmap(targetWidth, targetHeight);
+        using (var g = System.Drawing.Graphics.FromImage(resized))
+        {
+            g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+            g.DrawImage(source, 0, 0, targetWidth, targetHeight);
+        }
+
+        var jpegCodec = System.Drawing.Imaging.ImageCodecInfo
+            .GetImageEncoders()
+            .FirstOrDefault(c => c.FormatID == System.Drawing.Imaging.ImageFormat.Jpeg.Guid);
+
+        using var ms = new MemoryStream();
+        if (jpegCodec is not null)
+        {
+            using var encoderParams = new System.Drawing.Imaging.EncoderParameters(1);
+            encoderParams.Param[0] = new System.Drawing.Imaging.EncoderParameter(
+                System.Drawing.Imaging.Encoder.Quality, JpegQuality);
+            resized.Save(ms, jpegCodec, encoderParams);
+        }
+        else
+        {
+            resized.Save(ms, System.Drawing.Imaging.ImageFormat.Jpeg);
+        }
+        return ms.ToArray();
+    }
+
+    /// <summary>Convert image bytes to base64 for the vision API.</summary>
+    public static string ToBase64(byte[] bytes) => Convert.ToBase64String(bytes);
+
+    /// <summary>Capture the primary screen and return a base64-encoded JPEG string.</summary>
     public async Task<string?> CaptureScreenBase64Async()
     {
         var bytes = await CaptureScreenAsync();

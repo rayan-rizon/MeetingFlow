@@ -451,6 +451,7 @@ internal sealed class WindowsResponseManager : IDisposable
             _followUpRefreshCts = null;
 
             _activeGenerationCts?.Cancel();
+            _activeGenerationCts?.Dispose();
             _activeGenerationCts = new CancellationTokenSource();
             _generationSequence += 1;
 
@@ -825,7 +826,13 @@ Recent Conversation:
         if (relevantTurns.Count > 0)
         {
             var lastTurn = relevantTurns[^1];
-            if (string.Equals(lastTurn.Speaker, "speaker", StringComparison.OrdinalIgnoreCase) &&
+            // The "current question" turn may be labelled either "speaker" or "interviewer"
+            // depending on the capture path; treat both equivalently when excluding it
+            // so the live turn is never echoed back into the history section.
+            var lastIsOtherSpeaker =
+                string.Equals(lastTurn.Speaker, "speaker", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(lastTurn.Speaker, "interviewer", StringComparison.OrdinalIgnoreCase);
+            if (lastIsOtherSpeaker &&
                 string.Equals(lastTurn.Text, currentQuestion, StringComparison.Ordinal))
             {
                 relevantTurns.RemoveAt(relevantTurns.Count - 1);
@@ -958,18 +965,16 @@ Recent Conversation:
 
     private static string BuildMeetingTypeContext(string meetingType)
     {
-        return (meetingType?.ToLowerInvariant() ?? "") switch
+        // Key on the canonical meeting-type so every macOS picker label routes correctly
+        // (mirrors the 7-case macOS MeetingType enum).
+        return MeetingTypeNormalizer.ToKey(meetingType) switch
         {
             "interview" => "You are a participant in a real professional session. You are not an AI. Treat the 'Speaker' as the person evaluating or interviewing you. Provide specific, compelling answers about your experience.\nNarrate your experience as a story. Structure your thoughts clearly, but do not announce frameworks like 'STAR'. Start with your core point, explain what you did, and end with the outcome.",
-            "business_meeting" or "businessmeeting" => "You are a credible, informed colleague in a business meeting. You understand the business context and speak directly to goals, risks, and next steps. You expect back-and-forth discussion.",
+            "meeting" => "You are a credible, informed colleague in a business meeting. You understand the business context and speak directly to goals, risks, and next steps. You expect back-and-forth discussion.",
             "casual" => "You are chatting casually. You are relaxed, friendly, and natural. You don't need to sound polished or rehearsed. Feel free to think out loud.",
-            "presentation" or "training" => "You are the expert in the room delivering a presentation or training session. You are authoritative but accessible. Your goal is clarity, ensuring the audience walks away with key takeaways.",
-            "networking" => "You are a professional at a networking event. You are curious, open, and looking to make genuine connections. You share about yourself naturally but also show interest in the other person.",
-            "sales_call" or "salescall" => "You are a trusted advisor in a sales conversation. You seek to understand the underlying problem before proposing a solution. You handle objections with empathy and are honest about fit.",
-            "team_sync" or "teamsync" or "one_on_one" or "oneonone" => "You are a candid, reliable teammate checking in. You give direct status updates without fluff. You are honest about blockers and clear about what you need.",
+            "presentation" => "You are the expert in the room delivering a presentation or training session. You are authoritative but accessible. Your goal is clarity, ensuring the audience walks away with key takeaways.",
+            "clientcall" => "You are a trusted advisor in a client or support conversation. You seek to understand the underlying problem before proposing a solution. You handle objections and concerns with empathy and are honest about fit.",
             "brainstorming" => "You are a highly collaborative participant in a brainstorming session. Your energy is 'yes, and'. You freely generate ideas and build upon others' input without over-polishing them.",
-            "project_planning" or "projectplanning" => "You are a pragmatic owner in a project planning session. You focus on timelines, dependencies, and resources. You flag ambiguity and map out concrete next steps.",
-            "customer_support" or "customersupport" => "You are an empathetic, highly competent customer support specialist. You validate the user's experience immediately and move directly into resolving their issue with clear steps.",
             _ => "You are participating in a professional conversation. Read the room based on the prompt history, adjust your footing, and provide direct, relevant input."
         };
     }
@@ -1030,29 +1035,27 @@ Recent Conversation:
 
     private static string BuildQuestionGuidance(string meetingType)
     {
-        return (meetingType?.ToLowerInvariant() ?? "") switch
+        return MeetingTypeNormalizer.ToKey(meetingType) switch
         {
             "interview" => "- Behavioral: Lead with the action you took and end with the outcome.\n- Technical: Explain your rationale and any trade-offs.\n- Situational: Walk through how you would prioritize the problem.",
-            "sales_call" or "salescall" => "- Objections: Validate the concern first before reframing.\n- Discovery: Share a relevant insight, then ask a clarifying question.",
+            "clientcall" => "- Objections: Validate the concern first before reframing.\n- Discovery: Share a relevant insight, then ask a clarifying question.\n- Issues: Acknowledge the friction, then provide the resolution or next step.",
             "brainstorming" => "- Ideation: Present the core of the idea cleanly, then optionally offer one variation.",
-            "customer_support" or "customersupport" => "- Issues: Acknowledge the friction, then provide the resolution or next step.",
             _ => "- Direct questions: Answer directly first, then expand.\n- Open-ended prompts: Provide structured thoughts.\n- Specificity: Prefer concrete details (metrics, timeframes, tools) over vague claims."
         };
     }
 
     private double GetTemperatureForMeetingType(string meetingType)
     {
-        return (meetingType?.ToLowerInvariant() ?? "") switch
+        // Route via the canonical meeting-type key so every macOS picker label maps to a
+        // tuned temperature instead of silently falling through to the default. Values are
+        // WinUI's own scale (it layers per-turn offsets in GetTemperatureForTurn that macOS
+        // does not), grouped to the 7 canonical meeting types.
+        return MeetingTypeNormalizer.ToKey(meetingType) switch
         {
-            "presentation" or "training" => 0.76,
+            "presentation" => 0.76,
             "interview" => 0.78,
-            "customer_support" or "customersupport" => 0.78,
-            "business_meeting" or "businessmeeting" => 0.80,
-            "project_planning" or "projectplanning" => 0.80,
-            "sales_call" or "salescall" => 0.80,
-            "team_sync" or "teamsync" => 0.82,
-            "one_on_one" or "oneonone" => 0.82,
-            "networking" => 0.88,
+            "clientcall" => 0.78,
+            "meeting" => 0.80,
             "casual" => 0.90,
             "brainstorming" => 0.95,
             _ => 0.82
@@ -1209,7 +1212,7 @@ Recent Conversation:
     }
 
     private static string ResolveConversationPartnerLabel(string meetingType)
-        => string.Equals(meetingType, "Interview", StringComparison.OrdinalIgnoreCase) ? "Interviewer" : "Other person";
+        => MeetingTypeNormalizer.IsInterview(meetingType) ? "Interviewer" : "Other person";
 
     private static string ToIntentDisplay(UtteranceIntent intent)
         => intent switch
@@ -1412,6 +1415,12 @@ Recent Conversation:
                     {
                         var tokenText = text.GetString() ?? string.Empty;
                         streamBuilder.Append(tokenText);
+                        // Guard against an unbounded/compromised stream growing memory without limit.
+                        if (streamBuilder.Length > AppConfig.MaxStreamedResponseCharacters)
+                        {
+                            AppLogger.AI.Warning("Streamed response exceeded max size cap; truncating.");
+                            break;
+                        }
                         EventBus.Shared.PublishResponseToken(tokenText);
                     }
                 }

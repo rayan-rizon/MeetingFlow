@@ -102,6 +102,12 @@ public sealed class EventBus
     /// <summary>New session requested.</summary>
     public event Action? OnNewSessionRequested;
 
+    /// <summary>
+    /// Meeting start/stop requested from the overlay's Start/Stop button.
+    /// The App composition root owns the MeetingSessionService and handles this.
+    /// </summary>
+    public event Action<bool>? OnMeetingToggleRequested;
+
     /// <summary>Auth window open requested (from settings, deep link, etc.).</summary>
     public event Action? OnOpenAuthRequested;
 
@@ -221,6 +227,10 @@ public sealed class EventBus
     /// <summary>Triggered to quickly start a new meeting session.</summary>
     public void PublishNewSessionRequested()
         => DispatchUI(() => OnNewSessionRequested?.Invoke());
+
+    /// <summary>Request the App to start (true) or stop (false) the meeting session.</summary>
+    public void PublishMeetingToggleRequested(bool start)
+        => DispatchUI(() => OnMeetingToggleRequested?.Invoke(start));
 
     /// <summary>Triggered when authentication is required.</summary>
     public void PublishOpenAuthRequested()

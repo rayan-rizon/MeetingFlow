@@ -34,6 +34,7 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
     private int _connectedDevices;
     private string? _pairingSecret;
 
+    private readonly object _tokenLock = new();
     private string _pendingTokens = string.Empty;
     private CancellationTokenSource? _flushCts;
     private Timer? _heartbeatTimer;
@@ -148,7 +149,10 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
         ConnectedDevices = 0;
         LocalUrl = null;
         IsRunning = false;
-        _pendingTokens = string.Empty;
+        lock (_tokenLock)
+        {
+            _pendingTokens = string.Empty;
+        }
         _pairingSecret = null;
         _listener = null;
         _flushCts?.Dispose();
@@ -193,6 +197,10 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
     private async Task HandleClientAsync(TcpClient tcpClient, CancellationToken cancellationToken)
     {
         NetworkStream? stream = null;
+        // When the connection is upgraded to a WebSocket, ownership of the TcpClient/stream
+        // transfers to the WebSocketClient (kept alive in _clients). We must NOT dispose it
+        // here, or the socket is torn down immediately after the 101 handshake.
+        var ownershipTransferred = false;
 
         try
         {
@@ -200,7 +208,6 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
             var request = await ReadHttpRequestAsync(stream, cancellationToken);
             if (string.IsNullOrWhiteSpace(request))
             {
-                tcpClient.Dispose();
                 return;
             }
 
@@ -213,6 +220,7 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
                 }
 
                 await UpgradeToWebSocketAsync(tcpClient, stream, request, cancellationToken);
+                ownershipTransferred = true;
                 return;
             }
 
@@ -233,9 +241,10 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
         }
         finally
         {
-            if (tcpClient.Connected)
+            if (!ownershipTransferred)
             {
-                tcpClient.Dispose();
+                try { stream?.Dispose(); } catch { }
+                try { tcpClient.Dispose(); } catch { }
             }
         }
     }
@@ -418,8 +427,7 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
         {
             try
             {
-                await client.Stream.WriteAsync(frame.AsMemory(0, frame.Length));
-                await client.Stream.FlushAsync();
+                await client.WriteAsync(frame);
             }
             catch
             {
@@ -476,60 +484,68 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
 
         if (snapshot.Length == 0) return;
 
-        // RFC 6455 ping frame: FIN + opcode 0x9, zero-length payload
+        // RFC 6455 ping frame: FIN + opcode 0x9, zero-length payload.
+        // Route through the per-client WriteAsync lock so pings never interleave with
+        // broadcast frames on the same NetworkStream.
         var pingFrame = new byte[] { 0x89, 0x00 };
-        var deadClients = new List<WebSocketClient>();
 
         foreach (var client in snapshot)
         {
-            try
-            {
-                client.Stream.Write(pingFrame, 0, pingFrame.Length);
-                client.Stream.Flush();
-            }
-            catch
-            {
-                deadClients.Add(client);
-            }
+            _ = SendPingAsync(client, pingFrame);
         }
+    }
 
-        foreach (var dead in deadClients)
+    private async Task SendPingAsync(WebSocketClient client, byte[] pingFrame)
+    {
+        try
         {
-            RemoveClient(dead);
+            await client.WriteAsync(pingFrame);
+        }
+        catch
+        {
+            RemoveClient(client);
         }
     }
 
     private void HandleResponseToken(string token)
     {
-        _pendingTokens += token;
-
-        if (_flushCts == null)
+        lock (_tokenLock)
         {
-            _flushCts = new CancellationTokenSource();
-            _ = Task.Run(async () =>
+            _pendingTokens += token;
+
+            if (_flushCts == null)
             {
-                try
+                _flushCts = new CancellationTokenSource();
+                var flushToken = _flushCts.Token;
+                _ = Task.Run(async () =>
                 {
-                    await Task.Delay(50, _flushCts.Token);
-                    FlushTokens();
-                }
-                catch (OperationCanceledException)
-                {
-                }
-            });
+                    try
+                    {
+                        await Task.Delay(50, flushToken);
+                        FlushTokens();
+                    }
+                    catch (OperationCanceledException)
+                    {
+                    }
+                });
+            }
         }
     }
 
     private void FlushTokens()
     {
-        _flushCts?.Cancel();
-        _flushCts?.Dispose();
-        _flushCts = null;
+        string batch;
+        lock (_tokenLock)
+        {
+            _flushCts?.Cancel();
+            _flushCts?.Dispose();
+            _flushCts = null;
 
-        var batch = _pendingTokens;
-        if (string.IsNullOrEmpty(batch)) return;
+            batch = _pendingTokens;
+            if (string.IsNullOrEmpty(batch)) return;
 
-        _pendingTokens = string.Empty;
+            _pendingTokens = string.Empty;
+        }
 
         _ = BroadcastAsync(new Dictionary<string, string>
         {
@@ -667,8 +683,15 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
         }
 
         var query = ParseQuery(uri.Query);
-        return query.TryGetValue("pair", out var providedSecret) &&
-            string.Equals(providedSecret, _pairingSecret, StringComparison.Ordinal);
+        if (!query.TryGetValue("pair", out var providedSecret) || providedSecret is null)
+        {
+            return false;
+        }
+
+        // Fixed-time comparison to avoid leaking the pairing secret via timing.
+        var expected = Encoding.UTF8.GetBytes(_pairingSecret);
+        var provided = Encoding.UTF8.GetBytes(providedSecret);
+        return CryptographicOperations.FixedTimeEquals(expected, provided);
     }
 
     private static string? ExtractRequestTarget(string request)
@@ -714,6 +737,8 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
 
     private sealed class WebSocketClient : IDisposable
     {
+        private readonly SemaphoreSlim _writeLock = new(1, 1);
+
         public WebSocketClient(TcpClient tcpClient, NetworkStream stream)
         {
             TcpClient = tcpClient;
@@ -723,8 +748,32 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
         public TcpClient TcpClient { get; }
         public NetworkStream Stream { get; }
 
+        /// <summary>Serialize all writes to this client's stream — heartbeat pings and
+        /// broadcast frames run on different threads and must not interleave.</summary>
+        public async Task WriteAsync(byte[] frame)
+        {
+            await _writeLock.WaitAsync();
+            try
+            {
+                await Stream.WriteAsync(frame.AsMemory(0, frame.Length));
+                await Stream.FlushAsync();
+            }
+            finally
+            {
+                _writeLock.Release();
+            }
+        }
+
         public void Dispose()
         {
+            try
+            {
+                _writeLock.Dispose();
+            }
+            catch
+            {
+            }
+
             try
             {
                 Stream.Dispose();

@@ -39,7 +39,7 @@ public sealed partial class AuthWindow : Window
         ExtendsContentIntoTitleBar = true;
 
         // Apply dark window chrome + backdrop
-        WindowHelper.ApplyModernWindowStyle(this);
+        WindowHelper.ApplyDarkWindowChrome(this);
 
         // Set size to 480x700 and center on screen
         SetSizeAndCenter(480, 700);

@@ -32,6 +32,9 @@ public static class AppConfig
     public const string FallbackGeminiModel = "gemini-2.5-flash-lite";
     public const bool EnableModelFallback = true;
     public const int MaxOutputTokens = 2048;
+    /// <summary>Hard ceiling on accumulated streamed-response characters — guards against
+    /// an unbounded or compromised SSE stream consuming memory without limit.</summary>
+    public const int MaxStreamedResponseCharacters = 200_000;
     public const double GenerationTemperature = 0.4;
     public const int MaxContextTokens = 10_000;              // macOS parity: 10,000
     public const int MaxHistoryTurns = 20;

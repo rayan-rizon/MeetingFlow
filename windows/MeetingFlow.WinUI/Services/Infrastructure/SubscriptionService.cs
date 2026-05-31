@@ -392,17 +392,24 @@ public sealed class SubscriptionService : INotifyPropertyChanged
     }
 
     // ── Price Formatting ──────────────────────────────────
-    // Known BDT fallback prices keyed by USD cents
+    // Known BDT fallback prices keyed by USD cents (matches macOS fallbackPlans).
     private static readonly Dictionary<int, int> BdtFallbackPrices = new()
     {
-        [499] = 49900,
-        [1499] = 79900,
-        [2000] = 149900
+        [999] = 49900,    // Starter  → ৳499
+        [1499] = 79900,   // Pro      → ৳799
+        [1999] = 149900,  // Premium  → ৳1499
     };
 
-    public string FormatPrice(int usdCents, int bdtCents)
+    public string FormatPrice(int usdCents, int bdtCents) => FormatPrice(usdCents, bdtCents, IsBangladeshi);
+
+    /// <summary>
+    /// Locale-aware price formatting. <paramref name="bangladeshi"/> is normally driven by
+    /// <see cref="IsBangladeshi"/>; exposed as a parameter so the BDT branch is unit-testable
+    /// without depending on the host machine's region.
+    /// </summary>
+    public string FormatPrice(int usdCents, int bdtCents, bool bangladeshi)
     {
-        if (IsBangladeshi)
+        if (bangladeshi)
         {
             var actualBdtCents = bdtCents;
 
@@ -421,7 +428,7 @@ public sealed class SubscriptionService : INotifyPropertyChanged
             }
 
             var amount = (int)(actualBdtCents / 100.0);
-            return $"৳{amount}";
+            return $"৳{ToBanglaDigits(amount)}";
         }
         else
         {
@@ -430,20 +437,45 @@ public sealed class SubscriptionService : INotifyPropertyChanged
         }
     }
 
-    /// <summary>Format annual price (per-year total with 15% discount).</summary>
+    /// <summary>Format annual price (per-year total, exact cents matching Stripe — macOS parity).</summary>
     public string FormatAnnualPrice(int usdCents, int bdtCents)
     {
-        var annualUsd = (int)(usdCents * 12 * 0.85);
-        var annualBdt = (int)(bdtCents * 12 * 0.85);
-        return FormatPrice(annualUsd, annualBdt);
+        return FormatPrice(AnnualTotalUsdCents(usdCents), AnnualTotalBdtCents(bdtCents));
     }
 
     /// <summary>Format effective monthly price when billed annually (annual / 12).</summary>
     public string FormatAnnualMonthlyPrice(int usdCents, int bdtCents)
     {
-        var monthlyUsd = (int)(usdCents * 12 * 0.85 / 12.0);
-        var monthlyBdt = (int)(bdtCents * 12 * 0.85 / 12.0);
-        return FormatPrice(monthlyUsd, monthlyBdt);
+        return FormatPrice(AnnualTotalUsdCents(usdCents) / 12, AnnualTotalBdtCents(bdtCents) / 12);
+    }
+
+    /// <summary>Map monthly USD cents → exact annual total USD cents (matches macOS / Stripe).</summary>
+    private static int AnnualTotalUsdCents(int usdCents) => usdCents switch
+    {
+        999 => 9999,    // Starter: $99.99/yr
+        1499 => 14999,  // Pro:     $149.99/yr
+        1999 => 19999,  // Premium: $199.99/yr
+        _ => (int)(usdCents * 12 * 0.84) // Fallback ~16% off
+    };
+
+    /// <summary>Map monthly BDT cents → exact annual total BDT cents (matches macOS / Stripe).</summary>
+    private static int AnnualTotalBdtCents(int bdtCents) => bdtCents switch
+    {
+        49900 => 499900,    // Starter: ৳4,999/yr
+        79900 => 799900,    // Pro:     ৳7,999/yr
+        149900 => 1499900,  // Premium: ৳14,999/yr
+        _ => (int)(bdtCents * 12 * 0.84)
+    };
+
+    /// <summary>Render an integer using Bengali (Bangla) digits — matches macOS toBanglaDigits.</summary>
+    private static string ToBanglaDigits(int number)
+    {
+        const string bangla = "০১২৩৪৫৬৭৮৯";
+        var s = number.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var sb = new StringBuilder(s.Length);
+        foreach (var ch in s)
+            sb.Append(ch is >= '0' and <= '9' ? bangla[ch - '0'] : ch);
+        return sb.ToString();
     }
 
     public string ClampModelSelection(string? preferredModel)

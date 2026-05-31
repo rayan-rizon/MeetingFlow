@@ -52,7 +52,7 @@ public final class ScreenCaptureService: ObservableObject {
         // Cooldown check — prevents rapid-fire captures
         guard SubscriptionService.shared.canCapture else {
             // Compute remaining time from the plan-based capture cooldown
-            let planIdx = min(SubscriptionService.shared.currentPlan?.sort_order ?? 0, AppConfig.screenCaptureCooldowns.count - 1)
+            let planIdx = max(0, min(SubscriptionService.shared.currentPlan?.sort_order ?? 0, AppConfig.screenCaptureCooldowns.count - 1))
             let cooldown = AppConfig.screenCaptureCooldowns[planIdx]
             errorMessage = "Screen capture on cooldown — ready in \(Int(cooldown))s."
             AppLogger.ai.info("Screen capture cooldown active.")

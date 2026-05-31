@@ -33,7 +33,7 @@ public actor RateLimitManager {
     // MARK: - Init
 
     public init(planSortOrder: Int = 0) {
-        let idx = min(planSortOrder, AppConfig.burstLimitsPerMinute.count - 1)
+        let idx = max(0, min(planSortOrder, AppConfig.burstLimitsPerMinute.count - 1))
         self.burstLimitPerMinute = AppConfig.burstLimitsPerMinute[idx]
         self.hourlyLimit = AppConfig.hourlyCaps[idx]
         self.backoffDelay = AppConfig.initialBackoffSeconds
@@ -104,7 +104,7 @@ public actor RateLimitManager {
     /// Update rate limits when the subscription plan changes.
     /// planSortOrder: 0=free, 1=starter, 2=pro, 3=premium
     public func updateForPlan(sortOrder: Int) {
-        let idx = min(sortOrder, AppConfig.burstLimitsPerMinute.count - 1)
+        let idx = max(0, min(sortOrder, AppConfig.burstLimitsPerMinute.count - 1))
         let newBurst = AppConfig.burstLimitsPerMinute[idx]
         let newHourly = AppConfig.hourlyCaps[idx]
         if newBurst != burstLimitPerMinute || newHourly != hourlyLimit {

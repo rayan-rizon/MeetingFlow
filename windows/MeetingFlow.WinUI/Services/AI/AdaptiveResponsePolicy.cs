@@ -190,16 +190,20 @@ public sealed class AdaptiveResponsePolicy
                 break;
         }
 
-        // Meeting-type modifiers
-        var meetingType = profile.MeetingType ?? "Interview";
+        // Meeting-type modifiers — mirror macOS AdaptiveResponsePolicy exactly,
+        // keyed off the canonical meeting-type so every picker label routes correctly.
+        var meetingType = MeetingTypeNormalizer.ToKey(profile.MeetingType);
         switch (meetingType)
         {
-            case "Business Meeting":
-            case "Sales / Client Meeting":
-            case "Team Sync / Standup":
-            case "1:1 Meeting":
-            case "Project Planning":
-            case "Customer Support / Success":
+            case "meeting":
+                band = Min(band, AdaptiveResponseBand.Short);
+                break;
+
+            case "casual":
+                band = Min(band, AdaptiveResponseBand.Short);
+                break;
+
+            case "clientcall":
                 if (band == AdaptiveResponseBand.Expanded &&
                     intent.Equals("question", StringComparison.OrdinalIgnoreCase) &&
                     !category.Equals("System Design", StringComparison.OrdinalIgnoreCase) &&
@@ -209,18 +213,7 @@ public sealed class AdaptiveResponsePolicy
                 }
                 break;
 
-            case "Casual Conversation":
-            case "Networking Event":
-                if (!intent.Equals("question", StringComparison.OrdinalIgnoreCase) ||
-                    (!category.Equals("Behavioral", StringComparison.OrdinalIgnoreCase) &&
-                     !category.Equals("Case Study", StringComparison.OrdinalIgnoreCase)))
-                {
-                    band = Min(band, AdaptiveResponseBand.Short);
-                }
-                break;
-
-            case "Presentation/Speech":
-            case "Training / Workshop":
+            case "presentation":
                 if (!intent.Equals("question", StringComparison.OrdinalIgnoreCase) ||
                     IsShortPrompt(lower, wordCount, category))
                 {
@@ -228,7 +221,7 @@ public sealed class AdaptiveResponsePolicy
                 }
                 break;
 
-            case "Brainstorming / Ideation":
+            case "brainstorming":
                 if (band == AdaptiveResponseBand.Micro)
                     band = AdaptiveResponseBand.Short;
                 break;
@@ -259,10 +252,10 @@ public sealed class AdaptiveResponsePolicy
     private static AdaptiveResponseBand BandForStatement(
         int wordCount, AdaptiveResponseBand baselineBand, string? meetingType)
     {
-        var allowsExpanded = meetingType switch
+        // macOS: .meeting, .brainstorming, .clientCall allow expanded discussion.
+        var allowsExpanded = MeetingTypeNormalizer.ToKey(meetingType) switch
         {
-            "Business Meeting" or "Team Sync / Standup" or "1:1 Meeting" or
-            "Project Planning" or "Brainstorming / Ideation" or "Sales / Client Meeting" => true,
+            "meeting" or "brainstorming" or "clientcall" => true,
             _ => false
         };
 

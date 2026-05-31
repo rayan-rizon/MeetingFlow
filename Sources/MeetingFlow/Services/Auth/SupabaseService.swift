@@ -546,7 +546,10 @@ public final class SupabaseService: ObservableObject, @unchecked Sendable {
 
         let (data, response) = try await session.data(for: request)
         try validateResponse(response, data: data)
-        if data.isEmpty { return EmptyResponse() as! T }
+        if data.isEmpty {
+            if let empty = EmptyResponse() as? T { return empty }
+            throw SupabaseError.networkError("Unexpected empty response from \(path)")
+        }
         return try JSONDecoder().decode(T.self, from: data)
     }
 
@@ -562,7 +565,10 @@ public final class SupabaseService: ObservableObject, @unchecked Sendable {
 
         let (data, response) = try await session.data(for: request)
         try validateResponse(response, data: data)
-        if data.isEmpty { return EmptyResponse() as! T }
+        if data.isEmpty {
+            if let empty = EmptyResponse() as? T { return empty }
+            throw SupabaseError.networkError("Unexpected empty response from \(path)")
+        }
         return try JSONDecoder().decode(T.self, from: data)
     }
 

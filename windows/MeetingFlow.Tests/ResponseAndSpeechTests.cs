@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using MeetingFlow.WinUI.Models;
 using MeetingFlow.WinUI.Services;
 using MeetingFlow.WinUI.ViewModels;
 using Xunit;

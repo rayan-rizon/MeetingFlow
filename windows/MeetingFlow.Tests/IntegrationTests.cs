@@ -137,8 +137,8 @@ public sealed class CredentialServiceTests
     {
         try
         {
-            CredentialService.SaveGeminiApiKey("my-test-key");
-            var key = CredentialService.ReadGeminiApiKey();
+            CredentialService.Save("GeminiApiKey", "my-test-key");
+            var key = CredentialService.Read("GeminiApiKey");
             Assert.Equal("my-test-key", key);
         }
         finally
@@ -159,33 +159,159 @@ public sealed class MeetingSessionServiceTests
     }
 
     [Fact]
-    public void HasApiKey_WithNoKey_ReturnsFalse()
-    {
-        // Assumes test environment doesn't have a GeminiApiKey stored
-        // (safe because we use a unique credential name in production)
-        using var session = new MeetingSessionService();
-        // Don't assert — depends on environment. Just verify it doesn't throw.
-        var _ = session.HasApiKey();
-    }
-
-    [Fact]
-    public void SetApiKey_DoesntThrow()
-    {
-        using var session = new MeetingSessionService();
-        try
-        {
-            session.SetApiKey("test-key-for-unit-test");
-        }
-        finally
-        {
-            CredentialService.Delete("GeminiApiKey");
-        }
-    }
-
-    [Fact]
     public void Stop_WhenNotStarted_DoesNotThrow()
     {
         using var session = new MeetingSessionService();
         session.StopSession(); // Should be a no-op, not throw
+    }
+}
+
+/// <summary>
+/// Tests that mutate the shared ProfileManager / SettingsViewModel singletons must not
+/// run in parallel with each other (xUnit parallelizes across classes by default).
+/// </summary>
+[CollectionDefinition("ProfileState", DisableParallelization = true)]
+public sealed class ProfileStateCollection { }
+
+/// <summary>
+/// Regression tests for ProfileManager — guards the crash where editing a Settings
+/// dropdown (which mutates ActiveProfile in place and saves it) raised
+/// CollectionChanged on the Profiles collection bound by the overlay's ItemsRepeater.
+/// </summary>
+[Collection("ProfileState")]
+public sealed class ProfileManagerSaveTests
+{
+    [Fact]
+    public void SaveProfile_SameActiveInstance_DoesNotRaiseCollectionChanged()
+    {
+        var mgr = ProfileManager.Shared;
+        var active = mgr.ActiveProfile;
+
+        bool collectionChanged = false;
+        mgr.Profiles.CollectionChanged += (_, _) => collectionChanged = true;
+
+        // Simulate a Settings dropdown edit: mutate the active profile in place, save back.
+        active.MeetingType = "Business Meeting";
+        active.Tone = "Highly Technical";
+        mgr.SaveProfile(active);
+
+        Assert.False(collectionChanged,
+            "Saving the active profile in place must not churn the bound Profiles collection.");
+        Assert.Equal("Business Meeting", mgr.ActiveProfile.MeetingType);
+        Assert.Equal("Highly Technical", mgr.ActiveProfile.Tone);
+    }
+
+    [Fact]
+    public void SaveProfile_NewInstanceSameId_ReplacesWithoutDuplicating()
+    {
+        var mgr = ProfileManager.Shared;
+        var active = mgr.ActiveProfile;
+        var startCount = mgr.Profiles.Count;
+
+        // A genuinely different object with the same Id should replace, not duplicate.
+        var clone = new UserProfileModel
+        {
+            Id = active.Id,
+            ProfileName = active.ProfileName,
+            Role = "Staff Engineer",
+            MeetingType = active.MeetingType,
+            Tone = active.Tone,
+            ResponseLength = active.ResponseLength,
+            InterviewLanguage = active.InterviewLanguage
+        };
+        mgr.SaveProfile(clone);
+
+        Assert.Equal(startCount, mgr.Profiles.Count);
+        Assert.Equal("Staff Engineer", mgr.ActiveProfile.Role);
+    }
+}
+
+/// <summary>
+/// Regression tests for the SelectionChanged-driven Settings setters. These replaced
+/// the TwoWay x:Bind SelectedItem bindings whose synchronous re-notify crashed the
+/// Settings window when picking Tone/Length/Meeting Type.
+/// </summary>
+[Collection("ProfileState")]
+public sealed class SettingsViewModelSelectionTests
+{
+    [Fact]
+    public void SetTone_UpdatesActiveProfile_AndDoesNotThrow()
+    {
+        var vm = new MeetingFlow.WinUI.ViewModels.SettingsViewModel();
+        vm.SetTone("Highly Technical");
+        Assert.Equal("Highly Technical", ProfileManager.Shared.ActiveProfile.Tone);
+
+        // Idempotent: selecting the same value again is a no-op (no exception, no churn).
+        vm.SetTone("Highly Technical");
+        Assert.Equal("Highly Technical", ProfileManager.Shared.ActiveProfile.Tone);
+    }
+
+    [Fact]
+    public void SetResponseLength_UpdatesActiveProfile()
+    {
+        var vm = new MeetingFlow.WinUI.ViewModels.SettingsViewModel();
+        vm.SetResponseLength("Comprehensive");
+        Assert.Equal("Comprehensive", ProfileManager.Shared.ActiveProfile.ResponseLength);
+    }
+
+    [Fact]
+    public void SetMeetingType_UpdatesActiveProfile()
+    {
+        var vm = new MeetingFlow.WinUI.ViewModels.SettingsViewModel();
+        vm.SetMeetingType("Business Meeting");
+        Assert.Equal("Business Meeting", ProfileManager.Shared.ActiveProfile.MeetingType);
+    }
+
+    [Fact]
+    public void SetInterviewLanguage_UpdatesActiveProfile()
+    {
+        var vm = new MeetingFlow.WinUI.ViewModels.SettingsViewModel();
+        vm.SetInterviewLanguage("ja");
+        Assert.Equal("ja", ProfileManager.Shared.ActiveProfile.InterviewLanguage);
+    }
+}
+
+/// <summary>
+/// Regression tests for Bangladeshi (BDT) price formatting parity with macOS.
+/// macOS shows ৳ with Bangla digits for BD users; the WinUI port previously always
+/// showed USD (wrong fallback keys + hardcoded USD in the plan cards).
+/// </summary>
+public sealed class BdtPricingTests
+{
+    private static readonly SubscriptionService Sub = SubscriptionService.Shared;
+
+    [Theory]
+    [InlineData(999, 49900, "৳৪৯৯")]    // Starter → ৳499
+    [InlineData(1499, 79900, "৳৭৯৯")]   // Pro     → ৳799
+    [InlineData(1999, 149900, "৳১৪৯৯")] // Premium → ৳1499
+    public void FormatPrice_Bangladeshi_UsesTakaAndBanglaDigits(int usd, int bdt, string expected)
+    {
+        Assert.Equal(expected, Sub.FormatPrice(usd, bdt, bangladeshi: true));
+    }
+
+    [Theory]
+    [InlineData(999, "৳৪৯৯")]   // Starter fallback when bdtCents missing
+    [InlineData(1499, "৳৭৯৯")]  // Pro fallback
+    [InlineData(1999, "৳১৪৯৯")] // Premium fallback
+    public void FormatPrice_Bangladeshi_FallsBackWhenBdtMissing(int usd, string expected)
+    {
+        // bdtCents = 0 simulates a Supabase row without BDT pricing.
+        Assert.Equal(expected, Sub.FormatPrice(usd, bdtCents: 0, bangladeshi: true));
+    }
+
+    [Theory]
+    [InlineData(999, "$9.99")]
+    [InlineData(1499, "$14.99")]
+    [InlineData(1999, "$19.99")]
+    public void FormatPrice_NonBangladeshi_UsesUsd(int usd, string expected)
+    {
+        Assert.Equal(expected, Sub.FormatPrice(usd, bdtCents: 49900, bangladeshi: false));
+    }
+
+    [Fact]
+    public void FormatPrice_Free_IsZero()
+    {
+        Assert.Equal("৳০", Sub.FormatPrice(0, 0, bangladeshi: true));
+        Assert.Equal("$0.00", Sub.FormatPrice(0, 0, bangladeshi: false));
     }
 }

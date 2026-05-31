@@ -7,7 +7,9 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Media;
 using Windows.ApplicationModel.DataTransfer;
+using Windows.UI;
 using MeetingFlow.WinUI.Models;
 using MeetingFlow.WinUI.Services;
 
@@ -42,7 +44,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     private bool _isLoadingFollowUps;
     private bool _isOnline = true;
     private bool _isExpanded = AppPreferences.Shared.OverlayExpanded;
-    private bool _isBarMinimized;
+    private bool _isBarMinimized = AppPreferences.Shared.ControlBarMinimized;
     private bool _isSettingsPopupOpen;
     private string _searchQuery = string.Empty;
     private bool _isSearching = false;
@@ -76,6 +78,12 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     public OverlayViewModel()
     {
+        if (_isExpanded && _isBarMinimized)
+        {
+            _isBarMinimized = false;
+            AppPreferences.Shared.ControlBarMinimized = false;
+        }
+
         ToggleListeningCommand = new WinUIRelayCommand(ToggleListening);
         ClearHistoryCommand = new WinUIRelayCommand(RequestClearHistory);
         ConfirmNewSessionCommand = new WinUIRelayCommand(ConfirmNewSession);
@@ -83,8 +91,8 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         UndoClearCommand = new WinUIRelayCommand(UndoClear);
         NextResponseCommand = new WinUIRelayCommand(NextResponse);
         PrevResponseCommand = new WinUIRelayCommand(PrevResponse);
-        ToggleExpandedCommand = new WinUIRelayCommand(() => IsExpanded = !IsExpanded);
-        ToggleBarMinimizedCommand = new WinUIRelayCommand(() => IsBarMinimized = !IsBarMinimized);
+        ToggleExpandedCommand = new WinUIRelayCommand(ToggleOverlayExpanded);
+        ToggleBarMinimizedCommand = new WinUIRelayCommand(ToggleBarMinimized);
         CopyResponseCommand = new WinUIRelayCommand(CopyCurrentResponse);
         ToggleSettingsPopupCommand = new WinUIRelayCommand(() => IsSettingsPopupOpen = !IsSettingsPopupOpen);
         TogglePinCommand = new WinUIRelayCommand<TranscriptItem>(item =>
@@ -149,6 +157,33 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         EventBus.Shared.OnNetworkStatusChanged += HandleNetworkStatusChanged;
         EventBus.Shared.OnMeetingReportReady += PresentReport;
         TranscriptItems.CollectionChanged += HandleTranscriptItemsChanged;
+
+        // Re-notify dependent properties when preferences (Settings panel) change so
+        // the running overlay updates LIVE — e.g. TranscriptFontSize slider, FocusMode,
+        // StealthMode, TeleprompterMode, MetronomeEnabled, AutoSuggest, OverlayOpacity.
+        AppPreferences.Shared.PropertyChanged += HandlePreferencesChanged;
+    }
+
+    private void HandlePreferencesChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(AppPreferences.TranscriptFontSize):
+                OnPropertyChanged(nameof(TranscriptFontSize));
+                OnPropertyChanged(nameof(AdjustedTranscriptFontSize));
+                break;
+            case nameof(AppPreferences.FocusMode):
+                OnPropertyChanged(nameof(FocusMode));
+                OnPropertyChanged(nameof(AdjustedTranscriptFontSize));
+                break;
+            case nameof(AppPreferences.StealthMode):
+            case nameof(AppPreferences.TeleprompterMode):
+            case nameof(AppPreferences.MetronomeEnabled):
+            case nameof(AppPreferences.AutoSuggest):
+            case nameof(AppPreferences.OverlayOpacity):
+                OnPropertyChanged(e.PropertyName);
+                break;
+        }
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -297,11 +332,36 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public bool HasPartialTranscript => HasCandidatePartialTranscript || HasSpeakerPartialTranscript;
     public bool HasTranscriptContent => TranscriptItems.Count > 0 || HasPartialTranscript || IsListening;
     public bool ShowEmptyState => !HasTranscriptContent && !HasResponse;
+    public bool ShowTranscriptPanel => HasTranscriptContent;
+    public bool ShowResponsePanel => HasResponse;
+    public bool ShowContentDivider => ShowTranscriptPanel && ShowResponsePanel;
+    public bool ShowOverlayEmptyState => ShowEmptyState && !ShowCodePanel;
+    public int TranscriptPanelColumnSpan => ShowResponsePanel ? 1 : 3;
+    public int ResponsePanelColumn => ShowTranscriptPanel ? 2 : 0;
+    public int ResponsePanelColumnSpan => ShowTranscriptPanel ? 1 : 3;
     public bool ShowSpeakerLiveBubble => IsListening && (HasSpeakerPartialTranscript || IsSpeakerTranscribing);
-    public bool ShowCandidateLiveBubble => IsListening &&
-        !_isSpeakerSpeechActive &&          // hide wave/listening when speaker is talking
-        (HasCandidatePartialTranscript || IsCandidateTranscribing ||
-         IsCandidateCloudTranscribing || IsSpeechDetected);
+    public bool ShowCandidateLiveBubble => !_isSpeakerSpeechActive && ShouldShowCandidateLiveBubble(
+        IsListening,
+        HasCandidatePartialTranscript,
+        IsCandidateTranscribing,
+        IsCandidateCloudTranscribing,
+        IsSpeechDetected);
+
+    /// <summary>
+    /// Pure predicate for candidate live-bubble visibility (testable without a VM instance).
+    /// Mirrors macOS OverlayView candidate-side logic: visible while listening and the
+    /// candidate is producing partial/streaming transcript or speech was detected.
+    /// </summary>
+    public static bool ShouldShowCandidateLiveBubble(
+        bool isListening,
+        bool hasCandidatePartialTranscript,
+        bool isCandidateTranscribing,
+        bool isCandidateCloudTranscribing,
+        bool isSpeechDetected) =>
+        isListening &&
+        (hasCandidatePartialTranscript || isCandidateTranscribing ||
+         isCandidateCloudTranscribing || isSpeechDetected);
+
     public int PinnedCount => TranscriptItems.Count(i => i.IsPinned);
     public bool HasPinnedItems => PinnedCount > 0;
 
@@ -411,6 +471,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             OnPropertyChanged(nameof(OrbState));
             OnPropertyChanged(nameof(ActiveStreamingBuffer));
             OnPropertyChanged(nameof(CompletedResponseText));
+            NotifyStatusPresentationChanged();
         }
     }
 
@@ -465,6 +526,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             AppPreferences.Shared.EnableSystemAudio = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(SystemAudioEnabled));
+            NotifyStatusPresentationChanged();
         }
     }
 
@@ -579,6 +641,40 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public string EmptyStateSubtitle => IsListening
         ? "Speak naturally to generate real-time AI answers"
         : "Click 'Start Meeting' to begin transcription";
+    public string EmptyStateTip => "Tip: Use \u2325Space to show/hide this overlay";
+
+    public string StatusLabel =>
+        IsGenerating ? "Generating response" :
+        IsListening ? (SystemAudioEnabled ? "Listening to meeting" : "Listening (mic)") :
+        !IsOnline ? "Offline" :
+        "Ready";
+
+    public string StatusGlyph =>
+        IsGenerating ? "\uE9D9" :
+        IsListening ? "\uE720" :
+        !IsOnline ? "\uE783" :
+        "\uE73E";
+
+    public SolidColorBrush StatusAccentBrush
+    {
+        get
+        {
+            if (IsGenerating) return Brush(0xFF, 0x5B, 0x9B, 0xFF);
+            if (IsListening) return Brush(0xFF, 0x62, 0xCF, 0x91);
+            if (!IsOnline) return Brush(0xFF, 0xFF, 0x5F, 0x56);
+            return Brush(0x99, 0xFF, 0xFF, 0xFF);
+        }
+    }
+
+    public SolidColorBrush StatusTextBrush
+    {
+        get
+        {
+            if (IsGenerating || IsListening || !IsOnline)
+                return Brush(0xF0, 0xFF, 0xFF, 0xFF);
+            return Brush(0x99, 0xFF, 0xFF, 0xFF);
+        }
+    }
 
     // ── Response Metadata ────────────────────────────────────
 
@@ -637,6 +733,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             OnPropertyChanged(nameof(ShowCandidateLiveBubble));
             OnPropertyChanged(nameof(MeetingButtonText));
             OnPropertyChanged(nameof(MeetingButtonIsListening));
+            NotifyStatusPresentationChanged();
 
             if (value) StartMeetingTimer();
             else StopMeetingTimer();
@@ -654,10 +751,26 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         get => _isExpanded;
         set
         {
-            if (!SetField(ref _isExpanded, value)) return;
+            if (_isExpanded == value) return;
+
+            var clearedMinimizedState = value && _isBarMinimized;
+            if (clearedMinimizedState)
+            {
+                _isBarMinimized = false;
+                AppPreferences.Shared.ControlBarMinimized = false;
+            }
+
+            _isExpanded = value;
             AppPreferences.Shared.OverlayExpanded = value;
-            OnPropertyChanged(nameof(TranscriptToggleText));
+
             ExpansionChanged?.Invoke(value);
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(TranscriptToggleText));
+            if (clearedMinimizedState)
+            {
+                OnPropertyChanged(nameof(IsBarMinimized));
+                OnPropertyChanged(nameof(ShowExpandedBar));
+            }
         }
     }
 
@@ -667,6 +780,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         set
         {
             if (!SetField(ref _isBarMinimized, value)) return;
+            AppPreferences.Shared.ControlBarMinimized = value;
             OnPropertyChanged(nameof(ShowExpandedBar));
             BarMinimizedChanged?.Invoke(value);
         }
@@ -712,6 +826,25 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public ICommand RequestScreenCaptureCommand { get; }
     public ICommand SendFollowUpCommand { get; }
 
+    private void ToggleOverlayExpanded()
+    {
+        if (IsExpanded)
+        {
+            IsExpanded = false;
+            return;
+        }
+
+        IsExpanded = true;
+    }
+
+    private void ToggleBarMinimized()
+    {
+        if (!IsBarMinimized && IsExpanded)
+            IsExpanded = false;
+
+        IsBarMinimized = !IsBarMinimized;
+    }
+
     // ── Reasoning Hints ───────────────────────────────────────
 
     public ObservableCollection<string> ReasoningHints { get; } = [];
@@ -729,7 +862,11 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public bool ShowCodePanel
     {
         get => _showCodePanel;
-        set => SetField(ref _showCodePanel, value);
+        set
+        {
+            if (!SetField(ref _showCodePanel, value)) return;
+            OnPropertyChanged(nameof(ShowOverlayEmptyState));
+        }
     }
 
     // ── Confidence Coach ──────────────────────────────────────
@@ -795,15 +932,20 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     private void ToggleListening()
     {
-        if (IsListening)
+        // macOS parity: the Start/Stop button drives the real capture pipeline.
+        // Require auth first (mirrors ControlBarView.toggleMeeting → showAuthGate).
+        if (!IsAuthenticated)
         {
-            IsListening = false;
-            StatusText = "Stopped";
+            EventBus.Shared.PublishOpenAuthRequested();
             return;
         }
 
-        IsListening = true;
-        StatusText = "Listening...";
+        // Ask the App composition root (which owns the MeetingSessionService) to
+        // start/stop capture. IsListening is then driven by the SessionEvent
+        // (Started/Stopped) in HandleSessionEvent, keeping UI and pipeline in sync.
+        var shouldStart = !IsListening;
+        StatusText = shouldStart ? "Starting…" : "Stopping…";
+        EventBus.Shared.PublishMeetingToggleRequested(shouldStart);
     }
 
     private void RequestClearHistory()
@@ -1144,6 +1286,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(IsOnline));
         OnPropertyChanged(nameof(StatusHeadline));
         OnPropertyChanged(nameof(StatusSupportingText));
+        NotifyStatusPresentationChanged();
     }
 
     // ── Helpers ──────────────────────────────────────────────
@@ -1160,6 +1303,12 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     {
         OnPropertyChanged(nameof(CurrentResponseText));
         OnPropertyChanged(nameof(HasResponse));
+        OnPropertyChanged(nameof(ShowResponsePanel));
+        OnPropertyChanged(nameof(ShowContentDivider));
+        OnPropertyChanged(nameof(ShowOverlayEmptyState));
+        OnPropertyChanged(nameof(TranscriptPanelColumnSpan));
+        OnPropertyChanged(nameof(ResponsePanelColumn));
+        OnPropertyChanged(nameof(ResponsePanelColumnSpan));
         OnPropertyChanged(nameof(HasMultipleResponses));
         OnPropertyChanged(nameof(ResponseIndexText));
         NotifyOverlayStateChanged();
@@ -1169,8 +1318,25 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     {
         OnPropertyChanged(nameof(HasTranscriptContent));
         OnPropertyChanged(nameof(ShowEmptyState));
+        OnPropertyChanged(nameof(ShowTranscriptPanel));
+        OnPropertyChanged(nameof(ShowContentDivider));
+        OnPropertyChanged(nameof(ShowOverlayEmptyState));
+        OnPropertyChanged(nameof(TranscriptPanelColumnSpan));
+        OnPropertyChanged(nameof(ResponsePanelColumn));
+        OnPropertyChanged(nameof(ResponsePanelColumnSpan));
         OnPropertyChanged(nameof(OrbState));
     }
+
+    private void NotifyStatusPresentationChanged()
+    {
+        OnPropertyChanged(nameof(StatusLabel));
+        OnPropertyChanged(nameof(StatusGlyph));
+        OnPropertyChanged(nameof(StatusAccentBrush));
+        OnPropertyChanged(nameof(StatusTextBrush));
+    }
+
+    private static SolidColorBrush Brush(byte a, byte r, byte g, byte b) =>
+        new(Color.FromArgb(a, r, g, b));
 
     private void HandleTranscriptItemsChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
@@ -1238,6 +1404,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         EventBus.Shared.OnSessionEvent -= HandleSessionEvent;
         EventBus.Shared.OnNetworkStatusChanged -= HandleNetworkStatusChanged;
         EventBus.Shared.OnMeetingReportReady -= PresentReport;
+        AppPreferences.Shared.PropertyChanged -= HandlePreferencesChanged;
         TranscriptItems.CollectionChanged -= HandleTranscriptItemsChanged;
     }
 }

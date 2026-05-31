@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Threading.Tasks;
 using System.Web;
 using CommunityToolkit.Mvvm.Input;
+using MeetingFlow.WinUI.Models;
 using MeetingFlow.WinUI.Services;
 using MeetingFlow.WinUI.ViewModels;
 using MeetingFlow.WinUI.Views;
@@ -33,7 +34,7 @@ public sealed partial class App : Application
     private HotkeyService? _hotkeys;
     private TaskbarIcon? _trayIcon;
     private DispatcherQueue? _dispatcherQueue;
-    private WindowsSpeechPipeline? _speechPipeline;
+    private MeetingSessionService? _session;
     private int _questionsAnswered;
 
     public App()
@@ -83,6 +84,9 @@ public sealed partial class App : Application
         EventBus.Initialize(_dispatcherQueue);
         AppLogger.Initialize();
 
+        // Register meetingflow:// URL scheme so OAuth callbacks launch this app
+        UrlSchemeRegistrar.RegisterIfNeeded();
+
         // Global exception handler
         UnhandledException += (_, e) =>
         {
@@ -130,10 +134,50 @@ public sealed partial class App : Application
         catch (Exception ex) { AppLogger.Core.Error("Failed to show overlay window", ex); }
         try { SetupTray(); }
         catch (Exception ex) { AppLogger.Core.Error("Failed to set up tray icon", ex); }
-        _ = StartAudioPipelineAsync();
+
+        // Create the meeting session orchestrator (owns capture pipeline + AI response
+        // manager). Capture is NOT started here — it begins when the user presses
+        // "Start Meeting" (macOS parity: AppDelegate starts the pipeline on toggle).
+        EnsureSession();
+
+        // Auto-start the companion (mobile sync) server if enabled — macOS AppDelegate
+        // starts LocalWebServer on launch when companionModeEnabled is set.
+        if (AppPreferences.Shared.CompanionModeEnabled)
+        {
+            try { LocalWebServer.Shared.Start(); }
+            catch (Exception ex) { AppLogger.Core.Error("Failed to start companion server", ex); }
+        }
 
         // Phase 6B: Pre-warm Whisper 2 s after shell start (macOS parity — macOS pre-warms Neural Engine).
         _ = WarmUpWhisperAsync();
+    }
+
+    // ── Meeting Session ─────────────────────────────────────────
+    private MeetingSessionService EnsureSession()
+    {
+        if (_session is not null) return _session;
+        _session = new MeetingSessionService();
+        AppLogger.Core.Info("Meeting session service created");
+        return _session;
+    }
+
+    private async Task StartMeetingAsync()
+    {
+        try
+        {
+            await EnsureSession().StartSessionAsync(AppPreferences.Shared.EnableSystemAudio);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Core.Error("Failed to start meeting session", ex);
+            EventBus.Shared.PublishSessionEvent(new SessionEvent(SessionEventType.Stopped));
+        }
+    }
+
+    private void StopMeeting()
+    {
+        try { _session?.StopSession(); }
+        catch (Exception ex) { AppLogger.Core.Error("Failed to stop meeting session", ex); }
     }
 
     // ── Composition ───────────────────────────────────────────
@@ -150,22 +194,34 @@ public sealed partial class App : Application
         {
             var tabIndex = tab?.ToLowerInvariant() switch
             {
-                "profile" => 0,
-                "ai" or "model" => 1,
-                "audio" => 2,
-                "appearance" => 3,
-                "privacy" => 4,
-                "history" => 5,
-                "subscription" or "billing" => 6,
-                "mobile" or "sync" => 7,
-                "about" => 8,
+                "profile" or "general" or "interview" => 0,
+                "ai" or "model" or "audio" => 1,
+                "appearance" => 2,
+                "mobile" or "sync" => 3,
+                "history" or "privacy" or "data" => 4,
+                "subscription" or "billing" => 5,
                 _ => 0
             };
             _dispatcherQueue?.TryEnqueue(() => ShowSettingsWindow(tabIndex));
         };
         EventBus.Shared.OnOverlayToggleRequested += ToggleOverlay;
         EventBus.Shared.OnNewSessionRequested += () => _dispatcherQueue?.TryEnqueue(() =>
-            _overlayWindow?.ViewModel.ClearHistoryCommand.Execute(null));
+        {
+            _session?.ClearHistory();
+            _overlayWindow?.ViewModel.ClearHistoryCommand.Execute(null);
+        });
+
+        // Start/Stop Meeting button → drive the real capture + AI pipeline.
+        EventBus.Shared.OnMeetingToggleRequested += start =>
+            _dispatcherQueue?.TryEnqueue(() =>
+            {
+                if (start) _ = StartMeetingAsync();
+                else StopMeeting();
+            });
+
+        // Wire manual screen capture (hotkey / overlay button) to the capture pipeline.
+        EventBus.Shared.OnScreenCaptureRequested += () =>
+            _dispatcherQueue?.TryEnqueue(() => _ = ScreenCaptureViewModel.Shared.TriggerCaptureAsync());
 
         // Auth state transitions
         SupabaseService.Shared.PropertyChanged += HandleSupabaseStateChanged;
@@ -189,38 +245,6 @@ public sealed partial class App : Application
 
         // Initialize memory pressure monitoring
         _ = MemoryPressureHandler.Shared;
-    }
-
-    // ── Audio Pipeline ──────────────────────────────────────────
-    private async Task StartAudioPipelineAsync()
-    {
-        try
-        {
-            var microphone  = new AudioCaptureService();
-            var systemAudio = new SystemAudioService();
-            var whisper     = new WhisperService();
-            _speechPipeline = new WindowsSpeechPipeline(microphone, systemAudio, whisper);
-            await _speechPipeline.StartAsync(AppPreferences.Shared.EnableSystemAudio);
-            AppLogger.Core.Info("Audio pipeline started");
-        }
-        catch (Exception ex)
-        {
-            AppLogger.Core.Error("Failed to start audio pipeline", ex);
-        }
-    }
-
-    private void StopAudioPipeline()
-    {
-        try
-        {
-            _speechPipeline?.Stop();
-            _speechPipeline = null;
-            AppLogger.Core.Info("Audio pipeline stopped");
-        }
-        catch (Exception ex)
-        {
-            AppLogger.Core.Error("Failed to stop audio pipeline", ex);
-        }
     }
 
     // ── Auth Session Restore ───────────────────────────────────
@@ -411,33 +435,63 @@ public sealed partial class App : Application
 
     private async Task SignOutAsync()
     {
-        StopAudioPipeline();
+        StopMeeting();
         await SupabaseService.Shared.SignOutAsync();
         _overlayWindow?.ViewModel.ClearHistoryCommand.Execute(null);
         ProfileManager.Shared.ReloadForUser(null);
         SessionStore.Shared.ReloadForUser(null);
         ConversationContextManager.Shared.Clear();
-        _ = StartAudioPipelineAsync();
+        // Capture is not auto-restarted — the user starts a new meeting via the button
+        // (macOS parity: signing out stops the pipeline and waits for an explicit start).
     }
 
     // ── Settings ──────────────────────────────────────────────
     public void ShowSettingsWindow(int tabIndex = 0)
     {
-        if (_settingsWindow is null)
+        try
         {
-            _settingsWindow = new SettingsWindow();
-            _settingsWindow.Closed += (_, _) =>
+            bool isNewWindow = false;
+            if (_settingsWindow is null)
             {
-                _settingsWindow = null;
-                // Restore overlay topmost when settings closes
+                isNewWindow = true;
+                _settingsWindow = new SettingsWindow();
+                _settingsWindow.Closed += (_, _) =>
+                {
+                    _settingsWindow = null;
+                    if (_overlayWindow is not null)
+                        WindowHelper.SetTopmost(_overlayWindow, true);
+                };
+            }
+
+            _settingsWindow.SelectTab(tabIndex);
+
+            // Temporarily remove overlay topmost so settings can appear on top
+            if (_overlayWindow is not null)
+                WindowHelper.SetTopmost(_overlayWindow, false);
+
+            if (isNewWindow)
+            {
+                _settingsWindow.Activate();
+            }
+            else
+            {
+                // Already open — just bring to front
+                WindowHelper.BringToFront(_settingsWindow);
+            }
+
+            // Restore overlay topmost on next dispatcher tick so settings stays in front
+            _dispatcherQueue?.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
                 if (_overlayWindow is not null)
                     WindowHelper.SetTopmost(_overlayWindow, true);
-            };
+            });
         }
-        _settingsWindow.SelectTab(tabIndex);
-        // Settings must appear above the always-on-top overlay
-        WindowHelper.SetTopmost(_settingsWindow, true);
-        _settingsWindow.Activate();
+        catch (Exception ex)
+        {
+            AppLogger.Core.Error("Failed to open settings window", ex);
+            try { _settingsWindow?.Close(); } catch { }
+            _settingsWindow = null;
+        }
     }
 
     // ── Event Handlers ──────────────────────────────────────────
@@ -496,8 +550,8 @@ public sealed partial class App : Application
         try
         {
             await Task.Delay(TimeSpan.FromSeconds(2));
-            if (_speechPipeline is null) return;
-            await _speechPipeline.WarmUpAsync();
+            if (_session is null) return;
+            await _session.WarmUpAsync();
             AppLogger.Core.Info("Whisper warm-up complete");
         }
         catch (Exception ex)
@@ -542,7 +596,10 @@ public sealed partial class App : Application
     {
         EventBus.Shared.PublishAppWillTerminate();
         ProfileManager.Shared.FlushPendingSave();
-        StopAudioPipeline();
+        StopMeeting();
+        _session?.Dispose();
+        _session = null;
+        try { LocalWebServer.Shared.Stop(); } catch { /* best-effort */ }
         MemoryPressureHandler.Shared.Dispose();
         _hotkeys?.Dispose();
         _trayIcon?.Dispose();

@@ -389,8 +389,9 @@ public sealed class ConversationContextManager
         prompt += $"\n\n{questionGuide}";
 
         // ── Formatting ─────────────────────────────────────────────────────
-        var forceProse = profile.MeetingType == "ClientCall" || profile.MeetingType == "Client Call";
-        var forcePlainLanguage = forceProse;
+        var isClientCall = MeetingTypeNormalizer.IsClientCall(profile.MeetingType);
+        var forceProse = isClientCall;
+        var forcePlainLanguage = isClientCall;
 
         if (!forceProse && profile.UseBulletPoints)
             prompt += "\n\nFormat your response as a bullet list using • or - for each distinct item. Do NOT use bold inline text as a substitute for bullets — use actual bullet points. Every distinct point must be its own bullet. Even if you would naturally write a paragraph, restructure it into bullets when listing multiple points.";
@@ -485,7 +486,10 @@ public sealed class ConversationContextManager
 
     private string BuildMeetingTypeContext(UserProfileModel profile)
     {
-        var mt = profile.MeetingType ?? "interview";
+        // Normalize the free-form meeting-type string to a canonical key so every
+        // macOS picker label (e.g. "Sales / Client Meeting", "Team Sync / Standup")
+        // routes to the correct branch instead of falling through to the generic one.
+        var mt = MeetingTypeNormalizer.ToKey(profile.MeetingType);
         var role = profile.Role;
 
         // Role lens for interview
@@ -546,9 +550,7 @@ public sealed class ConversationContextManager
             """;
         }
 
-        if (mt.Equals("clientcall", StringComparison.OrdinalIgnoreCase)
-            || mt.Equals("client call", StringComparison.OrdinalIgnoreCase)
-            || mt.Equals("client", StringComparison.OrdinalIgnoreCase))
+        if (mt.Equals("clientcall", StringComparison.OrdinalIgnoreCase))
         {
             return $"""
             IMPORTANT: This is NOT a job interview. You are NOT the candidate being evaluated. You are the expert helping the client. Never say "you're looking to gauge my experience" or open with your credentials. Never treat the person as an interviewer. Respond as a knowledgeable expert helping the client solve their problem right now.
@@ -664,7 +666,19 @@ public sealed class ConversationContextManager
     {
         const string naturalBase = "Regardless of tone, always sound like a real person — not a language model. Real people pause, reflect, and occasionally express uncertainty. They reference specific moments, not abstract processes. Your responses should pass a naturalness test: if someone read this out loud, would it sound like something a real professional would actually say in this context?\n\n";
 
-        return (profile.Tone?.ToLowerInvariant() ?? "balanced") switch
+        // Match the canonical macOS ResponseTone rawValues ("Formal & Professional",
+        // "Friendly & Casual", "Highly Technical", "Executive/Strategic", "Balanced")
+        // as well as the short forms, so tone actually routes instead of always
+        // falling through to balanced.
+        var tone = (profile.Tone ?? "balanced").ToLowerInvariant();
+        var toneKey =
+            tone.Contains("formal") ? "formal" :
+            (tone.Contains("casual") || tone.Contains("friendly")) ? "casual" :
+            tone.Contains("technical") ? "technical" :
+            tone.Contains("executive") ? "executive" :
+            "balanced";
+
+        return toneKey switch
         {
             "formal" => naturalBase + """
                 YOUR VOICE:
@@ -992,12 +1006,11 @@ public sealed class ConversationContextManager
         return union == 0 ? 0 : (double)intersection / union;
     }
 
-    private static string MeetingTypeDisplayName(string? mt) => mt?.ToLowerInvariant() switch
+    private static string MeetingTypeDisplayName(string? mt) => MeetingTypeNormalizer.ToKey(mt) switch
     {
         "interview"   => "job interview",
         "meeting"     => "business meeting",
-        "clientcall"
-        or "client call" => "client call",
+        "clientcall"  => "client call",
         "casual"      => "casual conversation",
         "presentation"=> "presentation",
         "brainstorming"=> "brainstorming session",

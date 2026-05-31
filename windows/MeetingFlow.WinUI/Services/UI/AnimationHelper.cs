@@ -218,30 +218,36 @@ public static class AnimationHelper
         var visual = ElementCompositionPreview.GetElementVisual(element);
         var compositor = visual.Compositor;
 
-        void AnimateScale(float target, float damping, float period)
+        void AnimateScale(float target, int milliseconds)
         {
+            var width = Math.Max(1, element.RenderSize.Width);
+            var height = Math.Max(1, element.RenderSize.Height);
             visual.CenterPoint = new Vector3(
-                (float)(element.RenderSize.Width / 2),
-                (float)(element.RenderSize.Height / 2),
+                (float)(width / 2),
+                (float)(height / 2),
                 0);
 
-            var spring = compositor.CreateSpringVector3Animation();
-            spring.DampingRatio = damping;
-            spring.Period = TimeSpan.FromMilliseconds(period);
-            spring.FinalValue = new Vector3(target, target, 1f);
-            visual.StartAnimation("Scale", spring);
+            visual.StopAnimation("Scale");
+
+            var easing = compositor.CreateCubicBezierEasingFunction(
+                new Vector2(0.16f, 1f),
+                new Vector2(0.3f, 1f));
+            var scale = compositor.CreateVector3KeyFrameAnimation();
+            scale.InsertKeyFrame(1f, new Vector3(target, target, 1f), easing);
+            scale.Duration = TimeSpan.FromMilliseconds(milliseconds);
+            visual.StartAnimation("Scale", scale);
         }
 
-        element.PointerEntered += (_, _) => AnimateScale(hoverScale, 0.82f, 350);
-        element.PointerExited  += (_, _) => AnimateScale(1.0f, 0.82f, 350);
-        element.PointerPressed += (_, _) => AnimateScale(pressScale, 0.50f, 200);
+        element.PointerEntered += (_, _) => AnimateScale(hoverScale, 90);
+        element.PointerExited  += (_, _) => AnimateScale(1.0f, 90);
+        element.PointerPressed += (_, _) => AnimateScale(pressScale, 70);
         element.PointerReleased += (_, e) =>
         {
             var pt = e.GetCurrentPoint(element);
             var inBounds = pt.Position.X >= 0 && pt.Position.Y >= 0
                            && pt.Position.X <= element.RenderSize.Width
                            && pt.Position.Y <= element.RenderSize.Height;
-            AnimateScale(inBounds ? hoverScale : 1.0f, 0.82f, 350);
+            AnimateScale(inBounds ? hoverScale : 1.0f, 80);
         };
     }
 
@@ -259,29 +265,36 @@ public static class AnimationHelper
 
         void Animate(float targetAngle, float targetScale)
         {
+            var width = Math.Max(1, element.RenderSize.Width);
+            var height = Math.Max(1, element.RenderSize.Height);
             visual.CenterPoint = new Vector3(
-                (float)(element.RenderSize.Width / 2),
-                (float)(element.RenderSize.Height / 2),
+                (float)(width / 2),
+                (float)(height / 2),
                 0);
             visual.IsPixelSnappingEnabled = false;
 
-            var rotSpring = compositor.CreateSpringScalarAnimation();
-            rotSpring.DampingRatio = 0.6f;
-            rotSpring.Period = TimeSpan.FromMilliseconds(350);
-            rotSpring.FinalValue = targetAngle;
-            visual.StartAnimation("RotationAngleInDegrees", rotSpring);
+            visual.StopAnimation("RotationAngleInDegrees");
+            visual.StopAnimation("Scale");
 
-            var scaleSpring = compositor.CreateSpringVector3Animation();
-            scaleSpring.DampingRatio = 0.6f;
-            scaleSpring.Period = TimeSpan.FromMilliseconds(350);
-            scaleSpring.FinalValue = new Vector3(targetScale, targetScale, 1f);
-            visual.StartAnimation("Scale", scaleSpring);
+            var easing = compositor.CreateCubicBezierEasingFunction(
+                new Vector2(0.16f, 1f),
+                new Vector2(0.3f, 1f));
+
+            var rotate = compositor.CreateScalarKeyFrameAnimation();
+            rotate.InsertKeyFrame(1f, targetAngle, easing);
+            rotate.Duration = TimeSpan.FromMilliseconds(110);
+            visual.StartAnimation("RotationAngleInDegrees", rotate);
+
+            var scale = compositor.CreateVector3KeyFrameAnimation();
+            scale.InsertKeyFrame(1f, new Vector3(targetScale, targetScale, 1f), easing);
+            scale.Duration = TimeSpan.FromMilliseconds(110);
+            visual.StartAnimation("Scale", scale);
         }
 
-        element.PointerEntered  += (_, _) => Animate(45f, 1.15f);
+        element.PointerEntered  += (_, _) => Animate(45f, 1.0f);
         element.PointerExited   += (_, _) => Animate(0f, 1.0f);
-        element.PointerPressed  += (_, _) => Animate(45f, 0.95f);
-        element.PointerReleased += (_, _) => Animate(45f, 1.15f);
+        element.PointerPressed  += (_, _) => Animate(45f, 0.96f);
+        element.PointerReleased += (_, _) => Animate(45f, 1.0f);
     }
 
     // ── Slide from Top (macOS .move(edge: .top).combined(with: .opacity)) ─

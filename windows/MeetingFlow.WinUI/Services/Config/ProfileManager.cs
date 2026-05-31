@@ -71,15 +71,24 @@ public sealed class ProfileManager : INotifyPropertyChanged
         var existing = _profiles.FirstOrDefault(p => p.Id == profile.Id);
         if (existing != null)
         {
-            var index = _profiles.IndexOf(existing);
-            _profiles[index] = profile;
+            // Avoid churning the ObservableCollection when the stored item is already
+            // this exact instance (the common case — callers mutate ActiveProfile in
+            // place and save it back). Replacing an element with the same reference
+            // still raises CollectionChanged(Replace), which crashes consumers that
+            // bind the collection inside an ItemsRepeater (e.g. the overlay profile
+            // flyout). Only replace when it is genuinely a different object.
+            if (!ReferenceEquals(existing, profile))
+            {
+                var index = _profiles.IndexOf(existing);
+                _profiles[index] = profile;
+            }
         }
         else
         {
             _profiles.Add(profile);
         }
 
-        if (ActiveProfile.Id == profile.Id)
+        if (ActiveProfile.Id == profile.Id && !ReferenceEquals(ActiveProfile, profile))
             ActiveProfile = profile;
 
         PersistProfiles();
@@ -95,6 +104,53 @@ public sealed class ProfileManager : INotifyPropertyChanged
             SetActiveProfile(_profiles.First().Id);
         PersistProfiles();
     }
+
+    /// <summary>
+    /// Copy the onboarding values stored in AppPreferences into the active profile so
+    /// they actually shape AI responses (the AI runtime reads ProfileManager.ActiveProfile,
+    /// not AppPreferences). Maps the onboarding's compact length/tone labels onto the
+    /// canonical ResponseLength / ResponseTone values used everywhere else.
+    /// </summary>
+    public void SeedFromPreferences()
+    {
+        try
+        {
+            var p = AppPreferences.Shared;
+            var profile = ActiveProfile;
+
+            if (!string.IsNullOrWhiteSpace(p.JobRole)) profile.Role = p.JobRole;
+            if (!string.IsNullOrWhiteSpace(p.Industry)) profile.Industry = p.Industry;
+            if (!string.IsNullOrWhiteSpace(p.ExperienceLevel)) profile.ExperienceLevel = p.ExperienceLevel;
+            if (!string.IsNullOrWhiteSpace(p.MeetingType)) profile.MeetingType = p.MeetingType;
+            profile.Tone = MapPreferenceTone(p.ResponseTone);
+            profile.ResponseLength = MapPreferenceLength(p.ResponseLength);
+            profile.UseBulletPoints = p.UseBulletPoints;
+            profile.SimpleLanguage = p.SimpleLanguage;
+
+            SaveProfile(profile);
+            ConversationContextManager.Shared.InvalidateSystemPromptCache();
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Core.Error("Failed to seed profile from preferences", ex);
+        }
+    }
+
+    private static string MapPreferenceTone(string? tone) => (tone ?? string.Empty).ToLowerInvariant() switch
+    {
+        var t when t.Contains("formal") || t.Contains("professional") => "Formal & Professional",
+        var t when t.Contains("casual") || t.Contains("friendly") => "Friendly & Casual",
+        var t when t.Contains("technical") => "Highly Technical",
+        var t when t.Contains("executive") || t.Contains("strategic") => "Executive/Strategic",
+        _ => "Balanced"
+    };
+
+    private static string MapPreferenceLength(string? length) => (length ?? string.Empty).ToLowerInvariant() switch
+    {
+        var l when l.StartsWith("short") || l.Contains("concise") => "Concise & Direct",
+        var l when l.StartsWith("long") || l.Contains("comprehensive") => "Comprehensive",
+        _ => "Detailed & Thorough"
+    };
 
     public UserProfileModel CreateNewProfile(string name = "New Profile")
     {

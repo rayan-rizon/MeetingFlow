@@ -81,6 +81,7 @@ public sealed partial class TestModalWindow : Window
             }
             else
             {
+                ProfileManager.Shared.SeedFromPreferences();
                 AppPreferences.Shared.OnboardingComplete = true;
                 window.Close();
             }

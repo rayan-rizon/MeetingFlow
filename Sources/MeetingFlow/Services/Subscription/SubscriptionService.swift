@@ -134,7 +134,7 @@ public final class SubscriptionService: ObservableObject {
     /// Returns true if the action is allowed under the rolling-window hourly cap.
     public func canPerformAction(_ action: String) -> Bool {
         pruneActionTimestamps(for: action)
-        let idx = min(currentPlan?.sort_order ?? 0, AppConfig.hourlyCaps.count - 1)
+        let idx = max(0, min(currentPlan?.sort_order ?? 0, AppConfig.hourlyCaps.count - 1))
         let cap = AppConfig.hourlyCaps[idx]
         return (actionTimestamps[action]?.count ?? 0) < cap
     }
@@ -155,7 +155,7 @@ public final class SubscriptionService: ObservableObject {
 
     /// Returns true if the cooldown period has elapsed since last regeneration.
     public var canRegenerate: Bool {
-        let idx = min(currentPlan?.sort_order ?? 0, AppConfig.regenerationCooldowns.count - 1)
+        let idx = max(0, min(currentPlan?.sort_order ?? 0, AppConfig.regenerationCooldowns.count - 1))
         let cooldown = AppConfig.regenerationCooldowns[idx]
         guard cooldown > 0, let last = lastRegenerationTime else { return true }
         return Date().timeIntervalSince(last) >= cooldown
@@ -163,7 +163,7 @@ public final class SubscriptionService: ObservableObject {
 
     /// Remaining cooldown in seconds (0 if ready).
     public var regenerationCooldownRemaining: Double {
-        let idx = min(currentPlan?.sort_order ?? 0, AppConfig.regenerationCooldowns.count - 1)
+        let idx = max(0, min(currentPlan?.sort_order ?? 0, AppConfig.regenerationCooldowns.count - 1))
         let cooldown = AppConfig.regenerationCooldowns[idx]
         guard let last = lastRegenerationTime else { return 0 }
         return max(0, cooldown - Date().timeIntervalSince(last))
@@ -180,7 +180,7 @@ public final class SubscriptionService: ObservableObject {
 
     /// Returns true if the capture cooldown has elapsed since last capture.
     public var canCapture: Bool {
-        let idx = min(currentPlan?.sort_order ?? 0, AppConfig.screenCaptureCooldowns.count - 1)
+        let idx = max(0, min(currentPlan?.sort_order ?? 0, AppConfig.screenCaptureCooldowns.count - 1))
         let cooldown = AppConfig.screenCaptureCooldowns[idx]
         guard cooldown > 0, let last = lastCaptureTime else { return true }
         return Date().timeIntervalSince(last) >= cooldown
@@ -197,7 +197,7 @@ public final class SubscriptionService: ObservableObject {
 
     /// Returns true if the cooldown period has elapsed since last intent bubble tap.
     public var canTapIntentBubble: Bool {
-        let idx = min(currentPlan?.sort_order ?? 0, AppConfig.intentBubbleCooldowns.count - 1)
+        let idx = max(0, min(currentPlan?.sort_order ?? 0, AppConfig.intentBubbleCooldowns.count - 1))
         let cooldown = AppConfig.intentBubbleCooldowns[idx]
         guard cooldown > 0, let last = lastIntentBubbleTime else { return true }
         return Date().timeIntervalSince(last) >= cooldown
@@ -205,7 +205,7 @@ public final class SubscriptionService: ObservableObject {
 
     /// Remaining cooldown in seconds (0 if ready).
     public var intentBubbleCooldownRemaining: Double {
-        let idx = min(currentPlan?.sort_order ?? 0, AppConfig.intentBubbleCooldowns.count - 1)
+        let idx = max(0, min(currentPlan?.sort_order ?? 0, AppConfig.intentBubbleCooldowns.count - 1))
         let cooldown = AppConfig.intentBubbleCooldowns[idx]
         guard let last = lastIntentBubbleTime else { return 0 }
         return max(0, cooldown - Date().timeIntervalSince(last))
