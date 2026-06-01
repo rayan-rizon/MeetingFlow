@@ -41,8 +41,9 @@ public sealed partial class AuthWindow : Window
         // Apply dark window chrome + backdrop
         WindowHelper.ApplyDarkWindowChrome(this);
 
-        // Set size to 480x700 and center on screen
-        SetSizeAndCenter(480, 700);
+        // 460×640 fits the sign-in form without any scrolling.
+        // Sign-up adds two extra fields; the window is tall enough to accommodate both.
+        SetSizeAndCenter(460, 640);
 
         // Kick off entrance animations once loaded
         RootGrid.Loaded += OnRootLoaded;

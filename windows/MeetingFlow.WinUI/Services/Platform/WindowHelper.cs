@@ -439,7 +439,17 @@ public static class WindowHelper
         if (hwnd == IntPtr.Zero || width <= 0 || height <= 0)
             return;
 
-        int diameter = Math.Max(1, radius * 2);
+        // CRITICAL: clamp the radius so the rounding ellipse never exceeds the
+        // window's own dimensions. CreateRoundRectRgn produces a *degenerate* region
+        // when the ellipse diameter is larger than the rectangle height (or width) —
+        // GDI then clips the top/bottom edge and the bare black HWND surface bleeds
+        // through as a hard "black border" along the top of the bar. A 44px-tall
+        // compact bar can therefore never round at more than 22px, and a 32px-tall
+        // minimized pill never more than 16px. Clamp to half the smaller dimension.
+        int maxRadius = Math.Max(1, Math.Min(width, height) / 2);
+        int safeRadius = Math.Clamp(radius, 1, maxRadius);
+        int diameter = Math.Max(1, safeRadius * 2);
+
         var region = CreateRoundRectRgn(0, 0, width + 1, height + 1, diameter, diameter);
         if (region == IntPtr.Zero)
             return;

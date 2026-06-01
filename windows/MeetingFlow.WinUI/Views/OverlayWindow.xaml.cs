@@ -30,6 +30,25 @@ public sealed partial class OverlayWindow : Window
     private const int MinimizedBarHeight = 32;
     private const int MinExpandedHeight = 250;
 
+    // ── Canonical corner radii (single source of truth) ──
+    // These MUST stay ≤ half the corresponding bar height, otherwise the GDI
+    // window region (CreateRoundRectRgn) degenerates and clips the top/bottom
+    // edge, exposing the bare black HWND surface as a "black border". The XAML
+    // CornerRadius and the GDI region radius are always driven from these values
+    // so the visible pill shape and the physical clip stay pixel-aligned.
+    //   Compact bar  = 44px tall → 22 max
+    //   Minimized    = 32px tall → 16 max
+    //   Expanded     = tall card → 22 (matches macOS large container)
+    private const int CompactBarRadius = 22;
+    private const int MinimizedBarRadius = 16;
+    private const int ExpandedRadius = 22;
+
+    /// <summary>The corner radius that matches the current bar state.</summary>
+    private int CurrentCornerRadius =>
+        ViewModel.IsExpanded ? ExpandedRadius
+        : ViewModel.IsBarMinimized ? MinimizedBarRadius
+        : CompactBarRadius;
+
     public OverlayViewModel ViewModel { get; }
 
     // Screen-capture pipeline VM (capture → analyze → solve) mirrored into the code panel.
@@ -205,10 +224,11 @@ public sealed partial class OverlayWindow : Window
 
         UpdateOrbVisuals();
 
-        // ── Set initial pill shape: 28pt radius (collapsed control bar mode), no border ──
-        // This ensures the XAML CornerRadius="28" and code-behind are in sync from frame one.
+        // ── Set initial pill shape, no border ──
+        // Radius is derived from CurrentCornerRadius so the XAML CornerRadius and
+        // code-behind region stay in sync from frame one.
         MainContainer.Loaded += (_, _) => UpdateContainerShape(
-            cornerRadius: ViewModel.IsExpanded ? 18 : (ViewModel.IsBarMinimized ? 16 : 22),
+            cornerRadius: CurrentCornerRadius,
             showBorder: ViewModel.IsExpanded);
     }
 
@@ -391,7 +411,7 @@ public sealed partial class OverlayWindow : Window
         // macOS: minimized pill ~200px wide × 36px tall, expanded uses saved width
         if (ViewModel.IsExpanded)
         {
-            UpdateContainerShape(cornerRadius: 22, showBorder: true);
+            UpdateContainerShape(cornerRadius: ExpandedRadius, showBorder: true);
             RefreshDragRegion();
             return;
         }
@@ -404,7 +424,7 @@ public sealed partial class OverlayWindow : Window
 
         if (minimized)
         {
-            UpdateContainerShape(cornerRadius: 18, showBorder: false);
+            UpdateContainerShape(cornerRadius: MinimizedBarRadius, showBorder: false);
             SetLogicalWindowSize(MinimizedBarWidth, MinimizedBarHeight);
         }
         else
@@ -417,7 +437,7 @@ public sealed partial class OverlayWindow : Window
                 ? Math.Max(MinExpandedHeight, Math.Min(1000, (int)AppPreferences.Shared.OverlayHeight))
                 : CompactBarHeight;
             UpdateContainerShape(
-                cornerRadius: ViewModel.IsExpanded ? 22 : 28,
+                cornerRadius: ViewModel.IsExpanded ? ExpandedRadius : CompactBarRadius,
                 showBorder: ViewModel.IsExpanded);
             SetLogicalWindowSize(w, barH);
         }
@@ -446,7 +466,7 @@ public sealed partial class OverlayWindow : Window
         //   3. Run a Composition slide+fade on the content in parallel.
         // The two animations share the same easing so the bar never appears to
         // "jump" away from the overlay.
-        UpdateContainerShape(cornerRadius: expanded ? 22 : 28, showBorder: expanded);
+        UpdateContainerShape(cornerRadius: expanded ? ExpandedRadius : CompactBarRadius, showBorder: expanded);
 
         if (expanded)
         {
@@ -524,7 +544,7 @@ public sealed partial class OverlayWindow : Window
         try
         {
             var size = AppWindow.Size;
-            var logicalRadius = cornerRadius ?? (ViewModel.IsExpanded ? 18 : (ViewModel.IsBarMinimized ? 16 : 22));
+            var logicalRadius = cornerRadius ?? CurrentCornerRadius;
             var physicalRadius = ToPhysicalPixels(logicalRadius);
             WindowHelper.SetRoundedWindowRegion(this, size.Width, size.Height, physicalRadius);
         }
@@ -547,8 +567,7 @@ public sealed partial class OverlayWindow : Window
         // stale until WM_SIZE pumps. Reading AppWindow.Size here was causing the
         // SetWindowRgn to clip to the OLD bounds, so a 720-wide rectangle stayed
         // behind the new 200-wide minimized pill (image 2 of the bug report).
-        var logicalRadius = ViewModel.IsExpanded ? 18 : (ViewModel.IsBarMinimized ? 16 : 22);
-        var physicalRadius = ToPhysicalPixels(logicalRadius);
+        var physicalRadius = ToPhysicalPixels(CurrentCornerRadius);
         WindowHelper.SetRoundedWindowRegion(this, pw, ph, physicalRadius);
     }
 
@@ -893,6 +912,17 @@ public sealed partial class OverlayWindow : Window
             AnimationHelper.ApplyHoverScale(ShowHideButton, hoverScale: 1.0f, pressScale: 0.98f);
         if (ProfileChipButton is not null)
             AnimationHelper.ApplyHoverScale(ProfileChipButton, hoverScale: 1.0f, pressScale: 0.98f);
+
+        // Glass capsules brighten on hover (macOS .thinMaterial 0.04 → 0.08 reflective layer).
+        // rest = #5C000000 (black@0.36), hover = #73000000 (black@0.45) — a subtle lift.
+        var capsuleRest = Windows.UI.Color.FromArgb(0x5C, 0x00, 0x00, 0x00);
+        var capsuleHover = Windows.UI.Color.FromArgb(0x73, 0x00, 0x00, 0x00);
+        if (NewSessionCapsule is not null)
+            AnimationHelper.ApplyHoverFill(NewSessionCapsule, capsuleRest, capsuleHover);
+        if (ShowHideCapsule is not null)
+            AnimationHelper.ApplyHoverFill(ShowHideCapsule, capsuleRest, capsuleHover);
+        if (ProfileCapsule is not null)
+            AnimationHelper.ApplyHoverFill(ProfileCapsule, capsuleRest, capsuleHover);
 
         // Settings gear — rotation 45° + scale 1.15 on hover (macOS settingsGearButton)
         if (SettingsGearButton is not null)

@@ -251,8 +251,59 @@ public static class AnimationHelper
         };
     }
 
-    // ── Hover Rotation + Scale (macOS settings gear parity) ───
+    /// <summary>
+    /// Smoothly cross-fades a Border's background (and optionally border) brush between
+    /// a rest and hover color on pointer enter/exit. Mirrors macOS glass capsules that
+    /// brighten on hover (Color.primary.opacity 0.04 → 0.08). Uses a short linear color
+    /// tween via a DispatcherTimer since SolidColorBrush.Color isn't Composition-animatable.
+    /// </summary>
+    public static void ApplyHoverFill(
+        Microsoft.UI.Xaml.Controls.Border border,
+        Windows.UI.Color rest,
+        Windows.UI.Color hover)
+    {
+        if (border is null) return;
 
+        var brush = new Microsoft.UI.Xaml.Media.SolidColorBrush(rest);
+        border.Background = brush;
+
+        Microsoft.UI.Xaml.DispatcherTimer? timer = null;
+        Windows.UI.Color from = rest, to = rest;
+        var clock = new System.Diagnostics.Stopwatch();
+        var duration = TimeSpan.FromMilliseconds(140);
+
+        void StartTween(Windows.UI.Color target)
+        {
+            from = brush.Color;
+            to = target;
+            clock.Restart();
+            if (timer is null)
+            {
+                timer = new Microsoft.UI.Xaml.DispatcherTimer
+                {
+                    Interval = TimeSpan.FromMilliseconds(16)
+                };
+                timer.Tick += (_, _) =>
+                {
+                    var t = Math.Clamp(clock.Elapsed.TotalMilliseconds / duration.TotalMilliseconds, 0.0, 1.0);
+                    // ease-out cubic
+                    var e = 1.0 - Math.Pow(1.0 - t, 3.0);
+                    brush.Color = Windows.UI.Color.FromArgb(
+                        (byte)(from.A + (to.A - from.A) * e),
+                        (byte)(from.R + (to.R - from.R) * e),
+                        (byte)(from.G + (to.G - from.G) * e),
+                        (byte)(from.B + (to.B - from.B) * e));
+                    if (t >= 1.0) timer!.Stop();
+                };
+            }
+            timer.Start();
+        }
+
+        border.PointerEntered += (_, _) => StartTween(hover);
+        border.PointerExited += (_, _) => StartTween(rest);
+    }
+
+    // ── Hover Rotation + Scale (macOS settings gear parity) ───
     /// <summary>
     /// Attaches hover rotation + scale spring animations matching macOS settingsGearButton:
     /// rotationEffect(.degrees(45)), scaleEffect(1.15), spring(response:0.35, dampingFraction:0.6).

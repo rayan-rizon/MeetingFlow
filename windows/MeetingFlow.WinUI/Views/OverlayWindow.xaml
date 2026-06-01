@@ -56,6 +56,34 @@
             <CornerRadius x:Key="SmallCardRadius">8</CornerRadius>
             <CornerRadius x:Key="PillRadius">20</CornerRadius>
 
+            <!-- ── Premium brand-icon brushes (macOS waveform.circle.fill parity) ── -->
+            <!-- Warm gold→brand-orange fill. Anchored to brand #F6A50D so the icon
+                 reads on-brand instead of the older over-saturated #FF6A00 red-orange. -->
+            <LinearGradientBrush x:Key="BrandIconGradient" StartPoint="0.1,0" EndPoint="0.9,1">
+                <GradientStop Color="#FFD75A" Offset="0"/>
+                <GradientStop Color="#F8AB1A" Offset="0.55"/>
+                <GradientStop Color="#EF8B00" Offset="1"/>
+            </LinearGradientBrush>
+            <!-- Top specular sheen — fades to transparent for a glossy dome. -->
+            <LinearGradientBrush x:Key="BrandIconSpecular" StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#66FFFFFF" Offset="0"/>
+                <GradientStop Color="#1AFFFFFF" Offset="0.45"/>
+                <GradientStop Color="#00FFFFFF" Offset="0.75"/>
+            </LinearGradientBrush>
+            <!-- Crisp rim light around the icon edge. -->
+            <SolidColorBrush x:Key="BrandIconRim" Color="#3DFFFFFF"/>
+
+            <!-- ── Glass capsule brushes (macOS .thinMaterial + specular edge) ── -->
+            <SolidColorBrush x:Key="GlassCapsuleFill" Color="#5C000000"/>
+            <SolidColorBrush x:Key="GlassCapsuleFillHover" Color="#73000000"/>
+            <!-- Specular glass edge: brighter at the top, fading down — the hallmark
+                 of macOS liquid-glass capsules. Replaces the flat white@0.10 stroke. -->
+            <LinearGradientBrush x:Key="GlassCapsuleStroke" StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#33FFFFFF" Offset="0"/>
+                <GradientStop Color="#14FFFFFF" Offset="0.5"/>
+                <GradientStop Color="#0AFFFFFF" Offset="1"/>
+            </LinearGradientBrush>
+
             <!-- ── Glass Flyout Presenter: transparent bg so our custom Border is fully visible ── -->
             <Style x:Key="GlassFlyoutPresenterStyle" TargetType="FlyoutPresenter">
                 <Setter Property="Background" Value="Transparent"/>
@@ -102,34 +130,31 @@
                                 CornerRadius="16"
                                 Height="32"
                                 Padding="6,0,4,0"
-                                BorderThickness="0.5"
+                                BorderThickness="1"
+                                Background="{StaticResource GlassCapsuleFill}"
+                                BorderBrush="{StaticResource GlassCapsuleStroke}"
                                 HorizontalAlignment="Stretch"
                                 VerticalAlignment="Center">
-                            <Border.Background>
-                                <SolidColorBrush Color="#000000" Opacity="0.40"/>
-                            </Border.Background>
-                            <Border.BorderBrush>
-                                <SolidColorBrush Color="#FFFFFF" Opacity="0.12"/>
-                            </Border.BorderBrush>
                             <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                <!-- Gradient waveform icon circle (macOS waveform.circle.fill parity).
-                                     5 vertical bars varying in height = audio waveform inside the gradient pill. -->
-                                <Border Width="22" Height="22" CornerRadius="11">
-                                    <Border.Background>
-                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                            <GradientStop Color="#FFE040" Offset="0"/>
-                                            <GradientStop Color="#FF6A00" Offset="1"/>
-                                        </LinearGradientBrush>
-                                    </Border.Background>
-                                    <StackPanel Orientation="Horizontal" Spacing="1.4"
+                                <!-- Gradient waveform icon dome (macOS waveform.circle.fill parity).
+                                     Layered: brand gradient + specular sheen + rim light + 5-bar waveform. -->
+                                <Grid Width="24" Height="24">
+                                    <Border CornerRadius="12"
+                                            Background="{StaticResource BrandIconGradient}"/>
+                                    <Border CornerRadius="12"
+                                            Background="{StaticResource BrandIconSpecular}"/>
+                                    <Border CornerRadius="12"
+                                            BorderThickness="0.75"
+                                            BorderBrush="{StaticResource BrandIconRim}"/>
+                                    <StackPanel Orientation="Horizontal" Spacing="1.8"
                                                 HorizontalAlignment="Center" VerticalAlignment="Center">
-                                        <Rectangle Width="1.6" Height="5.5" Fill="White" RadiusX="0.8" RadiusY="0.8"/>
-                                        <Rectangle Width="1.6" Height="8.5" Fill="White" RadiusX="0.8" RadiusY="0.8"/>
-                                        <Rectangle Width="1.6" Height="11"  Fill="White" RadiusX="0.8" RadiusY="0.8"/>
-                                        <Rectangle Width="1.6" Height="8.5" Fill="White" RadiusX="0.8" RadiusY="0.8"/>
-                                        <Rectangle Width="1.6" Height="5.5" Fill="White" RadiusX="0.8" RadiusY="0.8"/>
+                                        <Rectangle Width="1.8" Height="5.5" Fill="White" RadiusX="0.9" RadiusY="0.9"/>
+                                        <Rectangle Width="1.8" Height="9"   Fill="White" RadiusX="0.9" RadiusY="0.9"/>
+                                        <Rectangle Width="1.8" Height="11.5" Fill="White" RadiusX="0.9" RadiusY="0.9"/>
+                                        <Rectangle Width="1.8" Height="9"   Fill="White" RadiusX="0.9" RadiusY="0.9"/>
+                                        <Rectangle Width="1.8" Height="5.5" Fill="White" RadiusX="0.9" RadiusY="0.9"/>
                                     </StackPanel>
-                                </Border>
+                                </Grid>
                                 <!-- Live indicator dot (red, visible only when listening) -->
                                 <Ellipse x:Name="MinLiveIndicator"
                                          Width="6" Height="6"
@@ -169,30 +194,31 @@
                                     <ColumnDefinition Width="Auto"/>  <!-- Minimize chevron -->
                                 </Grid.ColumnDefinitions>
 
-                                <!-- App Icon: macOS waveform.circle.fill — gradient circle with
-                                     5 vertical white bars forming an audio waveform. The Segoe Fluent
-                                     "Volume2" glyph (E995) used previously is a speaker, not a waveform,
-                                     so we render explicit Rectangles instead. -->
-                                <Border Grid.Column="0"
-                                        Width="24" Height="24"
-                                        CornerRadius="12"
-                                        Margin="0,0,10,0"
-                                        VerticalAlignment="Center">
-                                    <Border.Background>
-                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                            <GradientStop Color="#FFE040" Offset="0"/>
-                                            <GradientStop Color="#FF6A00" Offset="1"/>
-                                        </LinearGradientBrush>
-                                    </Border.Background>
-                                    <StackPanel Orientation="Horizontal" Spacing="1.6"
+                                <!-- App Icon: macOS waveform.circle.fill — premium layered glass dome.
+                                     Layer 1: warm brand gradient fill.
+                                     Layer 2: top specular sheen (glossy highlight).
+                                     Layer 3: crisp rim light stroke.
+                                     Layer 4: symmetric 5-bar waveform with rounded caps. -->
+                                <Grid Grid.Column="0"
+                                      Width="26" Height="26"
+                                      Margin="0,0,10,0"
+                                      VerticalAlignment="Center">
+                                    <Border CornerRadius="13"
+                                            Background="{StaticResource BrandIconGradient}"/>
+                                    <Border CornerRadius="13"
+                                            Background="{StaticResource BrandIconSpecular}"/>
+                                    <Border CornerRadius="13"
+                                            BorderThickness="0.75"
+                                            BorderBrush="{StaticResource BrandIconRim}"/>
+                                    <StackPanel Orientation="Horizontal" Spacing="2"
                                                 HorizontalAlignment="Center" VerticalAlignment="Center">
-                                        <Rectangle Width="1.8" Height="6"  Fill="White" RadiusX="0.9" RadiusY="0.9"/>
-                                        <Rectangle Width="1.8" Height="9"  Fill="White" RadiusX="0.9" RadiusY="0.9"/>
-                                        <Rectangle Width="1.8" Height="12" Fill="White" RadiusX="0.9" RadiusY="0.9"/>
-                                        <Rectangle Width="1.8" Height="9"  Fill="White" RadiusX="0.9" RadiusY="0.9"/>
-                                        <Rectangle Width="1.8" Height="6"  Fill="White" RadiusX="0.9" RadiusY="0.9"/>
+                                        <Rectangle Width="2" Height="6"  Fill="White" RadiusX="1" RadiusY="1"/>
+                                        <Rectangle Width="2" Height="10" Fill="White" RadiusX="1" RadiusY="1"/>
+                                        <Rectangle Width="2" Height="13" Fill="White" RadiusX="1" RadiusY="1"/>
+                                        <Rectangle Width="2" Height="10" Fill="White" RadiusX="1" RadiusY="1"/>
+                                        <Rectangle Width="2" Height="6"  Fill="White" RadiusX="1" RadiusY="1"/>
                                     </StackPanel>
-                                </Border>
+                                </Grid>
 
                                 <!-- Loading state (macOS: ProgressView + "Connecting..." in gray capsule) -->
                                 <Border Grid.Column="1"
@@ -213,7 +239,7 @@
                                     </StackPanel>
                                 </Border>
 
-                                <!-- Sign In button (unauthenticated, macOS: person.crop.circle.badge.plus + orange capsule) -->
+                                <!-- Sign In button (unauthenticated) -->
                                 <Button Grid.Column="1"
                                         x:Name="SignInButton"
                                         Visibility="{x:Bind InverseVisibility(ViewModel.IsAuthenticated), Mode=OneWay}"
@@ -223,7 +249,10 @@
                                         BorderThickness="0"
                                         BorderBrush="Transparent">
                                     <Button.Background>
-                                        <SolidColorBrush Color="#F6A50D"/>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                            <GradientStop Color="#FBB42A" Offset="0"/>
+                                            <GradientStop Color="#F6A50D" Offset="1"/>
+                                        </LinearGradientBrush>
                                     </Button.Background>
                                     <StackPanel Orientation="Horizontal" Spacing="8">
                                         <FontIcon FontFamily="Segoe Fluent Icons"
@@ -241,24 +270,32 @@
                                         x:Name="MeetingButton"
                                         Visibility="{x:Bind ViewModel.IsAuthenticated, Mode=OneWay}"
                                         Command="{x:Bind ViewModel.ToggleListeningCommand}"
-                                        CornerRadius="18" Padding="16,7"
+                                        CornerRadius="18" Padding="0"
                                         VerticalAlignment="Center"
                                         BorderThickness="0"
+                                        Background="Transparent"
                                         BorderBrush="Transparent">
-                                    <Button.Background>
-                                        <SolidColorBrush x:Name="MeetingButtonBg" Color="#F6A50D"/>
-                                    </Button.Background>
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <FontIcon x:Name="MeetingButtonIcon"
-                                                  FontFamily="Segoe Fluent Icons"
-                                                  Glyph="&#xE768;"
-                                                  FontSize="15" Foreground="White"/>
-                                        <TextBlock x:Name="MeetingButtonLabel"
-                                                   Text="{x:Bind ViewModel.MeetingButtonText, Mode=OneWay}"
-                                                   FontSize="14" FontWeight="Bold"
-                                                   FontFamily="{StaticResource RoundedFont}"
-                                                   Foreground="White"/>
-                                    </StackPanel>
+                                    <!-- Inner border carries the state color (MeetingButtonBg, mutated in
+                                         code-behind) plus a white specular stroke for the glass capsule edge. -->
+                                    <Border CornerRadius="18" Padding="16,7" BorderThickness="0.75">
+                                        <Border.Background>
+                                            <SolidColorBrush x:Name="MeetingButtonBg" Color="#F6A50D"/>
+                                        </Border.Background>
+                                        <Border.BorderBrush>
+                                            <SolidColorBrush Color="#FFFFFF" Opacity="0.22"/>
+                                        </Border.BorderBrush>
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <FontIcon x:Name="MeetingButtonIcon"
+                                                      FontFamily="Segoe Fluent Icons"
+                                                      Glyph="&#xE768;"
+                                                      FontSize="15" Foreground="White"/>
+                                            <TextBlock x:Name="MeetingButtonLabel"
+                                                       Text="{x:Bind ViewModel.MeetingButtonText, Mode=OneWay}"
+                                                       FontSize="14" FontWeight="Bold"
+                                                       FontFamily="{StaticResource RoundedFont}"
+                                                       Foreground="White"/>
+                                        </StackPanel>
+                                    </Border>
                                 </Button>
 
                                 <!-- Divider (macOS: Divider().frame(height:20).opacity(0.2)) -->
@@ -278,19 +315,16 @@
                                         CornerRadius="18"
                                         Padding="0" BorderThickness="0"
                                         Background="Transparent">
-                                    <Border CornerRadius="18" Padding="10,6" BorderThickness="1">
-                                        <Border.Background>
-                                            <SolidColorBrush Color="#000000" Opacity="0.40"/>
-                                        </Border.Background>
-                                        <Border.BorderBrush>
-                                            <SolidColorBrush Color="#FFFFFF" Opacity="0.10"/>
-                                        </Border.BorderBrush>
+                                    <Border x:Name="NewSessionCapsule"
+                                            CornerRadius="18" Padding="11,6" BorderThickness="1"
+                                            Background="{StaticResource GlassCapsuleFill}"
+                                            BorderBrush="{StaticResource GlassCapsuleStroke}">
                                         <StackPanel Orientation="Horizontal" Spacing="12">
                                             <StackPanel Orientation="Horizontal" Spacing="8">
                                                 <FontIcon FontFamily="Segoe Fluent Icons"
                                                           Glyph="&#xE948;" FontSize="13"
                                                           Foreground="{StaticResource TextPrimary}"/>
-                                                <TextBlock Text="New Session" FontSize="13" FontWeight="Bold"
+                                                <TextBlock Text="New Session" FontSize="13" FontWeight="SemiBold"
                                                            FontFamily="{StaticResource RoundedFont}"
                                                            Foreground="{StaticResource TextPrimary}"/>
                                             </StackPanel>
@@ -325,19 +359,16 @@
                                         CornerRadius="18"
                                         Padding="0" BorderThickness="0"
                                         Background="Transparent">
-                                    <Border CornerRadius="18" Padding="10,6" BorderThickness="1">
-                                        <Border.Background>
-                                            <SolidColorBrush Color="#000000" Opacity="0.40"/>
-                                        </Border.Background>
-                                        <Border.BorderBrush>
-                                            <SolidColorBrush Color="#FFFFFF" Opacity="0.10"/>
-                                        </Border.BorderBrush>
+                                    <Border x:Name="ShowHideCapsule"
+                                            CornerRadius="18" Padding="11,6" BorderThickness="1"
+                                            Background="{StaticResource GlassCapsuleFill}"
+                                            BorderBrush="{StaticResource GlassCapsuleStroke}">
                                         <StackPanel Orientation="Horizontal" Spacing="12">
                                             <StackPanel Orientation="Horizontal" Spacing="8">
                                                 <FontIcon FontFamily="Segoe Fluent Icons"
                                                           Glyph="&#xE737;" FontSize="13"
                                                           Foreground="{StaticResource TextPrimary}"/>
-                                                <TextBlock Text="Show/Hide" FontSize="13" FontWeight="Bold"
+                                                <TextBlock Text="Show/Hide" FontSize="13" FontWeight="SemiBold"
                                                            FontFamily="{StaticResource RoundedFont}"
                                                            Foreground="{StaticResource TextPrimary}"/>
                                             </StackPanel>
@@ -450,13 +481,10 @@
                                         </Flyout>
                                     </Button.Flyout>
                                     <!-- Glass capsule outer shell (matching macOS .thinMaterial capsule) -->
-                                    <Border CornerRadius="18" Padding="12,6" BorderThickness="1">
-                                        <Border.Background>
-                                            <SolidColorBrush Color="#000000" Opacity="0.40"/>
-                                        </Border.Background>
-                                        <Border.BorderBrush>
-                                            <SolidColorBrush Color="#FFFFFF" Opacity="0.10"/>
-                                        </Border.BorderBrush>
+                                    <Border x:Name="ProfileCapsule"
+                                            CornerRadius="18" Padding="12,6" BorderThickness="1"
+                                            Background="{StaticResource GlassCapsuleFill}"
+                                            BorderBrush="{StaticResource GlassCapsuleStroke}">
                                         <StackPanel Orientation="Horizontal" Spacing="7">
                                             <FontIcon FontFamily="Segoe Fluent Icons"
                                                       Glyph="&#xE77B;" FontSize="13"

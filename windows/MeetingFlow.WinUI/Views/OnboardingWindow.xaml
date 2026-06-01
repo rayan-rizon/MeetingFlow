@@ -75,11 +75,18 @@
                     Padding="40,32"
                     BorderThickness="1">
                 <Border.Background>
-                    <SolidColorBrush Color="#FFFFFF" Opacity="0.08"/>
+                    <SolidColorBrush Color="#FFFFFF" Opacity="0.06"/>
                 </Border.Background>
                 <Border.BorderBrush>
-                    <SolidColorBrush Color="#FFFFFF" Opacity="0.05"/>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Color="#2EFFFFFF" Offset="0"/>
+                        <GradientStop Color="#12FFFFFF" Offset="0.5"/>
+                        <GradientStop Color="#08FFFFFF" Offset="1"/>
+                    </LinearGradientBrush>
                 </Border.BorderBrush>
+                <Border.Shadow>
+                    <ThemeShadow/>
+                </Border.Shadow>
 
                 <FlipView x:Name="PagesFlip"
                           IsTabStop="False"
@@ -88,9 +95,9 @@
                     <!-- â•â•â• PAGE 0: WELCOME â•â•â• -->
                     <StackPanel Spacing="20" VerticalAlignment="Center">
                         <StackPanel HorizontalAlignment="Center" Spacing="12">
-                            <!-- macOS-style app icon -->
+                            <!-- macOS-style app icon: layered brand dome + waveform -->
                             <Grid HorizontalAlignment="Center">
-                                <Ellipse Width="100" Height="100" Opacity="0.12">
+                                <Ellipse Width="108" Height="108" Opacity="0.18">
                                     <Ellipse.Fill>
                                         <RadialGradientBrush>
                                             <GradientStop Color="#F6A50D" Offset="0"/>
@@ -98,22 +105,40 @@
                                         </RadialGradientBrush>
                                     </Ellipse.Fill>
                                 </Ellipse>
-                                <Border Width="64" Height="64" CornerRadius="18"
-                                        HorizontalAlignment="Center" VerticalAlignment="Center"
-                                        BorderThickness="1">
-                                    <Border.Background>
-                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                            <GradientStop Color="#F6A50D" Offset="0"/>
-                                            <GradientStop Color="#E08500" Offset="1"/>
-                                        </LinearGradientBrush>
-                                    </Border.Background>
-                                    <Border.BorderBrush>
-                                        <SolidColorBrush Color="#FFFFFF" Opacity="0.18"/>
-                                    </Border.BorderBrush>
-                                    <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xEC61;"
-                                              FontSize="28" Foreground="White"
-                                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                </Border>
+                                <Grid Width="64" Height="64"
+                                      HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <Border CornerRadius="18">
+                                        <Border.Background>
+                                            <LinearGradientBrush StartPoint="0.1,0" EndPoint="0.9,1">
+                                                <GradientStop Color="#FFD75A" Offset="0"/>
+                                                <GradientStop Color="#F8AB1A" Offset="0.55"/>
+                                                <GradientStop Color="#EF8B00" Offset="1"/>
+                                            </LinearGradientBrush>
+                                        </Border.Background>
+                                    </Border>
+                                    <Border CornerRadius="18">
+                                        <Border.Background>
+                                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                                <GradientStop Color="#73FFFFFF" Offset="0"/>
+                                                <GradientStop Color="#1AFFFFFF" Offset="0.45"/>
+                                                <GradientStop Color="#00FFFFFF" Offset="0.78"/>
+                                            </LinearGradientBrush>
+                                        </Border.Background>
+                                    </Border>
+                                    <Border CornerRadius="18" BorderThickness="1">
+                                        <Border.BorderBrush>
+                                            <SolidColorBrush Color="#FFFFFF" Opacity="0.25"/>
+                                        </Border.BorderBrush>
+                                    </Border>
+                                    <StackPanel Orientation="Horizontal" Spacing="3"
+                                                HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <Rectangle Width="3" Height="14" Fill="White" RadiusX="1.5" RadiusY="1.5"/>
+                                        <Rectangle Width="3" Height="22" Fill="White" RadiusX="1.5" RadiusY="1.5"/>
+                                        <Rectangle Width="3" Height="29" Fill="White" RadiusX="1.5" RadiusY="1.5"/>
+                                        <Rectangle Width="3" Height="22" Fill="White" RadiusX="1.5" RadiusY="1.5"/>
+                                        <Rectangle Width="3" Height="14" Fill="White" RadiusX="1.5" RadiusY="1.5"/>
+                                    </StackPanel>
+                                </Grid>
                             </Grid>
                             <TextBlock Text="Let's get you set up."
                                        FontSize="28" FontWeight="Bold"
@@ -126,12 +151,16 @@
                                        HorizontalAlignment="Center"/>
                         </StackPanel>
                         <StackPanel Spacing="10" Margin="0,8">
-                            <Border CornerRadius="12" Padding="16">
-                                <Border.Background><SolidColorBrush Color="#FFFFFF" Opacity="0.05"/></Border.Background>
+                            <Border CornerRadius="14" Padding="14" BorderThickness="1">
+                                <Border.Background><SolidColorBrush Color="#FFFFFF" Opacity="0.04"/></Border.Background>
+                                <Border.BorderBrush><SolidColorBrush Color="#FFFFFF" Opacity="0.06"/></Border.BorderBrush>
                                 <StackPanel Orientation="Horizontal" Spacing="14">
-                                    <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8A2;" FontSize="20"
-                                              Foreground="#5B9BFF"/>
-                                    <StackPanel Spacing="2">
+                                    <Border Width="40" Height="40" CornerRadius="11" VerticalAlignment="Center">
+                                        <Border.Background><SolidColorBrush Color="#5B9BFF" Opacity="0.15"/></Border.Background>
+                                        <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8A2;" FontSize="18"
+                                                  Foreground="#5B9BFF"/>
+                                    </Border>
+                                    <StackPanel Spacing="2" VerticalAlignment="Center">
                                         <TextBlock Text="Live Transcription" FontSize="14" FontWeight="SemiBold"
                                                    Foreground="#F0F0F0"/>
                                         <TextBlock Text="Real-time speech-to-text for meetings and interviews"
@@ -139,12 +168,16 @@
                                     </StackPanel>
                                 </StackPanel>
                             </Border>
-                            <Border CornerRadius="12" Padding="16">
-                                <Border.Background><SolidColorBrush Color="#FFFFFF" Opacity="0.05"/></Border.Background>
+                            <Border CornerRadius="14" Padding="14" BorderThickness="1">
+                                <Border.Background><SolidColorBrush Color="#FFFFFF" Opacity="0.04"/></Border.Background>
+                                <Border.BorderBrush><SolidColorBrush Color="#FFFFFF" Opacity="0.06"/></Border.BorderBrush>
                                 <StackPanel Orientation="Horizontal" Spacing="14">
-                                    <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE9D9;" FontSize="20"
-                                              Foreground="#10B981"/>
-                                    <StackPanel Spacing="2">
+                                    <Border Width="40" Height="40" CornerRadius="11" VerticalAlignment="Center">
+                                        <Border.Background><SolidColorBrush Color="#10B981" Opacity="0.15"/></Border.Background>
+                                        <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE9D9;" FontSize="18"
+                                                  Foreground="#10B981"/>
+                                    </Border>
+                                    <StackPanel Spacing="2" VerticalAlignment="Center">
                                         <TextBlock Text="AI Responses" FontSize="14" FontWeight="SemiBold"
                                                    Foreground="#F0F0F0"/>
                                         <TextBlock Text="Instant streaming AI answers tailored to your role"
@@ -152,15 +185,19 @@
                                     </StackPanel>
                                 </StackPanel>
                             </Border>
-                            <Border CornerRadius="12" Padding="16">
-                                <Border.Background><SolidColorBrush Color="#FFFFFF" Opacity="0.05"/></Border.Background>
+                            <Border CornerRadius="14" Padding="14" BorderThickness="1">
+                                <Border.Background><SolidColorBrush Color="#FFFFFF" Opacity="0.04"/></Border.Background>
+                                <Border.BorderBrush><SolidColorBrush Color="#FFFFFF" Opacity="0.06"/></Border.BorderBrush>
                                 <StackPanel Orientation="Horizontal" Spacing="14">
-                                    <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE7BA;" FontSize="20"
-                                              Foreground="#F6A50D"/>
-                                    <StackPanel Spacing="2">
+                                    <Border Width="40" Height="40" CornerRadius="11" VerticalAlignment="Center">
+                                        <Border.Background><SolidColorBrush Color="#F6A50D" Opacity="0.15"/></Border.Background>
+                                        <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE7BA;" FontSize="18"
+                                                  Foreground="#F6A50D"/>
+                                    </Border>
+                                    <StackPanel Spacing="2" VerticalAlignment="Center">
                                         <TextBlock Text="Stealth Mode" FontSize="14" FontWeight="SemiBold"
                                                    Foreground="#F0F0F0"/>
-                                        <TextBlock Text="Invisible to screen sharing â€” only you can see it"
+                                        <TextBlock Text="Invisible to screen sharing — only you can see it"
                                                    FontSize="11" Foreground="#99FFFFFF"/>
                                     </StackPanel>
                                 </StackPanel>
@@ -214,9 +251,9 @@
                                 <TextBlock Text="Experience Level" FontSize="12" Foreground="#99FFFFFF"/>
                                 <ComboBox x:Name="ExperienceLevelBox" HorizontalAlignment="Stretch"
                                           CornerRadius="12" Padding="12,10">
-                                    <ComboBoxItem Content="Junior (0â€“2 years)" IsSelected="True"/>
-                                    <ComboBoxItem Content="Mid-Level (3â€“5 years)"/>
-                                    <ComboBoxItem Content="Senior (6â€“10 years)"/>
+                                    <ComboBoxItem Content="Junior (0–2 years)" IsSelected="True"/>
+                                    <ComboBoxItem Content="Mid-Level (3–5 years)"/>
+                                    <ComboBoxItem Content="Senior (6–10 years)"/>
                                     <ComboBoxItem Content="Lead / Principal"/>
                                     <ComboBoxItem Content="Executive / Director"/>
                                 </ComboBox>
@@ -432,8 +469,8 @@
                                 <TextBlock Text="Response Length" FontSize="12" Foreground="#99FFFFFF"/>
                                 <ComboBox x:Name="LengthBox" HorizontalAlignment="Stretch"
                                           CornerRadius="12" Padding="12,10">
-                                    <ComboBoxItem Content="Short (1â€“2 sentences)"/>
-                                    <ComboBoxItem Content="Medium (3â€“5 sentences)" IsSelected="True"/>
+                                    <ComboBoxItem Content="Short (1–2 sentences)"/>
+                                    <ComboBoxItem Content="Medium (3–5 sentences)" IsSelected="True"/>
                                     <ComboBoxItem Content="Long (full paragraph)"/>
                                 </ComboBox>
                             </StackPanel>
@@ -542,11 +579,24 @@
                 <Button x:Name="NextBtn" Grid.Column="2"
                         Content="Get Started" Click="NextBtn_Click"
                         HorizontalAlignment="Right"
-                        Padding="24,10"
+                        Padding="26,11"
                         CornerRadius="12"
-                        Background="#F6A50D"
-                        Foreground="White" BorderThickness="0"
-                        FontSize="14" FontWeight="SemiBold"/>
+                        Foreground="White" BorderThickness="0.75"
+                        FontSize="14" FontWeight="SemiBold">
+                    <Button.Background>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                            <GradientStop Color="#FBB42A" Offset="0"/>
+                            <GradientStop Color="#F6A50D" Offset="0.55"/>
+                            <GradientStop Color="#E08F08" Offset="1"/>
+                        </LinearGradientBrush>
+                    </Button.Background>
+                    <Button.BorderBrush>
+                        <SolidColorBrush Color="#FFFFFF" Opacity="0.28"/>
+                    </Button.BorderBrush>
+                    <Button.Shadow>
+                        <ThemeShadow/>
+                    </Button.Shadow>
+                </Button>
             </Grid>
         </Grid>
     </Grid>
