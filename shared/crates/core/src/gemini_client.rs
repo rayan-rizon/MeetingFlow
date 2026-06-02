@@ -8,7 +8,6 @@ use crate::models::{AppError, GeminiModel};
 use crate::rate_limiter::RateLimitManager;
 
 use std::sync::Arc;
-use tokio::sync::Mutex;
 
 // ─────────────────────────────────────────────
 // MARK: - Stream Callback
@@ -32,7 +31,7 @@ pub trait StreamCallback: Send + Sync {
 pub struct GeminiClient {
     api_key: String,
     http_client: reqwest::Client,
-    rate_limiter: Arc<Mutex<RateLimitManager>>,
+    rate_limiter: Arc<RateLimitManager>,
 }
 
 #[uniffi::export]
@@ -50,7 +49,7 @@ impl GeminiClient {
         Self {
             api_key,
             http_client,
-            rate_limiter: Arc::new(Mutex::new(RateLimitManager::default())),
+            rate_limiter: RateLimitManager::new(0),
         }
     }
 
@@ -69,12 +68,11 @@ impl GeminiClient {
         model: GeminiModel,
         temperature: f64,
     ) -> Result<String, AppError> {
-        // Enforce rate limit
-        {
-            let mut limiter = self.rate_limiter.lock().await;
-            limiter.wait_for_available_slot().await?;
-            limiter.record_request();
+        // Enforce rate limit (Swift owns cancellable waiting; here we just sleep).
+        while let Some(secs) = self.rate_limiter.wait_duration_if_capped() {
+            tokio::time::sleep(std::time::Duration::from_secs_f64(secs)).await;
         }
+        self.rate_limiter.record_request();
 
         let url = gemini_endpoint(&model, false);
         // Assuming system prompt is passed embedded in `prompt` for now as previously done since context manager handles it
@@ -112,10 +110,7 @@ impl GeminiClient {
         let data: serde_json::Value = response.json().await.map_err(|_| AppError::ApiResponseMalformed)?;
 
         // Record success
-        {
-            let mut limiter = self.rate_limiter.lock().await;
-            limiter.record_success();
-        }
+        self.rate_limiter.record_success();
 
         parse_non_streaming_response(&data)
     }
@@ -130,15 +125,11 @@ impl GeminiClient {
         temperature: f64,
         callback: Box<dyn StreamCallback>,
     ) {
-        // Enforce rate limit
-        {
-            let mut limiter = self.rate_limiter.lock().await;
-            if let Err(e) = limiter.wait_for_available_slot().await {
-                callback.on_error(e.to_string());
-                return;
-            }
-            limiter.record_request();
+        // Enforce rate limit (Swift owns cancellable waiting; here we just sleep).
+        while let Some(secs) = self.rate_limiter.wait_duration_if_capped() {
+            tokio::time::sleep(std::time::Duration::from_secs_f64(secs)).await;
         }
+        self.rate_limiter.record_request();
 
         let url = gemini_endpoint(&model, true);
         let body = build_request_body(&prompt, "", temperature);
@@ -155,8 +146,7 @@ impl GeminiClient {
         {
             Ok(r) => r,
             Err(e) => {
-                let mut limiter = self.rate_limiter.lock().await;
-                limiter.record_error();
+                self.rate_limiter.record_error();
                 callback.on_error(e.to_string());
                 return;
             }
@@ -164,8 +154,7 @@ impl GeminiClient {
 
         let status = response.status().as_u16();
         if let Err(e) = validate_http_status(status) {
-            let mut limiter = self.rate_limiter.lock().await;
-            limiter.record_error();
+            self.rate_limiter.record_error();
             callback.on_error(e.to_string());
             return;
         }
@@ -201,10 +190,7 @@ impl GeminiClient {
         }
 
         // Mark success
-        {
-            let mut limiter = self.rate_limiter.lock().await;
-            limiter.record_success();
-        }
+        self.rate_limiter.record_success();
 
         callback.on_complete();
     }

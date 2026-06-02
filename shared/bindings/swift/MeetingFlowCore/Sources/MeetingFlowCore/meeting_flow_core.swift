@@ -968,6 +968,274 @@ public func FfiConverterTypeGeminiClient_lower(_ value: GeminiClient) -> UnsafeM
 
 
 /**
+ * Burst-protection rate limiter (thread-safe; no OS dependencies).
+ */
+public protocol RateLimitManagerProtocol : AnyObject {
+    
+    /**
+     * Whether a new request can be made immediately (both windows under cap).
+     */
+    func canMakeRequest()  -> Bool
+    
+    /**
+     * Record an API error — increments backoff with jitter (anti-thundering-herd).
+     * Only for server-side errors (5xx/429), never burst-cap hits.
+     */
+    func recordError() 
+    
+    /**
+     * Record that a request was made (call immediately after sending).
+     */
+    func recordRequest() 
+    
+    /**
+     * Record a successful response — resets error backoff.
+     */
+    func recordSuccess() 
+    
+    /**
+     * Remaining burst slots before the per-minute cap.
+     */
+    func remainingBurstSlots()  -> Int32
+    
+    /**
+     * Current requests in the rolling 60-second window.
+     */
+    func requestsInCurrentWindow()  -> Int32
+    
+    /**
+     * Seconds until the per-minute burst window clears.
+     */
+    func secondsUntilBurstClears()  -> Double
+    
+    /**
+     * Update caps when the subscription plan changes.
+     */
+    func updateForPlan(sortOrder: Int32) 
+    
+    /**
+     * If currently capped, returns Some(seconds to wait); else None.
+     * Mirrors Swift `waitForAvailableSlot`'s per-iteration decision: a minute-cap
+     * hit waits `seconds_until_burst_clears`; an hour-cap hit waits a fixed 5.0s.
+     * The Swift caller loops on this with `Task.sleep` for cancellable waiting.
+     */
+    func waitDurationIfCapped()  -> Double?
+    
+}
+
+/**
+ * Burst-protection rate limiter (thread-safe; no OS dependencies).
+ */
+open class RateLimitManager:
+    RateLimitManagerProtocol {
+    fileprivate let pointer: UnsafeMutableRawPointer!
+
+    /// Used to instantiate a [FFIObject] without an actual pointer, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoPointer {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+    required public init(unsafeFromRawPointer pointer: UnsafeMutableRawPointer) {
+        self.pointer = pointer
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noPointer: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing [Pointer] the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noPointer: NoPointer) {
+        self.pointer = nil
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiClonePointer() -> UnsafeMutableRawPointer {
+        return try! rustCall { uniffi_meeting_flow_core_fn_clone_ratelimitmanager(self.pointer, $0) }
+    }
+    /**
+     * Create a limiter for the given plan sort_order (0=free, 1=starter, 2=pro, 3=premium).
+     */
+public convenience init(planSortOrder: Int32) {
+    let pointer =
+        try! rustCall() {
+    uniffi_meeting_flow_core_fn_constructor_ratelimitmanager_new(
+        FfiConverterInt32.lower(planSortOrder),$0
+    )
+}
+    self.init(unsafeFromRawPointer: pointer)
+}
+
+    deinit {
+        guard let pointer = pointer else {
+            return
+        }
+
+        try! rustCall { uniffi_meeting_flow_core_fn_free_ratelimitmanager(pointer, $0) }
+    }
+
+    
+
+    
+    /**
+     * Whether a new request can be made immediately (both windows under cap).
+     */
+open func canMakeRequest() -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_ratelimitmanager_can_make_request(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+    /**
+     * Record an API error — increments backoff with jitter (anti-thundering-herd).
+     * Only for server-side errors (5xx/429), never burst-cap hits.
+     */
+open func recordError() {try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_ratelimitmanager_record_error(self.uniffiClonePointer(),$0
+    )
+}
+}
+    
+    /**
+     * Record that a request was made (call immediately after sending).
+     */
+open func recordRequest() {try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_ratelimitmanager_record_request(self.uniffiClonePointer(),$0
+    )
+}
+}
+    
+    /**
+     * Record a successful response — resets error backoff.
+     */
+open func recordSuccess() {try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_ratelimitmanager_record_success(self.uniffiClonePointer(),$0
+    )
+}
+}
+    
+    /**
+     * Remaining burst slots before the per-minute cap.
+     */
+open func remainingBurstSlots() -> Int32 {
+    return try!  FfiConverterInt32.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_ratelimitmanager_remaining_burst_slots(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+    /**
+     * Current requests in the rolling 60-second window.
+     */
+open func requestsInCurrentWindow() -> Int32 {
+    return try!  FfiConverterInt32.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_ratelimitmanager_requests_in_current_window(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+    /**
+     * Seconds until the per-minute burst window clears.
+     */
+open func secondsUntilBurstClears() -> Double {
+    return try!  FfiConverterDouble.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_ratelimitmanager_seconds_until_burst_clears(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+    /**
+     * Update caps when the subscription plan changes.
+     */
+open func updateForPlan(sortOrder: Int32) {try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_ratelimitmanager_update_for_plan(self.uniffiClonePointer(),
+        FfiConverterInt32.lower(sortOrder),$0
+    )
+}
+}
+    
+    /**
+     * If currently capped, returns Some(seconds to wait); else None.
+     * Mirrors Swift `waitForAvailableSlot`'s per-iteration decision: a minute-cap
+     * hit waits `seconds_until_burst_clears`; an hour-cap hit waits a fixed 5.0s.
+     * The Swift caller loops on this with `Task.sleep` for cancellable waiting.
+     */
+open func waitDurationIfCapped() -> Double? {
+    return try!  FfiConverterOptionDouble.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_ratelimitmanager_wait_duration_if_capped(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRateLimitManager: FfiConverter {
+
+    typealias FfiType = UnsafeMutableRawPointer
+    typealias SwiftType = RateLimitManager
+
+    public static func lift(_ pointer: UnsafeMutableRawPointer) throws -> RateLimitManager {
+        return RateLimitManager(unsafeFromRawPointer: pointer)
+    }
+
+    public static func lower(_ value: RateLimitManager) -> UnsafeMutableRawPointer {
+        return value.uniffiClonePointer()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RateLimitManager {
+        let v: UInt64 = try readInt(&buf)
+        // The Rust code won't compile if a pointer won't fit in a UInt64.
+        // We have to go via `UInt` because that's the thing that's the size of a pointer.
+        let ptr = UnsafeMutableRawPointer(bitPattern: UInt(truncatingIfNeeded: v))
+        if (ptr == nil) {
+            throw UniffiInternalError.unexpectedNullPointer
+        }
+        return try lift(ptr!)
+    }
+
+    public static func write(_ value: RateLimitManager, into buf: inout [UInt8]) {
+        // This fiddling is because `Int` is the thing that's the same size as a pointer.
+        // The Rust code won't compile if a pointer won't fit in a `UInt64`.
+        writeInt(&buf, UInt64(bitPattern: Int64(Int(bitPattern: lower(value)))))
+    }
+}
+
+
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRateLimitManager_lift(_ pointer: UnsafeMutableRawPointer) throws -> RateLimitManager {
+    return try FfiConverterTypeRateLimitManager.lift(pointer)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRateLimitManager_lower(_ value: RateLimitManager) -> UnsafeMutableRawPointer {
+    return FfiConverterTypeRateLimitManager.lower(value)
+}
+
+
+
+
+/**
  * Energy-based Voice Activity Detector (thread-safe, no OS dependencies).
  */
 public protocol VadProcessorProtocol : AnyObject {
@@ -2938,6 +3206,30 @@ extension FfiConverterCallbackInterfaceStreamCallback : FfiConverter {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionDouble: FfiConverterRustBuffer {
+    typealias SwiftType = Double?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterDouble.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterDouble.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
     typealias SwiftType = String?
 
@@ -3185,6 +3477,33 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_method_geminiclient_stream_response() != 36052) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_method_ratelimitmanager_can_make_request() != 13513) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_ratelimitmanager_record_error() != 57156) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_ratelimitmanager_record_request() != 12310) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_ratelimitmanager_record_success() != 59823) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_ratelimitmanager_remaining_burst_slots() != 56321) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_ratelimitmanager_requests_in_current_window() != 55052) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_ratelimitmanager_seconds_until_burst_clears() != 14175) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_ratelimitmanager_update_for_plan() != 16340) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_ratelimitmanager_wait_duration_if_capped() != 32436) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_method_vadprocessor_process() != 7507) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -3195,6 +3514,9 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_constructor_geminiclient_new() != 33551) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_constructor_ratelimitmanager_new() != 35715) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_constructor_vadprocessor_new() != 42694) {

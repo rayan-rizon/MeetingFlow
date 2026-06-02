@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(MeetingFlowCore)
+import MeetingFlowCore   // Shared Rust core (UniFFI) — burst-limiter state machine
+#endif
 
 // MARK: - RateLimitManager
 
@@ -12,6 +15,53 @@ import Foundation
 /// with 25 questions + regenerations never gets throttled.
 ///
 /// Also provides exponential backoff for API error responses.
+///
+/// The two-window state machine + jittered backoff live in the shared Rust core;
+/// this actor is a thin platform façade. The cancellable async wait stays native
+/// (Swift structured-concurrency cancellation does not map cleanly through FFI).
+
+#if canImport(MeetingFlowCore)
+
+public actor RateLimitManager {
+
+    /// Shared Rust limiter. Owns the two rolling windows, plan caps, and backoff.
+    private let core: MeetingFlowCore.RateLimitManager
+
+    public init(planSortOrder: Int = 0) {
+        self.core = MeetingFlowCore.RateLimitManager(planSortOrder: Int32(planSortOrder))
+    }
+
+    public func canMakeRequest() -> Bool { core.canMakeRequest() }
+
+    public func recordRequest() { core.recordRequest() }
+
+    public func recordSuccess() { core.recordSuccess() }
+
+    /// Jitter now lives in the Rust core — do not re-jitter here.
+    public func recordError() { core.recordError() }
+
+    /// Wait until a burst slot is available. Cooperative cancellation supported.
+    /// The Rust core decides the per-iteration wait; the sleep stays native so
+    /// `Task.sleep` cancellation keeps working.
+    public func waitForAvailableSlot() async throws {
+        while let waitSeconds = core.waitDurationIfCapped() {
+            try Task.checkCancellation()
+            AppLogger.network.info("Burst protection: waiting \(waitSeconds, privacy: .public)s")
+            try await Task.sleep(for: .seconds(waitSeconds))
+        }
+    }
+
+    public var requestsInCurrentWindow: Int { Int(core.requestsInCurrentWindow()) }
+
+    public var remainingBurstSlots: Int { Int(core.remainingBurstSlots()) }
+
+    public var secondsUntilBurstClears: TimeInterval { core.secondsUntilBurstClears() }
+
+    public func updateForPlan(sortOrder: Int) { core.updateForPlan(sortOrder: Int32(sortOrder)) }
+}
+
+#else
+
 public actor RateLimitManager {
 
     // MARK: - Properties
@@ -124,3 +174,5 @@ public actor RateLimitManager {
         hourTimestamps   = hourTimestamps.filter   { now.timeIntervalSince($0) < 3600 }
     }
 }
+
+#endif

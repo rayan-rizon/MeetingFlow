@@ -64,8 +64,12 @@ impl AppConfig {
     pub const PROMPT_EXTRA_CONTEXT_MAX_CHARACTERS: usize = 700;
 
     // ── Rate Limiting ─────────────────────────────────────────
-    /// Requests per minute ceiling.
-    pub const MAX_REQUESTS_PER_MINUTE: i32 = 14;
+    /// Per-minute burst caps indexed by plan sort_order [free, starter, pro, premium].
+    /// Must match AppConfig.burstLimitsPerMinute (Swift).
+    pub const BURST_LIMITS_PER_MINUTE: [i32; 4] = [10, 20, 40, 60];
+    /// Hourly soft caps indexed by plan sort_order [free, starter, pro, premium].
+    /// Must match AppConfig.hourlyCaps (Swift).
+    pub const HOURLY_CAPS: [i32; 4] = [40, 100, 200, 400];
     /// Initial backoff delay in seconds.
     pub const INITIAL_BACKOFF_SECONDS: f64 = 1.0;
     /// Maximum backoff ceiling.
