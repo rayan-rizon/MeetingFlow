@@ -345,6 +345,7 @@ pub struct ConversationTurn {
     pub confidence: f32,
     pub detected_language: String,
     pub question_category: QuestionCategory,
+    pub utterance_intent: UtteranceIntent,
 }
 
 impl ConversationTurn {
@@ -357,6 +358,7 @@ impl ConversationTurn {
             confidence,
             detected_language: "en".to_string(),
             question_category: QuestionCategory::Unknown,
+            utterance_intent: UtteranceIntent::Statement,
         }
     }
 
@@ -521,9 +523,11 @@ pub struct UserProfile {
     pub use_bullet_points: bool,
     pub simple_language: bool,
     pub extra_context: String,
+    pub resume_text: String,
     pub company_name: String,
     pub job_description: String,
     pub job_post_url: String,
+    pub interview_language: String,
 }
 
 impl Default for UserProfile {
@@ -540,9 +544,11 @@ impl Default for UserProfile {
             use_bullet_points: true,
             simple_language: false,
             extra_context: String::new(),
+            resume_text: String::new(),
             company_name: String::new(),
             job_description: String::new(),
             job_post_url: String::new(),
+            interview_language: "en".to_string(),
         }
     }
 }

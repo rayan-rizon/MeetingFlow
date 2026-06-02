@@ -48,8 +48,8 @@ impl AppConfig {
     pub const MAX_OUTPUT_TOKENS: i32 = 1024;
     /// Default generation temperature.
     pub const GENERATION_TEMPERATURE: f64 = 0.4;
-    /// Maximum conversation history tokens sent to Gemini.
-    pub const MAX_CONTEXT_TOKENS: i32 = 6_000;
+    /// Maximum conversation history tokens sent to Gemini. (AppConfig.swift)
+    pub const MAX_CONTEXT_TOKENS: i32 = 10_000;
     /// Number of conversation turns to keep before summarizing.
     pub const MAX_HISTORY_TURNS: usize = 20;
     /// Request timeout in seconds.
@@ -58,10 +58,15 @@ impl AppConfig {
     pub const SUMMARIZED_HISTORY_RETENTION_TURNS: usize = 12;
     /// Maximum summary items retained for condensed earlier-history context.
     pub const HISTORY_SUMMARY_MAX_ITEMS: usize = 6;
-    /// Prompt profile-section budgets.
-    pub const PROMPT_COMPANY_NAME_MAX_CHARACTERS: usize = 120;
+    /// Most recent turns kept verbatim in the history section before compression.
+    pub const VERBATIM_HISTORY_TURNS: usize = 3;
+    /// Max sentences retained per compressed (older) candidate turn.
+    pub const COMPRESSED_HISTORY_MAX_SENTENCES: usize = 2;
+    /// Prompt profile-section budgets (must match AppConfig.swift exactly).
+    pub const PROMPT_COMPANY_NAME_MAX_CHARACTERS: usize = 80;
     pub const PROMPT_JOB_DESCRIPTION_MAX_CHARACTERS: usize = 1_200;
-    pub const PROMPT_EXTRA_CONTEXT_MAX_CHARACTERS: usize = 700;
+    pub const PROMPT_RESUME_MAX_CHARACTERS: usize = 1_600;
+    pub const PROMPT_EXTRA_CONTEXT_MAX_CHARACTERS: usize = 900;
 
     // ── Rate Limiting ─────────────────────────────────────────
     /// Per-minute burst caps indexed by plan sort_order [free, starter, pro, premium].

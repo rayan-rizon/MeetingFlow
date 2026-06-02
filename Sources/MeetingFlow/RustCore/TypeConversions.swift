@@ -23,7 +23,8 @@ extension ConversationTurn {
             timestampMs: Int64(Date().timeIntervalSince1970 * 1000),
             confidence: confidence,
             detectedLanguage: detectedLanguage,
-            questionCategory: .unknown
+            questionCategory: questionCategory.toRust(),
+            utteranceIntent: utteranceIntent.toRust()
         )
     }
 }
@@ -101,10 +102,25 @@ extension QuestionCategory {
     }
 }
 
-// MARK: - UtteranceIntent: Rust → Swift
+// MARK: - UtteranceIntent: Rust ↔ Swift
 
 extension MeetingFlowCore.UtteranceIntent {
     func toSwift() -> UtteranceIntent {
+        switch self {
+        case .question:        return .question
+        case .checkIn:         return .checkIn
+        case .acknowledgement: return .acknowledgement
+        case .instruction:     return .instruction
+        case .scheduling:      return .scheduling
+        case .statement:       return .statement
+        case .filler:          return .filler
+        case .unknown:         return .unknown
+        }
+    }
+}
+
+extension UtteranceIntent {
+    func toRust() -> MeetingFlowCore.UtteranceIntent {
         switch self {
         case .question:        return .question
         case .checkIn:         return .checkIn
@@ -149,9 +165,11 @@ extension UserProfile {
             useBulletPoints: useBulletPoints,
             simpleLanguage: simpleLanguage,
             extraContext: extraContext,
+            resumeText: resumeText,
             companyName: companyName,
             jobDescription: jobDescription,
-            jobPostUrl: jobPostURL
+            jobPostUrl: jobPostURL,
+            interviewLanguage: interviewLanguage
         )
     }
 }

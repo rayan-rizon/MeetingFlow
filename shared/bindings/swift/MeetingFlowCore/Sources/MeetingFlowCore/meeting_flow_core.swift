@@ -1646,10 +1646,11 @@ public struct ConversationTurn {
     public var confidence: Float
     public var detectedLanguage: String
     public var questionCategory: QuestionCategory
+    public var utteranceIntent: UtteranceIntent
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(id: String, speaker: SpeakerLabel, text: String, timestampMs: Int64, confidence: Float, detectedLanguage: String, questionCategory: QuestionCategory) {
+    public init(id: String, speaker: SpeakerLabel, text: String, timestampMs: Int64, confidence: Float, detectedLanguage: String, questionCategory: QuestionCategory, utteranceIntent: UtteranceIntent) {
         self.id = id
         self.speaker = speaker
         self.text = text
@@ -1657,6 +1658,7 @@ public struct ConversationTurn {
         self.confidence = confidence
         self.detectedLanguage = detectedLanguage
         self.questionCategory = questionCategory
+        self.utteranceIntent = utteranceIntent
     }
 }
 
@@ -1685,6 +1687,9 @@ extension ConversationTurn: Equatable, Hashable {
         if lhs.questionCategory != rhs.questionCategory {
             return false
         }
+        if lhs.utteranceIntent != rhs.utteranceIntent {
+            return false
+        }
         return true
     }
 
@@ -1696,6 +1701,7 @@ extension ConversationTurn: Equatable, Hashable {
         hasher.combine(confidence)
         hasher.combine(detectedLanguage)
         hasher.combine(questionCategory)
+        hasher.combine(utteranceIntent)
     }
 }
 
@@ -1713,7 +1719,8 @@ public struct FfiConverterTypeConversationTurn: FfiConverterRustBuffer {
                 timestampMs: FfiConverterInt64.read(from: &buf), 
                 confidence: FfiConverterFloat.read(from: &buf), 
                 detectedLanguage: FfiConverterString.read(from: &buf), 
-                questionCategory: FfiConverterTypeQuestionCategory.read(from: &buf)
+                questionCategory: FfiConverterTypeQuestionCategory.read(from: &buf), 
+                utteranceIntent: FfiConverterTypeUtteranceIntent.read(from: &buf)
         )
     }
 
@@ -1725,6 +1732,7 @@ public struct FfiConverterTypeConversationTurn: FfiConverterRustBuffer {
         FfiConverterFloat.write(value.confidence, into: &buf)
         FfiConverterString.write(value.detectedLanguage, into: &buf)
         FfiConverterTypeQuestionCategory.write(value.questionCategory, into: &buf)
+        FfiConverterTypeUtteranceIntent.write(value.utteranceIntent, into: &buf)
     }
 }
 
@@ -1852,13 +1860,15 @@ public struct UserProfile {
     public var useBulletPoints: Bool
     public var simpleLanguage: Bool
     public var extraContext: String
+    public var resumeText: String
     public var companyName: String
     public var jobDescription: String
     public var jobPostUrl: String
+    public var interviewLanguage: String
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(id: String, profileName: String, industry: String, role: String, experienceLevel: String, meetingType: MeetingType, tone: ResponseTone, length: ResponseLength, useBulletPoints: Bool, simpleLanguage: Bool, extraContext: String, companyName: String, jobDescription: String, jobPostUrl: String) {
+    public init(id: String, profileName: String, industry: String, role: String, experienceLevel: String, meetingType: MeetingType, tone: ResponseTone, length: ResponseLength, useBulletPoints: Bool, simpleLanguage: Bool, extraContext: String, resumeText: String, companyName: String, jobDescription: String, jobPostUrl: String, interviewLanguage: String) {
         self.id = id
         self.profileName = profileName
         self.industry = industry
@@ -1870,9 +1880,11 @@ public struct UserProfile {
         self.useBulletPoints = useBulletPoints
         self.simpleLanguage = simpleLanguage
         self.extraContext = extraContext
+        self.resumeText = resumeText
         self.companyName = companyName
         self.jobDescription = jobDescription
         self.jobPostUrl = jobPostUrl
+        self.interviewLanguage = interviewLanguage
     }
 }
 
@@ -1913,6 +1925,9 @@ extension UserProfile: Equatable, Hashable {
         if lhs.extraContext != rhs.extraContext {
             return false
         }
+        if lhs.resumeText != rhs.resumeText {
+            return false
+        }
         if lhs.companyName != rhs.companyName {
             return false
         }
@@ -1920,6 +1935,9 @@ extension UserProfile: Equatable, Hashable {
             return false
         }
         if lhs.jobPostUrl != rhs.jobPostUrl {
+            return false
+        }
+        if lhs.interviewLanguage != rhs.interviewLanguage {
             return false
         }
         return true
@@ -1937,9 +1955,11 @@ extension UserProfile: Equatable, Hashable {
         hasher.combine(useBulletPoints)
         hasher.combine(simpleLanguage)
         hasher.combine(extraContext)
+        hasher.combine(resumeText)
         hasher.combine(companyName)
         hasher.combine(jobDescription)
         hasher.combine(jobPostUrl)
+        hasher.combine(interviewLanguage)
     }
 }
 
@@ -1962,9 +1982,11 @@ public struct FfiConverterTypeUserProfile: FfiConverterRustBuffer {
                 useBulletPoints: FfiConverterBool.read(from: &buf), 
                 simpleLanguage: FfiConverterBool.read(from: &buf), 
                 extraContext: FfiConverterString.read(from: &buf), 
+                resumeText: FfiConverterString.read(from: &buf), 
                 companyName: FfiConverterString.read(from: &buf), 
                 jobDescription: FfiConverterString.read(from: &buf), 
-                jobPostUrl: FfiConverterString.read(from: &buf)
+                jobPostUrl: FfiConverterString.read(from: &buf), 
+                interviewLanguage: FfiConverterString.read(from: &buf)
         )
     }
 
@@ -1980,9 +2002,11 @@ public struct FfiConverterTypeUserProfile: FfiConverterRustBuffer {
         FfiConverterBool.write(value.useBulletPoints, into: &buf)
         FfiConverterBool.write(value.simpleLanguage, into: &buf)
         FfiConverterString.write(value.extraContext, into: &buf)
+        FfiConverterString.write(value.resumeText, into: &buf)
         FfiConverterString.write(value.companyName, into: &buf)
         FfiConverterString.write(value.jobDescription, into: &buf)
         FfiConverterString.write(value.jobPostUrl, into: &buf)
+        FfiConverterString.write(value.interviewLanguage, into: &buf)
     }
 }
 
