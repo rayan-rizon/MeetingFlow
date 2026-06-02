@@ -44,6 +44,9 @@ pub enum QuestionCategory {
     Competency,
     Roleplay,
     SmallTalk,
+    SystemDesign,
+    CaseStudy,
+    CultureFit,
     Unknown,
 }
 
@@ -56,10 +59,15 @@ impl QuestionCategory {
             QuestionCategory::Competency => "Competency",
             QuestionCategory::Roleplay => "Role-play",
             QuestionCategory::SmallTalk => "Small Talk",
+            QuestionCategory::SystemDesign => "System Design",
+            QuestionCategory::CaseStudy => "Case Study",
+            QuestionCategory::CultureFit => "Culture Fit",
             QuestionCategory::Unknown => "General",
         }
     }
 
+    /// Must match the Swift `QuestionCategory` raw values exactly (AppModels.swift),
+    /// since these strings are persisted and embedded in Gemini system prompts.
     pub fn serialized_value(&self) -> &'static str {
         match self {
             QuestionCategory::Behavioral => "behavioral",
@@ -68,7 +76,43 @@ impl QuestionCategory {
             QuestionCategory::Competency => "competency",
             QuestionCategory::Roleplay => "roleplay",
             QuestionCategory::SmallTalk => "small_talk",
+            QuestionCategory::SystemDesign => "system_design",
+            QuestionCategory::CaseStudy => "case_study",
+            QuestionCategory::CultureFit => "culture_fit",
             QuestionCategory::Unknown => "unknown",
+        }
+    }
+}
+
+// ─────────────────────────────────────────────
+// MARK: - Utterance Intent
+// ─────────────────────────────────────────────
+
+/// Conversational intent of a transcribed turn — mirrors the Swift
+/// `UtteranceIntent` enum (AppModels.swift). Drives turn handling in STTService.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, uniffi::Enum)]
+pub enum UtteranceIntent {
+    Question,
+    CheckIn,
+    Acknowledgement,
+    Instruction,
+    Scheduling,
+    Statement,
+    Filler,
+    Unknown,
+}
+
+impl UtteranceIntent {
+    pub fn serialized_value(&self) -> &'static str {
+        match self {
+            UtteranceIntent::Question => "question",
+            UtteranceIntent::CheckIn => "checkIn",
+            UtteranceIntent::Acknowledgement => "acknowledgement",
+            UtteranceIntent::Instruction => "instruction",
+            UtteranceIntent::Scheduling => "scheduling",
+            UtteranceIntent::Statement => "statement",
+            UtteranceIntent::Filler => "filler",
+            UtteranceIntent::Unknown => "unknown",
         }
     }
 }

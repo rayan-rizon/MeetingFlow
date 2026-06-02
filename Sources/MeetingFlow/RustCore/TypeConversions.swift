@@ -65,18 +65,55 @@ extension MeetingFlowCore.SpeakerLabel {
     }
 }
 
-// MARK: - QuestionCategory: Rust → Swift
+// MARK: - QuestionCategory: Rust ↔ Swift
 
 extension MeetingFlowCore.QuestionCategory {
     func toSwift() -> QuestionCategory {
         switch self {
-        case .behavioral:  return .behavioral
-        case .technical:   return .technical
-        case .situational: return .situational
-        case .competency:  return .competency
-        case .roleplay:    return .roleplay
-        case .smallTalk:   return .smallTalk
-        case .unknown:     return .unknown
+        case .behavioral:   return .behavioral
+        case .technical:    return .technical
+        case .situational:  return .situational
+        case .competency:   return .competency
+        case .roleplay:     return .roleplay
+        case .smallTalk:    return .smallTalk
+        case .systemDesign: return .systemDesign
+        case .caseStudy:    return .caseStudy
+        case .cultureFit:   return .cultureFit
+        case .unknown:      return .unknown
+        }
+    }
+}
+
+extension QuestionCategory {
+    func toRust() -> MeetingFlowCore.QuestionCategory {
+        switch self {
+        case .behavioral:   return .behavioral
+        case .technical:    return .technical
+        case .situational:  return .situational
+        case .competency:   return .competency
+        case .roleplay:     return .roleplay
+        case .smallTalk:    return .smallTalk
+        case .systemDesign: return .systemDesign
+        case .caseStudy:    return .caseStudy
+        case .cultureFit:   return .cultureFit
+        case .unknown:      return .unknown
+        }
+    }
+}
+
+// MARK: - UtteranceIntent: Rust → Swift
+
+extension MeetingFlowCore.UtteranceIntent {
+    func toSwift() -> UtteranceIntent {
+        switch self {
+        case .question:        return .question
+        case .checkIn:         return .checkIn
+        case .acknowledgement: return .acknowledgement
+        case .instruction:     return .instruction
+        case .scheduling:      return .scheduling
+        case .statement:       return .statement
+        case .filler:          return .filler
+        case .unknown:         return .unknown
         }
     }
 }

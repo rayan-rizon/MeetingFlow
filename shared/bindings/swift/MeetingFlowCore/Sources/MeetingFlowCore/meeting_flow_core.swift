@@ -2090,6 +2090,9 @@ public enum QuestionCategory {
     case competency
     case roleplay
     case smallTalk
+    case systemDesign
+    case caseStudy
+    case cultureFit
     case unknown
 }
 
@@ -2116,7 +2119,13 @@ public struct FfiConverterTypeQuestionCategory: FfiConverterRustBuffer {
         
         case 6: return .smallTalk
         
-        case 7: return .unknown
+        case 7: return .systemDesign
+        
+        case 8: return .caseStudy
+        
+        case 9: return .cultureFit
+        
+        case 10: return .unknown
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -2150,8 +2159,20 @@ public struct FfiConverterTypeQuestionCategory: FfiConverterRustBuffer {
             writeInt(&buf, Int32(6))
         
         
-        case .unknown:
+        case .systemDesign:
             writeInt(&buf, Int32(7))
+        
+        
+        case .caseStudy:
+            writeInt(&buf, Int32(8))
+        
+        
+        case .cultureFit:
+            writeInt(&buf, Int32(9))
+        
+        
+        case .unknown:
+            writeInt(&buf, Int32(10))
         
         }
     }
@@ -2412,6 +2433,116 @@ public func FfiConverterTypeSpeakerLabel_lower(_ value: SpeakerLabel) -> RustBuf
 
 
 extension SpeakerLabel: Equatable, Hashable {}
+
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * Conversational intent of a transcribed turn — mirrors the Swift
+ * `UtteranceIntent` enum (AppModels.swift). Drives turn handling in STTService.
+ */
+
+public enum UtteranceIntent {
+    
+    case question
+    case checkIn
+    case acknowledgement
+    case instruction
+    case scheduling
+    case statement
+    case filler
+    case unknown
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeUtteranceIntent: FfiConverterRustBuffer {
+    typealias SwiftType = UtteranceIntent
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UtteranceIntent {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .question
+        
+        case 2: return .checkIn
+        
+        case 3: return .acknowledgement
+        
+        case 4: return .instruction
+        
+        case 5: return .scheduling
+        
+        case 6: return .statement
+        
+        case 7: return .filler
+        
+        case 8: return .unknown
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: UtteranceIntent, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .question:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .checkIn:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .acknowledgement:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .instruction:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .scheduling:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .statement:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .filler:
+            writeInt(&buf, Int32(7))
+        
+        
+        case .unknown:
+            writeInt(&buf, Int32(8))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeUtteranceIntent_lift(_ buf: RustBuffer) throws -> UtteranceIntent {
+    return try FfiConverterTypeUtteranceIntent.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeUtteranceIntent_lower(_ value: UtteranceIntent) -> RustBuffer {
+    return FfiConverterTypeUtteranceIntent.lower(value)
+}
+
+
+
+extension UtteranceIntent: Equatable, Hashable {}
 
 
 
@@ -2813,8 +2944,27 @@ fileprivate func uniffiFutureContinuationCallback(handle: UInt64, pollResult: In
     }
 }
 /**
- * Classify the given text into a `QuestionCategory`.
- * Uses regex matching first, with keyword fallback for unmatched inputs.
+ * Classify the conversational intent of a turn.
+ *
+ * Faithful port of Swift `classifyIntent(_:category:)`. Pass the question
+ * category from `classify_question` (use `Unknown` when none) — only the
+ * `SmallTalk` branch consults it. Fully deterministic.
+ */
+public func classifyIntent(text: String, category: QuestionCategory) -> UtteranceIntent {
+    return try!  FfiConverterTypeUtteranceIntent.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_classify_intent(
+        FfiConverterString.lower(text),
+        FfiConverterTypeQuestionCategory.lower(category),$0
+    )
+})
+}
+/**
+ * Classify the given text into a `QuestionCategory` using the regex pass only.
+ *
+ * Mirrors Swift `classify()` order exactly (first match wins). Returns `Unknown`
+ * when nothing matches — the Swift caller then applies the native NLTagger
+ * fallback. WinUI callers should apply their own platform fallback (or treat
+ * Unknown as "General").
  */
 public func classifyQuestion(text: String) -> QuestionCategory {
     return try!  FfiConverterTypeQuestionCategory.lift(try! rustCall() {
@@ -2839,7 +2989,10 @@ private var initializationResult: InitializationResult = {
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
     }
-    if (uniffi_meeting_flow_core_checksum_func_classify_question() != 4405) {
+    if (uniffi_meeting_flow_core_checksum_func_classify_intent() != 39562) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_classify_question() != 1050) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_method_contextmanager_add_turn() != 27048) {
