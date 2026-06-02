@@ -22,6 +22,20 @@ async function stripeGet(path: string): Promise<any> {
 }
 
 // ─── Stripe Signature Verification ─────────────────────────
+// Tolerance window (seconds) for replay protection — matches Stripe's own SDK default.
+const STRIPE_SIGNATURE_TOLERANCE_SECONDS = 300;
+
+// Constant-time string comparison to avoid leaking the expected signature via
+// early-exit timing on `===`.
+function timingSafeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
 async function verifyStripeSignature(
   payload: string,
   signature: string,
@@ -35,6 +49,19 @@ async function verifyStripeSignature(
 
     const timestamp = tPart.slice(2);
     const expectedSig = v1Part.slice(3);
+
+    // Replay protection: reject events whose timestamp is outside the tolerance
+    // window. Without this, a captured-but-valid webhook could be re-sent later
+    // (e.g. replaying an old subscription.created after a cancellation).
+    const eventTs = parseInt(timestamp, 10);
+    if (!Number.isFinite(eventTs)) return false;
+    const nowTs = Math.floor(Date.now() / 1000);
+    if (Math.abs(nowTs - eventTs) > STRIPE_SIGNATURE_TOLERANCE_SECONDS) {
+      console.error(
+        `Stripe signature timestamp outside tolerance: event=${eventTs} now=${nowTs}`,
+      );
+      return false;
+    }
 
     const signedPayload = `${timestamp}.${payload}`;
     const key = await crypto.subtle.importKey(
@@ -53,7 +80,7 @@ async function verifyStripeSignature(
       .map((b) => b.toString(16).padStart(2, "0"))
       .join("");
 
-    return computed === expectedSig;
+    return timingSafeEqual(computed, expectedSig);
   } catch {
     return false;
   }
