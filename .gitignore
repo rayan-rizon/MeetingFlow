@@ -84,3 +84,8 @@ build_output.txt
 # Misc
 islands-dark/
 program_data.json
+
+# Rust uniffi-bindgen entrypoint — a source file, not a build-output bin dir.
+# Override the generic [Bb]in/ rule above so it stays tracked.
+!shared/crates/core/src/bin/
+!shared/crates/core/src/bin/*.rs
