@@ -965,6 +965,166 @@ public func FfiConverterTypeGeminiClient_lower(_ value: GeminiClient) -> UnsafeM
 }
 
 
+
+
+/**
+ * Energy-based Voice Activity Detector (thread-safe, no OS dependencies).
+ */
+public protocol VadProcessorProtocol : AnyObject {
+    
+    /**
+     * Process a chunk of audio samples and return a VAD decision.
+     */
+    func process(samples: [Float])  -> VadDecision
+    
+    /**
+     * Reset the VAD state machine (keeps the learned adaptive noise floor).
+     */
+    func reset() 
+    
+}
+
+/**
+ * Energy-based Voice Activity Detector (thread-safe, no OS dependencies).
+ */
+open class VadProcessor:
+    VadProcessorProtocol {
+    fileprivate let pointer: UnsafeMutableRawPointer!
+
+    /// Used to instantiate a [FFIObject] without an actual pointer, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoPointer {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+    required public init(unsafeFromRawPointer pointer: UnsafeMutableRawPointer) {
+        self.pointer = pointer
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noPointer: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing [Pointer] the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noPointer: NoPointer) {
+        self.pointer = nil
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiClonePointer() -> UnsafeMutableRawPointer {
+        return try! rustCall { uniffi_meeting_flow_core_fn_clone_vadprocessor(self.pointer, $0) }
+    }
+    /**
+     * Create a VAD with explicit thresholds (pass platform AppConfig values).
+     */
+public convenience init(energyThreshold: Float, silenceHangoverMs: Int32, speechOnsetMs: Int32) {
+    let pointer =
+        try! rustCall() {
+    uniffi_meeting_flow_core_fn_constructor_vadprocessor_new(
+        FfiConverterFloat.lower(energyThreshold),
+        FfiConverterInt32.lower(silenceHangoverMs),
+        FfiConverterInt32.lower(speechOnsetMs),$0
+    )
+}
+    self.init(unsafeFromRawPointer: pointer)
+}
+
+    deinit {
+        guard let pointer = pointer else {
+            return
+        }
+
+        try! rustCall { uniffi_meeting_flow_core_fn_free_vadprocessor(pointer, $0) }
+    }
+
+    
+
+    
+    /**
+     * Process a chunk of audio samples and return a VAD decision.
+     */
+open func process(samples: [Float]) -> VadDecision {
+    return try!  FfiConverterTypeVadDecision.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_vadprocessor_process(self.uniffiClonePointer(),
+        FfiConverterSequenceFloat.lower(samples),$0
+    )
+})
+}
+    
+    /**
+     * Reset the VAD state machine (keeps the learned adaptive noise floor).
+     */
+open func reset() {try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_vadprocessor_reset(self.uniffiClonePointer(),$0
+    )
+}
+}
+    
+
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVadProcessor: FfiConverter {
+
+    typealias FfiType = UnsafeMutableRawPointer
+    typealias SwiftType = VadProcessor
+
+    public static func lift(_ pointer: UnsafeMutableRawPointer) throws -> VadProcessor {
+        return VadProcessor(unsafeFromRawPointer: pointer)
+    }
+
+    public static func lower(_ value: VadProcessor) -> UnsafeMutableRawPointer {
+        return value.uniffiClonePointer()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VadProcessor {
+        let v: UInt64 = try readInt(&buf)
+        // The Rust code won't compile if a pointer won't fit in a UInt64.
+        // We have to go via `UInt` because that's the thing that's the size of a pointer.
+        let ptr = UnsafeMutableRawPointer(bitPattern: UInt(truncatingIfNeeded: v))
+        if (ptr == nil) {
+            throw UniffiInternalError.unexpectedNullPointer
+        }
+        return try lift(ptr!)
+    }
+
+    public static func write(_ value: VadProcessor, into buf: inout [UInt8]) {
+        // This fiddling is because `Int` is the thing that's the same size as a pointer.
+        // The Rust code won't compile if a pointer won't fit in a `UInt64`.
+        writeInt(&buf, UInt64(bitPattern: Int64(Int(bitPattern: lower(value)))))
+    }
+}
+
+
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVadProcessor_lift(_ pointer: UnsafeMutableRawPointer) throws -> VadProcessor {
+    return try FfiConverterTypeVadProcessor.lift(pointer)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVadProcessor_lower(_ value: VadProcessor) -> UnsafeMutableRawPointer {
+    return FfiConverterTypeVadProcessor.lower(value)
+}
+
+
 /**
  * An AI-generated interview response returned by Gemini.
  */
@@ -3025,10 +3185,19 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_method_geminiclient_stream_response() != 36052) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_method_vadprocessor_process() != 7507) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_vadprocessor_reset() != 16701) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_constructor_contextmanager_new() != 63385) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_constructor_geminiclient_new() != 33551) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_constructor_vadprocessor_new() != 42694) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_method_streamcallback_on_token() != 25813) {

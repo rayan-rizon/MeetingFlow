@@ -1,5 +1,8 @@
 import Foundation
 import Accelerate
+#if canImport(MeetingFlowCore)
+import MeetingFlowCore   // Shared Rust core (UniFFI) — multi-feature VAD state machine
+#endif
 
 // MARK: - VADProcessor
 
@@ -54,6 +57,14 @@ public final class VADProcessor: @unchecked Sendable {
         return basesilenceHangoverFrames
     }
 
+    // MARK: - Rust core delegate (shared detection logic)
+
+    #if canImport(MeetingFlowCore)
+    /// The shared Rust VAD state machine. Detection logic lives here; the Swift
+    /// class is a thin platform façade that maps types and keeps the public API.
+    private let rustVad: MeetingFlowCore.VadProcessor
+    #endif
+
     // MARK: - Init
 
     public init(
@@ -65,11 +76,22 @@ public final class VADProcessor: @unchecked Sendable {
         let framesPerSecond = 1.0 / AppConfig.audioChunkDuration
         self.basesilenceHangoverFrames = max(1, Int(Double(silenceHangoverMs) / 1000.0 * framesPerSecond))
         self.speechOnsetFrames    = max(1, Int(Double(speechOnsetMs) / 1000.0 * framesPerSecond))
+        #if canImport(MeetingFlowCore)
+        self.rustVad = MeetingFlowCore.VadProcessor(
+            energyThreshold: energyThreshold,
+            silenceHangoverMs: Int32(silenceHangoverMs),
+            speechOnsetMs: Int32(speechOnsetMs)
+        )
+        #endif
     }
 
     // MARK: - Public API
 
     public func process(_ chunk: AudioChunk) -> VADDecision {
+        #if canImport(MeetingFlowCore)
+        let decision = rustVad.process(samples: chunk.samples)
+        return VADDecision(isSpeech: decision.isSpeech, event: Self.mapEvent(decision.event))
+        #else
         let energy = shortTermEnergy(chunk.samples)
         let zcr = zeroCrossingRate(chunk.samples)
         let flux = spectralFlux(chunk.samples)
@@ -127,15 +149,33 @@ public final class VADProcessor: @unchecked Sendable {
                 return VADDecision(isSpeech: true, event: nil)
             }
         }
+        #endif
     }
 
+    #if canImport(MeetingFlowCore)
+    /// Map the shared Rust VAD event to the app's `AppEvent`.
+    private static func mapEvent(_ event: MeetingFlowCore.VadEvent?) -> AppEvent? {
+        guard let event else { return nil }
+        switch event {
+        case .speechStarted:
+            return .speechStarted
+        case .speechEnded(let durationSeconds):
+            return .speechEnded(duration: durationSeconds)
+        }
+    }
+    #endif
+
     public func reset() {
+        #if canImport(MeetingFlowCore)
+        rustVad.reset()
+        #else
         currentState = .silence
         silentFrameCount = 0
         speechFrameCount = 0
         totalSpeechFramesInSegment = 0
         previousSpectralMagnitude = []
         // Keep adaptive noise floor — it's useful across resets
+        #endif
     }
 
     // MARK: - Signal Analysis
