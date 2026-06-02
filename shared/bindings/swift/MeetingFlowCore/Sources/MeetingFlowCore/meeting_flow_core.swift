@@ -530,20 +530,25 @@ fileprivate struct FfiConverterString: FfiConverter {
 
 /**
  * Manages conversation history and builds context-aware prompts for Gemini.
- * Uses `Mutex<Vec>` for interior mutability — UniFFI requires `&self`.
+ * Ported from the Swift `ConversationContextManager` — reproduces its prompt
+ * output byte-for-byte. Uses `Mutex` for interior mutability (UniFFI `&self`).
  */
 public protocol ContextManagerProtocol : AnyObject {
     
     /**
-     * Add a conversation turn to the history.
+     * Add a new turn to the conversation history.
      */
     func addTurn(turn: ConversationTurn) 
     
     /**
-     * Build a complete prompt including system instructions, conversation
-     * history, and the current question.
+     * Build the user prompt for a given turn + resolved policy.
      */
-    func buildPrompt(question: String, profile: UserProfile)  -> String
+    func buildPromptForTurn(turn: ConversationTurn, profile: UserProfile, pinnedTurns: [ConversationTurn], screenContext: String)  -> String
+    
+    /**
+     * Build the system instruction for Gemini's `system_instruction` field.
+     */
+    func buildSystemInstruction(profile: UserProfile)  -> String
     
     /**
      * Classify a question into a category.
@@ -561,9 +566,12 @@ public protocol ContextManagerProtocol : AnyObject {
     func recentTurns(n: Int32)  -> [ConversationTurn]
     
     /**
-     * Get a summary of the conversation history for when it gets too long.
+     * Replace the prompt-history snapshot directly from the platform's already
+     * deduped + pruned history and its computed summary. No dedup/prune/
+     * summarize is re-run here — the platform stays the source of truth for
+     * history management, so prompt output exactly matches the platform inputs.
      */
-    func summarizeHistory()  -> String
+    func setHistorySnapshot(history: [ConversationTurn], summary: String?) 
     
     /**
      * Get the current number of turns in history.
@@ -574,7 +582,8 @@ public protocol ContextManagerProtocol : AnyObject {
 
 /**
  * Manages conversation history and builds context-aware prompts for Gemini.
- * Uses `Mutex<Vec>` for interior mutability — UniFFI requires `&self`.
+ * Ported from the Swift `ConversationContextManager` — reproduces its prompt
+ * output byte-for-byte. Uses `Mutex` for interior mutability (UniFFI `&self`).
  */
 open class ContextManager:
     ContextManagerProtocol {
@@ -637,7 +646,7 @@ public convenience init() {
 
     
     /**
-     * Add a conversation turn to the history.
+     * Add a new turn to the conversation history.
      */
 open func addTurn(turn: ConversationTurn) {try! rustCall() {
     uniffi_meeting_flow_core_fn_method_contextmanager_add_turn(self.uniffiClonePointer(),
@@ -647,13 +656,25 @@ open func addTurn(turn: ConversationTurn) {try! rustCall() {
 }
     
     /**
-     * Build a complete prompt including system instructions, conversation
-     * history, and the current question.
+     * Build the user prompt for a given turn + resolved policy.
      */
-open func buildPrompt(question: String, profile: UserProfile) -> String {
+open func buildPromptForTurn(turn: ConversationTurn, profile: UserProfile, pinnedTurns: [ConversationTurn], screenContext: String) -> String {
     return try!  FfiConverterString.lift(try! rustCall() {
-    uniffi_meeting_flow_core_fn_method_contextmanager_build_prompt(self.uniffiClonePointer(),
-        FfiConverterString.lower(question),
+    uniffi_meeting_flow_core_fn_method_contextmanager_build_prompt_for_turn(self.uniffiClonePointer(),
+        FfiConverterTypeConversationTurn.lower(turn),
+        FfiConverterTypeUserProfile.lower(profile),
+        FfiConverterSequenceTypeConversationTurn.lower(pinnedTurns),
+        FfiConverterString.lower(screenContext),$0
+    )
+})
+}
+    
+    /**
+     * Build the system instruction for Gemini's `system_instruction` field.
+     */
+open func buildSystemInstruction(profile: UserProfile) -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_contextmanager_build_system_instruction(self.uniffiClonePointer(),
         FfiConverterTypeUserProfile.lower(profile),$0
     )
 })
@@ -691,13 +712,17 @@ open func recentTurns(n: Int32) -> [ConversationTurn] {
 }
     
     /**
-     * Get a summary of the conversation history for when it gets too long.
+     * Replace the prompt-history snapshot directly from the platform's already
+     * deduped + pruned history and its computed summary. No dedup/prune/
+     * summarize is re-run here — the platform stays the source of truth for
+     * history management, so prompt output exactly matches the platform inputs.
      */
-open func summarizeHistory() -> String {
-    return try!  FfiConverterString.lift(try! rustCall() {
-    uniffi_meeting_flow_core_fn_method_contextmanager_summarize_history(self.uniffiClonePointer(),$0
+open func setHistorySnapshot(history: [ConversationTurn], summary: String?) {try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_contextmanager_set_history_snapshot(self.uniffiClonePointer(),
+        FfiConverterSequenceTypeConversationTurn.lower(history),
+        FfiConverterOptionString.lower(summary),$0
     )
-})
+}
 }
     
     /**
@@ -3471,10 +3496,13 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_classify_question() != 1050) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_meeting_flow_core_checksum_method_contextmanager_add_turn() != 27048) {
+    if (uniffi_meeting_flow_core_checksum_method_contextmanager_add_turn() != 22514) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_meeting_flow_core_checksum_method_contextmanager_build_prompt() != 13922) {
+    if (uniffi_meeting_flow_core_checksum_method_contextmanager_build_prompt_for_turn() != 26633) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_contextmanager_build_system_instruction() != 64576) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_method_contextmanager_classify() != 21315) {
@@ -3486,7 +3514,7 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_method_contextmanager_recent_turns() != 33390) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_meeting_flow_core_checksum_method_contextmanager_summarize_history() != 44284) {
+    if (uniffi_meeting_flow_core_checksum_method_contextmanager_set_history_snapshot() != 61266) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_method_contextmanager_turn_count() != 20890) {

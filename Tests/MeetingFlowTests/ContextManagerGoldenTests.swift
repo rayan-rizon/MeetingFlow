@@ -25,6 +25,8 @@ final class ContextManagerGoldenTests: XCTestCase {
         let name: String
         let configure: (inout UserProfile) -> Void
         var history: [HistoryTurn] = []
+        var pinnedHistoryIndices: [Int] = []
+        var screenContext: String = ""
         let questionText: String
         let questionCategory: QuestionCategory
         let questionIntent: UtteranceIntent
@@ -75,6 +77,15 @@ final class ContextManagerGoldenTests: XCTestCase {
                     utteranceIntent: h.intent
                 ))
             }
+
+            // Drive pinned + screen state explicitly (empty for most cases →
+            // identical output to before; non-empty cases exercise those sections).
+            cm.screenContext = c.screenContext
+            cm.pinnedTurnIDs = c.pinnedHistoryIndices.isEmpty
+                ? []
+                : Set(c.pinnedHistoryIndices.compactMap { idx in
+                    idx < cm.history.count ? cm.history[idx].id : nil
+                })
 
             let turn = ConversationTurn(
                 speaker: .interviewer,
@@ -285,6 +296,46 @@ final class ContextManagerGoldenTests: XCTestCase {
             questionText: "Are you with me so far?",
             questionCategory: .unknown,
             questionIntent: .checkIn
+        ),
+        Case(
+            name: "pinned_turns_present",
+            configure: {
+                $0.experienceLevel = "Senior"
+            },
+            history: [
+                HistoryTurn(speaker: .interviewer, text: "What database did you choose and why?", category: .technical, intent: .question),
+                HistoryTurn(speaker: .candidate, text: "We chose Postgres for its reliability and rich indexing.", category: .unknown, intent: .statement),
+                HistoryTurn(speaker: .interviewer, text: "How did you handle schema migrations?", category: .technical, intent: .question),
+                HistoryTurn(speaker: .candidate, text: "Expand-and-contract migrations gated behind feature flags.", category: .unknown, intent: .statement),
+            ],
+            pinnedHistoryIndices: [0, 2],
+            questionText: "What would you change about that design now?",
+            questionCategory: .technical,
+            questionIntent: .question
+        ),
+        Case(
+            name: "screen_context_present",
+            configure: { _ in },
+            screenContext: "def two_sum(nums, target):\n    seen = {}\n    for i, n in enumerate(nums):\n        if target - n in seen:\n            return [seen[target - n], i]\n        seen[n] = i",
+            questionText: "Walk me through how this function works.",
+            questionCategory: .technical,
+            questionIntent: .question
+        ),
+        Case(
+            name: "pinned_and_screen_present",
+            configure: {
+                $0.meetingType = .meeting
+                $0.tone = .executive
+            },
+            history: [
+                HistoryTurn(speaker: .interviewer, text: "Where did the latency regression come from?", category: .technical, intent: .question),
+                HistoryTurn(speaker: .candidate, text: "A missing index on the orders table after the migration.", category: .unknown, intent: .statement),
+            ],
+            pinnedHistoryIndices: [0],
+            screenContext: "p95 latency: 820ms (was 140ms)\nslow query: SELECT * FROM orders WHERE user_id = ?",
+            questionText: "What is the remediation plan?",
+            questionCategory: .unknown,
+            questionIntent: .question
         ),
     ]
 }

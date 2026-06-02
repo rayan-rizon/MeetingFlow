@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(MeetingFlowCore)
+import MeetingFlowCore   // Shared Rust core (UniFFI) — prompt assembly
+#endif
 
 // MARK: - ConversationContextManager
 
@@ -27,6 +30,12 @@ public final class ConversationContextManager: ObservableObject {
 
     public static let shared = ConversationContextManager()
     private init() {}
+
+    #if canImport(MeetingFlowCore)
+    /// Shared Rust core that owns the byte-exact prompt assembly. The Swift
+    /// class keeps @Published history/dedup/UI state; prompt strings come from here.
+    private let rustContext = MeetingFlowCore.ContextManager()
+    #endif
 
     // MARK: - Configuration
 
@@ -122,13 +131,36 @@ public final class ConversationContextManager: ObservableObject {
             return cached
         }
 
+        #if canImport(MeetingFlowCore)
+        let prompt = rustContext.buildSystemInstruction(profile: profile.toRust())
+        #else
         let prompt = buildSystemPrompt()
+        #endif
         cachedSystemPrompt = prompt
         cachedProfileHash = profileHash
         return prompt
     }
 
     public func buildPrompt(for turn: ConversationTurn, policy: AdaptiveResponsePolicy? = nil) -> String {
+        #if canImport(MeetingFlowCore)
+        if policy != nil {
+            // Feed the shared Rust core the platform's already-deduped/pruned
+            // history + its summary (no re-dedup → no timing dependence), then
+            // assemble the user prompt there. Rust re-resolves the policy
+            // identically (golden-verified). The policy==nil convenience path
+            // (no live caller) stays native below.
+            rustContext.setHistorySnapshot(
+                history: history.map { $0.toRust() },
+                summary: historicalSummary
+            )
+            return rustContext.buildPromptForTurn(
+                turn: turn.toRust(),
+                profile: ProfileManager.shared.activeProfile.toRust(),
+                pinnedTurns: pinnedTurns.map { $0.toRust() },
+                screenContext: screenContext
+            )
+        }
+        #endif
         let historySection = buildHistorySection()
 
         let adaptiveSection: String
