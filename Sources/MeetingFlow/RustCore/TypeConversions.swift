@@ -311,4 +311,55 @@ extension ResponseLength {
         }
     }
 }
+
+// MARK: - AdaptiveResponseBand → Rust ResponseBand
+
+extension AdaptiveResponseBand {
+    func toRust() -> MeetingFlowCore.ResponseBand {
+        switch self {
+        case .micro:    return .micro
+        case .short:    return .short
+        case .standard: return .standard
+        case .expanded: return .expanded
+        }
+    }
+}
+
+// MARK: - StreamHealth: Rust → Swift
+//
+// The macOS Swift `StreamHealth` (declared in ResponseQualityValidator.swift)
+// mirrors the Rust FFI enum 1:1. Map the Rust result back to the Swift type the
+// ResponseManager call sites compare against (`health == .degenerate`).
+
+extension MeetingFlowCore.StreamHealth {
+    func toSwift() -> StreamHealth {
+        switch self {
+        case .healthy:    return .healthy
+        case .warning:    return .warning
+        case .degenerate: return .degenerate
+        }
+    }
+}
+
+// MARK: - ResponseQualityScore: Rust → Swift
+//
+// The Rust record carries the same nine penalty fields as the Swift struct;
+// the derived `totalPenalty` / `adjustedConfidence` / `requiresReplacement`
+// properties are recomputed identically on the Swift side.
+
+extension MeetingFlowCore.ResponseQualityScore {
+    func toSwift() -> ResponseQualityScore {
+        ResponseQualityScore(
+            baseConfidence: baseConfidence,
+            lengthAdherencePenalty: lengthAdherencePenalty,
+            fillerPenalty: fillerPenalty,
+            placeholderPenalty: placeholderPenalty,
+            questionEchoPenalty: questionEchoPenalty,
+            substancePenalty: substancePenalty,
+            languageMismatchPenalty: languageMismatchPenalty,
+            coherencePenalty: coherencePenalty,
+            truncationPenalty: truncationPenalty
+        )
+    }
+}
 #endif

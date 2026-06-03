@@ -1,5 +1,8 @@
 import Foundation
 import NaturalLanguage
+#if canImport(MeetingFlowCore)
+import MeetingFlowCore   // Shared Rust core (UniFFI) — pure quality heuristics
+#endif
 
 // MARK: - ResponseQualityValidator
 
@@ -189,7 +192,43 @@ public enum ResponseQualityValidator {
     // MARK: - Main Validation
 
     /// Validate a completed AI response and return an adjusted quality score.
+    /// Delegates the pure heuristics to the shared Rust core; the
+    /// `NLLanguageRecognizer` language detection stays native (the detected code
+    /// is passed into Rust). Native algorithm kept as `validateNative` for #else
+    /// builds and parity testing.
     public static func validate(
+        _ responseText: String,
+        question: String,
+        policy: AdaptiveResponsePolicy,
+        expectedLanguage: String?,
+        baseConfidence: Float = 0.85
+    ) -> ResponseQualityScore {
+        #if canImport(MeetingFlowCore)
+        let trimmed = responseText.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Language detection stays native — detect the response's dominant
+        // language only when a non-English language is expected (matches the
+        // native `checkLanguageMismatch` short-circuit), then hand the code to Rust.
+        let detectedLanguage = detectDominantLanguageForMismatch(trimmed, expectedLanguage: expectedLanguage)
+        let score = MeetingFlowCore.validateResponseQuality(
+            responseText: trimmed,
+            question: question,
+            minWords: Int32(policy.minWords),
+            maxWords: Int32(policy.maxWords),
+            band: policy.band.toRust(),
+            isBrief: policy.isBrief,
+            isRolePlay: AdaptiveResponsePolicy.isRolePlay(question),
+            expectedLanguage: expectedLanguage,
+            detectedResponseLanguage: detectedLanguage,
+            baseConfidence: baseConfidence
+        )
+        return score.toSwift()
+        #else
+        return validateNative(responseText, question: question, policy: policy, expectedLanguage: expectedLanguage, baseConfidence: baseConfidence)
+        #endif
+    }
+
+    /// Native validator (source of truth for parity tests).
+    static func validateNative(
         _ responseText: String,
         question: String,
         policy: AdaptiveResponsePolicy,
@@ -391,17 +430,30 @@ public enum ResponseQualityValidator {
             return 0.0 // Skip check for English or when no expectation
         }
 
-        let recognizer = NLLanguageRecognizer()
-        recognizer.processString(String(responseText.prefix(200)))
-        guard let detected = recognizer.dominantLanguage else { return 0.0 }
+        guard let detected = detectDominantLanguageForMismatch(responseText, expectedLanguage: expectedLanguage) else {
+            return 0.0
+        }
 
-        let detectedCode = detected.rawValue.prefix(2).lowercased()
+        let detectedCode = detected.prefix(2).lowercased()
         let expectedCode = expected.prefix(2).lowercased()
 
         if detectedCode != expectedCode {
             return 0.20
         }
         return 0.0
+    }
+
+    /// Native `NLLanguageRecognizer` dominant-language detection over the response
+    /// (first 200 chars), short-circuiting to `nil` for English / no-expectation
+    /// cases exactly as the native `checkLanguageMismatch` does. Stays native by
+    /// design (the Rust core consumes the resulting language code).
+    private static func detectDominantLanguageForMismatch(_ responseText: String, expectedLanguage: String?) -> String? {
+        guard let expected = expectedLanguage, !expected.isEmpty, expected != "en" else {
+            return nil
+        }
+        let recognizer = NLLanguageRecognizer()
+        recognizer.processString(String(responseText.prefix(200)))
+        return recognizer.dominantLanguage?.rawValue
     }
 
     /// Detect likely cut-off outputs (e.g. dangling endings, unbalanced markdown, abrupt truncation).
@@ -411,7 +463,29 @@ public enum ResponseQualityValidator {
     }
 
     /// Public helper used by runtime and test harness to reject incomplete outputs.
+    /// Delegates to the shared Rust core; native algorithm kept as
+    /// `isLikelyCutOffNative` for #else builds and parity testing.
     public static func isLikelyCutOff(
+        _ responseText: String,
+        minimumWordsForSignal: Int = 6,
+        policy: AdaptiveResponsePolicy? = nil,
+        isRolePlay: Bool = false
+    ) -> Bool {
+        #if canImport(MeetingFlowCore)
+        return MeetingFlowCore.qualityIsLikelyCutOff(
+            responseText: responseText,
+            minimumWordsForSignal: Int32(minimumWordsForSignal),
+            isBrief: policy?.isBrief ?? false,
+            isRolePlay: isRolePlay,
+            hasPolicy: policy != nil
+        )
+        #else
+        return isLikelyCutOffNative(responseText, minimumWordsForSignal: minimumWordsForSignal, policy: policy, isRolePlay: isRolePlay)
+        #endif
+    }
+
+    /// Native cut-off heuristic (source of truth for parity tests).
+    static func isLikelyCutOffNative(
         _ responseText: String,
         minimumWordsForSignal: Int = 6,
         policy: AdaptiveResponsePolicy? = nil,
@@ -501,7 +575,44 @@ public enum ResponseQualityValidator {
 
     /// Lightweight checkpoint called during streaming to detect degenerate output early.
     /// Checks for repetition, language mismatch, and off-topic drift.
+    /// Delegates the pure logic to the shared Rust core; the
+    /// `NLLanguageRecognizer` detection stays native (the detected code is passed
+    /// into Rust). Native algorithm kept as `streamCheckpointNative`.
     public static func streamCheckpoint(
+        _ partialText: String,
+        question: String,
+        expectedLanguage: String?
+    ) -> StreamHealth {
+        #if canImport(MeetingFlowCore)
+        // Language detection stays native — detect the partial's dominant language
+        // only when a non-English language is expected (matches the native path),
+        // then hand the code to Rust.
+        let detectedLanguage = detectDominantPartialLanguage(partialText, expectedLanguage: expectedLanguage)
+        return MeetingFlowCore.qualityStreamCheckpoint(
+            partialText: partialText,
+            question: question,
+            expectedLanguage: expectedLanguage,
+            detectedPartialLanguage: detectedLanguage
+        ).toSwift()
+        #else
+        return streamCheckpointNative(partialText, question: question, expectedLanguage: expectedLanguage)
+        #endif
+    }
+
+    /// Native `NLLanguageRecognizer` dominant-language detection over the partial
+    /// stream (first 300 chars), short-circuiting to `nil` for English /
+    /// no-expectation cases exactly as the native `streamCheckpoint` does.
+    private static func detectDominantPartialLanguage(_ partialText: String, expectedLanguage: String?) -> String? {
+        guard let expected = expectedLanguage, !expected.isEmpty, expected != "en" else {
+            return nil
+        }
+        let recognizer = NLLanguageRecognizer()
+        recognizer.processString(String(partialText.prefix(300)))
+        return recognizer.dominantLanguage?.rawValue
+    }
+
+    /// Native mid-stream health check (source of truth for parity tests).
+    static func streamCheckpointNative(
         _ partialText: String,
         question: String,
         expectedLanguage: String?
@@ -579,7 +690,24 @@ public enum ResponseQualityValidator {
     /// Check if a new response is too similar to recent previous responses in the session.
     /// Returns a penalty if the AI is repeating near-identical content across different questions.
     /// Uses a high similarity threshold (0.82) because interview responses legitimately share vocabulary.
+    /// Delegates to the shared Rust core; native algorithm kept as
+    /// `checkSessionCoherenceNative` for #else builds and parity testing.
     public static func checkSessionCoherence(
+        newResponse: String,
+        previousResponses: [String]
+    ) -> Float {
+        #if canImport(MeetingFlowCore)
+        return MeetingFlowCore.qualityCheckSessionCoherence(
+            newResponse: newResponse,
+            previousResponses: previousResponses
+        )
+        #else
+        return checkSessionCoherenceNative(newResponse: newResponse, previousResponses: previousResponses)
+        #endif
+    }
+
+    /// Native session-coherence heuristic (source of truth for parity tests).
+    static func checkSessionCoherenceNative(
         newResponse: String,
         previousResponses: [String]
     ) -> Float {
