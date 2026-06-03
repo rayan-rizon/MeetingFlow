@@ -1,9 +1,104 @@
 import Foundation
+#if canImport(MeetingFlowCore)
+import MeetingFlowCore   // Shared Rust core (UniFFI) — dead-letter queue state machine
+#endif
 
 // MARK: - DeadLetterQueue
 
 /// Queues failed API requests during transient network transitions for automatic retry.
 /// Entries expire after a configurable timeout (default: 60s) to avoid stale context.
+///
+/// The queue STATE (enqueue / prune-on-expiry / retry-count tracking) lives in the
+/// shared Rust core. This actor is a thin platform façade: the cancellable retry
+/// loop (URLSession + structured-concurrency `Task`) stays native, driving the Rust
+/// queue via `retryableEntries()` for the snapshot and `recordRetrySuccess/Failure`
+/// for outcomes.
+
+#if canImport(MeetingFlowCore)
+
+public actor DeadLetterQueue {
+
+    // MARK: - Singleton
+
+    public static let shared = DeadLetterQueue()
+
+    // MARK: - State
+
+    /// Shared Rust queue. Owns entries, expiry pruning, and retry-count bookkeeping.
+    private let core: MeetingFlowCore.DeadLetterQueue
+    private var retryTask: Task<Void, Never>?
+
+    // MARK: - Init
+
+    private init() {
+        self.core = MeetingFlowCore.DeadLetterQueue()
+    }
+
+    // MARK: - Enqueue
+
+    /// Add a failed request to the dead letter queue.
+    /// - Parameters:
+    ///   - prompt: The original prompt that failed.
+    ///   - model: The model that was being used.
+    ///   - temperature: The generation temperature.
+    public func enqueue(prompt: String, model: GeminiModel, temperature: Double) {
+        core.enqueue(prompt: prompt, model: model.toRust(), temperature: temperature)
+        AppLogger.network.info("DeadLetterQueue: enqueued request (\(self.core.count(), privacy: .public) pending)")
+    }
+
+    // MARK: - Retry
+
+    /// Attempt to retry all queued requests. Called when network reconnects.
+    /// - Parameter apiClient: The Gemini API client to use for retries.
+    public func retryAll(using apiClient: GeminiAPIClient) {
+        retryTask?.cancel()
+
+        retryTask = Task {
+            // Snapshot eligible entries (Rust prunes expired ones first and filters
+            // out anything that has exhausted its retries).
+            let entries = core.retryableEntries()
+
+            for entry in entries {
+                guard !Task.isCancelled else { break }
+
+                do {
+                    _ = try await apiClient.generateResponse(
+                        prompt: entry.prompt,
+                        model: entry.model.toSwift(),
+                        temperature: entry.temperature
+                    )
+                    _ = core.recordRetrySuccess(id: entry.id)
+                    AppLogger.network.info("DeadLetterQueue: retry succeeded for \(entry.id, privacy: .public)")
+                } catch {
+                    // Still failing — Rust increments the retry count and drops the
+                    // entry if it is now expired or has exhausted its retries.
+                    _ = core.recordRetryFailure(id: entry.id)
+                }
+            }
+
+            AppLogger.network.info("DeadLetterQueue: \(self.core.count(), privacy: .public) entries remaining after retry")
+        }
+    }
+
+    // MARK: - Query
+
+    /// Number of pending entries.
+    public var count: Int { Int(core.count()) }
+
+    /// Whether there are any pending retries.
+    public var hasPendingRetries: Bool { core.hasPendingRetries() }
+
+    // MARK: - Clear
+
+    /// Clear all entries (e.g., on new session).
+    public func clearAll() {
+        retryTask?.cancel()
+        core.clearAll()
+    }
+}
+
+#else
+
 public actor DeadLetterQueue {
 
     // MARK: - Singleton
@@ -124,3 +219,5 @@ public actor DeadLetterQueue {
         queue.removeAll()
     }
 }
+
+#endif

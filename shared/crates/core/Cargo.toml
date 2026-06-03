@@ -32,6 +32,9 @@ rusqlite = { version = "0.31", features = ["bundled"] }
 # Regex for question classification
 regex = "1"
 
+# Fancy regex for lookahead/lookbehind patterns (response sanitizer)
+fancy-regex = "0.13"
+
 # UUID generation
 uuid = { version = "1", features = ["v4", "serde"] }
 

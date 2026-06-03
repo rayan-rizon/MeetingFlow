@@ -42,8 +42,8 @@ impl AppConfig {
     // ── AI / Gemini ───────────────────────────────────────────
     /// Primary model for response generation.
     pub const PRIMARY_GEMINI_MODEL: GeminiModel = GeminiModel::Gemini25Flash;
-    /// Fallback model when primary fails or is slow.
-    pub const FALLBACK_GEMINI_MODEL: GeminiModel = GeminiModel::Gemini25Flash;
+    /// Fallback model when primary fails or is slow. (AppConfig.swift = .gemini25FlashLite)
+    pub const FALLBACK_GEMINI_MODEL: GeminiModel = GeminiModel::Gemini25FlashLite;
     /// Max output tokens per response.
     pub const MAX_OUTPUT_TOKENS: i32 = 1024;
     /// Default generation temperature.
@@ -90,6 +90,8 @@ impl AppConfig {
     pub const CACHE_EXPIRY_SECONDS: f64 = 7.0 * 24.0 * 3600.0;
     /// Maximum in-memory cache item count.
     pub const CACHE_MAX_ITEMS: usize = 500;
+    /// Jaccard char-similarity threshold for mid-stream repetition detection.
+    pub const STREAM_REPETITION_THRESHOLD: f64 = 0.85;
 
     // ── Response Timing ───────────────────────────────────────
     /// Minimum response delivery delay (human-like reading time).

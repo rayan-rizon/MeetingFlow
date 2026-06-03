@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(MeetingFlowCore)
+import MeetingFlowCore   // Shared Rust core (UniFFI) — adaptive model-selection logic
+#endif
 
 // MARK: - Network Quality Tier
 
@@ -26,12 +29,16 @@ public enum NetworkQualityTier: String, Sendable, Comparable {
 
     /// Derive tier from a latency value in milliseconds.
     public static func from(latencyMs: Int) -> NetworkQualityTier {
+        #if canImport(MeetingFlowCore)
+        return MeetingFlowCore.networkQualityTierFromLatency(latencyMs: Int32(latencyMs)).toSwift()
+        #else
         switch latencyMs {
         case ..<50:   return .excellent
         case ..<150:  return .good
         case ..<300:  return .fair
         default:      return .poor
         }
+        #endif
     }
 }
 
@@ -64,7 +71,11 @@ public actor AdaptiveModelSelector {
 
         if previousTier != tier {
             AppLogger.network.info("AdaptiveModelSelector: network quality changed \(previousTier.rawValue, privacy: .public) → \(tier.rawValue, privacy: .public)")
+            #if canImport(MeetingFlowCore)
+            overrideActive = MeetingFlowCore.shouldOverrideForTier(tier: tier.toRust())
+            #else
             overrideActive = tier < .good
+            #endif
         }
     }
 
@@ -76,6 +87,28 @@ public actor AdaptiveModelSelector {
     /// Select the optimal model for the current network conditions.
     /// Returns the user's preferred model when network is good, downgrades otherwise.
     public func selectModel() async -> GeminiModel {
+        #if canImport(MeetingFlowCore)
+        // Tier table + latency-fallback decision live in the shared Rust core.
+        // The network-quality measurement (currentTier / overrideActive) and the
+        // PerformanceProfiler downgrade signal stay native and are passed in.
+        let tierAdjusted = MeetingFlowCore.selectModel(
+            currentTier: currentTier.toRust(),
+            preferredModel: userPreferredModel.toRust(),
+            overrideActive: overrideActive,
+            shouldDowngrade: false
+        ).toSwift()
+
+        let shouldDowngrade = await PerformanceProfiler.shared.shouldDowngrade(model: tierAdjusted)
+        guard shouldDowngrade else { return tierAdjusted }
+
+        let downgraded = MeetingFlowCore.latencyFallback(model: tierAdjusted.toRust()).toSwift()
+        if downgraded != tierAdjusted {
+            AppLogger.network.warning(
+                "AdaptiveModelSelector: latency override \(tierAdjusted.rawValue, privacy: .public) → \(downgraded.rawValue, privacy: .public)"
+            )
+        }
+        return downgraded
+        #else
         let tierAdjusted: GeminiModel
         if overrideActive {
             switch currentTier {
@@ -112,6 +145,7 @@ public actor AdaptiveModelSelector {
             )
         }
         return downgraded
+        #endif
     }
 
     /// Whether the model is currently being overridden from user preference.
@@ -120,6 +154,7 @@ public actor AdaptiveModelSelector {
     /// Current network quality tier.
     public var networkTier: NetworkQualityTier { currentTier }
 
+    #if !canImport(MeetingFlowCore)
     private func latencyFallback(for model: GeminiModel) -> GeminiModel {
         switch model {
         case .gemini3Pro, .gemini25Pro:
@@ -130,4 +165,5 @@ public actor AdaptiveModelSelector {
             return .gemini25FlashLite
         }
     }
+    #endif
 }

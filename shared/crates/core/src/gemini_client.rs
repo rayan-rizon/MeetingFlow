@@ -471,7 +471,7 @@ mod tests {
         assert_eq!(compatibility_fallback_model(Gemini3Pro), Gemini25Pro);
         assert_eq!(compatibility_fallback_model(Gemini25Pro), Gemini25Flash);
         assert_eq!(compatibility_fallback_model(Gemini3Flash), Gemini25Flash);
-        // default branch → AppConfig::FALLBACK_GEMINI_MODEL (Gemini25Flash).
+        // default branch → AppConfig::FALLBACK_GEMINI_MODEL (Gemini25FlashLite).
         assert_eq!(
             compatibility_fallback_model(Gemini25Flash),
             AppConfig::FALLBACK_GEMINI_MODEL
@@ -524,15 +524,15 @@ mod tests {
 
     #[test]
     fn test_should_fallback_after_http_error_no_distinct_fallback() {
-        // Models whose compatibility fallback == themselves only when the
-        // fallback constant equals the model. Gemini25Flash's fallback is
-        // Gemini25Flash (== self) → never falls back regardless of status.
+        // FALLBACK_GEMINI_MODEL == Gemini25FlashLite (matches AppConfig.swift), so
+        // only Gemini25FlashLite has compatibility fallback == itself → it never
+        // falls back regardless of status.
         let err = |code| AppError::RequestFailed {
             status_code: code,
             body: String::new(),
         };
-        assert!(!should_fallback_after_http_error(err(404), GeminiModel::Gemini25Flash));
-        assert!(!should_fallback_after_http_error(err(0), GeminiModel::Gemini25Flash));
+        assert!(!should_fallback_after_http_error(err(404), GeminiModel::Gemini25FlashLite));
+        assert!(!should_fallback_after_http_error(err(0), GeminiModel::Gemini25FlashLite));
     }
 
     #[test]
@@ -541,13 +541,15 @@ mod tests {
             status_code: 404,
             body: String::new(),
         };
-        // 404 falls back whenever a distinct fallback exists.
+        // 404 falls back whenever a distinct fallback exists. With FALLBACK =
+        // Gemini25FlashLite, every model EXCEPT FlashLite has a distinct target.
         assert!(should_fallback_after_http_error(err.clone(), GeminiModel::Gemini25Pro));
         assert!(should_fallback_after_http_error(err.clone(), GeminiModel::Gemini3Pro));
         assert!(should_fallback_after_http_error(err.clone(), GeminiModel::Gemini3Flash));
-        // Gemini2Flash / FlashLite have fallback == Gemini25Flash (distinct) → 404 falls back.
+        assert!(should_fallback_after_http_error(err.clone(), GeminiModel::Gemini25Flash));
         assert!(should_fallback_after_http_error(err.clone(), GeminiModel::Gemini2Flash));
-        assert!(should_fallback_after_http_error(err, GeminiModel::Gemini25FlashLite));
+        // FlashLite's fallback == itself → no distinct target → false.
+        assert!(!should_fallback_after_http_error(err, GeminiModel::Gemini25FlashLite));
     }
 
     #[test]
@@ -556,15 +558,14 @@ mod tests {
             status_code: 0,
             body: String::new(),
         };
-        // Listed models with distinct fallbacks fall back on synthetic 0.
+        // Listed models (25flash/2flash/25pro/3flash/3pro), all with distinct
+        // fallbacks now, fall back on synthetic status 0.
+        assert!(should_fallback_after_http_error(err.clone(), GeminiModel::Gemini25Flash));
         assert!(should_fallback_after_http_error(err.clone(), GeminiModel::Gemini2Flash));
         assert!(should_fallback_after_http_error(err.clone(), GeminiModel::Gemini25Pro));
         assert!(should_fallback_after_http_error(err.clone(), GeminiModel::Gemini3Flash));
         assert!(should_fallback_after_http_error(err.clone(), GeminiModel::Gemini3Pro));
-        // Gemini25Flash is in the Swift list, but its fallback == self → the
-        // earlier guard returns false first.
-        assert!(!should_fallback_after_http_error(err.clone(), GeminiModel::Gemini25Flash));
-        // FlashLite is NOT in the status==0 list → false.
+        // FlashLite: not in the status==0 list AND fallback == self → false.
         assert!(!should_fallback_after_http_error(err, GeminiModel::Gemini25FlashLite));
     }
 

@@ -25,6 +25,10 @@ pub mod gemini_client;
 pub mod models;
 pub mod question_classifier;
 pub mod rate_limiter;
+pub mod response_cache;
+pub mod response_quality;
+pub mod response_sanitizer;
+pub mod template_library;
 pub mod vad;
 
 // Re-export key types for convenience
