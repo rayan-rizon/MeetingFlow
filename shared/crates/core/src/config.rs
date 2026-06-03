@@ -54,6 +54,9 @@ impl AppConfig {
     pub const MAX_HISTORY_TURNS: usize = 20;
     /// Request timeout in seconds.
     pub const API_TIMEOUT_SECONDS: f64 = 12.0;
+    /// Maximum time to wait for the first SSE token before timing out (seconds).
+    /// Mirrors `AppConfig.sseFirstTokenTimeoutSeconds` (AppConfig.swift).
+    pub const SSE_FIRST_TOKEN_TIMEOUT_SECONDS: f64 = 6.0;
     /// How many recent turns remain verbatim once older turns are summarized.
     pub const SUMMARIZED_HISTORY_RETENTION_TURNS: usize = 12;
     /// Maximum summary items retained for condensed earlier-history context.
