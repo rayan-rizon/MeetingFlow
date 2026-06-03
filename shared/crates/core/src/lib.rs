@@ -15,6 +15,7 @@
 //! - [`vad`] — Voice activity detection (energy-based)
 //! - [`event_bus`] — Typed pub/sub event system
 
+pub mod circuit_breaker;
 pub mod config;
 pub mod context_manager;
 pub mod event_bus;

@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(MeetingFlowCore)
+import MeetingFlowCore   // Shared Rust core (UniFFI) — circuit-breaker state machine
+#endif
 
 // MARK: - CircuitBreaker
 
@@ -11,6 +14,39 @@ import Foundation
 /// - **Closed** (normal): Requests go to primary. Failures are counted.
 /// - **Open** (tripped): Requests skip primary and go directly to fallback.
 /// - **Half-Open** (testing): One probe request goes to primary. Success closes; failure re-opens.
+///
+/// The state machine lives in the shared Rust core; this actor is a thin
+/// platform façade. (os_log transition logging from the original is dropped —
+/// it was cosmetic, not behavioral.)
+
+#if canImport(MeetingFlowCore)
+
+public actor CircuitBreaker {
+
+    private let core: MeetingFlowCore.CircuitBreaker
+
+    public init(
+        consecutiveFailureThreshold: Int = 3,
+        windowFailureThreshold: Int = 5,
+        failureWindowSeconds: TimeInterval = 60,
+        recoveryTimeoutSeconds: TimeInterval = 30
+    ) {
+        self.core = MeetingFlowCore.CircuitBreaker(
+            consecutiveFailureThreshold: Int32(consecutiveFailureThreshold),
+            windowFailureThreshold: Int32(windowFailureThreshold),
+            failureWindowSeconds: failureWindowSeconds,
+            recoveryTimeoutSeconds: recoveryTimeoutSeconds
+        )
+    }
+
+    public func shouldAllowRequest() -> Bool { core.shouldAllowRequest() }
+    public func recordSuccess() { core.recordSuccess() }
+    public func recordFailure() { core.recordFailure() }
+    public func reset() { core.reset() }
+}
+
+#else
+
 public actor CircuitBreaker {
 
     // MARK: - State
@@ -27,16 +63,9 @@ public actor CircuitBreaker {
 
     // MARK: - Configuration
 
-    /// Number of consecutive failures before opening the circuit.
     private let consecutiveFailureThreshold: Int
-
-    /// Number of failures within `failureWindowSeconds` to open the circuit.
     private let windowFailureThreshold: Int
-
-    /// Rolling time window for counting failures (seconds).
     private let failureWindowSeconds: TimeInterval
-
-    /// How long the circuit stays open before moving to half-open (seconds).
     private let recoveryTimeoutSeconds: TimeInterval
 
     // MARK: - Init
@@ -55,14 +84,11 @@ public actor CircuitBreaker {
 
     // MARK: - Public API
 
-    /// Whether the circuit allows a request to the primary service.
-    /// Returns `true` for closed and half-open states, `false` for open.
     public func shouldAllowRequest() -> Bool {
         switch state {
         case .closed:
             return true
         case .open(let since):
-            // Check if recovery timeout has elapsed → transition to half-open
             if Date().timeIntervalSince(since) >= recoveryTimeoutSeconds {
                 state = .halfOpen
                 AppLogger.network.info("CircuitBreaker: Open → Half-Open (recovery probe)")
@@ -74,24 +100,20 @@ public actor CircuitBreaker {
         }
     }
 
-    /// Record a successful request. Resets failure counters and closes the circuit.
     public func recordSuccess() {
         let previousState = state
         consecutiveFailures = 0
         state = .closed
-
         if previousState != .closed {
             AppLogger.network.info("CircuitBreaker: \(Self.stateName(previousState)) → Closed (success)")
         }
     }
 
-    /// Record a failed request. May open the circuit if thresholds are exceeded.
     public func recordFailure() {
         consecutiveFailures += 1
         let now = Date()
         failureTimestamps.append(now)
 
-        // Prune old timestamps outside the window
         let windowStart = now.addingTimeInterval(-failureWindowSeconds)
         failureTimestamps.removeAll { $0 < windowStart }
 
@@ -102,17 +124,13 @@ public actor CircuitBreaker {
             } else if failureTimestamps.count >= windowFailureThreshold {
                 tripOpen(reason: "\(failureTimestamps.count) failures in \(Int(failureWindowSeconds))s window")
             }
-
         case .halfOpen:
-            // Probe failed — re-open the circuit
             tripOpen(reason: "half-open probe failed")
-
         case .open:
-            break // Already open, nothing to do
+            break
         }
     }
 
-    /// Reset the circuit breaker to closed state (e.g., on app restart or manual recovery).
     public func reset() {
         state = .closed
         consecutiveFailures = 0
@@ -135,3 +153,5 @@ public actor CircuitBreaker {
         }
     }
 }
+
+#endif
