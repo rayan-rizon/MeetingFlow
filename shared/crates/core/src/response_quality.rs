@@ -4,7 +4,7 @@
 //! All pure heuristics are reproduced: penalty math, `isLikelyCutOff`,
 //! `hasUnbalancedDelimiters`, `checkDuplicateSentences`, `checkSessionCoherence`
 //! + `jaccardCharSimilarity`, `streamCheckpoint` repetition logic,
-//! `requiresReplacement`, and the constant tables.
+//!   `requiresReplacement`, and the constant tables.
 //!
 //! ## Language detection excluded
 //! The two `NLLanguageRecognizer` calls in the Swift source (language-mismatch
@@ -129,13 +129,80 @@ static FILLER_PHRASES: &[&str] = &[
 
 static TRAILING_CONNECTOR_WORDS: Lazy<HashSet<&'static str>> = Lazy::new(|| {
     [
-        "a", "an", "the", "and", "or", "but", "so", "because", "if", "when", "while", "with",
-        "for", "from", "to", "of", "in", "on", "at", "by", "into", "onto", "about", "through",
-        "using", "via", "as", "that", "which", "who", "where", "than", "had", "was", "were",
-        "have", "has", "is", "are", "been", "being", "i", "we", "my", "our", "they", "their",
-        "its", "he", "she", "it", "also", "then", "especially", "particularly", "specifically",
-        "just", "really", "very", "not", "even", "still", "already", "this", "these", "those",
-        "such", "each", "every", "both", "either", "neither", "another", "other",
+        "a",
+        "an",
+        "the",
+        "and",
+        "or",
+        "but",
+        "so",
+        "because",
+        "if",
+        "when",
+        "while",
+        "with",
+        "for",
+        "from",
+        "to",
+        "of",
+        "in",
+        "on",
+        "at",
+        "by",
+        "into",
+        "onto",
+        "about",
+        "through",
+        "using",
+        "via",
+        "as",
+        "that",
+        "which",
+        "who",
+        "where",
+        "than",
+        "had",
+        "was",
+        "were",
+        "have",
+        "has",
+        "is",
+        "are",
+        "been",
+        "being",
+        "i",
+        "we",
+        "my",
+        "our",
+        "they",
+        "their",
+        "its",
+        "he",
+        "she",
+        "it",
+        "also",
+        "then",
+        "especially",
+        "particularly",
+        "specifically",
+        "just",
+        "really",
+        "very",
+        "not",
+        "even",
+        "still",
+        "already",
+        "this",
+        "these",
+        "those",
+        "such",
+        "each",
+        "every",
+        "both",
+        "either",
+        "neither",
+        "another",
+        "other",
     ]
     .into_iter()
     .collect()
@@ -226,7 +293,7 @@ pub fn check_verbatim_blocklist(text: &str) -> f32 {
 /// `checkDuplicateSentences` — normalized-string equality set (see module docs).
 pub fn check_duplicate_sentences(text: &str) -> f32 {
     let mut seen: HashSet<String> = HashSet::new();
-    for raw in text.split(|c: char| c == '.' || c == '?' || c == '!') {
+    for raw in text.split(['.', '?', '!']) {
         // normalize: lowercase, keep only alphanumerics.
         let normalized: String = raw
             .to_lowercase()
@@ -275,7 +342,11 @@ pub fn check_question_echo(response_text: &str, question: &str) -> f32 {
     } else if let Some(pos) = response_text.find('?') {
         response_text[..=pos].to_lowercase()
     } else {
-        response_text.chars().take(100).collect::<String>().to_lowercase()
+        response_text
+            .chars()
+            .take(100)
+            .collect::<String>()
+            .to_lowercase()
     };
 
     let question_lower = question.to_lowercase();
@@ -309,8 +380,7 @@ pub fn check_minimum_substance(
     is_role_play: bool,
 ) -> f32 {
     let trimmed = trim_ws_nl(text);
-    let is_complete =
-        trimmed.ends_with('.') || trimmed.ends_with('!') || trimmed.ends_with('?');
+    let is_complete = trimmed.ends_with('.') || trimmed.ends_with('!') || trimmed.ends_with('?');
 
     if is_role_play && word_count >= 3 && is_complete {
         return 0.0;
@@ -430,9 +500,7 @@ pub fn is_likely_cut_off(
         .split('\n')
         .map(|l| l.trim_matches(|c: char| c == ' ' || c == '\t'))
         .filter(|line| {
-            line.starts_with("- ")
-                || line.starts_with("* ")
-                || NUMBERED_LIST_PREFIX.is_match(line)
+            line.starts_with("- ") || line.starts_with("* ") || NUMBERED_LIST_PREFIX.is_match(line)
         })
         .count();
 
@@ -807,8 +875,14 @@ mod tests {
 
     #[test]
     fn placeholders_detected() {
-        assert_eq!(check_placeholders("I worked at [Company Name] before."), 0.25);
-        assert_eq!(check_placeholders("Discuss [mention a project] here."), 0.25);
+        assert_eq!(
+            check_placeholders("I worked at [Company Name] before."),
+            0.25
+        );
+        assert_eq!(
+            check_placeholders("Discuss [mention a project] here."),
+            0.25
+        );
         assert_eq!(check_placeholders("No brackets here at all."), 0.0);
         // Non-allowlisted bracket content is not penalized.
         assert_eq!(check_placeholders("See item [42] above."), 0.0);
@@ -865,7 +939,10 @@ mod tests {
 
     #[test]
     fn minimum_substance_micro_band_ok() {
-        assert_eq!(check_minimum_substance(1, ResponseBand::Micro, "Hi", false), 0.0);
+        assert_eq!(
+            check_minimum_substance(1, ResponseBand::Micro, "Hi", false),
+            0.0
+        );
     }
 
     #[test]
@@ -914,7 +991,13 @@ mod tests {
 
     #[test]
     fn cutoff_error_prefix() {
-        assert!(is_likely_cut_off("ERROR: failure happened here now", 6, false, false, false));
+        assert!(is_likely_cut_off(
+            "ERROR: failure happened here now",
+            6,
+            false,
+            false,
+            false
+        ));
     }
 
     #[test]
@@ -930,7 +1013,7 @@ mod tests {
             false,
             false,
             false
-        ) == false || true);
+        ));
         // ends with comma → suspicious
         assert!(is_likely_cut_off(
             "I worked on a project that improved a lot,",
@@ -1028,7 +1111,10 @@ mod tests {
         // Heavily repeated content → high jaccard across windows.
         let rep = "abcde ".repeat(40); // 240 chars, very repetitive char set
         let h = stream_checkpoint(&rep, "totally unrelated question tokens", None, None);
-        assert!(matches!(h, StreamHealth::Degenerate | StreamHealth::Warning));
+        assert!(matches!(
+            h,
+            StreamHealth::Degenerate | StreamHealth::Warning
+        ));
     }
 
     #[test]

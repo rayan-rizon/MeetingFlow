@@ -5,6 +5,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const stripeSecretKey = Deno.env.get("STRIPE_SECRET_KEY")!;
+const stripeApiVersion = Deno.env.get("STRIPE_API_VERSION") || "2026-02-25.clover";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -23,6 +24,7 @@ async function stripePost(
     headers: {
       Authorization: `Bearer ${stripeSecretKey}`,
       "Content-Type": "application/x-www-form-urlencoded",
+      "Stripe-Version": stripeApiVersion,
     },
     body: body.toString(),
   });
@@ -72,6 +74,9 @@ Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
+  if (req.method !== "POST") {
+    return new Response("Method not allowed", { status: 405, headers: corsHeaders });
+  }
 
   try {
     // 1. Authenticate
@@ -118,10 +123,11 @@ Deno.serve(async (req: Request) => {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (err) {
-    console.error("Portal creation error:", err);
+    const errMsg = err instanceof Error ? err.message : String(err);
+    console.error("Portal creation error:", errMsg);
     return new Response(
       JSON.stringify({
-        error: err instanceof Error ? err.message : "Portal creation failed",
+        error: "Portal creation failed",
       }),
       {
         status: 500,

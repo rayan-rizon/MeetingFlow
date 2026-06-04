@@ -44,6 +44,6 @@ public enum SettingsResetUtility {
         // Force synchronize to ensure values are saved immediately
         defaults.synchronize()
         
-        print("✅ All application settings have been reset to defaults.")
+        AppLogger.app.debug("Application settings reset to defaults")
     }
 }

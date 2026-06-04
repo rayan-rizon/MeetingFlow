@@ -97,8 +97,10 @@ impl TemplateMatcher {
         // reproduce a deterministic equivalent: highest score wins; on a tie we
         // keep the lowest template index (insertion order) for stability.
         let mut best: Option<(usize, i32)> = None;
-        let mut candidates: Vec<(usize, i32)> =
-            scored.into_iter().filter(|&(_, score)| score >= 2).collect();
+        let mut candidates: Vec<(usize, i32)> = scored
+            .into_iter()
+            .filter(|&(_, score)| score >= 2)
+            .collect();
         candidates.sort_by_key(|&(idx, _)| idx);
         for (idx, score) in candidates {
             match best {
@@ -133,7 +135,11 @@ mod tests {
 
     fn sample_matcher() -> TemplateMatcher {
         TemplateMatcher::new(vec![
-            t("strengths", "competency", &["strengths", "strong", "skills"]),
+            t(
+                "strengths",
+                "competency",
+                &["strengths", "strong", "skills"],
+            ),
             t(
                 "weakness",
                 "competency",
@@ -151,7 +157,9 @@ mod tests {
     fn requires_two_keyword_matches() {
         let m = sample_matcher();
         // Only "strengths" matches (one keyword) → below threshold → None.
-        assert!(m.find_best_match("what about strengths here".to_string()).is_none());
+        assert!(m
+            .find_best_match("what about strengths here".to_string())
+            .is_none());
     }
 
     #[test]

@@ -128,7 +128,7 @@ pub fn first_token_timeout_seconds(model: GeminiModel) -> f64 {
         | GeminiModel::Gemini2Flash
         | GeminiModel::Gemini3Flash => AppConfig::SSE_FIRST_TOKEN_TIMEOUT_SECONDS.min(3.5),
         GeminiModel::Gemini25Pro | GeminiModel::Gemini3Pro => {
-            AppConfig::SSE_FIRST_TOKEN_TIMEOUT_SECONDS.max(5.5).min(7.0)
+            AppConfig::SSE_FIRST_TOKEN_TIMEOUT_SECONDS.clamp(5.5, 7.0)
         }
     }
 }
@@ -218,7 +218,10 @@ impl GeminiClient {
         let status = response.status().as_u16();
         validate_http_status(status)?;
 
-        let data: serde_json::Value = response.json().await.map_err(|_| AppError::ApiResponseMalformed)?;
+        let data: serde_json::Value = response
+            .json()
+            .await
+            .map_err(|_| AppError::ApiResponseMalformed)?;
 
         // Record success
         self.rate_limiter.record_success();
@@ -531,8 +534,14 @@ mod tests {
             status_code: code,
             body: String::new(),
         };
-        assert!(!should_fallback_after_http_error(err(404), GeminiModel::Gemini25FlashLite));
-        assert!(!should_fallback_after_http_error(err(0), GeminiModel::Gemini25FlashLite));
+        assert!(!should_fallback_after_http_error(
+            err(404),
+            GeminiModel::Gemini25FlashLite
+        ));
+        assert!(!should_fallback_after_http_error(
+            err(0),
+            GeminiModel::Gemini25FlashLite
+        ));
     }
 
     #[test]
@@ -543,13 +552,31 @@ mod tests {
         };
         // 404 falls back whenever a distinct fallback exists. With FALLBACK =
         // Gemini25FlashLite, every model EXCEPT FlashLite has a distinct target.
-        assert!(should_fallback_after_http_error(err.clone(), GeminiModel::Gemini25Pro));
-        assert!(should_fallback_after_http_error(err.clone(), GeminiModel::Gemini3Pro));
-        assert!(should_fallback_after_http_error(err.clone(), GeminiModel::Gemini3Flash));
-        assert!(should_fallback_after_http_error(err.clone(), GeminiModel::Gemini25Flash));
-        assert!(should_fallback_after_http_error(err.clone(), GeminiModel::Gemini2Flash));
+        assert!(should_fallback_after_http_error(
+            err.clone(),
+            GeminiModel::Gemini25Pro
+        ));
+        assert!(should_fallback_after_http_error(
+            err.clone(),
+            GeminiModel::Gemini3Pro
+        ));
+        assert!(should_fallback_after_http_error(
+            err.clone(),
+            GeminiModel::Gemini3Flash
+        ));
+        assert!(should_fallback_after_http_error(
+            err.clone(),
+            GeminiModel::Gemini25Flash
+        ));
+        assert!(should_fallback_after_http_error(
+            err.clone(),
+            GeminiModel::Gemini2Flash
+        ));
         // FlashLite's fallback == itself → no distinct target → false.
-        assert!(!should_fallback_after_http_error(err, GeminiModel::Gemini25FlashLite));
+        assert!(!should_fallback_after_http_error(
+            err,
+            GeminiModel::Gemini25FlashLite
+        ));
     }
 
     #[test]
@@ -560,13 +587,31 @@ mod tests {
         };
         // Listed models (25flash/2flash/25pro/3flash/3pro), all with distinct
         // fallbacks now, fall back on synthetic status 0.
-        assert!(should_fallback_after_http_error(err.clone(), GeminiModel::Gemini25Flash));
-        assert!(should_fallback_after_http_error(err.clone(), GeminiModel::Gemini2Flash));
-        assert!(should_fallback_after_http_error(err.clone(), GeminiModel::Gemini25Pro));
-        assert!(should_fallback_after_http_error(err.clone(), GeminiModel::Gemini3Flash));
-        assert!(should_fallback_after_http_error(err.clone(), GeminiModel::Gemini3Pro));
+        assert!(should_fallback_after_http_error(
+            err.clone(),
+            GeminiModel::Gemini25Flash
+        ));
+        assert!(should_fallback_after_http_error(
+            err.clone(),
+            GeminiModel::Gemini2Flash
+        ));
+        assert!(should_fallback_after_http_error(
+            err.clone(),
+            GeminiModel::Gemini25Pro
+        ));
+        assert!(should_fallback_after_http_error(
+            err.clone(),
+            GeminiModel::Gemini3Flash
+        ));
+        assert!(should_fallback_after_http_error(
+            err.clone(),
+            GeminiModel::Gemini3Pro
+        ));
         // FlashLite: not in the status==0 list AND fallback == self → false.
-        assert!(!should_fallback_after_http_error(err, GeminiModel::Gemini25FlashLite));
+        assert!(!should_fallback_after_http_error(
+            err,
+            GeminiModel::Gemini25FlashLite
+        ));
     }
 
     #[test]
@@ -576,7 +621,10 @@ mod tests {
             status_code: 500,
             body: String::new(),
         };
-        assert!(!should_fallback_after_http_error(err, GeminiModel::Gemini25Pro));
+        assert!(!should_fallback_after_http_error(
+            err,
+            GeminiModel::Gemini25Pro
+        ));
     }
 
     #[test]
@@ -606,7 +654,8 @@ mod tests {
 
     #[test]
     fn test_parse_sse_chunk_skips_non_text_parts() {
-        let json = r#"{"candidates":[{"content":{"parts":[{"text":"a"},{"foo":"bar"},{"text":"b"}]}}]}"#;
+        let json =
+            r#"{"candidates":[{"content":{"parts":[{"text":"a"},{"foo":"bar"},{"text":"b"}]}}]}"#;
         let chunk = parse_sse_chunk(json).unwrap();
         assert_eq!(chunk.text, "ab");
     }

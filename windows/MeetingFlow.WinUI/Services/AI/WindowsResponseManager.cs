@@ -15,7 +15,7 @@ using System.Threading.Tasks;
 using MeetingReportModel = MeetingFlow.WinUI.Models.MeetingReportModel;
 using SpeakerLabel = MeetingFlow.WinUI.Models.SpeakerLabel;
 using Microsoft.UI.Dispatching;
-using uniffi.interview_ai_core;
+using uniffi.meeting_flow_core;
 
 namespace MeetingFlow.WinUI.Services;
 
@@ -133,7 +133,8 @@ internal sealed class WindowsResponseManager : IDisposable
             evt.Speaker,
             evt.Confidence,
             evt.DetectedLanguage,
-            category));
+            category,
+            IntentToString(analysis?.Intent ?? UtteranceIntent.Unknown)));
 
         _sessionTurns.Add(new ConversationTurn
         {

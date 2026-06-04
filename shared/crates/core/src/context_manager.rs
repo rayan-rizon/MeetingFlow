@@ -198,7 +198,9 @@ fn ap_band_for_statement(
 ) -> AdaptiveResponseBand {
     let allows_expanded_discussion = matches!(
         meeting_type,
-        PromptMeetingType::Meeting | PromptMeetingType::Brainstorming | PromptMeetingType::ClientCall
+        PromptMeetingType::Meeting
+            | PromptMeetingType::Brainstorming
+            | PromptMeetingType::ClientCall
     );
 
     if allows_expanded_discussion && word_count > 18 {
@@ -269,7 +271,7 @@ fn ap_sentence_and_word_budget(
     profile: &UserProfile,
 ) -> (i32, i32, i32, i32) {
     match band {
-        AdaptiveResponseBand::Micro => (1, 2, 4, 24),
+        AdaptiveResponseBand::Micro => (1, 1, 4, 24),
         AdaptiveResponseBand::Short => match profile.length {
             ResponseLength::Concise => (1, 3, 12, 48),
             ResponseLength::Detailed => (1, 3, 18, 56),
@@ -297,13 +299,18 @@ fn ap_should_lead_directly(intent: UtteranceIntent, category: QuestionCategory) 
         UtteranceIntent::Acknowledgement
         | UtteranceIntent::Statement
         | UtteranceIntent::Filler
-        | UtteranceIntent::Unknown => {
-            !matches!(category, QuestionCategory::Behavioral | QuestionCategory::CaseStudy)
-        }
+        | UtteranceIntent::Unknown => !matches!(
+            category,
+            QuestionCategory::Behavioral | QuestionCategory::CaseStudy
+        ),
     }
 }
 
-fn ap_should_use_bullets(text: &str, band: AdaptiveResponseBand, category: QuestionCategory) -> bool {
+fn ap_should_use_bullets(
+    text: &str,
+    band: AdaptiveResponseBand,
+    category: QuestionCategory,
+) -> bool {
     if band < AdaptiveResponseBand::Standard {
         return false;
     }
@@ -314,7 +321,14 @@ fn ap_should_use_bullets(text: &str, band: AdaptiveResponseBand, category: Quest
         return true;
     }
     let list_signals = [
-        "top", "list", "steps", "ways", "reasons", "approach", "framework", "plan",
+        "top",
+        "list",
+        "steps",
+        "ways",
+        "reasons",
+        "approach",
+        "framework",
+        "plan",
     ];
     list_signals.iter().any(|s| text.contains(s))
 }
@@ -403,9 +417,15 @@ impl AdaptiveResponsePolicy {
                 }
 
                 match turn.question_category {
-                    QuestionCategory::Behavioral
-                    | QuestionCategory::CaseStudy
-                    | QuestionCategory::SystemDesign => {
+                    QuestionCategory::SystemDesign => {
+                        let floor = if matches!(profile.length, ResponseLength::Concise) {
+                            AdaptiveResponseBand::Standard
+                        } else {
+                            AdaptiveResponseBand::Expanded
+                        };
+                        band = band.max(floor);
+                    }
+                    QuestionCategory::Behavioral | QuestionCategory::CaseStudy => {
                         let floor = if matches!(profile.length, ResponseLength::Concise) {
                             AdaptiveResponseBand::Short
                         } else {
@@ -613,7 +633,11 @@ impl ContextManager {
 
     /// Get the current number of turns in history.
     pub fn turn_count(&self) -> i32 {
-        self.inner.lock().expect("context lock poisoned").history.len() as i32
+        self.inner
+            .lock()
+            .expect("context lock poisoned")
+            .history
+            .len() as i32
     }
 
     /// Get the last N turns as a snapshot (for platform UI display).
@@ -630,12 +654,17 @@ impl ContextManager {
     }
 }
 
+impl Default for ContextManager {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl ContextManager {
     fn prune_history_if_needed(&self, state: &mut ContextState) {
         if state.history.len() > self.max_turns {
             let dropped_count = state.history.len() - self.max_turns;
-            let dropped_turns: Vec<ConversationTurn> =
-                state.history[..dropped_count].to_vec();
+            let dropped_turns: Vec<ConversationTurn> = state.history[..dropped_count].to_vec();
             state.historical_summary =
                 merge_history_summary(state.historical_summary.clone(), &dropped_turns);
             state.history = state.history[dropped_count..].to_vec();
@@ -653,8 +682,14 @@ enum TurnIngestDecision {
     Drop,
 }
 
-fn resolve_incoming_turn(history: &[ConversationTurn], turn: &ConversationTurn) -> TurnIngestDecision {
-    if !matches!(turn.speaker, SpeakerLabel::Candidate | SpeakerLabel::Interviewer) {
+fn resolve_incoming_turn(
+    history: &[ConversationTurn],
+    turn: &ConversationTurn,
+) -> TurnIngestDecision {
+    if !matches!(
+        turn.speaker,
+        SpeakerLabel::Candidate | SpeakerLabel::Interviewer
+    ) {
         return TurnIngestDecision::Append;
     }
 
@@ -743,9 +778,7 @@ fn estimate_tokens_in(text: &str, language_code: &str) -> i32 {
     }
     let normalized = language_code.to_lowercase();
     let cjk = ["zh", "ja", "ko", "zh-hans", "zh-hant"];
-    let dense = [
-        "ar", "bn", "hi", "ru", "th", "he", "fa", "ur", "ka", "my",
-    ];
+    let dense = ["ar", "bn", "hi", "ru", "th", "he", "fa", "ur", "ka", "my"];
 
     let divisor = if cjk.contains(&normalized.as_str()) {
         1.5
@@ -964,8 +997,15 @@ fn build_adaptive_response_guidance(
         let anchor = if previous.is_empty() {
             "your previous answer".to_string()
         } else {
-            let ellipsis = if previous.chars().count() >= 350 { "..." } else { "" };
-            format!("your previous answer — specifically: \"{}{}\"", previous, ellipsis)
+            let ellipsis = if previous.chars().count() >= 350 {
+                "..."
+            } else {
+                ""
+            };
+            format!(
+                "your previous answer — specifically: \"{}{}\"",
+                previous, ellipsis
+            )
         };
         intent_instruction = format!(
             "The speaker wants you to expand on {}. Stay with the same situation and story — add one or two more specific details, the exact challenge you faced, the precise outcome, or what you learned. Do not introduce a new example or story. If the prompt is vague (like 'what about the other thing'), infer the most likely missing piece from the immediately prior answer and continue naturally.",
@@ -1015,11 +1055,10 @@ fn last_substantive_ai_text(state: &ContextState, prefix_chars: usize) -> Option
     // dropLast() then filter AI turns with >50 words, take last.
     state.history[..len - 1]
         .iter()
-        .filter(|t| {
+        .rfind(|t| {
             matches!(t.speaker, SpeakerLabel::Ai)
                 && t.text.split(' ').filter(|s| !s.is_empty()).count() > 50
         })
-        .next_back()
         .map(|t| t.text.chars().take(prefix_chars).collect::<String>())
 }
 
@@ -1133,7 +1172,10 @@ fn build_history_section(state: &ContextState, profile: &UserProfile) -> String 
                 }
             })
             .collect();
-        sections.push(format!("=== Conversation History ===\n{}", lines.join("\n")));
+        sections.push(format!(
+            "=== Conversation History ===\n{}",
+            lines.join("\n")
+        ));
     }
     sections.join("\n\n")
 }
@@ -1297,11 +1339,7 @@ fn summarize_turns(turns: &[ConversationTurn]) -> String {
                 seen.push(c.clone());
             }
         }
-        let topic_text = seen
-            .into_iter()
-            .take(3)
-            .collect::<Vec<_>>()
-            .join(", ");
+        let topic_text = seen.into_iter().take(3).collect::<Vec<_>>().join(", ");
         segments.push(format!("Earlier topics: {}.", topic_text));
     }
 
@@ -1407,7 +1445,10 @@ pub fn build_system_prompt(profile: &UserProfile) -> String {
     if !profile.company_name.is_empty() {
         prompt.push_str(&format!(
             " You're speaking with someone at {}.",
-            clamp_profile_text(&profile.company_name, AppConfig::PROMPT_COMPANY_NAME_MAX_CHARACTERS)
+            clamp_profile_text(
+                &profile.company_name,
+                AppConfig::PROMPT_COMPANY_NAME_MAX_CHARACTERS
+            )
         ));
     }
 
@@ -1456,14 +1497,16 @@ pub fn build_system_prompt(profile: &UserProfile) -> String {
     if !force_prose && profile.use_bullet_points {
         prompt.push_str("\n\nFormat your response as a bullet list using • or - for each distinct item. Do NOT use bold inline text as a substitute for bullets — use actual bullet points. Every distinct point must be its own bullet. Even if you would naturally write a paragraph, restructure it into bullets when listing multiple points.");
     } else {
-        prompt.push_str("\n\nWrite in flowing prose. Avoid bullet points — this is a spoken conversation.");
+        prompt.push_str(
+            "\n\nWrite in flowing prose. Avoid bullet points — this is a spoken conversation.",
+        );
     }
 
     prompt.push_str("\n\nUse short paragraphs with a blank line between shifts in idea. Avoid dense walls of text. Most short answers should stay in a single compact paragraph.");
     prompt.push_str("\n\nUse **Markdown bold** to highlight the most important anchor words and key phrases in your response to make it easy to scan quickly.");
 
     if force_plain_language || profile.simple_language {
-        prompt.push_str("\n\nSpeak plainly. If you use technical terms, explain them briefly. No jargon or acronyms unless the other person uses them first.");
+        prompt.push_str("\n\nSpeak plainly. If you use technical terms, explain them briefly. No jargon or acronyms unless the other person uses them first. Avoid these client-call terms unless the other person used them first: Kafka, Kubernetes, Redis, Cassandra, GraphQL, microservices, event-driven, latency, throughput, sharding, CQRS, saga, distributed tracing, gRPC, Terraform, Helm, Istio. Prefer plain phrases like \"traffic handling\", \"backup systems\", \"response time\", and \"reliable service\".");
     }
 
     if !profile.job_description.is_empty() {
@@ -1486,7 +1529,10 @@ pub fn build_system_prompt(profile: &UserProfile) -> String {
     if !profile.extra_context.is_empty() {
         prompt.push_str(&format!(
             "\n\nADDITIONAL CONTEXT & PERSONAL INSTRUCTIONS:\n{}",
-            clamp_profile_text(&profile.extra_context, AppConfig::PROMPT_EXTRA_CONTEXT_MAX_CHARACTERS)
+            clamp_profile_text(
+                &profile.extra_context,
+                AppConfig::PROMPT_EXTRA_CONTEXT_MAX_CHARACTERS
+            )
         ));
     }
 
@@ -1635,7 +1681,7 @@ fn build_meeting_type_context(profile: &UserProfile, pmt: PromptMeetingType) -> 
             HOW TO ENGAGE:\n\
             - Lead with empathy. Acknowledge their situation or need before jumping to solutions: \"I can see why that would be frustrating — let me look into this.\"\n\
             - Ask before you tell. Understand their needs before you offer solutions. No generic pitches.\n\
-            - Use plain language. If you must use technical terms, explain them simply — \"autoscaling — that's when servers automatically add more capacity during high traffic.\"\n\
+            - Use plain language. If you must use technical terms, explain them simply — \"autoscaling — that's when servers automatically add more capacity during high traffic.\" Avoid named infrastructure and architecture terms unless the client used them first; translate them into business impact, reliability, response time, and next steps.\n\
             - Be clear and specific. Tell them exactly what you can do and by when. Vague answers erode trust.\n\
             - Be honest about fit. If something isn't the right solution, say so — it builds credibility.\n\
             - Handle objections or concerns with curiosity, not defensiveness: \"That's a fair concern — can you tell me more?\"\n\

@@ -75,7 +75,10 @@ impl VadProcessor {
 
     /// Process a chunk of audio samples and return a VAD decision.
     pub fn process(&self, samples: Vec<f32>) -> VadDecision {
-        self.inner.lock().expect("VAD mutex poisoned").process(&samples)
+        self.inner
+            .lock()
+            .expect("VAD mutex poisoned")
+            .process(&samples)
     }
 
     /// Reset the VAD state machine (keeps the learned adaptive noise floor).
@@ -159,13 +162,19 @@ impl VadInner {
                 } else {
                     self.speech_frame_count = 0;
                 }
-                VadDecision { is_speech: false, event: None }
+                VadDecision {
+                    is_speech: false,
+                    event: None,
+                }
             }
             VadState::Speech => {
                 if is_speech_frame {
                     self.silent_frame_count = 0;
                     self.total_speech_frames_in_segment += 1;
-                    VadDecision { is_speech: true, event: None }
+                    VadDecision {
+                        is_speech: true,
+                        event: None,
+                    }
                 } else {
                     self.silent_frame_count += 1;
                     let hangover = self.effective_hangover_frames();
@@ -178,10 +187,15 @@ impl VadInner {
                         self.total_speech_frames_in_segment = 0;
                         VadDecision {
                             is_speech: false,
-                            event: Some(VadEvent::SpeechEnded { duration_seconds: duration }),
+                            event: Some(VadEvent::SpeechEnded {
+                                duration_seconds: duration,
+                            }),
                         }
                     } else {
-                        VadDecision { is_speech: true, event: None }
+                        VadDecision {
+                            is_speech: true,
+                            event: None,
+                        }
                     }
                 }
             }
@@ -222,24 +236,24 @@ impl VadInner {
         let band_count = SPECTRAL_BAND_COUNT;
         let band_size = samples.len() / band_count;
         let mut magnitude = vec![0.0f32; band_count];
-        for b in 0..band_count {
+        for (b, slot) in magnitude.iter_mut().enumerate().take(band_count) {
             let start = b * band_size;
             let end = (start + band_size).min(samples.len());
             let mut sum = 0.0f32;
             for &s in &samples[start..end] {
                 sum += s * s;
             }
-            magnitude[b] = (sum / band_size as f32).sqrt();
+            *slot = (sum / band_size as f32).sqrt();
         }
 
-        let result = if self.previous_spectral_magnitude.len() != band_count {
-            0.0
-        } else if self.previous_spectral_magnitude.iter().all(|&m| m == 0.0) {
+        let no_previous = self.previous_spectral_magnitude.len() != band_count
+            || self.previous_spectral_magnitude.iter().all(|&m| m == 0.0);
+        let result = if no_previous {
             0.0
         } else {
             let mut flux = 0.0f32;
-            for b in 0..band_count {
-                let diff = magnitude[b] - self.previous_spectral_magnitude[b];
+            for (b, current) in magnitude.iter().enumerate().take(band_count) {
+                let diff = current - self.previous_spectral_magnitude[b];
                 flux += diff * diff;
             }
             (flux / band_count as f32).sqrt()
@@ -329,14 +343,19 @@ mod tests {
         let mut vad = VadInner::new(0.01, 600, 0);
         let speech: Vec<f32> = (0..4800).map(|i| (i as f32 * 0.3).sin() * 0.5).collect();
         let d = vad.process(&speech);
-        assert!(d.is_speech, "loud first frame must be detected (no floor poisoning)");
+        assert!(
+            d.is_speech,
+            "loud first frame must be detected (no floor poisoning)"
+        );
         assert_eq!(d.event, Some(VadEvent::SpeechStarted));
     }
 
     #[test]
     fn test_zero_crossing_rate() {
         // Alternating sign every sample → ZCR ~1.0
-        let alt: Vec<f32> = (0..100).map(|i| if i % 2 == 0 { 1.0 } else { -1.0 }).collect();
+        let alt: Vec<f32> = (0..100)
+            .map(|i| if i % 2 == 0 { 1.0 } else { -1.0 })
+            .collect();
         assert!(zero_crossing_rate(&alt) > 0.9);
         // Constant → no crossings
         assert_eq!(zero_crossing_rate(&vec![0.5f32; 100]), 0.0);

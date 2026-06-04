@@ -21,29 +21,17 @@ pub enum AppEvent {
     VadEvent(VadEvent),
 
     // STT
-    TranscriptionPartial {
-        text: String,
-        confidence: f32,
-    },
+    TranscriptionPartial { text: String, confidence: f32 },
     TranscriptionFinal(ConversationTurn),
 
     // AI
-    ResponseGenerationStarted {
-        response_id: String,
-    },
-    ResponseToken {
-        token: String,
-        response_id: String,
-    },
+    ResponseGenerationStarted { response_id: String },
+    ResponseToken { token: String, response_id: String },
     ResponseComplete(AiResponse),
 
     // Errors
-    ErrorOccurred {
-        message: String,
-    },
-    NetworkStatusChanged {
-        is_online: bool,
-    },
+    ErrorOccurred { message: String },
+    NetworkStatusChanged { is_online: bool },
 
     // UI (platform layer emits/consumes these)
     OverlayToggleRequested,

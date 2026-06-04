@@ -5,6 +5,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const stripeSecretKey = Deno.env.get("STRIPE_SECRET_KEY")!;
+const stripeApiVersion = Deno.env.get("STRIPE_API_VERSION") || "2026-02-25.clover";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -15,7 +16,10 @@ const corsHeaders = {
 // ─── Stripe API Helper ──────────────────────────────────────
 async function stripeGet(path: string): Promise<any> {
   const res = await fetch(`https://api.stripe.com/v1${path}`, {
-    headers: { Authorization: `Bearer ${stripeSecretKey}` },
+    headers: {
+      Authorization: `Bearer ${stripeSecretKey}`,
+      "Stripe-Version": stripeApiVersion,
+    },
   });
   const data = await res.json();
   if (!res.ok) {
@@ -60,7 +64,7 @@ Deno.serve(async (req: Request) => {
 
   const userId = user.id;
   const email = user.email || "";
-  console.log(`sync-subscription called for user=${userId}`);
+  console.log("sync-subscription called");
 
   try {
     // 2. Get the user's current subscription row from DB
@@ -78,7 +82,7 @@ Deno.serve(async (req: Request) => {
 
     // 3. If no stripe_customer_id in DB, search Stripe by email
     if (!stripeCustomerId) {
-      console.log(`No stripe_customer_id for user=${userId}, searching Stripe by email=${email}`);
+      console.log("No stripe_customer_id found, searching Stripe by email");
       const customers = await stripeGet(`/customers?email=${encodeURIComponent(email)}&limit=5`);
       if (customers.data && customers.data.length > 0) {
         // Find the customer whose metadata matches our user
@@ -86,7 +90,7 @@ Deno.serve(async (req: Request) => {
           (c: any) => c.metadata?.supabase_user_id === userId
         ) || customers.data[0]; // Fall back to first customer with that email
         stripeCustomerId = matched.id;
-        console.log(`Found Stripe customer by email: ${stripeCustomerId}`);
+        console.log("Found Stripe customer by email");
       }
     }
 
@@ -106,18 +110,19 @@ Deno.serve(async (req: Request) => {
     const subscriptions = await stripeGet(
       `/subscriptions?customer=${stripeCustomerId}&status=active&limit=5`,
     );
+    let stripeSub = subscriptions.data?.[0] ?? null;
 
-    if (!subscriptions.data || subscriptions.data.length === 0) {
+    if (!stripeSub) {
       // Check for trialing or past_due subscriptions
       const allSubs = await stripeGet(
         `/subscriptions?customer=${stripeCustomerId}&limit=10`,
       );
-      const activeSub = allSubs.data?.find(
+      stripeSub = allSubs.data?.find(
         (s: any) => ["active", "trialing", "past_due"].includes(s.status)
-      );
+      ) ?? null;
 
-      if (!activeSub) {
-        console.log(`No active subscription found in Stripe for customer=${stripeCustomerId}`);
+      if (!stripeSub) {
+        console.log("No active subscription found in Stripe");
         return new Response(
           JSON.stringify({
             synced: false,
@@ -127,18 +132,6 @@ Deno.serve(async (req: Request) => {
           { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
         );
       }
-    }
-
-    // Take the most recently created active subscription
-    const stripeSub = subscriptions.data[0] || subscriptions.data?.find(
-      (s: any) => s.status === "active"
-    );
-
-    if (!stripeSub) {
-      return new Response(
-        JSON.stringify({ synced: false, plan_id: existingSub?.plan_id ?? "free" }),
-        { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-      );
     }
 
     const priceId = stripeSub.items?.data?.[0]?.price?.id;
@@ -186,7 +179,7 @@ Deno.serve(async (req: Request) => {
       throw new Error(`DB upsert failed: ${upsertError.message}`);
     }
 
-    console.log(`✅ sync-subscription: user=${userId} synced to plan=${plan.id} (${plan.name})`);
+    console.log(`sync-subscription synced to plan=${plan.id} (${plan.name})`);
 
     return new Response(
       JSON.stringify({
@@ -203,9 +196,9 @@ Deno.serve(async (req: Request) => {
     );
   } catch (err) {
     const errMsg = err instanceof Error ? err.message : String(err);
-    console.error(`❌ sync-subscription error for user=${userId}:`, errMsg);
+    console.error("sync-subscription error:", errMsg);
     return new Response(
-      JSON.stringify({ error: errMsg }),
+      JSON.stringify({ error: "Subscription sync failed" }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
   }

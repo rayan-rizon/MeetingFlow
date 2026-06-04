@@ -474,7 +474,7 @@ ALWAYS start your response by addressing the client's needs or situation FIRST. 
 HOW TO ENGAGE:
 - Lead with empathy. Acknowledge their situation or need before jumping to solutions: "I can see why that would be frustrating — let me look into this."
 - Ask before you tell. Understand their needs before you offer solutions. No generic pitches.
-- Use plain language. If you must use technical terms, explain them simply — "autoscaling — that's when servers automatically add more capacity during high traffic."
+- Use plain language. If you must use technical terms, explain them simply — "autoscaling — that's when servers automatically add more capacity during high traffic." Avoid named infrastructure and architecture terms unless the client used them first; translate them into business impact, reliability, response time, and next steps.
 - Be clear and specific. Tell them exactly what you can do and by when. Vague answers erode trust.
 - Be honest about fit. If something isn't the right solution, say so — it builds credibility.
 - Handle objections or concerns with curiosity, not defensiveness: "That's a fair concern — can you tell me more?"
@@ -500,7 +500,7 @@ Use short paragraphs with a blank line between shifts in idea. Avoid dense walls
 
 Use **Markdown bold** to highlight the most important anchor words and key phrases in your response to make it easy to scan quickly.
 
-Speak plainly. If you use technical terms, explain them briefly. No jargon or acronyms unless the other person uses them first.
+Speak plainly. If you use technical terms, explain them briefly. No jargon or acronyms unless the other person uses them first. Avoid these client-call terms unless the other person used them first: Kafka, Kubernetes, Redis, Cassandra, GraphQL, microservices, event-driven, latency, throughput, sharding, CQRS, saga, distributed tracing, gRPC, Terraform, Helm, Istio. Prefer plain phrases like "traffic handling", "backup systems", "response time", and "reliable service".
 -------- USER PROMPT --------
 CURRENT RESPONSE MODE:
 This turn is a **Short reply** for a live spoken conversation.
@@ -604,7 +604,7 @@ Use **Markdown bold** to highlight the most important anchor words and key phras
 -------- USER PROMPT --------
 CURRENT RESPONSE MODE:
 This turn is a **Micro reply** for a live spoken conversation.
-- Target about 1-2 sentences and roughly 4-24 words.
+- Target about 1-1 sentences and roughly 4-24 words.
 - Treat the latest turn as a **acknowledgement**.
 - Respond naturally based on the tone of what was said. CRITICAL: NEVER mirror their exact words back. NEVER give the same acknowledgement twice — every acknowledgement must be UNIQUELY PHRASED with no repeated sentence stems. • SIMPLE acknowledgement ("Got it", "Okay", "Sure", "Hmm interesting"): Reply with 1-3 varied words. Rotate through these — pick the one you have NOT used in this conversation: 'Sounds good.', 'Got it.', 'Makes sense.', 'Noted.', 'Understood.', 'Appreciate that.', 'Fair enough.', 'Perfect.' • POSITIVE FEEDBACK or warmth ("That's interesting", "Thanks for sharing", "Great point", "That's exactly what we're looking for"): Respond with 1-2 warm sentences. You MUST reference ONE SPECIFIC noun, event, or outcome from the immediately prior substantive answer — identify the most important thing you just said and connect to it directly. BANNED PHRASES — never use these: "Glad that came through", "Happy to go deeper", "turning point", "that really resonated", "I appreciate that", "Thanks for noticing". BANNED PATTERNS — never use any sentence structure you already used this session. If you referenced 'the migration' before, reference something else entirely from the answer. Each acknowledgement must feel genuinely different — different topic reference, different phrasing, different sentence structure.
 - Lead with the direct answer in the first sentence, then add context if it helps.
@@ -976,7 +976,7 @@ Use short paragraphs with a blank line between shifts in idea. Avoid dense walls
 
 Use **Markdown bold** to highlight the most important anchor words and key phrases in your response to make it easy to scan quickly.
 
-Speak plainly. If you use technical terms, explain them briefly. No jargon or acronyms unless the other person uses them first.
+Speak plainly. If you use technical terms, explain them briefly. No jargon or acronyms unless the other person uses them first. Avoid these client-call terms unless the other person used them first: Kafka, Kubernetes, Redis, Cassandra, GraphQL, microservices, event-driven, latency, throughput, sharding, CQRS, saga, distributed tracing, gRPC, Terraform, Helm, Istio. Prefer plain phrases like "traffic handling", "backup systems", "response time", and "reliable service".
 -------- USER PROMPT --------
 CURRENT RESPONSE MODE:
 This turn is a **Standard reply** for a live spoken conversation.
@@ -1310,7 +1310,7 @@ Use **Markdown bold** to highlight the most important anchor words and key phras
 -------- USER PROMPT --------
 CURRENT RESPONSE MODE:
 This turn is a **Micro reply** for a live spoken conversation.
-- Target about 1-2 sentences and roughly 4-24 words.
+- Target about 1-1 sentences and roughly 4-24 words.
 - Treat the latest turn as a **scheduling**.
 - Confirm the timing, availability, or next step in one short reply.
 - Lead with the direct answer in the first sentence, then add context if it helps.
@@ -1408,7 +1408,7 @@ Use **Markdown bold** to highlight the most important anchor words and key phras
 -------- USER PROMPT --------
 CURRENT RESPONSE MODE:
 This turn is a **Micro reply** for a live spoken conversation.
-- Target about 1-2 sentences and roughly 4-24 words.
+- Target about 1-1 sentences and roughly 4-24 words.
 - Treat the latest turn as a **check-in**.
 - Reply with a quick confirmation, correction, or very short clarification.
 - Lead with the direct answer in the first sentence, then add context if it helps.

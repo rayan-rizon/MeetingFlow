@@ -244,6 +244,69 @@ final class ResponseManagerReliabilityTests: XCTestCase {
         XCTAssertFalse(ResponseManager.shouldUseTemplateFallback(for: .invalidAPIKey, isOnline: true))
     }
 
+    func testClientCallFinalGuardRemovesUnpromptedJargon() {
+        let question = "How would you explain moving one large app into a more reliable setup?"
+        let raw = "Absolutely — I led the migration to a microservices architecture using Kafka to reduce latency and improve throughput."
+        let cleaned = ResponseManager.ensureClientCallPlainLanguage(raw, question: question)
+
+        XCTAssertFalse(ResponseQualityValidator.hasUnpromptedClientCallJargon(responseText: cleaned, question: question))
+        XCTAssertFalse(cleaned.localizedCaseInsensitiveContains("microservices"))
+        XCTAssertFalse(cleaned.localizedCaseInsensitiveContains("Kafka"))
+        XCTAssertFalse(cleaned.localizedCaseInsensitiveContains("latency"))
+        XCTAssertFalse(cleaned.localizedCaseInsensitiveContains("throughput"))
+    }
+
+    func testClientCallFinalGuardKeepsPromptedJargon() {
+        let question = "Can you explain how microservices affect latency?"
+        let raw = "Absolutely — microservices can improve latency when each service has a clear purpose."
+        let cleaned = ResponseManager.ensureClientCallPlainLanguage(raw, question: question)
+
+        XCTAssertTrue(cleaned.localizedCaseInsensitiveContains("microservices"))
+        XCTAssertTrue(cleaned.localizedCaseInsensitiveContains("latency"))
+    }
+
+    func testFinalDeliveryNeverStartsWithRawErrorText() {
+        let turn = ConversationTurn(
+            speaker: .interviewer,
+            text: "What metrics did you use to measure success?",
+            confidence: 0.95,
+            questionCategory: .unknown,
+            utteranceIntent: .question
+        )
+        let profile = UserProfile(meetingType: .interview, length: .concise)
+        let cleaned = ResponseManager.finalizedResponseTextForDelivery(
+            for: turn,
+            profile: profile,
+            text: "ERROR: request failed",
+            priorResponse: nil
+        )
+
+        XCTAssertFalse(cleaned.hasPrefix("ERROR:"))
+        XCTAssertFalse(cleaned.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
+
+    func testFinalDeliveryReplacesBracketedGenerationFailureForRolePlay() {
+        let turn = ConversationTurn(
+            speaker: .interviewer,
+            text: "Pretend I'm a customer who's unhappy with the product. How would you handle this conversation?",
+            confidence: 0.95,
+            questionCategory: .roleplay,
+            utteranceIntent: .question
+        )
+        let profile = UserProfile(role: "UX/UI Designer", meetingType: .interview, length: .detailed)
+        let cleaned = ResponseManager.finalizedResponseTextForDelivery(
+            for: turn,
+            profile: profile,
+            text: "[GENERATION_FAILED]: No response from Gemini API within 90s",
+            priorResponse: nil
+        )
+
+        XCTAssertFalse(cleaned.contains("GENERATION_FAILED"))
+        XCTAssertTrue(cleaned.localizedCaseInsensitiveContains("customer"))
+        XCTAssertTrue(cleaned.localizedCaseInsensitiveContains("acknowledging"))
+        XCTAssertGreaterThan(cleaned.split(whereSeparator: { $0.isWhitespace }).count, 55)
+    }
+
     func testAlternativesChangeDisplayedResponse() {
         let turn = ConversationTurn(speaker: .interviewer, text: "Tell me about your communication style.", confidence: 0.95)
         let primary = AIResponse(text: "Primary answer", questionText: turn.text, model: .gemini25Flash, questionCategory: .behavioral)

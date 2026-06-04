@@ -261,8 +261,8 @@ mod tests {
     #[test]
     fn test_retryable_entries_filters_expired_and_exhausted() {
         let q = make_queue_with(vec![
-            entry(0, 1.0),                                   // eligible
-            entry(AppConfig::DEAD_LETTER_MAX_RETRIES, 1.0),  // exhausted → excluded
+            entry(0, 1.0),                                         // eligible
+            entry(AppConfig::DEAD_LETTER_MAX_RETRIES, 1.0),        // exhausted → excluded
             entry(0, AppConfig::DEAD_LETTER_EXPIRY_SECONDS + 5.0), // expired → pruned
         ]);
         let retryable = q.retryable_entries();

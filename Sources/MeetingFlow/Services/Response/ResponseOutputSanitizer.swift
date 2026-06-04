@@ -115,6 +115,7 @@ enum ResponseOutputSanitizer {
             #"^Error:.*$"#,
             #"^API Error:.*$"#,
             #"^Gemini API Error:.*$"#,
+            #"^\[[A-Z0-9_ -]*(ERROR|FAILED|FAILURE|TIMEOUT|RATE_LIMIT)[A-Z0-9_ -]*\]\s*:.*$"#,
             #"^No response from.*API.*$"#,
             #"^Request failed:.*$"#,
             #"^HTTP \d+ error:.*$"#,

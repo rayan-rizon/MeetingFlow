@@ -156,9 +156,15 @@ mod tests {
         let c = cb();
         c.record_failure();
         c.record_failure();
-        assert!(c.should_allow_request(), "2 failures < threshold 3 → still closed");
+        assert!(
+            c.should_allow_request(),
+            "2 failures < threshold 3 → still closed"
+        );
         c.record_failure(); // 3rd consecutive → open
-        assert!(!c.should_allow_request(), "open → deny (recovery not elapsed)");
+        assert!(
+            !c.should_allow_request(),
+            "open → deny (recovery not elapsed)"
+        );
         assert!(c.is_open());
     }
 
@@ -191,7 +197,10 @@ mod tests {
         let c = CircuitBreaker::new(1, 5, 60.0, 0.0);
         c.record_failure(); // opens
         assert!(c.is_open());
-        assert!(c.should_allow_request(), "recovery elapsed → half-open allows probe");
+        assert!(
+            c.should_allow_request(),
+            "recovery elapsed → half-open allows probe"
+        );
         c.record_success(); // probe success → closed
         assert!(!c.is_open());
     }

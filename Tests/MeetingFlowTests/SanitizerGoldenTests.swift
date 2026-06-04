@@ -17,6 +17,7 @@ final class SanitizerGoldenTests: XCTestCase {
     static let corpus: [String] = [
         "I led the migration to a new database and reduced latency by 30%.",
         "ERROR: rate limited\nHere is the actual answer.",
+        "[GENERATION_FAILED]: No response from Gemini API within 90s",
         "<thinking>let me reason</thinking>The real answer follows.",
         "Before<!-- hidden\nmulti-line -->After here we go.",
         "Self-correction: rephrase this\nActually, the answer is here.\nFinal line.",

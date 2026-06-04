@@ -13,18 +13,24 @@ Here is the actual answer.
 
 ==================== CASE 2 ====================
 --- INPUT ---
+[GENERATION_FAILED]: No response from Gemini API within 90s
+--- OUTPUT ---
+I'm with you — could you repeat that?
+
+==================== CASE 3 ====================
+--- INPUT ---
 <thinking>let me reason</thinking>The real answer follows.
 --- OUTPUT ---
 The real answer follows.
 
-==================== CASE 3 ====================
+==================== CASE 4 ====================
 --- INPUT ---
 Before<!-- hidden
 multi-line -->After here we go.
 --- OUTPUT ---
 Before After here we go.
 
-==================== CASE 4 ====================
+==================== CASE 5 ====================
 --- INPUT ---
 Self-correction: rephrase this
 Actually, the answer is here.
@@ -32,13 +38,13 @@ Final line.
 --- OUTPUT ---
 Final line.
 
-==================== CASE 5 ====================
+==================== CASE 6 ====================
 --- INPUT ---
 Use [mention a specific metric] and [Insert Company Name] in your reply.
 --- OUTPUT ---
 Use  and  in your reply.
 
-==================== CASE 6 ====================
+==================== CASE 7 ====================
 --- INPUT ---
 First paragraph.
 
@@ -50,25 +56,25 @@ First paragraph.
 
 Second paragraph after big gap.
 
-==================== CASE 7 ====================
+==================== CASE 8 ====================
 --- INPUT ---
 We shipped thekey feature and it isgoingwell directlydrive results.
 --- OUTPUT ---
 We shipped the key feature and it isgoingwell directly drive results.
 
-==================== CASE 8 ====================
+==================== CASE 9 ====================
 --- INPUT ---
 I used postgre sql and mongo db with graph ql on git hub.
 --- OUTPUT ---
 I used PostgreSQL and MongoDB with GraphQL on GitHub.
 
-==================== CASE 9 ====================
+==================== CASE 10 ====================
 --- INPUT ---
 We improved by 4 5% and then 3 0% more overall.
 --- OUTPUT ---
 We improved by 4 5% and then 3 0% more overall.
 
-==================== CASE 10 ====================
+==================== CASE 11 ====================
 --- INPUT ---
 -First bullet without space
 -Second bullet
@@ -76,7 +82,7 @@ We improved by 4 5% and then 3 0% more overall.
 - First bullet without space
 - Second bullet
 
-==================== CASE 11 ====================
+==================== CASE 12 ====================
 --- INPUT ---
 Revised approach: do X
 Wait, reconsider Y
@@ -84,7 +90,7 @@ Hmm, actually Z is the answer.
 --- OUTPUT ---
 
 
-==================== CASE 12 ====================
+==================== CASE 13 ====================
 --- INPUT ---
 <reasoning>internal</reasoning>
 <!-- note -->
@@ -92,7 +98,7 @@ Clean output line.
 --- OUTPUT ---
 Clean output line.
 
-==================== CASE 13 ====================
+==================== CASE 14 ====================
 --- INPUT ---
    
 
@@ -100,7 +106,7 @@ Clean output line.
 --- OUTPUT ---
 
 
-==================== CASE 14 ====================
+==================== CASE 15 ====================
 --- INPUT ---
 A normal sentence with no artifacts at all, fully clean.
 --- OUTPUT ---

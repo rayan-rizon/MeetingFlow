@@ -1,13 +1,14 @@
 using System;
 using MeetingFlow.WinUI.Models;
-using CoreConversationTurn = uniffi.interview_ai_core.ConversationTurn;
-using CoreGeminiModel = uniffi.interview_ai_core.GeminiModel;
-using CoreMeetingType = uniffi.interview_ai_core.MeetingType;
-using CoreQuestionCategory = uniffi.interview_ai_core.QuestionCategory;
-using CoreResponseLength = uniffi.interview_ai_core.ResponseLength;
-using CoreResponseTone = uniffi.interview_ai_core.ResponseTone;
-using CoreSpeakerLabel = uniffi.interview_ai_core.SpeakerLabel;
-using CoreUserProfile = uniffi.interview_ai_core.UserProfile;
+using CoreConversationTurn = uniffi.meeting_flow_core.ConversationTurn;
+using CoreGeminiModel = uniffi.meeting_flow_core.GeminiModel;
+using CoreMeetingType = uniffi.meeting_flow_core.MeetingType;
+using CoreQuestionCategory = uniffi.meeting_flow_core.QuestionCategory;
+using CoreResponseLength = uniffi.meeting_flow_core.ResponseLength;
+using CoreResponseTone = uniffi.meeting_flow_core.ResponseTone;
+using CoreSpeakerLabel = uniffi.meeting_flow_core.SpeakerLabel;
+using CoreUserProfile = uniffi.meeting_flow_core.UserProfile;
+using CoreUtteranceIntent = uniffi.meeting_flow_core.UtteranceIntent;
 
 namespace MeetingFlow.WinUI.Services;
 
@@ -37,7 +38,8 @@ internal static class CoreMappings
         SpeakerLabel speaker,
         float confidence,
         string detectedLanguage,
-        string category)
+        string category,
+        string intent)
     {
         return new CoreConversationTurn(
             id: Guid.NewGuid().ToString(),
@@ -46,7 +48,8 @@ internal static class CoreMappings
             timestampMs: DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
             confidence: confidence,
             detectedLanguage: string.IsNullOrWhiteSpace(detectedLanguage) ? "en" : detectedLanguage,
-            questionCategory: ParseQuestionCategory(category));
+            questionCategory: ParseQuestionCategory(category),
+            utteranceIntent: ParseUtteranceIntent(intent));
     }
 
     public static CoreSpeakerLabel ToCoreSpeaker(this SpeakerLabel speaker) => speaker switch
@@ -122,5 +125,17 @@ internal static class CoreMappings
         "role-play" or "roleplay" => CoreQuestionCategory.Roleplay,
         "small talk" => CoreQuestionCategory.SmallTalk,
         _ => CoreQuestionCategory.Unknown,
+    };
+
+    public static CoreUtteranceIntent ParseUtteranceIntent(string raw) => raw.ToLowerInvariant() switch
+    {
+        "question" => CoreUtteranceIntent.Question,
+        "checkin" or "check-in" or "check_in" => CoreUtteranceIntent.CheckIn,
+        "acknowledgement" or "acknowledgment" => CoreUtteranceIntent.Acknowledgement,
+        "instruction" => CoreUtteranceIntent.Instruction,
+        "scheduling" => CoreUtteranceIntent.Scheduling,
+        "statement" => CoreUtteranceIntent.Statement,
+        "filler" or "quick reply" => CoreUtteranceIntent.Filler,
+        _ => CoreUtteranceIntent.Unknown,
     };
 }

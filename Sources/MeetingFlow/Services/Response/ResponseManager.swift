@@ -71,9 +71,6 @@ public final class ResponseManager: ObservableObject {
     /// Generates a natural-sounding, intent-aware fallback phrase to display in the AI response bubble
     /// when the live API fails. This prevents raw error strings from leaking into the conversation UI.
     private static func neutralFallbackForError(turn: ConversationTurn, error: AppError) -> String {
-        let profile = ProfileManager.shared.activeProfile
-        let policy = Self.responsePolicy(for: turn, profile: profile)
-        
         if AdaptiveResponsePolicy.isReflectiveFollowUp(turn.text) {
             let phrase = reflectivePhrases[reflectiveRotationIndex % reflectivePhrases.count]
             reflectiveRotationIndex += 1
@@ -962,12 +959,12 @@ public final class ResponseManager: ObservableObject {
 
             let confidence = quality.requiresReplacement ? Float(0.65) : quality.adjustedConfidence
 
-            let normalizedResponseText = Self.normalizedResponseText(fullText)
             let sanitizedText = finalizedResponseText(
                 for: turn,
                 profile: profile,
-                text: ResponseOutputSanitizer.sanitize(normalizedResponseText)
+                text: fullText
             )
+            let normalizedResponseText = Self.normalizedResponseText(sanitizedText)
             let response = AIResponse(
                 id: responseId,
                 text: sanitizedText,
@@ -1093,7 +1090,7 @@ public final class ResponseManager: ObservableObject {
             ? " Include at least two concrete details from the question. Do not give generic encouragement or meta-commentary."
             : ""
         let plainLanguageHint = forcePlainLanguage
-            ? " For this client-facing answer, use plain everyday language, keep the opening client-oriented, and avoid named infrastructure or unexplained technical jargon unless the client asked for it."
+            ? " For this client-facing answer, use plain everyday language, keep the opening client-oriented, and avoid named infrastructure or unexplained technical jargon unless the client asked for it. Do not mention Kafka, Kubernetes, Redis, Cassandra, GraphQL, microservices, event-driven, latency, throughput, sharding, CQRS, saga, distributed tracing, gRPC, Terraform, Helm, or Istio unless the client used that exact word."
             : ""
         let textCleanupHint = forceTextCleanup
             ? " Ensure every sentence has clean readable spacing. Do not merge words together, and keep bullets or short lines properly spaced."
@@ -1201,7 +1198,9 @@ public final class ResponseManager: ObservableObject {
         start: Date,
         error: AppError
     ) async {
-        let msg = Self.neutralFallbackForError(turn: turn, error: error)
+        let profile = ProfileManager.shared.activeProfile
+        let fallback = Self.fallbackTextForInvalidOutput(turn: turn)
+        let msg = finalizedResponseText(for: turn, profile: profile, text: fallback)
         let response = AIResponse(
             id: responseId,
             text: msg,
@@ -1243,9 +1242,28 @@ public final class ResponseManager: ObservableObject {
     // MARK: - Response Delivery
 
     private func finalizedResponseText(for turn: ConversationTurn, profile: UserProfile, text: String) -> String {
-        var output = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        Self.finalizedResponseTextForDelivery(
+            for: turn,
+            profile: profile,
+            text: text,
+            priorResponse: responseHistory.last?.text
+        )
+    }
+
+    nonisolated static func finalizedResponseTextForDelivery(
+        for turn: ConversationTurn,
+        profile: UserProfile,
+        text: String,
+        priorResponse: String?
+    ) -> String {
+        let rawInvalid = isInvalidGeneratedOutput(text)
+        var output = ResponseOutputSanitizer.sanitize(text).trimmingCharacters(in: .whitespacesAndNewlines)
+        if rawInvalid || isInvalidGeneratedOutput(output) {
+            output = fallbackTextForInvalidOutput(turn: turn)
+        }
         if profile.meetingType == .clientCall {
             output = Self.ensureClientCallClientFirst(output)
+            output = Self.ensureClientCallPlainLanguage(output, question: turn.text)
         }
         if profile.meetingType == .interview,
            turn.utteranceIntent == .question,
@@ -1253,9 +1271,50 @@ public final class ResponseManager: ObservableObject {
             output = Self.ensureInterviewMinimumDepth(output, question: turn.text, minWords: 55)
         }
         if Self.isAmbiguousFollowUpQuestion(turn.text) {
-            output = Self.ensureAmbiguousFollowUpGrounded(output, priorResponse: responseHistory.last?.text)
+            output = Self.ensureAmbiguousFollowUpGrounded(output, priorResponse: priorResponse)
         }
         return output
+    }
+
+    nonisolated static func fallbackTextForInvalidOutput(turn: ConversationTurn) -> String {
+        if AdaptiveResponsePolicy.isReflectiveFollowUp(turn.text) {
+            return "I'm happy to dive deeper into any of these areas. What would be most helpful to explore next?"
+        }
+
+        let lowered = turn.text.lowercased()
+        if turn.questionCategory == .roleplay ||
+            lowered.contains("pretend") ||
+            lowered.contains("role-play") ||
+            lowered.contains("unhappy customer") ||
+            lowered.contains("customer who's unhappy") {
+            return """
+            I would start by acknowledging the concern clearly and calmly, then ask one or two questions to understand what went wrong from the customer's point of view. I would avoid defending the product too early. Once I understood the impact, I would restate the issue, offer the next concrete step, and set a clear follow-up expectation so the customer feels heard and sees progress.
+            """
+        }
+
+        if turn.questionCategory == .technical {
+            return "I would first clarify the constraints and the expected outcome, then isolate the biggest risk before proposing a solution. From there I would explain the trade-offs, validate the approach with a small test or measurement, and communicate the next step clearly so the team can move forward without guessing."
+        }
+
+        return "I'd be happy to dig into that — give me just a moment."
+    }
+
+    nonisolated static func isInvalidGeneratedOutput(_ text: String) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return true }
+
+        let patterns = [
+            #"^\s*error:"#,
+            #"^\s*\[[A-Z0-9_ -]*(ERROR|FAILED|FAILURE|TIMEOUT|RATE_LIMIT)[A-Z0-9_ -]*\]\s*:"#,
+            #"^\s*:?\s*No response from .*API"#,
+            #"^\s*:?\s*Request failed:"#,
+            #"^\s*:?\s*API Error:"#,
+            #"^\s*:?\s*Gemini API Error:"#
+        ]
+
+        return patterns.contains { pattern in
+            trimmed.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
+        }
     }
 
     private func deliver(response: AIResponse, streaming: Bool) async {
@@ -1844,6 +1903,10 @@ public final class ResponseManager: ObservableObject {
             return false
         }
 
+        if wordCount <= 24 && isGenericAcknowledgementPreview(trimmed, question: question) {
+            return false
+        }
+
         // For short answers, wait until there is at least a small stable phrase
         // before painting the preview to avoid one-word or two-word flashes.
         if policy.band == .short && !hasTerminalEnding(trimmed) && wordCount < 4 {
@@ -1851,6 +1914,38 @@ public final class ResponseManager: ObservableObject {
         }
 
         return true
+    }
+
+    nonisolated static func isGenericAcknowledgementPreview(_ text: String, question: String) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lowered = trimmed.lowercased()
+        let genericOpeners = [
+            "got it",
+            "absolutely",
+            "sure",
+            "understood",
+            "makes sense",
+            "thanks",
+            "thank you",
+        ]
+        guard genericOpeners.contains(where: { lowered.hasPrefix($0) }) else {
+            return false
+        }
+
+        let questionWords = question
+            .lowercased()
+            .split { !$0.isLetter && !$0.isNumber }
+            .map(String.init)
+        guard questionWords.count >= 8 else { return false }
+
+        let stopWords: Set<String> = [
+            "that", "this", "with", "have", "your", "you", "and", "the", "for", "are", "will",
+            "would", "could", "should", "throughout",
+        ]
+        let promptKeywords = Set(questionWords.filter { $0.count >= 5 && !stopWords.contains($0) })
+        guard !promptKeywords.isEmpty else { return true }
+
+        return !promptKeywords.contains { lowered.contains($0) }
     }
 
     nonisolated static func normalizedStreamingPreviewText(_ text: String) -> String {
@@ -1996,6 +2091,43 @@ public final class ResponseManager: ObservableObject {
 
         guard startsSelfFocused else { return trimmed }
         return reframeClientCallOpening(trimmed)
+    }
+
+    nonisolated static func ensureClientCallPlainLanguage(_ text: String, question: String) -> String {
+        var output = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !output.isEmpty else { return output }
+
+        let prompt = question.lowercased()
+
+        func replace(_ pattern: String, with replacement: String, allowedBy allowedTerms: [String]) {
+            guard !allowedTerms.contains(where: { prompt.contains($0.lowercased()) }) else { return }
+            guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return }
+            let range = NSRange(output.startIndex..., in: output)
+            output = regex.stringByReplacingMatches(in: output, range: range, withTemplate: replacement)
+        }
+
+        replace(#"\blow[- ]latency\b"#, with: "fast", allowedBy: ["latency"])
+        replace(#"\bhigh[- ]throughput\b"#, with: "high-capacity", allowedBy: ["throughput"])
+        replace(#"\bmicroservices architecture\b"#, with: "a set of smaller services", allowedBy: ["microservices"])
+        replace(#"\bdistributed tracing\b"#, with: "request tracking", allowedBy: ["distributed tracing"])
+        replace(#"\bevent[- ]driven\b"#, with: "event-based", allowedBy: ["event-driven"])
+        replace(#"\bmicroservices\b"#, with: "smaller services", allowedBy: ["microservices"])
+        replace(#"\bkafka\b"#, with: "the message system", allowedBy: ["kafka"])
+        replace(#"\bkubernetes\b"#, with: "the hosting setup", allowedBy: ["kubernetes"])
+        replace(#"\bredis\b"#, with: "the fast cache", allowedBy: ["redis"])
+        replace(#"\bcassandra\b"#, with: "the data store", allowedBy: ["cassandra"])
+        replace(#"\bgraphql\b"#, with: "the query layer", allowedBy: ["graphql"])
+        replace(#"\blatency\b"#, with: "response time", allowedBy: ["latency"])
+        replace(#"\bthroughput\b"#, with: "traffic capacity", allowedBy: ["throughput"])
+        replace(#"\bsharding\b"#, with: "data splitting", allowedBy: ["sharding"])
+        replace(#"\bcqrs\b"#, with: "separate read and write paths", allowedBy: ["cqrs"])
+        replace(#"\bsaga\b"#, with: "multi-step recovery plan", allowedBy: ["saga"])
+        replace(#"\bgrpc\b"#, with: "service-to-service calls", allowedBy: ["grpc"])
+        replace(#"\bterraform\b"#, with: "the infrastructure setup", allowedBy: ["terraform"])
+        replace(#"\bhelm\b"#, with: "deployment packaging", allowedBy: ["helm"])
+        replace(#"\bistio\b"#, with: "service traffic controls", allowedBy: ["istio"])
+
+        return output
     }
 
     nonisolated static func reframeClientCallOpening(_ text: String) -> String {

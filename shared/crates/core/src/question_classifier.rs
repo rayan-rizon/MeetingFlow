@@ -430,7 +430,10 @@ mod tests {
     #[test]
     fn test_intent_statement_default() {
         assert_eq!(
-            classify_intent("the deployment finished cleanly", QuestionCategory::Technical),
+            classify_intent(
+                "the deployment finished cleanly",
+                QuestionCategory::Technical
+            ),
             UtteranceIntent::Statement
         );
     }

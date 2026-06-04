@@ -56,23 +56,24 @@ struct Case {
 /// Baseline profile reset mirroring the Swift harness (every controllable field
 /// reset to a deterministic value before `configure` runs).
 fn baseline_profile() -> UserProfile {
-    let mut p = UserProfile::default();
-    p.profile_name = "Test Profile".to_string();
-    p.industry = "Tech".to_string();
-    p.role = "Software Engineer".to_string();
-    p.experience_level = "Mid-Level".to_string();
-    p.meeting_type = MeetingType::Interview;
-    p.tone = ResponseTone::Balanced;
-    p.length = ResponseLength::Detailed;
-    p.use_bullet_points = true;
-    p.simple_language = false;
-    p.extra_context = String::new();
-    p.resume_text = String::new();
-    p.company_name = String::new();
-    p.job_description = String::new();
-    p.job_post_url = String::new();
-    p.interview_language = "en".to_string();
-    p
+    UserProfile {
+        profile_name: "Test Profile".to_string(),
+        industry: "Tech".to_string(),
+        role: "Software Engineer".to_string(),
+        experience_level: "Mid-Level".to_string(),
+        meeting_type: MeetingType::Interview,
+        tone: ResponseTone::Balanced,
+        length: ResponseLength::Detailed,
+        use_bullet_points: true,
+        simple_language: false,
+        extra_context: String::new(),
+        resume_text: String::new(),
+        company_name: String::new(),
+        job_description: String::new(),
+        job_post_url: String::new(),
+        interview_language: "en".to_string(),
+        ..UserProfile::default()
+    }
 }
 
 fn ht(
@@ -467,8 +468,10 @@ fn test_system_prompt_contains_profile_info() {
 
 #[test]
 fn test_system_prompt_includes_company() {
-    let mut profile = UserProfile::default();
-    profile.company_name = "Google".to_string();
+    let profile = UserProfile {
+        company_name: "Google".to_string(),
+        ..UserProfile::default()
+    };
     let prompt = build_system_prompt(&profile);
     // Swift renders the company inline in the YOUR ROLE sentence.
     assert!(prompt.contains("You're speaking with someone at Google."));

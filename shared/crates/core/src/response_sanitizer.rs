@@ -36,6 +36,7 @@ static ERROR_LINE_PATTERNS: Lazy<Vec<Regex>> = Lazy::new(|| {
         r"(?mi)^Error:.*$",
         r"(?mi)^API Error:.*$",
         r"(?mi)^Gemini API Error:.*$",
+        r"(?mi)^\[[A-Z0-9_ -]*(ERROR|FAILED|FAILURE|TIMEOUT|RATE_LIMIT)[A-Z0-9_ -]*\]\s*:.*$",
         r"(?mi)^No response from.*API.*$",
         r"(?mi)^Request failed:.*$",
         r"(?mi)^HTTP \d+ error:.*$",
@@ -47,8 +48,9 @@ static ERROR_LINE_PATTERNS: Lazy<Vec<Regex>> = Lazy::new(|| {
 
 // Inline error pattern (no options => default). Note Swift default `.` does NOT
 // match newline; the regex crate default also does not.
-static INLINE_ERROR_PATTERN: Lazy<Regex> =
-    Lazy::new(|| Regex::new(r"\b(ERROR|error|failed|timeout|exception|crash|fatal)\b.*\bAPI\b.*").unwrap());
+static INLINE_ERROR_PATTERN: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(r"\b(ERROR|error|failed|timeout|exception|crash|fatal)\b.*\bAPI\b.*").unwrap()
+});
 
 // Step 1: delimiter blocks. `[\s\S]` matches everything incl. newlines.
 static DELIMITER_BLOCK_PATTERNS: Lazy<Vec<Regex>> = Lazy::new(|| {
@@ -388,6 +390,13 @@ mod tests {
     #[test]
     fn empty_after_strip_with_error_word_returns_fallback() {
         let input = "ERROR: total failure".to_string();
+        let out = sanitize_response_output(input);
+        assert_eq!(out, "I'm with you — could you repeat that?");
+    }
+
+    #[test]
+    fn bracketed_generation_failure_returns_fallback() {
+        let input = "[GENERATION_FAILED]: No response from Gemini API within 90s".to_string();
         let out = sanitize_response_output(input);
         assert_eq!(out, "I'm with you — could you repeat that?");
     }

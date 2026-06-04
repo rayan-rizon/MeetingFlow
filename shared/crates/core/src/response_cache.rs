@@ -205,9 +205,7 @@ impl ResponseMemoryCache {
             let lru = state
                 .access_timestamps
                 .iter()
-                .min_by(|a, b| {
-                    a.1.cmp(b.1).then_with(|| a.0.cmp(b.0))
-                })
+                .min_by(|a, b| a.1.cmp(b.1).then_with(|| a.0.cmp(b.0)))
                 .map(|(k, _)| k.clone());
             match lru {
                 Some(k) => {
@@ -262,12 +260,7 @@ impl ResponseMemoryCache {
     /// We use the newest access timestamp among entries as the common `now`.
     fn evict_if_over_capacity(state: &mut CacheState) {
         while state.entries.len() > AppConfig::CACHE_MAX_ITEMS {
-            let now = state
-                .access_timestamps
-                .values()
-                .copied()
-                .max()
-                .unwrap_or(0);
+            let now = state.access_timestamps.values().copied().max().unwrap_or(0);
             // Pick key with the maximum eviction score; tie-break on key for
             // determinism.
             let evict = state
@@ -279,8 +272,7 @@ impl ResponseMemoryCache {
                     (k, score)
                 })
                 .max_by(|a, b| {
-                    a.1
-                        .partial_cmp(&b.1)
+                    a.1.partial_cmp(&b.1)
                         .unwrap_or(std::cmp::Ordering::Equal)
                         .then_with(|| a.0.cmp(&b.0))
                 })
@@ -308,7 +300,14 @@ mod tests {
 
     const DAY: i64 = 86400;
 
-    fn entry(key: &str, answer: &str, confidence: f32, hits: i32, created: i64, accessed: i64) -> CacheEntryRecord {
+    fn entry(
+        key: &str,
+        answer: &str,
+        confidence: f32,
+        hits: i32,
+        created: i64,
+        accessed: i64,
+    ) -> CacheEntryRecord {
         CacheEntryRecord {
             key: key.to_string(),
             answer: answer.to_string(),
@@ -360,7 +359,10 @@ mod tests {
         assert!(is_stale_profile_key(k.clone(), "newhash".to_string()));
         assert!(!is_stale_profile_key(k, "oldhash".to_string()));
         // Non-scoped keys are never stale.
-        assert!(!is_stale_profile_key("plainkey".to_string(), "x".to_string()));
+        assert!(!is_stale_profile_key(
+            "plainkey".to_string(),
+            "x".to_string()
+        ));
     }
 
     #[test]
@@ -378,7 +380,7 @@ mod tests {
         let cache = ResponseMemoryCache::new();
         cache.insert(entry("k1", "hello world answer", 0.9, 0, 0, 0));
         let now = 10 * DAY; // still within 7-day? no — 10 days > 7 days expiry.
-        // 10 days exceeds 7-day TTL → expired → miss + evicted.
+                            // 10 days exceeds 7-day TTL → expired → miss + evicted.
         assert!(cache.get("k1".to_string(), now).is_none());
         assert_eq!(cache.count(), 0);
     }

@@ -5,6 +5,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const stripeSecretKey = Deno.env.get("STRIPE_SECRET_KEY")!;
+const stripeApiVersion = Deno.env.get("STRIPE_API_VERSION") || "2026-02-25.clover";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -23,6 +24,7 @@ async function stripePost(
     headers: {
       Authorization: `Bearer ${stripeSecretKey}`,
       "Content-Type": "application/x-www-form-urlencoded",
+      "Stripe-Version": stripeApiVersion,
     },
     body: body.toString(),
   });
@@ -67,10 +69,30 @@ async function authenticateUser(
   return { userId: user.id, email: user.email || "" };
 }
 
+function isAllowedReturnUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    if (url.protocol === "meetingflow:") return true;
+    if (url.protocol === "https:") return true;
+    if (
+      url.protocol === "http:" &&
+      (url.hostname === "localhost" || url.hostname === "127.0.0.1")
+    ) {
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 // ─── Main Handler ───────────────────────────────────────────
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
+  }
+  if (req.method !== "POST") {
+    return new Response("Method not allowed", { status: 405, headers: corsHeaders });
   }
 
   try {
@@ -86,12 +108,21 @@ Deno.serve(async (req: Request) => {
       billing_interval = "monthly",
       success_url = "meetingflow://subscription/success",
       cancel_url = "meetingflow://subscription/cancel",
-      promo_code,
     } = await req.json();
 
     if (!plan_id) {
       return new Response(
         JSON.stringify({ error: "plan_id is required" }),
+        {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        },
+      );
+    }
+
+    if (!isAllowedReturnUrl(success_url) || !isAllowedReturnUrl(cancel_url)) {
+      return new Response(
+        JSON.stringify({ error: "Invalid checkout return URL" }),
         {
           status: 400,
           headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -145,7 +176,6 @@ Deno.serve(async (req: Request) => {
 
     // 4. Find or create Stripe customer for this user
     let stripeCustomerId: string | null = null;
-    let hasActiveSubscription = false;
 
     // Check if user already has a Stripe customer ID and active subscription
     const { data: existingSub } = await supabase
@@ -161,7 +191,6 @@ Deno.serve(async (req: Request) => {
       // If they already have an active subscription, redirect to Customer Portal to upgrade/downgrade
       // rather than creating a duplicate subscription
       if (existingSub.stripe_subscription_id && existingSub.status === "active") {
-        hasActiveSubscription = true;
         const portalSession = await stripePost("/billing_portal/sessions", {
           customer: stripeCustomerId!,
           return_url: cancel_url, // return to the app's cancel/settings url
@@ -185,7 +214,7 @@ Deno.serve(async (req: Request) => {
         "metadata[supabase_user_id]": userId,
       });
       stripeCustomerId = customer.id;
-      console.log(`Created Stripe customer ${stripeCustomerId} for user ${userId}`);
+      console.log("Created Stripe customer for checkout user");
 
       // ── KEY FIX: Pre-store stripe_customer_id so the webhook can find this user ──
       // Without this, when the webhook fires customer.subscription.created,
@@ -199,10 +228,10 @@ Deno.serve(async (req: Request) => {
         .eq("user_id", userId);
 
       if (updateError) {
-        console.error(`Failed to pre-store stripe_customer_id for user ${userId}:`, updateError.message);
+        console.error("Failed to pre-store stripe_customer_id:", updateError.message);
         // Non-fatal: webhook checkout.session.completed will still work via client_reference_id
       } else {
-        console.log(`✅ Pre-stored stripe_customer_id=${stripeCustomerId} for user=${userId}`);
+        console.log("Pre-stored stripe_customer_id for checkout user");
       }
     }
 
@@ -237,10 +266,11 @@ Deno.serve(async (req: Request) => {
       },
     );
   } catch (err) {
-    console.error("Checkout creation error:", err);
+    const errMsg = err instanceof Error ? err.message : String(err);
+    console.error("Checkout creation error:", errMsg);
     return new Response(
       JSON.stringify({
-        error: err instanceof Error ? err.message : "Checkout creation failed",
+        error: "Checkout creation failed",
       }),
       {
         status: 500,

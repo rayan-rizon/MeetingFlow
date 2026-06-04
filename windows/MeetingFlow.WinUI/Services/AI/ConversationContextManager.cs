@@ -402,7 +402,7 @@ public sealed class ConversationContextManager
         prompt += "\n\nUse **Markdown bold** to highlight the most important anchor words and key phrases in your response to make it easy to scan quickly.";
 
         if (forcePlainLanguage || profile.SimpleLanguage)
-            prompt += "\n\nSpeak plainly. If you use technical terms, explain them briefly. No jargon or acronyms unless the other person uses them first.";
+            prompt += "\n\nSpeak plainly. If you use technical terms, explain them briefly. No jargon or acronyms unless the other person uses them first. Avoid these client-call terms unless the other person used them first: Kafka, Kubernetes, Redis, Cassandra, GraphQL, microservices, event-driven, latency, throughput, sharding, CQRS, saga, distributed tracing, gRPC, Terraform, Helm, Istio. Prefer plain phrases like \"traffic handling\", \"backup systems\", \"response time\", and \"reliable service\".";
 
         // ── Custom Context ─────────────────────────────────────────────────
         if (!string.IsNullOrWhiteSpace(profile.JobDescription))
@@ -568,7 +568,7 @@ public sealed class ConversationContextManager
             HOW TO ENGAGE:
             - Lead with empathy. Acknowledge their situation or need before jumping to solutions: "I can see why that would be frustrating — let me look into this."
             - Ask before you tell. Understand their needs before you offer solutions. No generic pitches.
-            - Use plain language. If you must use technical terms, explain them simply — "autoscaling — that's when servers automatically add more capacity during high traffic."
+            - Use plain language. If you must use technical terms, explain them simply — "autoscaling — that's when servers automatically add more capacity during high traffic." Avoid named infrastructure and architecture terms unless the client used them first; translate them into business impact, reliability, response time, and next steps.
             - Be clear and specific. Tell them exactly what you can do and by when. Vague answers erode trust.
             - Be honest about fit. If something isn't the right solution, say so — it builds credibility.
             - Handle objections or concerns with curiosity, not defensiveness: "That's a fair concern — can you tell me more?"
