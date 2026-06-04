@@ -10,6 +10,24 @@ public class WhisperState: ObservableObject {
     @Published public var downloadMessage: String = ""
 }
 
+/// Thread-safe rate limiter for the download progress callback (runs on
+/// WhisperKit's download thread). Reports at most once per ~1% of progress so a
+/// high-frequency callback can't flood the main actor.
+private final class DownloadProgressThrottle: @unchecked Sendable {
+    private let lock = NSLock()
+    private var lastReported: Double = -1
+
+    func shouldReport(_ fraction: Double) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        if fraction >= 1.0 || fraction - lastReported >= 0.01 {
+            lastReported = fraction
+            return true
+        }
+        return false
+    }
+}
+
 // MARK: - WhisperEngine
 
 /// Swift actor wrapping WhisperKit for on-device speech recognition.
@@ -88,11 +106,18 @@ public actor WhisperEngine {
                 WhisperState.shared.downloadMessage = "Preparing download..."
             }
             
-            // Download using the ProgressCallback
+            // Download using the ProgressCallback.
+            // Throttle to ~1% steps: WhisperKit fires this callback very frequently
+            // (per byte-range), and spawning a @MainActor Task per tick floods the
+            // main actor and starves SwiftUI rendering (ControlBar + Settings go
+            // blank during download). Coalesce on a thread-safe throttle instead.
+            let throttle = DownloadProgressThrottle()
             let modelFolder = try await WhisperKit.download(variant: modelVariant) { progress in
+                let fraction = progress.fractionCompleted
+                guard throttle.shouldReport(fraction) else { return }
                 Task { @MainActor in
-                    WhisperState.shared.downloadProgress = progress.fractionCompleted
-                    WhisperState.shared.downloadMessage = progress.localizedDescription ?? "Downloading..."
+                    WhisperState.shared.downloadProgress = fraction
+                    WhisperState.shared.downloadMessage = "Downloading… \(Int(fraction * 100))%"
                 }
             }
             

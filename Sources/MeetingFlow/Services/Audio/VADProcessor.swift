@@ -250,8 +250,15 @@ public final class VADProcessor: @unchecked Sendable {
     /// Only adapts during confirmed silence to avoid poisoning with speech energy.
     private func updateNoiseFloor(energy: Float) {
         if !noiseFloorInitialized {
-            adaptiveNoiseFloor = energy
-            noiseFloorInitialized = true
+            // Seed ONLY from a quiet frame — a loud opening frame (user already
+            // speaking when the mic starts) would poison the floor and suppress
+            // detection. Until a quiet frame arrives, the floor stays 0 so the
+            // dynamic threshold equals the fixed energy threshold. (Parity with
+            // shared Rust core vad.rs.)
+            if energy <= energyThreshold {
+                adaptiveNoiseFloor = energy
+                noiseFloorInitialized = true
+            }
             return
         }
 

@@ -253,8 +253,16 @@ impl VadInner {
     /// confirmed silence so speech energy never poisons the estimate.
     fn update_noise_floor(&mut self, energy: f32) {
         if !self.noise_floor_initialized {
-            self.adaptive_noise_floor = energy;
-            self.noise_floor_initialized = true;
+            // Seed ONLY from a quiet frame. If the very first frame is loud
+            // (user already speaking when the mic starts), seeding from it would
+            // push dynamic_threshold to 3.5x speech energy and suppress all
+            // detection until the floor slowly re-adapts — causing intermittent
+            // "candidate not transcribing". Until a quiet frame arrives, the
+            // floor stays 0 so dynamic_threshold == energy_threshold (reliable).
+            if energy <= self.energy_threshold {
+                self.adaptive_noise_floor = energy;
+                self.noise_floor_initialized = true;
+            }
             return;
         }
         if self.state == VadState::Silence && self.speech_frame_count == 0 {
@@ -310,6 +318,19 @@ mod tests {
         let decision = vad.process(&silence);
         assert!(!decision.is_speech);
         assert!(decision.event.is_none());
+    }
+
+    #[test]
+    fn test_loud_first_frame_still_detects_speech() {
+        // No quiet warmup: the very first frame is loud voiced speech (user
+        // already talking when the mic starts). The adaptive floor must NOT be
+        // seeded from it (else dynamic_threshold = 3.5x speech energy suppresses
+        // detection). Speech must be detected immediately.
+        let mut vad = VadInner::new(0.01, 600, 0);
+        let speech: Vec<f32> = (0..4800).map(|i| (i as f32 * 0.3).sin() * 0.5).collect();
+        let d = vad.process(&speech);
+        assert!(d.is_speech, "loud first frame must be detected (no floor poisoning)");
+        assert_eq!(d.event, Some(VadEvent::SpeechStarted));
     }
 
     #[test]
