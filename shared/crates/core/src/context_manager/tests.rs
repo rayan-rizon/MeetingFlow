@@ -430,6 +430,7 @@ fn golden_matches() {
     let golden_path = golden_path();
     let golden = std::fs::read_to_string(&golden_path)
         .unwrap_or_else(|e| panic!("Golden file missing at {}: {}", golden_path.display(), e));
+    let golden = golden.replace("\r\n", "\n");
 
     if golden != snapshot {
         let g: Vec<char> = golden.chars().collect();

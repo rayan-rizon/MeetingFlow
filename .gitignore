@@ -59,6 +59,7 @@ Cargo.lock
 build_output.txt
 *.log
 *.binlog
+windows/MeetingFlow.WinUI/Libraries/*.dll
 
 # VS Code
 .vscode/*

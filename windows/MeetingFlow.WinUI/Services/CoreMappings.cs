@@ -28,9 +28,11 @@ internal static class CoreMappings
             useBulletPoints: profile.UseBulletPoints,
             simpleLanguage: profile.SimpleLanguage,
             extraContext: profile.ExtraContext,
+            resumeText: profile.ResumeText,
             companyName: profile.CompanyName,
             jobDescription: profile.JobDescription,
-            jobPostUrl: profile.JobPostURL);
+            jobPostUrl: profile.JobPostURL,
+            interviewLanguage: profile.InterviewLanguage);
     }
 
     public static CoreConversationTurn ToCoreTurn(

@@ -17,9 +17,9 @@ $winuiBindings = Join-Path $winuiProject "Bindings"
 $winuiLibraries = Join-Path $winuiProject "Libraries"
 $sharedCsharpBindings = Join-Path $sharedRoot "bindings\csharp"
 $generatedDir = Join-Path $sharedRoot "target\csharp-bindings"
-$requiredBindgenVersion = "0.10.0+v0.29.4"
+$requiredBindgenVersion = "0.9.2+v0.28.3"
 $bindgenRepo = "https://github.com/NordSecurity/uniffi-bindgen-cs"
-$bindgenRev = "81201ab18fce10156390d400b193838c50a2db25"
+$bindgenRev = "3264197034c028e6c7502159607daf9f238b72c5"
 
 function Require-Command($Name, $Message) {
     if (-not (Get-Command $Name -ErrorAction SilentlyContinue)) {
