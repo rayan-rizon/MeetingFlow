@@ -76,7 +76,80 @@ internal static class CoreMappings
         CoreQuestionCategory.Competency => "Competency",
         CoreQuestionCategory.Roleplay => "Role-play",
         CoreQuestionCategory.SmallTalk => "Small Talk",
+        CoreQuestionCategory.SystemDesign => "System Design",
+        CoreQuestionCategory.CaseStudy => "Case Study",
+        CoreQuestionCategory.CultureFit => "Culture Fit",
         _ => "General",
+    };
+
+    // ----- Total Core <-> App enum converters (all 10 categories / 8 intents) -----
+
+    /// <summary>
+    /// Map a core <see cref="CoreQuestionCategory"/> to the WinUI app's
+    /// <see cref="QuestionCategory"/>. Total: every core variant has an app target.
+    /// </summary>
+    public static QuestionCategory ToAppCategory(this CoreQuestionCategory category) => category switch
+    {
+        CoreQuestionCategory.Behavioral => QuestionCategory.Behavioral,
+        CoreQuestionCategory.Technical => QuestionCategory.Technical,
+        CoreQuestionCategory.Situational => QuestionCategory.Situational,
+        CoreQuestionCategory.Competency => QuestionCategory.Competency,
+        CoreQuestionCategory.Roleplay => QuestionCategory.RolePlay,
+        CoreQuestionCategory.SmallTalk => QuestionCategory.SmallTalk,
+        CoreQuestionCategory.SystemDesign => QuestionCategory.SystemDesign,
+        CoreQuestionCategory.CaseStudy => QuestionCategory.CaseStudy,
+        CoreQuestionCategory.CultureFit => QuestionCategory.CultureFit,
+        _ => QuestionCategory.Unknown,
+    };
+
+    /// <summary>
+    /// Map the WinUI app's <see cref="QuestionCategory"/> to a core
+    /// <see cref="CoreQuestionCategory"/>. Total: every app variant has a core target.
+    /// </summary>
+    public static CoreQuestionCategory ToCoreCategory(this QuestionCategory category) => category switch
+    {
+        QuestionCategory.Behavioral => CoreQuestionCategory.Behavioral,
+        QuestionCategory.Technical => CoreQuestionCategory.Technical,
+        QuestionCategory.Situational => CoreQuestionCategory.Situational,
+        QuestionCategory.Competency => CoreQuestionCategory.Competency,
+        QuestionCategory.RolePlay => CoreQuestionCategory.Roleplay,
+        QuestionCategory.SmallTalk => CoreQuestionCategory.SmallTalk,
+        QuestionCategory.SystemDesign => CoreQuestionCategory.SystemDesign,
+        QuestionCategory.CaseStudy => CoreQuestionCategory.CaseStudy,
+        QuestionCategory.CultureFit => CoreQuestionCategory.CultureFit,
+        _ => CoreQuestionCategory.Unknown,
+    };
+
+    /// <summary>
+    /// Map a core <see cref="CoreUtteranceIntent"/> to the WinUI app's
+    /// <see cref="UtteranceIntent"/>. Total: every core variant has an app target.
+    /// </summary>
+    public static UtteranceIntent ToAppIntent(this CoreUtteranceIntent intent) => intent switch
+    {
+        CoreUtteranceIntent.Question => UtteranceIntent.Question,
+        CoreUtteranceIntent.CheckIn => UtteranceIntent.CheckIn,
+        CoreUtteranceIntent.Acknowledgement => UtteranceIntent.Acknowledgement,
+        CoreUtteranceIntent.Instruction => UtteranceIntent.Instruction,
+        CoreUtteranceIntent.Scheduling => UtteranceIntent.Scheduling,
+        CoreUtteranceIntent.Statement => UtteranceIntent.Statement,
+        CoreUtteranceIntent.Filler => UtteranceIntent.Filler,
+        _ => UtteranceIntent.Unknown,
+    };
+
+    /// <summary>
+    /// Map the WinUI app's <see cref="UtteranceIntent"/> to a core
+    /// <see cref="CoreUtteranceIntent"/>. Total: every app variant has a core target.
+    /// </summary>
+    public static CoreUtteranceIntent ToCoreIntent(this UtteranceIntent intent) => intent switch
+    {
+        UtteranceIntent.Question => CoreUtteranceIntent.Question,
+        UtteranceIntent.CheckIn => CoreUtteranceIntent.CheckIn,
+        UtteranceIntent.Acknowledgement => CoreUtteranceIntent.Acknowledgement,
+        UtteranceIntent.Instruction => CoreUtteranceIntent.Instruction,
+        UtteranceIntent.Scheduling => CoreUtteranceIntent.Scheduling,
+        UtteranceIntent.Statement => CoreUtteranceIntent.Statement,
+        UtteranceIntent.Filler => CoreUtteranceIntent.Filler,
+        _ => CoreUtteranceIntent.Unknown,
     };
 
     public static CoreGeminiModel ParseGeminiModel(string raw) => raw switch
@@ -87,6 +160,17 @@ internal static class CoreMappings
         "gemini-3.0-flash" => CoreGeminiModel.Gemini3Flash,
         "gemini-3.0-pro" => CoreGeminiModel.Gemini3Pro,
         _ => CoreGeminiModel.Gemini25Flash,
+    };
+
+    /// <summary>Inverse of <see cref="ParseGeminiModel"/>: core model → model-id string.</summary>
+    public static string ToModelId(this CoreGeminiModel model) => model switch
+    {
+        CoreGeminiModel.Gemini25Pro => "gemini-2.5-pro",
+        CoreGeminiModel.Gemini2Flash => "gemini-2.0-flash",
+        CoreGeminiModel.Gemini25FlashLite => "gemini-2.5-flash-lite",
+        CoreGeminiModel.Gemini3Flash => "gemini-3.0-flash",
+        CoreGeminiModel.Gemini3Pro => "gemini-3.0-pro",
+        _ => "gemini-2.5-flash",
     };
 
     private static CoreMeetingType ParseMeetingType(string raw) => raw switch
@@ -125,7 +209,10 @@ internal static class CoreMappings
         "situational" => CoreQuestionCategory.Situational,
         "competency" => CoreQuestionCategory.Competency,
         "role-play" or "roleplay" => CoreQuestionCategory.Roleplay,
-        "small talk" => CoreQuestionCategory.SmallTalk,
+        "small talk" or "small_talk" or "smalltalk" => CoreQuestionCategory.SmallTalk,
+        "system design" or "system_design" or "systemdesign" => CoreQuestionCategory.SystemDesign,
+        "case study" or "case_study" or "casestudy" => CoreQuestionCategory.CaseStudy,
+        "culture fit" or "culture_fit" or "culturefit" => CoreQuestionCategory.CultureFit,
         _ => CoreQuestionCategory.Unknown,
     };
 

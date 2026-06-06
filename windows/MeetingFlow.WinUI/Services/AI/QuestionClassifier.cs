@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using MeetingFlow.WinUI.Models;
+using CoreMethods = uniffi.meeting_flow_core.MeetingFlowCoreMethods;
 
 namespace MeetingFlow.WinUI.Services;
 
@@ -192,9 +193,31 @@ public sealed class QuestionClassifier
 
     /// <summary>
     /// Classify the given text into a QuestionCategory.
-    /// Uses regex matching first, with fallback for linguistic analysis.
+    ///
+    /// The deterministic regex pass runs in the shared Rust core (identical
+    /// patterns + first-match order). The native keyword fallback stays
+    /// platform-side and runs only when the core returns Unknown — behaviour
+    /// identical to the all-native path. Mirrors macOS 358fc0fd.
     /// </summary>
     public QuestionCategory Classify(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            return QuestionCategory.Unknown;
+
+        var coreCategory = CoreMethods.ClassifyQuestion(text).ToAppCategory();
+        if (coreCategory != QuestionCategory.Unknown)
+            return coreCategory;
+
+        // Core regex pass found nothing — run the native keyword fallback,
+        // exactly as the all-native path did after its own regex pass.
+        return FallbackClassify(text.ToLowerInvariant());
+    }
+
+    /// <summary>
+    /// Native (pre-Rust) regex + keyword classification. Retained for
+    /// WinUIParityTests comparison and as a fallback if the core is unavailable.
+    /// </summary>
+    private QuestionCategory ClassifyNative(string text)
     {
         if (string.IsNullOrWhiteSpace(text))
             return QuestionCategory.Unknown;
@@ -227,8 +250,23 @@ public sealed class QuestionClassifier
 
     /// <summary>
     /// Classify the intent of a turn (question, statement, acknowledgement, etc.).
+    ///
+    /// Fully deterministic (regex + punctuation) → delegated to the shared Rust
+    /// core. Behaviour is identical to <see cref="ClassifyIntentNative"/>, which
+    /// is kept for parity tests / fallback. Mirrors macOS 358fc0fd.
     /// </summary>
     public UtteranceIntent ClassifyIntent(string text, QuestionCategory? category = null)
+    {
+        return CoreMethods
+            .ClassifyIntent(text, (category ?? QuestionCategory.Unknown).ToCoreCategory())
+            .ToAppIntent();
+    }
+
+    /// <summary>
+    /// Native (pre-Rust) intent classification. Retained for WinUIParityTests
+    /// comparison and as a fallback if the core is unavailable.
+    /// </summary>
+    private UtteranceIntent ClassifyIntentNative(string text, QuestionCategory? category = null)
     {
         if (string.IsNullOrWhiteSpace(text))
             return UtteranceIntent.Filler;

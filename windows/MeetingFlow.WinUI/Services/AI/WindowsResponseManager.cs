@@ -386,6 +386,13 @@ internal sealed class WindowsResponseManager : IDisposable
             {
                 responseText = BuildOfflineFallback(question, analysis);
             }
+            else
+            {
+                // Sanitize the user-visible model output via the shared Rust core
+                // (byte-exact port of ResponseOutputSanitizer.sanitize). Mirrors
+                // macOS 82bb816c. HTTP/streaming stays native above.
+                responseText = MeetingFlowCoreMethods.SanitizeResponseOutput(responseText);
+            }
 
             int inputTokens = streamResult.Usage?.PromptTokens ?? EstimateTokens(prompt, detectedLanguage);
             int outputTokens = streamResult.Usage?.CandidateTokens ?? EstimateTokens(responseText, detectedLanguage);
@@ -1401,29 +1408,36 @@ Recent Conversation:
 
             try
             {
-                var chunk = JsonSerializer.Deserialize<JsonElement>(jsonStr);
-                if (TryExtractUsageMetadata(chunk, out var chunkUsage))
+                // Delegate the per-chunk SSE parse (joined candidate text + usage)
+                // to the shared Rust core (byte-exact port). Returns null only on
+                // invalid JSON; otherwise text is the joined candidate parts (empty
+                // when absent) and usage is parsed when present. HTTP/streaming and
+                // incremental token publishing stay native. Mirrors macOS 8d477f5f.
+                var parsed = MeetingFlowCoreMethods.ParseSseChunk(jsonStr);
+                if (parsed is null)
                 {
-                    usage = chunkUsage;
+                    continue;
                 }
-                if (chunk.TryGetProperty("candidates", out var candidates) && candidates.GetArrayLength() > 0)
+
+                if (parsed.usage is { } coreUsage)
                 {
-                    var first = candidates[0];
-                    if (first.TryGetProperty("content", out var content) &&
-                        content.TryGetProperty("parts", out var parts) &&
-                        parts.GetArrayLength() > 0 &&
-                        parts[0].TryGetProperty("text", out var text))
+                    usage = new UsageMetadata(
+                        coreUsage.promptTokenCount,
+                        coreUsage.candidatesTokenCount,
+                        coreUsage.totalTokenCount);
+                }
+
+                var tokenText = parsed.text;
+                if (!string.IsNullOrEmpty(tokenText))
+                {
+                    streamBuilder.Append(tokenText);
+                    // Guard against an unbounded/compromised stream growing memory without limit.
+                    if (streamBuilder.Length > AppConfig.MaxStreamedResponseCharacters)
                     {
-                        var tokenText = text.GetString() ?? string.Empty;
-                        streamBuilder.Append(tokenText);
-                        // Guard against an unbounded/compromised stream growing memory without limit.
-                        if (streamBuilder.Length > AppConfig.MaxStreamedResponseCharacters)
-                        {
-                            AppLogger.AI.Warning("Streamed response exceeded max size cap; truncating.");
-                            break;
-                        }
-                        EventBus.Shared.PublishResponseToken(tokenText);
+                        AppLogger.AI.Warning("Streamed response exceeded max size cap; truncating.");
+                        break;
                     }
+                    EventBus.Shared.PublishResponseToken(tokenText);
                 }
             }
             catch

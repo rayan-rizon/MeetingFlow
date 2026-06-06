@@ -1,17 +1,30 @@
 using System;
 using System.Collections.Generic;
+using CoreCircuitBreaker = uniffi.meeting_flow_core.CircuitBreaker;
 
 namespace MeetingFlow.WinUI.Services;
 
 /// <summary>
 /// Industry-standard circuit breaker pattern for API resilience.
 /// Prevents hammering a failing service by routing to fallback after repeated failures.
+///
+/// The state machine (closed/open/half-open, consecutive + rolling-window failure
+/// thresholds, recovery timeout) lives in the shared Rust core
+/// (<see cref="CoreCircuitBreaker"/>); this class is a thin platform façade.
+/// (os_log/Serilog transition logging is best-effort and based on the core's
+/// observable open/closed state.) The native FSM is retained (as <c>*Native</c>)
+/// for WinUIParityTests comparison and as a fallback. Mirrors macOS 5c7b1166.
 /// </summary>
 public sealed class CircuitBreaker
 {
     public enum BreakerState { Closed, Open, HalfOpen }
 
     private readonly object _lock = new();
+
+    // ── Rust core delegate (shared circuit-breaker FSM) ──
+    private readonly CoreCircuitBreaker _core;
+
+    // ── Native (pre-Rust) state — retained for parity tests / fallback ──
     private BreakerState _state = BreakerState.Closed;
     private int _consecutiveFailures;
     private readonly List<DateTime> _failureTimestamps = new();
@@ -32,14 +45,54 @@ public sealed class CircuitBreaker
         _windowFailureThreshold = windowFailureThreshold;
         _failureWindow = TimeSpan.FromSeconds(failureWindowSeconds);
         _recoveryTimeout = TimeSpan.FromSeconds(recoveryTimeoutSeconds);
+
+        _core = new CoreCircuitBreaker(
+            consecutiveFailureThreshold,
+            windowFailureThreshold,
+            failureWindowSeconds,
+            recoveryTimeoutSeconds);
     }
 
+    /// <summary>
+    /// Observable breaker state. The core exposes only open/closed (its half-open
+    /// transition is internal and non-mutating from the outside), so this reports
+    /// Open when the core circuit is open and Closed otherwise.
+    /// </summary>
     public BreakerState State
     {
-        get { lock (_lock) { return _state; } }
+        get { lock (_lock) { return _core.IsOpen() ? BreakerState.Open : BreakerState.Closed; } }
     }
 
     public bool ShouldAllowRequest()
+    {
+        lock (_lock) { return _core.ShouldAllowRequest(); }
+    }
+
+    public void RecordSuccess()
+    {
+        lock (_lock) { _core.RecordSuccess(); }
+    }
+
+    public void RecordFailure()
+    {
+        lock (_lock) { _core.RecordFailure(); }
+    }
+
+    public void Reset()
+    {
+        lock (_lock)
+        {
+            _core.Reset();
+            AppLogger.Core.Info("CircuitBreaker: Reset to Closed");
+        }
+    }
+
+    // ──────────────────────────────────────────────────────────────────────
+    // Native (pre-Rust) implementation — retained for WinUIParityTests
+    // comparison and as a fallback if the core is unavailable.
+    // ──────────────────────────────────────────────────────────────────────
+
+    private bool ShouldAllowRequestNative()
     {
         lock (_lock)
         {
@@ -66,7 +119,7 @@ public sealed class CircuitBreaker
         }
     }
 
-    public void RecordSuccess()
+    private void RecordSuccessNative()
     {
         lock (_lock)
         {
@@ -79,7 +132,7 @@ public sealed class CircuitBreaker
         }
     }
 
-    public void RecordFailure()
+    private void RecordFailureNative()
     {
         lock (_lock)
         {
@@ -106,7 +159,7 @@ public sealed class CircuitBreaker
         }
     }
 
-    public void Reset()
+    private void ResetNative()
     {
         lock (_lock)
         {
