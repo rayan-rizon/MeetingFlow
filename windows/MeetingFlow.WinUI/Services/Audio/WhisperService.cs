@@ -41,6 +41,7 @@ public sealed class WhisperService : IDisposable
     private string _loadedPreferenceKey = string.Empty;
     private string _loadedLanguageKey = string.Empty;
     private readonly SemaphoreSlim _initLock = new(1, 1);
+    private readonly SemaphoreSlim _transcriptionLock = new(1, 1);
 
     private readonly string _modelDirectory;
 
@@ -60,16 +61,11 @@ public sealed class WhisperService : IDisposable
     {
         ThrowIfDisposed();
 
-        var preferredModel = NormalizePreference(AppPreferences.Shared.SelectedWhisperModel);
         var preferredLanguage = AppPreferences.Shared.MeetingAudioLanguage;
         var languageCode = MapLanguageCode(preferredLanguage);
-
-        // Force distil-large-v3 for non-Latin scripts (Bengali, Hindi, Arabic, etc.)
-        // Smaller models cannot output native script — they only romanize.
-        if (NonLatinLanguageCodes.Contains(languageCode))
-        {
-            preferredModel = "distil-large-v3";
-        }
+        var preferredModel = ResolveEffectiveModelPreference(
+            AppPreferences.Shared.SelectedWhisperModel,
+            languageCode);
 
         var modelType = ResolveModelType(preferredModel);
         var modelPath = BuildModelPath(preferredModel);
@@ -131,9 +127,14 @@ public sealed class WhisperService : IDisposable
             return (string.Empty, 0f);
         }
 
+        var languageCode = MapLanguageCode(AppPreferences.Shared.MeetingAudioLanguage);
+        var effectiveModel = ResolveEffectiveModelPreference(
+            AppPreferences.Shared.SelectedWhisperModel,
+            languageCode);
+
         if (!_isInitialized ||
-            !string.Equals(_loadedPreferenceKey, NormalizePreference(AppPreferences.Shared.SelectedWhisperModel), StringComparison.OrdinalIgnoreCase) ||
-            !string.Equals(_loadedLanguageKey, MapLanguageCode(AppPreferences.Shared.MeetingAudioLanguage), StringComparison.OrdinalIgnoreCase))
+            !string.Equals(_loadedPreferenceKey, effectiveModel, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(_loadedLanguageKey, languageCode, StringComparison.OrdinalIgnoreCase))
         {
             await InitializeAsync();
         }
@@ -143,25 +144,33 @@ public sealed class WhisperService : IDisposable
             throw new InvalidOperationException("WhisperService not initialized. Call InitializeAsync first.");
         }
 
-        var segments = new List<string>();
-        float totalProb = 0f;
-        int segmentCount = 0;
-
-        await foreach (var segment in _processor.ProcessAsync(samples))
+        await _transcriptionLock.WaitAsync();
+        try
         {
-            if (string.IsNullOrWhiteSpace(segment.Text))
+            var segments = new List<string>();
+            float totalProb = 0f;
+            int segmentCount = 0;
+
+            await foreach (var segment in _processor.ProcessAsync(samples))
             {
-                continue;
+                if (string.IsNullOrWhiteSpace(segment.Text))
+                {
+                    continue;
+                }
+
+                segments.Add(segment.Text.Trim());
+                totalProb += segment.Probability;
+                segmentCount += 1;
             }
 
-            segments.Add(segment.Text.Trim());
-            totalProb += segment.Probability;
-            segmentCount += 1;
+            string text = string.Join(" ", segments);
+            float confidence = segmentCount > 0 ? totalProb / segmentCount : 0f;
+            return (text, confidence);
         }
-
-        string text = string.Join(" ", segments);
-        float confidence = segmentCount > 0 ? totalProb / segmentCount : 0f;
-        return (text, confidence);
+        finally
+        {
+            _transcriptionLock.Release();
+        }
     }
 
     /// <summary>
@@ -229,6 +238,7 @@ public sealed class WhisperService : IDisposable
         _disposed = true;
         ResetProcessor();
         _initLock.Dispose();
+        _transcriptionLock.Dispose();
     }
 
     private static string NormalizePreference(string? raw)
@@ -240,6 +250,11 @@ public sealed class WhisperService : IDisposable
 
         return raw.Trim().ToLowerInvariant();
     }
+
+    internal static string ResolveEffectiveModelPreference(string? selectedModel, string languageCode)
+        => NonLatinLanguageCodes.Contains(languageCode)
+            ? "distil-large-v3"
+            : NormalizePreference(selectedModel);
 
     private static GgmlType ResolveModelType(string preference) => preference switch
     {
@@ -262,44 +277,80 @@ public sealed class WhisperService : IDisposable
     private async Task DownloadModelAsync(GgmlType modelType, string modelPath, string preferredModel, Action<double>? onProgress)
     {
         string tempPath = modelPath + ".tmp";
-        long existingLength = File.Exists(tempPath) ? new FileInfo(tempPath).Length : 0;
-
-        EnsureEnoughDiskSpace(modelPath, preferredModel, existingLength);
+        EnsureEnoughDiskSpace(modelPath, preferredModel, existingLength: 0);
 
         try
         {
             using var httpClient = new HttpClient();
             var downloader = new WhisperGgmlDownloader(httpClient);
             using var modelStream = await downloader.GetGgmlModelAsync(modelType);
-
-            long totalBytes = modelStream.CanSeek ? modelStream.Length : -1L;
-            if (existingLength > 0 && totalBytes > 0 && existingLength < totalBytes && modelStream.CanSeek)
-            {
-                modelStream.Seek(existingLength, SeekOrigin.Begin);
-            }
-            else if (existingLength > 0 && totalBytes > 0 && existingLength >= totalBytes)
+            await StoreModelStreamAsync(modelStream, modelPath, onProgress);
+        }
+        catch
+        {
+            if (File.Exists(tempPath) && new FileInfo(tempPath).Length == 0)
             {
                 File.Delete(tempPath);
+            }
+            throw;
+        }
+    }
+
+    internal static async Task StoreModelStreamAsync(
+        Stream modelStream,
+        string modelPath,
+        Action<double>? onProgress = null)
+    {
+        string? directory = Path.GetDirectoryName(modelPath);
+        if (!string.IsNullOrEmpty(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        string tempPath = modelPath + ".tmp";
+        long existingLength = File.Exists(tempPath) ? new FileInfo(tempPath).Length : 0;
+        long totalBytes = TryGetStreamLength(modelStream);
+        FileMode writeMode = FileMode.Create;
+
+        if (existingLength > 0 && totalBytes > 0 && modelStream.CanSeek)
+        {
+            if (existingLength == totalBytes)
+            {
+                PromoteCompletedDownload(tempPath, modelPath);
+                onProgress?.Invoke(1.0);
+                return;
+            }
+
+            if (existingLength < totalBytes)
+            {
+                modelStream.Seek(existingLength, SeekOrigin.Begin);
+                writeMode = FileMode.Append;
+                onProgress?.Invoke((double)existingLength / totalBytes);
+            }
+            else
+            {
                 existingLength = 0;
             }
+        }
+        else
+        {
+            // HTTP response streams are normally non-seekable and expose no reliable length.
+            // Appending a fresh response to an old partial duplicates the model on every retry.
+            existingLength = 0;
+        }
 
-            await using var fileStream = new FileStream(
-                tempPath,
-                FileMode.Append,
-                FileAccess.Write,
-                FileShare.None,
-                81920,
-                useAsync: true);
+        var buffer = new byte[81920];
+        long bytesRead = existingLength;
 
-            var buffer = new byte[81920];
-            long bytesRead = existingLength;
+        await using (var fileStream = new FileStream(
+            tempPath,
+            writeMode,
+            FileAccess.Write,
+            FileShare.None,
+            buffer.Length,
+            useAsync: true))
+        {
             int read;
-
-            if (totalBytes > 0 && existingLength > 0)
-            {
-                onProgress?.Invoke(Math.Min(1.0, (double)existingLength / totalBytes));
-            }
-
             while ((read = await modelStream.ReadAsync(buffer.AsMemory(0, buffer.Length))) > 0)
             {
                 await fileStream.WriteAsync(buffer.AsMemory(0, read));
@@ -311,23 +362,39 @@ public sealed class WhisperService : IDisposable
             }
 
             await fileStream.FlushAsync();
-
-            if (File.Exists(modelPath))
-            {
-                File.Delete(modelPath);
-            }
-
-            File.Move(tempPath, modelPath);
-            onProgress?.Invoke(1.0);
         }
-        catch
+
+        // The temporary file must be closed before promotion. Moving it inside the
+        // await-using scope causes Windows ERROR_SHARING_VIOLATION on every first run.
+        PromoteCompletedDownload(tempPath, modelPath);
+        onProgress?.Invoke(1.0);
+    }
+
+    private static long TryGetStreamLength(Stream stream)
+    {
+        if (!stream.CanSeek)
         {
-            if (File.Exists(tempPath) && new FileInfo(tempPath).Length == 0)
-            {
-                File.Delete(tempPath);
-            }
-            throw;
+            return -1;
         }
+
+        try
+        {
+            return stream.Length;
+        }
+        catch (NotSupportedException)
+        {
+            return -1;
+        }
+    }
+
+    private static void PromoteCompletedDownload(string tempPath, string modelPath)
+    {
+        if (File.Exists(modelPath))
+        {
+            File.Delete(modelPath);
+        }
+
+        File.Move(tempPath, modelPath);
     }
 
     private static void EnsureEnoughDiskSpace(string modelPath, string preferredModel, long existingLength)

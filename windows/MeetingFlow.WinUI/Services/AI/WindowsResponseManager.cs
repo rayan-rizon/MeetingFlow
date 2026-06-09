@@ -114,7 +114,13 @@ internal sealed class WindowsResponseManager : IDisposable
     private long _totalLatencyMs;
     private int _latencyCount;
     private bool _currentSessionSaved;  // prevents double publish on successive SaveAndReset
+    private DateTime _sessionStartedAtUtc = DateTime.UtcNow;
 
+    public void BeginSession()
+    {
+        _sessionStartedAtUtc = DateTime.UtcNow;
+        _currentSessionSaved = false;
+    }
 
     public async Task HandleTurnAsync(TranscriptionEvent evt)
     {
@@ -183,6 +189,7 @@ internal sealed class WindowsResponseManager : IDisposable
                 CandidateResponses    = _sessionTurns.Count(t => t.Speaker == "candidate"),
                 AiResponsesGenerated  = _sessionTurns.Count(t => !string.IsNullOrWhiteSpace(t.AiResponse)),
                 AvgCandidateWordCount = ComputeAvgCandidateWordCount(_sessionTurns),
+                AvgConfidence         = ComputeAvgInterviewerConfidence(_sessionTurns),
                 TotalInputTokens      = _totalInputTokens,
                 TotalOutputTokens     = _totalOutputTokens,
                 EstimatedCost         = SessionCost,
@@ -198,6 +205,7 @@ internal sealed class WindowsResponseManager : IDisposable
                 ProfileName    = profileName,
                 Role           = role,
                 Industry       = industry,
+                StartedAt      = _sessionStartedAtUtc,
                 Turns          = _sessionTurns.ToList(),
                 TotalResponses = sessionReport.AiResponsesGenerated,
                 EndedAt        = DateTime.UtcNow,
@@ -231,6 +239,7 @@ internal sealed class WindowsResponseManager : IDisposable
         _totalLatencyMs = 0;
         _latencyCount = 0;
         _currentSessionSaved = false;
+        _sessionStartedAtUtc = DateTime.UtcNow;
     }
 
     public void Clear()
@@ -487,6 +496,15 @@ internal sealed class WindowsResponseManager : IDisposable
         if (candidateTurns.Count == 0) return 0;
         int totalWords = candidateTurns.Sum(t => t.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length);
         return totalWords / candidateTurns.Count;
+    }
+
+    private static float ComputeAvgInterviewerConfidence(IEnumerable<ConversationTurn> turns)
+    {
+        var values = turns
+            .Where(t => t.Speaker == "interviewer" && t.Confidence > 0)
+            .Select(t => t.Confidence)
+            .ToList();
+        return values.Count > 0 ? (float)values.Average() : 0;
     }
 
     private void CancelPendingWork()

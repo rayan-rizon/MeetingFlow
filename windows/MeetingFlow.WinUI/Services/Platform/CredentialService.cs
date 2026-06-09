@@ -7,19 +7,75 @@ namespace MeetingFlow.WinUI.Services;
 /// <summary>
 /// Secure credential storage using the Windows Credential Manager (DPAPI-backed).
 /// Windows equivalent of KeychainService.swift (SecItem APIs) on macOS.
+///
+/// The Credential Manager caps each credential blob at 2560 bytes (1280 UTF-16 chars).
+/// Supabase access-token JWTs exceed that, so values are stored in chunks: chunk 0 under
+/// "key", chunk i under "key#i". Read() reassembles until a chunk is absent. This keeps the
+/// macOS Keychain parity (which has no such limit) — without it, large tokens silently fail
+/// to persist (CredWrite err 1783) and sessions don't survive a restart.
 /// </summary>
 public sealed class CredentialService
 {
     private const string TargetPrefix = "MeetingFlow_";
 
+    // 1280 chars (2560 bytes) is the hard limit; 1200 leaves headroom for safety.
+    private const int MaxChunkChars = 1200;
+
     public static bool Save(string key, string value)
     {
-        var target = TargetPrefix + key;
+        // Clear any previous value (which may have spanned more chunks than this one).
+        DeleteChunks(key);
 
+        int chunkCount = Math.Max(1, (value.Length + MaxChunkChars - 1) / MaxChunkChars);
+        for (int i = 0; i < chunkCount; i++)
+        {
+            int start = i * MaxChunkChars;
+            var part = value.Substring(start, Math.Min(MaxChunkChars, value.Length - start));
+            if (!SaveRaw(ChunkKey(key, i), part))
+            {
+                DeleteChunks(key); // don't leave a half-written value
+                return false;
+            }
+        }
+        return true;
+    }
+
+    public static string? Read(string key)
+    {
+        var first = ReadRaw(ChunkKey(key, 0));
+        if (first is null) return null;
+
+        var sb = new StringBuilder(first);
+        for (int i = 1; ReadRaw(ChunkKey(key, i)) is string next; i++)
+            sb.Append(next);
+        return sb.ToString();
+    }
+
+    public static bool Delete(string key) => DeleteChunks(key);
+
+    public static bool Exists(string key) => ReadRaw(ChunkKey(key, 0)) is not null;
+
+    // ── Chunking helpers ────────────────────────────────────
+
+    // Chunk 0 keeps the plain key (so non-chunked legacy values still read); i>0 gets a suffix.
+    private static string ChunkKey(string key, int index) => index == 0 ? key : $"{key}#{index}";
+
+    private static bool DeleteChunks(string key)
+    {
+        bool any = false;
+        for (int i = 0; NativeMethods.CredDelete(TargetPrefix + ChunkKey(key, i), CredType.Generic, 0); i++)
+            any = true;
+        return any;
+    }
+
+    // ── Single-blob primitives ──────────────────────────────
+
+    private static bool SaveRaw(string key, string value)
+    {
         var cred = new NativeCredential
         {
             Type = CredType.Generic,
-            TargetName = target,
+            TargetName = TargetPrefix + key,
             CredentialBlobSize = (uint)(value.Length * 2),
             CredentialBlob = Marshal.StringToCoTaskMemUni(value),
             Persist = CredPersist.LocalMachine,
@@ -31,11 +87,9 @@ public sealed class CredentialService
         return result;
     }
 
-    public static string? Read(string key)
+    private static string? ReadRaw(string key)
     {
-        var target = TargetPrefix + key;
-
-        if (!NativeMethods.CredRead(target, CredType.Generic, 0, out IntPtr credPtr))
+        if (!NativeMethods.CredRead(TargetPrefix + key, CredType.Generic, 0, out IntPtr credPtr))
             return null;
 
         try
@@ -51,13 +105,6 @@ public sealed class CredentialService
             NativeMethods.CredFree(credPtr);
         }
     }
-
-    public static bool Delete(string key)
-    {
-        return NativeMethods.CredDelete(TargetPrefix + key, CredType.Generic, 0);
-    }
-
-    public static bool Exists(string key) => Read(key) is not null;
 
     // ── Native Interop ──────────────────────────────────────
 

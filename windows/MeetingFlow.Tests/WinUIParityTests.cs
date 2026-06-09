@@ -1,5 +1,6 @@
 using Xunit;
 
+using MeetingFlow.WinUI.Models;
 using WpfServices = MeetingFlow.WinUI.Services;
 using WinUiServices = MeetingFlow.WinUI.Services;
 
@@ -7,6 +8,40 @@ namespace MeetingFlow.Tests;
 
 public sealed class WinUiParityTests
 {
+    [Fact]
+    public void SessionSpeakerMapping_UsesReportCompatibleInterviewerRole()
+    {
+        Assert.Equal("interviewer", WinUiServices.CoreMappings.ToSessionSpeaker(SpeakerLabel.Interviewer));
+        Assert.Equal("candidate", WinUiServices.CoreMappings.ToSessionSpeaker(SpeakerLabel.Candidate));
+    }
+
+    [Fact]
+    public void MeetingReportBuild_PreservesSessionDurationAndQuestionCount()
+    {
+        var started = DateTime.UtcNow.AddSeconds(-95);
+        var session = new WinUiServices.MeetingSession
+        {
+            StartedAt = started,
+            EndedAt = started.AddSeconds(95),
+            Turns =
+            [
+                new WinUiServices.ConversationTurn
+                {
+                    Speaker = "interviewer",
+                    Text = "What is dependency injection?",
+                    Confidence = 0.9f,
+                    Category = "technical"
+                }
+            ]
+        };
+
+        var report = MeetingReportModel.Build(session, avgConfidence: 0.9f);
+
+        Assert.Equal(95, report.DurationSeconds);
+        Assert.Equal(1, report.InterviewerQuestions);
+        Assert.Equal(0.9f, report.AvgConfidence);
+    }
+
     [Fact]
     public void DetectIntentLabel_ProducesIdenticalResultsBetweenWpfAndWinUi()
     {

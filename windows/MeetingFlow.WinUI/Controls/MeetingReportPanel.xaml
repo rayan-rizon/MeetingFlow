@@ -279,7 +279,12 @@
                         </Grid>
 
                         <!-- Labels row -->
-                        <StackPanel Orientation="Horizontal" Spacing="16">
+                        <Grid ColumnSpacing="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
                             <StackPanel Orientation="Horizontal" Spacing="5">
                                 <Border Width="8" Height="8" CornerRadius="4">
                                     <Border.Background>
@@ -292,7 +297,7 @@
                                            FontFamily="Segoe UI Variable Small"
                                            Foreground="{StaticResource TextSecondary}"/>
                             </StackPanel>
-                            <StackPanel Orientation="Horizontal" Spacing="5">
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5">
                                 <Border Width="8" Height="8" CornerRadius="4">
                                     <Border.Background>
                                         <SolidColorBrush Color="#6610B981"/>
@@ -305,11 +310,14 @@
                                            Foreground="{StaticResource TextSecondary}"/>
                             </StackPanel>
                             <TextBlock x:Name="BalanceWordsLabel"
+                                       Grid.Column="2"
                                        Text=""
                                        FontSize="10"
                                        FontFamily="Segoe UI Variable Small"
-                                       Foreground="{StaticResource TextDimmed}"/>
-                        </StackPanel>
+                                       Foreground="{StaticResource TextDimmed}"
+                                       TextTrimming="CharacterEllipsis"
+                                       HorizontalAlignment="Right"/>
+                        </Grid>
                     </StackPanel>
 
                     <!-- ── QUESTION BREAKDOWN ── -->
@@ -474,9 +482,15 @@
                         </StackPanel>
 
                         <!-- Mini-stats row -->
-                        <StackPanel Orientation="Horizontal" Spacing="24">
+                        <Grid ColumnSpacing="24">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
                             <!-- Avg Response + color-coded badge -->
-                            <StackPanel Spacing="4">
+                            <StackPanel Grid.Column="1" Spacing="4">
                                 <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                     <TextBlock x:Name="PerfLatency"
                                                Text="—"
@@ -496,7 +510,7 @@
                                            FontFamily="Segoe UI Variable Small"
                                            Foreground="{StaticResource TextSecondary}"/>
                             </StackPanel>
-                            <StackPanel Spacing="4">
+                            <StackPanel Grid.Column="2" Spacing="4">
                                 <TextBlock x:Name="PerfAiResponses"
                                            Text="—"
                                            FontSize="13" FontWeight="SemiBold"
@@ -507,7 +521,7 @@
                                            FontFamily="Segoe UI Variable Small"
                                            Foreground="{StaticResource TextSecondary}"/>
                             </StackPanel>
-                            <StackPanel Spacing="4">
+                            <StackPanel Grid.Column="3" Spacing="4">
                                 <TextBlock x:Name="PerfTokens"
                                            Text="—"
                                            FontSize="13" FontWeight="SemiBold"
@@ -529,7 +543,7 @@
                                            FontFamily="Segoe UI Variable Small"
                                            Foreground="{StaticResource TextSecondary}"/>
                             </StackPanel>
-                        </StackPanel>
+                        </Grid>
                     </StackPanel>
 
                 </StackPanel>

@@ -39,6 +39,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     private string _tokenCountText = string.Empty;
     private string _statusText = "Ready";
     private bool _isListening;
+    private bool _isMeetingTransitioning;
     private bool _isSpeechDetected;
     private bool _isGenerating;
     private bool _isLoadingFollowUps;
@@ -162,6 +163,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         // the running overlay updates LIVE — e.g. TranscriptFontSize slider, FocusMode,
         // StealthMode, TeleprompterMode, MetronomeEnabled, AutoSuggest, OverlayOpacity.
         AppPreferences.Shared.PropertyChanged += HandlePreferencesChanged;
+        SupabaseService.Shared.PropertyChanged += HandleAuthStateChanged;
     }
 
     private void HandlePreferencesChanged(object? sender, PropertyChangedEventArgs e)
@@ -184,6 +186,24 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
                 OnPropertyChanged(e.PropertyName);
                 break;
         }
+    }
+
+    private void HandleAuthStateChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (!string.IsNullOrEmpty(e.PropertyName) &&
+            e.PropertyName != nameof(SupabaseService.IsAuthenticated) &&
+            e.PropertyName != nameof(SupabaseService.IsLoading) &&
+            e.PropertyName != nameof(SupabaseService.CurrentUser))
+            return;
+
+        OnPropertyChanged(nameof(IsAuthenticated));
+        OnPropertyChanged(nameof(IsAuthLoading));
+        OnPropertyChanged(nameof(ShowAuthLoading));
+        OnPropertyChanged(nameof(ShowSignIn));
+        OnPropertyChanged(nameof(ShowMeetingButton));
+        OnPropertyChanged(nameof(CurrentUserEmail));
+        OnPropertyChanged(nameof(MeetingButtonText));
+        OnPropertyChanged(nameof(MeetingButtonIsListening));
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -555,6 +575,22 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>True while auth state is loading (spinner state in macOS ControlBarView).</summary>
     public bool IsAuthLoading => SupabaseService.Shared.IsLoading;
 
+    internal static (bool Loading, bool SignedOut, bool SignedIn) ResolveAuthControlVisibility(
+        bool isLoading,
+        bool isAuthenticated) =>
+        isLoading ? (true, false, false) :
+        isAuthenticated ? (false, false, true) :
+        (false, true, false);
+
+    public bool ShowAuthLoading =>
+        ResolveAuthControlVisibility(IsAuthLoading, IsAuthenticated).Loading;
+
+    public bool ShowSignIn =>
+        ResolveAuthControlVisibility(IsAuthLoading, IsAuthenticated).SignedOut;
+
+    public bool ShowMeetingButton =>
+        ResolveAuthControlVisibility(IsAuthLoading, IsAuthenticated).SignedIn;
+
     /// <summary>Email of the signed-in user; shown in Settings flyout.</summary>
     public string CurrentUserEmail => SupabaseService.Shared.CurrentUser?.Email ?? string.Empty;
 
@@ -567,11 +603,12 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     // ── ControlBar: Meeting button text/state ────────────────
     // macOS: "Start Meeting" / "Stop Meeting" capsule, orange / red
     public string MeetingButtonText =>
-        !IsAuthenticated ? "Sign In" :
         IsAuthLoading ? "Connecting..." :
+        !IsAuthenticated ? "Sign In" :
         IsListening ? "Stop Meeting" : "Start Meeting";
 
     public bool MeetingButtonIsListening => IsListening && IsAuthenticated;
+    public bool CanToggleMeeting => !_isMeetingTransitioning;
 
     // ── ControlBar: Silence Coach heading ───────────────────
     // macOS dynamically switches: "SUGGESTED FOLLOW-UPS" vs "YOU MIGHT EXPLORE"
@@ -940,10 +977,17 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             return;
         }
 
+        if (_isMeetingTransitioning)
+        {
+            return;
+        }
+
         // Ask the App composition root (which owns the MeetingSessionService) to
         // start/stop capture. IsListening is then driven by the SessionEvent
         // (Started/Stopped) in HandleSessionEvent, keeping UI and pipeline in sync.
         var shouldStart = !IsListening;
+        _isMeetingTransitioning = true;
+        OnPropertyChanged(nameof(CanToggleMeeting));
         StatusText = shouldStart ? "Starting…" : "Stopping…";
         EventBus.Shared.PublishMeetingToggleRequested(shouldStart);
     }
@@ -1252,6 +1296,9 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     private void HandleSessionEvent(SessionEvent evt)
     {
+        _isMeetingTransitioning = false;
+        OnPropertyChanged(nameof(CanToggleMeeting));
+
         switch (evt.Type)
         {
             case SessionEventType.Started:
@@ -1405,6 +1452,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         EventBus.Shared.OnNetworkStatusChanged -= HandleNetworkStatusChanged;
         EventBus.Shared.OnMeetingReportReady -= PresentReport;
         AppPreferences.Shared.PropertyChanged -= HandlePreferencesChanged;
+        SupabaseService.Shared.PropertyChanged -= HandleAuthStateChanged;
         TranscriptItems.CollectionChanged -= HandleTranscriptItemsChanged;
     }
 }

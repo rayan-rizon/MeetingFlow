@@ -56,10 +56,22 @@
 
             <!-- Page title style (macOS large title parity) -->
             <Style x:Key="PageTitle" TargetType="TextBlock">
-                <Setter Property="FontSize" Value="22"/>
+                <Setter Property="FontSize" Value="18"/>
                 <Setter Property="FontWeight" Value="Bold"/>
                 <Setter Property="FontFamily" Value="Segoe UI Variable Display"/>
                 <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
+            </Style>
+
+            <!-- Compact controls so the page reads at macOS scale (WinUI defaults are chunkier). -->
+            <Style TargetType="ComboBox">
+                <Setter Property="MinHeight" Value="30"/>
+                <Setter Property="FontSize" Value="13"/>
+                <Setter Property="Padding" Value="10,4,10,4"/>
+                <Setter Property="CornerRadius" Value="8"/>
+            </Style>
+            <Style TargetType="TextBox">
+                <Setter Property="MinHeight" Value="30"/>
+                <Setter Property="FontSize" Value="13"/>
             </Style>
 
             <!-- Sidebar nav text style — macOS sidebar parity -->
@@ -241,24 +253,23 @@
                       x:Name="ContentScrollViewer"
                       VerticalScrollBarVisibility="Auto"
                       Background="Transparent">
-            <Grid x:Name="ContentGrid" Margin="28,40,28,24">
+            <Grid x:Name="ContentGrid" Margin="28,22,28,24">
 
                 <!-- ══════════════════════════════════════════════ -->
                 <!-- 0: Interview Setup (macOS parity)             -->
                 <!-- ══════════════════════════════════════════════ -->
-                <StackPanel Spacing="14"
+                <StackPanel Spacing="10"
                             VerticalAlignment="Top"
                             Visibility="{x:Bind IsTabVisible(ViewModel.SelectedTabIndex, 0), Mode=OneWay}">
                     <!-- Header with icon -->
-                    <StackPanel Orientation="Horizontal" Spacing="12">
-                        <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE77B;" FontSize="24" Foreground="{StaticResource AccentBlue}"/>
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE77B;" FontSize="20" Foreground="{StaticResource AccentBlue}"/>
                         <TextBlock Text="Interview Setup" Style="{StaticResource PageTitle}"/>
                     </StackPanel>
 
                     <!-- SMART PROFILE FILL -->
-                    <Border Style="{StaticResource GlassCard}">
+                    <controls:ModernSettingsSection Title="Smart Profile Fill" IconGlyph="">
                         <StackPanel Spacing="12">
-                            <TextBlock Text="SMART PROFILE FILL" Style="{StaticResource SectionHeader}"/>
                             <TextBlock Text="Upload your resume or LinkedIn profile. We'll extract your details automatically."
                                        FontSize="13"
                                        Foreground="{StaticResource TextSecondary}"
@@ -315,12 +326,11 @@
                                        TextWrapping="Wrap"
                                        Visibility="Collapsed"/>
                         </StackPanel>
-                    </Border>
+                    </controls:ModernSettingsSection>
 
                     <!-- TARGET JOB DETAILS -->
-                    <Border Style="{StaticResource GlassCard}">
+                    <controls:ModernSettingsSection Title="Target Job Details" IconGlyph="">
                         <StackPanel Spacing="12">
-                            <TextBlock Text="TARGET JOB DETAILS" Style="{StaticResource SectionHeader}"/>
 
                             <StackPanel Spacing="10">
                                 <TextBlock Text="Job Post URL (Optional)" FontSize="13" Foreground="{StaticResource TextSecondary}"/>
@@ -359,15 +369,14 @@
                                           SelectionChanged="MeetingTypeBox_SelectionChanged"
                                           HorizontalAlignment="Stretch"
                                           CornerRadius="8"
-                                          Padding="12,8"/>
+                                          Padding="10,4"/>
                             </StackPanel>
                         </StackPanel>
-                    </Border>
+                    </controls:ModernSettingsSection>
 
                     <!-- AI RESPONSE PERSONA -->
-                    <Border Style="{StaticResource GlassCard}">
+                    <controls:ModernSettingsSection Title="AI Response Persona" IconGlyph="">
                         <StackPanel Spacing="12">
-                            <TextBlock Text="AI RESPONSE PERSONA" Style="{StaticResource SectionHeader}"/>
 
                             <StackPanel Spacing="10">
                                 <TextBlock Text="Tone" FontSize="13" Foreground="{StaticResource TextSecondary}"/>
@@ -376,7 +385,7 @@
                                           SelectionChanged="ToneBox_SelectionChanged"
                                           HorizontalAlignment="Stretch"
                                           CornerRadius="8"
-                                          Padding="12,8"/>
+                                          Padding="10,4"/>
                             </StackPanel>
 
                             <StackPanel Spacing="10">
@@ -386,7 +395,7 @@
                                           SelectionChanged="LengthBox_SelectionChanged"
                                           HorizontalAlignment="Stretch"
                                           CornerRadius="8"
-                                          Padding="12,8"/>
+                                          Padding="10,4"/>
                             </StackPanel>
 
                             <Grid ColumnSpacing="16">
@@ -419,12 +428,11 @@
                             </StackPanel>
 
                         </StackPanel>
-                    </Border>
+                    </controls:ModernSettingsSection>
 
                     <!-- LANGUAGE -->
-                    <Border Style="{StaticResource GlassCard}">
+                    <controls:ModernSettingsSection Title="Language" IconGlyph="">
                         <StackPanel Spacing="12">
-                            <TextBlock Text="LANGUAGE" Style="{StaticResource SectionHeader}"/>
 
                             <StackPanel Spacing="10">
                                 <TextBlock Text="Output Language" FontSize="13" Foreground="{StaticResource TextSecondary}"/>
@@ -434,7 +442,7 @@
                                           SelectionChanged="OutputLangBox_SelectionChanged"
                                           HorizontalAlignment="Stretch"
                                           CornerRadius="8"
-                                          Padding="12,8"/>
+                                          Padding="10,4"/>
                             </StackPanel>
 
                             <StackPanel Spacing="10">
@@ -445,24 +453,23 @@
                                           SelectionChanged="MeetingAudioLangBox_SelectionChanged"
                                           HorizontalAlignment="Stretch"
                                           CornerRadius="8"
-                                          Padding="12,8"/>
+                                          Padding="10,4"/>
                             </StackPanel>
                         </StackPanel>
-                    </Border>
+                    </controls:ModernSettingsSection>
                 </StackPanel>
 
                 <!-- ══════════════════════════════════════════════ -->
                 <!-- 1: AI Model Tab                               -->
                 <!-- ══════════════════════════════════════════════ -->
-                <StackPanel Spacing="12"
+                <StackPanel Spacing="10"
                             VerticalAlignment="Top"
                             Visibility="{x:Bind IsTabVisible(ViewModel.SelectedTabIndex, 1), Mode=OneWay}">
                     <TextBlock Text="Audio &amp; Models" Style="{StaticResource PageTitle}"/>
 
                     <!-- Model Selection -->
-                    <Border Style="{StaticResource GlassCard}">
+                    <controls:ModernSettingsSection Title="AI Intelligence" IconGlyph="">
                         <StackPanel Spacing="12">
-                            <TextBlock Text="MODEL SELECTION" Style="{StaticResource SectionHeader}"/>
 
                             <!-- Model cards -->
                             <Border Background="#1A3B82F6" CornerRadius="10" Padding="16" BorderBrush="#333B82F6" BorderThickness="1">
@@ -485,27 +492,36 @@
                                       SelectionChanged="ModelBox_SelectionChanged"
                                       HorizontalAlignment="Stretch"/>
 
-                            <!-- Model quality/speed indicators -->
-                            <Grid ColumnSpacing="16">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <Border Grid.Column="0" Background="#1A22C55E" CornerRadius="8" Padding="12,8">
-                                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
-                                        <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xEC49;" FontSize="14" Foreground="{StaticResource AccentGreen}"/>
-                                        <TextBlock Text="Speed" FontSize="12" Foreground="{StaticResource AccentGreen}" FontWeight="SemiBold"/>
-                                        <TextBlock Text="Fast" FontSize="12" Foreground="{StaticResource TextMuted}"/>
+                            <!-- Model info card: dynamic speed/quality pills + use-case hint + tip
+                                 (macOS AudioModelSettingsView "AI Intelligence" parity) -->
+                            <Border Background="#14808080" CornerRadius="10" Padding="12,10">
+                                <StackPanel Spacing="8">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Border Background="#1A3B82F6" CornerRadius="20" Padding="8,5">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <TextBlock Text="Speed" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}"/>
+                                                <TextBlock Text="{x:Bind ViewModel.SelectedModelSpeed, Mode=OneWay}"
+                                                           FontSize="10" FontWeight="Bold" Foreground="{StaticResource AccentBlue}"/>
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Background="#1A22C55E" CornerRadius="20" Padding="8,5">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <TextBlock Text="Quality" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}"/>
+                                                <TextBlock Text="{x:Bind ViewModel.SelectedModelQuality, Mode=OneWay}"
+                                                           FontSize="10" FontWeight="Bold" Foreground="{StaticResource AccentGreen}"/>
+                                            </StackPanel>
+                                        </Border>
                                     </StackPanel>
-                                </Border>
-                                <Border Grid.Column="1" Background="#1A8B5CF6" CornerRadius="8" Padding="12,8">
-                                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
-                                        <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE735;" FontSize="14" Foreground="{StaticResource AccentPurple}"/>
-                                        <TextBlock Text="Quality" FontSize="12" Foreground="{StaticResource AccentPurple}" FontWeight="SemiBold"/>
-                                        <TextBlock Text="High" FontSize="12" Foreground="{StaticResource TextMuted}"/>
-                                    </StackPanel>
-                                </Border>
-                            </Grid>
+                                    <TextBlock Text="{x:Bind ViewModel.SelectedModelUseCaseHint, Mode=OneWay}"
+                                               FontSize="11" FontWeight="Medium"
+                                               Foreground="{StaticResource TextSecondary}"
+                                               TextWrapping="Wrap"/>
+                                    <TextBlock Text="Tip: Use Flash Lite for lowest latency, Flash for daily use, and Pro for complex reasoning when a slower response is acceptable."
+                                               FontSize="10"
+                                               Foreground="{StaticResource TextMuted}"
+                                               TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
 
                             <!-- Adaptive toggle with visual card -->
                             <Border Background="#1AF6A50D" CornerRadius="10" Padding="16" BorderBrush="#33F6A50D" BorderThickness="1">
@@ -529,12 +545,11 @@
                             <ToggleSwitch Header="Auto-Suggest responses after each question"
                                           IsOn="{x:Bind ViewModel.AutoSuggest, Mode=TwoWay}"/>
                         </StackPanel>
-                    </Border>
+                    </controls:ModernSettingsSection>
 
                     <!-- Speech-to-Text -->
-                    <Border Style="{StaticResource GlassCard}">
+                    <controls:ModernSettingsSection Title="Speech Recognition" IconGlyph="">
                         <StackPanel Spacing="12">
-                            <TextBlock Text="SPEECH-TO-TEXT ENGINE" Style="{StaticResource SectionHeader}"/>
                             <ComboBox x:Name="STTEngineBox" ItemsSource="{x:Bind ViewModel.STTEngineDisplayOptions}"
                                       SelectionChanged="STTEngineBox_SelectionChanged"
                                       HorizontalAlignment="Stretch"/>
@@ -576,12 +591,11 @@
                                              Visibility="{x:Bind ViewModel.IsDownloadingWhisper, Mode=OneWay}"/>
                             </StackPanel>
                         </StackPanel>
-                    </Border>
+                    </controls:ModernSettingsSection>
 
                     <!-- Audio Sources (macOS AudioModelSettingsView "Audio Sources" section) -->
-                    <Border Style="{StaticResource GlassCard}">
+                    <controls:ModernSettingsSection Title="Audio Sources" IconGlyph="">
                         <StackPanel Spacing="4">
-                            <TextBlock Text="AUDIO SOURCES" Style="{StaticResource SectionHeader}" Margin="0,0,0,8"/>
 
                             <!-- Microphone row (always active) -->
                             <Grid Padding="10" ColumnSpacing="12">
@@ -637,21 +651,20 @@
                                            FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
                             </StackPanel>
                         </StackPanel>
-                    </Border>
+                    </controls:ModernSettingsSection>
                 </StackPanel>
 
                 <!-- ══════════════════════════════════════════════ -->
                 <!-- 2: Appearance Tab                             -->
                 <!-- ══════════════════════════════════════════════ -->
-                <StackPanel Spacing="12"
+                <StackPanel Spacing="10"
                             VerticalAlignment="Top"
                             Visibility="{x:Bind IsTabVisible(ViewModel.SelectedTabIndex, 2), Mode=OneWay}">
                     <TextBlock Text="Appearance" Style="{StaticResource PageTitle}"/>
 
                     <!-- Live preview thumbnail -->
-                    <Border Style="{StaticResource GlassCard}">
+                    <controls:ModernSettingsSection Title="Overlay Preview" IconGlyph="">
                         <StackPanel Spacing="12">
-                            <TextBlock Text="OVERLAY PREVIEW" Style="{StaticResource SectionHeader}"/>
                             <Border Background="#40000000" CornerRadius="10" Padding="0" Height="140" HorizontalAlignment="Stretch">
                                 <Grid>
                                     <!-- Simulated overlay preview -->
@@ -675,11 +688,10 @@
                                 </Grid>
                             </Border>
                         </StackPanel>
-                    </Border>
+                    </controls:ModernSettingsSection>
 
-                    <Border Style="{StaticResource GlassCard}">
+                    <controls:ModernSettingsSection Title="Theme &amp; Display" IconGlyph="">
                         <StackPanel Spacing="20">
-                            <TextBlock Text="THEME &amp; DISPLAY" Style="{StaticResource SectionHeader}"/>
                             <StackPanel Spacing="8">
                                 <TextBlock Text="Theme" FontSize="13" Foreground="{StaticResource TextSecondary}"/>
                                 <ComboBox x:Name="ThemeBox" ItemsSource="{x:Bind ViewModel.ThemeOptions}"
@@ -721,15 +733,11 @@
                             <ToggleSwitch Header="Focus Mode (larger transcript, fewer distractions)"
                                           IsOn="{x:Bind ViewModel.FocusMode, Mode=TwoWay}"/>
                         </StackPanel>
-                    </Border>
+                    </controls:ModernSettingsSection>
 
                     <!-- INTERACTION & DISCRETION (macOS AppearanceSettingsView Section 2) -->
-                    <Border Style="{StaticResource GlassCard}">
+                    <controls:ModernSettingsSection Title="Interaction &amp; Discretion" IconGlyph="&#xED1A;">
                         <StackPanel Spacing="14">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xED1A;" FontSize="14" Foreground="{StaticResource AccentBlue}"/>
-                                <TextBlock Text="INTERACTION &amp; DISCRETION" Style="{StaticResource SectionHeader}"/>
-                            </StackPanel>
 
                             <Grid ColumnSpacing="12">
                                 <Grid.ColumnDefinitions>
@@ -796,15 +804,11 @@
                                               OnContent="" OffContent="" MinWidth="0"/>
                             </Grid>
                         </StackPanel>
-                    </Border>
+                    </controls:ModernSettingsSection>
 
                     <!-- HOTKEYS (macOS AppearanceSettingsView Section 3) -->
-                    <Border Style="{StaticResource GlassCard}">
+                    <controls:ModernSettingsSection Title="Hotkeys" IconGlyph="&#xE92E;">
                         <StackPanel Spacing="14">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE92E;" FontSize="14" Foreground="{StaticResource AccentBlue}"/>
-                                <TextBlock Text="HOTKEYS" Style="{StaticResource SectionHeader}"/>
-                            </StackPanel>
 
                             <Grid ColumnSpacing="8">
                                 <Grid.ColumnDefinitions>
@@ -893,7 +897,7 @@
                                 </StackPanel>
                             </Grid>
                         </StackPanel>
-                    </Border>
+                    </controls:ModernSettingsSection>
                 </StackPanel>
 
                 <!-- ══════════════════════════════════════════════ -->
@@ -902,7 +906,7 @@
                 <!-- ══════════════════════════════════════════════ -->
                 <Grid Visibility="{x:Bind IsTabVisible(ViewModel.SelectedTabIndex, 4), Mode=OneWay}"
                       VerticalAlignment="Top"
-                      RowSpacing="16">
+                      RowSpacing="10">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
@@ -1041,9 +1045,8 @@
                     </Grid>
 
                     <!-- DATA MANAGEMENT (macOS HistoryDataView Section 2) -->
-                    <Border Grid.Row="2" Style="{StaticResource GlassCard}">
+                    <controls:ModernSettingsSection Grid.Row="2" Title="Data Management" IconGlyph="">
                         <StackPanel Spacing="12">
-                            <TextBlock Text="DATA MANAGEMENT" Style="{StaticResource SectionHeader}"/>
                             <Grid ColumnSpacing="12">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
@@ -1070,7 +1073,7 @@
                                     <TextBlock Text="Remove every saved meeting transcript and report." FontSize="11" Foreground="{StaticResource TextMuted}"/>
                                 </StackPanel>
                                 <Button Grid.Column="1" Content="Delete All"
-                                        Command="{x:Bind ViewModel.DeleteAllSessionsCommand}"
+                                        Click="DeleteAllSessions_Click"
                                         VerticalAlignment="Center"/>
                             </Grid>
 
@@ -1086,26 +1089,25 @@
                                     <TextBlock Text="Clears all history, cache, and resets all settings." FontSize="11" Foreground="{StaticResource TextMuted}"/>
                                 </StackPanel>
                                 <Button Grid.Column="1" Content="Wipe All Data"
-                                        Command="{x:Bind ViewModel.WipeAllDataCommand}"
+                                        Click="WipeAllData_Click"
                                         Background="#FFEF4444" Foreground="White"
                                         VerticalAlignment="Center"/>
                             </Grid>
                         </StackPanel>
-                    </Border>
+                    </controls:ModernSettingsSection>
                 </Grid>
 
                 <!-- ══════════════════════════════════════════════ -->
                 <!-- 5: Subscription Tab                          -->
                 <!-- ══════════════════════════════════════════════ -->
-                <StackPanel Spacing="12"
+                <StackPanel Spacing="10"
                             VerticalAlignment="Top"
                             Visibility="{x:Bind IsTabVisible(ViewModel.SelectedTabIndex, 5), Mode=OneWay}">
                     <TextBlock Text="Subscription" Style="{StaticResource PageTitle}"/>
 
                     <!-- Current Plan & Usage -->
-                    <Border Style="{StaticResource GlassCard}">
+                    <controls:ModernSettingsSection Title="Current Plan" IconGlyph="">
                         <StackPanel Spacing="12">
-                            <TextBlock Text="CURRENT PLAN" Style="{StaticResource SectionHeader}"/>
 
                             <!-- Plan badge and name -->
                             <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
@@ -1172,13 +1174,12 @@
                                              Foreground="{StaticResource AccentGreen}"/>
                             </StackPanel>
                         </StackPanel>
-                    </Border>
+                    </controls:ModernSettingsSection>
 
                     <!-- Plan Comparison Table — dynamic, identical source to macOS
                          SubscriptionView (live Supabase plans via PlanCards). -->
-                    <Border Style="{StaticResource GlassCard}">
+                    <controls:ModernSettingsSection Title="Plan Comparison" IconGlyph="">
                         <StackPanel Spacing="12">
-                            <TextBlock Text="PLAN COMPARISON" Style="{StaticResource SectionHeader}"/>
 
                             <ItemsRepeater ItemsSource="{x:Bind ViewModel.PlanCards, Mode=OneWay}">
                                 <ItemsRepeater.Layout>
@@ -1246,12 +1247,11 @@
                                 </ItemsRepeater.ItemTemplate>
                             </ItemsRepeater>
                         </StackPanel>
-                    </Border>
+                    </controls:ModernSettingsSection>
 
                     <!-- Manage / Promo -->
-                    <Border Style="{StaticResource GlassCard}">
+                    <controls:ModernSettingsSection Title="Manage Subscription" IconGlyph="">
                         <StackPanel Spacing="12">
-                            <TextBlock Text="MANAGE SUBSCRIPTION" Style="{StaticResource SectionHeader}"/>
                             <Button Content="Manage Subscription (Stripe Portal)"
                                     Command="{x:Bind ViewModel.OpenBillingPortalCommand}"
                                     HorizontalAlignment="Stretch"
@@ -1283,12 +1283,11 @@
                                        Foreground="{StaticResource TextMuted}"
                                        Visibility="{x:Bind IsTextVisible(ViewModel.PromoMessage), Mode=OneWay}"/>
                         </StackPanel>
-                    </Border>
+                    </controls:ModernSettingsSection>
 
                     <!-- Billing History -->
-                    <Border Style="{StaticResource GlassCard}">
+                    <controls:ModernSettingsSection Title="Billing History" IconGlyph="">
                         <StackPanel Spacing="12">
-                            <TextBlock Text="BILLING HISTORY" Style="{StaticResource SectionHeader}"/>
 
                             <!-- Table header -->
                             <Grid ColumnSpacing="8" Margin="0,4,0,0">
@@ -1310,20 +1309,19 @@
                                        TextWrapping="Wrap" Opacity="0.7"
                                        Margin="0,8,0,0"/>
                         </StackPanel>
-                    </Border>
+                    </controls:ModernSettingsSection>
                 </StackPanel>
 
                 <!-- ══════════════════════════════════════════════ -->
                 <!-- 3: Mobile Sync Tab (macOS MobileSyncView parity) -->
                 <!-- ══════════════════════════════════════════════ -->
-                <StackPanel Spacing="12"
+                <StackPanel Spacing="10"
                             VerticalAlignment="Top"
                             Visibility="{x:Bind IsTabVisible(ViewModel.SelectedTabIndex, 3), Mode=OneWay}">
                     <TextBlock Text="Mobile Sync" Style="{StaticResource PageTitle}"/>
 
-                    <Border Style="{StaticResource GlassCard}">
+                    <controls:ModernSettingsSection Title="Mobile Sync" IconGlyph="">
                         <StackPanel Spacing="16">
-                            <TextBlock Text="MOBILE SYNC" Style="{StaticResource SectionHeader}"/>
 
                             <!-- Enable toggle -->
                             <Grid ColumnSpacing="12">
@@ -1376,12 +1374,11 @@
                                 </Border>
                             </StackPanel>
                         </StackPanel>
-                    </Border>
+                    </controls:ModernSettingsSection>
 
                     <!-- Quick Start Guide -->
-                    <Border Style="{StaticResource GlassCard}">
+                    <controls:ModernSettingsSection Title="Quick Start Guide" IconGlyph="">
                         <StackPanel Spacing="12">
-                            <TextBlock Text="QUICK START GUIDE" Style="{StaticResource SectionHeader}"/>
                             <StackPanel Orientation="Horizontal" Spacing="12">
                                 <Border Width="18" Height="18" CornerRadius="9" Background="{StaticResource AccentBlue}" VerticalAlignment="Top">
                                     <TextBlock Text="1" FontSize="10" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -1407,7 +1404,7 @@
                                 <TextBlock Text="Keep the page open to see live hints." FontSize="12" Foreground="{StaticResource TextSecondary}"/>
                             </StackPanel>
                         </StackPanel>
-                    </Border>
+                    </controls:ModernSettingsSection>
                 </StackPanel>
 
             </Grid>

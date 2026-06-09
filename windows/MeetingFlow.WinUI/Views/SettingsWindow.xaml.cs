@@ -496,6 +496,46 @@ public sealed partial class SettingsWindow : Window
             ShowReportContent(report);
     }
 
+    // ── Destructive data actions (macOS HistoryDataView parity: confirm before wiping) ──
+
+    private async void DeleteAllSessions_Click(object sender, RoutedEventArgs e)
+    {
+        if (await ConfirmDestructiveAsync(
+                "Delete all sessions?",
+                "This removes every saved meeting transcript and report. This cannot be undone.",
+                "Delete All"))
+        {
+            ViewModel.DeleteAllSessions();
+        }
+    }
+
+    private async void WipeAllData_Click(object sender, RoutedEventArgs e)
+    {
+        if (await ConfirmDestructiveAsync(
+                "Wipe all data?",
+                "This clears all cached responses, session history, and profiles, resets all settings, and signs you out. This cannot be undone.",
+                "Wipe All Data"))
+        {
+            await ViewModel.WipeAllDataAsync();
+        }
+    }
+
+    /// <summary>Shows a destructive-action confirmation dialog. Returns true if confirmed.</summary>
+    private async System.Threading.Tasks.Task<bool> ConfirmDestructiveAsync(string title, string message, string confirmLabel)
+    {
+        var dialog = new ContentDialog
+        {
+            Title = title,
+            Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap },
+            PrimaryButtonText = confirmLabel,
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close,
+            RequestedTheme = ElementTheme.Dark,
+            XamlRoot = Content.XamlRoot,
+        };
+        return await dialog.ShowAsync() == ContentDialogResult.Primary;
+    }
+
     private void ShowReportContent(MeetingFlow.WinUI.Models.MeetingReportModel report)
     {
         if (DetailContentPanel is null) return;
@@ -611,6 +651,12 @@ public sealed partial class SettingsWindow : Window
     {
         try
         {
+            // Stop ThemeManager from touching this (now-closed) window later — accessing a
+            // closed window's .Content throws and broke re-opening Settings.
+            ThemeManager.Unregister(this);
+            // Dispose the acrylic backdrop controller for this window — without this the
+            // compositor target leaks and re-opening Settings shows a blank/no window.
+            WindowHelper.DisposeBackdrop(this);
             ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
             ViewModel.Dispose();
         }

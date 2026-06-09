@@ -63,7 +63,7 @@ internal static class CoreMappings
 
     public static string ToSessionSpeaker(this SpeakerLabel speaker) => speaker switch
     {
-        SpeakerLabel.Interviewer => "speaker",
+        SpeakerLabel.Interviewer => "interviewer",
         SpeakerLabel.Candidate => "candidate",
         _ => "unknown",
     };

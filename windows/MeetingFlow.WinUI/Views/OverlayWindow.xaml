@@ -11,22 +11,14 @@
     xmlns:converters="using:MeetingFlow.WinUI.Converters"
     Title="Meeting Flow">
 
-    <!-- Root Grid + Border use the EXACT SAME solid dark color (#FF18181C).
-         This is critical: any difference between Grid bg and Border bg would expose
-         a "gray rectangle" sliver outside the XAML curve but inside the WS_POPUP
-         region. Matching them perfectly is the only fully reliable fix. macOS
-         .thinMaterial reads as roughly this same near-black with subtle warmth.
-         RootGrid.Background's alpha is updated at runtime by AppPreferences.OverlayOpacity. -->
-    <Grid x:Name="RootGrid" Background="#FF18181C">
+    <!-- Root and container use the same tint so no native rectangular surface can show
+         through around the rounded edge. Expanded mode is clipped by antialiased DWM
+         corners; compact pills use the exact GDI capsule region. -->
+    <Grid x:Name="RootGrid" Background="#E618181C">
         <Grid.Resources>
             <converters:InverseBooleanToVisibilityConverter x:Key="BoolToInverseVisibilityConverter"/>
             <!-- ── Local overrides (dark-mode defaults; code-behind updates on theme change) ── -->
-            <!-- Glass foundation. The XAML Border defines the SOLE visible shape — solid
-                 dark fill (no acrylic). The DesktopAcrylicController approach left a gray
-                 rectangle visible BEYOND the WS_POPUP region because the Composition-based
-                 acrylic isn't clipped by SetWindowRgn. Using a solid Border color clipped
-                 by both XAML CornerRadius and WS_POPUP region gives a clean rounded pill. -->
-            <SolidColorBrush x:Key="OverlayBg" Color="#FF18181C"/>
+            <SolidColorBrush x:Key="OverlayBg" Color="#B818181C"/>
             <!-- Glass card: macOS GlassCard semi-transparent dark -->
             <SolidColorBrush x:Key="CardBg" Color="#40000000"/>
             <SolidColorBrush x:Key="CardBgElevated" Color="#59000000"/>
@@ -96,6 +88,95 @@
                 <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Hidden"/>
             </Style>
 
+            <!-- Removes WinUI's rectangular default button chrome so each control's own
+                 capsule/circle is the complete hit and visual surface. -->
+            <Style x:Key="ChromelessButtonStyle" TargetType="Button">
+                <Setter Property="MinWidth" Value="0"/>
+                <Setter Property="MinHeight" Value="0"/>
+                <Setter Property="Padding" Value="0"/>
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="BorderThickness" Value="0"/>
+                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                <Setter Property="VerticalContentAlignment" Value="Stretch"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Grid x:Name="ButtonRoot"
+                                  Background="{TemplateBinding Background}"
+                                  CornerRadius="{TemplateBinding CornerRadius}">
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualState x:Name="Normal"/>
+                                        <VisualState x:Name="PointerOver"/>
+                                        <VisualState x:Name="Pressed"/>
+                                        <VisualState x:Name="Disabled">
+                                            <VisualState.Setters>
+                                                <Setter Target="ButtonRoot.Opacity" Value="0.45"/>
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                                <ContentPresenter
+                                    Content="{TemplateBinding Content}"
+                                    ContentTemplate="{TemplateBinding ContentTemplate}"
+                                    Padding="{TemplateBinding Padding}"
+                                    HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                    VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- Circular icon button with a macOS-style hover fill (primary@0.08 on hover,
+                 brighter on press). The hover layer fills the full bounds (Background set so
+                 it is hit-testable) and uses the button's CornerRadius, so a 28×28 button with
+                 CornerRadius=14 reads as a clean hover circle. -->
+            <Style x:Key="CircleHoverButtonStyle" TargetType="Button">
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="BorderThickness" Value="0"/>
+                <Setter Property="Padding" Value="0"/>
+                <Setter Property="HorizontalContentAlignment" Value="Center"/>
+                <Setter Property="VerticalContentAlignment" Value="Center"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Grid x:Name="ButtonRoot">
+                                <Border x:Name="HoverLayer"
+                                        Background="Transparent"
+                                        CornerRadius="{TemplateBinding CornerRadius}"/>
+                                <ContentPresenter
+                                    Content="{TemplateBinding Content}"
+                                    ContentTemplate="{TemplateBinding ContentTemplate}"
+                                    Padding="{TemplateBinding Padding}"
+                                    HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                    VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualState x:Name="Normal"/>
+                                        <VisualState x:Name="PointerOver">
+                                            <VisualState.Setters>
+                                                <Setter Target="HoverLayer.Background" Value="#14FFFFFF"/>
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Pressed">
+                                            <VisualState.Setters>
+                                                <Setter Target="HoverLayer.Background" Value="#24FFFFFF"/>
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Disabled">
+                                            <VisualState.Setters>
+                                                <Setter Target="ButtonRoot.Opacity" Value="0.45"/>
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
         </Grid.Resources>
 
         <!-- XAML runtime workaround: UserControl reference needed for XBF loading in unpackaged WinAppSDK -->
@@ -103,9 +184,11 @@
 
         <!-- Main overlay container — pill shape (22pt radius for 44h bar). DWM DWMWCP_DONOTROUND so this XAML border is the sole rounded shape. -->
         <Border x:Name="MainContainer"
-                Background="{StaticResource OverlayBg}"
                 CornerRadius="22"
                 BorderThickness="0">
+            <Border.Background>
+                <SolidColorBrush x:Name="OverlayTintBrush" Color="#E618181C"/>
+            </Border.Background>
 
             <!-- Blue tint overlay for depth -->
             <Border x:Name="InnerContainer"
@@ -129,7 +212,7 @@
                                 Visibility="{x:Bind ViewModel.IsBarMinimized, Mode=OneWay}"
                                 CornerRadius="16"
                                 Height="32"
-                                Padding="6,0,4,0"
+                                Padding="6,0,0,0"
                                 BorderThickness="1"
                                 Background="{StaticResource GlassCapsuleFill}"
                                 BorderBrush="{StaticResource GlassCapsuleStroke}"
@@ -163,12 +246,14 @@
                                          VerticalAlignment="Center"/>
                                 <!-- Expand chevron — chevron.right on macOS -->
                                 <Button x:Name="MinimizeBarButton"
+                                        Style="{StaticResource CircleHoverButtonStyle}"
+                                        AutomationProperties.Name="Expand control bar"
                                         Command="{x:Bind ViewModel.ToggleBarMinimizedCommand}"
-                                        Background="Transparent" BorderThickness="0"
-                                        BorderBrush="Transparent"
                                         Width="28" Height="28" Padding="0"
                                         CornerRadius="14"
                                         VerticalAlignment="Center"
+                                        PointerEntered="Chevron_PointerEntered"
+                                        PointerExited="Chevron_PointerExited"
                                         ToolTipService.ToolTip="Expand control bar">
                                     <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE76C;"
                                               FontSize="12" Foreground="{StaticResource TextDimmed}"/>
@@ -188,7 +273,7 @@
                                     <ColumnDefinition Width="Auto"/>  <!-- Divider -->
                                     <ColumnDefinition Width="Auto"/>  <!-- New Session -->
                                     <ColumnDefinition Width="Auto"/>  <!-- Show/Hide -->
-                                    <ColumnDefinition Width="*"/>     <!-- Spacer -->
+                                    <ColumnDefinition Width="12"/>    <!-- macOS HStack spacing -->
                                     <ColumnDefinition Width="Auto"/>  <!-- Profile chip -->
                                     <ColumnDefinition Width="Auto"/>  <!-- Settings gear -->
                                     <ColumnDefinition Width="Auto"/>  <!-- Minimize chevron -->
@@ -222,7 +307,7 @@
 
                                 <!-- Loading state (macOS: ProgressView + "Connecting..." in gray capsule) -->
                                 <Border Grid.Column="1"
-                                        Visibility="{x:Bind ViewModel.IsAuthLoading, Mode=OneWay}"
+                                        Visibility="{x:Bind ViewModel.ShowAuthLoading, Mode=OneWay}"
                                         CornerRadius="18" Padding="16,6"
                                         VerticalAlignment="Center">
                                     <Border.Background>
@@ -242,7 +327,9 @@
                                 <!-- Sign In button (unauthenticated) -->
                                 <Button Grid.Column="1"
                                         x:Name="SignInButton"
-                                        Visibility="{x:Bind InverseVisibility(ViewModel.IsAuthenticated), Mode=OneWay}"
+                                        Style="{StaticResource ChromelessButtonStyle}"
+                                        AutomationProperties.Name="Sign in"
+                                        Visibility="{x:Bind ViewModel.ShowSignIn, Mode=OneWay}"
                                         Command="{x:Bind ViewModel.ShowAuthGateCommand}"
                                         CornerRadius="18" Padding="16,7"
                                         VerticalAlignment="Center"
@@ -268,7 +355,10 @@
                                 <!-- Start / Stop Meeting button (authenticated, orange → red capsule) -->
                                 <Button Grid.Column="1"
                                         x:Name="MeetingButton"
-                                        Visibility="{x:Bind ViewModel.IsAuthenticated, Mode=OneWay}"
+                                        Style="{StaticResource ChromelessButtonStyle}"
+                                        AutomationProperties.Name="{x:Bind ViewModel.MeetingButtonText, Mode=OneWay}"
+                                        Visibility="{x:Bind ViewModel.ShowMeetingButton, Mode=OneWay}"
+                                        IsEnabled="{x:Bind ViewModel.CanToggleMeeting, Mode=OneWay}"
                                         Command="{x:Bind ViewModel.ToggleListeningCommand}"
                                         CornerRadius="18" Padding="0"
                                         VerticalAlignment="Center"
@@ -277,7 +367,8 @@
                                         BorderBrush="Transparent">
                                     <!-- Inner border carries the state color (MeetingButtonBg, mutated in
                                          code-behind) plus a white specular stroke for the glass capsule edge. -->
-                                    <Border CornerRadius="18" Padding="16,7" BorderThickness="0.75">
+                                    <Border x:Name="MeetingButtonCapsule"
+                                            CornerRadius="18" Padding="16,7" BorderThickness="0.75">
                                         <Border.Background>
                                             <SolidColorBrush x:Name="MeetingButtonBg" Color="#F6A50D"/>
                                         </Border.Background>
@@ -310,6 +401,8 @@
                                 <!-- New Session — glass capsule: dark fill + icon + label + kbd hints -->
                                 <Button Grid.Column="3"
                                         x:Name="NewSessionButton"
+                                        Style="{StaticResource ChromelessButtonStyle}"
+                                        AutomationProperties.Name="New session"
                                         Command="{x:Bind ViewModel.ClearHistoryCommand}"
                                         VerticalAlignment="Center"
                                         CornerRadius="18"
@@ -353,6 +446,8 @@
                                 <!-- macOS HStack(spacing: 10) between New Session and Show/Hide -->
                                 <Button Grid.Column="4"
                                         x:Name="ShowHideButton"
+                                        Style="{StaticResource ChromelessButtonStyle}"
+                                        AutomationProperties.Name="Show or hide meeting overlay"
                                         Command="{x:Bind ViewModel.ToggleExpandedCommand}"
                                         VerticalAlignment="Center"
                                         Margin="10,0,0,0"
@@ -400,6 +495,8 @@
                                 <!-- Profile Chip — glass capsule + macOS ControlBarProfilePopover flyout -->
                                 <Button Grid.Column="6"
                                         x:Name="ProfileChipButton"
+                                        Style="{StaticResource ChromelessButtonStyle}"
+                                        AutomationProperties.Name="Choose active profile"
                                         VerticalAlignment="Center"
                                         CornerRadius="18"
                                         Padding="0" BorderThickness="0"
@@ -505,11 +602,12 @@
                                 <!-- macOS trailing HStack(spacing: 8): Profile, Settings, Minimize -->
                                 <Button Grid.Column="7"
                                         x:Name="SettingsGearButton"
-                                        CornerRadius="16"
+                                        Style="{StaticResource CircleHoverButtonStyle}"
+                                        AutomationProperties.Name="Settings"
+                                        CornerRadius="18"
                                         Width="36" Height="36"
                                         Padding="0" Margin="8,0,0,0"
                                         VerticalAlignment="Center"
-                                        Background="Transparent" BorderThickness="0"
                                         ToolTipService.ToolTip="Settings">
                                     <Button.Flyout>
                                         <!-- ShouldConstrainToRootBounds=False + Placement=Top: appear above bar, escape window clipping -->
@@ -630,7 +728,7 @@
                                                         </StackPanel>
                                                     </Button>
                                                     <Button Command="{x:Bind ViewModel.ShowAuthGateCommand}"
-                                                            Visibility="{x:Bind InverseVisibility(ViewModel.IsAuthenticated), Mode=OneWay}"
+                                                            Visibility="{x:Bind ViewModel.ShowSignIn, Mode=OneWay}"
                                                             HorizontalAlignment="Stretch"
                                                             HorizontalContentAlignment="Left"
                                                             Background="Transparent" BorderThickness="0"
@@ -661,16 +759,18 @@
                                 <!-- macOS trailing HStack(spacing: 8) + .padding(.trailing, 8) -->
                                 <Button Grid.Column="8"
                                         x:Name="CollapseBarButton"
+                                        Style="{StaticResource CircleHoverButtonStyle}"
+                                        AutomationProperties.Name="Minimize control bar"
                                         Command="{x:Bind ViewModel.ToggleBarMinimizedCommand}"
                                         CornerRadius="14"
                                         Width="28" Height="28"
-                                        Padding="0" Margin="8,0,8,0"
+                                        Padding="0" Margin="8,0,0,0"
                                         VerticalAlignment="Center"
-                                        Background="Transparent" BorderThickness="0"
-                                        BorderBrush="Transparent"
+                                        PointerEntered="Chevron_PointerEntered"
+                                        PointerExited="Chevron_PointerExited"
                                         ToolTipService.ToolTip="Minimize control bar">
                                     <FontIcon FontFamily="Segoe Fluent Icons"
-                                              Glyph="&#xE76B;"
+                                              Glyph="&#xE76C;"
                                               FontSize="12"
                                               Foreground="{StaticResource TextDimmed}"/>
                                 </Button>
@@ -1355,52 +1455,28 @@
                                     <RowDefinition Height="Auto"/>
                                 </Grid.RowDefinitions>
 
-                                <!-- Response header -->
-                                <Grid Grid.Row="0">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <!-- AI Response label -->
-                                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4">
-                                        <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE9D9;" FontSize="10"
-                                                  Foreground="{StaticResource AccentBlue}"/>
-                                        <TextBlock Text="AI RESPONSE"
-                                                   FontSize="9" FontWeight="Bold"
-                                                   FontFamily="{StaticResource RoundedFont}"
-                                                   Foreground="{StaticResource AccentBlue}"
-                                                   CharacterSpacing="24"
-                                                   VerticalAlignment="Center"/>
-                                        <!-- Generating indicator -->
-                                        <ProgressRing Visibility="{x:Bind ViewModel.IsGenerating, Mode=OneWay}"
-                                                      IsActive="{x:Bind ViewModel.IsGenerating, Mode=OneWay}"
-                                                      Width="12" Height="12"
-                                                      Foreground="{StaticResource AccentBlue}"/>
-                                    </StackPanel>
-                                    <!-- Question text -->
-                                    <TextBlock Grid.Column="1"
-                                               Text="{x:Bind ViewModel.StreamingQuestion, Mode=OneWay}"
-                                               Foreground="{StaticResource TextDimmed}"
-                                               FontSize="11"
-                                               FontStyle="Italic"
-                                               TextTrimming="CharacterEllipsis"
-                                               MaxLines="1"
-                                               Margin="8,0"
-                                               VerticalAlignment="Center"/>
-                                    <!-- Category badge -->
-                                    <Border Grid.Column="2"
-                                            Background="{StaticResource AccentBlue}"
-                                            CornerRadius="{StaticResource PillRadius}"
-                                            Padding="8,2"
-                                            Opacity="0.85"
+                                <!-- Response header — macOS parity: just "✦ AI RESPONSE".
+                                     The question text and category badge are intentionally NOT
+                                     shown here (the question already appears in the transcript
+                                     panel, and the category badge lives in the footer). This
+                                     matches macOS StreamingResponseView and avoids the header
+                                     text/badge overflowing the panel. -->
+                                <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="6"
                                             VerticalAlignment="Center">
-                                        <TextBlock Text="{x:Bind ViewModel.QuestionCategory, Mode=OneWay}"
-                                                   Foreground="White"
-                                                   FontSize="9"
-                                                   FontWeight="SemiBold"/>
-                                    </Border>
-                                </Grid>
+                                    <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE9D9;" FontSize="10"
+                                              Foreground="{StaticResource AccentBlue}"/>
+                                    <TextBlock Text="AI RESPONSE"
+                                               FontSize="10" FontWeight="Bold"
+                                               FontFamily="{StaticResource RoundedFont}"
+                                               Foreground="{StaticResource TextSecondary}"
+                                               CharacterSpacing="120"
+                                               VerticalAlignment="Center"/>
+                                    <!-- Generating indicator -->
+                                    <ProgressRing Visibility="{x:Bind ViewModel.IsGenerating, Mode=OneWay}"
+                                                  IsActive="{x:Bind ViewModel.IsGenerating, Mode=OneWay}"
+                                                  Width="12" Height="12"
+                                                  Foreground="{StaticResource AccentBlue}"/>
+                                </StackPanel>
 
                                 <!-- Response body -->
                                 <ScrollViewer Grid.Row="1"
@@ -1753,14 +1829,9 @@
                         <StackPanel Grid.Column="0"
                                     Orientation="Horizontal"
                                     Spacing="4">
-                            <!-- Category chip -->
-                            <Border Background="{StaticResource CardBg}"
-                                    CornerRadius="{StaticResource PillRadius}"
-                                    Padding="8,2">
-                                <TextBlock Text="{x:Bind ViewModel.QuestionCategory, Mode=OneWay}"
-                                           Foreground="{StaticResource AccentBlue}"
-                                           FontSize="10"/>
-                            </Border>
+                            <!-- Category badge — macOS CategoryBadge (tinted pill + category icon/color) -->
+                            <controls:CategoryBadge Category="{x:Bind ViewModel.QuestionCategory, Mode=OneWay}"
+                                                    VerticalAlignment="Center"/>
                             <!-- Latency chip -->
                             <Border Background="{StaticResource CardBg}"
                                     CornerRadius="{StaticResource PillRadius}"
@@ -1797,14 +1868,13 @@
                 </Grid>
                     </Border> <!-- /Grid.Row="1" overlay content wrapper -->
 
-                    <!-- ═══ MEETING REPORT PANEL (macOS MeetingReportView overlay) ═══ -->
-                    <!-- Overlays overlay content when ShowMeetingReport=true.             -->
-                    <!-- Same Grid.Row="1" → stacks on top of content border.             -->
+                    <!-- ═══ MEETING REPORT PANEL (mutually exclusive with live content) ═══ -->
                     <controls:MeetingReportPanel
                         x:Name="ReportPanel"
                         Grid.Row="1"
                         Visibility="{x:Bind ViewModel.ShowMeetingReport, Mode=OneWay}"
-                        Margin="16,0,16,16"
+                        Margin="12,0,12,12"
+                        HorizontalAlignment="Stretch"
                         VerticalAlignment="Stretch"/>
 
                 </Grid>       <!-- /2-row outer Grid (ControlBar + Content) -->

@@ -1,6 +1,9 @@
 using System;
+using System.IO;
+using System.Text;
 using System.Threading.Tasks;
 using MeetingFlow.WinUI.Services;
+using NAudio.Wave;
 using Xunit;
 
 namespace MeetingFlow.Tests;
@@ -56,6 +59,68 @@ public sealed class WhisperServiceTests : IAsyncLifetime
         // ~16000 samples
         Assert.InRange(result.Length, 15800, 16200);
     }
+
+    [Fact]
+    public async Task StoreModelStreamAsync_ClosesTempBeforePromoting()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), $"MeetingFlowModelTest-{Guid.NewGuid():N}");
+        string modelPath = Path.Combine(directory, "model.bin");
+        Directory.CreateDirectory(directory);
+
+        try
+        {
+            await using var source = new MemoryStream(Encoding.UTF8.GetBytes("valid-model"));
+            await WhisperService.StoreModelStreamAsync(source, modelPath);
+
+            Assert.Equal("valid-model", await File.ReadAllTextAsync(modelPath));
+            Assert.False(File.Exists(modelPath + ".tmp"));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task StoreModelStreamAsync_NonSeekableSourceTruncatesStalePartial()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), $"MeetingFlowModelTest-{Guid.NewGuid():N}");
+        string modelPath = Path.Combine(directory, "model.bin");
+        Directory.CreateDirectory(directory);
+        await File.WriteAllTextAsync(modelPath + ".tmp", "stale-corrupt-prefix");
+
+        try
+        {
+            await using var source = new NonSeekableReadStream(Encoding.UTF8.GetBytes("valid-model"));
+            await WhisperService.StoreModelStreamAsync(source, modelPath);
+
+            Assert.Equal("valid-model", await File.ReadAllTextAsync(modelPath));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("base.en", "en", "base.en")]
+    [InlineData("tiny.en", "bn", "distil-large-v3")]
+    public void ResolveEffectiveModelPreference_UsesLanguageCompatibleModel(
+        string selectedModel,
+        string languageCode,
+        string expected)
+    {
+        Assert.Equal(
+            expected,
+            WhisperService.ResolveEffectiveModelPreference(selectedModel, languageCode));
+    }
+
+    private sealed class NonSeekableReadStream(byte[] data) : MemoryStream(data)
+    {
+        public override bool CanSeek => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin loc) => throw new NotSupportedException();
+    }
 }
 
 /// <summary>Integration tests for AudioCaptureService (no hardware required for unit logic).</summary>
@@ -79,6 +144,28 @@ public sealed class AudioCaptureServiceTests
         var service = new AudioCaptureService();
         service.Dispose();
         service.Dispose(); // Should not throw
+    }
+
+    [Fact]
+    public void ConvertCapturedAudioTo16kMono_DownmixesAndResamplesPcm16()
+    {
+        var format = new WaveFormat(48_000, 16, 2);
+        var stereo = new byte[48_000 * 2 * 2 / 10];
+        for (int frame = 0; frame < stereo.Length / 4; frame++)
+        {
+            short left = 16_384;
+            short right = 0;
+            BitConverter.GetBytes(left).CopyTo(stereo, frame * 4);
+            BitConverter.GetBytes(right).CopyTo(stereo, frame * 4 + 2);
+        }
+
+        var result = AudioCaptureService.ConvertCapturedAudioTo16kMono(
+            stereo,
+            stereo.Length,
+            format);
+
+        Assert.InRange(result.Length, 1_590, 1_610);
+        Assert.All(result, sample => Assert.InRange(sample, 0.249f, 0.251f));
     }
 }
 
@@ -145,6 +232,56 @@ public sealed class CredentialServiceTests
         {
             CredentialService.Delete("GeminiApiKey");
         }
+    }
+
+    // ── Chunking (values above the 2560-byte Credential Manager blob limit) ──
+    // Supabase access-token JWTs exceed 1280 chars; an unchunked write fails silently
+    // (CredWrite err 1783) so the access token never persists and the app appears signed
+    // out after a restart. These verify large values round-trip via transparent chunking.
+
+    [Theory]
+    [InlineData(1280)]  // exactly the single-blob limit
+    [InlineData(1600)]  // 3200 bytes — 2 chunks
+    [InlineData(5000)]  // ~10 KB — several chunks
+    public void LargeValue_RoundTrips(int length)
+    {
+        const string key = "MeetingFlow_Test_Chunk_DELETE_ME";
+        var value = new string('x', length - 1) + "Z"; // final char guards against truncation
+        try
+        {
+            Assert.True(CredentialService.Save(key, value), $"Save failed at length {length}");
+            Assert.Equal(value, CredentialService.Read(key));
+        }
+        finally
+        {
+            CredentialService.Delete(key);
+        }
+    }
+
+    [Fact]
+    public void SmallerValue_OverwritesAndClearsStaleChunks()
+    {
+        const string key = "MeetingFlow_Test_Shrink_DELETE_ME";
+        try
+        {
+            CredentialService.Save(key, new string('a', 4000)); // multi-chunk
+            CredentialService.Save(key, "small");               // must drop orphan chunks
+            Assert.Equal("small", CredentialService.Read(key));
+        }
+        finally
+        {
+            CredentialService.Delete(key);
+        }
+    }
+
+    [Fact]
+    public void Delete_RemovesAllChunks()
+    {
+        const string key = "MeetingFlow_Test_DelChunks_DELETE_ME";
+        CredentialService.Save(key, new string('b', 4000));
+        CredentialService.Delete(key);
+        Assert.Null(CredentialService.Read(key));
+        Assert.False(CredentialService.Exists(key));
     }
 }
 

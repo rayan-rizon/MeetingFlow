@@ -113,6 +113,46 @@
         </Setter>
     </Style>
 
+    <!-- macOS ModernSettingsSection parity: bold title + icon above a frosted glass card. -->
+    <Style TargetType="controls:ModernSettingsSection">
+        <Setter Property="HorizontalAlignment" Value="Stretch"/>
+        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="controls:ModernSettingsSection">
+                    <StackPanel Spacing="7" HorizontalAlignment="Stretch">
+                        <!-- Header row (sits above the card, macOS style) -->
+                        <StackPanel Orientation="Horizontal" Spacing="7" Padding="2,0,0,0">
+                            <FontIcon FontFamily="Segoe Fluent Icons"
+                                      Glyph="{TemplateBinding IconGlyph}"
+                                      FontSize="14"
+                                      Foreground="#B3FFFFFF"
+                                      VerticalAlignment="Center"/>
+                            <TextBlock Text="{TemplateBinding Title}"
+                                       FontSize="14" FontWeight="SemiBold"
+                                       FontFamily="Segoe UI Variable Display"
+                                       Foreground="#F1F5F9"
+                                       VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <!-- Frosted glass card holding the section content -->
+                        <Border CornerRadius="11" Padding="14" BorderThickness="1"
+                                BorderBrush="#1FFFFFFF">
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                    <GradientStop Color="#14FFFFFF" Offset="0"/>
+                                    <GradientStop Color="#0AFFFFFF" Offset="1"/>
+                                </LinearGradientBrush>
+                            </Border.Background>
+                            <ContentPresenter Content="{TemplateBinding Content}"
+                                              HorizontalAlignment="Stretch"
+                                              HorizontalContentAlignment="Stretch"/>
+                        </Border>
+                    </StackPanel>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <Style TargetType="controls:SyntaxHighlightedCodeBlock">
         <Setter Property="Template">
             <Setter.Value>

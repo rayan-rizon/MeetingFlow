@@ -26,11 +26,28 @@ internal static class ThemeManager
         var theme = ShouldUseLightTheme() ? ElementTheme.Light : ElementTheme.Dark;
         foreach (var wr in _windows.ToList())
         {
-            if (wr.TryGetTarget(out var w) && w.Content is FrameworkElement fe)
-                fe.RequestedTheme = theme;
-            else
+            try
+            {
+                if (wr.TryGetTarget(out var w) && w.Content is FrameworkElement fe)
+                    fe.RequestedTheme = theme;
+                else
+                    _windows.Remove(wr);
+            }
+            catch
+            {
+                // The target window was closed (touching .Content throws "The WinUI Desktop
+                // Window object has already been closed"). A lingering closed window here is
+                // exactly what broke re-opening Settings — drop it and carry on.
                 _windows.Remove(wr);
+            }
         }
+    }
+
+    /// <summary>Stop tracking a window (call when it closes) so its closed COM object is
+    /// never touched again by a later ApplyCurrentTheme().</summary>
+    public static void Unregister(Window window)
+    {
+        _windows.RemoveAll(wr => !wr.TryGetTarget(out var w) || ReferenceEquals(w, window));
     }
 
     /// <summary>Toggle between light and dark theme.</summary>
