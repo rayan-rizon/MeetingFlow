@@ -42,30 +42,42 @@ impl AppConfig {
     // ── AI / Gemini ───────────────────────────────────────────
     /// Primary model for response generation.
     pub const PRIMARY_GEMINI_MODEL: GeminiModel = GeminiModel::Gemini25Flash;
-    /// Fallback model when primary fails or is slow.
-    pub const FALLBACK_GEMINI_MODEL: GeminiModel = GeminiModel::Gemini25Flash;
+    /// Fallback model when primary fails or is slow. (AppConfig.swift = .gemini25FlashLite)
+    pub const FALLBACK_GEMINI_MODEL: GeminiModel = GeminiModel::Gemini25FlashLite;
     /// Max output tokens per response.
     pub const MAX_OUTPUT_TOKENS: i32 = 1024;
     /// Default generation temperature.
     pub const GENERATION_TEMPERATURE: f64 = 0.4;
-    /// Maximum conversation history tokens sent to Gemini.
-    pub const MAX_CONTEXT_TOKENS: i32 = 6_000;
+    /// Maximum conversation history tokens sent to Gemini. (AppConfig.swift)
+    pub const MAX_CONTEXT_TOKENS: i32 = 10_000;
     /// Number of conversation turns to keep before summarizing.
     pub const MAX_HISTORY_TURNS: usize = 20;
     /// Request timeout in seconds.
     pub const API_TIMEOUT_SECONDS: f64 = 12.0;
+    /// Maximum time to wait for the first SSE token before timing out (seconds).
+    /// Mirrors `AppConfig.sseFirstTokenTimeoutSeconds` (AppConfig.swift).
+    pub const SSE_FIRST_TOKEN_TIMEOUT_SECONDS: f64 = 6.0;
     /// How many recent turns remain verbatim once older turns are summarized.
     pub const SUMMARIZED_HISTORY_RETENTION_TURNS: usize = 12;
     /// Maximum summary items retained for condensed earlier-history context.
     pub const HISTORY_SUMMARY_MAX_ITEMS: usize = 6;
-    /// Prompt profile-section budgets.
-    pub const PROMPT_COMPANY_NAME_MAX_CHARACTERS: usize = 120;
+    /// Most recent turns kept verbatim in the history section before compression.
+    pub const VERBATIM_HISTORY_TURNS: usize = 3;
+    /// Max sentences retained per compressed (older) candidate turn.
+    pub const COMPRESSED_HISTORY_MAX_SENTENCES: usize = 2;
+    /// Prompt profile-section budgets (must match AppConfig.swift exactly).
+    pub const PROMPT_COMPANY_NAME_MAX_CHARACTERS: usize = 80;
     pub const PROMPT_JOB_DESCRIPTION_MAX_CHARACTERS: usize = 1_200;
-    pub const PROMPT_EXTRA_CONTEXT_MAX_CHARACTERS: usize = 700;
+    pub const PROMPT_RESUME_MAX_CHARACTERS: usize = 1_600;
+    pub const PROMPT_EXTRA_CONTEXT_MAX_CHARACTERS: usize = 900;
 
     // ── Rate Limiting ─────────────────────────────────────────
-    /// Requests per minute ceiling.
-    pub const MAX_REQUESTS_PER_MINUTE: i32 = 14;
+    /// Per-minute burst caps indexed by plan sort_order [free, starter, pro, premium].
+    /// Must match AppConfig.burstLimitsPerMinute (Swift).
+    pub const BURST_LIMITS_PER_MINUTE: [i32; 4] = [10, 20, 40, 60];
+    /// Hourly soft caps indexed by plan sort_order [free, starter, pro, premium].
+    /// Must match AppConfig.hourlyCaps (Swift).
+    pub const HOURLY_CAPS: [i32; 4] = [40, 100, 200, 400];
     /// Initial backoff delay in seconds.
     pub const INITIAL_BACKOFF_SECONDS: f64 = 1.0;
     /// Maximum backoff ceiling.
@@ -78,6 +90,8 @@ impl AppConfig {
     pub const CACHE_EXPIRY_SECONDS: f64 = 7.0 * 24.0 * 3600.0;
     /// Maximum in-memory cache item count.
     pub const CACHE_MAX_ITEMS: usize = 500;
+    /// Jaccard char-similarity threshold for mid-stream repetition detection.
+    pub const STREAM_REPETITION_THRESHOLD: f64 = 0.85;
 
     // ── Response Timing ───────────────────────────────────────
     /// Minimum response delivery delay (human-like reading time).

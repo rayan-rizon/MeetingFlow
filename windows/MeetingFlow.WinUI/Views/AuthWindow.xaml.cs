@@ -31,6 +31,9 @@ public sealed partial class AuthWindow : Window
         {
             if (e.PropertyName == nameof(ViewModel.IsSignUp))
                 UpdateTabVisuals();
+            if (e.PropertyName == nameof(ViewModel.IsSignUp) ||
+                e.PropertyName == nameof(ViewModel.IsBusy))
+                Bindings.Update();
         };
 
         this.InitializeComponent();

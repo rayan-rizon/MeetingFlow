@@ -9,6 +9,12 @@
 
 Open PowerShell in the repository root and run:
 
+```powershell
+./windows/scripts/sync-rust-core.ps1
+```
+
+Then build:
+
 ```
 dotnet build windows/MeetingFlow.sln
 ```
@@ -48,9 +54,8 @@ Or for Release:
 
 To verify the build and run parity tests:
 
-```
-cd windows
-./scripts/verify-winui-parity.ps1 -Configuration Release
+```powershell
+./windows/scripts/verify-winui-parity.ps1 -Configuration Release
 ```
 
 ## Open in Visual Studio

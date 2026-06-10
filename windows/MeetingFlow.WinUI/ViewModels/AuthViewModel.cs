@@ -39,9 +39,9 @@ public sealed class AuthViewModel : INotifyPropertyChanged
     public event Action? CloseRequested;
 
     public ICommand ToggleModeCommand { get; }
-    public ICommand SubmitCommand { get; }
-    public ICommand GoogleCommand { get; }
-    public ICommand ResetPasswordCommand { get; }
+    public WinUIRelayCommand SubmitCommand { get; }
+    public WinUIRelayCommand GoogleCommand { get; }
+    public WinUIRelayCommand ResetPasswordCommand { get; }
     public ICommand CloseCommand { get; }
 
     public bool IsSignUp
@@ -98,13 +98,23 @@ public sealed class AuthViewModel : INotifyPropertyChanged
     public bool IsSubmitting
     {
         get => _isSubmitting;
-        private set { SetField(ref _isSubmitting, value); OnPropertyChanged(nameof(IsBusy)); }
+        private set
+        {
+            if (!SetField(ref _isSubmitting, value)) return;
+            OnPropertyChanged(nameof(IsBusy));
+            RaiseBusyCommandState();
+        }
     }
 
     public bool IsGoogleSubmitting
     {
         get => _isGoogleSubmitting;
-        private set { SetField(ref _isGoogleSubmitting, value); OnPropertyChanged(nameof(IsBusy)); }
+        private set
+        {
+            if (!SetField(ref _isGoogleSubmitting, value)) return;
+            OnPropertyChanged(nameof(IsBusy));
+            RaiseBusyCommandState();
+        }
     }
 
     public bool IsBusy => IsSubmitting || IsGoogleSubmitting;
@@ -123,6 +133,8 @@ public sealed class AuthViewModel : INotifyPropertyChanged
     // ── Sign In / Sign Up ─────────────────────────────────────
     private async void Submit()
     {
+        if (IsBusy) return;
+
         ErrorMessage = null;
         SuccessMessage = null;
 
@@ -180,13 +192,15 @@ public sealed class AuthViewModel : INotifyPropertyChanged
     // ── Google OAuth ──────────────────────────────────────────
     private async void SignInWithGoogle()
     {
+        if (IsBusy) return;
+
         ErrorMessage = null;
         SuccessMessage = null;
         IsGoogleSubmitting = true;
         try
         {
             await SupabaseService.Shared.SignInWithGoogleAsync();
-            SuccessMessage = "Browser opened for Google sign-in. Return to this window once complete.";
+            SuccessMessage = "Browser opened for Google sign-in. Complete it there — this window updates automatically once you're signed in.";
         }
         catch (Exception ex)
         {
@@ -201,6 +215,8 @@ public sealed class AuthViewModel : INotifyPropertyChanged
     // ── Password Reset ────────────────────────────────────────
     private async void ResetPassword()
     {
+        if (IsBusy) return;
+
         ErrorMessage = null;
         SuccessMessage = null;
 
@@ -228,6 +244,13 @@ public sealed class AuthViewModel : INotifyPropertyChanged
 
     private void OnPropertyChanged([CallerMemberName] string? name = null)
         => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+
+    private void RaiseBusyCommandState()
+    {
+        SubmitCommand.RaiseCanExecuteChanged();
+        GoogleCommand.RaiseCanExecuteChanged();
+        ResetPasswordCommand.RaiseCanExecuteChanged();
+    }
 
     private bool SetField<T>(ref T field, T value, [CallerMemberName] string? name = null)
     {

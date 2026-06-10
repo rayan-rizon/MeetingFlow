@@ -6,11 +6,15 @@ const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const stripeSecretKey = Deno.env.get("STRIPE_SECRET_KEY")!;
 const stripeWebhookSecret = Deno.env.get("STRIPE_WEBHOOK_SECRET")!;
+const stripeApiVersion = Deno.env.get("STRIPE_API_VERSION") || "2026-02-25.clover";
 
 // ─── Stripe API Helper ──────────────────────────────────────
 async function stripeGet(path: string): Promise<any> {
   const res = await fetch(`https://api.stripe.com/v1${path}`, {
-    headers: { Authorization: `Bearer ${stripeSecretKey}` },
+    headers: {
+      Authorization: `Bearer ${stripeSecretKey}`,
+      "Stripe-Version": stripeApiVersion,
+    },
   });
   const data = await res.json();
   if (!res.ok) {
@@ -22,6 +26,20 @@ async function stripeGet(path: string): Promise<any> {
 }
 
 // ─── Stripe Signature Verification ─────────────────────────
+// Tolerance window (seconds) for replay protection — matches Stripe's own SDK default.
+const STRIPE_SIGNATURE_TOLERANCE_SECONDS = 300;
+
+// Constant-time string comparison to avoid leaking the expected signature via
+// early-exit timing on `===`.
+function timingSafeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
 async function verifyStripeSignature(
   payload: string,
   signature: string,
@@ -35,6 +53,19 @@ async function verifyStripeSignature(
 
     const timestamp = tPart.slice(2);
     const expectedSig = v1Part.slice(3);
+
+    // Replay protection: reject events whose timestamp is outside the tolerance
+    // window. Without this, a captured-but-valid webhook could be re-sent later
+    // (e.g. replaying an old subscription.created after a cancellation).
+    const eventTs = parseInt(timestamp, 10);
+    if (!Number.isFinite(eventTs)) return false;
+    const nowTs = Math.floor(Date.now() / 1000);
+    if (Math.abs(nowTs - eventTs) > STRIPE_SIGNATURE_TOLERANCE_SECONDS) {
+      console.error(
+        `Stripe signature timestamp outside tolerance: event=${eventTs} now=${nowTs}`,
+      );
+      return false;
+    }
 
     const signedPayload = `${timestamp}.${payload}`;
     const key = await crypto.subtle.importKey(
@@ -53,7 +84,7 @@ async function verifyStripeSignature(
       .map((b) => b.toString(16).padStart(2, "0"))
       .join("");
 
-    return computed === expectedSig;
+    return timingSafeEqual(computed, expectedSig);
   } catch {
     return false;
   }
@@ -73,7 +104,7 @@ async function upsertSubscription(
     cancel_at_period_end: boolean;
   },
 ): Promise<void> {
-  console.log(`Upserting subscription for user=${userId} plan=${data.plan_id} status=${data.status}`);
+  console.log(`Upserting subscription plan=${data.plan_id} status=${data.status}`);
   const { error } = await supabase.from("user_subscriptions").upsert(
     {
       user_id: userId,
@@ -83,9 +114,9 @@ async function upsertSubscription(
     { onConflict: "user_id" },
   );
   if (error) {
-    throw new Error(`DB upsert failed for user=${userId}: ${error.message}`);
+    throw new Error(`DB upsert failed: ${error.message}`);
   }
-  console.log(`✅ Subscription upserted for user=${userId} → plan=${data.plan_id}`);
+  console.log(`Subscription upserted plan=${data.plan_id}`);
 }
 
 // ─── Plan Lookup by Stripe Price ID ─────────────────────────
@@ -133,7 +164,7 @@ async function findUserId(
       .limit(1)
       .single();
     if (data?.user_id) {
-      console.log(`Found user via stripe_subscription_id: ${data.user_id}`);
+      console.log("Found user via stripe_subscription_id");
       return data.user_id;
     }
   }
@@ -147,7 +178,7 @@ async function findUserId(
       .limit(1)
       .single();
     if (data?.user_id) {
-      console.log(`Found user via stripe_customer_id in DB: ${data.user_id}`);
+      console.log("Found user via stripe_customer_id in DB");
       return data.user_id;
     }
   }
@@ -157,7 +188,7 @@ async function findUserId(
     try {
       const customer = await stripeGet(`/customers/${stripeCustomerId}`);
       if (customer.metadata?.supabase_user_id) {
-        console.log(`Found user via Stripe customer metadata: ${customer.metadata.supabase_user_id}`);
+        console.log("Found user via Stripe customer metadata");
         return customer.metadata.supabase_user_id;
       }
       // Also try getting email from Stripe customer for strategy 4
@@ -165,7 +196,7 @@ async function findUserId(
         opts.customerEmail = customer.email;
       }
     } catch (err) {
-      console.warn(`Could not fetch Stripe customer ${stripeCustomerId}:`, err);
+      console.warn("Could not fetch Stripe customer:", err);
     }
   }
 
@@ -179,14 +210,14 @@ async function findUserId(
       .limit(1)
       .single();
     if (data?.id) {
-      console.log(`Found user via email fallback (${email}): ${data.id}`);
+      console.log("Found user via email fallback");
       return data.id;
     }
 
     // Try the auth schema directly
     const { data: authData } = await supabase.rpc("get_user_id_by_email", { p_email: email });
     if (authData) {
-      console.log(`Found user via RPC email lookup: ${authData}`);
+      console.log("Found user via RPC email lookup");
       return authData;
     }
   }
@@ -205,12 +236,10 @@ async function handleCheckoutCompleted(
   const subscriptionId = session.subscription;
 
   if (!userId || !subscriptionId) {
-    throw new Error(
-      `checkout.session.completed missing required fields: userId=${userId} subscriptionId=${subscriptionId} sessionId=${session.id}`,
-    );
+    throw new Error("checkout.session.completed missing required fields");
   }
 
-  console.log(`Processing checkout.session.completed: user=${userId} customer=${customerId} sub=${subscriptionId}`);
+  console.log("Processing checkout.session.completed");
 
   // Fetch subscription details from Stripe
   const stripeSub = await stripeGet(`/subscriptions/${subscriptionId}`);
@@ -260,8 +289,8 @@ async function handleSubscriptionCreatedOrUpdated(
     // the stripe_customer_id yet but will be handled by checkout.session.completed.
     // Log a warning instead of throwing so we don't cause a failed webhook retry storm.
     console.warn(
-      `⚠️ No user found for subscription ${subscriptionId} customer ${customerId}. ` +
-      `This is normal if checkout.session.completed handles it. Event will not be retried.`
+      "No user found for subscription update. " +
+      "This is normal if checkout.session.completed handles it. Event will not be retried."
     );
     return;
   }
@@ -294,11 +323,11 @@ async function handleSubscriptionDeleted(
   });
 
   if (!userId) {
-    console.warn(`No user found for deleted subscription ${subscriptionId}`);
+    console.warn("No user found for deleted subscription");
     return;
   }
 
-  console.log(`Cancelling subscription for user=${userId}`);
+  console.log("Cancelling subscription");
   const { error } = await supabase
     .from("user_subscriptions")
     .update({
@@ -311,9 +340,9 @@ async function handleSubscriptionDeleted(
     .eq("user_id", userId);
 
   if (error) {
-    throw new Error(`Failed to cancel subscription for user=${userId}: ${error.message}`);
+    throw new Error(`Failed to cancel subscription: ${error.message}`);
   }
-  console.log(`✅ Subscription cancelled for user=${userId}`);
+  console.log("Subscription cancelled");
 }
 
 async function handlePaymentFailed(
@@ -331,11 +360,11 @@ async function handlePaymentFailed(
   });
 
   if (!userId) {
-    console.warn(`No user found for failed payment invoice ${invoice.id}`);
+    console.warn("No user found for failed payment invoice");
     return;
   }
 
-  console.log(`Marking subscription as past_due for user=${userId}`);
+  console.log("Marking subscription as past_due");
   const { error } = await supabase
     .from("user_subscriptions")
     .update({
@@ -345,9 +374,24 @@ async function handlePaymentFailed(
     .eq("user_id", userId);
 
   if (error) {
-    throw new Error(`Failed to mark past_due for user=${userId}: ${error.message}`);
+    throw new Error(`Failed to mark past_due: ${error.message}`);
   }
-  console.log(`✅ Subscription marked past_due for user=${userId}`);
+  console.log("Subscription marked past_due");
+}
+
+async function handleInvoicePaid(
+  supabase: ReturnType<typeof createClient>,
+  invoice: any,
+): Promise<void> {
+  const subscriptionId =
+    typeof invoice.subscription === "string"
+      ? invoice.subscription
+      : invoice.subscription?.id;
+
+  if (!subscriptionId) return;
+
+  const subscription = await stripeGet(`/subscriptions/${subscriptionId}`);
+  await handleSubscriptionCreatedOrUpdated(supabase, subscription);
 }
 
 // ─── Main Handler ───────────────────────────────────────────
@@ -385,9 +429,8 @@ Deno.serve(async (req: Request) => {
 
   const supabase = createClient(supabaseUrl, supabaseServiceKey);
   const eventType = event.type;
-  const eventId = event.id;
 
-  console.log(`Processing Stripe event: ${eventType} (${eventId})`);
+  console.log(`Processing Stripe event: ${eventType}`);
 
   try {
     switch (eventType) {
@@ -408,6 +451,10 @@ Deno.serve(async (req: Request) => {
         await handlePaymentFailed(supabase, event.data.object);
         break;
 
+      case "invoice.paid":
+        await handleInvoicePaid(supabase, event.data.object);
+        break;
+
       default:
         // Silently acknowledge events we don't care about
         console.log(`Unhandled event type: ${eventType}`);
@@ -424,9 +471,9 @@ Deno.serve(async (req: Request) => {
     // This causes Stripe to retry the webhook (up to 3 days).
     // Previously we always returned 200, silently losing failed events.
     const errMsg = err instanceof Error ? err.message : String(err);
-    console.error(`❌ Failed to process ${eventType} (${eventId}): ${errMsg}`);
+    console.error(`Failed to process ${eventType}:`, errMsg);
     return new Response(
-      JSON.stringify({ error: errMsg, event: eventType, event_id: eventId }),
+      JSON.stringify({ error: "Webhook processing failed", event: eventType }),
       {
         status: 500,
         headers: { "Content-Type": "application/json" },

@@ -399,6 +399,22 @@ fileprivate class UniffiHandleMap<T> {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterUInt32: FfiConverterPrimitive {
+    typealias FfiType = UInt32
+    typealias SwiftType = UInt32
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UInt32 {
+        return try lift(readInt(&buf))
+    }
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterInt32: FfiConverterPrimitive {
     typealias FfiType = Int32
     typealias SwiftType = Int32
@@ -408,6 +424,22 @@ fileprivate struct FfiConverterInt32: FfiConverterPrimitive {
     }
 
     public static func write(_ value: Int32, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterUInt64: FfiConverterPrimitive {
+    typealias FfiType = UInt64
+    typealias SwiftType = UInt64
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UInt64 {
+        return try lift(readInt(&buf))
+    }
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
         writeInt(&buf, lower(value))
     }
 }
@@ -529,21 +561,235 @@ fileprivate struct FfiConverterString: FfiConverter {
 
 
 /**
+ * Circuit breaker (thread-safe; no OS dependencies).
+ */
+public protocol CircuitBreakerProtocol : AnyObject {
+    
+    /**
+     * Whether the circuit is currently open (denying primary requests).
+     * Does not mutate state. For diagnostics/UI.
+     */
+    func isOpen()  -> Bool
+    
+    /**
+     * Record a failure — may open the circuit if thresholds are exceeded.
+     */
+    func recordFailure() 
+    
+    /**
+     * Record a success — resets failure counters and closes the circuit.
+     */
+    func recordSuccess() 
+    
+    /**
+     * Reset to closed (e.g. app restart / manual recovery).
+     */
+    func reset() 
+    
+    /**
+     * Whether the circuit allows a request to the primary service.
+     * Closed/half-open → true; open → true only once the recovery timeout has
+     * elapsed (transitioning to half-open).
+     */
+    func shouldAllowRequest()  -> Bool
+    
+}
+
+/**
+ * Circuit breaker (thread-safe; no OS dependencies).
+ */
+open class CircuitBreaker:
+    CircuitBreakerProtocol {
+    fileprivate let pointer: UnsafeMutableRawPointer!
+
+    /// Used to instantiate a [FFIObject] without an actual pointer, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoPointer {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+    required public init(unsafeFromRawPointer pointer: UnsafeMutableRawPointer) {
+        self.pointer = pointer
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noPointer: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing [Pointer] the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noPointer: NoPointer) {
+        self.pointer = nil
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiClonePointer() -> UnsafeMutableRawPointer {
+        return try! rustCall { uniffi_meeting_flow_core_fn_clone_circuitbreaker(self.pointer, $0) }
+    }
+    /**
+     * Defaults match CircuitBreaker.swift: 3 / 5 / 60s / 30s.
+     */
+public convenience init(consecutiveFailureThreshold: Int32, windowFailureThreshold: Int32, failureWindowSeconds: Double, recoveryTimeoutSeconds: Double) {
+    let pointer =
+        try! rustCall() {
+    uniffi_meeting_flow_core_fn_constructor_circuitbreaker_new(
+        FfiConverterInt32.lower(consecutiveFailureThreshold),
+        FfiConverterInt32.lower(windowFailureThreshold),
+        FfiConverterDouble.lower(failureWindowSeconds),
+        FfiConverterDouble.lower(recoveryTimeoutSeconds),$0
+    )
+}
+    self.init(unsafeFromRawPointer: pointer)
+}
+
+    deinit {
+        guard let pointer = pointer else {
+            return
+        }
+
+        try! rustCall { uniffi_meeting_flow_core_fn_free_circuitbreaker(pointer, $0) }
+    }
+
+    
+
+    
+    /**
+     * Whether the circuit is currently open (denying primary requests).
+     * Does not mutate state. For diagnostics/UI.
+     */
+open func isOpen() -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_circuitbreaker_is_open(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+    /**
+     * Record a failure — may open the circuit if thresholds are exceeded.
+     */
+open func recordFailure() {try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_circuitbreaker_record_failure(self.uniffiClonePointer(),$0
+    )
+}
+}
+    
+    /**
+     * Record a success — resets failure counters and closes the circuit.
+     */
+open func recordSuccess() {try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_circuitbreaker_record_success(self.uniffiClonePointer(),$0
+    )
+}
+}
+    
+    /**
+     * Reset to closed (e.g. app restart / manual recovery).
+     */
+open func reset() {try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_circuitbreaker_reset(self.uniffiClonePointer(),$0
+    )
+}
+}
+    
+    /**
+     * Whether the circuit allows a request to the primary service.
+     * Closed/half-open → true; open → true only once the recovery timeout has
+     * elapsed (transitioning to half-open).
+     */
+open func shouldAllowRequest() -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_circuitbreaker_should_allow_request(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCircuitBreaker: FfiConverter {
+
+    typealias FfiType = UnsafeMutableRawPointer
+    typealias SwiftType = CircuitBreaker
+
+    public static func lift(_ pointer: UnsafeMutableRawPointer) throws -> CircuitBreaker {
+        return CircuitBreaker(unsafeFromRawPointer: pointer)
+    }
+
+    public static func lower(_ value: CircuitBreaker) -> UnsafeMutableRawPointer {
+        return value.uniffiClonePointer()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CircuitBreaker {
+        let v: UInt64 = try readInt(&buf)
+        // The Rust code won't compile if a pointer won't fit in a UInt64.
+        // We have to go via `UInt` because that's the thing that's the size of a pointer.
+        let ptr = UnsafeMutableRawPointer(bitPattern: UInt(truncatingIfNeeded: v))
+        if (ptr == nil) {
+            throw UniffiInternalError.unexpectedNullPointer
+        }
+        return try lift(ptr!)
+    }
+
+    public static func write(_ value: CircuitBreaker, into buf: inout [UInt8]) {
+        // This fiddling is because `Int` is the thing that's the same size as a pointer.
+        // The Rust code won't compile if a pointer won't fit in a `UInt64`.
+        writeInt(&buf, UInt64(bitPattern: Int64(Int(bitPattern: lower(value)))))
+    }
+}
+
+
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCircuitBreaker_lift(_ pointer: UnsafeMutableRawPointer) throws -> CircuitBreaker {
+    return try FfiConverterTypeCircuitBreaker.lift(pointer)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCircuitBreaker_lower(_ value: CircuitBreaker) -> UnsafeMutableRawPointer {
+    return FfiConverterTypeCircuitBreaker.lower(value)
+}
+
+
+
+
+/**
  * Manages conversation history and builds context-aware prompts for Gemini.
- * Uses `Mutex<Vec>` for interior mutability — UniFFI requires `&self`.
+ * Ported from the Swift `ConversationContextManager` — reproduces its prompt
+ * output byte-for-byte. Uses `Mutex` for interior mutability (UniFFI `&self`).
  */
 public protocol ContextManagerProtocol : AnyObject {
     
     /**
-     * Add a conversation turn to the history.
+     * Add a new turn to the conversation history.
      */
     func addTurn(turn: ConversationTurn) 
     
     /**
-     * Build a complete prompt including system instructions, conversation
-     * history, and the current question.
+     * Build the user prompt for a given turn + resolved policy.
      */
-    func buildPrompt(question: String, profile: UserProfile)  -> String
+    func buildPromptForTurn(turn: ConversationTurn, profile: UserProfile, pinnedTurns: [ConversationTurn], screenContext: String)  -> String
+    
+    /**
+     * Build the system instruction for Gemini's `system_instruction` field.
+     */
+    func buildSystemInstruction(profile: UserProfile)  -> String
     
     /**
      * Classify a question into a category.
@@ -561,9 +807,12 @@ public protocol ContextManagerProtocol : AnyObject {
     func recentTurns(n: Int32)  -> [ConversationTurn]
     
     /**
-     * Get a summary of the conversation history for when it gets too long.
+     * Replace the prompt-history snapshot directly from the platform's already
+     * deduped + pruned history and its computed summary. No dedup/prune/
+     * summarize is re-run here — the platform stays the source of truth for
+     * history management, so prompt output exactly matches the platform inputs.
      */
-    func summarizeHistory()  -> String
+    func setHistorySnapshot(history: [ConversationTurn], summary: String?) 
     
     /**
      * Get the current number of turns in history.
@@ -574,7 +823,8 @@ public protocol ContextManagerProtocol : AnyObject {
 
 /**
  * Manages conversation history and builds context-aware prompts for Gemini.
- * Uses `Mutex<Vec>` for interior mutability — UniFFI requires `&self`.
+ * Ported from the Swift `ConversationContextManager` — reproduces its prompt
+ * output byte-for-byte. Uses `Mutex` for interior mutability (UniFFI `&self`).
  */
 open class ContextManager:
     ContextManagerProtocol {
@@ -637,7 +887,7 @@ public convenience init() {
 
     
     /**
-     * Add a conversation turn to the history.
+     * Add a new turn to the conversation history.
      */
 open func addTurn(turn: ConversationTurn) {try! rustCall() {
     uniffi_meeting_flow_core_fn_method_contextmanager_add_turn(self.uniffiClonePointer(),
@@ -647,13 +897,25 @@ open func addTurn(turn: ConversationTurn) {try! rustCall() {
 }
     
     /**
-     * Build a complete prompt including system instructions, conversation
-     * history, and the current question.
+     * Build the user prompt for a given turn + resolved policy.
      */
-open func buildPrompt(question: String, profile: UserProfile) -> String {
+open func buildPromptForTurn(turn: ConversationTurn, profile: UserProfile, pinnedTurns: [ConversationTurn], screenContext: String) -> String {
     return try!  FfiConverterString.lift(try! rustCall() {
-    uniffi_meeting_flow_core_fn_method_contextmanager_build_prompt(self.uniffiClonePointer(),
-        FfiConverterString.lower(question),
+    uniffi_meeting_flow_core_fn_method_contextmanager_build_prompt_for_turn(self.uniffiClonePointer(),
+        FfiConverterTypeConversationTurn.lower(turn),
+        FfiConverterTypeUserProfile.lower(profile),
+        FfiConverterSequenceTypeConversationTurn.lower(pinnedTurns),
+        FfiConverterString.lower(screenContext),$0
+    )
+})
+}
+    
+    /**
+     * Build the system instruction for Gemini's `system_instruction` field.
+     */
+open func buildSystemInstruction(profile: UserProfile) -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_contextmanager_build_system_instruction(self.uniffiClonePointer(),
         FfiConverterTypeUserProfile.lower(profile),$0
     )
 })
@@ -691,13 +953,17 @@ open func recentTurns(n: Int32) -> [ConversationTurn] {
 }
     
     /**
-     * Get a summary of the conversation history for when it gets too long.
+     * Replace the prompt-history snapshot directly from the platform's already
+     * deduped + pruned history and its computed summary. No dedup/prune/
+     * summarize is re-run here — the platform stays the source of truth for
+     * history management, so prompt output exactly matches the platform inputs.
      */
-open func summarizeHistory() -> String {
-    return try!  FfiConverterString.lift(try! rustCall() {
-    uniffi_meeting_flow_core_fn_method_contextmanager_summarize_history(self.uniffiClonePointer(),$0
+open func setHistorySnapshot(history: [ConversationTurn], summary: String?) {try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_contextmanager_set_history_snapshot(self.uniffiClonePointer(),
+        FfiConverterSequenceTypeConversationTurn.lower(history),
+        FfiConverterOptionString.lower(summary),$0
     )
-})
+}
 }
     
     /**
@@ -762,6 +1028,284 @@ public func FfiConverterTypeContextManager_lift(_ pointer: UnsafeMutableRawPoint
 #endif
 public func FfiConverterTypeContextManager_lower(_ value: ContextManager) -> UnsafeMutableRawPointer {
     return FfiConverterTypeContextManager.lower(value)
+}
+
+
+
+
+/**
+ * Thread-safe dead-letter queue (no OS dependencies). Mirrors the Swift
+ * `DeadLetterQueue` actor's pure state machine.
+ */
+public protocol DeadLetterQueueProtocol : AnyObject {
+    
+    /**
+     * Clear all entries (e.g., on new session). Port of Swift `clearAll()`
+     * (minus the native `retryTask?.cancel()`, which has no Rust analogue).
+     */
+    func clearAll() 
+    
+    /**
+     * Number of pending entries. Port of Swift `count`.
+     */
+    func count()  -> UInt32
+    
+    /**
+     * Add a failed request to the queue. Prunes expired entries first, exactly
+     * like Swift `enqueue(prompt:model:temperature:)`.
+     */
+    func enqueue(prompt: String, model: GeminiModel, temperature: Double) 
+    
+    /**
+     * Whether there are any pending retries. Port of Swift `hasPendingRetries`.
+     */
+    func hasPendingRetries()  -> Bool
+    
+    /**
+     * Remove all expired entries. Port of Swift private `pruneExpired()`.
+     * Returns the number of entries pruned.
+     */
+    func pruneExpired()  -> UInt32
+    
+    /**
+     * Record a failed retry: increment the attempt count, and drop the entry if
+     * it has now expired or exhausted its retries. Mirrors the Swift failure
+     * branch (`retryCount += 1`, then keep only `if !isExpired && retryCount <
+     * maxRetries`). Returns `true` if the entry remains queued for another pass.
+     */
+    func recordRetryFailure(id: String)  -> Bool
+    
+    /**
+     * Record a successful retry: increment the attempt count, then drop the
+     * entry from the queue. Mirrors the Swift success branch (`retryCount += 1`
+     * then the entry is not re-added to `remaining`). Returns whether the entry
+     * was found.
+     */
+    func recordRetrySuccess(id: String)  -> Bool
+    
+    /**
+     * Snapshot the entries eligible for a retry pass, in queue order, after
+     * pruning expired ones. An entry is eligible when it is not expired and has
+     * not yet reached `DEAD_LETTER_MAX_RETRIES` — the exact guard the Swift
+     * `retryAll` loop applies before attempting each request. The platform
+     * layer iterates these and calls `record_retry_*` per outcome.
+     */
+    func retryableEntries()  -> [DeadLetterEntry]
+    
+}
+
+/**
+ * Thread-safe dead-letter queue (no OS dependencies). Mirrors the Swift
+ * `DeadLetterQueue` actor's pure state machine.
+ */
+open class DeadLetterQueue:
+    DeadLetterQueueProtocol {
+    fileprivate let pointer: UnsafeMutableRawPointer!
+
+    /// Used to instantiate a [FFIObject] without an actual pointer, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoPointer {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+    required public init(unsafeFromRawPointer pointer: UnsafeMutableRawPointer) {
+        self.pointer = pointer
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noPointer: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing [Pointer] the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noPointer: NoPointer) {
+        self.pointer = nil
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiClonePointer() -> UnsafeMutableRawPointer {
+        return try! rustCall { uniffi_meeting_flow_core_fn_clone_deadletterqueue(self.pointer, $0) }
+    }
+    /**
+     * Create an empty queue.
+     */
+public convenience init() {
+    let pointer =
+        try! rustCall() {
+    uniffi_meeting_flow_core_fn_constructor_deadletterqueue_new($0
+    )
+}
+    self.init(unsafeFromRawPointer: pointer)
+}
+
+    deinit {
+        guard let pointer = pointer else {
+            return
+        }
+
+        try! rustCall { uniffi_meeting_flow_core_fn_free_deadletterqueue(pointer, $0) }
+    }
+
+    
+
+    
+    /**
+     * Clear all entries (e.g., on new session). Port of Swift `clearAll()`
+     * (minus the native `retryTask?.cancel()`, which has no Rust analogue).
+     */
+open func clearAll() {try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_deadletterqueue_clear_all(self.uniffiClonePointer(),$0
+    )
+}
+}
+    
+    /**
+     * Number of pending entries. Port of Swift `count`.
+     */
+open func count() -> UInt32 {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_deadletterqueue_count(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+    /**
+     * Add a failed request to the queue. Prunes expired entries first, exactly
+     * like Swift `enqueue(prompt:model:temperature:)`.
+     */
+open func enqueue(prompt: String, model: GeminiModel, temperature: Double) {try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_deadletterqueue_enqueue(self.uniffiClonePointer(),
+        FfiConverterString.lower(prompt),
+        FfiConverterTypeGeminiModel.lower(model),
+        FfiConverterDouble.lower(temperature),$0
+    )
+}
+}
+    
+    /**
+     * Whether there are any pending retries. Port of Swift `hasPendingRetries`.
+     */
+open func hasPendingRetries() -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_deadletterqueue_has_pending_retries(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+    /**
+     * Remove all expired entries. Port of Swift private `pruneExpired()`.
+     * Returns the number of entries pruned.
+     */
+open func pruneExpired() -> UInt32 {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_deadletterqueue_prune_expired(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+    /**
+     * Record a failed retry: increment the attempt count, and drop the entry if
+     * it has now expired or exhausted its retries. Mirrors the Swift failure
+     * branch (`retryCount += 1`, then keep only `if !isExpired && retryCount <
+     * maxRetries`). Returns `true` if the entry remains queued for another pass.
+     */
+open func recordRetryFailure(id: String) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_deadletterqueue_record_retry_failure(self.uniffiClonePointer(),
+        FfiConverterString.lower(id),$0
+    )
+})
+}
+    
+    /**
+     * Record a successful retry: increment the attempt count, then drop the
+     * entry from the queue. Mirrors the Swift success branch (`retryCount += 1`
+     * then the entry is not re-added to `remaining`). Returns whether the entry
+     * was found.
+     */
+open func recordRetrySuccess(id: String) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_deadletterqueue_record_retry_success(self.uniffiClonePointer(),
+        FfiConverterString.lower(id),$0
+    )
+})
+}
+    
+    /**
+     * Snapshot the entries eligible for a retry pass, in queue order, after
+     * pruning expired ones. An entry is eligible when it is not expired and has
+     * not yet reached `DEAD_LETTER_MAX_RETRIES` — the exact guard the Swift
+     * `retryAll` loop applies before attempting each request. The platform
+     * layer iterates these and calls `record_retry_*` per outcome.
+     */
+open func retryableEntries() -> [DeadLetterEntry] {
+    return try!  FfiConverterSequenceTypeDeadLetterEntry.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_deadletterqueue_retryable_entries(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDeadLetterQueue: FfiConverter {
+
+    typealias FfiType = UnsafeMutableRawPointer
+    typealias SwiftType = DeadLetterQueue
+
+    public static func lift(_ pointer: UnsafeMutableRawPointer) throws -> DeadLetterQueue {
+        return DeadLetterQueue(unsafeFromRawPointer: pointer)
+    }
+
+    public static func lower(_ value: DeadLetterQueue) -> UnsafeMutableRawPointer {
+        return value.uniffiClonePointer()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DeadLetterQueue {
+        let v: UInt64 = try readInt(&buf)
+        // The Rust code won't compile if a pointer won't fit in a UInt64.
+        // We have to go via `UInt` because that's the thing that's the size of a pointer.
+        let ptr = UnsafeMutableRawPointer(bitPattern: UInt(truncatingIfNeeded: v))
+        if (ptr == nil) {
+            throw UniffiInternalError.unexpectedNullPointer
+        }
+        return try lift(ptr!)
+    }
+
+    public static func write(_ value: DeadLetterQueue, into buf: inout [UInt8]) {
+        // This fiddling is because `Int` is the thing that's the same size as a pointer.
+        // The Rust code won't compile if a pointer won't fit in a `UInt64`.
+        writeInt(&buf, UInt64(bitPattern: Int64(Int(bitPattern: lower(value)))))
+    }
+}
+
+
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDeadLetterQueue_lift(_ pointer: UnsafeMutableRawPointer) throws -> DeadLetterQueue {
+    return try FfiConverterTypeDeadLetterQueue.lift(pointer)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDeadLetterQueue_lower(_ value: DeadLetterQueue) -> UnsafeMutableRawPointer {
+    return FfiConverterTypeDeadLetterQueue.lower(value)
 }
 
 
@@ -962,6 +1506,918 @@ public func FfiConverterTypeGeminiClient_lift(_ pointer: UnsafeMutableRawPointer
 #endif
 public func FfiConverterTypeGeminiClient_lower(_ value: GeminiClient) -> UnsafeMutableRawPointer {
     return FfiConverterTypeGeminiClient.lower(value)
+}
+
+
+
+
+/**
+ * Burst-protection rate limiter (thread-safe; no OS dependencies).
+ */
+public protocol RateLimitManagerProtocol : AnyObject {
+    
+    /**
+     * Whether a new request can be made immediately (both windows under cap).
+     */
+    func canMakeRequest()  -> Bool
+    
+    /**
+     * Record an API error — increments backoff with jitter (anti-thundering-herd).
+     * Only for server-side errors (5xx/429), never burst-cap hits.
+     */
+    func recordError() 
+    
+    /**
+     * Record that a request was made (call immediately after sending).
+     */
+    func recordRequest() 
+    
+    /**
+     * Record a successful response — resets error backoff.
+     */
+    func recordSuccess() 
+    
+    /**
+     * Remaining burst slots before the per-minute cap.
+     */
+    func remainingBurstSlots()  -> Int32
+    
+    /**
+     * Current requests in the rolling 60-second window.
+     */
+    func requestsInCurrentWindow()  -> Int32
+    
+    /**
+     * Seconds until the per-minute burst window clears.
+     */
+    func secondsUntilBurstClears()  -> Double
+    
+    /**
+     * Update caps when the subscription plan changes.
+     */
+    func updateForPlan(sortOrder: Int32) 
+    
+    /**
+     * If currently capped, returns Some(seconds to wait); else None.
+     * Mirrors Swift `waitForAvailableSlot`'s per-iteration decision: a minute-cap
+     * hit waits `seconds_until_burst_clears`; an hour-cap hit waits a fixed 5.0s.
+     * The Swift caller loops on this with `Task.sleep` for cancellable waiting.
+     */
+    func waitDurationIfCapped()  -> Double?
+    
+}
+
+/**
+ * Burst-protection rate limiter (thread-safe; no OS dependencies).
+ */
+open class RateLimitManager:
+    RateLimitManagerProtocol {
+    fileprivate let pointer: UnsafeMutableRawPointer!
+
+    /// Used to instantiate a [FFIObject] without an actual pointer, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoPointer {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+    required public init(unsafeFromRawPointer pointer: UnsafeMutableRawPointer) {
+        self.pointer = pointer
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noPointer: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing [Pointer] the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noPointer: NoPointer) {
+        self.pointer = nil
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiClonePointer() -> UnsafeMutableRawPointer {
+        return try! rustCall { uniffi_meeting_flow_core_fn_clone_ratelimitmanager(self.pointer, $0) }
+    }
+    /**
+     * Create a limiter for the given plan sort_order (0=free, 1=starter, 2=pro, 3=premium).
+     */
+public convenience init(planSortOrder: Int32) {
+    let pointer =
+        try! rustCall() {
+    uniffi_meeting_flow_core_fn_constructor_ratelimitmanager_new(
+        FfiConverterInt32.lower(planSortOrder),$0
+    )
+}
+    self.init(unsafeFromRawPointer: pointer)
+}
+
+    deinit {
+        guard let pointer = pointer else {
+            return
+        }
+
+        try! rustCall { uniffi_meeting_flow_core_fn_free_ratelimitmanager(pointer, $0) }
+    }
+
+    
+
+    
+    /**
+     * Whether a new request can be made immediately (both windows under cap).
+     */
+open func canMakeRequest() -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_ratelimitmanager_can_make_request(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+    /**
+     * Record an API error — increments backoff with jitter (anti-thundering-herd).
+     * Only for server-side errors (5xx/429), never burst-cap hits.
+     */
+open func recordError() {try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_ratelimitmanager_record_error(self.uniffiClonePointer(),$0
+    )
+}
+}
+    
+    /**
+     * Record that a request was made (call immediately after sending).
+     */
+open func recordRequest() {try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_ratelimitmanager_record_request(self.uniffiClonePointer(),$0
+    )
+}
+}
+    
+    /**
+     * Record a successful response — resets error backoff.
+     */
+open func recordSuccess() {try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_ratelimitmanager_record_success(self.uniffiClonePointer(),$0
+    )
+}
+}
+    
+    /**
+     * Remaining burst slots before the per-minute cap.
+     */
+open func remainingBurstSlots() -> Int32 {
+    return try!  FfiConverterInt32.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_ratelimitmanager_remaining_burst_slots(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+    /**
+     * Current requests in the rolling 60-second window.
+     */
+open func requestsInCurrentWindow() -> Int32 {
+    return try!  FfiConverterInt32.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_ratelimitmanager_requests_in_current_window(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+    /**
+     * Seconds until the per-minute burst window clears.
+     */
+open func secondsUntilBurstClears() -> Double {
+    return try!  FfiConverterDouble.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_ratelimitmanager_seconds_until_burst_clears(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+    /**
+     * Update caps when the subscription plan changes.
+     */
+open func updateForPlan(sortOrder: Int32) {try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_ratelimitmanager_update_for_plan(self.uniffiClonePointer(),
+        FfiConverterInt32.lower(sortOrder),$0
+    )
+}
+}
+    
+    /**
+     * If currently capped, returns Some(seconds to wait); else None.
+     * Mirrors Swift `waitForAvailableSlot`'s per-iteration decision: a minute-cap
+     * hit waits `seconds_until_burst_clears`; an hour-cap hit waits a fixed 5.0s.
+     * The Swift caller loops on this with `Task.sleep` for cancellable waiting.
+     */
+open func waitDurationIfCapped() -> Double? {
+    return try!  FfiConverterOptionDouble.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_ratelimitmanager_wait_duration_if_capped(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRateLimitManager: FfiConverter {
+
+    typealias FfiType = UnsafeMutableRawPointer
+    typealias SwiftType = RateLimitManager
+
+    public static func lift(_ pointer: UnsafeMutableRawPointer) throws -> RateLimitManager {
+        return RateLimitManager(unsafeFromRawPointer: pointer)
+    }
+
+    public static func lower(_ value: RateLimitManager) -> UnsafeMutableRawPointer {
+        return value.uniffiClonePointer()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RateLimitManager {
+        let v: UInt64 = try readInt(&buf)
+        // The Rust code won't compile if a pointer won't fit in a UInt64.
+        // We have to go via `UInt` because that's the thing that's the size of a pointer.
+        let ptr = UnsafeMutableRawPointer(bitPattern: UInt(truncatingIfNeeded: v))
+        if (ptr == nil) {
+            throw UniffiInternalError.unexpectedNullPointer
+        }
+        return try lift(ptr!)
+    }
+
+    public static func write(_ value: RateLimitManager, into buf: inout [UInt8]) {
+        // This fiddling is because `Int` is the thing that's the same size as a pointer.
+        // The Rust code won't compile if a pointer won't fit in a `UInt64`.
+        writeInt(&buf, UInt64(bitPattern: Int64(Int(bitPattern: lower(value)))))
+    }
+}
+
+
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRateLimitManager_lift(_ pointer: UnsafeMutableRawPointer) throws -> RateLimitManager {
+    return try FfiConverterTypeRateLimitManager.lift(pointer)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRateLimitManager_lower(_ value: RateLimitManager) -> UnsafeMutableRawPointer {
+    return FfiConverterTypeRateLimitManager.lower(value)
+}
+
+
+
+
+/**
+ * In-memory LRU response cache reproducing the deterministic bookkeeping and
+ * eviction semantics of the Swift `ResponseCache` memory tier.
+ */
+public protocol ResponseMemoryCacheProtocol : AnyObject {
+    
+    /**
+     * Remove all entries.
+     */
+    func clearAll() 
+    
+    /**
+     * Number of entries currently held in memory.
+     */
+    func count()  -> UInt32
+    
+    /**
+     * Estimated memory used by in-memory entries (bytes).
+     * Mirrors `answer.utf8.count + key.utf8.count + 64` per entry.
+     */
+    func estimatedMemoryBytes()  -> UInt64
+    
+    /**
+     * Eviction score for a key at the given `now`. Higher = more evictable.
+     * Mirrors `evictionScore(for:)`:
+     * `daysSinceAccess - 2*confidence - 0.5*hitCount`, with orphaned keys
+     * scoring `+inf`.
+     */
+    func evictionScore(key: String, now: Int64)  -> Double
+    
+    /**
+     * Look up a non-expired entry, touching its LRU timestamp on hit. Mirrors
+     * the memory-tier path of `exactLookup`/`get`: expired entries are evicted
+     * and treated as a miss.
+     */
+    func get(key: String, now: Int64)  -> CacheEntryRecord?
+    
+    /**
+     * Insert an entry and record its access time (mirrors `insertToMemory` +
+     * `touchLRU`). Then evict if over the item-count capacity (mirrors `set`'s
+     * trailing `evictIfOverCapacity()`).
+     */
+    func insert(entry: CacheEntryRecord) 
+    
+    /**
+     * Evict entries whose key's final component differs from `current_hash`.
+     * Mirrors `invalidateStaleProfileEntries`.
+     */
+    func invalidateStaleProfileEntries(currentHash: String)  -> UInt32
+    
+    /**
+     * Remove a single entry (mirrors `evictFromMemory`).
+     */
+    func remove(key: String) 
+    
+    /**
+     * Evict LRU entries until estimated memory usage is at/below `target_bytes`.
+     * Mirrors `trimToSize`: repeatedly drop the entry with the oldest access
+     * timestamp.
+     */
+    func trimToSize(targetBytes: UInt64) 
+    
+}
+
+/**
+ * In-memory LRU response cache reproducing the deterministic bookkeeping and
+ * eviction semantics of the Swift `ResponseCache` memory tier.
+ */
+open class ResponseMemoryCache:
+    ResponseMemoryCacheProtocol {
+    fileprivate let pointer: UnsafeMutableRawPointer!
+
+    /// Used to instantiate a [FFIObject] without an actual pointer, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoPointer {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+    required public init(unsafeFromRawPointer pointer: UnsafeMutableRawPointer) {
+        self.pointer = pointer
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noPointer: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing [Pointer] the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noPointer: NoPointer) {
+        self.pointer = nil
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiClonePointer() -> UnsafeMutableRawPointer {
+        return try! rustCall { uniffi_meeting_flow_core_fn_clone_responsememorycache(self.pointer, $0) }
+    }
+public convenience init() {
+    let pointer =
+        try! rustCall() {
+    uniffi_meeting_flow_core_fn_constructor_responsememorycache_new($0
+    )
+}
+    self.init(unsafeFromRawPointer: pointer)
+}
+
+    deinit {
+        guard let pointer = pointer else {
+            return
+        }
+
+        try! rustCall { uniffi_meeting_flow_core_fn_free_responsememorycache(pointer, $0) }
+    }
+
+    
+
+    
+    /**
+     * Remove all entries.
+     */
+open func clearAll() {try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_responsememorycache_clear_all(self.uniffiClonePointer(),$0
+    )
+}
+}
+    
+    /**
+     * Number of entries currently held in memory.
+     */
+open func count() -> UInt32 {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_responsememorycache_count(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+    /**
+     * Estimated memory used by in-memory entries (bytes).
+     * Mirrors `answer.utf8.count + key.utf8.count + 64` per entry.
+     */
+open func estimatedMemoryBytes() -> UInt64 {
+    return try!  FfiConverterUInt64.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_responsememorycache_estimated_memory_bytes(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+    /**
+     * Eviction score for a key at the given `now`. Higher = more evictable.
+     * Mirrors `evictionScore(for:)`:
+     * `daysSinceAccess - 2*confidence - 0.5*hitCount`, with orphaned keys
+     * scoring `+inf`.
+     */
+open func evictionScore(key: String, now: Int64) -> Double {
+    return try!  FfiConverterDouble.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_responsememorycache_eviction_score(self.uniffiClonePointer(),
+        FfiConverterString.lower(key),
+        FfiConverterInt64.lower(now),$0
+    )
+})
+}
+    
+    /**
+     * Look up a non-expired entry, touching its LRU timestamp on hit. Mirrors
+     * the memory-tier path of `exactLookup`/`get`: expired entries are evicted
+     * and treated as a miss.
+     */
+open func get(key: String, now: Int64) -> CacheEntryRecord? {
+    return try!  FfiConverterOptionTypeCacheEntryRecord.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_responsememorycache_get(self.uniffiClonePointer(),
+        FfiConverterString.lower(key),
+        FfiConverterInt64.lower(now),$0
+    )
+})
+}
+    
+    /**
+     * Insert an entry and record its access time (mirrors `insertToMemory` +
+     * `touchLRU`). Then evict if over the item-count capacity (mirrors `set`'s
+     * trailing `evictIfOverCapacity()`).
+     */
+open func insert(entry: CacheEntryRecord) {try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_responsememorycache_insert(self.uniffiClonePointer(),
+        FfiConverterTypeCacheEntryRecord.lower(entry),$0
+    )
+}
+}
+    
+    /**
+     * Evict entries whose key's final component differs from `current_hash`.
+     * Mirrors `invalidateStaleProfileEntries`.
+     */
+open func invalidateStaleProfileEntries(currentHash: String) -> UInt32 {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_responsememorycache_invalidate_stale_profile_entries(self.uniffiClonePointer(),
+        FfiConverterString.lower(currentHash),$0
+    )
+})
+}
+    
+    /**
+     * Remove a single entry (mirrors `evictFromMemory`).
+     */
+open func remove(key: String) {try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_responsememorycache_remove(self.uniffiClonePointer(),
+        FfiConverterString.lower(key),$0
+    )
+}
+}
+    
+    /**
+     * Evict LRU entries until estimated memory usage is at/below `target_bytes`.
+     * Mirrors `trimToSize`: repeatedly drop the entry with the oldest access
+     * timestamp.
+     */
+open func trimToSize(targetBytes: UInt64) {try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_responsememorycache_trim_to_size(self.uniffiClonePointer(),
+        FfiConverterUInt64.lower(targetBytes),$0
+    )
+}
+}
+    
+
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeResponseMemoryCache: FfiConverter {
+
+    typealias FfiType = UnsafeMutableRawPointer
+    typealias SwiftType = ResponseMemoryCache
+
+    public static func lift(_ pointer: UnsafeMutableRawPointer) throws -> ResponseMemoryCache {
+        return ResponseMemoryCache(unsafeFromRawPointer: pointer)
+    }
+
+    public static func lower(_ value: ResponseMemoryCache) -> UnsafeMutableRawPointer {
+        return value.uniffiClonePointer()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ResponseMemoryCache {
+        let v: UInt64 = try readInt(&buf)
+        // The Rust code won't compile if a pointer won't fit in a UInt64.
+        // We have to go via `UInt` because that's the thing that's the size of a pointer.
+        let ptr = UnsafeMutableRawPointer(bitPattern: UInt(truncatingIfNeeded: v))
+        if (ptr == nil) {
+            throw UniffiInternalError.unexpectedNullPointer
+        }
+        return try lift(ptr!)
+    }
+
+    public static func write(_ value: ResponseMemoryCache, into buf: inout [UInt8]) {
+        // This fiddling is because `Int` is the thing that's the same size as a pointer.
+        // The Rust code won't compile if a pointer won't fit in a `UInt64`.
+        writeInt(&buf, UInt64(bitPattern: Int64(Int(bitPattern: lower(value)))))
+    }
+}
+
+
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeResponseMemoryCache_lift(_ pointer: UnsafeMutableRawPointer) throws -> ResponseMemoryCache {
+    return try FfiConverterTypeResponseMemoryCache.lift(pointer)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeResponseMemoryCache_lower(_ value: ResponseMemoryCache) -> UnsafeMutableRawPointer {
+    return FfiConverterTypeResponseMemoryCache.lower(value)
+}
+
+
+
+
+/**
+ * Pure keyword-indexed template matcher.
+ *
+ * Built once from a slice of templates; `find_best_match` runs in O(k) over the
+ * query's qualifying words. Exported as a UniFFI object so the native layer can
+ * build it from decoded JSON and query it.
+ */
+public protocol TemplateMatcherProtocol : AnyObject {
+    
+    /**
+     * Total number of loaded templates.
+     */
+    func count()  -> UInt32
+    
+    /**
+     * Find the best matching template for a given question.
+     * Returns `None` if no template has at least 2 keyword matches.
+     *
+     * Byte-exact port of Swift `findBestMatch(for:)`:
+     * - lowercase the question, split on whitespace/newlines, keep words with
+     * length > 3 (Unicode scalar / character count, matching Swift `count`);
+     * - for each word, increment the score of every template indexed under it;
+     * - filter to score >= 2, then pick the max by score.
+     */
+    func findBestMatch(question: String)  -> TemplateRecord?
+    
+    /**
+     * Return all templates for a given category (matches `category` raw string).
+     */
+    func templatesFor(category: String)  -> [TemplateRecord]
+    
+}
+
+/**
+ * Pure keyword-indexed template matcher.
+ *
+ * Built once from a slice of templates; `find_best_match` runs in O(k) over the
+ * query's qualifying words. Exported as a UniFFI object so the native layer can
+ * build it from decoded JSON and query it.
+ */
+open class TemplateMatcher:
+    TemplateMatcherProtocol {
+    fileprivate let pointer: UnsafeMutableRawPointer!
+
+    /// Used to instantiate a [FFIObject] without an actual pointer, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoPointer {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+    required public init(unsafeFromRawPointer pointer: UnsafeMutableRawPointer) {
+        self.pointer = pointer
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noPointer: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing [Pointer] the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noPointer: NoPointer) {
+        self.pointer = nil
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiClonePointer() -> UnsafeMutableRawPointer {
+        return try! rustCall { uniffi_meeting_flow_core_fn_clone_templatematcher(self.pointer, $0) }
+    }
+    /**
+     * Build the matcher from decoded templates. Mirrors Swift `init`.
+     */
+public convenience init(templates: [TemplateRecord]) {
+    let pointer =
+        try! rustCall() {
+    uniffi_meeting_flow_core_fn_constructor_templatematcher_new(
+        FfiConverterSequenceTypeTemplateRecord.lower(templates),$0
+    )
+}
+    self.init(unsafeFromRawPointer: pointer)
+}
+
+    deinit {
+        guard let pointer = pointer else {
+            return
+        }
+
+        try! rustCall { uniffi_meeting_flow_core_fn_free_templatematcher(pointer, $0) }
+    }
+
+    
+
+    
+    /**
+     * Total number of loaded templates.
+     */
+open func count() -> UInt32 {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_templatematcher_count(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+    /**
+     * Find the best matching template for a given question.
+     * Returns `None` if no template has at least 2 keyword matches.
+     *
+     * Byte-exact port of Swift `findBestMatch(for:)`:
+     * - lowercase the question, split on whitespace/newlines, keep words with
+     * length > 3 (Unicode scalar / character count, matching Swift `count`);
+     * - for each word, increment the score of every template indexed under it;
+     * - filter to score >= 2, then pick the max by score.
+     */
+open func findBestMatch(question: String) -> TemplateRecord? {
+    return try!  FfiConverterOptionTypeTemplateRecord.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_templatematcher_find_best_match(self.uniffiClonePointer(),
+        FfiConverterString.lower(question),$0
+    )
+})
+}
+    
+    /**
+     * Return all templates for a given category (matches `category` raw string).
+     */
+open func templatesFor(category: String) -> [TemplateRecord] {
+    return try!  FfiConverterSequenceTypeTemplateRecord.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_templatematcher_templates_for(self.uniffiClonePointer(),
+        FfiConverterString.lower(category),$0
+    )
+})
+}
+    
+
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTemplateMatcher: FfiConverter {
+
+    typealias FfiType = UnsafeMutableRawPointer
+    typealias SwiftType = TemplateMatcher
+
+    public static func lift(_ pointer: UnsafeMutableRawPointer) throws -> TemplateMatcher {
+        return TemplateMatcher(unsafeFromRawPointer: pointer)
+    }
+
+    public static func lower(_ value: TemplateMatcher) -> UnsafeMutableRawPointer {
+        return value.uniffiClonePointer()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TemplateMatcher {
+        let v: UInt64 = try readInt(&buf)
+        // The Rust code won't compile if a pointer won't fit in a UInt64.
+        // We have to go via `UInt` because that's the thing that's the size of a pointer.
+        let ptr = UnsafeMutableRawPointer(bitPattern: UInt(truncatingIfNeeded: v))
+        if (ptr == nil) {
+            throw UniffiInternalError.unexpectedNullPointer
+        }
+        return try lift(ptr!)
+    }
+
+    public static func write(_ value: TemplateMatcher, into buf: inout [UInt8]) {
+        // This fiddling is because `Int` is the thing that's the same size as a pointer.
+        // The Rust code won't compile if a pointer won't fit in a `UInt64`.
+        writeInt(&buf, UInt64(bitPattern: Int64(Int(bitPattern: lower(value)))))
+    }
+}
+
+
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTemplateMatcher_lift(_ pointer: UnsafeMutableRawPointer) throws -> TemplateMatcher {
+    return try FfiConverterTypeTemplateMatcher.lift(pointer)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTemplateMatcher_lower(_ value: TemplateMatcher) -> UnsafeMutableRawPointer {
+    return FfiConverterTypeTemplateMatcher.lower(value)
+}
+
+
+
+
+/**
+ * Energy-based Voice Activity Detector (thread-safe, no OS dependencies).
+ */
+public protocol VadProcessorProtocol : AnyObject {
+    
+    /**
+     * Process a chunk of audio samples and return a VAD decision.
+     */
+    func process(samples: [Float])  -> VadDecision
+    
+    /**
+     * Reset the VAD state machine (keeps the learned adaptive noise floor).
+     */
+    func reset() 
+    
+}
+
+/**
+ * Energy-based Voice Activity Detector (thread-safe, no OS dependencies).
+ */
+open class VadProcessor:
+    VadProcessorProtocol {
+    fileprivate let pointer: UnsafeMutableRawPointer!
+
+    /// Used to instantiate a [FFIObject] without an actual pointer, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoPointer {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+    required public init(unsafeFromRawPointer pointer: UnsafeMutableRawPointer) {
+        self.pointer = pointer
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noPointer: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing [Pointer] the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noPointer: NoPointer) {
+        self.pointer = nil
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiClonePointer() -> UnsafeMutableRawPointer {
+        return try! rustCall { uniffi_meeting_flow_core_fn_clone_vadprocessor(self.pointer, $0) }
+    }
+    /**
+     * Create a VAD with explicit thresholds (pass platform AppConfig values).
+     */
+public convenience init(energyThreshold: Float, silenceHangoverMs: Int32, speechOnsetMs: Int32) {
+    let pointer =
+        try! rustCall() {
+    uniffi_meeting_flow_core_fn_constructor_vadprocessor_new(
+        FfiConverterFloat.lower(energyThreshold),
+        FfiConverterInt32.lower(silenceHangoverMs),
+        FfiConverterInt32.lower(speechOnsetMs),$0
+    )
+}
+    self.init(unsafeFromRawPointer: pointer)
+}
+
+    deinit {
+        guard let pointer = pointer else {
+            return
+        }
+
+        try! rustCall { uniffi_meeting_flow_core_fn_free_vadprocessor(pointer, $0) }
+    }
+
+    
+
+    
+    /**
+     * Process a chunk of audio samples and return a VAD decision.
+     */
+open func process(samples: [Float]) -> VadDecision {
+    return try!  FfiConverterTypeVadDecision.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_vadprocessor_process(self.uniffiClonePointer(),
+        FfiConverterSequenceFloat.lower(samples),$0
+    )
+})
+}
+    
+    /**
+     * Reset the VAD state machine (keeps the learned adaptive noise floor).
+     */
+open func reset() {try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_vadprocessor_reset(self.uniffiClonePointer(),$0
+    )
+}
+}
+    
+
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVadProcessor: FfiConverter {
+
+    typealias FfiType = UnsafeMutableRawPointer
+    typealias SwiftType = VadProcessor
+
+    public static func lift(_ pointer: UnsafeMutableRawPointer) throws -> VadProcessor {
+        return VadProcessor(unsafeFromRawPointer: pointer)
+    }
+
+    public static func lower(_ value: VadProcessor) -> UnsafeMutableRawPointer {
+        return value.uniffiClonePointer()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VadProcessor {
+        let v: UInt64 = try readInt(&buf)
+        // The Rust code won't compile if a pointer won't fit in a UInt64.
+        // We have to go via `UInt` because that's the thing that's the size of a pointer.
+        let ptr = UnsafeMutableRawPointer(bitPattern: UInt(truncatingIfNeeded: v))
+        if (ptr == nil) {
+            throw UniffiInternalError.unexpectedNullPointer
+        }
+        return try lift(ptr!)
+    }
+
+    public static func write(_ value: VadProcessor, into buf: inout [UInt8]) {
+        // This fiddling is because `Int` is the thing that's the same size as a pointer.
+        // The Rust code won't compile if a pointer won't fit in a `UInt64`.
+        writeInt(&buf, UInt64(bitPattern: Int64(Int(bitPattern: lower(value)))))
+    }
+}
+
+
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVadProcessor_lift(_ pointer: UnsafeMutableRawPointer) throws -> VadProcessor {
+    return try FfiConverterTypeVadProcessor.lift(pointer)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVadProcessor_lower(_ value: VadProcessor) -> UnsafeMutableRawPointer {
+    return FfiConverterTypeVadProcessor.lower(value)
 }
 
 
@@ -1208,6 +2664,144 @@ public func FfiConverterTypeAudioChunk_lower(_ value: AudioChunk) -> RustBuffer 
 
 
 /**
+ * A cached response entry (pure-logic mirror of Swift `CacheEntry`, with time
+ * represented as epoch seconds for determinism).
+ */
+public struct CacheEntryRecord {
+    public var key: String
+    public var answer: String
+    public var model: String
+    public var confidence: Float
+    public var questionCategory: String
+    public var hitCount: Int32
+    /**
+     * Creation time, epoch seconds.
+     */
+    public var createdAt: Int64
+    /**
+     * Last access time, epoch seconds.
+     */
+    public var lastAccessedAt: Int64
+    public var tokenCount: Int32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(key: String, answer: String, model: String, confidence: Float, questionCategory: String, hitCount: Int32, 
+        /**
+         * Creation time, epoch seconds.
+         */createdAt: Int64, 
+        /**
+         * Last access time, epoch seconds.
+         */lastAccessedAt: Int64, tokenCount: Int32) {
+        self.key = key
+        self.answer = answer
+        self.model = model
+        self.confidence = confidence
+        self.questionCategory = questionCategory
+        self.hitCount = hitCount
+        self.createdAt = createdAt
+        self.lastAccessedAt = lastAccessedAt
+        self.tokenCount = tokenCount
+    }
+}
+
+
+
+extension CacheEntryRecord: Equatable, Hashable {
+    public static func ==(lhs: CacheEntryRecord, rhs: CacheEntryRecord) -> Bool {
+        if lhs.key != rhs.key {
+            return false
+        }
+        if lhs.answer != rhs.answer {
+            return false
+        }
+        if lhs.model != rhs.model {
+            return false
+        }
+        if lhs.confidence != rhs.confidence {
+            return false
+        }
+        if lhs.questionCategory != rhs.questionCategory {
+            return false
+        }
+        if lhs.hitCount != rhs.hitCount {
+            return false
+        }
+        if lhs.createdAt != rhs.createdAt {
+            return false
+        }
+        if lhs.lastAccessedAt != rhs.lastAccessedAt {
+            return false
+        }
+        if lhs.tokenCount != rhs.tokenCount {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(key)
+        hasher.combine(answer)
+        hasher.combine(model)
+        hasher.combine(confidence)
+        hasher.combine(questionCategory)
+        hasher.combine(hitCount)
+        hasher.combine(createdAt)
+        hasher.combine(lastAccessedAt)
+        hasher.combine(tokenCount)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCacheEntryRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CacheEntryRecord {
+        return
+            try CacheEntryRecord(
+                key: FfiConverterString.read(from: &buf), 
+                answer: FfiConverterString.read(from: &buf), 
+                model: FfiConverterString.read(from: &buf), 
+                confidence: FfiConverterFloat.read(from: &buf), 
+                questionCategory: FfiConverterString.read(from: &buf), 
+                hitCount: FfiConverterInt32.read(from: &buf), 
+                createdAt: FfiConverterInt64.read(from: &buf), 
+                lastAccessedAt: FfiConverterInt64.read(from: &buf), 
+                tokenCount: FfiConverterInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CacheEntryRecord, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.key, into: &buf)
+        FfiConverterString.write(value.answer, into: &buf)
+        FfiConverterString.write(value.model, into: &buf)
+        FfiConverterFloat.write(value.confidence, into: &buf)
+        FfiConverterString.write(value.questionCategory, into: &buf)
+        FfiConverterInt32.write(value.hitCount, into: &buf)
+        FfiConverterInt64.write(value.createdAt, into: &buf)
+        FfiConverterInt64.write(value.lastAccessedAt, into: &buf)
+        FfiConverterInt32.write(value.tokenCount, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCacheEntryRecord_lift(_ buf: RustBuffer) throws -> CacheEntryRecord {
+    return try FfiConverterTypeCacheEntryRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCacheEntryRecord_lower(_ value: CacheEntryRecord) -> RustBuffer {
+    return FfiConverterTypeCacheEntryRecord.lower(value)
+}
+
+
+/**
  * A single speaker utterance in the interview conversation.
  */
 public struct ConversationTurn {
@@ -1218,10 +2812,11 @@ public struct ConversationTurn {
     public var confidence: Float
     public var detectedLanguage: String
     public var questionCategory: QuestionCategory
+    public var utteranceIntent: UtteranceIntent
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(id: String, speaker: SpeakerLabel, text: String, timestampMs: Int64, confidence: Float, detectedLanguage: String, questionCategory: QuestionCategory) {
+    public init(id: String, speaker: SpeakerLabel, text: String, timestampMs: Int64, confidence: Float, detectedLanguage: String, questionCategory: QuestionCategory, utteranceIntent: UtteranceIntent) {
         self.id = id
         self.speaker = speaker
         self.text = text
@@ -1229,6 +2824,7 @@ public struct ConversationTurn {
         self.confidence = confidence
         self.detectedLanguage = detectedLanguage
         self.questionCategory = questionCategory
+        self.utteranceIntent = utteranceIntent
     }
 }
 
@@ -1257,6 +2853,9 @@ extension ConversationTurn: Equatable, Hashable {
         if lhs.questionCategory != rhs.questionCategory {
             return false
         }
+        if lhs.utteranceIntent != rhs.utteranceIntent {
+            return false
+        }
         return true
     }
 
@@ -1268,6 +2867,7 @@ extension ConversationTurn: Equatable, Hashable {
         hasher.combine(confidence)
         hasher.combine(detectedLanguage)
         hasher.combine(questionCategory)
+        hasher.combine(utteranceIntent)
     }
 }
 
@@ -1285,7 +2885,8 @@ public struct FfiConverterTypeConversationTurn: FfiConverterRustBuffer {
                 timestampMs: FfiConverterInt64.read(from: &buf), 
                 confidence: FfiConverterFloat.read(from: &buf), 
                 detectedLanguage: FfiConverterString.read(from: &buf), 
-                questionCategory: FfiConverterTypeQuestionCategory.read(from: &buf)
+                questionCategory: FfiConverterTypeQuestionCategory.read(from: &buf), 
+                utteranceIntent: FfiConverterTypeUtteranceIntent.read(from: &buf)
         )
     }
 
@@ -1297,6 +2898,7 @@ public struct FfiConverterTypeConversationTurn: FfiConverterRustBuffer {
         FfiConverterFloat.write(value.confidence, into: &buf)
         FfiConverterString.write(value.detectedLanguage, into: &buf)
         FfiConverterTypeQuestionCategory.write(value.questionCategory, into: &buf)
+        FfiConverterTypeUtteranceIntent.write(value.utteranceIntent, into: &buf)
     }
 }
 
@@ -1313,6 +2915,472 @@ public func FfiConverterTypeConversationTurn_lift(_ buf: RustBuffer) throws -> C
 #endif
 public func FfiConverterTypeConversationTurn_lower(_ value: ConversationTurn) -> RustBuffer {
     return FfiConverterTypeConversationTurn.lower(value)
+}
+
+
+/**
+ * A snapshot of a queued entry, safe to hand across the FFI boundary so the
+ * platform layer can drive the native `URLSession` retry. Mirrors the data the
+ * Swift `retryAll` loop reads off each `Entry`.
+ */
+public struct DeadLetterEntry {
+    public var id: String
+    public var prompt: String
+    public var model: GeminiModel
+    public var temperature: Double
+    public var retryCount: Int32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, prompt: String, model: GeminiModel, temperature: Double, retryCount: Int32) {
+        self.id = id
+        self.prompt = prompt
+        self.model = model
+        self.temperature = temperature
+        self.retryCount = retryCount
+    }
+}
+
+
+
+extension DeadLetterEntry: Equatable, Hashable {
+    public static func ==(lhs: DeadLetterEntry, rhs: DeadLetterEntry) -> Bool {
+        if lhs.id != rhs.id {
+            return false
+        }
+        if lhs.prompt != rhs.prompt {
+            return false
+        }
+        if lhs.model != rhs.model {
+            return false
+        }
+        if lhs.temperature != rhs.temperature {
+            return false
+        }
+        if lhs.retryCount != rhs.retryCount {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(id)
+        hasher.combine(prompt)
+        hasher.combine(model)
+        hasher.combine(temperature)
+        hasher.combine(retryCount)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDeadLetterEntry: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DeadLetterEntry {
+        return
+            try DeadLetterEntry(
+                id: FfiConverterString.read(from: &buf), 
+                prompt: FfiConverterString.read(from: &buf), 
+                model: FfiConverterTypeGeminiModel.read(from: &buf), 
+                temperature: FfiConverterDouble.read(from: &buf), 
+                retryCount: FfiConverterInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DeadLetterEntry, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.prompt, into: &buf)
+        FfiConverterTypeGeminiModel.write(value.model, into: &buf)
+        FfiConverterDouble.write(value.temperature, into: &buf)
+        FfiConverterInt32.write(value.retryCount, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDeadLetterEntry_lift(_ buf: RustBuffer) throws -> DeadLetterEntry {
+    return try FfiConverterTypeDeadLetterEntry.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDeadLetterEntry_lower(_ value: DeadLetterEntry) -> RustBuffer {
+    return FfiConverterTypeDeadLetterEntry.lower(value)
+}
+
+
+/**
+ * A single parsed SSE chunk: the joined text fragment plus any usage metadata.
+ * Mirrors the Swift `GeminiParsedChunk` struct (GeminiAPIClient.swift).
+ */
+public struct GeminiParsedChunk {
+    public var text: String
+    public var usage: GeminiTokenUsage?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(text: String, usage: GeminiTokenUsage?) {
+        self.text = text
+        self.usage = usage
+    }
+}
+
+
+
+extension GeminiParsedChunk: Equatable, Hashable {
+    public static func ==(lhs: GeminiParsedChunk, rhs: GeminiParsedChunk) -> Bool {
+        if lhs.text != rhs.text {
+            return false
+        }
+        if lhs.usage != rhs.usage {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(text)
+        hasher.combine(usage)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeGeminiParsedChunk: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> GeminiParsedChunk {
+        return
+            try GeminiParsedChunk(
+                text: FfiConverterString.read(from: &buf), 
+                usage: FfiConverterOptionTypeGeminiTokenUsage.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: GeminiParsedChunk, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.text, into: &buf)
+        FfiConverterOptionTypeGeminiTokenUsage.write(value.usage, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeGeminiParsedChunk_lift(_ buf: RustBuffer) throws -> GeminiParsedChunk {
+    return try FfiConverterTypeGeminiParsedChunk.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeGeminiParsedChunk_lower(_ value: GeminiParsedChunk) -> RustBuffer {
+    return FfiConverterTypeGeminiParsedChunk.lower(value)
+}
+
+
+/**
+ * Token usage accounting parsed from a Gemini response's `usageMetadata`.
+ * Mirrors the Swift `GeminiTokenUsage` struct (GeminiAPIClient.swift).
+ */
+public struct GeminiTokenUsage {
+    public var promptTokenCount: Int32
+    public var candidatesTokenCount: Int32
+    public var totalTokenCount: Int32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(promptTokenCount: Int32, candidatesTokenCount: Int32, totalTokenCount: Int32) {
+        self.promptTokenCount = promptTokenCount
+        self.candidatesTokenCount = candidatesTokenCount
+        self.totalTokenCount = totalTokenCount
+    }
+}
+
+
+
+extension GeminiTokenUsage: Equatable, Hashable {
+    public static func ==(lhs: GeminiTokenUsage, rhs: GeminiTokenUsage) -> Bool {
+        if lhs.promptTokenCount != rhs.promptTokenCount {
+            return false
+        }
+        if lhs.candidatesTokenCount != rhs.candidatesTokenCount {
+            return false
+        }
+        if lhs.totalTokenCount != rhs.totalTokenCount {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(promptTokenCount)
+        hasher.combine(candidatesTokenCount)
+        hasher.combine(totalTokenCount)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeGeminiTokenUsage: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> GeminiTokenUsage {
+        return
+            try GeminiTokenUsage(
+                promptTokenCount: FfiConverterInt32.read(from: &buf), 
+                candidatesTokenCount: FfiConverterInt32.read(from: &buf), 
+                totalTokenCount: FfiConverterInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: GeminiTokenUsage, into buf: inout [UInt8]) {
+        FfiConverterInt32.write(value.promptTokenCount, into: &buf)
+        FfiConverterInt32.write(value.candidatesTokenCount, into: &buf)
+        FfiConverterInt32.write(value.totalTokenCount, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeGeminiTokenUsage_lift(_ buf: RustBuffer) throws -> GeminiTokenUsage {
+    return try FfiConverterTypeGeminiTokenUsage.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeGeminiTokenUsage_lower(_ value: GeminiTokenUsage) -> RustBuffer {
+    return FfiConverterTypeGeminiTokenUsage.lower(value)
+}
+
+
+public struct ResponseQualityScore {
+    public var baseConfidence: Float
+    public var lengthAdherencePenalty: Float
+    public var fillerPenalty: Float
+    public var placeholderPenalty: Float
+    public var questionEchoPenalty: Float
+    public var substancePenalty: Float
+    public var languageMismatchPenalty: Float
+    public var coherencePenalty: Float
+    public var truncationPenalty: Float
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(baseConfidence: Float, lengthAdherencePenalty: Float, fillerPenalty: Float, placeholderPenalty: Float, questionEchoPenalty: Float, substancePenalty: Float, languageMismatchPenalty: Float, coherencePenalty: Float, truncationPenalty: Float) {
+        self.baseConfidence = baseConfidence
+        self.lengthAdherencePenalty = lengthAdherencePenalty
+        self.fillerPenalty = fillerPenalty
+        self.placeholderPenalty = placeholderPenalty
+        self.questionEchoPenalty = questionEchoPenalty
+        self.substancePenalty = substancePenalty
+        self.languageMismatchPenalty = languageMismatchPenalty
+        self.coherencePenalty = coherencePenalty
+        self.truncationPenalty = truncationPenalty
+    }
+}
+
+
+
+extension ResponseQualityScore: Equatable, Hashable {
+    public static func ==(lhs: ResponseQualityScore, rhs: ResponseQualityScore) -> Bool {
+        if lhs.baseConfidence != rhs.baseConfidence {
+            return false
+        }
+        if lhs.lengthAdherencePenalty != rhs.lengthAdherencePenalty {
+            return false
+        }
+        if lhs.fillerPenalty != rhs.fillerPenalty {
+            return false
+        }
+        if lhs.placeholderPenalty != rhs.placeholderPenalty {
+            return false
+        }
+        if lhs.questionEchoPenalty != rhs.questionEchoPenalty {
+            return false
+        }
+        if lhs.substancePenalty != rhs.substancePenalty {
+            return false
+        }
+        if lhs.languageMismatchPenalty != rhs.languageMismatchPenalty {
+            return false
+        }
+        if lhs.coherencePenalty != rhs.coherencePenalty {
+            return false
+        }
+        if lhs.truncationPenalty != rhs.truncationPenalty {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(baseConfidence)
+        hasher.combine(lengthAdherencePenalty)
+        hasher.combine(fillerPenalty)
+        hasher.combine(placeholderPenalty)
+        hasher.combine(questionEchoPenalty)
+        hasher.combine(substancePenalty)
+        hasher.combine(languageMismatchPenalty)
+        hasher.combine(coherencePenalty)
+        hasher.combine(truncationPenalty)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeResponseQualityScore: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ResponseQualityScore {
+        return
+            try ResponseQualityScore(
+                baseConfidence: FfiConverterFloat.read(from: &buf), 
+                lengthAdherencePenalty: FfiConverterFloat.read(from: &buf), 
+                fillerPenalty: FfiConverterFloat.read(from: &buf), 
+                placeholderPenalty: FfiConverterFloat.read(from: &buf), 
+                questionEchoPenalty: FfiConverterFloat.read(from: &buf), 
+                substancePenalty: FfiConverterFloat.read(from: &buf), 
+                languageMismatchPenalty: FfiConverterFloat.read(from: &buf), 
+                coherencePenalty: FfiConverterFloat.read(from: &buf), 
+                truncationPenalty: FfiConverterFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ResponseQualityScore, into buf: inout [UInt8]) {
+        FfiConverterFloat.write(value.baseConfidence, into: &buf)
+        FfiConverterFloat.write(value.lengthAdherencePenalty, into: &buf)
+        FfiConverterFloat.write(value.fillerPenalty, into: &buf)
+        FfiConverterFloat.write(value.placeholderPenalty, into: &buf)
+        FfiConverterFloat.write(value.questionEchoPenalty, into: &buf)
+        FfiConverterFloat.write(value.substancePenalty, into: &buf)
+        FfiConverterFloat.write(value.languageMismatchPenalty, into: &buf)
+        FfiConverterFloat.write(value.coherencePenalty, into: &buf)
+        FfiConverterFloat.write(value.truncationPenalty, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeResponseQualityScore_lift(_ buf: RustBuffer) throws -> ResponseQualityScore {
+    return try FfiConverterTypeResponseQualityScore.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeResponseQualityScore_lower(_ value: ResponseQualityScore) -> RustBuffer {
+    return FfiConverterTypeResponseQualityScore.lower(value)
+}
+
+
+/**
+ * A single decoded template entry (mirrors Swift `TemplateLibrary.Template`).
+ */
+public struct TemplateRecord {
+    public var id: String
+    public var question: String
+    public var category: String
+    public var answer: String
+    public var keywords: [String]
+    public var confidence: Float
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, question: String, category: String, answer: String, keywords: [String], confidence: Float) {
+        self.id = id
+        self.question = question
+        self.category = category
+        self.answer = answer
+        self.keywords = keywords
+        self.confidence = confidence
+    }
+}
+
+
+
+extension TemplateRecord: Equatable, Hashable {
+    public static func ==(lhs: TemplateRecord, rhs: TemplateRecord) -> Bool {
+        if lhs.id != rhs.id {
+            return false
+        }
+        if lhs.question != rhs.question {
+            return false
+        }
+        if lhs.category != rhs.category {
+            return false
+        }
+        if lhs.answer != rhs.answer {
+            return false
+        }
+        if lhs.keywords != rhs.keywords {
+            return false
+        }
+        if lhs.confidence != rhs.confidence {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(id)
+        hasher.combine(question)
+        hasher.combine(category)
+        hasher.combine(answer)
+        hasher.combine(keywords)
+        hasher.combine(confidence)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTemplateRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TemplateRecord {
+        return
+            try TemplateRecord(
+                id: FfiConverterString.read(from: &buf), 
+                question: FfiConverterString.read(from: &buf), 
+                category: FfiConverterString.read(from: &buf), 
+                answer: FfiConverterString.read(from: &buf), 
+                keywords: FfiConverterSequenceString.read(from: &buf), 
+                confidence: FfiConverterFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: TemplateRecord, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.question, into: &buf)
+        FfiConverterString.write(value.category, into: &buf)
+        FfiConverterString.write(value.answer, into: &buf)
+        FfiConverterSequenceString.write(value.keywords, into: &buf)
+        FfiConverterFloat.write(value.confidence, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTemplateRecord_lift(_ buf: RustBuffer) throws -> TemplateRecord {
+    return try FfiConverterTypeTemplateRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTemplateRecord_lower(_ value: TemplateRecord) -> RustBuffer {
+    return FfiConverterTypeTemplateRecord.lower(value)
 }
 
 
@@ -1424,13 +3492,15 @@ public struct UserProfile {
     public var useBulletPoints: Bool
     public var simpleLanguage: Bool
     public var extraContext: String
+    public var resumeText: String
     public var companyName: String
     public var jobDescription: String
     public var jobPostUrl: String
+    public var interviewLanguage: String
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(id: String, profileName: String, industry: String, role: String, experienceLevel: String, meetingType: MeetingType, tone: ResponseTone, length: ResponseLength, useBulletPoints: Bool, simpleLanguage: Bool, extraContext: String, companyName: String, jobDescription: String, jobPostUrl: String) {
+    public init(id: String, profileName: String, industry: String, role: String, experienceLevel: String, meetingType: MeetingType, tone: ResponseTone, length: ResponseLength, useBulletPoints: Bool, simpleLanguage: Bool, extraContext: String, resumeText: String, companyName: String, jobDescription: String, jobPostUrl: String, interviewLanguage: String) {
         self.id = id
         self.profileName = profileName
         self.industry = industry
@@ -1442,9 +3512,11 @@ public struct UserProfile {
         self.useBulletPoints = useBulletPoints
         self.simpleLanguage = simpleLanguage
         self.extraContext = extraContext
+        self.resumeText = resumeText
         self.companyName = companyName
         self.jobDescription = jobDescription
         self.jobPostUrl = jobPostUrl
+        self.interviewLanguage = interviewLanguage
     }
 }
 
@@ -1485,6 +3557,9 @@ extension UserProfile: Equatable, Hashable {
         if lhs.extraContext != rhs.extraContext {
             return false
         }
+        if lhs.resumeText != rhs.resumeText {
+            return false
+        }
         if lhs.companyName != rhs.companyName {
             return false
         }
@@ -1492,6 +3567,9 @@ extension UserProfile: Equatable, Hashable {
             return false
         }
         if lhs.jobPostUrl != rhs.jobPostUrl {
+            return false
+        }
+        if lhs.interviewLanguage != rhs.interviewLanguage {
             return false
         }
         return true
@@ -1509,9 +3587,11 @@ extension UserProfile: Equatable, Hashable {
         hasher.combine(useBulletPoints)
         hasher.combine(simpleLanguage)
         hasher.combine(extraContext)
+        hasher.combine(resumeText)
         hasher.combine(companyName)
         hasher.combine(jobDescription)
         hasher.combine(jobPostUrl)
+        hasher.combine(interviewLanguage)
     }
 }
 
@@ -1534,9 +3614,11 @@ public struct FfiConverterTypeUserProfile: FfiConverterRustBuffer {
                 useBulletPoints: FfiConverterBool.read(from: &buf), 
                 simpleLanguage: FfiConverterBool.read(from: &buf), 
                 extraContext: FfiConverterString.read(from: &buf), 
+                resumeText: FfiConverterString.read(from: &buf), 
                 companyName: FfiConverterString.read(from: &buf), 
                 jobDescription: FfiConverterString.read(from: &buf), 
-                jobPostUrl: FfiConverterString.read(from: &buf)
+                jobPostUrl: FfiConverterString.read(from: &buf), 
+                interviewLanguage: FfiConverterString.read(from: &buf)
         )
     }
 
@@ -1552,9 +3634,11 @@ public struct FfiConverterTypeUserProfile: FfiConverterRustBuffer {
         FfiConverterBool.write(value.useBulletPoints, into: &buf)
         FfiConverterBool.write(value.simpleLanguage, into: &buf)
         FfiConverterString.write(value.extraContext, into: &buf)
+        FfiConverterString.write(value.resumeText, into: &buf)
         FfiConverterString.write(value.companyName, into: &buf)
         FfiConverterString.write(value.jobDescription, into: &buf)
         FfiConverterString.write(value.jobPostUrl, into: &buf)
+        FfiConverterString.write(value.interviewLanguage, into: &buf)
     }
 }
 
@@ -2079,6 +4163,96 @@ extension MeetingType: Equatable, Hashable {}
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 /**
+ * Abstracted network quality classification based on measured latency.
+ * Mirrors the Swift `NetworkQualityTier` enum (ordering: offline < poor < fair
+ * < good < excellent).
+ */
+
+public enum NetworkQualityTier {
+    
+    case excellent
+    case good
+    case fair
+    case poor
+    case offline
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNetworkQualityTier: FfiConverterRustBuffer {
+    typealias SwiftType = NetworkQualityTier
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NetworkQualityTier {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .excellent
+        
+        case 2: return .good
+        
+        case 3: return .fair
+        
+        case 4: return .poor
+        
+        case 5: return .offline
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: NetworkQualityTier, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .excellent:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .good:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .fair:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .poor:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .offline:
+            writeInt(&buf, Int32(5))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNetworkQualityTier_lift(_ buf: RustBuffer) throws -> NetworkQualityTier {
+    return try FfiConverterTypeNetworkQualityTier.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNetworkQualityTier_lower(_ value: NetworkQualityTier) -> RustBuffer {
+    return FfiConverterTypeNetworkQualityTier.lower(value)
+}
+
+
+
+extension NetworkQualityTier: Equatable, Hashable {}
+
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
  * Categorization of interview question types for tailored prompt engineering.
  */
 
@@ -2090,6 +4264,9 @@ public enum QuestionCategory {
     case competency
     case roleplay
     case smallTalk
+    case systemDesign
+    case caseStudy
+    case cultureFit
     case unknown
 }
 
@@ -2116,7 +4293,13 @@ public struct FfiConverterTypeQuestionCategory: FfiConverterRustBuffer {
         
         case 6: return .smallTalk
         
-        case 7: return .unknown
+        case 7: return .systemDesign
+        
+        case 8: return .caseStudy
+        
+        case 9: return .cultureFit
+        
+        case 10: return .unknown
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -2150,8 +4333,20 @@ public struct FfiConverterTypeQuestionCategory: FfiConverterRustBuffer {
             writeInt(&buf, Int32(6))
         
         
-        case .unknown:
+        case .systemDesign:
             writeInt(&buf, Int32(7))
+        
+        
+        case .caseStudy:
+            writeInt(&buf, Int32(8))
+        
+        
+        case .cultureFit:
+            writeInt(&buf, Int32(9))
+        
+        
+        case .unknown:
+            writeInt(&buf, Int32(10))
         
         }
     }
@@ -2175,6 +4370,84 @@ public func FfiConverterTypeQuestionCategory_lower(_ value: QuestionCategory) ->
 
 
 extension QuestionCategory: Equatable, Hashable {}
+
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum ResponseBand {
+    
+    case micro
+    case short
+    case standard
+    case expanded
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeResponseBand: FfiConverterRustBuffer {
+    typealias SwiftType = ResponseBand
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ResponseBand {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .micro
+        
+        case 2: return .short
+        
+        case 3: return .standard
+        
+        case 4: return .expanded
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: ResponseBand, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .micro:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .short:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .standard:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .expanded:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeResponseBand_lift(_ buf: RustBuffer) throws -> ResponseBand {
+    return try FfiConverterTypeResponseBand.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeResponseBand_lower(_ value: ResponseBand) -> RustBuffer {
+    return FfiConverterTypeResponseBand.lower(value)
+}
+
+
+
+extension ResponseBand: Equatable, Hashable {}
 
 
 
@@ -2417,6 +4690,187 @@ extension SpeakerLabel: Equatable, Hashable {}
 
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum StreamHealth {
+    
+    case healthy
+    case warning
+    case degenerate
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStreamHealth: FfiConverterRustBuffer {
+    typealias SwiftType = StreamHealth
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StreamHealth {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .healthy
+        
+        case 2: return .warning
+        
+        case 3: return .degenerate
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: StreamHealth, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .healthy:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .warning:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .degenerate:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStreamHealth_lift(_ buf: RustBuffer) throws -> StreamHealth {
+    return try FfiConverterTypeStreamHealth.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStreamHealth_lower(_ value: StreamHealth) -> RustBuffer {
+    return FfiConverterTypeStreamHealth.lower(value)
+}
+
+
+
+extension StreamHealth: Equatable, Hashable {}
+
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * Conversational intent of a transcribed turn — mirrors the Swift
+ * `UtteranceIntent` enum (AppModels.swift). Drives turn handling in STTService.
+ */
+
+public enum UtteranceIntent {
+    
+    case question
+    case checkIn
+    case acknowledgement
+    case instruction
+    case scheduling
+    case statement
+    case filler
+    case unknown
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeUtteranceIntent: FfiConverterRustBuffer {
+    typealias SwiftType = UtteranceIntent
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UtteranceIntent {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .question
+        
+        case 2: return .checkIn
+        
+        case 3: return .acknowledgement
+        
+        case 4: return .instruction
+        
+        case 5: return .scheduling
+        
+        case 6: return .statement
+        
+        case 7: return .filler
+        
+        case 8: return .unknown
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: UtteranceIntent, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .question:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .checkIn:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .acknowledgement:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .instruction:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .scheduling:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .statement:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .filler:
+            writeInt(&buf, Int32(7))
+        
+        
+        case .unknown:
+            writeInt(&buf, Int32(8))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeUtteranceIntent_lift(_ buf: RustBuffer) throws -> UtteranceIntent {
+    return try FfiConverterTypeUtteranceIntent.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeUtteranceIntent_lower(_ value: UtteranceIntent) -> RustBuffer {
+    return FfiConverterTypeUtteranceIntent.lower(value)
+}
+
+
+
+extension UtteranceIntent: Equatable, Hashable {}
+
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 /**
  * The event emitted on a VAD state transition.
  */
@@ -2647,6 +5101,30 @@ extension FfiConverterCallbackInterfaceStreamCallback : FfiConverter {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionDouble: FfiConverterRustBuffer {
+    typealias SwiftType = Double?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterDouble.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterDouble.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
     typealias SwiftType = String?
 
@@ -2663,6 +5141,102 @@ fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterString.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCacheEntryRecord: FfiConverterRustBuffer {
+    typealias SwiftType = CacheEntryRecord?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCacheEntryRecord.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCacheEntryRecord.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeGeminiParsedChunk: FfiConverterRustBuffer {
+    typealias SwiftType = GeminiParsedChunk?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeGeminiParsedChunk.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeGeminiParsedChunk.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeGeminiTokenUsage: FfiConverterRustBuffer {
+    typealias SwiftType = GeminiTokenUsage?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeGeminiTokenUsage.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeGeminiTokenUsage.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeTemplateRecord: FfiConverterRustBuffer {
+    typealias SwiftType = TemplateRecord?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeTemplateRecord.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeTemplateRecord.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -2766,6 +5340,56 @@ fileprivate struct FfiConverterSequenceTypeConversationTurn: FfiConverterRustBuf
         return seq
     }
 }
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeDeadLetterEntry: FfiConverterRustBuffer {
+    typealias SwiftType = [DeadLetterEntry]
+
+    public static func write(_ value: [DeadLetterEntry], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeDeadLetterEntry.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [DeadLetterEntry] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [DeadLetterEntry]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeDeadLetterEntry.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeTemplateRecord: FfiConverterRustBuffer {
+    typealias SwiftType = [TemplateRecord]
+
+    public static func write(_ value: [TemplateRecord], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeTemplateRecord.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [TemplateRecord] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [TemplateRecord]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeTemplateRecord.read(from: &buf))
+        }
+        return seq
+    }
+}
 private let UNIFFI_RUST_FUTURE_POLL_READY: Int8 = 0
 private let UNIFFI_RUST_FUTURE_POLL_MAYBE_READY: Int8 = 1
 
@@ -2813,13 +5437,316 @@ fileprivate func uniffiFutureContinuationCallback(handle: UInt64, pollResult: In
     }
 }
 /**
- * Classify the given text into a `QuestionCategory`.
- * Uses regex matching first, with keyword fallback for unmatched inputs.
+ * Classify the conversational intent of a turn.
+ *
+ * Faithful port of Swift `classifyIntent(_:category:)`. Pass the question
+ * category from `classify_question` (use `Unknown` when none) — only the
+ * `SmallTalk` branch consults it. Fully deterministic.
+ */
+public func classifyIntent(text: String, category: QuestionCategory) -> UtteranceIntent {
+    return try!  FfiConverterTypeUtteranceIntent.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_classify_intent(
+        FfiConverterString.lower(text),
+        FfiConverterTypeQuestionCategory.lower(category),$0
+    )
+})
+}
+/**
+ * Classify the given text into a `QuestionCategory` using the regex pass only.
+ *
+ * Mirrors Swift `classify()` order exactly (first match wins). Returns `Unknown`
+ * when nothing matches — the Swift caller then applies the native NLTagger
+ * fallback. WinUI callers should apply their own platform fallback (or treat
+ * Unknown as "General").
  */
 public func classifyQuestion(text: String) -> QuestionCategory {
     return try!  FfiConverterTypeQuestionCategory.lift(try! rustCall() {
     uniffi_meeting_flow_core_fn_func_classify_question(
         FfiConverterString.lower(text),$0
+    )
+})
+}
+/**
+ * Compatibility fallback target when a model is unsupported by the backend.
+ * Port of `GeminiAPIClient.compatibilityFallbackModel(for:)`.
+ */
+public func compatibilityFallbackModel(model: GeminiModel) -> GeminiModel {
+    return try!  FfiConverterTypeGeminiModel.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_compatibility_fallback_model(
+        FfiConverterTypeGeminiModel.lower(model),$0
+    )
+})
+}
+/**
+ * First-token (TTFT) timeout budget for a given model, in seconds.
+ * Port of `GeminiAPIClient.firstTokenTimeoutSeconds(for:)`.
+ */
+public func firstTokenTimeoutSeconds(model: GeminiModel) -> Double {
+    return try!  FfiConverterDouble.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_first_token_timeout_seconds(
+        FfiConverterTypeGeminiModel.lower(model),$0
+    )
+})
+}
+/**
+ * Whether an entry is expired given the current time.
+ * Mirrors `Date().timeIntervalSince(createdAt) > cacheExpirySeconds`.
+ */
+public func isExpired(createdAt: Int64, now: Int64) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_is_expired(
+        FfiConverterInt64.lower(createdAt),
+        FfiConverterInt64.lower(now),$0
+    )
+})
+}
+/**
+ * `AdaptiveResponsePolicy.isRolePlay(_:)` — convenience parity helper.
+ */
+public func isRolePlay(text: String) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_is_role_play(
+        FfiConverterString.lower(text),$0
+    )
+})
+}
+/**
+ * Whether a key is "stale" relative to the current profile hash — i.e. the key
+ * has the expected 4-component scoped shape and its last component differs from
+ * `current_hash`. Mirrors `invalidateStaleProfileEntries`'s per-key predicate
+ * (note Swift checks `components.last`, the final element, not strictly index 3).
+ */
+public func isStaleProfileKey(key: String, currentHash: String) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_is_stale_profile_key(
+        FfiConverterString.lower(key),
+        FfiConverterString.lower(currentHash),$0
+    )
+})
+}
+/**
+ * Step a model down one tier to protect live responsiveness.
+ * Port of `AdaptiveModelSelector.latencyFallback(for:)`.
+ */
+public func latencyFallback(model: GeminiModel) -> GeminiModel {
+    return try!  FfiConverterTypeGeminiModel.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_latency_fallback(
+        FfiConverterTypeGeminiModel.lower(model),$0
+    )
+})
+}
+/**
+ * Derive a tier from a latency value in milliseconds.
+ * Port of `NetworkQualityTier.from(latencyMs:)`.
+ *
+ * Note: like Swift, this never returns `.offline` — that state is set
+ * explicitly by the network monitor, not derived from a latency sample.
+ */
+public func networkQualityTierFromLatency(latencyMs: Int32) -> NetworkQualityTier {
+    return try!  FfiConverterTypeNetworkQualityTier.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_network_quality_tier_from_latency(
+        FfiConverterInt32.lower(latencyMs),$0
+    )
+})
+}
+/**
+ * Parse one SSE `data:` payload into text + usage metadata.
+ *
+ * Byte-exact port of `GeminiAPIClient.parseSSEChunk(_:)`. Returns `None` only
+ * when the payload is not valid JSON (Swift returns nil on JSON parse failure);
+ * otherwise returns a chunk whose `text` is the joined candidate parts (empty
+ * string when absent, matching Swift's `?? ""`) and `usage` parsed when present.
+ */
+public func parseSseChunk(jsonString: String) -> GeminiParsedChunk? {
+    return try!  FfiConverterOptionTypeGeminiParsedChunk.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_parse_sse_chunk(
+        FfiConverterString.lower(jsonString),$0
+    )
+})
+}
+public func qualityAdjustedConfidence(score: ResponseQualityScore) -> Float {
+    return try!  FfiConverterFloat.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_quality_adjusted_confidence(
+        FfiConverterTypeResponseQualityScore.lower(score),$0
+    )
+})
+}
+public func qualityCheckSessionCoherence(newResponse: String, previousResponses: [String]) -> Float {
+    return try!  FfiConverterFloat.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_quality_check_session_coherence(
+        FfiConverterString.lower(newResponse),
+        FfiConverterSequenceString.lower(previousResponses),$0
+    )
+})
+}
+public func qualityIsLikelyCutOff(responseText: String, minimumWordsForSignal: Int32, isBrief: Bool, isRolePlay: Bool, hasPolicy: Bool) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_quality_is_likely_cut_off(
+        FfiConverterString.lower(responseText),
+        FfiConverterInt32.lower(minimumWordsForSignal),
+        FfiConverterBool.lower(isBrief),
+        FfiConverterBool.lower(isRolePlay),
+        FfiConverterBool.lower(hasPolicy),$0
+    )
+})
+}
+public func qualityRequiresReplacement(score: ResponseQualityScore) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_quality_requires_replacement(
+        FfiConverterTypeResponseQualityScore.lower(score),$0
+    )
+})
+}
+public func qualityStreamCheckpoint(partialText: String, question: String, expectedLanguage: String?, detectedPartialLanguage: String?) -> StreamHealth {
+    return try!  FfiConverterTypeStreamHealth.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_quality_stream_checkpoint(
+        FfiConverterString.lower(partialText),
+        FfiConverterString.lower(question),
+        FfiConverterOptionString.lower(expectedLanguage),
+        FfiConverterOptionString.lower(detectedPartialLanguage),$0
+    )
+})
+}
+public func qualityTotalPenalty(score: ResponseQualityScore) -> Float {
+    return try!  FfiConverterFloat.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_quality_total_penalty(
+        FfiConverterTypeResponseQualityScore.lower(score),$0
+    )
+})
+}
+/**
+ * Map preview model IDs that the live endpoint may not yet accept to a
+ * request-compatible equivalent. Port of `GeminiAPIClient.requestCompatibleModel(for:)`.
+ */
+public func requestCompatibleModel(model: GeminiModel) -> GeminiModel {
+    return try!  FfiConverterTypeGeminiModel.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_request_compatible_model(
+        FfiConverterTypeGeminiModel.lower(model),$0
+    )
+})
+}
+/**
+ * Sanitize response text. Byte-exact port of `ResponseOutputSanitizer.sanitize`.
+ */
+public func sanitizeResponseOutput(text: String) -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_sanitize_response_output(
+        FfiConverterString.lower(text),$0
+    )
+})
+}
+/**
+ * Extract the scope hash (4th component) from a composite key, if present.
+ * Returns `None` when the key has fewer than 4 components.
+ */
+public func scopeHashOf(key: String) -> String? {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_scope_hash_of(
+        FfiConverterString.lower(key),$0
+    )
+})
+}
+/**
+ * Compose a scoped cache key from already-normalized parts.
+ *
+ * Mirrors Swift `scopedKey(for:profile:category:policy:)`, which joins
+ * `[normalizedQuestion, category.rawValue, policyKey, scopeHash]` with the
+ * `_mf_scope_` separator. The native layer supplies the normalized question
+ * (Foundation folding), the SHA-256 scope hash, and the policy variant key
+ * (defaulting to "default" when no policy).
+ */
+public func scopedKey(normalizedQuestion: String, categoryRaw: String, policyKey: String, scopeHash: String) -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_scoped_key(
+        FfiConverterString.lower(normalizedQuestion),
+        FfiConverterString.lower(categoryRaw),
+        FfiConverterString.lower(policyKey),
+        FfiConverterString.lower(scopeHash),$0
+    )
+})
+}
+/**
+ * Select the optimal model for the current network conditions.
+ *
+ * Pure port of `AdaptiveModelSelector.selectModel()`. The actor state is passed
+ * in: `current_tier`, the user's `preferred_model`, whether the override is
+ * `override_active`, and the result of the native
+ * `PerformanceProfiler.shouldDowngrade(model:)` await as `should_downgrade`.
+ *
+ * When the override is inactive the user's preference is honored; otherwise the
+ * tier table applies. Finally, if `should_downgrade` is true the chosen model is
+ * stepped down one tier via `latency_fallback`.
+ */
+public func selectModel(currentTier: NetworkQualityTier, preferredModel: GeminiModel, overrideActive: Bool, shouldDowngrade: Bool) -> GeminiModel {
+    return try!  FfiConverterTypeGeminiModel.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_select_model(
+        FfiConverterTypeNetworkQualityTier.lower(currentTier),
+        FfiConverterTypeGeminiModel.lower(preferredModel),
+        FfiConverterBool.lower(overrideActive),
+        FfiConverterBool.lower(shouldDowngrade),$0
+    )
+})
+}
+/**
+ * Whether an HTTP error should trigger a compatibility fallback.
+ * Port of `GeminiAPIClient.shouldFallbackAfterHTTPError(_:model:)`.
+ *
+ * Returns `false` for any non-`RequestFailed` error (mirrors the Swift `guard
+ * case .requestFailed` early-out), and `false` when no distinct fallback model
+ * exists. `404` always falls back; a synthetic `0` (stream timeout before a
+ * real status) falls back only for the listed model IDs.
+ */
+public func shouldFallbackAfterHttpError(error: AppError, model: GeminiModel) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_should_fallback_after_http_error(
+        FfiConverterTypeAppError.lower(error),
+        FfiConverterTypeGeminiModel.lower(model),$0
+    )
+})
+}
+/**
+ * Whether a malformed-response error should trigger a compatibility fallback.
+ * Port of `GeminiAPIClient.shouldFallbackAfterMalformed(for:)`.
+ */
+public func shouldFallbackAfterMalformed(model: GeminiModel) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_should_fallback_after_malformed(
+        FfiConverterTypeGeminiModel.lower(model),$0
+    )
+})
+}
+/**
+ * Whether a tier change should activate the model override.
+ * Port of the Swift `updateNetworkQuality` transition `overrideActive = tier < .good`.
+ */
+public func shouldOverrideForTier(tier: NetworkQualityTier) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_should_override_for_tier(
+        FfiConverterTypeNetworkQualityTier.lower(tier),$0
+    )
+})
+}
+/**
+ * `validate(_:question:policy:expectedLanguage:baseConfidence:)`.
+ *
+ * Policy is decomposed into the primitive fields the heuristics need:
+ * `min_words`, `max_words`, `band`, `is_brief`. `is_role_play` mirrors
+ * `AdaptiveResponsePolicy.isRolePlay(question)`. `detected_response_language`
+ * is the pre-detected dominant language of the response (see module docs).
+ */
+public func validateResponseQuality(responseText: String, question: String, minWords: Int32, maxWords: Int32, band: ResponseBand, isBrief: Bool, isRolePlay: Bool, expectedLanguage: String?, detectedResponseLanguage: String?, baseConfidence: Float) -> ResponseQualityScore {
+    return try!  FfiConverterTypeResponseQualityScore.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_validate_response_quality(
+        FfiConverterString.lower(responseText),
+        FfiConverterString.lower(question),
+        FfiConverterInt32.lower(minWords),
+        FfiConverterInt32.lower(maxWords),
+        FfiConverterTypeResponseBand.lower(band),
+        FfiConverterBool.lower(isBrief),
+        FfiConverterBool.lower(isRolePlay),
+        FfiConverterOptionString.lower(expectedLanguage),
+        FfiConverterOptionString.lower(detectedResponseLanguage),
+        FfiConverterFloat.lower(baseConfidence),$0
     )
 })
 }
@@ -2839,13 +5766,103 @@ private var initializationResult: InitializationResult = {
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
     }
-    if (uniffi_meeting_flow_core_checksum_func_classify_question() != 4405) {
+    if (uniffi_meeting_flow_core_checksum_func_classify_intent() != 39562) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_meeting_flow_core_checksum_method_contextmanager_add_turn() != 27048) {
+    if (uniffi_meeting_flow_core_checksum_func_classify_question() != 1050) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_meeting_flow_core_checksum_method_contextmanager_build_prompt() != 13922) {
+    if (uniffi_meeting_flow_core_checksum_func_compatibility_fallback_model() != 46446) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_first_token_timeout_seconds() != 61290) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_is_expired() != 27162) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_is_role_play() != 14925) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_is_stale_profile_key() != 41532) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_latency_fallback() != 23262) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_network_quality_tier_from_latency() != 1773) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_parse_sse_chunk() != 4271) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_quality_adjusted_confidence() != 59075) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_quality_check_session_coherence() != 31560) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_quality_is_likely_cut_off() != 14829) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_quality_requires_replacement() != 1667) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_quality_stream_checkpoint() != 55759) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_quality_total_penalty() != 17545) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_request_compatible_model() != 27077) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_sanitize_response_output() != 52902) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_scope_hash_of() != 16807) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_scoped_key() != 32872) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_select_model() != 30766) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_should_fallback_after_http_error() != 49270) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_should_fallback_after_malformed() != 62398) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_should_override_for_tier() != 6375) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_validate_response_quality() != 44108) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_circuitbreaker_is_open() != 32535) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_circuitbreaker_record_failure() != 21008) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_circuitbreaker_record_success() != 34123) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_circuitbreaker_reset() != 38384) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_circuitbreaker_should_allow_request() != 28655) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_contextmanager_add_turn() != 22514) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_contextmanager_build_prompt_for_turn() != 26633) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_contextmanager_build_system_instruction() != 64576) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_method_contextmanager_classify() != 21315) {
@@ -2857,10 +5874,34 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_method_contextmanager_recent_turns() != 33390) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_meeting_flow_core_checksum_method_contextmanager_summarize_history() != 44284) {
+    if (uniffi_meeting_flow_core_checksum_method_contextmanager_set_history_snapshot() != 61266) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_method_contextmanager_turn_count() != 20890) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_deadletterqueue_clear_all() != 51091) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_deadletterqueue_count() != 16424) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_deadletterqueue_enqueue() != 19437) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_deadletterqueue_has_pending_retries() != 4293) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_deadletterqueue_prune_expired() != 35123) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_deadletterqueue_record_retry_failure() != 10097) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_deadletterqueue_record_retry_success() != 15025) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_deadletterqueue_retryable_entries() != 18466) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_method_geminiclient_generate_response() != 62954) {
@@ -2872,10 +5913,97 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_method_geminiclient_stream_response() != 36052) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_method_ratelimitmanager_can_make_request() != 13513) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_ratelimitmanager_record_error() != 57156) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_ratelimitmanager_record_request() != 12310) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_ratelimitmanager_record_success() != 59823) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_ratelimitmanager_remaining_burst_slots() != 56321) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_ratelimitmanager_requests_in_current_window() != 55052) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_ratelimitmanager_seconds_until_burst_clears() != 14175) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_ratelimitmanager_update_for_plan() != 16340) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_ratelimitmanager_wait_duration_if_capped() != 32436) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_responsememorycache_clear_all() != 3918) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_responsememorycache_count() != 27384) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_responsememorycache_estimated_memory_bytes() != 21443) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_responsememorycache_eviction_score() != 49751) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_responsememorycache_get() != 30123) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_responsememorycache_insert() != 4615) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_responsememorycache_invalidate_stale_profile_entries() != 45309) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_responsememorycache_remove() != 22804) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_responsememorycache_trim_to_size() != 58977) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_templatematcher_count() != 12489) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_templatematcher_find_best_match() != 22066) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_templatematcher_templates_for() != 43314) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_vadprocessor_process() != 7507) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_vadprocessor_reset() != 16701) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_constructor_circuitbreaker_new() != 18487) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_constructor_contextmanager_new() != 63385) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_constructor_deadletterqueue_new() != 52514) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_constructor_geminiclient_new() != 33551) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_constructor_ratelimitmanager_new() != 35715) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_constructor_responsememorycache_new() != 6037) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_constructor_templatematcher_new() != 35877) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_constructor_vadprocessor_new() != 42694) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_method_streamcallback_on_token() != 25813) {

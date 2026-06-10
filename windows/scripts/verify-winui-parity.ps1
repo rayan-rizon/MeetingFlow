@@ -3,6 +3,7 @@ Param(
     [string]$Configuration = "Release",
     [switch]$SkipRestore,
     [switch]$SkipBuild,
+    [switch]$SkipRustCoreSync,
     [switch]$Coverage
 )
 
@@ -13,6 +14,11 @@ Write-Host "[verify] Configuration: $Configuration"
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $repoRoot
+
+if (-not $SkipRustCoreSync) {
+    Write-Host "[verify] Syncing shared Rust core..." -ForegroundColor Yellow
+    & (Join-Path $PSScriptRoot "sync-rust-core.ps1")
+}
 
 if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
     throw "dotnet SDK is not installed or not in PATH. Install .NET 10 SDK first."

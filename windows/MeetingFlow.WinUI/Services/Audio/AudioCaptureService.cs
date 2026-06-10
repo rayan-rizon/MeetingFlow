@@ -2,6 +2,8 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using MeetingFlow.WinUI.Models;
+using NAudio.CoreAudioApi;
+using NAudio.Dmo;
 using NAudio.Wave;
 
 namespace MeetingFlow.WinUI.Services;
@@ -41,30 +43,35 @@ public sealed class AudioCaptureService : IDisposable
     {
         if (IsCapturing) return Task.CompletedTask;
 
+        IWaveIn? capture = null;
         try
         {
-            if (WaveIn.DeviceCount == 0)
+            try
             {
-                throw new InvalidOperationException("No recording devices (microphones) found on this system.");
+                capture = new WasapiCapture();
+                AppLogger.Audio.Info($"Using WASAPI microphone capture (format: {capture.WaveFormat})");
+            }
+            catch (Exception wasapiException) when (WaveIn.DeviceCount > 0)
+            {
+                AppLogger.Audio.Warning($"WASAPI microphone unavailable, falling back to WaveIn: {wasapiException.Message}");
+                capture = new WaveInEvent
+                {
+                    DeviceNumber = 0,
+                    WaveFormat = new WaveFormat(SampleRate, 16, 1),
+                    BufferMilliseconds = ChunkMs
+                };
             }
 
-            var waveIn = new WaveInEvent
-            {
-                DeviceNumber = 0, // Default to first device
-                WaveFormat = new WaveFormat(SampleRate, 16, 1), // 16kHz mono 16-bit
-                BufferMilliseconds = ChunkMs
-            };
-
-            _buffer = new BufferedWaveProvider(waveIn.WaveFormat)
+            _buffer = new BufferedWaveProvider(capture.WaveFormat)
             {
                 DiscardOnBufferOverflow = true
             };
 
-            waveIn.DataAvailable += OnDataAvailable;
-            waveIn.RecordingStopped += OnRecordingStopped;
-            waveIn.StartRecording();
+            capture.DataAvailable += OnDataAvailable;
+            capture.RecordingStopped += OnRecordingStopped;
+            capture.StartRecording();
 
-            _capture = waveIn;
+            _capture = capture;
             _cts = new CancellationTokenSource();
             _ = DeliverChunksAsync(_cts.Token);
 
@@ -73,6 +80,13 @@ public sealed class AudioCaptureService : IDisposable
         }
         catch (Exception ex)
         {
+            if (capture is not null)
+            {
+                capture.DataAvailable -= OnDataAvailable;
+                capture.RecordingStopped -= OnRecordingStopped;
+                capture.Dispose();
+            }
+            _buffer = null;
             AppLogger.Audio.Error("Microphone start failed", ex);
             OnError?.Invoke($"Microphone start failed: {ex.Message}");
             throw; // Re-throw so upstream can handle UI state changes
@@ -84,10 +98,24 @@ public sealed class AudioCaptureService : IDisposable
     /// <summary>Stop microphone capture.</summary>
     public void Stop()
     {
-        if (!IsCapturing) return;
-        _cts?.Cancel();
-        _capture?.StopRecording();
+        var capture = _capture;
+        _capture = null;
         IsCapturing = false;
+
+        _cts?.Cancel();
+        _cts?.Dispose();
+        _cts = null;
+
+        if (capture is not null)
+        {
+            capture.DataAvailable -= OnDataAvailable;
+            capture.RecordingStopped -= OnRecordingStopped;
+            try { capture.StopRecording(); }
+            catch (Exception ex) { AppLogger.Audio.Warning($"Microphone stop warning: {ex.Message}"); }
+            capture.Dispose();
+        }
+
+        _buffer = null;
         AppLogger.Audio.Info("Microphone capture stopped");
     }
 
@@ -111,7 +139,14 @@ public sealed class AudioCaptureService : IDisposable
     /// <summary>Reads from the shared buffer and delivers float32 chunks with RMS energy.</summary>
     private async Task DeliverChunksAsync(CancellationToken ct)
     {
-        int bytesPerChunk = SampleRate * 1 * 2 * ChunkMs / 1000; // 16-bit = 2 bytes/sample
+        var waveFormat = _buffer?.WaveFormat;
+        if (waveFormat is null)
+        {
+            return;
+        }
+
+        int bytesPerChunk = waveFormat.AverageBytesPerSecond * ChunkMs / 1000;
+        bytesPerChunk -= bytesPerChunk % Math.Max(1, waveFormat.BlockAlign);
         var pcmBytes = new byte[bytesPerChunk];
 
         while (!ct.IsCancellationRequested)
@@ -127,7 +162,7 @@ public sealed class AudioCaptureService : IDisposable
             int read = _buffer.Read(pcmBytes, 0, bytesPerChunk);
             if (read <= 0) continue;
 
-            var samples = PcmToFloat32(pcmBytes, read);
+            var samples = ConvertCapturedAudioTo16kMono(pcmBytes, read, waveFormat);
             float rms = VADProcessor.ComputeRMS(samples);
             CurrentLevel = rms;
 
@@ -135,24 +170,94 @@ public sealed class AudioCaptureService : IDisposable
         }
     }
 
-    /// <summary>Convert 16-bit little-endian PCM to normalized float32 [-1, 1].</summary>
-    private static float[] PcmToFloat32(byte[] pcm, int length)
+    internal static float[] ConvertCapturedAudioTo16kMono(byte[] audio, int length, WaveFormat format)
     {
-        int count = length / 2;
-        var samples = new float[count];
-        for (int i = 0; i < count; i++)
+        int channels = Math.Max(1, format.Channels);
+        int bytesPerSample = Math.Max(1, format.BitsPerSample / 8);
+        int frameBytes = bytesPerSample * channels;
+        int frameCount = length / frameBytes;
+        var mono = new float[frameCount];
+
+        bool isExtensibleFloat = format is WaveFormatExtensible extensible &&
+                                 extensible.SubFormat == AudioMediaSubtypes.MEDIASUBTYPE_IEEE_FLOAT;
+        bool isFloat = format.Encoding == WaveFormatEncoding.IeeeFloat || isExtensibleFloat;
+        bool isPcm = format.Encoding == WaveFormatEncoding.Pcm ||
+                     (format is WaveFormatExtensible pcmExtensible &&
+                      pcmExtensible.SubFormat == AudioMediaSubtypes.MEDIASUBTYPE_PCM);
+
+        for (int frame = 0; frame < frameCount; frame++)
         {
-            short s = (short)(pcm[i * 2] | (pcm[i * 2 + 1] << 8));
-            samples[i] = s / 32768f;
+            float sum = 0f;
+            for (int channel = 0; channel < channels; channel++)
+            {
+                int offset = frame * frameBytes + channel * bytesPerSample;
+                sum += DecodeSample(audio, offset, bytesPerSample, isFloat, isPcm);
+            }
+            mono[frame] = sum / channels;
         }
-        return samples;
+
+        return format.SampleRate == SampleRate
+            ? mono
+            : Resample(mono, format.SampleRate, SampleRate);
+    }
+
+    private static float DecodeSample(
+        byte[] audio,
+        int offset,
+        int bytesPerSample,
+        bool isFloat,
+        bool isPcm)
+    {
+        if (isFloat && bytesPerSample == 4)
+        {
+            return BitConverter.ToSingle(audio, offset);
+        }
+
+        if (isPcm && bytesPerSample == 2)
+        {
+            return BitConverter.ToInt16(audio, offset) / 32768f;
+        }
+
+        if (isPcm && bytesPerSample == 3)
+        {
+            int value = audio[offset] | (audio[offset + 1] << 8) | (audio[offset + 2] << 16);
+            if ((value & 0x00800000) != 0)
+            {
+                value |= unchecked((int)0xFF000000);
+            }
+            return value / 8388608f;
+        }
+
+        if (isPcm && bytesPerSample == 4)
+        {
+            return BitConverter.ToInt32(audio, offset) / 2147483648f;
+        }
+
+        throw new NotSupportedException(
+            $"Unsupported microphone format ({bytesPerSample * 8}-bit, float={isFloat}, pcm={isPcm}).");
+    }
+
+    private static float[] Resample(float[] input, int fromRate, int toRate)
+    {
+        double ratio = (double)toRate / fromRate;
+        int outputLength = Math.Max(1, (int)Math.Round(input.Length * ratio));
+        var output = new float[outputLength];
+
+        for (int i = 0; i < outputLength; i++)
+        {
+            double sourceIndex = i / ratio;
+            int left = (int)sourceIndex;
+            int right = Math.Min(left + 1, input.Length - 1);
+            double fraction = sourceIndex - left;
+            output[i] = (float)(input[left] * (1.0 - fraction) + input[right] * fraction);
+        }
+
+        return output;
     }
 
     public void Dispose()
     {
         Stop();
-        _capture?.Dispose();
-        _cts?.Dispose();
     }
 }
 

@@ -43,8 +43,6 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         SignInCommand = new WinUIRelayCommand(OpenAuthWindow);
         SignOutCommand = new WinUIRelayCommand(SignOut);
         ClearCacheCommand = new WinUIRelayCommand(ClearCache);
-        DeleteAllSessionsCommand = new WinUIRelayCommand(DeleteAllSessions);
-        WipeAllDataCommand = new WinUIRelayCommand(WipeAllData);
         ApplyPromoCodeCommand = new WinUIRelayCommand(ApplyPromoCode);
         RefreshSubscriptionCommand = new WinUIRelayCommand(RefreshSubscription);
         UpgradePlanCommand = new WinUIRelayCommand<string>(planId =>
@@ -110,8 +108,6 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     public ICommand SignInCommand { get; }
     public ICommand SignOutCommand { get; }
     public ICommand ClearCacheCommand { get; }
-    public ICommand DeleteAllSessionsCommand { get; }
-    public ICommand WipeAllDataCommand { get; }
     public ICommand ApplyPromoCodeCommand { get; }
     public ICommand RefreshSubscriptionCommand { get; }
     public ICommand UpgradePlanCommand { get; }
@@ -258,7 +254,47 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     public string SelectedModel
     {
         get => AppPreferences.Shared.SelectedModel;
-        set { if (value is not null) { AppPreferences.Shared.SelectedModel = value; OnPropertyChanged(); } }
+        set
+        {
+            if (value is null) return;
+            AppPreferences.Shared.SelectedModel = value;
+            OnPropertyChanged();
+            NotifyModelInfoChanged();
+        }
+    }
+
+    // ── Per-model speed / quality / use-case hints (macOS AudioModelSettingsView parity) ──
+    public string SelectedModelSpeed => SelectedModel switch
+    {
+        "gemini-2.5-flash-lite" => "Fastest",
+        "gemini-2.5-pro" or "gemini-3.0-pro" => "Slower",
+        _ => "Fast",
+    };
+
+    public string SelectedModelQuality => SelectedModel switch
+    {
+        "gemini-2.5-flash-lite" => "Good",
+        "gemini-3.0-flash" => "Very Strong",
+        "gemini-2.5-pro" or "gemini-3.0-pro" => "Best",
+        _ => "Strong",
+    };
+
+    public string SelectedModelUseCaseHint => SelectedModel switch
+    {
+        "gemini-2.5-flash-lite" => "Lowest latency — best for fast back-and-forth.",
+        "gemini-2.0-flash" => "Balanced speed and quality for everyday use.",
+        "gemini-2.5-flash" => "Strong everyday model with good speed.",
+        "gemini-2.5-pro" => "Deepest reasoning when a slower response is acceptable.",
+        "gemini-3.0-flash" => "Latest fast model — very strong quality.",
+        "gemini-3.0-pro" => "Best reasoning for complex, multi-step questions.",
+        _ => "Balanced speed and quality.",
+    };
+
+    private void NotifyModelInfoChanged()
+    {
+        OnPropertyChanged(nameof(SelectedModelSpeed));
+        OnPropertyChanged(nameof(SelectedModelQuality));
+        OnPropertyChanged(nameof(SelectedModelUseCaseHint));
     }
 
     public bool AdaptiveModelSelection
@@ -385,6 +421,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     {
         if (string.IsNullOrEmpty(value) || value == AppPreferences.Shared.SelectedModel) return;
         AppPreferences.Shared.SelectedModel = value;
+        NotifyModelInfoChanged();
     }
 
     public void SetSelectedSTTEngineByIndex(int index)
@@ -856,7 +893,8 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         ResponseCache.Shared.Clear();
     }
 
-    private void DeleteAllSessions()
+    // Public so the View can gate these behind a confirmation dialog (irreversible actions).
+    public void DeleteAllSessions()
     {
         SessionStore.Shared.DeleteAll();
         SessionHistory.Clear();
@@ -865,10 +903,22 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(SessionCountText));
     }
 
-    private static void WipeAllData()
+    /// <summary>
+    /// Full reset matching macOS HistoryDataView.wipeAllData(): clears the response cache,
+    /// every saved session, all profiles, resets preferences, and signs the user out.
+    /// </summary>
+    public async Task WipeAllDataAsync()
     {
         ResponseCache.Shared.Clear();
+        SessionStore.Shared.DeleteAll();
+        ProfileManager.Shared.WipeAllData();
         AppPreferences.Shared.Reset();
+        try { await SupabaseService.Shared.SignOutAsync(); } catch { /* best-effort */ }
+
+        SessionHistory.Clear();
+        Sessions.Clear();
+        SelectedSession = null;
+        OnPropertyChanged(nameof(SessionCountText));
     }
 
     private async void ApplyPromoCode()

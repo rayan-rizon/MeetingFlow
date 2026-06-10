@@ -4,8 +4,8 @@
 
 :root {
   color-scheme: dark;
-  --font-display: "Sora", "Avenir Next", "Segoe UI", sans-serif;
-  --font-body: "Manrope", "Avenir Next", "Segoe UI", sans-serif;
+  --font-display: "Avenir Next", "Segoe UI", "Inter", sans-serif;
+  --font-body: "Avenir Next", "Segoe UI", "Inter", sans-serif;
   --brand: #f6a50d;
   --brand-dim: rgba(246, 165, 13, 0.12);
   --brand-glow: rgba(246, 165, 13, 0.32);

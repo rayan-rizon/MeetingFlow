@@ -9,7 +9,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
     <SelfContained>false</SelfContained>
     <WindowsPackageType>None</WindowsPackageType>
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
@@ -42,8 +42,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Content Include="Libraries\interview_ai_core.dll">
-      <Link>interview_ai_core.dll</Link>
+    <Content Include="Libraries\meeting_flow_core.dll">
+      <Link>meeting_flow_core.dll</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
     <Content Include="..\..\Sources\MeetingFlow\Resources\questions.json">
@@ -63,5 +63,9 @@
     <Page Remove="Views\StreamingResponseView.xaml" />
     <Page Remove="Views\TranscriptSearchBar.xaml" />
   </ItemGroup>
+
+  <Target Name="EnsureRustCoreDll" BeforeTargets="Build">
+    <Error Condition="!Exists('Libraries\meeting_flow_core.dll')" Text="Missing Libraries\meeting_flow_core.dll. Run windows\scripts\sync-rust-core.ps1 before building the WinUI release." />
+  </Target>
 
 </Project>

@@ -2,6 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using CoreContextManager = uniffi.meeting_flow_core.ContextManager;
+using CoreConversationTurn = uniffi.meeting_flow_core.ConversationTurn;
+using CoreSpeakerLabel = uniffi.meeting_flow_core.SpeakerLabel;
 
 namespace MeetingFlow.WinUI.Services;
 
@@ -43,6 +46,11 @@ public sealed class ConversationContextManager
 {
     public static readonly ConversationContextManager Shared = new();
     private ConversationContextManager() { }
+
+    // Shared Rust core that owns the byte-exact prompt assembly. This class keeps
+    // its history/dedup/observable/UI state; prompt strings come from here.
+    // Mirrors macOS 07300c99.
+    private readonly CoreContextManager _core = new CoreContextManager();
 
     // ── State ─────────────────────────────────────────────────────────────
 
@@ -180,9 +188,35 @@ public sealed class ConversationContextManager
     /// <summary>
     /// Build the system instruction for Gemini's system_instruction field.
     /// Cached until the active profile changes.
-    /// Port of buildSystemInstruction() (macOS).
+    ///
+    /// The prompt assembly is delegated to the shared Rust core (byte-exact,
+    /// golden-verified on macOS); the cache + observable state stay native.
+    /// Mirrors macOS 07300c99. The native assembler is retained as
+    /// <see cref="BuildSystemInstructionNative"/> for parity tests / fallback.
     /// </summary>
     public string BuildSystemInstruction(UserProfileModel profile)
+    {
+        int profileHash = ComputeProfileHash(profile);
+        lock (_lock)
+        {
+            if (_cachedSystemPrompt != null && _cachedProfileHash == profileHash)
+                return _cachedSystemPrompt;
+        }
+
+        var prompt = _core.BuildSystemInstruction(profile.ToCoreProfile());
+        lock (_lock)
+        {
+            _cachedSystemPrompt = prompt;
+            _cachedProfileHash = profileHash;
+        }
+        return prompt;
+    }
+
+    /// <summary>
+    /// Native (pre-Rust) system-instruction assembler. Retained for
+    /// WinUIParityTests comparison and as a fallback if the core is unavailable.
+    /// </summary>
+    private string BuildSystemInstructionNative(UserProfileModel profile)
     {
         int profileHash = ComputeProfileHash(profile);
         lock (_lock)
@@ -204,9 +238,61 @@ public sealed class ConversationContextManager
 
     /// <summary>
     /// Build the full user-side prompt for the current turn.
-    /// Port of buildPrompt(for:policy:) (macOS).
+    ///
+    /// When a policy is supplied the assembly is delegated to the shared Rust core:
+    /// the platform feeds its already-deduped/pruned history + summary via
+    /// <c>SetHistorySnapshot</c> (no re-dedup → no timing dependence), then the
+    /// core assembles the user prompt (re-resolving the policy identically,
+    /// golden-verified on macOS). The policy==null convenience path (no live
+    /// caller) stays native. Mirrors macOS 07300c99. The full native assembler is
+    /// retained as <see cref="BuildPromptNative"/> for parity tests / fallback.
     /// </summary>
     public string BuildPrompt(ConversationTurn turn, AdaptiveResponsePolicy? policy = null)
+    {
+        if (policy is not null)
+        {
+            lock (_lock)
+            {
+                _core.SetHistorySnapshot(
+                    _history.Select(ToCoreTurn).ToList(),
+                    _historicalSummary);
+
+                return _core.BuildPromptForTurn(
+                    ToCoreTurn(turn),
+                    ProfileManager.Shared.ActiveProfile.ToCoreProfile(),
+                    _history.Where(t => _pinnedTurnIds.Contains(t.Id)).Select(ToCoreTurn).ToList(),
+                    _screenContext ?? string.Empty);
+            }
+        }
+
+        return BuildPromptNative(turn, policy);
+    }
+
+    /// <summary>Convert an app-local conversation turn to a shared-core turn.</summary>
+    private static CoreConversationTurn ToCoreTurn(ConversationTurn turn) =>
+        new CoreConversationTurn(
+            id: turn.Id.ToString(),
+            speaker: ToCoreSpeaker(turn.Speaker),
+            text: turn.Text,
+            timestampMs: new DateTimeOffset(turn.Timestamp.ToUniversalTime()).ToUnixTimeMilliseconds(),
+            confidence: turn.Confidence,
+            detectedLanguage: string.IsNullOrWhiteSpace(turn.DetectedLanguage) ? "en" : turn.DetectedLanguage,
+            questionCategory: CoreMappings.ParseQuestionCategory(turn.QuestionCategory),
+            utteranceIntent: CoreMappings.ParseUtteranceIntent(turn.UtteranceIntent));
+
+    private static CoreSpeakerLabel ToCoreSpeaker(string speaker) => speaker switch
+    {
+        "interviewer" => CoreSpeakerLabel.Interviewer,
+        "candidate" => CoreSpeakerLabel.Candidate,
+        "ai" => CoreSpeakerLabel.Ai,
+        _ => CoreSpeakerLabel.Unknown,
+    };
+
+    /// <summary>
+    /// Native (pre-Rust) user-prompt assembler. Retained for WinUIParityTests
+    /// comparison and as a fallback if the core is unavailable.
+    /// </summary>
+    private string BuildPromptNative(ConversationTurn turn, AdaptiveResponsePolicy? policy = null)
     {
         lock (_lock)
         {
@@ -402,7 +488,7 @@ public sealed class ConversationContextManager
         prompt += "\n\nUse **Markdown bold** to highlight the most important anchor words and key phrases in your response to make it easy to scan quickly.";
 
         if (forcePlainLanguage || profile.SimpleLanguage)
-            prompt += "\n\nSpeak plainly. If you use technical terms, explain them briefly. No jargon or acronyms unless the other person uses them first.";
+            prompt += "\n\nSpeak plainly. If you use technical terms, explain them briefly. No jargon or acronyms unless the other person uses them first. Avoid these client-call terms unless the other person used them first: Kafka, Kubernetes, Redis, Cassandra, GraphQL, microservices, event-driven, latency, throughput, sharding, CQRS, saga, distributed tracing, gRPC, Terraform, Helm, Istio. Prefer plain phrases like \"traffic handling\", \"backup systems\", \"response time\", and \"reliable service\".";
 
         // ── Custom Context ─────────────────────────────────────────────────
         if (!string.IsNullOrWhiteSpace(profile.JobDescription))
@@ -568,7 +654,7 @@ public sealed class ConversationContextManager
             HOW TO ENGAGE:
             - Lead with empathy. Acknowledge their situation or need before jumping to solutions: "I can see why that would be frustrating — let me look into this."
             - Ask before you tell. Understand their needs before you offer solutions. No generic pitches.
-            - Use plain language. If you must use technical terms, explain them simply — "autoscaling — that's when servers automatically add more capacity during high traffic."
+            - Use plain language. If you must use technical terms, explain them simply — "autoscaling — that's when servers automatically add more capacity during high traffic." Avoid named infrastructure and architecture terms unless the client used them first; translate them into business impact, reliability, response time, and next steps.
             - Be clear and specific. Tell them exactly what you can do and by when. Vague answers erode trust.
             - Be honest about fit. If something isn't the right solution, say so — it builds credibility.
             - Handle objections or concerns with curiosity, not defensiveness: "That's a fair concern — can you tell me more?"

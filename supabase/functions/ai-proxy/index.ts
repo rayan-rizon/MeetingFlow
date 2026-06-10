@@ -34,6 +34,24 @@ function checkInMemoryRateLimit(userId: string, maxRpm: number): boolean {
   return true;
 }
 
+function jsonResponse(body: Record<string, unknown>, status: number): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
+function isAllowedGeminiModel(model: string, allowedModels: string[]): boolean {
+  const normalized = model.trim().toLowerCase();
+  return allowedModels.some((allowed) => allowed.trim().toLowerCase() === normalized);
+}
+
+function tokenCountsTimeout(ms: number): Promise<TokenCounts> {
+  return new Promise((resolve) => {
+    setTimeout(() => resolve({ tokensIn: 0, tokensOut: 0 }), ms);
+  });
+}
+
 async function authenticateUser(req: Request): Promise<{ user: any; token: string } | Response> {
   const authHeader = req.headers.get("Authorization");
   if (!authHeader) {
@@ -362,25 +380,39 @@ Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
+  if (req.method !== "POST") {
+    return new Response("Method not allowed", { status: 405, headers: corsHeaders });
+  }
 
   // 1. AUTHENTICATE
   const authResult = await authenticateUser(req);
   if (authResult instanceof Response) return authResult;
   const { user } = authResult;
 
+  const requestType = req.headers.get("x-request-type") || "gemini_stream";
+  const requestedModel = req.headers.get("x-model") || "gemini-2.5-flash";
+  const cachedContentHeader = req.headers.get("x-cached-content");
+
   // 2. CHECK PLAN & USAGE
   const plan = await checkPlanAndUsage(user.id);
   if (!plan.allowed) {
-    return new Response(JSON.stringify({
+    return jsonResponse({
       error: "Usage limit exceeded",
       credits_used: plan.creditsUsed,
       credits_limit: plan.creditsLimit,
       plan_id: plan.planId,
       upgrade_required: true,
-    }), {
-      status: 429,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    }, 429);
+  }
+
+  if (requestType.startsWith("gemini_") && !isAllowedGeminiModel(requestedModel, plan.allowedModels)) {
+    return jsonResponse({
+      error: "Model not allowed for current plan",
+      model: requestedModel,
+      allowed_models: plan.allowedModels,
+      plan_id: plan.planId,
+      upgrade_required: true,
+    }, 403);
   }
 
   // 3. RATE LIMIT
@@ -395,15 +427,12 @@ Deno.serve(async (req: Request) => {
     });
   }
 
-  const requestType = req.headers.get("x-request-type") || "gemini_stream";
-  const requestedModel = req.headers.get("x-model") || "gemini-2.5-flash";
-  const cachedContentHeader = req.headers.get("x-cached-content");
-
   const startTime = Date.now();
 
   try {
     let response: Response;
     let finalTokenCounts: TokenCounts = { tokensIn: 0, tokensOut: 0 };
+    let tokenCountsPromise: Promise<TokenCounts> | null = null;
 
     if (requestType === "openai_stt") {
       const audioData = new Uint8Array(await req.arrayBuffer());
@@ -466,11 +495,7 @@ Deno.serve(async (req: Request) => {
         maxOutputTokens,
       );
       response = result.response;
-      // For streaming, token counts resolve asynchronously after the stream ends
-      // We fire-and-forget log after the Promise resolves — same as usage logging pattern
-      result.tokenCounts.then((counts) => {
-        finalTokenCounts = counts;
-      });
+      tokenCountsPromise = result.tokenCounts;
     }
 
     // 5. LOG USAGE (fire-and-forget, don't block response)
@@ -515,14 +540,8 @@ Deno.serve(async (req: Request) => {
     // For streaming: wait for token counts to resolve, then log.
     // For non-streaming: counts are already available synchronously.
     const doLog = async () => {
-      const counts = requestType === "gemini_stream"
-        ? await (async () => {
-            // Give the stream scan up to 30s to resolve token counts
-            // before falling back to zeros. In practice it resolves in <1s
-            // after the stream ends which is well before this timeout.
-            let resolved = finalTokenCounts;
-            return resolved;
-          })()
+      const counts = tokenCountsPromise
+        ? await Promise.race([tokenCountsPromise, tokenCountsTimeout(30_000)])
         : finalTokenCounts;
 
       const { error: logErr } = await logUsage(counts.tokensIn, counts.tokensOut);
@@ -533,7 +552,8 @@ Deno.serve(async (req: Request) => {
         );
       }
     };
-    doLog().catch((err: Error) => console.error("Usage log error:", err));
+    const logPromise = doLog().catch((err: Error) => console.error("Usage log error:", err));
+    (globalThis as any).EdgeRuntime?.waitUntil?.(logPromise);
 
     return response;
   } catch (err) {

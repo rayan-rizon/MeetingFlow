@@ -22,7 +22,7 @@
     "gsap": "^3.14.2",
     "lucide-react": "0.447.0",
     "next": "^15.5.14",
-    "postcss": "^8.5.8",
+    "postcss": "8.5.15",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
     "tailwind-merge": "^3.5.0",
@@ -31,5 +31,8 @@
   },
   "devDependencies": {
     "eslint-config-next": "^15.5.14"
+  },
+  "overrides": {
+    "postcss": "8.5.15"
   }
 }

@@ -3,6 +3,7 @@ using System.IO;
 using System.Threading;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Microsoft.Windows.AppLifecycle;
 using Microsoft.Windows.ApplicationModel.DynamicDependency;
 
 namespace MeetingFlow.WinUI;
@@ -26,6 +27,26 @@ public static class Program
             File.WriteAllText(Path.Combine(Path.GetTempPath(), "mf_unhandled.txt"), e.ExceptionObject?.ToString() ?? "null");
 
         WinRT.ComWrappersSupport.InitializeComWrappers();
+
+        // Single-instance guard: meetingflow:// callbacks spawn a new process — redirect
+        // activation args to the already-running instance instead of starting a second App.
+        var mainInstance = AppInstance.FindOrRegisterForKey("main");
+        if (!mainInstance.IsCurrent)
+        {
+            var activationArgs = AppInstance.GetCurrent().GetActivatedEventArgs();
+            try
+            {
+                mainInstance.RedirectActivationToAsync(activationArgs).AsTask().GetAwaiter().GetResult();
+            }
+            finally
+            {
+                // Release WinAppSDK bootstrap resources so the protocol-handler process exits
+                // cleanly and the browser is not left waiting on an abruptly killed process.
+                Bootstrap.Shutdown();
+            }
+            return;
+        }
+
         Application.Start(_ =>
         {
             var context = new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread());

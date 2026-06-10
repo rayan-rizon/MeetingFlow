@@ -243,9 +243,9 @@ struct OnboardingView: View {
                     "meetingLang": meetingAudioLanguage
                 ]
                 _ = try await SupabaseService.shared.updateUserMetadata(metadata: metadata)
-                print("Successfully synced onboarding preferences to Supabase profile.")
+                AppLogger.app.debug("Onboarding preferences synced")
             } catch {
-                print("Failed to sync onboarding preferences: \(error)")
+                AppLogger.logError(error, context: "Onboarding.syncPreferences", logger: AppLogger.app)
             }
         }
     }

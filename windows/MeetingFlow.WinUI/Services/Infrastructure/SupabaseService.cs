@@ -8,7 +8,6 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.Tasks;
-using System.Security.Cryptography;
 
 namespace MeetingFlow.WinUI.Services;
 
@@ -35,7 +34,6 @@ public sealed class SupabaseService : INotifyPropertyChanged
 
     private const string AccessTokenKey = "SupabaseAccessToken";
     private const string RefreshTokenKey = "SupabaseRefreshToken";
-    private const string PendingOAuthStateKey = "SupabasePendingOAuthState";
 
     // ── State ─────────────────────────────────────────────
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(30) };
@@ -44,6 +42,10 @@ public sealed class SupabaseService : INotifyPropertyChanged
     private bool _isAuthenticated;
     private bool _isLoading = true;
     private SupabaseUser? _currentUser;
+    private readonly object _oauthLock = new();
+    private TaskCompletionSource<bool>? _pendingOAuth;
+    private readonly object _restoreLock = new();
+    private Task? _restoreTask;
 
     public bool IsAuthenticated
     {
@@ -68,9 +70,6 @@ public sealed class SupabaseService : INotifyPropertyChanged
     {
         _accessToken = CredentialService.Read(AccessTokenKey);
         _refreshToken = CredentialService.Read(RefreshTokenKey);
-
-        // Fire-and-forget session restore
-        _ = RestoreSessionAsync();
     }
 
     // ── Auth: Email/Password Sign Up ──────────────────────
@@ -109,18 +108,69 @@ public sealed class SupabaseService : INotifyPropertyChanged
     // ── Auth: Google OAuth ────────────────────────────────
     public async Task SignInWithGoogleAsync()
     {
+        TaskCompletionSource<bool> pendingOAuth;
+        lock (_oauthLock)
+        {
+            if (_pendingOAuth is { Task.IsCompleted: false })
+                throw new SupabaseException("Google sign-in is already in progress.");
+
+            pendingOAuth = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _pendingOAuth = pendingOAuth;
+        }
+
+        var authURL = BuildGoogleOAuthUrl();
+
+        // Open the system default browser for the Google handshake. Google blocks OAuth in
+        // embedded webviews, so a real browser is required. Supabase redirects back to
+        // meetingflow://auth/callback, which the OS routes to this app; App.OnAppInstanceActivated
+        // → HandleUrlActivation → HandleOAuthCallbackAsync completes the sign-in.
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = authURL,
+                UseShellExecute = true
+            });
+
+            await pendingOAuth.Task.WaitAsync(TimeSpan.FromMinutes(5));
+        }
+        catch
+        {
+            ClearPendingOAuth(pendingOAuth);
+            throw;
+        }
+    }
+
+    internal static string BuildGoogleOAuthUrl()
+    {
         // DO NOT pass a custom &state= parameter to Supabase's authorize endpoint.
         // Supabase generates and validates its own OAuth state internally.
         // Adding a custom state causes "bad_oauth_state" / "invalid_request" errors.
-        var authURL = $"{ProjectURL}/auth/v1/authorize?provider=google&redirect_to={Uri.EscapeDataString(RedirectURL)}";
+        return $"{ProjectURL}/auth/v1/authorize?provider=google&redirect_to={Uri.EscapeDataString(RedirectURL)}";
+    }
 
-        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+    internal static Dictionary<string, string> ParseOAuthCallbackParameters(string callbackUrl)
+    {
+        var uri = new Uri(callbackUrl);
+        var parameters = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        static void AddPairs(string value, Dictionary<string, string> target)
         {
-            FileName = authURL,
-            UseShellExecute = true
-        });
+            foreach (var pair in value.Split('&', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var parts = pair.Split('=', 2);
+                if (parts.Length == 2)
+                    target[Uri.UnescapeDataString(parts[0])] = Uri.UnescapeDataString(parts[1]);
+            }
+        }
 
-        await Task.CompletedTask;
+        // Supabase normally returns tokens in the URL fragment. Some configurations return
+        // errors or code-flow parameters in the query string, so parse both instead of
+        // choosing one and accidentally dropping the other.
+        AddPairs(uri.Query.TrimStart('?'), parameters);
+        AddPairs(uri.Fragment.TrimStart('#'), parameters);
+
+        return parameters;
     }
 
     /// <summary>
@@ -129,20 +179,7 @@ public sealed class SupabaseService : INotifyPropertyChanged
     /// </summary>
     public async Task HandleOAuthCallbackAsync(string callbackUrl)
     {
-        var uri = new Uri(callbackUrl);
-        // Supabase returns tokens in the fragment (#access_token=...&refresh_token=...)
-        // but also check query string as a fallback for non-standard configurations.
-        var fragment = uri.Fragment?.TrimStart('#') ?? "";
-        var query = uri.Query?.TrimStart('?') ?? "";
-        var combined = string.IsNullOrEmpty(fragment) ? query : fragment;
-
-        var parameters = new Dictionary<string, string>();
-        foreach (var pair in combined.Split('&', StringSplitOptions.RemoveEmptyEntries))
-        {
-            var parts = pair.Split('=', 2);
-            if (parts.Length == 2)
-                parameters[parts[0]] = Uri.UnescapeDataString(parts[1]);
-        }
+        var parameters = ParseOAuthCallbackParameters(callbackUrl);
 
         // Check for error first
         if (parameters.TryGetValue("error", out var error))
@@ -152,23 +189,41 @@ public sealed class SupabaseService : INotifyPropertyChanged
             if (error.Contains("oauth_state", StringComparison.OrdinalIgnoreCase) ||
                 description.Contains("oauth state", StringComparison.OrdinalIgnoreCase))
             {
-                throw new SupabaseException(
+                var exception = new SupabaseException(
                     "OAuth state mismatch. This usually means the Supabase project's Site URL " +
                     "is set to localhost instead of meetingflow://auth/callback. " +
                     "Check Supabase Dashboard → Authentication → URL Configuration.");
+                FailPendingOAuth(exception);
+                throw exception;
             }
-            throw new SupabaseException($"OAuth error: {error} — {description}");
+            var oauthException = new SupabaseException($"OAuth error: {error} — {description}");
+            FailPendingOAuth(oauthException);
+            throw oauthException;
         }
 
         if (!parameters.TryGetValue("access_token", out var access) ||
             !parameters.TryGetValue("refresh_token", out var refresh))
-            throw new SupabaseException("Missing tokens in OAuth callback");
+        {
+            var missingTokens = new SupabaseException("Missing tokens in OAuth callback");
+            FailPendingOAuth(missingTokens);
+            throw missingTokens;
+        }
 
-        SetSession(access, refresh);
-        ClearPendingOAuthState();
-        var user = await GetUserAsync();
-        CurrentUser = user;
-        IsAuthenticated = true;
+        try
+        {
+            SetSession(access, refresh);
+            var user = await GetUserAsync();
+            CurrentUser = user;
+            IsLoading = false;
+            IsAuthenticated = true;
+            CompletePendingOAuth();
+        }
+        catch (Exception exception)
+        {
+            ClearSession();
+            FailPendingOAuth(exception);
+            throw;
+        }
     }
 
     // ── Auth: Sign Out ────────────────────────────────────
@@ -181,7 +236,7 @@ public sealed class SupabaseService : INotifyPropertyChanged
         catch { /* ignore */ }
 
         ClearSession();
-        ClearPendingOAuthState();
+        FailPendingOAuth(new SupabaseException("Google sign-in was cancelled."));
         CurrentUser = null;
         IsAuthenticated = false;
     }
@@ -193,13 +248,43 @@ public sealed class SupabaseService : INotifyPropertyChanged
     }
 
     // ── Session Management ────────────────────────────────
-    public Task TryRestoreSessionAsync() => RestoreSessionAsync();
+    public Task TryRestoreSessionAsync()
+    {
+        lock (_restoreLock)
+        {
+            return _restoreTask ??= RestoreSessionAsync();
+        }
+    }
 
     private async Task RestoreSessionAsync()
     {
-        if (_accessToken is null)
+        // No stored session at all — nothing to restore.
+        if (_accessToken is null && _refreshToken is null)
         {
             IsLoading = false;
+            return;
+        }
+
+        // Access token missing but a refresh token exists (e.g. it failed to persist on an
+        // older build): recover the session by refreshing rather than appearing signed out.
+        if (_accessToken is null)
+        {
+            try
+            {
+                await RefreshSessionAsync();
+                CurrentUser = await GetUserAsync();
+                IsAuthenticated = true;
+            }
+            catch
+            {
+                ClearSession();
+                CurrentUser = null;
+                IsAuthenticated = false;
+            }
+            finally
+            {
+                IsLoading = false;
+            }
             return;
         }
 
@@ -265,29 +350,35 @@ public sealed class SupabaseService : INotifyPropertyChanged
         CredentialService.Delete(RefreshTokenKey);
     }
 
-    private static string GenerateOAuthState()
+    private void CompletePendingOAuth()
     {
-        Span<byte> bytes = stackalloc byte[32];
-        RandomNumberGenerator.Fill(bytes);
-        return Convert.ToBase64String(bytes)
-            .TrimEnd('=')
-            .Replace('+', '-')
-            .Replace('/', '_');
+        TaskCompletionSource<bool>? pending;
+        lock (_oauthLock)
+        {
+            pending = _pendingOAuth;
+            _pendingOAuth = null;
+        }
+        pending?.TrySetResult(true);
     }
 
-    private static void SavePendingOAuthState(string state)
+    private void FailPendingOAuth(Exception exception)
     {
-        CredentialService.Save(PendingOAuthStateKey, state);
+        TaskCompletionSource<bool>? pending;
+        lock (_oauthLock)
+        {
+            pending = _pendingOAuth;
+            _pendingOAuth = null;
+        }
+        pending?.TrySetException(exception);
     }
 
-    private static string? ReadPendingOAuthState()
+    private void ClearPendingOAuth(TaskCompletionSource<bool> pendingOAuth)
     {
-        return CredentialService.Read(PendingOAuthStateKey);
-    }
-
-    private static void ClearPendingOAuthState()
-    {
-        CredentialService.Delete(PendingOAuthStateKey);
+        lock (_oauthLock)
+        {
+            if (ReferenceEquals(_pendingOAuth, pendingOAuth))
+                _pendingOAuth = null;
+        }
     }
 
     // ── User ──────────────────────────────────────────────

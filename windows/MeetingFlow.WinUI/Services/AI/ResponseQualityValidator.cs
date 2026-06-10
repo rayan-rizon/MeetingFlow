@@ -2,6 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
+using CoreMethods = uniffi.meeting_flow_core.MeetingFlowCoreMethods;
+using CoreResponseBand = uniffi.meeting_flow_core.ResponseBand;
+using CoreStreamHealth = uniffi.meeting_flow_core.StreamHealth;
 
 namespace MeetingFlow.WinUI.Services;
 
@@ -188,11 +191,93 @@ public static class ResponseQualityValidator
 
     // ── Main validation ───────────────────────────────────────────────────
 
+    /// <summary>Map the WinUI response band to the shared-core <see cref="CoreResponseBand"/>.</summary>
+    private static CoreResponseBand ToCoreBand(AdaptiveResponseBand band) => band switch
+    {
+        AdaptiveResponseBand.Micro => CoreResponseBand.Micro,
+        AdaptiveResponseBand.Short => CoreResponseBand.Short,
+        AdaptiveResponseBand.Standard => CoreResponseBand.Standard,
+        AdaptiveResponseBand.Expanded => CoreResponseBand.Expanded,
+        _ => CoreResponseBand.Standard,
+    };
+
+    /// <summary>
+    /// Derive the response's "detected" dominant-language code for the core's
+    /// expected-vs-detected language-mismatch comparison. Windows has no
+    /// NLLanguageRecognizer, so this reuses the native Latin-ratio surrogate:
+    /// when a non-Latin language is expected and the response is &gt;85% Latin,
+    /// report "en" (≠ expected → mismatch); otherwise report the expected code
+    /// (match → no penalty). Mirrors how macOS feeds a native-detected code to
+    /// the core (e04d11f7), keeping the language pass native.
+    /// </summary>
+    private static string? DetectDominantLanguageForMismatch(string responseText, string? expectedLanguage)
+    {
+        if (string.IsNullOrEmpty(expectedLanguage) || expectedLanguage == "en")
+            return expectedLanguage;
+
+        bool isNonLatinExpected = expectedLanguage is "bn" or "hi" or "ar" or "zh" or "ja" or "ko" or "ru";
+        if (!isNonLatinExpected)
+            return expectedLanguage;
+
+        var sample = responseText.Length > 200 ? responseText[..200] : responseText;
+        int total = sample.Count(char.IsLetter);
+        if (total == 0)
+            return expectedLanguage;
+
+        int latin = sample.Count(c => char.IsLetter(c) && c <= '\u024F');
+        return (double)latin / total > 0.85 ? "en" : expectedLanguage;
+    }
+
     /// <summary>
     /// Validate a completed AI response and return an adjusted quality score.
-    /// Port of validate(_:question:policy:expectedLanguage:baseConfidence:) (macOS).
+    ///
+    /// The pure heuristics are delegated to the shared Rust core
+    /// (<c>ValidateResponseQuality</c>, byte-exact). Language detection stays
+    /// native (Windows Latin-ratio surrogate) and its result is handed to the
+    /// core. Mirrors macOS e04d11f7. The native checks are retained as
+    /// <see cref="ValidateNative"/> for WinUIParityTests / fallback.
     /// </summary>
     public static ResponseQualityScore Validate(
+        string responseText,
+        string question,
+        AdaptiveResponsePolicy policy,
+        string? expectedLanguage = null,
+        float baseConfidence = 0.85f)
+    {
+        var trimmed = responseText.Trim();
+        var detectedLanguage = DetectDominantLanguageForMismatch(trimmed, expectedLanguage);
+
+        var score = CoreMethods.ValidateResponseQuality(
+            trimmed,
+            question,
+            policy.MinWords,
+            policy.MaxWords,
+            ToCoreBand(policy.Band),
+            policy.IsBrief,
+            AdaptiveResponsePolicy.IsRolePlay(question),
+            expectedLanguage,
+            detectedLanguage,
+            baseConfidence);
+
+        return new ResponseQualityScore
+        {
+            BaseConfidence          = score.baseConfidence,
+            LengthAdherencePenalty  = score.lengthAdherencePenalty,
+            FillerPenalty           = score.fillerPenalty,
+            PlaceholderPenalty      = score.placeholderPenalty,
+            QuestionEchoPenalty     = score.questionEchoPenalty,
+            SubstancePenalty        = score.substancePenalty,
+            LanguageMismatchPenalty = score.languageMismatchPenalty,
+            CoherencePenalty        = score.coherencePenalty,
+            TruncationPenalty       = score.truncationPenalty,
+        };
+    }
+
+    /// <summary>
+    /// Native (pre-Rust) validation. Retained for WinUIParityTests comparison and
+    /// as a fallback if the core is unavailable.
+    /// </summary>
+    private static ResponseQualityScore ValidateNative(
         string responseText,
         string question,
         AdaptiveResponsePolicy policy,
@@ -390,16 +475,36 @@ public static class ResponseQualityValidator
     private static float CheckTruncationArtifact(string text, AdaptiveResponsePolicy policy, bool isRolePlay = false)
     {
         int minWordsForSignal = Math.Max(4, Math.Min(24, policy.MinWords / 3));
-        return IsLikelyCutOff(text, minWordsForSignal, policy, isRolePlay) ? 0.45f : 0f;
+        return IsLikelyCutOffNative(text, minWordsForSignal, policy, isRolePlay) ? 0.45f : 0f;
     }
 
     // ── Cut-off detection ─────────────────────────────────────────────────
 
     /// <summary>
-    /// Public helper to reject incomplete outputs.
-    /// Port of isLikelyCutOff(_:minimumWordsForSignal:policy:isRolePlay:) (macOS).
+    /// Public helper to reject incomplete outputs. Delegated to the shared Rust
+    /// core (<c>QualityIsLikelyCutOff</c>, byte-exact). Mirrors macOS e04d11f7.
+    /// The native heuristic is retained as <see cref="IsLikelyCutOffNative"/> for
+    /// WinUIParityTests / fallback.
     /// </summary>
     public static bool IsLikelyCutOff(
+        string responseText,
+        int minimumWordsForSignal = 6,
+        AdaptiveResponsePolicy? policy = null,
+        bool isRolePlay = false)
+    {
+        return CoreMethods.QualityIsLikelyCutOff(
+            responseText,
+            minimumWordsForSignal,
+            policy?.IsBrief ?? false,
+            isRolePlay,
+            policy is not null);
+    }
+
+    /// <summary>
+    /// Native (pre-Rust) cut-off heuristic. Retained for WinUIParityTests
+    /// comparison and as a fallback if the core is unavailable.
+    /// </summary>
+    private static bool IsLikelyCutOffNative(
         string responseText,
         int minimumWordsForSignal = 6,
         AdaptiveResponsePolicy? policy = null,
@@ -468,11 +573,40 @@ public static class ResponseQualityValidator
 
     // ── Mid-stream health check ───────────────────────────────────────────
 
+    /// <summary>Map the shared-core stream-health enum to the app's <see cref="StreamHealth"/>.</summary>
+    private static StreamHealth FromCoreStreamHealth(CoreStreamHealth health) => health switch
+    {
+        CoreStreamHealth.Healthy => StreamHealth.Healthy,
+        CoreStreamHealth.Warning => StreamHealth.Warning,
+        CoreStreamHealth.Degenerate => StreamHealth.Degenerate,
+        _ => StreamHealth.Healthy,
+    };
+
     /// <summary>
-    /// Lightweight checkpoint called during streaming to detect degenerate output early.
-    /// Port of streamCheckpoint(_:question:expectedLanguage:) (macOS).
+    /// Lightweight checkpoint called during streaming to detect degenerate output
+    /// early. Delegated to the shared Rust core (<c>QualityStreamCheckpoint</c>,
+    /// byte-exact). The language pass stays native (Latin-ratio surrogate) and its
+    /// result is handed to the core. Mirrors macOS e04d11f7. The native heuristic
+    /// is retained as <see cref="StreamCheckpointNative"/> for WinUIParityTests /
+    /// fallback.
     /// </summary>
     public static StreamHealth StreamCheckpoint(string partialText, string question, string? expectedLanguage = null)
+    {
+        var sampleForLang = partialText.Length > 300 ? partialText[..300] : partialText;
+        var detectedPartialLanguage = DetectDominantLanguageForMismatch(sampleForLang, expectedLanguage);
+
+        return FromCoreStreamHealth(CoreMethods.QualityStreamCheckpoint(
+            partialText,
+            question,
+            expectedLanguage,
+            detectedPartialLanguage));
+    }
+
+    /// <summary>
+    /// Native (pre-Rust) mid-stream health checkpoint. Retained for
+    /// WinUIParityTests comparison and as a fallback if the core is unavailable.
+    /// </summary>
+    private static StreamHealth StreamCheckpointNative(string partialText, string question, string? expectedLanguage = null)
     {
         int length = partialText.Length;
         if (length < 100) return StreamHealth.Healthy;
@@ -545,11 +679,21 @@ public static class ResponseQualityValidator
     // ── Session coherence ─────────────────────────────────────────────────
 
     /// <summary>
-    /// Check if a new response is too similar to recent previous responses in the session.
-    /// Returns a penalty if the AI is repeating near-identical content across different questions.
-    /// Port of checkSessionCoherence(newResponse:previousResponses:) (macOS).
+    /// Check if a new response is too similar to recent previous responses in the
+    /// session. Delegated to the shared Rust core (<c>QualityCheckSessionCoherence</c>,
+    /// byte-exact). Mirrors macOS e04d11f7. The native heuristic is retained as
+    /// <see cref="CheckSessionCoherenceNative"/> for WinUIParityTests / fallback.
     /// </summary>
     public static float CheckSessionCoherence(string newResponse, IReadOnlyList<string> previousResponses)
+    {
+        return CoreMethods.QualityCheckSessionCoherence(newResponse, previousResponses.ToList());
+    }
+
+    /// <summary>
+    /// Native (pre-Rust) session-coherence heuristic. Retained for
+    /// WinUIParityTests comparison and as a fallback if the core is unavailable.
+    /// </summary>
+    private static float CheckSessionCoherenceNative(string newResponse, IReadOnlyList<string> previousResponses)
     {
         if (previousResponses.Count == 0) return 0f;
 

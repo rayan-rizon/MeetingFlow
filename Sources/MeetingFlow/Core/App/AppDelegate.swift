@@ -98,12 +98,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         let environment = ProcessInfo.processInfo.environment
         #if DEBUG
         let isDevelopmentBuild = true
+        let defaultTraceSampleRate = 0.25
         #else
         let isDevelopmentBuild = false
+        let defaultTraceSampleRate = 0.05
         #endif
 
         let sentryDebugEnabled = environment["MEETINGFLOW_SENTRY_DEBUG"] == "1" || isDevelopmentBuild
-        let defaultTraceSampleRate = isDevelopmentBuild ? 0.25 : 0.05
         let tracesSampleRate = environment["MEETINGFLOW_SENTRY_TRACE_SAMPLE_RATE"]
             .flatMap(Double.init) ?? defaultTraceSampleRate
 
@@ -492,9 +493,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Start capturing system audio (interviewer speaker output) via ScreenCaptureKit.
     public func startSystemAudioCapture() async {
-        print("▶️ AppDelegate.startSystemAudioCapture() CALLED")
+        AppLogger.audio.debug("System audio capture requested")
         guard systemAudioService == nil else {
-            print("▶️ AppDelegate: systemAudioService already running, activating STT mode")
             AppLogger.audio.info("System audio capture already running")
             await MainActor.run { STTService.shared.activateSystemAudioMode() }
             return

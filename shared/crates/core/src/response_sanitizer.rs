@@ -1,0 +1,574 @@
+//! Response output sanitizer — byte-exact port of
+//! `Sources/MeetingFlow/Services/Response/ResponseOutputSanitizer.swift`.
+//!
+//! Strips internal model reasoning, CoT/self-correction blocks, XML reasoning
+//! tags, HTML comments, meta-commentary lines, and unresolved template
+//! placeholder tokens from response text before it reaches the UI layer. Also
+//! repairs recurring spacing artifacts seen in streamed Flash-model output.
+//!
+//! ## Regex engine notes
+//! The Swift implementation uses `NSRegularExpression` (ICU). Most patterns
+//! port cleanly to the `regex` crate, but the bullet-repair pattern uses a
+//! lookahead `(?=[A-Za-z])` which the `regex` crate does not support, so that
+//! one pattern uses the `fancy-regex` crate.
+//!
+//! ## Known Swift quirk preserved
+//! The Swift "start-of-word capital merger" repair (step 1b,
+//! `ResponseOutputSanitizer.swift:173-194`) is **dead code**: it captures a
+//! single uppercase letter in group 1 (`([A-Z])`) and then only acts when that
+//! single-character string is contained in the two-character allowlist
+//! `["To","My","We","On","In","At","Of","For"]`, which can never be true. The
+//! block therefore never mutates the text. We intentionally do not implement it
+//! to preserve byte-exact output. See report for details.
+
+use fancy_regex::Regex as FancyRegex;
+use once_cell::sync::Lazy;
+use regex::Regex;
+
+// ─────────────────────────────────────────────
+// Precompiled patterns
+// ─────────────────────────────────────────────
+
+// Step 0: error text patterns (anchorsMatchLines + caseInsensitive => (?mi))
+static ERROR_LINE_PATTERNS: Lazy<Vec<Regex>> = Lazy::new(|| {
+    [
+        r"(?mi)^ERROR:.*$",
+        r"(?mi)^Error:.*$",
+        r"(?mi)^API Error:.*$",
+        r"(?mi)^Gemini API Error:.*$",
+        r"(?mi)^\[[A-Z0-9_ -]*(ERROR|FAILED|FAILURE|TIMEOUT|RATE_LIMIT)[A-Z0-9_ -]*\]\s*:.*$",
+        r"(?mi)^No response from.*API.*$",
+        r"(?mi)^Request failed:.*$",
+        r"(?mi)^HTTP \d+ error:.*$",
+    ]
+    .iter()
+    .map(|p| Regex::new(p).unwrap())
+    .collect()
+});
+
+// Inline error pattern (no options => default). Note Swift default `.` does NOT
+// match newline; the regex crate default also does not.
+static INLINE_ERROR_PATTERN: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(r"\b(ERROR|error|failed|timeout|exception|crash|fatal)\b.*\bAPI\b.*").unwrap()
+});
+
+// Step 1: delimiter blocks. `[\s\S]` matches everything incl. newlines.
+static DELIMITER_BLOCK_PATTERNS: Lazy<Vec<Regex>> = Lazy::new(|| {
+    [r"---\n[\s\S]*?---", r"\*\*\*\n[\s\S]*?\*\*\*"]
+        .iter()
+        .map(|p| Regex::new(p).unwrap())
+        .collect()
+});
+
+// Step 2: XML reasoning tags (caseInsensitive => (?i))
+static XML_REASONING_TAGS: &[&str] = &[
+    "thinking",
+    "reasoning",
+    "reflection",
+    "analysis",
+    "scratchpad",
+    "internal",
+    "meta",
+];
+
+static XML_REASONING_PATTERNS: Lazy<Vec<Regex>> = Lazy::new(|| {
+    XML_REASONING_TAGS
+        .iter()
+        .map(|tag| Regex::new(&format!(r"(?i)<{tag}>[\s\S]*?</{tag}>")).unwrap())
+        .collect()
+});
+
+// Step 3: HTML comments
+static HTML_COMMENT_PATTERN: Lazy<Regex> = Lazy::new(|| Regex::new(r"<!--[\s\S]*?-->").unwrap());
+
+// Step 4: meta-commentary line patterns (anchorsMatchLines + caseInsensitive)
+static META_PATTERNS: Lazy<Vec<Regex>> = Lazy::new(|| {
+    [
+        r"(?mi)^\*?Self-correction:.*$",
+        r"(?mi)^\*?Revised approach:.*$",
+        r"(?mi)^\*?Internal note:.*$",
+        r"(?mi)^\*?Note to self:.*$",
+        r"(?mi)^\*?Thinking:.*$",
+        r"(?mi)^\*?Reasoning:.*$",
+        r"(?mi)^\*?Analysis:.*$",
+        r"(?mi)^\*?Let me think.*$",
+        r"(?mi)^\*?Wait,.*$",
+        r"(?mi)^\*?Actually,.*$",
+        r"(?mi)^\*?Hmm,.*$",
+        r"(?mi)^\*?On second thought.*$",
+        r"(?mi)^\*?Correction:.*$",
+        r"(?mi)^\*?Re-evaluating:.*$",
+        r"(?mi)^\*?My answer should be.*$",
+        r"(?mi)^\*?Since I don't have context.*$",
+        r"(?mi)^\*?I'll assume.*$",
+        r"(?mi)^\*?Based on what I think they're asking.*$",
+    ]
+    .iter()
+    .map(|p| Regex::new(p).unwrap())
+    .collect()
+});
+
+// Step 5: placeholder token patterns (no options => default, case-sensitive)
+static PLACEHOLDER_PATTERNS: Lazy<Vec<Regex>> = Lazy::new(|| {
+    [
+        r"\[[a-z][^\]]{2,}\]",
+        r"\[[A-Z][^\]]{2,}\]",
+        r"\[[A-Z]{2,}[^\]]*\]",
+    ]
+    .iter()
+    .map(|p| Regex::new(p).unwrap())
+    .collect()
+});
+
+// Step 7.1: camelCase merger
+static CAMEL_PATTERN: Lazy<Regex> = Lazy::new(|| Regex::new(r"([a-z])([A-Z])").unwrap());
+
+// Step 7.2: common lowercase mergers (caseInsensitive, whole-word \b...\b)
+static COMMON_MERGERS: &[(&str, &str)] = &[
+    ("ofthese", "of these"),
+    ("ofthe", "of the"),
+    ("ona", "on a"),
+    ("lookingfor", "looking for"),
+    ("backfor", "back for"),
+    ("wewere", "we were"),
+    ("forthat", "for that"),
+    ("andthe", "and the"),
+    ("technicalrequirements", "technical requirements"),
+    ("myexperience", "my experience"),
+    ("directlytranslates", "directly translates"),
+    ("directlydrive", "directly drive"),
+    ("thekey", "the key"),
+    ("themost", "the most"),
+    ("focuson", "focus on"),
+    ("goingwell", "going well"),
+    ("digginginto", "digging into"),
+    ("toreproduce", "to reproduce"),
+    ("confirmthe", "confirm the"),
+    ("meantthat", "meant that"),
+    ("wherethe", "where the"),
+    ("duringpeak", "during peak"),
+    ("stabledelivery", "stable delivery"),
+    ("criticalincidents", "critical incidents"),
+    ("asituation", "a situation"),
+    ("irecall", "I recall"),
+    ("iapproach", "I approach"),
+    ("mytesting", "my testing"),
+    ("thatmigration", "that migration"),
+    ("myfirst", "my first"),
+    ("tobuild", "to build"),
+    ("wheni", "when I"),
+    ("wethen", "we then"),
+];
+
+static COMMON_MERGER_PATTERNS: Lazy<Vec<Regex>> = Lazy::new(|| {
+    COMMON_MERGERS
+        .iter()
+        .map(|(merger, _)| Regex::new(&format!(r"(?i)\b{merger}\b")).unwrap())
+        .collect()
+});
+
+// Step 7.2b: bullet repair — requires lookahead → fancy-regex
+static BULLET_PATTERN: Lazy<FancyRegex> =
+    Lazy::new(|| FancyRegex::new(r"(^|\n)([\-\x{2022}\*])(?=[A-Za-z])").unwrap());
+
+// Step 7.3: split proper-noun map (caseInsensitive, whole-word)
+static SPLIT_PROPER_NOUN_MAP: &[(&str, &str)] = &[
+    ("postgre sql", "PostgreSQL"),
+    ("no sql", "NoSQL"),
+    ("my sql", "MySQL"),
+    ("mongo db", "MongoDB"),
+    ("dynamo db", "DynamoDB"),
+    ("rabbit mq", "RabbitMQ"),
+    ("io t", "IoT"),
+    ("graph ql", "GraphQL"),
+    ("git hub", "GitHub"),
+    ("git lab", "GitLab"),
+    ("kube rnetes", "Kubernetes"),
+    ("terra form", "Terraform"),
+];
+
+static SPLIT_PROPER_NOUN_PATTERNS: Lazy<Vec<Regex>> = Lazy::new(|| {
+    SPLIT_PROPER_NOUN_MAP
+        .iter()
+        .map(|(broken, _)| Regex::new(&format!(r"(?i)\b{}\b", regex::escape(broken))).unwrap())
+        .collect()
+});
+
+// Step 7.3b: percentage fix
+static PERCENTAGE_PATTERN: Lazy<Regex> = Lazy::new(|| Regex::new(r"\b(\d)\s(\d+%)\b").unwrap());
+
+// Step 8: empty-fallback trigger
+static ERROR_WORD_PATTERN: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"(?i)\b(error|failed|timeout|exception|api)\b").unwrap());
+
+// ─────────────────────────────────────────────
+// Helpers replicating Swift Foundation semantics
+// ─────────────────────────────────────────────
+
+/// Swift `.whitespaces` = Unicode whitespace EXCLUDING newlines.
+fn is_swift_whitespace(c: char) -> bool {
+    // CharacterSet.whitespaces == Unicode general category Zs plus the TAB.
+    c == '\t' || (c.is_whitespace() && c != '\n' && c != '\r' && !is_newline_only(c))
+}
+
+/// Characters Swift treats as newlines (so they are excluded from `.whitespaces`).
+fn is_newline_only(c: char) -> bool {
+    matches!(
+        c,
+        '\n' | '\r' | '\u{0B}' | '\u{0C}' | '\u{85}' | '\u{2028}' | '\u{2029}'
+    )
+}
+
+/// Swift `trimmingCharacters(in: .whitespaces)` — trims leading/trailing
+/// whitespace (NOT newlines).
+fn trim_whitespaces(s: &str) -> &str {
+    s.trim_matches(is_swift_whitespace)
+}
+
+/// Swift `trimmingCharacters(in: .whitespacesAndNewlines)`.
+fn trim_whitespaces_and_newlines(s: &str) -> &str {
+    s.trim_matches(|c: char| is_swift_whitespace(c) || is_newline_only(c))
+}
+
+// ─────────────────────────────────────────────
+// Sanitize pipeline
+// ─────────────────────────────────────────────
+
+/// Sanitize response text. Byte-exact port of `ResponseOutputSanitizer.sanitize`.
+#[uniffi::export]
+pub fn sanitize_response_output(text: String) -> String {
+    let mut result = text.clone();
+
+    // 0. Strip ERROR: text and API error messages
+    result = strip_error_text(&result);
+
+    // 1. Strip delimiter blocks (CoT self-correction sections)
+    result = strip_delimiter_blocks(&result);
+
+    // 2. Strip XML-style reasoning tags
+    result = strip_xml_reasoning_tags(&result);
+
+    // 3. Strip HTML comment blocks
+    result = strip_html_comments(&result);
+
+    // 4. Strip lines starting with meta-commentary markers
+    for re in META_PATTERNS.iter() {
+        result = re.replace_all(&result, "").into_owned();
+    }
+
+    // 5. Strip unresolved placeholder tokens
+    for re in PLACEHOLDER_PATTERNS.iter() {
+        result = re.replace_all(&result, "").into_owned();
+    }
+
+    // 6. Collapse consecutive blank lines, then trim whitespaces+newlines.
+    result = collapse_blank_lines(&result);
+
+    // 7. Repair recurring spacing artifacts
+    result = repair_known_spacing_artifacts(&result);
+    result = repair_split_proper_nouns(&result);
+
+    // 8. Empty error payload → neutral fallback.
+    if trim_whitespaces_and_newlines(&result).is_empty() && ERROR_WORD_PATTERN.is_match(&text) {
+        return "I'm with you — could you repeat that?".to_string();
+    }
+
+    result
+}
+
+fn strip_error_text(text: &str) -> String {
+    let mut result = text.to_string();
+    for re in ERROR_LINE_PATTERNS.iter() {
+        result = re.replace_all(&result, "").into_owned();
+    }
+    result = INLINE_ERROR_PATTERN.replace_all(&result, "").into_owned();
+    result
+}
+
+fn strip_delimiter_blocks(text: &str) -> String {
+    let mut result = text.to_string();
+    for re in DELIMITER_BLOCK_PATTERNS.iter() {
+        result = re.replace_all(&result, "").into_owned();
+    }
+    result
+}
+
+fn strip_xml_reasoning_tags(text: &str) -> String {
+    let mut result = text.to_string();
+    for re in XML_REASONING_PATTERNS.iter() {
+        result = re.replace_all(&result, "").into_owned();
+    }
+    result
+}
+
+fn strip_html_comments(text: &str) -> String {
+    HTML_COMMENT_PATTERN.replace_all(text, "").into_owned()
+}
+
+/// Step 6: collapse runs of blank lines (a blank line dropped only when the
+/// previously kept line is also blank), then trim whitespaces+newlines.
+fn collapse_blank_lines(text: &str) -> String {
+    let mut acc: Vec<&str> = Vec::new();
+    for line in text.split('\n') {
+        let line_blank = trim_whitespaces(line).is_empty();
+        let prev_blank = acc
+            .last()
+            .map(|l| trim_whitespaces(l).is_empty())
+            .unwrap_or(false);
+        if line_blank && prev_blank {
+            continue;
+        }
+        acc.push(line);
+    }
+    let joined = acc.join("\n");
+    trim_whitespaces_and_newlines(&joined).to_string()
+}
+
+fn repair_known_spacing_artifacts(text: &str) -> String {
+    // 1. camelCase mergers
+    let mut result = CAMEL_PATTERN.replace_all(text, "$1 $2").into_owned();
+
+    // 1b. start-of-word capital merger: dead code in Swift (see module docs) —
+    // intentionally omitted for byte-exact parity.
+
+    // 2. common lowercase mergers
+    for (re, (_, replacement)) in COMMON_MERGER_PATTERNS.iter().zip(COMMON_MERGERS.iter()) {
+        result = re.replace_all(&result, *replacement).into_owned();
+    }
+
+    // 2b. bullet repair via fancy-regex lookahead. Template "$1$2 ".
+    result = BULLET_PATTERN.replace_all(&result, "$1$2 ").into_owned();
+
+    result
+}
+
+fn repair_split_proper_nouns(text: &str) -> String {
+    let mut result = text.to_string();
+    for (re, (_, fixed)) in SPLIT_PROPER_NOUN_PATTERNS
+        .iter()
+        .zip(SPLIT_PROPER_NOUN_MAP.iter())
+    {
+        result = re.replace_all(&result, *fixed).into_owned();
+    }
+    result = PERCENTAGE_PATTERN.replace_all(&result, "$1$2").into_owned();
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn passthrough_clean_text() {
+        let input = "I led the migration to a new database and reduced latency.".to_string();
+        assert_eq!(sanitize_response_output(input.clone()), input);
+    }
+
+    #[test]
+    fn strips_error_line() {
+        let input = "ERROR: something broke\nThis is the real answer.".to_string();
+        let out = sanitize_response_output(input);
+        assert_eq!(out, "This is the real answer.");
+    }
+
+    #[test]
+    fn strips_api_error_line_case_insensitive() {
+        let input = "api error: rate limited\nReal content here works fine.".to_string();
+        let out = sanitize_response_output(input);
+        assert_eq!(out, "Real content here works fine.");
+    }
+
+    #[test]
+    fn inline_error_with_api_stripped() {
+        // "failed ... API ..." inline error pattern strips from match to EOL.
+        let input = "The request failed because the API returned 500.".to_string();
+        let out = sanitize_response_output(input);
+        // "failed because the API returned 500." matches \b(failed)\b.*\bAPI\b.*
+        assert_eq!(out, "The request");
+    }
+
+    #[test]
+    fn empty_after_strip_with_error_word_returns_fallback() {
+        let input = "ERROR: total failure".to_string();
+        let out = sanitize_response_output(input);
+        assert_eq!(out, "I'm with you — could you repeat that?");
+    }
+
+    #[test]
+    fn bracketed_generation_failure_returns_fallback() {
+        let input = "[GENERATION_FAILED]: No response from Gemini API within 90s".to_string();
+        let out = sanitize_response_output(input);
+        assert_eq!(out, "I'm with you — could you repeat that?");
+    }
+
+    #[test]
+    fn empty_input_no_error_word_stays_empty() {
+        let input = "   ".to_string();
+        let out = sanitize_response_output(input);
+        assert_eq!(out, "");
+    }
+
+    #[test]
+    fn strips_dashed_delimiter_block() {
+        let input = "Answer start.\n---\nself-correction internals\n---\nAnswer end.".to_string();
+        let out = sanitize_response_output(input);
+        // The block "---\n...---" is removed, leaving "Answer start.\n\nAnswer end."
+        // then blank-line collapse keeps one blank line.
+        assert_eq!(out, "Answer start.\n\nAnswer end.");
+    }
+
+    #[test]
+    fn strips_star_delimiter_block() {
+        let input = "Top.\n***\nhidden cot\n***\nBottom.".to_string();
+        let out = sanitize_response_output(input);
+        assert_eq!(out, "Top.\n\nBottom.");
+    }
+
+    #[test]
+    fn strips_thinking_tag() {
+        let input = "<thinking>internal stuff</thinking>The visible answer.".to_string();
+        let out = sanitize_response_output(input);
+        assert_eq!(out, "The visible answer.");
+    }
+
+    #[test]
+    fn strips_reasoning_tag_case_insensitive_multiline() {
+        let input = "<Reasoning>\nline one\nline two\n</Reasoning>\nKept text.".to_string();
+        let out = sanitize_response_output(input);
+        assert_eq!(out, "Kept text.");
+    }
+
+    #[test]
+    fn strips_html_comment() {
+        let input = "Before<!-- hidden\nmulti-line -->After here we go.".to_string();
+        let out = sanitize_response_output(input);
+        // Comment stripped → "BeforeAfter", then the camelCase merger
+        // ([a-z][A-Z]) splits it → "Before After" (matches Swift sanitize()).
+        assert_eq!(out, "Before After here we go.");
+    }
+
+    #[test]
+    fn strips_meta_commentary_lines() {
+        let input = "Self-correction: I should rephrase\nActually, here is the answer text.\nThe final answer line.".to_string();
+        let out = sanitize_response_output(input);
+        // "Self-correction:..." and "Actually,..." lines removed (whole lines).
+        assert_eq!(out, "The final answer line.");
+    }
+
+    #[test]
+    fn strips_meta_with_asterisk_prefix() {
+        let input = "*Thinking: about it\nReal answer remains here.".to_string();
+        let out = sanitize_response_output(input);
+        assert_eq!(out, "Real answer remains here.");
+    }
+
+    #[test]
+    fn strips_lowercase_placeholder() {
+        let input = "Discuss [mention a specific project] in detail.".to_string();
+        let out = sanitize_response_output(input);
+        assert_eq!(out, "Discuss  in detail.");
+    }
+
+    #[test]
+    fn strips_capitalized_placeholder() {
+        let input = "I worked at [Previous Company Name] for years.".to_string();
+        let out = sanitize_response_output(input);
+        assert_eq!(out, "I worked at  for years.");
+    }
+
+    #[test]
+    fn strips_allcaps_placeholder() {
+        let input = "Highlight [YOUR EXPERIENCE] here.".to_string();
+        let out = sanitize_response_output(input);
+        assert_eq!(out, "Highlight  here.");
+    }
+
+    #[test]
+    fn collapses_consecutive_blank_lines() {
+        let input = "Line one.\n\n\n\nLine two.".to_string();
+        let out = sanitize_response_output(input);
+        assert_eq!(out, "Line one.\n\nLine two.");
+    }
+
+    #[test]
+    fn camelcase_merger_split() {
+        let input = "This is myExperience with systems.".to_string();
+        let out = sanitize_response_output(input);
+        assert_eq!(out, "This is my Experience with systems.");
+    }
+
+    #[test]
+    fn common_lowercase_merger() {
+        let input = "I focuson the key parts.".to_string();
+        let out = sanitize_response_output(input);
+        assert_eq!(out, "I focus on the key parts.");
+    }
+
+    #[test]
+    fn common_merger_irecall_capitalizes() {
+        let input = "Well irecall the migration vividly.".to_string();
+        let out = sanitize_response_output(input);
+        assert_eq!(out, "Well I recall the migration vividly.");
+    }
+
+    #[test]
+    fn bullet_repair_adds_space() {
+        let input = "Points:\n-First item\n-Second item".to_string();
+        let out = sanitize_response_output(input);
+        assert_eq!(out, "Points:\n- First item\n- Second item");
+    }
+
+    #[test]
+    fn split_proper_noun_postgres() {
+        let input = "We migrated to postgre sql last year.".to_string();
+        let out = sanitize_response_output(input);
+        assert_eq!(out, "We migrated to PostgreSQL last year.");
+    }
+
+    #[test]
+    fn split_proper_noun_github_case_insensitive() {
+        let input = "Code lives on Git Hub now.".to_string();
+        let out = sanitize_response_output(input);
+        assert_eq!(out, "Code lives on GitHub now.");
+    }
+
+    #[test]
+    fn percentage_fix() {
+        // Swift's percentage pattern `\b(\d)\s(\d+%)\b` requires a word boundary
+        // AFTER the '%'; with '%' followed by space/end there is none, so neither
+        // Swift nor this port rewrites "3 0%" here. Parity = leave it unchanged.
+        let input = "We improved performance by 3 0% overall.".to_string();
+        let out = sanitize_response_output(input);
+        assert_eq!(out, "We improved performance by 3 0% overall.");
+    }
+
+    #[test]
+    fn trims_leading_trailing_whitespace_and_newlines() {
+        let input = "\n\n  Trimmed answer.  \n\n".to_string();
+        let out = sanitize_response_output(input);
+        assert_eq!(out, "Trimmed answer.");
+    }
+
+    #[test]
+    fn combined_cot_and_placeholder() {
+        let input =
+            "<thinking>plan</thinking>\nDiscuss [Insert topic] here.\n\n\nFinal point.".to_string();
+        let out = sanitize_response_output(input);
+        assert_eq!(out, "Discuss  here.\n\nFinal point.");
+    }
+
+    #[test]
+    fn multiple_mergers_in_sequence() {
+        let input = "ofthe team focuson goingwell results.".to_string();
+        let out = sanitize_response_output(input);
+        assert_eq!(out, "of the team focus on going well results.");
+    }
+
+    #[test]
+    fn non_error_empty_result_not_replaced() {
+        // Placeholder-only content with no error word collapses to empty, no fallback.
+        let input = "[lowercase placeholder text]".to_string();
+        let out = sanitize_response_output(input);
+        assert_eq!(out, "");
+    }
+}

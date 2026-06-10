@@ -1,0 +1,507 @@
+use super::*;
+use crate::models::{
+    ConversationTurn, MeetingType, QuestionCategory, ResponseLength, ResponseTone, SpeakerLabel,
+    UserProfile, UtteranceIntent,
+};
+
+// ─────────────────────────────────────────────
+// Golden harness — byte-for-byte parity with the Swift
+// `ContextManagerGoldenTests` matrix.
+// ─────────────────────────────────────────────
+
+/// Maps the Swift `MeetingType` cases used in the harness onto the shared-core
+/// `MeetingType` variants that collapse to the same prompt bucket.
+#[derive(Clone, Copy)]
+#[allow(dead_code)] // Interview is the baseline default; listed for completeness.
+enum SwiftMeeting {
+    Interview,
+    Meeting,
+    ClientCall,
+    Casual,
+    Presentation,
+    Brainstorming,
+    Unknown,
+}
+
+impl SwiftMeeting {
+    fn to_meeting_type(self) -> MeetingType {
+        match self {
+            SwiftMeeting::Interview => MeetingType::Interview,
+            SwiftMeeting::Meeting => MeetingType::BusinessMeeting,
+            SwiftMeeting::ClientCall => MeetingType::CustomerSupport,
+            SwiftMeeting::Casual => MeetingType::Casual,
+            SwiftMeeting::Presentation => MeetingType::Presentation,
+            SwiftMeeting::Brainstorming => MeetingType::Brainstorming,
+            SwiftMeeting::Unknown => MeetingType::Unknown,
+        }
+    }
+}
+
+struct HistoryTurn {
+    speaker: SpeakerLabel,
+    text: &'static str,
+    category: QuestionCategory,
+    intent: UtteranceIntent,
+}
+
+struct Case {
+    name: &'static str,
+    configure: fn(&mut UserProfile),
+    history: Vec<HistoryTurn>,
+    question_text: &'static str,
+    question_category: QuestionCategory,
+    question_intent: UtteranceIntent,
+}
+
+/// Baseline profile reset mirroring the Swift harness (every controllable field
+/// reset to a deterministic value before `configure` runs).
+fn baseline_profile() -> UserProfile {
+    UserProfile {
+        profile_name: "Test Profile".to_string(),
+        industry: "Tech".to_string(),
+        role: "Software Engineer".to_string(),
+        experience_level: "Mid-Level".to_string(),
+        meeting_type: MeetingType::Interview,
+        tone: ResponseTone::Balanced,
+        length: ResponseLength::Detailed,
+        use_bullet_points: true,
+        simple_language: false,
+        extra_context: String::new(),
+        resume_text: String::new(),
+        company_name: String::new(),
+        job_description: String::new(),
+        job_post_url: String::new(),
+        interview_language: "en".to_string(),
+        ..UserProfile::default()
+    }
+}
+
+fn ht(
+    speaker: SpeakerLabel,
+    text: &'static str,
+    category: QuestionCategory,
+    intent: UtteranceIntent,
+) -> HistoryTurn {
+    HistoryTurn {
+        speaker,
+        text,
+        category,
+        intent,
+    }
+}
+
+fn cases() -> Vec<Case> {
+    vec![
+        Case {
+            name: "interview_balanced_detailed_mid_empty",
+            configure: |_p| {},
+            history: vec![],
+            question_text: "How does a hash map work?",
+            question_category: QuestionCategory::Technical,
+            question_intent: UtteranceIntent::Question,
+        },
+        Case {
+            name: "interview_formal_concise_senior_full_context",
+            configure: |p| {
+                p.tone = ResponseTone::Formal;
+                p.length = ResponseLength::Concise;
+                p.experience_level = "Senior".to_string();
+                p.company_name = "Acme Corp".to_string();
+                p.job_description =
+                    "Lead backend services, own reliability and scaling for a high-traffic platform."
+                        .to_string();
+                p.resume_text =
+                    "8 years backend; led migration to microservices; on-call reliability owner."
+                        .to_string();
+                p.extra_context = "Prefer concrete metrics and trade-offs.".to_string();
+            },
+            history: vec![],
+            question_text: "Tell me about a time you handled an outage.",
+            question_category: QuestionCategory::Behavioral,
+            question_intent: UtteranceIntent::Question,
+        },
+        Case {
+            name: "interview_casual_comprehensive_junior",
+            configure: |p| {
+                p.tone = ResponseTone::Casual;
+                p.length = ResponseLength::Comprehensive;
+                p.experience_level = "Junior".to_string();
+                p.job_description = "Entry-level frontend role.".to_string();
+            },
+            history: vec![],
+            question_text: "What is your greatest strength?",
+            question_category: QuestionCategory::Competency,
+            question_intent: UtteranceIntent::Question,
+        },
+        Case {
+            name: "business_meeting_executive_detailed",
+            configure: |p| {
+                p.meeting_type = SwiftMeeting::Meeting.to_meeting_type();
+                p.tone = ResponseTone::Executive;
+            },
+            history: vec![],
+            question_text: "Where are we on the roadmap?",
+            question_category: QuestionCategory::Unknown,
+            question_intent: UtteranceIntent::Question,
+        },
+        Case {
+            name: "client_call_formal_concise_proseplain",
+            configure: |p| {
+                p.meeting_type = SwiftMeeting::ClientCall.to_meeting_type();
+                p.tone = ResponseTone::Formal;
+                p.length = ResponseLength::Concise;
+            },
+            history: vec![],
+            question_text: "Can you walk us through the pricing?",
+            question_category: QuestionCategory::Unknown,
+            question_intent: UtteranceIntent::Question,
+        },
+        Case {
+            name: "casual_casual_concise",
+            configure: |p| {
+                p.meeting_type = SwiftMeeting::Casual.to_meeting_type();
+                p.tone = ResponseTone::Casual;
+                p.length = ResponseLength::Concise;
+            },
+            history: vec![],
+            question_text: "How was your weekend?",
+            question_category: QuestionCategory::SmallTalk,
+            question_intent: UtteranceIntent::Acknowledgement,
+        },
+        Case {
+            name: "presentation_technical_detailed",
+            configure: |p| {
+                p.meeting_type = SwiftMeeting::Presentation.to_meeting_type();
+                p.tone = ResponseTone::Technical;
+            },
+            history: vec![],
+            question_text: "Explain the architecture diagram.",
+            question_category: QuestionCategory::SystemDesign,
+            question_intent: UtteranceIntent::Question,
+        },
+        Case {
+            name: "brainstorming_balanced_detailed",
+            configure: |p| {
+                p.meeting_type = SwiftMeeting::Brainstorming.to_meeting_type();
+            },
+            history: vec![],
+            question_text: "What would you do if the budget were cut in half?",
+            question_category: QuestionCategory::Situational,
+            question_intent: UtteranceIntent::Question,
+        },
+        Case {
+            name: "unknown_meetingtype",
+            configure: |p| {
+                p.meeting_type = SwiftMeeting::Unknown.to_meeting_type();
+            },
+            history: vec![],
+            question_text: "Let's begin.",
+            question_category: QuestionCategory::Unknown,
+            question_intent: UtteranceIntent::Statement,
+        },
+        Case {
+            name: "interview_simple_language_no_bullets",
+            configure: |p| {
+                p.simple_language = true;
+                p.use_bullet_points = false;
+                p.interview_language = "es".to_string();
+            },
+            history: vec![],
+            question_text: "What would you do in a tight deadline?",
+            question_category: QuestionCategory::Situational,
+            question_intent: UtteranceIntent::Question,
+        },
+        Case {
+            name: "interview_with_short_history",
+            configure: |p| {
+                p.experience_level = "Senior".to_string();
+            },
+            history: vec![
+                ht(
+                    SpeakerLabel::Interviewer,
+                    "Tell me about yourself.",
+                    QuestionCategory::Competency,
+                    UtteranceIntent::Question,
+                ),
+                ht(
+                    SpeakerLabel::Candidate,
+                    "I am a backend engineer with eight years of experience building reliable services.",
+                    QuestionCategory::Unknown,
+                    UtteranceIntent::Statement,
+                ),
+                ht(
+                    SpeakerLabel::Interviewer,
+                    "What was your most challenging project?",
+                    QuestionCategory::Behavioral,
+                    UtteranceIntent::Question,
+                ),
+                ht(
+                    SpeakerLabel::Candidate,
+                    "Migrating a monolith to microservices under a tight deadline while keeping uptime.",
+                    QuestionCategory::Unknown,
+                    UtteranceIntent::Statement,
+                ),
+            ],
+            question_text: "How did you ensure reliability during that migration?",
+            question_category: QuestionCategory::Technical,
+            question_intent: UtteranceIntent::Question,
+        },
+        Case {
+            name: "interview_with_overflow_history_summary",
+            configure: |p| {
+                p.experience_level = "Senior".to_string();
+            },
+            history: vec![], // populated specially in the run loop (12×2 turns)
+            question_text: "What trade-offs mattered most across these?",
+            question_category: QuestionCategory::Technical,
+            question_intent: UtteranceIntent::Question,
+        },
+        Case {
+            name: "user_prompt_scheduling_intent",
+            configure: |_p| {},
+            history: vec![],
+            question_text: "Okay, then we can start from next week.",
+            question_category: QuestionCategory::Unknown,
+            question_intent: UtteranceIntent::Scheduling,
+        },
+        Case {
+            name: "user_prompt_checkin_intent",
+            configure: |_p| {},
+            history: vec![],
+            question_text: "Are you with me so far?",
+            question_category: QuestionCategory::Unknown,
+            question_intent: UtteranceIntent::CheckIn,
+        },
+        Case {
+            name: "pinned_turns_present",
+            configure: |p| {
+                p.experience_level = "Senior".to_string();
+            },
+            history: vec![
+                ht(SpeakerLabel::Interviewer, "What database did you choose and why?", QuestionCategory::Technical, UtteranceIntent::Question),
+                ht(SpeakerLabel::Candidate, "We chose Postgres for its reliability and rich indexing.", QuestionCategory::Unknown, UtteranceIntent::Statement),
+                ht(SpeakerLabel::Interviewer, "How did you handle schema migrations?", QuestionCategory::Technical, UtteranceIntent::Question),
+                ht(SpeakerLabel::Candidate, "Expand-and-contract migrations gated behind feature flags.", QuestionCategory::Unknown, UtteranceIntent::Statement),
+            ],
+            question_text: "What would you change about that design now?",
+            question_category: QuestionCategory::Technical,
+            question_intent: UtteranceIntent::Question,
+        },
+        Case {
+            name: "screen_context_present",
+            configure: |_p| {},
+            history: vec![],
+            question_text: "Walk me through how this function works.",
+            question_category: QuestionCategory::Technical,
+            question_intent: UtteranceIntent::Question,
+        },
+        Case {
+            name: "pinned_and_screen_present",
+            configure: |p| {
+                p.meeting_type = SwiftMeeting::Meeting.to_meeting_type();
+                p.tone = ResponseTone::Executive;
+            },
+            history: vec![
+                ht(SpeakerLabel::Interviewer, "Where did the latency regression come from?", QuestionCategory::Technical, UtteranceIntent::Question),
+                ht(SpeakerLabel::Candidate, "A missing index on the orders table after the migration.", QuestionCategory::Unknown, UtteranceIntent::Statement),
+            ],
+            question_text: "What is the remediation plan?",
+            question_category: QuestionCategory::Unknown,
+            question_intent: UtteranceIntent::Question,
+        },
+    ]
+}
+
+/// Build a ConversationTurn the same way the Swift harness does:
+/// confidence 0.95, fixed timestamp so all turns fall inside the dedup window.
+fn make_turn(
+    speaker: SpeakerLabel,
+    text: String,
+    category: QuestionCategory,
+    intent: UtteranceIntent,
+) -> ConversationTurn {
+    ConversationTurn {
+        id: uuid::Uuid::new_v4().to_string(),
+        speaker,
+        text,
+        timestamp_ms: 0, // all within the 3s dedup window, like the Swift loop
+        confidence: 0.95,
+        detected_language: "en".to_string(),
+        question_category: category,
+        utterance_intent: intent,
+    }
+}
+
+fn build_snapshot() -> String {
+    let mut snapshot = String::new();
+
+    for c in cases() {
+        let mut p = baseline_profile();
+        (c.configure)(&mut p);
+
+        let cm = ContextManager::new();
+
+        if c.name == "interview_with_overflow_history_summary" {
+            // (1...12): interviewer Q_i then candidate A_i.
+            for i in 1..=12 {
+                cm.add_turn(make_turn(
+                    SpeakerLabel::Interviewer,
+                    format!(
+                        "Interview question number {} about distributed systems and reliability.",
+                        i
+                    ),
+                    QuestionCategory::Technical,
+                    UtteranceIntent::Question,
+                ));
+                cm.add_turn(make_turn(
+                    SpeakerLabel::Candidate,
+                    format!(
+                        "Answer number {}: I approached it by measuring, isolating the bottleneck, and validating the fix under load.",
+                        i
+                    ),
+                    QuestionCategory::Unknown,
+                    UtteranceIntent::Statement,
+                ));
+            }
+        } else {
+            for h in &c.history {
+                cm.add_turn(make_turn(
+                    h.speaker,
+                    h.text.to_string(),
+                    h.category,
+                    h.intent,
+                ));
+            }
+        }
+
+        let turn = make_turn(
+            SpeakerLabel::Interviewer,
+            c.question_text.to_string(),
+            c.question_category,
+            c.question_intent,
+        );
+
+        // Pinned turns + screen context for the cases that exercise them
+        // (texts byte-identical to the Swift harness).
+        let (pinned_turns, screen_context): (Vec<ConversationTurn>, String) = match c.name {
+            "pinned_turns_present" => {
+                let all = cm.recent_turns(1000);
+                (vec![all[0].clone(), all[2].clone()], String::new())
+            }
+            "screen_context_present" => (
+                vec![],
+                "def two_sum(nums, target):\n    seen = {}\n    for i, n in enumerate(nums):\n        if target - n in seen:\n            return [seen[target - n], i]\n        seen[n] = i".to_string(),
+            ),
+            "pinned_and_screen_present" => {
+                let all = cm.recent_turns(1000);
+                (
+                    vec![all[0].clone()],
+                    "p95 latency: 820ms (was 140ms)\nslow query: SELECT * FROM orders WHERE user_id = ?".to_string(),
+                )
+            }
+            _ => (vec![], String::new()),
+        };
+
+        let system = cm.build_system_instruction(&p);
+        let user = cm.build_prompt_for_turn(turn, &p, pinned_turns, screen_context);
+
+        snapshot.push_str(&format!(
+            "==================== CASE: {} ====================\n",
+            c.name
+        ));
+        snapshot.push_str(&format!(
+            "-------- SYSTEM INSTRUCTION --------\n{}\n",
+            system
+        ));
+        snapshot.push_str(&format!("-------- USER PROMPT --------\n{}\n\n", user));
+    }
+
+    snapshot
+}
+
+fn golden_path() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../Tests/MeetingFlowTests/Golden/ContextManagerPrompts.golden.txt")
+}
+
+#[test]
+fn golden_matches() {
+    let snapshot = build_snapshot();
+    let golden_path = golden_path();
+    let golden = std::fs::read_to_string(&golden_path)
+        .unwrap_or_else(|e| panic!("Golden file missing at {}: {}", golden_path.display(), e));
+    let golden = golden.replace("\r\n", "\n");
+
+    if golden != snapshot {
+        let g: Vec<char> = golden.chars().collect();
+        let s: Vec<char> = snapshot.chars().collect();
+        let mut i = 0;
+        while i < g.len().min(s.len()) && g[i] == s[i] {
+            i += 1;
+        }
+        let from = i.saturating_sub(80);
+        let g_shown: String = g[from..g.len().min(i + 80)].iter().collect();
+        let s_shown: String = s[from..s.len().min(i + 80)].iter().collect();
+        panic!(
+            "Context-manager prompt output diverged from golden at char {} (golden {} chars, actual {} chars).\n--- GOLDEN around divergence ---\n{}\n--- ACTUAL around divergence ---\n{}",
+            i,
+            g.len(),
+            s.len(),
+            g_shown,
+            s_shown
+        );
+    }
+}
+
+// ─────────────────────────────────────────────
+// Unit tests (replace the prior placeholder tests; now assert the
+// Swift-accurate behavior).
+// ─────────────────────────────────────────────
+
+#[test]
+fn test_system_prompt_contains_profile_info() {
+    let profile = UserProfile::default();
+    let prompt = build_system_prompt(&profile);
+    assert!(prompt.contains("Software Engineer"));
+    assert!(prompt.contains("Tech"));
+    assert!(prompt.contains("Mid-Level"));
+}
+
+#[test]
+fn test_system_prompt_includes_company() {
+    let profile = UserProfile {
+        company_name: "Google".to_string(),
+        ..UserProfile::default()
+    };
+    let prompt = build_system_prompt(&profile);
+    // Swift renders the company inline in the YOUR ROLE sentence.
+    assert!(prompt.contains("You're speaking with someone at Google."));
+}
+
+#[test]
+fn test_summary_preserved_when_history_overflows() {
+    let manager = ContextManager::new();
+
+    for index in 0..(AppConfig::MAX_HISTORY_TURNS + 4) {
+        let speaker = if index % 2 == 0 {
+            SpeakerLabel::Interviewer
+        } else {
+            SpeakerLabel::Candidate
+        };
+        let mut turn = ConversationTurn::new(
+            speaker,
+            format!("Turn {} focused on system design trade-offs", index),
+            0.95,
+        );
+        turn.question_category = QuestionCategory::Technical;
+        turn.timestamp_ms = 0;
+        manager.add_turn(turn);
+    }
+
+    let state = manager.inner.lock().unwrap();
+    let summary = state.historical_summary.clone().unwrap_or_default();
+    // Swift summaries use the serialized (snake_case) category value.
+    assert!(summary.contains("Earlier topics: technical."));
+    assert!(summary.contains("Turn 0 focused on system design trade-offs"));
+    assert_eq!(state.history.len(), AppConfig::MAX_HISTORY_TURNS);
+}

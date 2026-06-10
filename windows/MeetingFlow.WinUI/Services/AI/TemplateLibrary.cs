@@ -3,17 +3,58 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using CoreTemplateMatcher = uniffi.meeting_flow_core.TemplateMatcher;
+using CoreTemplateRecord = uniffi.meeting_flow_core.TemplateRecord;
 
 namespace MeetingFlow.WinUI.Services;
 
 /// <summary>
 /// Offline fallback answer library, backed by the shared questions.json resource.
+///
+/// JSON loading stays native; the keyword-index match logic is delegated to the
+/// shared Rust core (<see cref="CoreTemplateMatcher"/>, byte-exact). The native
+/// matcher is retained as <see cref="FindBestMatchNative"/> for WinUIParityTests
+/// comparison and as a fallback. Mirrors macOS a3b9cdd8.
 /// </summary>
 public static class TemplateLibrary
 {
     private static readonly IReadOnlyList<TemplateMatch> Templates = LoadTemplates();
 
+    // Shared Rust keyword-index matcher, built from the loaded templates.
+    private static readonly CoreTemplateMatcher Core =
+        new CoreTemplateMatcher(Templates.Select(ToRecord).ToList());
+
     public static TemplateMatch? FindBestMatch(string question)
+    {
+        var record = Core.FindBestMatch(question);
+        return record is null ? null : FromRecord(record);
+    }
+
+    private static CoreTemplateRecord ToRecord(TemplateMatch t) =>
+        new CoreTemplateRecord(
+            id: t.Id,
+            question: t.Question,
+            category: t.Category,
+            answer: t.Answer,
+            keywords: t.Keywords,
+            confidence: t.Confidence);
+
+    private static TemplateMatch FromRecord(CoreTemplateRecord r) =>
+        new TemplateMatch
+        {
+            Id = r.id,
+            Question = r.question,
+            Category = r.category,
+            Answer = r.answer,
+            Keywords = r.keywords.ToList(),
+            Confidence = r.confidence,
+        };
+
+    /// <summary>
+    /// Native (pre-Rust) keyword-overlap matcher. Retained for WinUIParityTests
+    /// comparison and as a fallback if the core is unavailable.
+    /// </summary>
+    private static TemplateMatch? FindBestMatchNative(string question)
     {
         var tokens = Tokenize(question);
         if (tokens.Count == 0)

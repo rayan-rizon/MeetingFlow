@@ -2,6 +2,9 @@ import CryptoKit
 import Foundation
 import SQLite
 import NaturalLanguage
+#if canImport(MeetingFlowCore)
+import MeetingFlowCore   // Shared Rust core (UniFFI) — pure cache key/eviction logic
+#endif
 
 // MARK: - ResponseCache
 
@@ -122,11 +125,17 @@ public actor ResponseCache {
     /// Called when the user edits their profile (name, resume, job description, etc.).
     public func invalidateStaleProfileEntries(currentProfile: UserProfile) {
         let currentHash = Self.sha256(currentProfile.cacheFingerprintSource)
+        // Cache keys are: normalizedQ_category_policy_profileHash. The stale-key
+        // predicate (4-component shape + final-component mismatch) is delegated to
+        // the Rust core; native fallback kept under #else.
         let staleKeys = memoryCache.keys.filter { key in
-            // Cache keys are: normalizedQ_category_policy_profileHash
+            #if canImport(MeetingFlowCore)
+            return MeetingFlowCore.isStaleProfileKey(key: key, currentHash: currentHash)
+            #else
             let components = key.components(separatedBy: Self.scopeSeparator)
             guard components.count >= 4 else { return false }
             return components.last != currentHash
+            #endif
         }
         for key in staleKeys {
             memoryCache.removeValue(forKey: key)
@@ -159,10 +168,21 @@ public actor ResponseCache {
         category: QuestionCategory,
         policy: AdaptiveResponsePolicy? = nil
     ) -> String {
+        // normalizeKeyText (Foundation `.folding` ICU) + SHA-256 stay native;
+        // the deterministic `_mf_scope_` composition is delegated to the Rust core.
         let normalizedQuestion = normalizeKeyText(question)
         let scopeHash = sha256(profile.cacheFingerprintSource)
         let policyKey = policy?.cacheVariantKey ?? "default"
+        #if canImport(MeetingFlowCore)
+        return MeetingFlowCore.scopedKey(
+            normalizedQuestion: normalizedQuestion,
+            categoryRaw: category.rawValue,
+            policyKey: policyKey,
+            scopeHash: scopeHash
+        )
+        #else
         return [normalizedQuestion, category.rawValue, policyKey, scopeHash].joined(separator: scopeSeparator)
+        #endif
     }
 
     public func get(

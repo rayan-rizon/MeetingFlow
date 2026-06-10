@@ -1,0 +1,114 @@
+==================== CASE 0 ====================
+--- INPUT ---
+I led the migration to a new database and reduced latency by 30%.
+--- OUTPUT ---
+I led the migration to a new database and reduced latency by 30%.
+
+==================== CASE 1 ====================
+--- INPUT ---
+ERROR: rate limited
+Here is the actual answer.
+--- OUTPUT ---
+Here is the actual answer.
+
+==================== CASE 2 ====================
+--- INPUT ---
+[GENERATION_FAILED]: No response from Gemini API within 90s
+--- OUTPUT ---
+I'm with you — could you repeat that?
+
+==================== CASE 3 ====================
+--- INPUT ---
+<thinking>let me reason</thinking>The real answer follows.
+--- OUTPUT ---
+The real answer follows.
+
+==================== CASE 4 ====================
+--- INPUT ---
+Before<!-- hidden
+multi-line -->After here we go.
+--- OUTPUT ---
+Before After here we go.
+
+==================== CASE 5 ====================
+--- INPUT ---
+Self-correction: rephrase this
+Actually, the answer is here.
+Final line.
+--- OUTPUT ---
+Final line.
+
+==================== CASE 6 ====================
+--- INPUT ---
+Use [mention a specific metric] and [Insert Company Name] in your reply.
+--- OUTPUT ---
+Use  and  in your reply.
+
+==================== CASE 7 ====================
+--- INPUT ---
+First paragraph.
+
+
+
+Second paragraph after big gap.
+--- OUTPUT ---
+First paragraph.
+
+Second paragraph after big gap.
+
+==================== CASE 8 ====================
+--- INPUT ---
+We shipped thekey feature and it isgoingwell directlydrive results.
+--- OUTPUT ---
+We shipped the key feature and it isgoingwell directly drive results.
+
+==================== CASE 9 ====================
+--- INPUT ---
+I used postgre sql and mongo db with graph ql on git hub.
+--- OUTPUT ---
+I used PostgreSQL and MongoDB with GraphQL on GitHub.
+
+==================== CASE 10 ====================
+--- INPUT ---
+We improved by 4 5% and then 3 0% more overall.
+--- OUTPUT ---
+We improved by 4 5% and then 3 0% more overall.
+
+==================== CASE 11 ====================
+--- INPUT ---
+-First bullet without space
+-Second bullet
+--- OUTPUT ---
+- First bullet without space
+- Second bullet
+
+==================== CASE 12 ====================
+--- INPUT ---
+Revised approach: do X
+Wait, reconsider Y
+Hmm, actually Z is the answer.
+--- OUTPUT ---
+
+
+==================== CASE 13 ====================
+--- INPUT ---
+<reasoning>internal</reasoning>
+<!-- note -->
+Clean output line.
+--- OUTPUT ---
+Clean output line.
+
+==================== CASE 14 ====================
+--- INPUT ---
+   
+
+   
+--- OUTPUT ---
+
+
+==================== CASE 15 ====================
+--- INPUT ---
+A normal sentence with no artifacts at all, fully clean.
+--- OUTPUT ---
+A normal sentence with no artifacts at all, fully clean.
+

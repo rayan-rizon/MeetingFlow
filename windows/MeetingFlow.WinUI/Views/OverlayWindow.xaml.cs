@@ -24,11 +24,12 @@ namespace MeetingFlow.WinUI.Views;
 /// </summary>
 public sealed partial class OverlayWindow : Window
 {
-    private const int CompactBarWidth = 860;
-    private const int MinimizedBarWidth = 110;
+    private const int CompactBarWidth = 890;
+    private const int MinimizedBarWidth = 74;
     private const int CompactBarHeight = 44;
     private const int MinimizedBarHeight = 32;
     private const int MinExpandedHeight = 250;
+    private const int MinReportHeight = 420;
 
     // ── Canonical corner radii (single source of truth) ──
     // These MUST stay ≤ half the corresponding bar height, otherwise the GDI
@@ -41,7 +42,7 @@ public sealed partial class OverlayWindow : Window
     //   Expanded     = tall card → 22 (matches macOS large container)
     private const int CompactBarRadius = 22;
     private const int MinimizedBarRadius = 16;
-    private const int ExpandedRadius = 22;
+    private const int ExpandedRadius = 12;
 
     /// <summary>The corner radius that matches the current bar state.</summary>
     private int CurrentCornerRadius =>
@@ -79,6 +80,7 @@ public sealed partial class OverlayWindow : Window
     private TimeSpan _heightAnimDuration;
     private Action? _heightAnimCompleted;
     private bool _isAnimatingHeight;
+    private bool _isMeetingButtonHovered;
 
     // Orb colors per state
     private static readonly Color OrbIdle = Color.FromArgb(255, 160, 160, 160);
@@ -127,12 +129,6 @@ public sealed partial class OverlayWindow : Window
         // ── Apply DWM rounded corners + dark title bar ──
         WindowHelper.ApplyModernWindowStyle(this, isTransient: true);
 
-        // ── NO DesktopAcrylicController here. ──
-        // The Composition-based acrylic isn't clipped by SetWindowRgn, so it paints a
-        // rectangular gray patch BEYOND the rounded pill — visible as the "gray bar"
-        // bug. Instead, the XAML Border with a solid dark OverlayBg + WS_POPUP rounded
-        // region gives a clean rounded pill with no rectangular bleed.
-
         // ── Non-activating tool window (macOS NSPanel parity) ──
         WindowHelper.SetToolWindow(this);
 
@@ -156,7 +152,7 @@ public sealed partial class OverlayWindow : Window
             SetLogicalWindowSize(CompactBarWidth, CompactBarHeight);
 
         // OverlayContentBorder visibility is code-driven (see OnExpansionChanged).
-        OverlayContentBorder.Visibility = ViewModel.IsExpanded
+        OverlayContentBorder.Visibility = ViewModel.IsExpanded && !ViewModel.ShowMeetingReport
             ? Visibility.Visible
             : Visibility.Collapsed;
 
@@ -478,9 +474,13 @@ public sealed partial class OverlayWindow : Window
                 var currentH = (int)Math.Round(AppWindow.Size.Height / RasterizationScale);
                 SetLogicalWindowSize(expandW, currentH);
             }
-            OverlayContentBorder.Visibility = Visibility.Visible;
-            var targetH = Math.Max(MinExpandedHeight, Math.Min(1000, (int)AppPreferences.Shared.OverlayHeight));
-            AnimateContentTransition(true);
+            UpdateContentMode(animate: true);
+            var savedHeight = Math.Max(MinExpandedHeight, Math.Min(1000, (int)AppPreferences.Shared.OverlayHeight));
+            var targetH = ViewModel.ShowMeetingReport
+                ? Math.Max(MinReportHeight, savedHeight)
+                : savedHeight;
+            if (!ViewModel.ShowMeetingReport)
+                AnimateContentTransition(true);
             AnimateWindowHeight(targetH, TimeSpan.FromMilliseconds(320));
         }
         else
@@ -513,28 +513,13 @@ public sealed partial class OverlayWindow : Window
             MainContainer.CornerRadius = cr;
             InnerContainer.CornerRadius = cr;
 
-            if (showBorder)
-            {
-                MainContainer.BorderThickness = new Thickness(1);
-                MainContainer.BorderBrush = new LinearGradientBrush
-                {
-                    StartPoint = new Windows.Foundation.Point(0, 0),
-                    EndPoint = new Windows.Foundation.Point(1, 1),
-                    GradientStops =
-                    {
-                        new GradientStop { Color = Color.FromArgb(0x59, 0xFF, 0xFF, 0xFF), Offset = 0 },
-                        new GradientStop { Color = Color.FromArgb(0x05, 0xFF, 0xFF, 0xFF), Offset = 0.5 },
-                        new GradientStop { Color = Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF), Offset = 1 }
-                    }
-                };
-            }
-            else
-            {
-                MainContainer.BorderThickness = new Thickness(0);
-                MainContainer.BorderBrush = null;
-            }
+            MainContainer.BorderThickness = new Thickness(0);
+            MainContainer.BorderBrush = null;
 
-            ApplyWindowRegion(cornerRadius);
+            if (ViewModel.IsExpanded)
+                WindowHelper.UseAntialiasedDwmCorners(this);
+            else
+                ApplyWindowRegion(cornerRadius);
         }
         catch { }
     }
@@ -543,9 +528,16 @@ public sealed partial class OverlayWindow : Window
     {
         try
         {
+            if (ViewModel.IsExpanded)
+            {
+                WindowHelper.UseAntialiasedDwmCorners(this);
+                return;
+            }
+
             var size = AppWindow.Size;
             var logicalRadius = cornerRadius ?? CurrentCornerRadius;
             var physicalRadius = ToPhysicalPixels(logicalRadius);
+            WindowHelper.UseCustomWindowRegion(this);
             WindowHelper.SetRoundedWindowRegion(this, size.Width, size.Height, physicalRadius);
         }
         catch { }
@@ -567,8 +559,16 @@ public sealed partial class OverlayWindow : Window
         // stale until WM_SIZE pumps. Reading AppWindow.Size here was causing the
         // SetWindowRgn to clip to the OLD bounds, so a 720-wide rectangle stayed
         // behind the new 200-wide minimized pill (image 2 of the bug report).
-        var physicalRadius = ToPhysicalPixels(CurrentCornerRadius);
-        WindowHelper.SetRoundedWindowRegion(this, pw, ph, physicalRadius);
+        if (ViewModel.IsExpanded)
+        {
+            WindowHelper.UseAntialiasedDwmCorners(this);
+        }
+        else
+        {
+            var physicalRadius = ToPhysicalPixels(CurrentCornerRadius);
+            WindowHelper.UseCustomWindowRegion(this);
+            WindowHelper.SetRoundedWindowRegion(this, pw, ph, physicalRadius);
+        }
     }
 
     private void AnimateContentTransition(bool expanded)
@@ -702,6 +702,29 @@ public sealed partial class OverlayWindow : Window
         AnimationHelper.FadeIn(FollowUpBorder, TimeSpan.FromMilliseconds(400), slideUpPx: 8);
     }
 
+    // ── Minimize / expand chevron hover (macOS ControlBarView.minimizeButton parity) ──
+    // On hover the chevron flips direction (chevron.right → chevron.left) and brightens;
+    // the circular hover fill comes from CircleHoverButtonStyle. Resting state is restored
+    // on exit. Works for both the expand pill chevron and the collapse-bar chevron since
+    // each button's content is a single FontIcon.
+    private void Chevron_PointerEntered(object sender, PointerRoutedEventArgs e)
+    {
+        if (sender is Button { Content: FontIcon icon })
+        {
+            icon.Glyph = ((char)0xE76B).ToString(); // ChevronLeft
+            icon.Foreground = (Brush)RootGrid.Resources["TextPrimary"];
+        }
+    }
+
+    private void Chevron_PointerExited(object sender, PointerRoutedEventArgs e)
+    {
+        if (sender is Button { Content: FontIcon icon })
+        {
+            icon.Glyph = ((char)0xE76C).ToString(); // ChevronRight
+            icon.Foreground = (Brush)RootGrid.Resources["TextDimmed"];
+        }
+    }
+
     // ── ViewModel Property Changes ────────────────────────────
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -726,7 +749,38 @@ public sealed partial class OverlayWindow : Window
                 if (ReportPanel is not null && ViewModel.CurrentMeetingReport is { } report)
                     ReportPanel.SetReport(report);
                 break;
+            case nameof(OverlayViewModel.ShowMeetingReport):
+                UpdateContentMode(animate: true);
+                if (ViewModel.IsExpanded)
+                {
+                    var savedHeight = Math.Max(MinExpandedHeight, Math.Min(1000, (int)AppPreferences.Shared.OverlayHeight));
+                    var targetHeight = ViewModel.ShowMeetingReport
+                        ? Math.Max(MinReportHeight, savedHeight)
+                        : savedHeight;
+                    AnimateWindowHeight(targetHeight, TimeSpan.FromMilliseconds(280));
+                }
+                break;
         }
+    }
+
+    private void UpdateContentMode(bool animate)
+    {
+        if (OverlayContentBorder is null || ReportPanel is null)
+            return;
+
+        var showReport = ViewModel.ShowMeetingReport && ViewModel.IsExpanded;
+        OverlayContentBorder.Visibility = !showReport && ViewModel.IsExpanded
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        ReportPanel.Visibility = showReport ? Visibility.Visible : Visibility.Collapsed;
+
+        var liveVisual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(OverlayContentBorder);
+        var reportVisual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(ReportPanel);
+        liveVisual.StopAnimation("Offset");
+        reportVisual.StopAnimation("Offset");
+
+        if (animate && showReport)
+            AnimationHelper.FadeIn(ReportPanel, TimeSpan.FromMilliseconds(220));
     }
 
     // ── Screen-capture results → CodePanelView (macOS parity) ──
@@ -817,12 +871,7 @@ public sealed partial class OverlayWindow : Window
             OrbMiddleRing.Fill = new SolidColorBrush(Color.FromArgb(90, orbColor.R, orbColor.G, orbColor.B));
 
         // Update MeetingButton color: orange=Start, red=Stop (macOS capsule colors)
-        if (MeetingButton is not null && MeetingButtonBg is not null)
-        {
-            MeetingButtonBg.Color = ViewModel.MeetingButtonIsListening
-                ? Windows.UI.Color.FromArgb(255, 255, 95, 86)   // red (#FF5F56)
-                : Windows.UI.Color.FromArgb(255, 246, 165, 13); // orange (#F6A50D)
-        }
+        UpdateMeetingButtonColor();
         if (MeetingButtonIcon is not null)
         {
             MeetingButtonIcon.Glyph = ViewModel.MeetingButtonIsListening
@@ -903,15 +952,27 @@ public sealed partial class OverlayWindow : Window
     {
         // ControlBar buttons — matching macOS scaleEffect(1.02-1.04) spring interactions
         if (MeetingButton is not null)
-            AnimationHelper.ApplyHoverScale(MeetingButton, hoverScale: 1.0f, pressScale: 0.98f);
+        {
+            AnimationHelper.ApplyHoverScale(MeetingButton, hoverScale: 1.04f, pressScale: 0.96f);
+            MeetingButton.PointerEntered += (_, _) =>
+            {
+                _isMeetingButtonHovered = true;
+                UpdateMeetingButtonColor();
+            };
+            MeetingButton.PointerExited += (_, _) =>
+            {
+                _isMeetingButtonHovered = false;
+                UpdateMeetingButtonColor();
+            };
+        }
         if (SignInButton is not null)
-            AnimationHelper.ApplyHoverScale(SignInButton, hoverScale: 1.0f, pressScale: 0.98f);
+            AnimationHelper.ApplyHoverScale(SignInButton, hoverScale: 1.03f, pressScale: 0.97f);
         if (NewSessionButton is not null)
-            AnimationHelper.ApplyHoverScale(NewSessionButton, hoverScale: 1.0f, pressScale: 0.98f);
+            AnimationHelper.ApplyHoverScale(NewSessionButton, hoverScale: 1.02f, pressScale: 0.97f);
         if (ShowHideButton is not null)
-            AnimationHelper.ApplyHoverScale(ShowHideButton, hoverScale: 1.0f, pressScale: 0.98f);
+            AnimationHelper.ApplyHoverScale(ShowHideButton, hoverScale: 1.02f, pressScale: 0.97f);
         if (ProfileChipButton is not null)
-            AnimationHelper.ApplyHoverScale(ProfileChipButton, hoverScale: 1.0f, pressScale: 0.98f);
+            AnimationHelper.ApplyHoverScale(ProfileChipButton, hoverScale: 1.02f, pressScale: 0.97f);
 
         // Glass capsules brighten on hover (macOS .thinMaterial 0.04 → 0.08 reflective layer).
         // rest = #5C000000 (black@0.36), hover = #73000000 (black@0.45) — a subtle lift.
@@ -930,13 +991,27 @@ public sealed partial class OverlayWindow : Window
 
         // Minimize/collapse bar buttons
         if (MinimizeBarButton is not null)
-            AnimationHelper.ApplyHoverScale(MinimizeBarButton, hoverScale: 1.0f, pressScale: 0.96f);
+            AnimationHelper.ApplyHoverScale(MinimizeBarButton, hoverScale: 1.10f, pressScale: 0.92f);
         if (CollapseBarButton is not null)
-            AnimationHelper.ApplyHoverScale(CollapseBarButton, hoverScale: 1.0f, pressScale: 0.96f);
+            AnimationHelper.ApplyHoverScale(CollapseBarButton, hoverScale: 1.10f, pressScale: 0.92f);
 
         // Overlay action buttons
         if (FocusBtn is not null)
             AnimationHelper.ApplyHoverScale(FocusBtn, hoverScale: 1.0f, pressScale: 0.98f);
+    }
+
+    private void UpdateMeetingButtonColor()
+    {
+        if (MeetingButtonBg is null)
+            return;
+
+        MeetingButtonBg.Color = ViewModel.MeetingButtonIsListening
+            ? (_isMeetingButtonHovered
+                ? Color.FromArgb(255, 255, 117, 109)
+                : Color.FromArgb(255, 255, 95, 86))
+            : (_isMeetingButtonHovered
+                ? Color.FromArgb(255, 255, 181, 43)
+                : Color.FromArgb(255, 246, 165, 13));
     }
 
     // ── Cleanup ──────────────────────────────────────────────
@@ -955,9 +1030,8 @@ public sealed partial class OverlayWindow : Window
 
     // ── Overlay opacity (from Settings → Appearance → Overlay Opacity slider) ──
     //
-    // OverlayOpacity from AppPreferences is a value 0.5–1.0. We apply it to the
-    // visible alpha channel of the OverlayBg / Root Grid Background. Both must
-    // change together — see the comment on Grid x:Name="RootGrid" in XAML.
+    // OverlayOpacity changes the dark glass tint only. Content remains fully opaque,
+    // matching macOS material behavior and preserving text/button contrast.
     private void OnPreferencesChanged(object? sender, PropertyChangedEventArgs e)
     {
         switch (e.PropertyName)
@@ -976,24 +1050,13 @@ public sealed partial class OverlayWindow : Window
     {
         try
         {
-            // Clamp 0.5–1.0 → alpha 128–255.
             var clamped = Math.Clamp(opacity, 0.5, 1.0);
-            byte a = (byte)Math.Round(clamped * 255.0);
-
-            // Apply alpha to BOTH the root Grid (paints everything inside WS_POPUP region)
-            // AND the MainContainer Border (paints inside the XAML curve). Both must use
-            // identical alphas so the "gray bar" artifact stays suppressed at every opacity
-            // level. As alpha drops, the HWND surface bleeds through more — the desktop
-            // shows progressively. macOS NSPanel.alphaValue parity.
-            var tint = Color.FromArgb(a, 0x18, 0x18, 0x1C);
+            var normalized = (clamped - 0.5) / 0.5;
+            byte tintAlpha = (byte)Math.Round((0.72 + (normalized * 0.24)) * 255.0);
+            var tint = Color.FromArgb(tintAlpha, 0x18, 0x18, 0x1C);
+            OverlayTintBrush.Color = tint;
             RootGrid.Background = new SolidColorBrush(tint);
-            MainContainer.Background = new SolidColorBrush(tint);
-
-            // Belt-and-suspenders: also apply MainContainer.Opacity so the BAR ITEMS
-            // (Sign In, New Session, Show/Hide capsules) themselves dim as the slider
-            // moves down. Capsules paint their own opaque-ish backgrounds, so background
-            // alpha alone wouldn't touch them.
-            MainContainer.Opacity = clamped;
+            MainContainer.Opacity = 1.0;
         }
         catch { /* non-critical */ }
     }

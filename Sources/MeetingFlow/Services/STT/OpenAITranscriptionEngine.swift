@@ -108,7 +108,6 @@ public actor OpenAITranscriptionEngine {
             
             guard let httpResponse = response as? HTTPURLResponse else {
                 AppLogger.stt.error("❌ Invalid response type from OpenAI")
-                print("❌ Invalid response type from OpenAI")
                 throw AppError.apiResponseMalformed
             }
             

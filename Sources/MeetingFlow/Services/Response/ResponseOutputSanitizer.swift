@@ -1,10 +1,23 @@
 import Foundation
+#if canImport(MeetingFlowCore)
+import MeetingFlowCore   // Shared Rust core (UniFFI) — byte-exact output sanitizer
+#endif
 
 /// Strips internal model reasoning and unresolved template placeholders
 /// from response text before it reaches the UI layer.
 enum ResponseOutputSanitizer {
 
+    /// Sanitize model output before it reaches the UI. Delegates to the shared
+    /// Rust core (byte-exact, golden-gated); native impl kept under #else.
     static func sanitize(_ text: String) -> String {
+        #if canImport(MeetingFlowCore)
+        return MeetingFlowCore.sanitizeResponseOutput(text: text)
+        #else
+        return sanitizeNative(text)
+        #endif
+    }
+
+    private static func sanitizeNative(_ text: String) -> String {
         var result = text
 
         // 0. Strip ERROR: text and API error messages
@@ -102,6 +115,7 @@ enum ResponseOutputSanitizer {
             #"^Error:.*$"#,
             #"^API Error:.*$"#,
             #"^Gemini API Error:.*$"#,
+            #"^\[[A-Z0-9_ -]*(ERROR|FAILED|FAILURE|TIMEOUT|RATE_LIMIT)[A-Z0-9_ -]*\]\s*:.*$"#,
             #"^No response from.*API.*$"#,
             #"^Request failed:.*$"#,
             #"^HTTP \d+ error:.*$"#,

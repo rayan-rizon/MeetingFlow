@@ -98,7 +98,10 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
             }
 
             switch turn.questionCategory {
-            case .behavioral, .caseStudy, .systemDesign:
+            case .systemDesign:
+                let floor: AdaptiveResponseBand = profile.length == .concise ? .standard : .expanded
+                band = max(band, floor)
+            case .behavioral, .caseStudy:
                 let floor: AdaptiveResponseBand = profile.length == .concise ? .short : .standard
                 band = max(band, floor)
             case .technical, .situational, .roleplay:
@@ -194,7 +197,7 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
     ) -> (minSentences: Int, maxSentences: Int, minWords: Int, maxWords: Int) {
         switch band {
         case .micro:
-            return (1, 2, 4, 24)
+            return (1, 1, 4, 24)
         case .short:
             switch profile.length {
             case .concise:

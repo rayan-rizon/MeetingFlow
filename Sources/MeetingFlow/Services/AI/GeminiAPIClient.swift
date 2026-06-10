@@ -1,5 +1,8 @@
 import Foundation
 import IOKit
+#if canImport(MeetingFlowCore)
+import MeetingFlowCore   // Shared Rust core (UniFFI) — model-fallback + SSE-parse logic
+#endif
 
 public struct GeminiTokenUsage: Sendable {
     public let promptTokenCount: Int
@@ -670,6 +673,15 @@ public actor GeminiAPIClient {
         return sawDoneMarker
     }
 
+    // NOTE: `compatibilityFallbackModel` and `shouldFallbackAfterHTTPError` are
+    // intentionally NOT delegated to the Rust core. The Rust port's default
+    // branch resolves to `AppConfig::FALLBACK_GEMINI_MODEL = Gemini25Flash`,
+    // whereas the live Swift `AppConfig.fallbackGeminiModel = .gemini25FlashLite`.
+    // Wiring the Rust version would change live streaming fallback routing for
+    // the default-branch models (gemini25Flash / gemini2Flash / gemini25FlashLite)
+    // — e.g. a failing gemini25Flash request would stop falling back at all.
+    // This is a parity bug in shared/crates/core (config.rs FALLBACK_GEMINI_MODEL)
+    // that must be fixed in the crate before these two can be delegated safely.
     private nonisolated static func compatibilityFallbackModel(for model: GeminiModel) -> GeminiModel {
         switch model {
         case .gemini3Pro:
@@ -684,6 +696,9 @@ public actor GeminiAPIClient {
     }
 
     private nonisolated static func requestCompatibleModel(for model: GeminiModel) -> GeminiModel {
+        #if canImport(MeetingFlowCore)
+        return MeetingFlowCore.requestCompatibleModel(model: model.toRust()).toSwift()
+        #else
         switch model {
         case .gemini3Flash:
             return .gemini25Flash
@@ -692,17 +707,25 @@ public actor GeminiAPIClient {
         default:
             return model
         }
+        #endif
     }
 
     private nonisolated static func shouldFallbackAfterMalformed(for model: GeminiModel) -> Bool {
+        #if canImport(MeetingFlowCore)
+        return MeetingFlowCore.shouldFallbackAfterMalformed(model: model.toRust())
+        #else
         switch model {
         case .gemini25Pro, .gemini3Pro:
             return true
         default:
             return false
         }
+        #endif
     }
 
+    // NOT delegated to Rust — see note on `compatibilityFallbackModel`. The Rust
+    // version's `compatibility_fallback_model(model) == model` early-out diverges
+    // for the default-branch models because of the FALLBACK_GEMINI_MODEL mismatch.
     private nonisolated static func shouldFallbackAfterHTTPError(_ error: AppError, model: GeminiModel) -> Bool {
         guard case .requestFailed(let statusCode, _) = error else { return false }
         guard compatibilityFallbackModel(for: model) != model else { return false }
@@ -723,17 +746,30 @@ public actor GeminiAPIClient {
     }
 
     private nonisolated static func firstTokenTimeoutSeconds(for model: GeminiModel) -> Double {
+        #if canImport(MeetingFlowCore)
+        return MeetingFlowCore.firstTokenTimeoutSeconds(model: model.toRust())
+        #else
         switch model {
         case .gemini25FlashLite, .gemini25Flash, .gemini2Flash, .gemini3Flash:
             return min(AppConfig.sseFirstTokenTimeoutSeconds, 3.5)
         case .gemini25Pro, .gemini3Pro:
             return min(max(AppConfig.sseFirstTokenTimeoutSeconds, 5.5), 7.0)
         }
+        #endif
     }
 
     // MARK: - Response Parsing
 
     func parseSSEChunk(_ jsonString: String) -> GeminiParsedChunk? {
+        #if canImport(MeetingFlowCore)
+        // Delegate to the shared Rust core (byte-exact port). Returns nil only on
+        // invalid JSON; otherwise text is the joined candidate parts (empty when
+        // absent) and usage is parsed when present — identical to the native impl.
+        guard let parsed = MeetingFlowCore.parseSseChunk(jsonString: jsonString) else {
+            return nil
+        }
+        return GeminiParsedChunk(text: parsed.text, usage: parsed.usage?.toSwift())
+        #else
         guard let data = jsonString.data(using: .utf8),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         else {
@@ -744,6 +780,7 @@ public actor GeminiAPIClient {
         let text = Self.extractJoinedText(from: json) ?? ""
 
         return GeminiParsedChunk(text: text, usage: usage)
+        #endif
     }
 
     func parseNonStreamingResponse(_ data: Data) throws -> GeminiParsedResponse {

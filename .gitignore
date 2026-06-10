@@ -59,6 +59,7 @@ Cargo.lock
 build_output.txt
 *.log
 *.binlog
+windows/MeetingFlow.WinUI/Libraries/*.dll
 
 # VS Code
 .vscode/*
@@ -84,3 +85,8 @@ build_output.txt
 # Misc
 islands-dark/
 program_data.json
+
+# Rust uniffi-bindgen entrypoint — a source file, not a build-output bin dir.
+# Override the generic [Bb]in/ rule above so it stays tracked.
+!shared/crates/core/src/bin/
+!shared/crates/core/src/bin/*.rs

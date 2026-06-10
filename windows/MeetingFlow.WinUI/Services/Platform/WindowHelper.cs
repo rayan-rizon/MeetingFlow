@@ -74,10 +74,11 @@ public static class WindowHelper
         int borderColor = DWMWA_COLOR_NONE;
         DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, ref borderColor, sizeof(int));
 
-        // 3. Disable DWM backdrop — no acrylic/Mica, the bar uses solid color.
+        // 3. Keep the system backdrop disabled. Transient acrylic paints outside a
+        // custom popup region on some Windows builds, creating a rectangular halo.
         try
         {
-            int backdropType = 1; // DWMSBT_NONE — disable system backdrop entirely
+            int backdropType = 1;
             DwmSetWindowAttribute(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, ref backdropType, sizeof(int));
         }
         catch
@@ -131,6 +132,11 @@ public static class WindowHelper
         if (!DesktopAcrylicController.IsSupported()) return;
 
         var hwnd = WindowNative.GetWindowHandle(window);
+
+        // Defensive: if a controller was already registered for this hwnd (e.g. a recycled
+        // window handle), tear it down first so we never leak or double-target a backdrop.
+        DisposeBackdrop(hwnd);
+
         var acrylicController = new DesktopAcrylicController();
 
         if (isDark)
@@ -163,6 +169,27 @@ public static class WindowHelper
 
         _acrylicControllers[hwnd] = acrylicController;
         _backdropConfigs[hwnd] = backdropConfig;
+    }
+
+    /// <summary>
+    /// Dispose and unregister the acrylic backdrop for a window. MUST be called when a window
+    /// closes — otherwise the DesktopAcrylicController and its compositor target leak, which can
+    /// leave the compositor in a state where a freshly re-created window of the same type fails
+    /// to render (the "second Settings window won't show" bug).
+    /// </summary>
+    public static void DisposeBackdrop(Window window)
+    {
+        try { DisposeBackdrop(WindowNative.GetWindowHandle(window)); } catch { /* window already gone */ }
+    }
+
+    private static void DisposeBackdrop(IntPtr hwnd)
+    {
+        if (_acrylicControllers.TryGetValue(hwnd, out var controller))
+        {
+            try { controller.Dispose(); } catch { /* best-effort */ }
+            _acrylicControllers.Remove(hwnd);
+        }
+        _backdropConfigs.Remove(hwnd);
     }
 
     /// <summary>Update backdrop theme (call when theme changes).</summary>
@@ -456,6 +483,25 @@ public static class WindowHelper
 
         if (SetWindowRgn(hwnd, region, true) == 0)
             DeleteObject(region);
+    }
+
+    public static void UseAntialiasedDwmCorners(Window window)
+    {
+        var hwnd = WindowNative.GetWindowHandle(window);
+        if (hwnd == IntPtr.Zero) return;
+
+        SetWindowRgn(hwnd, IntPtr.Zero, true);
+        int cornerPref = DWMWCP_ROUND;
+        DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref cornerPref, sizeof(int));
+    }
+
+    public static void UseCustomWindowRegion(Window window)
+    {
+        var hwnd = WindowNative.GetWindowHandle(window);
+        if (hwnd == IntPtr.Zero) return;
+
+        int cornerPref = DWMWCP_DONOTROUND;
+        DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref cornerPref, sizeof(int));
     }
 
     /// <summary>

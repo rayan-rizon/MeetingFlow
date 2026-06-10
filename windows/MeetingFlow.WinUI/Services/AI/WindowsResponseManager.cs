@@ -15,7 +15,7 @@ using System.Threading.Tasks;
 using MeetingReportModel = MeetingFlow.WinUI.Models.MeetingReportModel;
 using SpeakerLabel = MeetingFlow.WinUI.Models.SpeakerLabel;
 using Microsoft.UI.Dispatching;
-using uniffi.interview_ai_core;
+using uniffi.meeting_flow_core;
 
 namespace MeetingFlow.WinUI.Services;
 
@@ -114,7 +114,13 @@ internal sealed class WindowsResponseManager : IDisposable
     private long _totalLatencyMs;
     private int _latencyCount;
     private bool _currentSessionSaved;  // prevents double publish on successive SaveAndReset
+    private DateTime _sessionStartedAtUtc = DateTime.UtcNow;
 
+    public void BeginSession()
+    {
+        _sessionStartedAtUtc = DateTime.UtcNow;
+        _currentSessionSaved = false;
+    }
 
     public async Task HandleTurnAsync(TranscriptionEvent evt)
     {
@@ -133,7 +139,8 @@ internal sealed class WindowsResponseManager : IDisposable
             evt.Speaker,
             evt.Confidence,
             evt.DetectedLanguage,
-            category));
+            category,
+            IntentToString(analysis?.Intent ?? UtteranceIntent.Unknown)));
 
         _sessionTurns.Add(new ConversationTurn
         {
@@ -182,6 +189,7 @@ internal sealed class WindowsResponseManager : IDisposable
                 CandidateResponses    = _sessionTurns.Count(t => t.Speaker == "candidate"),
                 AiResponsesGenerated  = _sessionTurns.Count(t => !string.IsNullOrWhiteSpace(t.AiResponse)),
                 AvgCandidateWordCount = ComputeAvgCandidateWordCount(_sessionTurns),
+                AvgConfidence         = ComputeAvgInterviewerConfidence(_sessionTurns),
                 TotalInputTokens      = _totalInputTokens,
                 TotalOutputTokens     = _totalOutputTokens,
                 EstimatedCost         = SessionCost,
@@ -197,6 +205,7 @@ internal sealed class WindowsResponseManager : IDisposable
                 ProfileName    = profileName,
                 Role           = role,
                 Industry       = industry,
+                StartedAt      = _sessionStartedAtUtc,
                 Turns          = _sessionTurns.ToList(),
                 TotalResponses = sessionReport.AiResponsesGenerated,
                 EndedAt        = DateTime.UtcNow,
@@ -230,6 +239,7 @@ internal sealed class WindowsResponseManager : IDisposable
         _totalLatencyMs = 0;
         _latencyCount = 0;
         _currentSessionSaved = false;
+        _sessionStartedAtUtc = DateTime.UtcNow;
     }
 
     public void Clear()
@@ -385,6 +395,13 @@ internal sealed class WindowsResponseManager : IDisposable
             {
                 responseText = BuildOfflineFallback(question, analysis);
             }
+            else
+            {
+                // Sanitize the user-visible model output via the shared Rust core
+                // (byte-exact port of ResponseOutputSanitizer.sanitize). Mirrors
+                // macOS 82bb816c. HTTP/streaming stays native above.
+                responseText = MeetingFlowCoreMethods.SanitizeResponseOutput(responseText);
+            }
 
             int inputTokens = streamResult.Usage?.PromptTokens ?? EstimateTokens(prompt, detectedLanguage);
             int outputTokens = streamResult.Usage?.CandidateTokens ?? EstimateTokens(responseText, detectedLanguage);
@@ -479,6 +496,15 @@ internal sealed class WindowsResponseManager : IDisposable
         if (candidateTurns.Count == 0) return 0;
         int totalWords = candidateTurns.Sum(t => t.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length);
         return totalWords / candidateTurns.Count;
+    }
+
+    private static float ComputeAvgInterviewerConfidence(IEnumerable<ConversationTurn> turns)
+    {
+        var values = turns
+            .Where(t => t.Speaker == "interviewer" && t.Confidence > 0)
+            .Select(t => t.Confidence)
+            .ToList();
+        return values.Count > 0 ? (float)values.Average() : 0;
     }
 
     private void CancelPendingWork()
@@ -1400,29 +1426,36 @@ Recent Conversation:
 
             try
             {
-                var chunk = JsonSerializer.Deserialize<JsonElement>(jsonStr);
-                if (TryExtractUsageMetadata(chunk, out var chunkUsage))
+                // Delegate the per-chunk SSE parse (joined candidate text + usage)
+                // to the shared Rust core (byte-exact port). Returns null only on
+                // invalid JSON; otherwise text is the joined candidate parts (empty
+                // when absent) and usage is parsed when present. HTTP/streaming and
+                // incremental token publishing stay native. Mirrors macOS 8d477f5f.
+                var parsed = MeetingFlowCoreMethods.ParseSseChunk(jsonStr);
+                if (parsed is null)
                 {
-                    usage = chunkUsage;
+                    continue;
                 }
-                if (chunk.TryGetProperty("candidates", out var candidates) && candidates.GetArrayLength() > 0)
+
+                if (parsed.usage is { } coreUsage)
                 {
-                    var first = candidates[0];
-                    if (first.TryGetProperty("content", out var content) &&
-                        content.TryGetProperty("parts", out var parts) &&
-                        parts.GetArrayLength() > 0 &&
-                        parts[0].TryGetProperty("text", out var text))
+                    usage = new UsageMetadata(
+                        coreUsage.promptTokenCount,
+                        coreUsage.candidatesTokenCount,
+                        coreUsage.totalTokenCount);
+                }
+
+                var tokenText = parsed.text;
+                if (!string.IsNullOrEmpty(tokenText))
+                {
+                    streamBuilder.Append(tokenText);
+                    // Guard against an unbounded/compromised stream growing memory without limit.
+                    if (streamBuilder.Length > AppConfig.MaxStreamedResponseCharacters)
                     {
-                        var tokenText = text.GetString() ?? string.Empty;
-                        streamBuilder.Append(tokenText);
-                        // Guard against an unbounded/compromised stream growing memory without limit.
-                        if (streamBuilder.Length > AppConfig.MaxStreamedResponseCharacters)
-                        {
-                            AppLogger.AI.Warning("Streamed response exceeded max size cap; truncating.");
-                            break;
-                        }
-                        EventBus.Shared.PublishResponseToken(tokenText);
+                        AppLogger.AI.Warning("Streamed response exceeded max size cap; truncating.");
+                        break;
                     }
+                    EventBus.Shared.PublishResponseToken(tokenText);
                 }
             }
             catch

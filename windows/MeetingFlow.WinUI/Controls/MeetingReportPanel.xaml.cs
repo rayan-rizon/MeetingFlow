@@ -259,17 +259,22 @@ public sealed partial class MeetingReportPanel : UserControl
         {
             var stripped = raw.StartsWith("•") ? raw[1..].TrimStart() : raw;
             var text = StripMarkdown(stripped);
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            var row = new Grid { ColumnSpacing = 8 };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
             // Bullet dot
-            row.Children.Add(new Ellipse
+            var bullet = new Ellipse
             {
                 Width = 5, Height = 5,
                 Fill = new SolidColorBrush(Color.FromArgb(153, 124, 58, 237)),
                 VerticalAlignment = VerticalAlignment.Top,
                 Margin = new Thickness(0, 5, 0, 0)
-            });
-            row.Children.Add(new TextBlock
+            };
+            Grid.SetColumn(bullet, 0);
+            row.Children.Add(bullet);
+
+            var bulletText = new TextBlock
             {
                 Text = text,
                 FontSize = 12,
@@ -277,7 +282,9 @@ public sealed partial class MeetingReportPanel : UserControl
                 Foreground = new SolidColorBrush(Color.FromArgb(217, 255, 255, 255)),
                 TextWrapping = TextWrapping.Wrap,
                 LineHeight = 18
-            });
+            };
+            Grid.SetColumn(bulletText, 1);
+            row.Children.Add(bulletText);
 
             InsightsBulletsPanel.Children.Add(row);
         }

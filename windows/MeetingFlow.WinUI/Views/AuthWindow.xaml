@@ -257,7 +257,6 @@
                     <!-- Submit button — full-width orange gradient, no inner Border wrapper -->
                     <Button x:Name="SubmitBtn"
                             Command="{x:Bind ViewModel.SubmitCommand}"
-                            IsEnabled="{x:Bind IsNotBusy, Mode=OneWay}"
                             HorizontalAlignment="Stretch"
                             HorizontalContentAlignment="Center"
                             Height="44"
@@ -303,7 +302,6 @@
 
                     <!-- Google button -->
                     <Button Command="{x:Bind ViewModel.GoogleCommand}"
-                            IsEnabled="{x:Bind IsNotBusy, Mode=OneWay}"
                             HorizontalAlignment="Stretch"
                             HorizontalContentAlignment="Center"
                             Height="44"

@@ -15,19 +15,28 @@
 //! - [`vad`] — Voice activity detection (energy-based)
 //! - [`event_bus`] — Typed pub/sub event system
 
+pub mod adaptive_model_selector;
+pub mod circuit_breaker;
 pub mod config;
 pub mod context_manager;
+pub mod dead_letter_queue;
 pub mod event_bus;
 pub mod gemini_client;
 pub mod models;
 pub mod question_classifier;
 pub mod rate_limiter;
+pub mod response_cache;
+pub mod response_quality;
+pub mod response_sanitizer;
+pub mod template_library;
 pub mod vad;
 
 // Re-export key types for convenience
+pub use adaptive_model_selector::NetworkQualityTier;
 pub use config::AppConfig;
 pub use context_manager::ContextManager;
-pub use gemini_client::{GeminiClient, StreamCallback};
+pub use dead_letter_queue::{DeadLetterEntry, DeadLetterQueue};
+pub use gemini_client::{GeminiClient, GeminiParsedChunk, GeminiTokenUsage, StreamCallback};
 pub use models::*;
 pub use question_classifier::classify_question;
 

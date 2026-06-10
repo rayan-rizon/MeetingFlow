@@ -68,12 +68,47 @@ public sealed partial class App : Application
     /// </summary>
     private void OnAppInstanceActivated(object? sender, AppActivationArguments args)
     {
-        if (args.Kind == ExtendedActivationKind.Protocol
-            && args.Data is Windows.ApplicationModel.Activation.IProtocolActivatedEventArgs protocolArgs)
+        var uri = TryExtractActivationUri(args);
+        if (uri is not null)
         {
-            AppLogger.Core.Info($"URL scheme activated: {protocolArgs.Uri}");
-            _dispatcherQueue?.TryEnqueue(() => HandleUrlActivation(protocolArgs.Uri));
+            AppLogger.Core.Info($"URL scheme activated: {uri}");
+            _dispatcherQueue?.TryEnqueue(() => HandleUrlActivation(uri));
         }
+    }
+
+    /// <summary>
+    /// Extracts a meetingflow:// URI from an activation. Handles both a proper Protocol
+    /// activation and a Launch activation whose command-line carries the URI as argv — the
+    /// latter is what our manual HKCU registry (UrlSchemeRegistrar, "%1") produces.
+    /// </summary>
+    internal static Uri? TryExtractActivationUri(AppActivationArguments args)
+    {
+        try
+        {
+            if (args.Kind == ExtendedActivationKind.Protocol
+                && args.Data is Windows.ApplicationModel.Activation.IProtocolActivatedEventArgs p)
+                return p.Uri;
+
+            if (args.Kind == ExtendedActivationKind.Launch
+                && args.Data is Windows.ApplicationModel.Activation.ILaunchActivatedEventArgs l)
+                return ExtractSchemeUri(l.Arguments);
+        }
+        catch { /* malformed activation — ignore */ }
+        return null;
+    }
+
+    /// <summary>Finds a meetingflow:// token inside a command-line string.</summary>
+    internal static Uri? ExtractSchemeUri(string? commandLine)
+    {
+        if (string.IsNullOrWhiteSpace(commandLine)) return null;
+        foreach (var token in commandLine.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var trimmed = token.Trim('"');
+            if (trimmed.StartsWith("meetingflow:", StringComparison.OrdinalIgnoreCase)
+                && Uri.TryCreate(trimmed, UriKind.Absolute, out var uri))
+                return uri;
+        }
+        return null;
     }
 
     private void OnLaunchedCore(LaunchActivatedEventArgs args)
@@ -99,6 +134,26 @@ public sealed partial class App : Application
 
         // Try restoring auth session
         _ = TryRestoreSessionAsync();
+
+        // Cold-start protocol activation: app wasn't running when meetingflow:// fired.
+        // AppInstance redirects handle the hot path (app already running); this covers the
+        // cold path where this process IS the primary but was launched via URI scheme.
+        // The manual HKCU registry passes the URI as a plain argv, so check both the
+        // activation args and the raw command line.
+        try
+        {
+            var coldUri = TryExtractActivationUri(AppInstance.GetCurrent().GetActivatedEventArgs())
+                          ?? ExtractSchemeUri(Environment.CommandLine);
+            if (coldUri is not null)
+            {
+                AppLogger.Auth.Info($"Cold-start activation: {coldUri}");
+                _dispatcherQueue?.TryEnqueue(() => HandleUrlActivation(coldUri));
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Core.Warning($"Cold-start protocol check failed (non-fatal): {ex.Message}");
+        }
 
         // Show onboarding if first run
         if (!AppPreferences.Shared.OnboardingComplete)
@@ -254,13 +309,7 @@ public sealed partial class App : Application
         {
             await SupabaseService.Shared.TryRestoreSessionAsync();
             if (SupabaseService.Shared.IsAuthenticated)
-            {
-                var userId = SupabaseService.Shared.CurrentUser?.Id;
-                ProfileManager.Shared.ReloadForUser(userId);
-                SessionStore.Shared.ReloadForUser(userId);
-                await SubscriptionService.Shared.RefreshAsync();
-                AppLogger.Core.Info($"Session restored for user: {userId}");
-            }
+                AppLogger.Core.Info($"Session restored for user: {SupabaseService.Shared.CurrentUser?.Id}");
         }
         catch (Exception ex)
         {
@@ -448,38 +497,44 @@ public sealed partial class App : Application
     // ── Settings ──────────────────────────────────────────────
     public void ShowSettingsWindow(int tabIndex = 0)
     {
+        // Always create a FRESH window. Reusing a WinUI window across open/close is fragile —
+        // calling Activate() twice throws "operation identifier is not valid", and a closed
+        // window's reference may linger. Tearing down any existing window and building a new
+        // one each time makes "open → close → open again" reliable.
+        AppLogger.Core.Info($"ShowSettingsWindow(tab={tabIndex}); existingRef={_settingsWindow is not null}");
         try
         {
-            bool isNewWindow = false;
-            if (_settingsWindow is null)
+            if (_settingsWindow is not null)
             {
-                isNewWindow = true;
-                _settingsWindow = new SettingsWindow();
-                _settingsWindow.Closed += (_, _) =>
-                {
-                    _settingsWindow = null;
-                    if (_overlayWindow is not null)
-                        WindowHelper.SetTopmost(_overlayWindow, true);
-                };
+                var stale = _settingsWindow;
+                _settingsWindow = null;
+                try { stale.Close(); }
+                catch (Exception ex) { AppLogger.Core.Warning($"Closing stale settings window failed: {ex.Message}"); }
             }
 
-            _settingsWindow.SelectTab(tabIndex);
+            var window = new SettingsWindow();
+            _settingsWindow = window;
 
-            // Temporarily remove overlay topmost so settings can appear on top
+            // Only clear the field if THIS window is still the current one (guards against a
+            // late Closed event from a window we already replaced).
+            window.Closed += (_, _) =>
+            {
+                AppLogger.Core.Info("Settings window Closed");
+                if (ReferenceEquals(_settingsWindow, window))
+                    _settingsWindow = null;
+                if (_overlayWindow is not null)
+                    WindowHelper.SetTopmost(_overlayWindow, true);
+            };
+
+            window.SelectTab(tabIndex);
+
+            // Temporarily drop overlay topmost so settings can surface above it.
             if (_overlayWindow is not null)
                 WindowHelper.SetTopmost(_overlayWindow, false);
 
-            if (isNewWindow)
-            {
-                _settingsWindow.Activate();
-            }
-            else
-            {
-                // Already open — just bring to front
-                WindowHelper.BringToFront(_settingsWindow);
-            }
+            window.Activate();                 // exactly once, on a fresh window
+            WindowHelper.BringToFront(window);  // Win32 — safe, ensures foreground
 
-            // Restore overlay topmost on next dispatcher tick so settings stays in front
             _dispatcherQueue?.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
             {
                 if (_overlayWindow is not null)
@@ -489,7 +544,6 @@ public sealed partial class App : Application
         catch (Exception ex)
         {
             AppLogger.Core.Error("Failed to open settings window", ex);
-            try { _settingsWindow?.Close(); } catch { }
             _settingsWindow = null;
         }
     }
@@ -516,6 +570,17 @@ public sealed partial class App : Application
             {
                 try { await SupabaseService.Shared.HandleOAuthCallbackAsync(uri.ToString()); }
                 catch (Exception ex) { AppLogger.Auth.Error("OAuth callback failed", ex); }
+            });
+            return;
+        }
+
+        if (uri.Host.Equals("signin", StringComparison.OrdinalIgnoreCase))
+        {
+            AppLogger.Auth.Info("URL activation: starting Google sign-in");
+            _dispatcherQueue?.TryEnqueue(async () =>
+            {
+                try { await SupabaseService.Shared.SignInWithGoogleAsync(); }
+                catch (Exception ex) { AppLogger.Auth.Error("Deep-link sign-in failed", ex); }
             });
             return;
         }
@@ -551,6 +616,11 @@ public sealed partial class App : Application
         {
             await Task.Delay(TimeSpan.FromSeconds(2));
             if (_session is null) return;
+            if (!string.Equals(
+                    AppPreferences.Shared.TranscriptionEngine,
+                    "whisper",
+                    StringComparison.OrdinalIgnoreCase))
+                return;
             await _session.WarmUpAsync();
             AppLogger.Core.Info("Whisper warm-up complete");
         }
@@ -573,9 +643,7 @@ public sealed partial class App : Application
 
     private async void HandleSupabaseStateChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (!string.IsNullOrEmpty(e.PropertyName) &&
-            e.PropertyName != nameof(SupabaseService.IsAuthenticated) &&
-            e.PropertyName != nameof(SupabaseService.CurrentUser))
+        if (e.PropertyName != nameof(SupabaseService.IsAuthenticated))
             return;
 
         if (SupabaseService.Shared.IsAuthenticated)

@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 using MeetingFlow.WinUI.Models;
 
@@ -15,6 +16,7 @@ public sealed class MeetingSessionService : IDisposable
     private readonly WhisperService _whisper;
     private readonly WindowsSpeechPipeline _speechPipeline;
     private readonly WindowsResponseManager _responseManager;
+    private readonly SemaphoreSlim _lifecycleLock = new(1, 1);
 
     public event Action<string>? OnTranscription;
     public event Action<string>? OnPartialTranscription;
@@ -75,32 +77,42 @@ public sealed class MeetingSessionService : IDisposable
 
     public async Task StartSessionAsync(bool enableSystemAudio = false)
     {
-        if (IsRunning)
-        {
-            return;
-        }
-
-        if (!SupabaseService.Shared.IsAuthenticated)
-        {
-            var message = "Sign in to start a session.";
-            OnError?.Invoke(message);
-            EventBus.Shared.PublishError(new ErrorEvent("Session", message));
-            return;
-        }
-
+        await _lifecycleLock.WaitAsync();
         try
         {
-            await InitializeAsync();
-            _networkMonitor.CheckConnectivity();
-            await _speechPipeline.StartAsync(enableSystemAudio || AppPreferences.Shared.EnableSystemAudio);
-            EventBus.Shared.PublishSessionEvent(new SessionEvent(SessionEventType.Started));
+            if (IsRunning)
+            {
+                return;
+            }
+
+            if (!SupabaseService.Shared.IsAuthenticated)
+            {
+                var message = "Sign in to start a session.";
+                OnError?.Invoke(message);
+                EventBus.Shared.PublishError(new ErrorEvent("Session", message));
+                EventBus.Shared.PublishSessionEvent(new SessionEvent(SessionEventType.Stopped));
+                return;
+            }
+
+            try
+            {
+                await InitializeAsync();
+                _networkMonitor.CheckConnectivity();
+                _responseManager.BeginSession();
+                await _speechPipeline.StartAsync(enableSystemAudio || AppPreferences.Shared.EnableSystemAudio);
+                EventBus.Shared.PublishSessionEvent(new SessionEvent(SessionEventType.Started));
+            }
+            catch (Exception ex)
+            {
+                var message = $"Failed to start session: {ex.Message}";
+                OnError?.Invoke(message);
+                EventBus.Shared.PublishError(new ErrorEvent("SessionStartup", message));
+                EventBus.Shared.PublishSessionEvent(new SessionEvent(SessionEventType.Stopped));
+            }
         }
-        catch (Exception ex)
+        finally
         {
-            var message = $"Failed to start session: {ex.Message}";
-            OnError?.Invoke(message);
-            EventBus.Shared.PublishError(new ErrorEvent("SessionStartup", message));
-            EventBus.Shared.PublishSessionEvent(new SessionEvent(SessionEventType.Stopped));
+            _lifecycleLock.Release();
         }
     }
 
@@ -140,6 +152,7 @@ public sealed class MeetingSessionService : IDisposable
         _speechPipeline.Dispose();
         _responseManager.Dispose();
         _whisper.Dispose();
+        _lifecycleLock.Dispose();
     }
 
     private void HandleTranscription(TranscriptionEvent evt)

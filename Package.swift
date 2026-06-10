@@ -40,7 +40,8 @@ let package = Package(
         .testTarget(
             name: "MeetingFlowTests",
             dependencies: ["MeetingFlow"],
-            path: "Tests/MeetingFlowTests"
+            path: "Tests/MeetingFlowTests",
+            exclude: ["Golden"]
         )
     ]
 )

@@ -62,13 +62,59 @@ internal sealed class WindowsSpeechPipeline : IDisposable
         _microphone.OnAudioChunk += HandleMicrophoneChunk;
         _systemAudio.OnAudioChunk += HandleSystemAudioChunk;
 
-        await _microphone.StartAsync();
-        if (_systemAudioEnabled)
-        {
-            await _systemAudio.StartAsync();
-        }
+        Exception? microphoneFailure = null;
+        bool microphoneStarted = false;
+        bool systemAudioStarted = false;
 
-        IsListening = true;
+        try
+        {
+            try
+            {
+                await _microphone.StartAsync();
+                microphoneStarted = _microphone.IsCapturing;
+            }
+            catch (Exception ex)
+            {
+                microphoneFailure = ex;
+                AppLogger.Audio.Warning($"Microphone unavailable: {ex.Message}");
+            }
+
+            if (_systemAudioEnabled)
+            {
+                await _systemAudio.StartAsync();
+                systemAudioStarted = _systemAudio.IsCapturing;
+                _systemAudioEnabled = systemAudioStarted;
+                if (!systemAudioStarted)
+                {
+                    AppLogger.Audio.Warning("System audio was unavailable; meeting started with microphone capture only");
+                }
+            }
+
+            if (!microphoneStarted && !systemAudioStarted)
+            {
+                throw new InvalidOperationException(
+                    _systemAudioEnabled
+                        ? "No usable microphone or system-audio device is available."
+                        : microphoneFailure?.Message ?? "No usable microphone is available.",
+                    microphoneFailure);
+            }
+
+            if (!microphoneStarted && systemAudioStarted)
+            {
+                AppLogger.Audio.Warning("Meeting started in system-audio-only mode because no microphone is available");
+            }
+
+            IsListening = true;
+        }
+        catch
+        {
+            _microphone.OnAudioChunk -= HandleMicrophoneChunk;
+            _systemAudio.OnAudioChunk -= HandleSystemAudioChunk;
+            _microphone.Stop();
+            _systemAudio.Stop();
+            _systemAudioEnabled = false;
+            throw;
+        }
     }
 
     /// <summary>
@@ -79,6 +125,11 @@ internal sealed class WindowsSpeechPipeline : IDisposable
     /// </summary>
     public async Task WarmUpAsync()
     {
+        if (UsesCloudTranscription)
+        {
+            return;
+        }
+
         try
         {
             // 0.5 s of silence at 16 kHz = 8 000 samples — enough to trigger model load

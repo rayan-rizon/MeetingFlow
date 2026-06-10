@@ -1,5 +1,8 @@
 import Foundation
 import NaturalLanguage
+#if canImport(MeetingFlowCore)
+import MeetingFlowCore   // Shared Rust core (UniFFI) — deterministic classify + intent
+#endif
 
 public struct TurnIntentAnalysis: Sendable, Hashable {
     public let category: QuestionCategory
@@ -175,7 +178,19 @@ public final class QuestionClassifier: Sendable {
 
     /// Classify the given text into a `QuestionCategory`.
     /// Uses regex matching first, with NaturalLanguage as a tiebreaker.
+    ///
+    /// The deterministic regex pass runs in the shared Rust core (identical
+    /// patterns + order). The NaturalLanguage (NLTagger) fallback stays native —
+    /// it is Apple-platform ML with no faithful Rust equivalent — and runs only
+    /// when the regex pass returns `.unknown`, exactly as before.
     public func classify(_ text: String) -> QuestionCategory {
+        #if canImport(MeetingFlowCore)
+        let rustCategory = MeetingFlowCore.classifyQuestion(text: text).toSwift()
+        if rustCategory != .unknown {
+            return rustCategory
+        }
+        return fallbackClassify(text.lowercased())
+        #else
         let normalized = text.lowercased()
         let range = NSRange(normalized.startIndex..., in: normalized)
 
@@ -189,6 +204,7 @@ public final class QuestionClassifier: Sendable {
 
         // NaturalLanguage fallback: look for dominating term types
         return fallbackClassify(normalized)
+        #endif
     }
 
     public func analyze(_ text: String) -> TurnIntentAnalysis {
@@ -198,7 +214,18 @@ public final class QuestionClassifier: Sendable {
         return TurnIntentAnalysis(category: category, intent: intent)
     }
 
+    /// Classify the conversational intent of a turn.
+    ///
+    /// Fully deterministic (regex + punctuation) → delegated to the shared Rust
+    /// core. Behaviour is identical to the native implementation kept under
+    /// `#else` for non-binding builds.
     public func classifyIntent(_ text: String, category: QuestionCategory? = nil) -> UtteranceIntent {
+        #if canImport(MeetingFlowCore)
+        return MeetingFlowCore.classifyIntent(
+            text: text,
+            category: (category ?? .unknown).toRust()
+        ).toSwift()
+        #else
         let normalized = normalize(text)
 
         if normalized.isEmpty {
@@ -230,6 +257,7 @@ public final class QuestionClassifier: Sendable {
         }
 
         return .statement
+        #endif
     }
 
     // MARK: - Fallback
