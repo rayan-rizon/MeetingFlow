@@ -897,6 +897,35 @@
                                            FontFamily="{StaticResource RoundedFont}"
                                            VerticalAlignment="Center"/>
                             </StackPanel>
+
+                            <!-- Whisper download chip (compact — macOS overlay parity) -->
+                            <Border Visibility="{x:Bind ViewModel.Whisper.IsDownloading, Mode=OneWay}"
+                                    CornerRadius="{StaticResource PillRadius}"
+                                    Padding="8,3"
+                                    BorderThickness="1"
+                                    VerticalAlignment="Center">
+                                <Border.Background>
+                                    <SolidColorBrush Color="#F6A50D" Opacity="0.12"/>
+                                </Border.Background>
+                                <Border.BorderBrush>
+                                    <SolidColorBrush Color="#F6A50D" Opacity="0.30"/>
+                                </Border.BorderBrush>
+                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <ProgressRing IsActive="True" IsIndeterminate="True"
+                                                  Width="14" Height="14"
+                                                  Foreground="{StaticResource AccentOrange}"/>
+                                    <TextBlock Text="{x:Bind ViewModel.Whisper.Headline, Mode=OneWay}"
+                                               FontSize="11" FontWeight="SemiBold"
+                                               FontFamily="{StaticResource RoundedFont}"
+                                               Foreground="{StaticResource TextPrimary}"
+                                               VerticalAlignment="Center"/>
+                                    <TextBlock Text="{x:Bind ViewModel.Whisper.PercentText, Mode=OneWay}"
+                                               Visibility="{x:Bind ViewModel.Whisper.ShowPercent, Mode=OneWay}"
+                                               FontSize="11" FontWeight="Bold"
+                                               Foreground="{StaticResource AccentOrange}"
+                                               VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
 
                         <!-- Confidence Coach (conditionally visible) -->

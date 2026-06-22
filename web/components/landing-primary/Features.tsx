@@ -182,7 +182,7 @@ export function Features() {
   return (
     <section
       id="features"
-      className="py-16 px-6"
+      className="scroll-mt-28 px-6 py-16"
       style={{ background: "linear-gradient(to bottom, #0d0d0d, #0a0a0a)" }}
     >
       <div className="max-w-7xl mx-auto">

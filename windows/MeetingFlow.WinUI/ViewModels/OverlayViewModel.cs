@@ -686,6 +686,12 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         !IsOnline ? "Offline" :
         "Ready";
 
+    /// <summary>
+    /// Shared on-device Whisper download/load state. Bound directly by the overlay
+    /// download chip (PropertyChanged is raised on the UI thread). macOS WhisperState parity.
+    /// </summary>
+    public WhisperState Whisper => WhisperState.Shared;
+
     public string StatusGlyph =>
         IsGenerating ? "\uE9D9" :
         IsListening ? "\uE720" :

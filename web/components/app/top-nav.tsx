@@ -102,18 +102,17 @@ export function TopNav({ isAuthenticated }: { isAuthenticated: boolean }) {
     const hash = getHash(item.href);
     if (!hash) return;
 
+    setMobileOpen(false);
+    const target = document.getElementById(hash);
+    if (pathname !== "/" || !target) return;
+
     event.preventDefault();
     window.history.pushState(null, "", item.href);
     setCurrentHash(`#${hash}`);
-    setMobileOpen(false);
-
-    const target = document.getElementById(hash);
-    if (target) {
-      window.scrollTo({
-        top: target.getBoundingClientRect().top + window.scrollY - 104,
-        behavior: "smooth",
-      });
-    }
+    window.scrollTo({
+      top: target.getBoundingClientRect().top + window.scrollY - 104,
+      behavior: "smooth",
+    });
   }
 
   return (
@@ -126,10 +125,10 @@ export function TopNav({ isAuthenticated }: { isAuthenticated: boolean }) {
       >
         <div
           className={cn(
-            "mx-auto flex h-[68px] max-w-7xl items-center justify-between rounded-[1.35rem] border px-4 shadow-2xl transition-all duration-300 md:px-5",
+            "mx-auto flex h-[68px] max-w-7xl items-center justify-between rounded-[1.35rem] px-4 shadow-2xl transition-all duration-300 md:px-5",
             isScrolled
-              ? "border-white/12 bg-[#070707]/88 shadow-black/45 backdrop-blur-2xl"
-              : "border-white/10 bg-[#080806]/68 shadow-black/30 backdrop-blur-xl"
+              ? "bg-[#070707]/88 shadow-black/45 backdrop-blur-2xl"
+              : "bg-[#080806]/68 shadow-black/30 backdrop-blur-xl"
           )}
         >
           <BrandLogo

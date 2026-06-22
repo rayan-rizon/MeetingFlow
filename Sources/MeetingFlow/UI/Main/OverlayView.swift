@@ -23,6 +23,7 @@ struct OverlayView: View {
     @ObservedObject private var subscriptionService = SubscriptionService.shared
     @ObservedObject private var captureVM        = ScreenCaptureViewModel.shared
     @ObservedObject private var reportService    = MeetingReportService.shared
+    @ObservedObject private var whisperState     = WhisperState.shared
     @State private var copyConfirm   = false
     @State private var clearConfirm  = false
     @State private var showUndoToast = false
@@ -172,7 +173,13 @@ struct OverlayView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
                 }
 
-
+                // ── Whisper Model Download Banner ────────────────
+                if whisperState.isDownloading {
+                    whisperDownloadBanner
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, 4)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
 
                 // ── Post-Meeting Report (replaces main content) ──────────────
                 if reportService.currentReport != nil && !sttService.isListening {
@@ -257,6 +264,7 @@ struct OverlayView: View {
         .animation(.spring(response: 0.35, dampingFraction: 0.82), value: hasTranscript)
         .animation(.spring(response: 0.35, dampingFraction: 0.82), value: hasResponse)
         .animation(.spring(response: 0.35, dampingFraction: 0.82), value: transcriptFontSize)
+        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: whisperState.isDownloading)
         .modifier(FollowUpCacheModifier(
             isProlongedSilence: sttService.isProlongedSilence,
             contextManager: contextManager,
@@ -377,6 +385,57 @@ struct OverlayView: View {
             }
             .opacity(hovering ? 1.0 : 0.75)
         }
+    }
+
+    // ── Whisper Download Banner ──────────────────────────────────────
+
+    /// Compact chip shown in the overlay while the on-device Whisper model
+    /// downloads/loads, so the user knows transcription isn't ready yet.
+    private var whisperDownloadBanner: some View {
+        let progress = whisperState.downloadProgress
+        let isLoadingPhase = progress >= 1.0
+        return HStack(spacing: 8) {
+            ZStack {
+                Circle()
+                    .stroke(Color.brandOrange.opacity(0.2), lineWidth: 2)
+                if isLoadingPhase {
+                    ProgressView()
+                        .controlSize(.small)
+                        .scaleEffect(0.45)
+                } else {
+                    Circle()
+                        .trim(from: 0, to: max(0.03, min(progress, 1.0)))
+                        .stroke(Color.brandOrange, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                        .animation(.easeOut(duration: 0.25), value: progress)
+                }
+            }
+            .frame(width: 15, height: 15)
+
+            Text(isLoadingPhase ? "Loading model…" : "Downloading model")
+                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                .foregroundStyle(.primary.opacity(0.9))
+                .lineLimit(1)
+
+            if !isLoadingPhase {
+                Text("\(Int(progress * 100))%")
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .foregroundStyle(Color.brandOrange)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(
+            ZStack {
+                Capsule().fill(Color.brandOrange.opacity(0.10))
+                Capsule().fill(.ultraThinMaterial)
+            }
+            .overlay(
+                Capsule().strokeBorder(Color.brandOrange.opacity(0.30), lineWidth: 0.75)
+            )
+        )
+        .fixedSize(horizontal: true, vertical: false)
+        .help(whisperState.downloadMessage.isEmpty ? "Downloading the on-device transcription model" : whisperState.downloadMessage)
     }
 
     private var orbStateColor: Color {

@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { Hero } from "./Hero";
 import { LogoBar } from "./LogoBar";
+import { SoftwareReel } from "./SoftwareReel";
 
 // Dynamic imports for below-fold sections (ssr:false prevents server-rendering animation-heavy components)
 const HowItWorks = dynamic(() => import("./HowItWorks").then((m) => ({ default: m.HowItWorks })), {
@@ -21,10 +22,6 @@ const LiveDemo = dynamic(() => import("./LiveDemo").then((m) => ({ default: m.Li
 });
 const UseCases = dynamic(() => import("./UseCases").then((m) => ({ default: m.UseCases })), {
   loading: () => <div className="h-96 bg-[#0a0a0a]" />,
-  ssr: false,
-});
-const SoftwareReel = dynamic(() => import("./SoftwareReel").then((m) => ({ default: m.SoftwareReel })), {
-  loading: () => <div className="h-[520px] bg-[#0a0a0a]" />,
   ssr: false,
 });
 const Pricing = dynamic(() => import("./Pricing").then((m) => ({ default: m.Pricing })), {

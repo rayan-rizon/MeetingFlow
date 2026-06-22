@@ -55,7 +55,7 @@ function MeetingFlowReel() {
   const sceneIndex = Math.min(scenes.length - 1, Math.floor(frame / sceneLength));
   const scene = scenes[sceneIndex];
   const localFrame = frame - sceneIndex * sceneLength;
-  const enter = clamp(localFrame, [0, fps * 0.55], [0, 1]);
+  const enter = Math.max(0.96, clamp(localFrame, [0, fps * 0.55], [0, 1]));
   const scan = interpolate(frame % (fps * 3), [0, fps * 3], [0, 100], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
@@ -110,15 +110,15 @@ function MeetingFlowReel() {
         >
           <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 22 }}>
             <MonitorDown size={18} color={scene.accent} />
-            <span style={{ color: scene.accent, fontSize: 12, fontWeight: 800, letterSpacing: 2 }}>
-              MEETING FLOW DESKTOP
+              <span style={{ color: scene.accent, fontSize: 12, fontWeight: 800, letterSpacing: 2 }}>
+                LIVE TRANSCRIPT
             </span>
           </div>
 
           <div style={{ display: "grid", gridTemplateColumns: "1fr 0.82fr", gap: 18 }}>
             <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
               {transcript.map((line, index) => {
-                const rowIn = clamp(localFrame, [index * 10, index * 10 + 18], [0, 1]);
+                  const rowIn = Math.max(0.96, clamp(localFrame, [index * 10, index * 10 + 18], [0, 1]));
                 return (
                   <div
                     key={line}
@@ -230,7 +230,7 @@ function MeetingFlowReel() {
 
 export function SoftwareReel() {
   return (
-    <section id="software" className="relative overflow-hidden bg-[#0a0a0a] px-6 py-16">
+    <section id="software" className="relative scroll-mt-28 overflow-hidden bg-[#0a0a0a] px-6 py-16">
       <div className="mx-auto max-w-7xl">
         <div className="mb-8 max-w-3xl">
           <p className="mb-3 text-xs font-bold uppercase tracking-[0.24em] text-[#fed104]">

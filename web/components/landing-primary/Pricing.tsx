@@ -105,7 +105,7 @@ export function Pricing() {
   }, [reducedMotion]);
 
   return (
-    <section id="pricing" className="py-16 px-6 bg-[#0d0d0d]">
+    <section id="pricing" className="scroll-mt-28 bg-[#0d0d0d] px-6 py-16">
       <div className="max-w-7xl mx-auto">
         <motion.div
           ref={titleRef}

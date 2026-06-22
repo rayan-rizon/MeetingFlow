@@ -208,6 +208,16 @@ public sealed partial class SettingsWindow : Window
             ViewModel.SetSelectedWhisperModel(value);
     }
 
+    /// <summary>
+    /// Reset the content scroll to the top whenever the user switches tabs, so each
+    /// tab opens at its top instead of inheriting the previous tab's scroll offset.
+    /// (macOS SettingsView parity.)
+    /// </summary>
+    private void SideNav_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        ContentScrollViewer?.ChangeView(null, 0, null, disableAnimation: true);
+    }
+
     private void MeetingAudioLangBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_initializingSelections) return;

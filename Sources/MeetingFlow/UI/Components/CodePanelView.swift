@@ -22,7 +22,10 @@ struct CodePanelView: View {
 
             Divider().opacity(0.15)
 
-            // Content area with user-resizable height, expanded to fill
+            // Content area. When there is real (potentially long) content we use
+            // the user-resizable height; for transient states (capturing /
+            // analyzing / no-code / error) we collapse to a compact card so the
+            // panel doesn't render as a large mostly-empty box.
             Group {
                 switch viewModel.selectedTab {
                 case .problem:
@@ -31,7 +34,9 @@ struct CodePanelView: View {
                     solutionTab
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: 200, maxHeight: codePanelHeight)
+            .frame(maxWidth: .infinity,
+                   minHeight: hasScrollableContent ? 200 : 150,
+                   maxHeight: hasScrollableContent ? codePanelHeight : 260)
         }
         .background(Material.ultraThinMaterial)
         .clipShape(RoundedRectangle(cornerRadius: 10))
@@ -40,6 +45,20 @@ struct CodePanelView: View {
                 .stroke(Color.primary.opacity(0.08), lineWidth: 1)
         )
         .transition(.move(edge: .bottom).combined(with: .opacity))
+    }
+
+    // MARK: - Content State
+
+    /// Whether the currently-selected tab has real, potentially long content
+    /// (a detected problem or a generated solution). Drives the panel height:
+    /// transient/empty states stay compact, real content gets the resizable area.
+    private var hasScrollableContent: Bool {
+        switch viewModel.selectedTab {
+        case .problem:
+            return viewModel.analysisResult?.containsCode == true
+        case .solution:
+            return viewModel.solution != nil
+        }
     }
 
     // MARK: - Resize Handle
@@ -192,6 +211,10 @@ struct CodePanelView: View {
                     }
                 } else if viewModel.errorMessage != nil {
                     errorMessageView
+                } else if viewModel.captureThumbnail != nil {
+                    // Capture finished but analysis hasn't flipped on yet — keep the
+                    // analyzing state instead of flashing the empty "No Code Found".
+                    analyzingView
                 } else {
                     emptyStateView(icon: "doc.text.magnifyingglass", title: "No Code Found", message: "Take a screenshot to begin.")
                 }
@@ -211,14 +234,16 @@ struct CodePanelView: View {
                     solutionDetailsView(sol: sol)
                 } else if viewModel.isSolving {
                     loadingView(text: "Generating solution...")
-                } else if viewModel.isCapturing || viewModel.isAnalyzing {
-                    loadingView(text: "Waiting for analysis...")
                 } else if let result = viewModel.analysisResult {
                      if result.containsCode {
                          loadingView(text: "Starting generation...")
                      } else {
                          noCodeFoundView
                      }
+                } else if viewModel.isCapturing || viewModel.isAnalyzing || viewModel.captureThumbnail != nil {
+                    // Capture/analysis still in flight (incl. the brief gap before
+                    // isAnalyzing flips on, detected via the thumbnail being set).
+                    loadingView(text: "Waiting for analysis...")
                 } else if viewModel.errorMessage != nil {
                      errorMessageView
                 } else {
@@ -234,22 +259,37 @@ struct CodePanelView: View {
     // MARK: - Detail Views
 
     private var capturingView: some View {
-        VStack(alignment: .center, spacing: 12) {
-            Spacer().frame(height: 40)
-            loadingView(text: "Capturing screen...")
-            Spacer()
+        VStack(spacing: 14) {
+            ZStack {
+                Circle()
+                    .fill(Color.cyan.opacity(0.12))
+                    .frame(width: 52, height: 52)
+                Image(systemName: "camera.viewfinder")
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(.cyan)
+                    .symbolEffect(.pulse, isActive: true)
+            }
+
+            VStack(spacing: 4) {
+                Text("Capturing screen…")
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.primary)
+                Text("Grabbing the current window")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
         }
-        .frame(maxWidth: .infinity, minHeight: 180)
-        .padding(.bottom, 10)
+        .frame(maxWidth: .infinity, minHeight: 150)
+        .padding(.vertical, 16)
     }
 
     private var analyzingView: some View {
-        VStack(alignment: .center, spacing: 12) {
+        VStack(spacing: 14) {
             if let thumbnail = viewModel.captureThumbnail {
                 Image(nsImage: thumbnail)
                     .resizable()
                     .scaledToFit()
-                    .frame(maxHeight: 180)
+                    .frame(maxHeight: 140)
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                     .overlay(
                         RoundedRectangle(cornerRadius: 8)
@@ -257,13 +297,26 @@ struct CodePanelView: View {
                     )
                     .shadow(color: .black.opacity(0.15), radius: 8, y: 4)
             } else {
-                Spacer().frame(height: 40)
+                ZStack {
+                    Circle()
+                        .fill(Color.cyan.opacity(0.12))
+                        .frame(width: 52, height: 52)
+                    Image(systemName: "sparkle.magnifyingglass")
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(.cyan)
+                }
             }
-            
-            loadingView(text: "Analyzing screen capture...")
+
+            HStack(spacing: 8) {
+                ProgressView()
+                    .scaleEffect(0.6)
+                Text("Analyzing capture…")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
         }
-        .frame(maxWidth: .infinity, minHeight: 180)
-        .padding(.bottom, 10)
+        .frame(maxWidth: .infinity, minHeight: 150)
+        .padding(.vertical, 14)
     }
 
     private var noCodeFoundView: some View {
@@ -272,34 +325,33 @@ struct CodePanelView: View {
                 Image(nsImage: thumbnail)
                     .resizable()
                     .scaledToFit()
-                    .frame(maxHeight: 120)
+                    .frame(maxHeight: 110)
                     .clipShape(RoundedRectangle(cornerRadius: 8))
-                    .opacity(0.8)
+                    .opacity(0.85)
                     .overlay(
                         RoundedRectangle(cornerRadius: 8)
                             .stroke(Color.primary.opacity(0.1), lineWidth: 1)
                     )
             }
-            
-            VStack(spacing: 8) {
+
+            VStack(spacing: 6) {
                 Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 24))
+                    .font(.system(size: 22))
                     .foregroundStyle(.green)
-                
+
                 Text("Screen Context Saved")
                     .font(.system(size: 12, weight: .semibold, design: .rounded))
                     .foregroundStyle(.primary)
 
-                Text("No code detected. Saved context for AI.")
+                Text("No code detected — saved the screen context for the AI.")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, 24)
             }
-            .padding(.vertical, 10)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 20)
+        .frame(maxWidth: .infinity, minHeight: 150)
+        .padding(.vertical, 16)
     }
 
     private var errorMessageView: some View {

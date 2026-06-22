@@ -159,7 +159,7 @@ struct ControlBarView: View {
             .animation(.spring(response: 0.35, dampingFraction: 0.82), value: authService.isLoading)
             .animation(.spring(response: 0.35, dampingFraction: 0.82), value: authService.isAuthenticated)
             .animation(.spring(response: 0.35, dampingFraction: 0.82), value: sttService.isListening)
-            
+
             Divider()
                 .frame(height: 20)
                 .opacity(0.2)

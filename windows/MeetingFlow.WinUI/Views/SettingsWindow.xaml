@@ -147,6 +147,7 @@
                 <ListBox x:Name="SideNav"
                          Grid.Row="1"
                          SelectedIndex="{x:Bind ViewModel.SelectedTabIndex, Mode=TwoWay}"
+                         SelectionChanged="SideNav_SelectionChanged"
                          Background="Transparent"
                          BorderThickness="0"
                          Margin="6,0">
@@ -586,9 +587,51 @@
                                 <ComboBox x:Name="WhisperModelBox" ItemsSource="{x:Bind ViewModel.WhisperModelOptions}"
                                           SelectionChanged="WhisperModelBox_SelectionChanged"
                                           HorizontalAlignment="Stretch"/>
-                                <ProgressBar Value="{x:Bind ViewModel.WhisperDownloadProgress, Mode=OneWay}"
-                                             Minimum="0" Maximum="1"
-                                             Visibility="{x:Bind ViewModel.IsDownloadingWhisper, Mode=OneWay}"/>
+
+                                <!-- Download progress card (macOS AudioModelSettingsView parity) -->
+                                <Border Visibility="{x:Bind ViewModel.Whisper.IsDownloading, Mode=OneWay}"
+                                        Background="#14F6A50D" CornerRadius="10" Padding="12"
+                                        BorderBrush="#40F6A50D" BorderThickness="1">
+                                    <StackPanel Spacing="8">
+                                        <Grid ColumnSpacing="8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <FontIcon Grid.Column="0" FontFamily="Segoe Fluent Icons" Glyph="&#xE896;"
+                                                      FontSize="13" Foreground="{StaticResource AccentOrange}"
+                                                      VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="1"
+                                                       Text="{x:Bind ViewModel.Whisper.Headline, Mode=OneWay}"
+                                                       FontSize="11" FontWeight="SemiBold"
+                                                       Foreground="{StaticResource TextPrimary}"
+                                                       VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="2"
+                                                       Text="{x:Bind ViewModel.Whisper.PercentText, Mode=OneWay}"
+                                                       Visibility="{x:Bind ViewModel.Whisper.ShowPercent, Mode=OneWay}"
+                                                       FontSize="11" FontWeight="Bold"
+                                                       Foreground="{StaticResource AccentOrange}"
+                                                       VerticalAlignment="Center"/>
+                                        </Grid>
+                                        <ProgressBar Value="{x:Bind ViewModel.Whisper.DownloadProgress, Mode=OneWay}"
+                                                     Minimum="0" Maximum="1"
+                                                     Foreground="{StaticResource AccentOrange}"/>
+                                        <TextBlock Text="{x:Bind ViewModel.Whisper.DownloadMessage, Mode=OneWay}"
+                                                   FontSize="10" Foreground="{StaticResource TextMuted}"
+                                                   TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Ready badge -->
+                                <StackPanel Orientation="Horizontal" Spacing="5"
+                                            Visibility="{x:Bind ViewModel.Whisper.IsModelReady, Mode=OneWay}">
+                                    <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE73E;"
+                                              FontSize="11" Foreground="{StaticResource AccentGreen}"
+                                              VerticalAlignment="Center"/>
+                                    <TextBlock Text="On-device · Ready" FontSize="10" FontWeight="SemiBold"
+                                               Foreground="{StaticResource AccentGreen}" VerticalAlignment="Center"/>
+                                </StackPanel>
                             </StackPanel>
                         </StackPanel>
                     </controls:ModernSettingsSection>

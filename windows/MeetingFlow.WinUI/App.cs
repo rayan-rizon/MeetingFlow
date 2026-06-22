@@ -117,6 +117,7 @@ public sealed partial class App : Application
 
         // Initialize core systems
         EventBus.Initialize(_dispatcherQueue);
+        WhisperState.Initialize(_dispatcherQueue);
         AppLogger.Initialize();
 
         // Register meetingflow:// URL scheme so OAuth callbacks launch this app

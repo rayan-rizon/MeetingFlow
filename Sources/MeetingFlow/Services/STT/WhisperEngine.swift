@@ -8,6 +8,9 @@ public class WhisperState: ObservableObject {
     @Published public var downloadProgress: Double = 0.0
     @Published public var isDownloading: Bool = false
     @Published public var downloadMessage: String = ""
+    /// True once a model has finished downloading + loading and is ready to transcribe.
+    /// Drives the "On-device · Ready" badge in settings.
+    @Published public var isModelReady: Bool = false
 }
 
 /// Thread-safe rate limiter for the download progress callback (runs on
@@ -102,6 +105,7 @@ public actor WhisperEngine {
             
             await MainActor.run {
                 WhisperState.shared.isDownloading = true
+                WhisperState.shared.isModelReady = false
                 WhisperState.shared.downloadProgress = 0.0
                 WhisperState.shared.downloadMessage = "Preparing download..."
             }
@@ -121,8 +125,11 @@ public actor WhisperEngine {
                 }
             }
             
+            // Keep the busy indicator visible through the load/prewarm phase —
+            // the model isn't usable until WhisperKit finishes loading below.
             await MainActor.run {
-                WhisperState.shared.isDownloading = false
+                WhisperState.shared.downloadProgress = 1.0
+                WhisperState.shared.downloadMessage = "Loading model…"
             }
 
             let config = WhisperKitConfig(
@@ -144,7 +151,13 @@ public actor WhisperEngine {
             let kit = try await task.value
             self.whisper = kit
             self.isLoaded = true
-            
+
+            await MainActor.run {
+                WhisperState.shared.isDownloading = false
+                WhisperState.shared.isModelReady = true
+                WhisperState.shared.downloadMessage = ""
+            }
+
             if self.loadTask == task {
                 self.loadTask = nil
             }

@@ -539,6 +539,12 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         private set => SetField(ref _isDownloadingWhisper, value);
     }
 
+    /// <summary>
+    /// Shared on-device Whisper download/load state. Bound directly by the Settings
+    /// download card (PropertyChanged is raised on the UI thread). macOS WhisperState parity.
+    /// </summary>
+    public WhisperState Whisper => WhisperState.Shared;
+
     // ── Audio ─────────────────────────────────────────────────
     public bool EnableSystemAudio
     {

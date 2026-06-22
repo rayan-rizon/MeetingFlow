@@ -141,7 +141,7 @@ public struct AudioModelSettingsView: View {
                     if transcriptionEngine == TranscriptionEngine.whisper.rawValue {
                         Divider().opacity(0.2).padding(.vertical, 0)
                         
-                        HStack {
+                        HStack(alignment: .top, spacing: 16) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Whisper Model")
                                     .font(.system(size: 13, weight: .medium))
@@ -149,8 +149,12 @@ public struct AudioModelSettingsView: View {
                                     .font(.system(size: 12))
                                     .foregroundStyle(.secondary)
                             }
-                            Spacer()
-                            VStack(alignment: .trailing, spacing: 4) {
+                            // Nudge the label down so it lines up with the picker's text.
+                            .padding(.top, 5)
+
+                            Spacer(minLength: 0)
+
+                            VStack(alignment: .trailing, spacing: 8) {
                                 Picker("", selection: $selectedWhisper) {
                                     ForEach(WhisperModelSize.allCases, id: \.rawValue) { size in
                                         Text(size.displayName).tag(size.rawValue)
@@ -163,31 +167,36 @@ public struct AudioModelSettingsView: View {
                                 .onChange(of: selectedWhisper) { newValue in
                                     handleModelSizeChange(newValue)
                                 }
-                                
+
                                 if let size = WhisperModelSize(rawValue: selectedWhisper) {
                                     HStack(spacing: 12) {
-                                        Label(String(format: "Accuracy: %.0f%%", size.accuracy * 100), systemImage: "target")
-                                            .font(.system(size: 11, weight: .medium))
+                                        Label(String(format: "%.0f%%", size.accuracy * 100), systemImage: "target")
                                             .foregroundStyle(.green)
-                                        
-                                        Label("Latency: ~\(size.expectedLatencyMs)ms", systemImage: "bolt.fill")
-                                            .font(.system(size: 11, weight: .medium))
+                                            .help("Accuracy")
+
+                                        Label("~\(size.expectedLatencyMs)ms", systemImage: "bolt.fill")
                                             .foregroundColor(.brandOrange)
+                                            .help("Latency")
                                     }
-                                    .padding(.top, 2)
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .lineLimit(1)
+                                    .fixedSize()
                                 }
-                                
+
                                 if whisperState.isDownloading {
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        ProgressView(value: whisperState.downloadProgress, total: 1.0)
-                                            .progressViewStyle(.linear)
-                                            .tint(.accentColor)
-                                        Text(whisperState.downloadMessage.isEmpty ? "Downloading model..." : whisperState.downloadMessage)
-                                            .font(.system(size: 10))
-                                            .foregroundStyle(.secondary)
+                                    whisperDownloadCard
+                                        .frame(width: 220)
+                                        .transition(.opacity.combined(with: .move(edge: .top)))
+                                } else if whisperState.isModelReady {
+                                    HStack(spacing: 5) {
+                                        Image(systemName: "checkmark.seal.fill")
+                                            .font(.system(size: 10, weight: .bold))
+                                            .foregroundStyle(.green)
+                                        Text("On-device · Ready")
+                                            .font(.system(size: 10, weight: .semibold))
+                                            .foregroundStyle(.green)
                                     }
-                                    .frame(width: 210)
-                                    .padding(.top, 4)
+                                    .transition(.opacity)
                                 }
                             }
                         }
@@ -261,6 +270,50 @@ public struct AudioModelSettingsView: View {
         .onChange(of: subscriptionService.allowedModels) { _ in
             enforceAllowedModelSelection()
         }
+        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: whisperState.isDownloading)
+        .animation(.easeInOut(duration: 0.25), value: whisperState.isModelReady)
+    }
+
+    // MARK: - Whisper Download Card
+
+    /// Compact download progress card shown while a Whisper model is fetched/loaded.
+    private var whisperDownloadCard: some View {
+        let isLoadingPhase = whisperState.downloadProgress >= 1.0
+        return VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 7) {
+                Image(systemName: "arrow.down.circle.fill")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(Color.brandOrange)
+                    .symbolEffect(.pulse, isActive: true)
+                Text(isLoadingPhase ? "Loading model…" : "Downloading model")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.primary)
+                Spacer(minLength: 4)
+                if isLoadingPhase {
+                    ProgressView()
+                        .controlSize(.small)
+                        .scaleEffect(0.6)
+                } else {
+                    Text("\(Int(whisperState.downloadProgress * 100))%")
+                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .foregroundStyle(Color.brandOrange)
+                }
+            }
+
+            ProgressView(value: min(max(whisperState.downloadProgress, 0), 1), total: 1.0)
+                .progressViewStyle(.linear)
+                .tint(Color.brandOrange)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 9)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color.brandOrange.opacity(0.08))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(Color.brandOrange.opacity(0.25), lineWidth: 1)
+        )
     }
 
     // MARK: - Handlers

@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import Foundation
+import SwiftUI
 
 // MARK: - ScreenCaptureViewModel
 
@@ -186,11 +187,15 @@ public final class ScreenCaptureViewModel: ObservableObject {
                     selectedTab = .solution
                 }
             } else {
-                // No code — keep panel open briefly to show the "No code found" state, then auto-close
-                DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
+                // No code — keep the panel open a moment to show the "context saved"
+                // state, then slide it out gracefully (animated so it doesn't just
+                // blink away).
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { [weak self] in
                     guard let self = self else { return }
                     if !self.isAnalyzing && self.analysisResult?.containsCode == false {
-                        self.showCodePanel = false
+                        withAnimation(.easeInOut(duration: 0.28)) {
+                            self.showCodePanel = false
+                        }
                     }
                 }
             }

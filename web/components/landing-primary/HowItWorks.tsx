@@ -217,7 +217,7 @@ export function HowItWorks() {
   const titleInView = useInView(titleRef, { once: true });
 
   return (
-    <section id="how-it-works" className="py-16 px-6 bg-[#0a0a0a]">
+    <section id="how-it-works" className="scroll-mt-28 bg-[#0a0a0a] px-6 py-16">
       <div className="max-w-7xl mx-auto">
         <motion.div
           ref={titleRef}

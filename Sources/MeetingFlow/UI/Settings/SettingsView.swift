@@ -27,7 +27,10 @@ struct SettingsView: View {
     }
 
     @State private var selectedTab: SettingsTab
-    
+
+    /// Stable id for the top-of-content scroll anchor.
+    private static let scrollTopAnchor = "settings-content-top"
+
     init(initialTab: SettingsTab = .interviewSetup) {
         _selectedTab = State(initialValue: initialTab)
     }
@@ -45,11 +48,22 @@ struct SettingsView: View {
             .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 260)
         } detail: {
             // Content
-            Group {
+            ScrollViewReader { proxy in
                 ScrollView {
+                    // Invisible anchor pinned to the very top of the content.
+                    // We scroll to this whenever the selected tab changes so each
+                    // tab always opens at the top instead of inheriting the previous
+                    // tab's scroll offset.
+                    Color.clear
+                        .frame(height: 0)
+                        .id(Self.scrollTopAnchor)
+
                     tabContent(selectedTab)
                         .padding(32)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .onChange(of: selectedTab) { _, _ in
+                    proxy.scrollTo(Self.scrollTopAnchor, anchor: .top)
                 }
             }
             .navigationTitle("")

@@ -84,11 +84,27 @@ public sealed class WhisperService : IDisposable
 
             ResetProcessor();
             Directory.CreateDirectory(_modelDirectory);
+            WhisperState.Shared.IsModelReady = false;
 
             if (!File.Exists(modelPath))
             {
+                // Surface download progress to the UI (overlay chip + Settings card).
+                WhisperState.Shared.IsDownloading = true;
+                WhisperState.Shared.DownloadProgress = 0;
+                WhisperState.Shared.DownloadMessage = "Preparing download…";
+
                 onProgress?.Invoke(0);
-                await DownloadModelAsync(modelType, modelPath, preferredModel, onProgress);
+                await DownloadModelAsync(modelType, modelPath, preferredModel, fraction =>
+                {
+                    onProgress?.Invoke(fraction);
+                    WhisperState.Shared.DownloadProgress = fraction;
+                    WhisperState.Shared.DownloadMessage = $"Downloading… {(int)(fraction * 100)}%";
+                });
+
+                // Keep the indicator visible through the load/pre-warm phase below —
+                // the model isn't usable until the processor is built.
+                WhisperState.Shared.DownloadProgress = 1.0;
+                WhisperState.Shared.DownloadMessage = "Loading model…";
             }
 
             _factory = WhisperFactory.FromPath(modelPath);
@@ -100,10 +116,15 @@ public sealed class WhisperService : IDisposable
             _loadedPreferenceKey = preferredModel;
             _loadedLanguageKey = languageCode;
             _isInitialized = true;
+
+            WhisperState.Shared.IsDownloading = false;
+            WhisperState.Shared.IsModelReady = true;
+            WhisperState.Shared.DownloadMessage = string.Empty;
             AppLogger.STT.Info($"Whisper initialized with model '{preferredModel}' and language '{languageCode}'");
         }
         catch (Exception ex)
         {
+            WhisperState.Shared.IsDownloading = false;
             OnError?.Invoke($"Whisper init failed: {ex.Message}");
             AppLogger.STT.Error("Whisper init failed", ex);
             throw;
