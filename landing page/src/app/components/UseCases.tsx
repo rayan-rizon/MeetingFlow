@@ -74,7 +74,7 @@ export function UseCases() {
   return (
     <section
       id="use-cases"
-      className="py-28 px-6 bg-[#0a0a0a]"
+      className="py-16 px-6 bg-[#0a0a0a]"
     >
       <div className="max-w-7xl mx-auto">
         <motion.div

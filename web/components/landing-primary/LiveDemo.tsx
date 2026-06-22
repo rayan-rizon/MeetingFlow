@@ -20,7 +20,7 @@ export function LiveDemo() {
   const y = useTransform(scrollYProgress, [0, 1], [100, -100]);
 
   return (
-    <section id="live-demo" ref={sectionRef} className="relative pt-32 pb-12 px-6 bg-[#0a0a0a] overflow-hidden">
+    <section id="live-demo" ref={sectionRef} className="relative py-16 px-6 bg-[#0a0a0a] overflow-hidden">
       {/* Animated background particles */}
       {!reducedMotion && (
         <div className="absolute inset-0 overflow-hidden pointer-events-none">
@@ -29,18 +29,17 @@ export function LiveDemo() {
               key={i}
               className="absolute w-1 h-1 bg-[#fed104] rounded-full"
               style={{
-                left: `${(i * 13) % 100}%`,
-                top: `${(i * 29) % 100}%`,
+                left: `${Math.random() * 100}%`,
+                top: `${Math.random() * 100}%`,
               }}
               animate={{
                 opacity: [0.2, 0.8, 0.2],
                 scale: [1, 1.5, 1],
               }}
               transition={{
-                duration: 3 + (i % 5) * 0.35,
+                duration: 3 + Math.random() * 2,
                 repeat: Infinity,
-                delay: (i % 6) * 0.25,
-                repeatType: "mirror",
+                delay: Math.random() * 2,
               }}
             />
           ))}
@@ -70,14 +69,14 @@ export function LiveDemo() {
           transition={{ duration: 0.7 }}
           className="text-center mb-16"
         >
-          <motion.span
+          <motion.div
             initial={{ opacity: 0, scale: 0.9 }}
             animate={inView ? { opacity: 1, scale: 1 } : {}}
             transition={{ delay: 0.2, duration: 0.5 }}
-            className="mb-6"
+            className="mb-6 flex justify-center"
           >
             <SectionBadge>See It In Action</SectionBadge>
-          </motion.span>
+          </motion.div>
 
           <h2
             className="text-white mb-5"

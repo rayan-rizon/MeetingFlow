@@ -90,7 +90,7 @@ export function Navbar() {
       className="fixed top-0 left-0 right-0 z-50 transition-all duration-300"
       style={{
         background: scrolled
-          ? "rgba(4,4,4,0.95)"
+          ? "rgba(10,10,10,0.65)"
           : "linear-gradient(to bottom, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.3) 60%, rgba(0,0,0,0) 100%)",
         backdropFilter: "blur(24px) saturate(180%)",
         borderBottom: scrolled ? "1px solid rgba(254, 209, 4, 0.15)" : "1px solid transparent",

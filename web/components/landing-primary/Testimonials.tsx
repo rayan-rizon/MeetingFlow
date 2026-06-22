@@ -92,7 +92,7 @@ export function Testimonials() {
   }, [reducedMotion]);
 
   return (
-    <section className="pt-20 pb-12 bg-[#0a0a0a] overflow-hidden">
+    <section className="py-16 px-6 bg-[#0a0a0a] overflow-hidden">
       {/* Title stays centered */}
       <div className="max-w-7xl mx-auto px-6">
         <motion.div

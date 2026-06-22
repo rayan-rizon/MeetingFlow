@@ -9,7 +9,7 @@ export function CTASection() {
   const inView = useInView(ref, { once: true });
 
   return (
-    <section className="py-32 px-6 bg-[#0a0a0a] relative overflow-hidden">
+    <section className="py-12 px-6 bg-[#0a0a0a] relative overflow-hidden">
       {/* Animated abstract background */}
       <motion.div
         animate={{ 
@@ -49,21 +49,21 @@ export function CTASection() {
           initial={{ opacity: 0, y: 50, scale: 0.95 }}
           animate={inView ? { opacity: 1, y: 0, scale: 1 } : {}}
           transition={{ duration: 0.8, ease: "easeOut" }}
-          className="bg-gradient-to-b from-[#111] to-[#0a0a0a] border border-[#fed104]/20 p-8 md:p-12 rounded-[2.5rem] shadow-[0_20px_80px_rgba(254,209,4,0.08)] relative overflow-hidden"
+          className="bg-gradient-to-b from-[#111] to-[#0a0a0a] border border-[#fed104]/20 py-8 px-6 md:py-10 md:px-12 rounded-[2rem] shadow-[0_20px_80px_rgba(254,209,4,0.08)] relative overflow-hidden"
         >
           {/* Top edge highlight */}
           <div className="absolute top-0 left-1/2 -translate-x-1/2 w-1/2 h-1 bg-gradient-to-r from-transparent via-[#fed104] to-transparent opacity-50" />
 
-          <div className="mb-6 flex justify-center">
+          <div className="mb-4 flex justify-center">
             <SectionBadge>Available now on macOS</SectionBadge>
           </div>
 
           <h2
-            className="text-white mb-6"
+            className="text-white mb-3"
             style={{
               fontWeight: 900,
-              fontSize: 'clamp(2.2rem, 5.5vw, 3.8rem)',
-              lineHeight: 1.1,
+              fontSize: 'clamp(1.8rem, 4.5vw, 2.8rem)',
+              lineHeight: 1.15,
               letterSpacing: '-0.02em'
             }}
           >
@@ -82,12 +82,12 @@ export function CTASection() {
           </h2>
 
           <p
-            className="text-[#9ca3af] mb-6 mx-auto"
+            className="text-[#9ca3af] mb-4 mx-auto"
             style={{
-              fontSize: 'clamp(0.875rem, 2vw, 1rem)',
-              lineHeight: 1.6,
+              fontSize: 'clamp(0.85rem, 1.8vw, 0.925rem)',
+              lineHeight: 1.5,
               letterSpacing: '0.01em',
-              maxWidth: "560px",
+              maxWidth: "520px",
             }}
           >
             Join 2,400+ professionals using MeetingFlow to show up sharper, 
@@ -112,14 +112,14 @@ export function CTASection() {
           </div>
           
           <div
-            className="text-[#6b7280] mt-4"
+            className="text-[#6b7280] mt-2.5"
             style={{ fontSize: 'var(--label-medium)', fontWeight: 600, letterSpacing: '0.05em' }}
           >
             macOS 13+ · 7-day trial · No card needed
           </div>
 
           {/* Stats row */}
-          <div className="mt-8 grid grid-cols-1 sm:grid-cols-3 gap-5 border-t border-[#fed104]/10 pt-6">
+          <div className="mt-5 grid grid-cols-1 sm:grid-cols-3 gap-4 border-t border-[#fed104]/10 pt-4">
             {[
               { value: "2,400+", label: "Active Professionals" },
               { value: "98%", label: "Response Accuracy" },
@@ -127,23 +127,23 @@ export function CTASection() {
             ].map((stat, i) => (
               <motion.div 
                 key={stat.label} 
-                initial={{ opacity: 0, y: 20 }}
+                initial={{ opacity: 0, y: 15 }}
                 animate={inView ? { opacity: 1, y: 0 } : {}}
-                transition={{ delay: 0.4 + (i * 0.1), duration: 0.5 }}
+                transition={{ delay: 0.3 + (i * 0.08), duration: 0.4 }}
                 className="text-center"
               >
                 <div
-                  className="text-white mb-2 tracking-tight drop-shadow-[0_0_15px_rgba(254,209,4,0.3)]"
+                  className="text-white mb-0.5 tracking-tight drop-shadow-[0_0_10px_rgba(254,209,4,0.2)]"
                   style={{
                     fontFamily: "var(--font-display)",
                     fontWeight: 800,
-                    fontSize: "clamp(1.8rem, 3vw, 2.5rem)",
+                    fontSize: "clamp(1.4rem, 2.5vw, 1.8rem)",
                   }}
                 >
                   {stat.value}
                 </div>
                 <div
-                  className="text-[#fed104] text-xs font-semibold uppercase tracking-widest"
+                  className="text-[#fed104] text-[10px] font-semibold uppercase tracking-widest opacity-90"
                   style={{ fontFamily: "var(--font-body)" }}
                 >
                   {stat.label}

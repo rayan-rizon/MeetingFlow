@@ -7,7 +7,7 @@ const companies = [
 
 export function LogoBar() {
   return (
-    <section className="bg-[#0d0d0d] border-y border-[#1a1a1a] py-10 overflow-hidden">
+    <section className="bg-[#0d0d0d] border-y border-[#1a1a1a] py-8 overflow-hidden">
       <div className="max-w-7xl mx-auto px-6 mb-6 text-center">
         <div className="flex justify-center">
           <SectionBadge>Used by professionals at</SectionBadge>

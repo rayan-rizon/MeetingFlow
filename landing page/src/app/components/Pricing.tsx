@@ -75,7 +75,7 @@ export function Pricing() {
   const titleInView = useInView(titleRef, { once: true });
 
   return (
-    <section id="pricing" className="py-28 px-6 bg-[#0d0d0d]">
+    <section id="pricing" className="py-16 px-6 bg-[#0d0d0d]">
       <div className="max-w-7xl mx-auto">
         <motion.div
           ref={titleRef}

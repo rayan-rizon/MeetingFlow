@@ -15,7 +15,7 @@ export function LiveDemo() {
   const y = useTransform(scrollYProgress, [0, 1], [100, -100]);
 
   return (
-    <section ref={sectionRef} className="relative py-32 px-6 bg-[#0a0a0a] overflow-hidden">
+    <section ref={sectionRef} className="relative py-16 px-6 bg-[#0a0a0a] overflow-hidden">
       {/* Animated background particles */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
         {[...Array(20)].map((_, i) => (

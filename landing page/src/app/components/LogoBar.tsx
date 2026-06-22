@@ -6,7 +6,7 @@ const companies = [
 
 export function LogoBar() {
   return (
-    <section className="bg-[#0d0d0d] border-y border-[#1a1a1a] py-10 overflow-hidden">
+    <section className="bg-[#0d0d0d] border-y border-[#1a1a1a] py-8 overflow-hidden">
       <div className="max-w-7xl mx-auto px-6 mb-6 text-center">
         <p
           className="text-[#4b5563] text-sm uppercase tracking-[0.2em]"

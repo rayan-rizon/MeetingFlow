@@ -135,8 +135,8 @@ export function TopNav({
         className={cn(
           "fixed top-0 left-0 right-0 z-50 transition-all duration-300",
           isScrolled 
-            ? "border-b border-white/10 bg-black/95 shadow-xl backdrop-blur-xl" 
-            : "border-b border-transparent bg-gradient-to-b from-black/90 via-black/40 to-transparent"
+            ? "bg-black/95 shadow-xl backdrop-blur-xl" 
+            : "bg-gradient-to-b from-black/90 via-black/40 to-transparent"
         )}
       >
         <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4 md:px-10 lg:px-12">

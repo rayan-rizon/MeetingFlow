@@ -36,8 +36,6 @@ export function Hero() {
   
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end start"] });
   const mockupY = useTransform(scrollYProgress, [0, 1], [0, 80]);
-  const mockupOpacity = useTransform(scrollYProgress, [0, 0.5], [1, 0]);
-  const contentOpacity = useTransform(scrollYProgress, [0, 0.3], [1, 0]);
 
   // GSAP parallax for background glows
   useEffect(() => {
@@ -98,7 +96,7 @@ export function Hero() {
     <section
       ref={ref}
       className="relative min-h-screen flex flex-col items-center justify-center overflow-hidden bg-[#080808] will-change-transform"
-      style={{ paddingTop: "96px", paddingBottom: "80px" }}
+      style={{ paddingTop: "48px", paddingBottom: "80px" }}
     >
       {/* ── Layered background glows with GSAP parallax ───────────────── */}
       <div ref={glowRef} className="pointer-events-none absolute inset-0 overflow-hidden">
@@ -140,9 +138,8 @@ export function Hero() {
         />
       </div>
 
-      <motion.div 
+      <div 
         className="relative z-10 max-w-7xl mx-auto px-6 w-full"
-        style={{ opacity: contentOpacity }}
       >
         <div className="flex flex-col items-center text-center">
           {/* Badge */}
@@ -200,7 +197,7 @@ export function Hero() {
             initial={{ opacity: 0, y: 24 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.56, duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
-            className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-14"
+            className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-6"
           >
             {/* Primary download button */}
             <a
@@ -242,44 +239,62 @@ export function Hero() {
 
           {/* Social proof strip */}
           <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.72, duration: 0.8 }}
-            className="flex flex-col sm:flex-row items-center justify-center gap-5 mb-12"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.72, duration: 0.6 }}
+            className="inline-flex items-center gap-3.5 px-4 py-2 rounded-full bg-[#111111]/60 border border-white/[0.06] backdrop-blur-md shadow-[0_8px_32px_rgba(0,0,0,0.4)] mb-6 select-none"
           >
-            <div className="flex -space-x-3">
+            {/* Avatars */}
+            <div className="flex -space-x-2">
               {[
-                { src: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=80&h=80&fit=crop", alt: "User 1" },
-                { src: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=80&h=80&fit=crop", alt: "User 2" },
-                { src: "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=80&h=80&fit=crop", alt: "User 3" },
-                { src: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=80&h=80&fit=crop", alt: "User 4" },
+                { src: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=64&h=64&fit=crop", alt: "User 1" },
+                { src: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=64&h=64&fit=crop", alt: "User 2" },
+                { src: "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=64&h=64&fit=crop", alt: "User 3" },
+                { src: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=64&h=64&fit=crop", alt: "User 4" },
               ].map((user, i) => (
-                <div key={i} className="relative w-10 h-10 rounded-full border-2 border-[#111] shadow-lg hover:scale-110 hover:z-10 transition-transform duration-300 overflow-hidden">
+                <div key={i} className="relative w-8 h-8 rounded-full border border-black/80 shadow-md hover:scale-110 hover:z-10 transition-transform duration-300 overflow-hidden">
                   <Image
                     src={user.src}
                     alt={user.alt}
                     fill
-                    sizes="40px"
+                    sizes="32px"
                     className="object-cover"
                     priority={i < 2}
                   />
                 </div>
               ))}
             </div>
-            <div className="flex flex-col items-start gap-1">
+
+            {/* Divider */}
+            <div className="h-4 w-px bg-white/10" />
+
+            {/* Rating details */}
+            <div className="flex flex-col items-start leading-tight">
               <div className="flex items-center gap-1">
-                {Array.from({ length: 5 }).map((_, i) => (
-                  <Star key={i} size={14} className="fill-[#fed104] text-[#fed104]" />
-                ))}
-                <span className="ml-1.5 text-sm font-bold text-white/90">4.9</span>
+                <span className="text-xs font-bold text-white">4.9</span>
+                <div className="flex items-center">
+                  {Array.from({ length: 5 }).map((_, i) => (
+                    <Star key={i} size={10} className="fill-[#fed104] text-[#fed104]" />
+                  ))}
+                </div>
               </div>
-              <span className="text-[#6b7280] text-sm">
-                Trusted by <span className="text-white font-semibold">2,400+</span> professionals
+              <span className="text-[10px] text-zinc-500 font-medium">
+                Trusted by <span className="text-zinc-300 font-semibold">2,400+</span> professionals
               </span>
             </div>
-            <div className="hidden sm:flex items-center gap-2 rounded-full border border-[#fed104]/20 bg-[#fed104]/5 px-4 py-2">
-              <div className="w-2 h-2 rounded-full bg-green-400 animate-pulse shadow-[0_0_8px_rgba(74,222,128,0.8)]" />
-              <span className="text-xs font-medium text-[#9ca3af]">1,240 active sessions today</span>
+
+            {/* Divider */}
+            <div className="hidden sm:block h-4 w-px bg-white/10" />
+
+            {/* Active sessions */}
+            <div className="hidden sm:flex items-center gap-2">
+              <span className="relative flex h-1.5 w-1.5">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500"></span>
+              </span>
+              <span className="text-xs font-medium text-zinc-400">
+                <span className="text-white font-semibold">1,240</span> active sessions today
+              </span>
             </div>
           </motion.div>
         </div>
@@ -291,7 +306,7 @@ export function Hero() {
           className="relative mx-auto mt-4 will-change-transform"
         >
           <motion.div
-            style={{ y: mockupY, opacity: mockupOpacity }}
+            style={{ y: mockupY }}
             className="relative"
           >
           {/* Bottom glow */}
@@ -495,7 +510,7 @@ export function Hero() {
           </div>
         </motion.div>
       </div>
-      </motion.div>
+      </div>
 
       <style>{`
         @keyframes bounce {
