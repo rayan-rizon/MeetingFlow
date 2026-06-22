@@ -34,7 +34,7 @@ coverage/
 .build/
 Packages/
 Package.pins
-Package.resolved
+# Package.resolved tracked — app needs reproducible SwiftPM dependency pins
 .swiftpm/
 DerivedData/
 *.xcodeproj/
@@ -43,7 +43,7 @@ DerivedData/
 # Rust / Cargo
 target/
 **/*.rs.bk
-Cargo.lock
+# Cargo.lock tracked — app (not lib) needs reproducible Rust dependency pins
 
 # Windows / C# / .NET
 [Bb]in/
