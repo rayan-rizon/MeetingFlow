@@ -29,7 +29,7 @@ export function AnimatedTranscription() {
             <div className="scale-75 -ml-2">
               <MicAnim />
             </div>
-            <span className="text-[#f5a40d] uppercase tracking-wider" style={{ fontSize: 'var(--label-small)', fontWeight: 700 }}>
+            <span className="text-[#fed104] uppercase tracking-wider" style={{ fontSize: 'var(--label-small)', fontWeight: 700 }}>
               Live Transcript
             </span>
           </div>
@@ -49,9 +49,9 @@ export function AnimatedTranscription() {
               className={line.isAI ? "w-full" : ""}
             >
               {line.isAI ? (
-                <div className="bg-[#f5a40d]/10 border border-[#f5a40d]/30 rounded-xl p-3 flex gap-2 items-start">
-                  <Sparkles className="text-[#f5a40d] flex-shrink-0" size={16} />
-                  <p className="text-[#f5a40d] text-sm leading-relaxed">{line.text}</p>
+                <div className="bg-[#fed104]/10 border border-[#fed104]/30 rounded-xl p-3 flex gap-2 items-start">
+                  <Sparkles className="text-[#fed104] flex-shrink-0" size={16} />
+                  <p className="text-[#fed104] text-sm leading-relaxed">{line.text}</p>
                 </div>
               ) : (
                 <div className={`flex flex-col gap-1 ${line.isUser ? "items-end" : "items-start"}`}>
@@ -61,7 +61,7 @@ export function AnimatedTranscription() {
                   <div
                     className={`rounded-lg px-3 py-2 ${
                       line.isUser
-                        ? "bg-[#f5a40d]/10 border border-[#f5a40d]/20"
+                        ? "bg-[#fed104]/10 border border-[#fed104]/20"
                         : "bg-[#161616] border border-[#252525]"
                     }`}
                   >

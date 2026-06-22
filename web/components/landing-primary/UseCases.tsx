@@ -100,7 +100,7 @@ export function UseCases() {
             Built for every{" "}
             <span
               style={{
-                background: "linear-gradient(135deg, #f6a50d, #fbbf24)",
+                background: "linear-gradient(135deg, #fff5b8 0%, #fed104 50%, #c69400 100%)",
                 WebkitBackgroundClip: "text",
                 WebkitTextFillColor: "transparent",
                 backgroundClip: "text",
@@ -119,7 +119,7 @@ export function UseCases() {
               onClick={() => setActive(c.id)}
               className={`relative flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm transition-all duration-300 ${
                 active === c.id
-                  ? "text-[#f6a50d]"
+                  ? "text-[#fed104]"
                   : "text-[#6b7280] hover:text-[#9ca3af]"
               }`}
               style={{ fontFamily: "var(--font-body)", fontWeight: 500 }}
@@ -127,7 +127,7 @@ export function UseCases() {
               {active === c.id && (
                 <motion.div
                   layoutId="activeTab"
-                  className="absolute inset-0 bg-[#f6a50d]/15 border border-[#f6a50d]/40 rounded-xl"
+                  className="absolute inset-0 bg-[#fed104]/15 border border-[#fed104]/40 rounded-xl"
                   transition={{ type: "spring", bounce: 0.2, duration: 0.6 }}
                 />
               )}
@@ -169,8 +169,8 @@ export function UseCases() {
             <ul className="space-y-3">
               {current.points.map((point) => (
                 <li key={point} className="flex items-center gap-3">
-                  <div className="w-5 h-5 rounded-full bg-[#f6a50d]/15 border border-[#f6a50d]/30 flex items-center justify-center flex-shrink-0">
-                    <div className="w-1.5 h-1.5 rounded-full bg-[#f6a50d]" />
+                  <div className="w-5 h-5 rounded-full bg-[#fed104]/15 border border-[#fed104]/30 flex items-center justify-center flex-shrink-0">
+                    <div className="w-1.5 h-1.5 rounded-full bg-[#fed104]" />
                   </div>
                   <span
                     className="text-[#9ca3af] text-sm"
@@ -186,10 +186,10 @@ export function UseCases() {
               className="mt-10 inline-flex items-center gap-2 px-4 py-3 rounded-xl text-[#1a0f00] text-sm relative overflow-hidden group/btn"
               style={{
                 width: "fit-content",
-                background: "linear-gradient(135deg, #f6a50d, #d97706)",
+                background: "linear-gradient(135deg, #fed104, #c69400)",
                 fontFamily: "var(--font-body)",
                 fontWeight: 700,
-                boxShadow: "0 8px 25px rgba(245,158,11,0.25)"
+                boxShadow: "0 8px 25px rgba(254,209,4,0.25)"
               }}
             >
               <div className="absolute inset-0 bg-white/20 translate-y-full group-hover/btn:translate-y-0 transition-transform duration-300" />
@@ -201,7 +201,7 @@ export function UseCases() {
           {/* Image */}
           <div className="relative rounded-2xl overflow-hidden border border-[#2a2a2a] shadow-2xl group" style={{ aspectRatio: "16/10" }}>
             <motion.div 
-              className="absolute inset-0 bg-gradient-to-tr from-[#f6a50d]/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 z-10 pointer-events-none"
+              className="absolute inset-0 bg-gradient-to-tr from-[#fed104]/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 z-10 pointer-events-none"
             />
             <motion.img
               initial={{ scale: 1.05 }}
@@ -223,11 +223,11 @@ export function UseCases() {
               initial={{ opacity: 0, x: -20 }}
               animate={{ opacity: 1, x: 0 }}
               transition={{ delay: 0.3, duration: 0.5 }}
-              className="absolute bottom-6 left-6 right-6 sm:right-auto sm:max-w-xs bg-[#0a0a0a]/80 backdrop-blur-md border border-[#f6a50d]/30 rounded-xl px-5 py-4 z-20 shadow-[0_10px_40px_rgba(0,0,0,0.5)]"
+              className="absolute bottom-6 left-6 right-6 sm:right-auto sm:max-w-xs bg-[#0a0a0a]/80 backdrop-blur-md border border-[#fed104]/30 rounded-xl px-5 py-4 z-20 shadow-[0_10px_40px_rgba(0,0,0,0.5)]"
             >
               <div className="flex items-center gap-2 mb-2">
-                <div className="w-2 h-2 rounded-full bg-[#f6a50d] shadow-[0_0_8px_#f6a50d] animate-pulse" />
-                <span className="text-[#f6a50d] text-xs uppercase tracking-widest" style={{ fontFamily: "var(--font-body)", fontWeight: 700 }}>
+                <div className="w-2 h-2 rounded-full bg-[#fed104] shadow-[0_0_8px_#fed104] animate-pulse" />
+                <span className="text-[#fed104] text-xs uppercase tracking-widest" style={{ fontFamily: "var(--font-body)", fontWeight: 700 }}>
                   AI Response Ready
                 </span>
               </div>

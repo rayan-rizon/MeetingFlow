@@ -3,7 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { motion, useScroll, useTransform } from "framer-motion";
-import { Apple, ArrowRight, Mic, Sparkles, Star, Zap } from "lucide-react";
+import { ArrowRight, Mic, Sparkles, Star, Zap } from "lucide-react";
 import { useEffect, useRef } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
@@ -11,7 +11,22 @@ import { appConfig } from "@/lib/config";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { SectionBadge } from "./SectionBadge";
 
-const BRAND = "#f6a50d";
+const BRAND = "#fed104";
+
+function AppleIcon({ size = 18, className = "" }: { size?: number; className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      fill="currentColor"
+      className={className}
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      <path d="M14.8 3.2c1-1.2 1.2-2.7 1-3.2-1 0-2.2.7-2.9 1.5-.9 1.2-1.1 2.6-.9 3 .6.2 2-.3 2.8-1.3ZM9.2 20c1.2 0 1.6-.8 3.2-.8 1.5 0 1.8.8 3.1.8s2.3-1.2 3-2.5c1-1.4 1.3-2.8 1.4-2.8 0 0-2.6-1.2-2.6-4.1 0-2.5 2-3.7 2.1-3.8a4.5 4.5 0 0 0-3.9-2c-1.4 0-2.6.8-3.4.8-.8 0-1.9-.8-3.2-.8-2.3 0-4.8 2-4.8 6 0 2.3 1 4.8 2 6.5 1 1.5 1.9 2.7 3 2.7Z" />
+    </svg>
+  );
+}
 
 export function Hero() {
   const ref = useRef<HTMLDivElement>(null);
@@ -147,10 +162,10 @@ export function Hero() {
             transition={{ delay: 0.28, duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
             className="text-white mb-6"
             style={{
-              fontWeight: 900,
+              fontWeight: 700,
               fontSize: "clamp(2.8rem, 7vw, 5rem)",
-              lineHeight: 1.0,
-              letterSpacing: "-0.04em",
+              lineHeight: 1.1,
+              letterSpacing: "-0.02em",
               fontFamily: "var(--font-display)",
             }}
           >
@@ -158,7 +173,7 @@ export function Hero() {
             <br />
             <span
               style={{
-                background: `linear-gradient(135deg, ${BRAND} 0%, #fbbf24 45%, #d97706 100%)`,
+                background: "linear-gradient(135deg, #fff5b8 0%, #fed104 50%, #c69400 100%)",
                 WebkitBackgroundClip: "text",
                 WebkitTextFillColor: "transparent",
                 backgroundClip: "text",
@@ -192,19 +207,19 @@ export function Hero() {
               href={primaryDownloadHref}
               target={isExternalDownload ? "_blank" : undefined}
               rel={isExternalDownload ? "noreferrer" : undefined}
-              className="group relative flex items-center gap-3 rounded-full text-[#1a0f00] overflow-hidden transition-all duration-300 hover:scale-[1.03] hover:shadow-[0_16px_48px_rgba(245,164,13,0.45)] active:scale-[0.97]"
+              className="group relative flex items-center gap-3 rounded-full text-[#1a0f00] overflow-hidden transition-all duration-300 hover:scale-[1.03] hover:shadow-[0_16px_48px_rgba(254,209,4,0.45)] active:scale-[0.97]"
               style={{
-                background: `linear-gradient(135deg, ${BRAND} 0%, #d97706 100%)`,
+                background: `linear-gradient(135deg, ${BRAND} 0%, #c69400 100%)`,
                 fontWeight: 700,
                 fontSize: "0.925rem",
                 padding: "14px 20px",
                 letterSpacing: "-0.01em",
-                boxShadow: `0 8px 32px rgba(245,164,13,0.32)`,
+                boxShadow: `0 8px 32px rgba(254,209,4,0.32)`,
               }}
             >
               {/* Sheen on hover */}
               <div className="absolute inset-0 bg-gradient-to-r from-white/0 via-white/20 to-white/0 -translate-x-full group-hover:translate-x-full transition-transform duration-700" />
-              <Apple size={18} className="relative z-10 shrink-0" />
+              <AppleIcon size={18} className="relative z-10 shrink-0" />
               <span className="relative z-10">Download for macOS</span>
               <ArrowRight size={15} className="relative z-10 transition-transform duration-300 group-hover:translate-x-1" />
               <span className="relative z-10 ml-1 rounded-full bg-black/15 px-2 py-0.5 text-xs font-semibold">Free</span>
@@ -254,7 +269,7 @@ export function Hero() {
             <div className="flex flex-col items-start gap-1">
               <div className="flex items-center gap-1">
                 {Array.from({ length: 5 }).map((_, i) => (
-                  <Star key={i} size={14} className="fill-[#f6a50d] text-[#f6a50d]" />
+                  <Star key={i} size={14} className="fill-[#fed104] text-[#fed104]" />
                 ))}
                 <span className="ml-1.5 text-sm font-bold text-white/90">4.9</span>
               </div>
@@ -262,7 +277,7 @@ export function Hero() {
                 Trusted by <span className="text-white font-semibold">2,400+</span> professionals
               </span>
             </div>
-            <div className="hidden sm:flex items-center gap-2 rounded-full border border-[#f6a50d]/20 bg-[#f6a50d]/5 px-4 py-2">
+            <div className="hidden sm:flex items-center gap-2 rounded-full border border-[#fed104]/20 bg-[#fed104]/5 px-4 py-2">
               <div className="w-2 h-2 rounded-full bg-green-400 animate-pulse shadow-[0_0_8px_rgba(74,222,128,0.8)]" />
               <span className="text-xs font-medium text-[#9ca3af]">1,240 active sessions today</span>
             </div>
@@ -282,7 +297,7 @@ export function Hero() {
           {/* Bottom glow */}
           <div
             className="absolute -bottom-12 left-1/2 -translate-x-1/2 w-3/4 h-36 opacity-40"
-            style={{ background: `linear-gradient(90deg, ${BRAND}, #d97706)`, filter: "blur(72px)" }}
+            style={{ background: `linear-gradient(90deg, ${BRAND}, #c69400)`, filter: "blur(72px)" }}
           />
           {/* Center radial glow */}
           <div
@@ -403,13 +418,13 @@ export function Hero() {
                 {/* Top accent bar */}
                 <div
                   className="absolute top-0 left-0 right-0 h-[2px]"
-                  style={{ background: `linear-gradient(90deg, ${BRAND}, #d97706)` }}
+                  style={{ background: `linear-gradient(90deg, ${BRAND}, #c69400)` }}
                 />
                 <div className="flex items-center justify-between mb-5 mt-1">
                   <div className="flex items-center gap-2">
                     <div
                       className="w-6 h-6 rounded-lg flex items-center justify-center"
-                      style={{ background: `linear-gradient(135deg, ${BRAND}, #d97706)`, boxShadow: `0 4px 12px ${BRAND}40` }}
+                      style={{ background: `linear-gradient(135deg, ${BRAND}, #c69400)`, boxShadow: `0 4px 12px ${BRAND}40` }}
                     >
                       <Sparkles size={12} className="text-[#1a0f00]" />
                     </div>
@@ -454,7 +469,7 @@ export function Hero() {
                   <button
                     className="flex-1 py-2 rounded-xl text-xs font-bold text-[#1a0f00] transition-all hover:shadow-lg"
                     style={{
-                      background: `linear-gradient(135deg, ${BRAND}, #d97706)`,
+                      background: `linear-gradient(135deg, ${BRAND}, #c69400)`,
                       boxShadow: `0 4px 16px ${BRAND}30`,
                     }}
                   >

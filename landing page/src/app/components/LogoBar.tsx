@@ -29,7 +29,7 @@ export function LogoBar() {
           {[...companies, ...companies].map((name, i) => (
             <div
               key={i}
-              className="text-[#2e2e2e] whitespace-nowrap hover:text-[#f5a40d]/40 transition-colors"
+              className="text-[#2e2e2e] whitespace-nowrap hover:text-[#fed104]/40 transition-colors"
               style={{
                 fontFamily: "var(--font-display)",
                 fontWeight: 700,

@@ -55,7 +55,7 @@ export function Privacy() {
       <div
         className="absolute right-0 top-1/2 -translate-y-1/2 w-[500px] h-[500px] rounded-full opacity-5 pointer-events-none"
         style={{
-          background: "radial-gradient(circle, #f5a40d, transparent 70%)",
+          background: "radial-gradient(circle, #fed104, transparent 70%)",
         }}
       />
 
@@ -69,7 +69,7 @@ export function Privacy() {
             transition={{ duration: 0.7 }}
           >
             <span
-              className="text-[#f5a40d] text-sm uppercase tracking-[0.2em] block mb-4"
+              className="text-[#fed104] text-sm uppercase tracking-[0.2em] block mb-4"
               style={{ fontFamily: "var(--font-body)", fontWeight: 600 }}
             >
               Privacy & Security
@@ -86,7 +86,7 @@ export function Privacy() {
               Your data stays{" "}
               <span
                 style={{
-                  background: "linear-gradient(135deg, #f5a40d, #fac842)",
+                  background: "linear-gradient(135deg, #fff5b8 0%, #fed104 50%, #c69400 100%)",
                   WebkitBackgroundClip: "text",
                   WebkitTextFillColor: "transparent",
                   backgroundClip: "text",
@@ -108,21 +108,21 @@ export function Privacy() {
               <div
                 className="w-28 h-28 rounded-2xl flex items-center justify-center"
                 style={{
-                  background: "linear-gradient(135deg, rgba(245,164,13,0.12), rgba(245,164,13,0.04))",
-                  border: "1px solid rgba(245,164,13,0.2)",
+                  background: "linear-gradient(135deg, rgba(254,209,4,0.12), rgba(254,209,4,0.04))",
+                  border: "1px solid rgba(254,209,4,0.2)",
                 }}
               >
-                <ShieldCheck size={52} className="text-[#f5a40d]" />
+                <ShieldCheck size={52} className="text-[#fed104]" />
               </div>
               <div
                 className="absolute -top-2 -right-2 w-8 h-8 rounded-full flex items-center justify-center"
-                style={{ background: "rgba(245,164,13,0.15)", border: "1px solid rgba(245,164,13,0.3)" }}
+                style={{ background: "rgba(254,209,4,0.15)", border: "1px solid rgba(254,209,4,0.3)" }}
               >
-                <Lock size={14} className="text-[#f5a40d]" />
+                <Lock size={14} className="text-[#fed104]" />
               </div>
               <div
                 className="absolute -bottom-2 -left-2 w-6 h-6 rounded-full"
-                style={{ background: "rgba(245,164,13,0.3)" }}
+                style={{ background: "rgba(254,209,4,0.3)" }}
               />
             </div>
 
@@ -130,7 +130,7 @@ export function Privacy() {
               {["GDPR", "CCPA", "SOC 2 Type II", "AES-256"].map((badge) => (
                 <span
                   key={badge}
-                  className="text-xs px-3 py-1.5 rounded-full border border-[#f5a40d]/20 text-[#f5a40d] bg-[#f5a40d]/5"
+                  className="text-xs px-3 py-1.5 rounded-full border border-[#fed104]/20 text-[#fed104] bg-[#fed104]/5"
                   style={{ fontFamily: "var(--font-body)", fontWeight: 500 }}
                 >
                   {badge}
@@ -150,13 +150,13 @@ export function Privacy() {
                   whileInView={{ opacity: 1, y: 0 }}
                   viewport={{ once: true }}
                   transition={{ duration: 0.5, delay: i * 0.08 }}
-                  className="bg-[#0f0f0f] border border-[#1a1a1a] rounded-xl p-5 hover:border-[#f5a40d]/20 transition-colors group"
+                  className="bg-[#0f0f0f] border border-[#1a1a1a] rounded-xl p-5 hover:border-[#fed104]/20 transition-colors group"
                 >
                   <div
                     className="w-9 h-9 rounded-lg flex items-center justify-center mb-3"
-                    style={{ background: "rgba(245,164,13,0.1)" }}
+                    style={{ background: "rgba(254,209,4,0.1)" }}
                   >
-                    <Icon size={16} className="text-[#f5a40d]" />
+                    <Icon size={16} className="text-[#fed104]" />
                   </div>
                   <h4
                     className="text-white mb-1.5"

@@ -8,7 +8,6 @@ import {
   RefreshCw,
   BarChart3,
   Layers,
-  Clock,
 } from "lucide-react";
 
 const features = [
@@ -18,18 +17,24 @@ const features = [
     description:
       "AI suggestions arrive before the silence gets awkward. Local audio preprocessing and model streaming minimize latency dramatically.",
     large: true,
+    accent: "#fed104",
+    accentRgb: "254, 209, 4",
   },
   {
     icon: Globe,
     title: "10+ Languages",
     description:
       "Transcribe and respond across English, Spanish, French, German, Mandarin, Japanese, and more — automatically detected.",
+    accent: "#0ea5e9",
+    accentRgb: "14, 165, 233",
   },
   {
     icon: Shield,
     title: "Privacy First",
     description:
       "All transcripts and context are encrypted. Row-level security ensures no unauthorized access. Zero third-party data sharing.",
+    accent: "#10b981",
+    accentRgb: "16, 185, 129",
   },
   {
     icon: BookOpen,
@@ -37,30 +42,32 @@ const features = [
     description:
       "Load your resume, target company, and job description. Every response reflects your professional story — not a generic template.",
     large: true,
+    accent: "#8b5cf6",
+    accentRgb: "139, 92, 246",
   },
   {
     icon: Layers,
     title: "Conversation Memory",
     description:
       "Full session history with smart compression. Last 3 turns stay verbatim; older turns are summarized to preserve context without token bloat.",
+    accent: "#6366f1",
+    accentRgb: "99, 102, 241",
   },
   {
     icon: RefreshCw,
     title: "Model Fallback",
     description:
       "If the primary AI engine stalls, MeetingFlow automatically falls back to faster, lighter models — keeping responses flowing.",
-  },
-  {
-    icon: Clock,
-    title: "Session Archives",
-    description:
-      "Every session is saved for replay and performance analysis. Learn from your best interactions and sharpen future responses.",
+    accent: "#f43f5e",
+    accentRgb: "244, 63, 94",
   },
   {
     icon: BarChart3,
     title: "Credit Dashboard",
     description:
       "Track usage in real time. Know exactly how many credits each action costs and manage your plan with full transparency.",
+    accent: "#fac842",
+    accentRgb: "250, 200, 66",
   },
 ];
 
@@ -72,8 +79,19 @@ function FeatureCard({
   index: number;
 }) {
   const ref = useRef(null);
+  const cardRef = useRef<HTMLDivElement>(null);
   const inView = useInView(ref, { once: true, margin: "-60px" });
   const Icon = feature.icon;
+
+  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    const card = cardRef.current;
+    if (!card) return;
+    const rect = card.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    card.style.setProperty("--mouse-x", `${x}px`);
+    card.style.setProperty("--mouse-y", `${y}px`);
+  };
 
   return (
     <motion.div
@@ -81,51 +99,75 @@ function FeatureCard({
       initial={{ opacity: 0, y: 40 }}
       animate={inView ? { opacity: 1, y: 0 } : {}}
       transition={{ duration: 0.55, delay: (index % 4) * 0.1, ease: "easeOut" }}
-      className={`group relative glass-card border border-[#1f1f1f] rounded-3xl p-8 hover:border-[#f5a40d]/40 transition-all duration-500 overflow-hidden ${
-        feature.large ? "md:col-span-2" : ""
+      className={`group relative ${
+        feature.large
+          ? "md:col-span-2 lg:col-span-2"
+          : (feature.title === "Usage Dashboard" || feature.title === "Credit Dashboard")
+          ? "md:col-span-2 lg:col-span-1"
+          : "md:col-span-1 lg:col-span-1"
       }`}
     >
-      {/* Hover glow */}
       <div
-        className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-700 pointer-events-none"
+        ref={cardRef}
+        onMouseMove={handleMouseMove}
+        className="h-full relative bg-gradient-to-b from-[#131418] to-[#0a0b0d] border border-white/[0.05] rounded-[2rem] p-7 transition-all duration-500 hover:-translate-y-1.5 overflow-hidden will-change-transform"
         style={{
-          background:
-            "radial-gradient(circle at 50% 0%, rgba(245,164,13,0.08), transparent 70%)",
+          boxShadow: "0 10px 40px -10px rgba(0, 0, 0, 0.7)",
         }}
-      />
-
-      <div
-        className="w-12 h-12 rounded-2xl flex items-center justify-center mb-6 border border-[#f5a40d]/20 shadow-[0_0_15px_rgba(245,164,13,0.1)] group-hover:scale-110 transition-transform duration-500"
-        style={{ background: "linear-gradient(135deg, rgba(245,164,13,0.15), rgba(217,119,6,0.05))" }}
+        onMouseEnter={(e) => {
+          e.currentTarget.style.borderColor = `rgba(${feature.accentRgb}, 0.25)`;
+          e.currentTarget.style.boxShadow = `0 10px 40px -10px rgba(0, 0, 0, 0.7), 0 0 30px rgba(${feature.accentRgb}, 0.04)`;
+        }}
+        onMouseLeave={(e) => {
+          e.currentTarget.style.borderColor = "rgba(255, 255, 255, 0.05)";
+          e.currentTarget.style.boxShadow = "0 10px 40px -10px rgba(0, 0, 0, 0.7)";
+        }}
       >
-        <Icon size={22} className="text-[#f5a40d]" />
+        {/* Spotlight radial glow */}
+        <div
+          className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none"
+          style={{
+            background: `radial-gradient(280px circle at var(--mouse-x, 0px) var(--mouse-y, 0px), rgba(${feature.accentRgb}, 0.08), transparent 70%)`,
+          }}
+        />
+
+        <div
+          className="w-11 h-11 rounded-2xl flex items-center justify-center mb-5 border transition-all duration-500 group-hover:scale-110"
+          style={{
+            background: `rgba(${feature.accentRgb}, 0.1)`,
+            borderColor: `rgba(${feature.accentRgb}, 0.25)`,
+            boxShadow: `0 0 15px rgba(${feature.accentRgb}, 0.05)`,
+          }}
+        >
+          <Icon size={20} style={{ color: feature.accent }} />
+        </div>
+        
+        <h3
+          className="text-white mb-3 tracking-wide"
+          style={{
+            fontFamily: "var(--font-display)",
+            fontWeight: 700,
+            fontSize: "1.2rem",
+          }}
+        >
+          {feature.title}
+        </h3>
+        
+        <p
+          className="text-[#9ca3af] group-hover:text-[#d1d5db] leading-relaxed transition-colors duration-300"
+          style={{ fontFamily: "var(--font-body)", fontSize: "0.95rem" }}
+        >
+          {feature.description}
+        </p>
+
+        {/* Corner accent */}
+        <div
+          className="absolute bottom-0 right-0 w-24 h-24 opacity-0 group-hover:opacity-100 transition-opacity duration-700 pointer-events-none"
+          style={{
+            background: `radial-gradient(circle at bottom right, rgba(${feature.accentRgb}, 0.15), transparent 70%)`,
+          }}
+        />
       </div>
-
-      <h3
-        className="text-white mb-3 tracking-wide"
-        style={{
-          fontFamily: "var(--font-display)",
-          fontWeight: 700,
-          fontSize: "1.15rem",
-        }}
-      >
-        {feature.title}
-      </h3>
-      <p
-        className="text-[#8a8f98] leading-relaxed"
-        style={{ fontFamily: "var(--font-body)", fontSize: "0.95rem" }}
-      >
-        {feature.description}
-      </p>
-
-      {/* Corner accent */}
-      <div
-        className="absolute bottom-0 right-0 w-24 h-24 opacity-0 group-hover:opacity-100 transition-opacity duration-700 pointer-events-none"
-        style={{
-          background:
-            "radial-gradient(circle at bottom right, rgba(245,164,13,0.2), transparent 70%)",
-        }}
-      />
     </motion.div>
   );
 }
@@ -149,7 +191,7 @@ export function Features() {
           className="text-center mb-16"
         >
           <span
-            className="text-[#f5a40d] text-sm uppercase tracking-[0.2em] block mb-4"
+            className="text-[#fed104] text-sm uppercase tracking-[0.2em] block mb-4"
             style={{ fontFamily: "var(--font-body)", fontWeight: 600 }}
           >
             Features
@@ -166,7 +208,7 @@ export function Features() {
             <br />
             <span
               style={{
-                background: "linear-gradient(135deg, #f5a40d, #fac842)",
+                background: "linear-gradient(135deg, #fff5b8 0%, #fed104 50%, #c69400 100%)",
                 WebkitBackgroundClip: "text",
                 WebkitTextFillColor: "transparent",
                 backgroundClip: "text",
@@ -184,7 +226,7 @@ export function Features() {
           </p>
         </motion.div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {features.map((feature, i) => (
             <FeatureCard key={feature.title} feature={feature} index={i} />
           ))}

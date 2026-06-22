@@ -1,6 +1,6 @@
 import { motion } from "framer-motion";
 
-export function MicAnim({ color = "#f5a40d" }: { color?: string }) {
+export function MicAnim({ color = "#fed104" }: { color?: string }) {
   return (
     <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <motion.path
@@ -38,7 +38,7 @@ export function MicAnim({ color = "#f5a40d" }: { color?: string }) {
   );
 }
 
-export function FileAnim({ color = "#f5a40d" }: { color?: string }) {
+export function FileAnim({ color = "#fed104" }: { color?: string }) {
   return (
     <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z" />
@@ -65,7 +65,7 @@ export function FileAnim({ color = "#f5a40d" }: { color?: string }) {
   );
 }
 
-export function CpuAnim({ color = "#f5a40d" }: { color?: string }) {
+export function CpuAnim({ color = "#fed104" }: { color?: string }) {
   return (
     <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <rect x="4" y="4" width="16" height="16" rx="2" ry="2" />
@@ -91,7 +91,7 @@ export function CpuAnim({ color = "#f5a40d" }: { color?: string }) {
   );
 }
 
-export function EyeAnim({ color = "#f5a40d" }: { color?: string }) {
+export function EyeAnim({ color = "#fed104" }: { color?: string }) {
   return (
     <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />

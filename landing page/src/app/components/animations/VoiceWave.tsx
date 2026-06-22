@@ -6,7 +6,7 @@ export function VoiceWave() {
       {[...Array(6)].map((_, i) => (
         <motion.div
           key={i}
-          className="w-1 rounded-full bg-[#f5a40d]"
+          className="w-1 rounded-full bg-[#fed104]"
           animate={{
             height: ["20%", "70%", "30%", "90%", "20%"],
             opacity: [0.3, 1, 0.5, 1, 0.3],
@@ -18,7 +18,7 @@ export function VoiceWave() {
             ease: "easeInOut",
           }}
           style={{
-            boxShadow: "0 0 10px rgba(245,164,13,0.3)",
+            boxShadow: "0 0 10px rgba(254,209,4,0.3)",
           }}
         />
       ))}
@@ -33,7 +33,7 @@ export function FluidWave() {
         <motion.path
           key={i}
           fill="none"
-          stroke="#f5a40d"
+          stroke="#fed104"
           strokeWidth="1.5"
           strokeOpacity={0.15 + (i * 0.1)}
           initial={{ d: "M0 20 Q 50 20 100 20 T 200 20" }}

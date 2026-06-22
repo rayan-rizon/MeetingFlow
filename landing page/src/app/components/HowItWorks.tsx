@@ -10,7 +10,7 @@ const steps = [
     description:
       "MeetingFlow continuously captures meeting audio using local voice activity detection, minimizing latency while prioritizing your privacy.",
     detail: "Local VAD processing • Noise reduction • Multi-language support",
-    color: "#f5a40d",
+    color: "#fed104",
   },
   {
     icon: FileAnim,
@@ -28,7 +28,7 @@ const steps = [
     description:
       "Gemini models craft contextual responses tailored to your resume, target role, and the conversation history — arriving in 2–3 seconds.",
     detail: "Gemini Pro/Flash • Context-aware • Conversation memory",
-    color: "#f5a40d",
+    color: "#fed104",
   },
   {
     icon: EyeAnim,
@@ -37,7 +37,7 @@ const steps = [
     description:
       "Overlay suggestions appear instantly — discreet, on-screen prompts you can read during the conversation without breaking eye contact.",
     detail: "Floating overlay • One-click copy • Regenerate on demand",
-    color: "#f5a40d",
+    color: "#fed104",
   },
 ];
 
@@ -61,20 +61,20 @@ function StepCard({ step, index }: { step: typeof steps[0]; index: number }) {
             className="h-px w-full"
             style={{
               background:
-                "linear-gradient(to right, rgba(245,164,13,0.4), rgba(245,164,13,0.05))",
+                "linear-gradient(to right, rgba(254,209,4,0.4), rgba(254,209,4,0.05))",
             }}
           />
         </div>
       )}
 
       <div
-        className="relative z-10 bg-gradient-to-b from-[#111] to-[#0a0a0a] border border-[#1f1f1f] rounded-3xl p-8 hover:border-[#f5a40d]/40 transition-all duration-500 cursor-default group-hover:-translate-y-2"
+        className="relative z-10 bg-gradient-to-b from-[#111] to-[#0a0a0a] border border-[#1f1f1f] rounded-3xl p-8 hover:border-[#fed104]/40 transition-all duration-500 cursor-default group-hover:-translate-y-2"
         style={{
           boxShadow: "0 10px 40px rgba(0,0,0,0.5)",
         }}
         onMouseEnter={(e) => {
           (e.currentTarget as HTMLElement).style.boxShadow =
-            "0 20px 60px rgba(245,164,13,0.12)";
+            "0 20px 60px rgba(254,209,4,0.12)";
         }}
         onMouseLeave={(e) => {
           (e.currentTarget as HTMLElement).style.boxShadow = "0 10px 40px rgba(0,0,0,0.5)";
@@ -126,7 +126,7 @@ function StepCard({ step, index }: { step: typeof steps[0]; index: number }) {
             <span
               key={tag}
               className="px-3 py-1.5 rounded-md bg-[#161616] border border-[#252525] text-[#6b7280]"
-              style={{ fontSize: 'var(--label-medium)', fontWeight: 700, letterSpacing: '0.05em' }}
+              style={{ fontSize: 'var(--label-medium)', fontWeight: 500, letterSpacing: '0.05em' }}
             >
               {tag}
             </span>
@@ -152,8 +152,8 @@ export function HowItWorks() {
           className="text-center mb-16"
         >
           <span
-            className="text-[#f5a40d] uppercase block mb-4"
-            style={{ fontSize: 'var(--label-large)', fontWeight: 700, letterSpacing: '0.2em' }}
+            className="text-[#fed104] uppercase block mb-4"
+            style={{ fontSize: 'var(--label-large)', fontWeight: 500, letterSpacing: '0.2em' }}
           >
             How It Works
           </span>
@@ -168,7 +168,7 @@ export function HowItWorks() {
           >
             Four steps to{" "}
             <span style={{
-              background: "linear-gradient(135deg, #f5a40d, #fac842)",
+              background: "linear-gradient(135deg, #fff5b8 0%, #fed104 50%, #c69400 100%)",
               WebkitBackgroundClip: "text",
               WebkitTextFillColor: "transparent",
               backgroundClip: "text",
@@ -201,13 +201,13 @@ export function HowItWorks() {
         >
           <div className="flex items-center justify-between mb-2">
             <span className="text-[#4b5563] text-xs" style={{ fontFamily: "var(--font-body)" }}>Meeting starts</span>
-            <span className="text-[#f5a40d] text-xs" style={{ fontFamily: "var(--font-body)" }}>Response in ~2-3s</span>
+            <span className="text-[#fed104] text-xs" style={{ fontFamily: "var(--font-body)" }}>Response in ~2-3s</span>
           </div>
           <div className="h-1.5 bg-[#1a1a1a] rounded-full overflow-hidden">
             <motion.div
               className="h-full rounded-full"
               style={{
-                background: "linear-gradient(to right, #f5a40d, #fac842, #f5a40d)",
+                background: "linear-gradient(to right, #fff5b8, #fed104, #c69400)",
               }}
               initial={{ width: "0%" }}
               whileInView={{ width: "100%" }}

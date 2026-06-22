@@ -13,7 +13,7 @@ const steps = [
     title: "Listen",
     description:
       "MeetingFlow continuously captures meeting audio using local voice activity detection, minimizing latency while prioritizing your privacy.",
-    color: "#f6a50d",
+    color: "#fed104",
   },
   {
     icon: FileText,
@@ -21,7 +21,7 @@ const steps = [
     title: "Transcribe",
     description:
       "Powered by Whisper AI, speech is converted to text in real time. Cloud transcription adds precision for complex terminology.",
-    color: "#fbbf24",
+    color: "#fac842",
   },
   {
     icon: Cpu,
@@ -29,7 +29,7 @@ const steps = [
     title: "Generate",
     description:
       "Gemini models craft contextual responses tailored to your resume, target role, and the conversation history — arriving in 2–3 seconds.",
-    color: "#d97706",
+    color: "#fed104",
   },
   {
     icon: Eye,
@@ -37,7 +37,7 @@ const steps = [
     title: "Display",
     description:
       "Overlay suggestions appear instantly — discreet, on-screen prompts you can read during the conversation without breaking eye contact.",
-    color: "#f6a50d",
+    color: "#fed104",
   },
 ];
 
@@ -88,7 +88,7 @@ function StepCard({ step, index }: { step: typeof steps[0]; index: number }) {
             transition={{ duration: 0.8, delay: index * 0.15 + 0.3, ease: "easeOut" }}
             className="h-px w-full origin-left"
             style={{
-              background: "linear-gradient(to right, rgba(245,158,11,0.4), rgba(245,158,11,0.05))",
+              background: "linear-gradient(to right, rgba(254,209,4,0.4), rgba(254,209,4,0.05))",
             }}
           />
         </div>
@@ -96,13 +96,13 @@ function StepCard({ step, index }: { step: typeof steps[0]; index: number }) {
 
       <div
         ref={cardRef}
-        className="relative z-10 bg-gradient-to-b from-[#111] to-[#0a0a0a] border border-[#1f1f1f] rounded-3xl p-6 hover:border-[#f6a50d]/40 transition-all duration-500 cursor-default will-change-transform hover:-translate-y-2"
+        className="relative z-10 bg-gradient-to-b from-[#111] to-[#0a0a0a] border border-[#1f1f1f] rounded-3xl p-6 hover:border-[#fed104]/40 transition-all duration-500 cursor-default will-change-transform hover:-translate-y-2"
         style={{
           boxShadow: "0 10px 40px rgba(0,0,0,0.5)",
         }}
         onMouseEnter={(e) => {
           (e.currentTarget as HTMLElement).style.boxShadow =
-            "0 20px 60px rgba(245,158,11,0.12)";
+            "0 20px 60px rgba(254,209,4,0.12)";
         }}
         onMouseLeave={(e) => {
           (e.currentTarget as HTMLElement).style.boxShadow = "0 10px 40px rgba(0,0,0,0.5)";
@@ -177,7 +177,7 @@ export function HowItWorks() {
           >
             Four steps to{" "}
             <span style={{
-              background: "linear-gradient(135deg, #f6a50d, #fbbf24)",
+              background: "linear-gradient(135deg, #fff5b8 0%, #fed104 50%, #c69400 100%)",
               WebkitBackgroundClip: "text",
               WebkitTextFillColor: "transparent",
               backgroundClip: "text",

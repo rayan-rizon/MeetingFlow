@@ -86,7 +86,7 @@ export function Privacy() {
       <div
         className="absolute right-0 top-1/2 -translate-y-1/2 w-[500px] h-[500px] rounded-full opacity-5 pointer-events-none"
         style={{
-          background: "radial-gradient(circle, #f6a50d, transparent 70%)",
+          background: "radial-gradient(circle, #fed104, transparent 70%)",
         }}
       />
 
@@ -114,7 +114,7 @@ export function Privacy() {
               Your data stays{" "}
               <span
                 style={{
-                  background: "linear-gradient(135deg, #f6a50d, #fbbf24)",
+                  background: "linear-gradient(135deg, #fff5b8 0%, #fed104 50%, #c69400 100%)",
                   WebkitBackgroundClip: "text",
                   WebkitTextFillColor: "transparent",
                   backgroundClip: "text",
@@ -137,15 +137,15 @@ export function Privacy() {
                 {/* Animated outer ring */}
                 <motion.div
                   className="absolute inset-0 rounded-3xl"
-                  style={{ border: "1px solid rgba(245,158,11,0.15)" }}
+                  style={{ border: "1px solid rgba(254,209,4,0.15)" }}
                   animate={{ scale: [1, 1.05, 1], opacity: [0.5, 1, 0.5] }}
                   transition={{ duration: 3, repeat: Infinity, ease: "easeInOut" }}
                 />
                 <motion.div
                   className="w-32 h-32 rounded-2xl flex items-center justify-center relative"
                   style={{
-                    background: "linear-gradient(135deg, rgba(245,158,11,0.15), rgba(245,158,11,0.05))",
-                    border: "1px solid rgba(245,158,11,0.25)",
+                    background: "linear-gradient(135deg, rgba(254,209,4,0.15), rgba(254,209,4,0.05))",
+                    border: "1px solid rgba(254,209,4,0.25)",
                   }}
                   whileHover={{ scale: 1.05 }}
                   transition={{ type: "spring", stiffness: 300 }}
@@ -154,34 +154,34 @@ export function Privacy() {
                     animate={{ rotate: [0, 5, -5, 0] }}
                     transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
                   >
-                    <ShieldCheck size={56} className="text-[#f6a50d]" />
+                    <ShieldCheck size={56} className="text-[#fed104]" />
                   </motion.div>
                 </motion.div>
                 
                 {/* Floating lock icon */}
                 <motion.div
                   className="absolute -top-3 -right-3 w-10 h-10 rounded-full flex items-center justify-center"
-                  style={{ background: "rgba(245,158,11,0.2)", border: "1px solid rgba(245,158,11,0.4)" }}
+                  style={{ background: "rgba(254,209,4,0.2)", border: "1px solid rgba(254,209,4,0.4)" }}
                   animate={{ y: [0, -4, 0], scale: [1, 1.1, 1] }}
                   transition={{ duration: 2.5, repeat: Infinity, ease: "easeInOut" }}
                 >
-                  <Lock size={16} className="text-[#f6a50d]" />
+                  <Lock size={16} className="text-[#fed104]" />
                 </motion.div>
                 
                 {/* Floating accent dots */}
                 <motion.div
                   className="absolute -bottom-2 -left-2 w-8 h-8 rounded-full"
-                  style={{ background: "rgba(245,158,11,0.35)" }}
+                  style={{ background: "rgba(254,209,4,0.35)" }}
                   animate={{ scale: [1, 1.2, 1], opacity: [0.5, 0.8, 0.5] }}
                   transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
                 />
                 <motion.div
-                  className="absolute top-1/2 -right-4 w-3 h-3 rounded-full bg-[#f6a50d]"
+                  className="absolute top-1/2 -right-4 w-3 h-3 rounded-full bg-[#fed104]"
                   animate={{ y: [0, -8, 0], opacity: [0.4, 1, 0.4] }}
                   transition={{ duration: 3, repeat: Infinity, ease: "easeInOut", delay: 0.5 }}
                 />
                 <motion.div
-                  className="absolute -left-4 top-1/3 w-2 h-2 rounded-full bg-[#f6a50d]"
+                  className="absolute -left-4 top-1/3 w-2 h-2 rounded-full bg-[#fed104]"
                   animate={{ y: [0, 6, 0], opacity: [0.3, 0.8, 0.3] }}
                   transition={{ duration: 2.8, repeat: Infinity, ease: "easeInOut", delay: 1 }}
                 />
@@ -192,7 +192,7 @@ export function Privacy() {
               {["GDPR", "CCPA", "SOC 2 Type II", "AES-256"].map((badge) => (
                 <span
                   key={badge}
-                  className="text-xs px-3 py-1.5 rounded-full border border-[#f6a50d]/20 text-[#f6a50d] bg-[#f6a50d]/5"
+                  className="text-xs px-3 py-1.5 rounded-full border border-[#fed104]/20 text-[#fed104] bg-[#fed104]/5"
                   style={{ fontFamily: "var(--font-body)", fontWeight: 500 }}
                 >
                   {badge}
@@ -213,15 +213,15 @@ export function Privacy() {
                   viewport={{ once: true }}
                   transition={{ duration: 0.5, delay: i * 0.08 }}
                   whileHover={{ y: -4, transition: { duration: 0.2 } }}
-                  className="privacy-card group relative bg-gradient-to-b from-[#111] to-[#0a0a0a] border border-[#1f1f1f] rounded-2xl p-6 hover:border-[#f6a50d]/30 transition-all duration-500 overflow-hidden"
+                  className="privacy-card group relative bg-gradient-to-b from-[#111] to-[#0a0a0a] border border-[#1f1f1f] rounded-2xl p-6 hover:border-[#fed104]/30 transition-all duration-500 overflow-hidden"
                 >
                   <motion.div
                     className="w-10 h-10 rounded-xl flex items-center justify-center mb-3"
-                    style={{ background: "rgba(245,158,11,0.1)" }}
+                    style={{ background: "rgba(254,209,4,0.1)" }}
                     whileHover={{ scale: 1.1, rotate: 5 }}
                     transition={{ type: "spring", stiffness: 400 }}
                   >
-                    <Icon size={18} className="text-[#f6a50d]" />
+                    <Icon size={18} className="text-[#fed104]" />
                   </motion.div>
                   <h4
                     className="text-white mb-1.5"

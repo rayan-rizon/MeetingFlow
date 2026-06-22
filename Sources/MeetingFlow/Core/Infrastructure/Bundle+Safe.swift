@@ -19,7 +19,7 @@ extension Bundle {
             Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/\(bundleName)"),
             
             // 4. Default build path (for development runs via swift run/build)
-            URL(fileURLWithPath: "/Users/rayanrizon/Desktop/New Project/Interview Ai/.build/arm64-apple-macosx/debug/\(bundleName)")
+            URL(fileURLWithPath: "/Users/rayanrizon/Desktop/New Project/Meeting Flow/.build/arm64-apple-macosx/debug/\(bundleName)")
         ].compactMap { $0 }
 
         for url in candidates {
@@ -28,8 +28,6 @@ extension Bundle {
             }
         }
 
-        // Final fallback: try the generated module accessor if we absolutely have to.
-        // NOTE: This might crash, but we've exhausted other safe options.
-        return Bundle.module
+        return Bundle.main
     }
 }

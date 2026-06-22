@@ -21,7 +21,7 @@ export function LiveDemo() {
         {[...Array(20)].map((_, i) => (
           <motion.div
             key={i}
-            className="absolute w-1 h-1 bg-[#f5a40d] rounded-full"
+            className="absolute w-1 h-1 bg-[#fed104] rounded-full"
             style={{
               left: `${Math.random() * 100}%`,
               top: `${Math.random() * 100}%`,
@@ -46,7 +46,7 @@ export function LiveDemo() {
       >
         <div
           style={{
-            background: "radial-gradient(circle, #f5a40d 0%, transparent 70%)",
+            background: "radial-gradient(circle, #fed104 0%, transparent 70%)",
           }}
           className="w-full h-full"
         />
@@ -64,12 +64,12 @@ export function LiveDemo() {
             initial={{ opacity: 0, scale: 0.9 }}
             animate={inView ? { opacity: 1, scale: 1 } : {}}
             transition={{ delay: 0.2, duration: 0.5 }}
-            className="inline-flex items-center gap-2 bg-[#f5a40d]/10 border border-[#f5a40d]/30 rounded-full px-4 py-1.5 mb-6"
+            className="inline-flex items-center gap-2 bg-[#fed104]/10 border border-[#fed104]/30 rounded-full px-4 py-1.5 mb-6"
           >
-            <span className="w-2 h-2 rounded-full bg-[#f5a40d] animate-pulse" />
+            <span className="w-2 h-2 rounded-full bg-[#fed104] animate-pulse" />
             <span
-              className="text-[#f5a40d] uppercase"
-              style={{ fontSize: 'var(--label-large)', fontWeight: 700, letterSpacing: '0.05em' }}
+              className="text-[#fed104] uppercase"
+              style={{ fontSize: 'var(--label-large)', fontWeight: 500, letterSpacing: '0.05em' }}
             >
               See It In Action
             </span>
@@ -87,7 +87,7 @@ export function LiveDemo() {
             AI that{" "}
             <span
               style={{
-                background: "linear-gradient(135deg, #f5a40d 0%, #fac842 50%, #f5a40d 100%)",
+                background: "linear-gradient(135deg, #fff5b8 0%, #fed104 50%, #c69400 100%)",
                 WebkitBackgroundClip: "text",
                 WebkitTextFillColor: "transparent",
                 backgroundClip: "text",
@@ -126,8 +126,8 @@ export function LiveDemo() {
             transition={{ delay: 0.8, duration: 0.6 }}
             className="absolute -left-4 top-1/4 hidden lg:block"
           >
-            <div className="bg-[#0a0a0a] border border-[#f5a40d]/30 rounded-xl p-3 shadow-[0_0_30px_rgba(245,164,13,0.15)]">
-              <div className="text-[#f5a40d] mb-1" style={{ fontSize: 'var(--label-small)', fontWeight: 700 }}>
+            <div className="bg-[#0a0a0a] border border-[#fed104]/30 rounded-xl p-3 shadow-[0_0_30px_rgba(254,209,4,0.15)]">
+              <div className="text-[#fed104] mb-1" style={{ fontSize: 'var(--label-small)', fontWeight: 700 }}>
                 ⚡ 2.1s
               </div>
               <div className="text-[#6b7280]" style={{ fontSize: 'var(--label-small)' }}>
@@ -142,8 +142,8 @@ export function LiveDemo() {
             transition={{ delay: 1, duration: 0.6 }}
             className="absolute -right-4 top-2/3 hidden lg:block"
           >
-            <div className="bg-[#0a0a0a] border border-[#f5a40d]/30 rounded-xl p-3 shadow-[0_0_30px_rgba(245,164,13,0.15)]">
-              <div className="text-[#f5a40d] mb-1" style={{ fontSize: 'var(--label-small)', fontWeight: 700 }}>
+            <div className="bg-[#0a0a0a] border border-[#fed104]/30 rounded-xl p-3 shadow-[0_0_30px_rgba(254,209,4,0.15)]">
+              <div className="text-[#fed104] mb-1" style={{ fontSize: 'var(--label-small)', fontWeight: 700 }}>
                 🔒 100%
               </div>
               <div className="text-[#6b7280]" style={{ fontSize: 'var(--label-small)' }}>

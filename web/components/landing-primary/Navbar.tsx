@@ -4,10 +4,11 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, motion, useScroll, useMotionValueEvent } from "framer-motion";
-import { Menu, X, Zap } from "lucide-react";
+import { Menu, X } from "lucide-react";
 import { appConfig } from "@/lib/config";
+import { BrandLogo } from "@/components/brand-logo";
 
-const BRAND = "#f6a50d";
+const BRAND = "#fed104";
 
 const links = [
   { label: "Features", href: "/#features" },
@@ -89,29 +90,20 @@ export function Navbar() {
       className="fixed top-0 left-0 right-0 z-50 transition-all duration-300"
       style={{
         background: scrolled
-          ? "rgba(8,8,8,0.85)"
-          : "rgba(8,8,8,0.4)",
+          ? "rgba(4,4,4,0.95)"
+          : "linear-gradient(to bottom, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.3) 60%, rgba(0,0,0,0) 100%)",
         backdropFilter: "blur(24px) saturate(180%)",
-        borderBottom: scrolled ? "1px solid rgba(245,164,13,0.15)" : "1px solid rgba(255,255,255,0.05)",
+        borderBottom: scrolled ? "1px solid rgba(254, 209, 4, 0.15)" : "1px solid transparent",
       }}
     >
       <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
 
-        {/* Logo */}
-        <Link href="/" className="flex items-center gap-2.5 group">
-          <div
-            className="w-8 h-8 rounded-xl flex items-center justify-center transition-all duration-300 group-hover:scale-110"
-            style={{
-              background: `linear-gradient(135deg, ${BRAND}, #d97706)`,
-              boxShadow: `0 4px 16px ${BRAND}40`,
-            }}
-          >
-            <Zap size={15} className="text-black fill-black" />
-          </div>
-          <span className="text-white font-bold" style={{ fontSize: "1.15rem" }}>
-            Meeting<span style={{ color: BRAND }}>Flow</span>
-          </span>
-        </Link>
+        <BrandLogo
+          href="/"
+          className="flex items-center gap-2.5 group"
+          iconClassName="h-8 w-8 transition-transform duration-300 group-hover:scale-110"
+          textClassName="text-white font-bold"
+        />
 
         {/* Desktop links */}
         <div className="hidden md:flex items-center gap-2">
@@ -124,10 +116,10 @@ export function Navbar() {
                 href={link.href}
                 onMouseEnter={() => setHoveredLink(link.label)}
                 onMouseLeave={() => setHoveredLink(null)}
-                className={`relative px-5 py-2.5 rounded-full font-medium transition-colors duration-200 group overflow-hidden ${
+                className={`relative px-5 py-2.5 rounded-full font-semibold transition-colors duration-200 group overflow-hidden ${
                   active
-                    ? "text-white"
-                    : "text-[#9ca3af] hover:text-white"
+                    ? "text-white font-bold"
+                    : "text-[#d1d5db] hover:text-white"
                 }`}
                 style={{ fontSize: "0.95rem" }}
               >
@@ -166,7 +158,7 @@ export function Navbar() {
         <div className="hidden md:flex items-center gap-3">
           <Link
             href={utilityLink.href}
-            className="inline-flex h-10 items-center rounded-full border border-[#f6a50d]/25 bg-white/[0.04] px-5 text-sm font-semibold tracking-wide text-white/75 transition-all duration-200 hover:border-[#f6a50d]/40 hover:bg-white/[0.08] hover:text-white"
+            className="inline-flex h-10 items-center rounded-full border border-[#fed104]/25 bg-white/[0.04] px-5 text-sm font-semibold tracking-wide text-white/75 transition-all duration-200 hover:border-[#fed104]/40 hover:bg-white/[0.08] hover:text-white"
           >
             {utilityLink.label}
           </Link>
@@ -176,7 +168,7 @@ export function Navbar() {
             rel={isExternalDownload ? "noreferrer" : undefined}
             className="inline-flex h-10 items-center rounded-full px-6 text-sm font-bold tracking-wide text-[#1a0f00] transition-all duration-200 hover:scale-[1.03] hover:shadow-xl active:scale-[0.97]"
             style={{
-              background: `linear-gradient(135deg, ${BRAND}, #d97706)`,
+              background: `linear-gradient(135deg, ${BRAND}, #c69400)`,
               boxShadow: `0 4px 18px ${BRAND}38`,
             }}
           >
@@ -210,7 +202,7 @@ export function Navbar() {
                 <a
                   key={link.label}
                   href={link.href}
-                  className="text-[#9ca3af] hover:text-white transition-colors py-1 font-medium"
+                  className="text-[#d1d5db] hover:text-white transition-colors py-1 font-semibold"
                   onClick={() => setMobileOpen(false)}
                   style={{ fontSize: "0.95rem" }}
                 >
@@ -231,7 +223,7 @@ export function Navbar() {
                 rel={isExternalDownload ? "noreferrer" : undefined}
                 onClick={() => setMobileOpen(false)}
                 className="inline-flex h-11 w-full items-center justify-center rounded-full text-sm font-bold tracking-wide text-black transition-all hover:scale-[1.02]"
-                style={{ background: `linear-gradient(135deg, ${BRAND}, #d97706)` }}
+                style={{ background: `linear-gradient(135deg, ${BRAND}, #c69400)` }}
               >
                 Download Free
               </a>

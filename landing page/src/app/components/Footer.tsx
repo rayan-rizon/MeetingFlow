@@ -1,4 +1,5 @@
-import { Zap, Twitter, Github, Linkedin } from "lucide-react";
+import { Twitter, Github, Linkedin } from "lucide-react";
+import { BrandLogo } from "./BrandLogo";
 
 const footerLinks = {
   Product: ["Features", "How It Works", "Pricing", "Changelog", "Roadmap"],
@@ -14,17 +15,7 @@ export function Footer() {
         <div className="grid grid-cols-2 md:grid-cols-5 gap-10 mb-14">
           {/* Brand */}
           <div className="col-span-2 md:col-span-1">
-            <div className="flex items-center gap-2.5 mb-4">
-              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#f5a40d] to-[#f5a40d] flex items-center justify-center">
-                <Zap size={15} className="text-black fill-black" />
-              </div>
-              <span
-                className="text-white"
-                style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: "1.1rem" }}
-              >
-                Meeting<span className="text-[#f5a40d]">Flow</span>
-              </span>
-            </div>
+            <BrandLogo className="mb-4 flex items-center gap-2.5" />
             <p
               className="text-[#6b7280] leading-relaxed mb-6"
               style={{ fontSize: 'var(--body-small)' }}
@@ -35,7 +26,7 @@ export function Footer() {
               {[Twitter, Github, Linkedin].map((Icon, i) => (
                 <button
                   key={i}
-                  className="w-9 h-9 rounded-lg border border-[#1f1f1f] flex items-center justify-center text-[#6b7280] hover:text-[#f5a40d] hover:border-[#f5a40d]/30 transition-colors"
+                  className="w-9 h-9 rounded-lg border border-[#1f1f1f] flex items-center justify-center text-[#6b7280] hover:text-[#fed104] hover:border-[#fed104]/30 transition-colors"
                 >
                   <Icon size={15} />
                 </button>
@@ -61,7 +52,7 @@ export function Footer() {
                   <li key={link}>
                     <a
                       href="#"
-                      className="text-[#6b7280] hover:text-[#f5a40d] transition-colors"
+                      className="text-[#6b7280] hover:text-[#fed104] transition-colors"
                       style={{ fontSize: 'var(--body-small)' }}
                     >
                       {link}

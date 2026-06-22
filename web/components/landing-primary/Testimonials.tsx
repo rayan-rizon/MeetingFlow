@@ -117,7 +117,7 @@ export function Testimonials() {
             <br />
             <span
               style={{
-                background: "linear-gradient(135deg, #f6a50d, #fbbf24)",
+                background: "linear-gradient(135deg, #fff5b8 0%, #fed104 50%, #c69400 100%)",
                 WebkitBackgroundClip: "text",
                 WebkitTextFillColor: "transparent",
                 backgroundClip: "text",
@@ -144,12 +144,12 @@ export function Testimonials() {
             {[...testimonials, ...testimonials].map((t, i) => (
               <div
                 key={`${t.name}-${i}`}
-                className="w-[380px] flex-shrink-0 bg-[#0f0f0f] border border-[#1a1a1a] rounded-2xl p-7 hover:border-[#f6a50d]/30 hover:shadow-[0_0_30px_rgba(245,158,11,0.05)] transition-all duration-300 group"
+                className="w-[380px] flex-shrink-0 bg-[#0f0f0f] border border-[#1a1a1a] rounded-2xl p-7 hover:border-[#fed104]/30 hover:shadow-[0_0_30px_rgba(254,209,4,0.05)] transition-all duration-300 group"
               >
                 {/* Stars */}
                 <div className="flex gap-1 mb-5">
                   {Array.from({ length: t.stars }).map((_, j) => (
-                    <Star key={j} size={14} className="fill-[#f6a50d] text-[#f6a50d]" />
+                    <Star key={j} size={14} className="fill-[#fed104] text-[#fed104]" />
                   ))}
                 </div>
 
@@ -161,7 +161,7 @@ export function Testimonials() {
                 </p>
 
                 <div className="flex items-center gap-4">
-                  <div className="relative w-12 h-12 rounded-full overflow-hidden border-2 border-[#1f1f1f] group-hover:border-[#f6a50d]/50 transition-colors">
+                  <div className="relative w-12 h-12 rounded-full overflow-hidden border-2 border-[#1f1f1f] group-hover:border-[#fed104]/50 transition-colors">
                     <Image
                       src={t.avatar}
                       alt={t.name}
@@ -205,7 +205,7 @@ export function Testimonials() {
               {/* Stars */}
               <div className="flex gap-1 mb-4">
                 {Array.from({ length: t.stars }).map((_, j) => (
-                  <Star key={j} size={14} className="fill-[#f6a50d] text-[#f6a50d]" />
+                  <Star key={j} size={14} className="fill-[#fed104] text-[#fed104]" />
                 ))}
               </div>
 

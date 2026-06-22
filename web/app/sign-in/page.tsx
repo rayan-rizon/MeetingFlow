@@ -7,7 +7,7 @@ import { AuthForm } from "@/components/auth/auth-form";
 import { Footer } from "@/components/landing-primary/Footer";
 import { createClient } from "@/lib/supabase/client";
 
-const BRAND = "#f6a50d";
+const BRAND = "#fed104";
 
 const containerVariants = {
   hidden: { opacity: 0 },
@@ -142,7 +142,7 @@ export default function SignInPage() {
                 <br />
                 <span
                   style={{
-                    background: `linear-gradient(135deg, ${BRAND} 0%, #fbbf24 50%, #d97706 100%)`,
+                    background: "linear-gradient(135deg, #fff5b8 0%, #fed104 50%, #c69400 100%)",
                     WebkitBackgroundClip: "text",
                     WebkitTextFillColor: "transparent",
                     backgroundClip: "text",

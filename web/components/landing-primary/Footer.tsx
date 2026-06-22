@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { motion, useInView } from "framer-motion";
 import { useRef } from "react";
-import { Github, Linkedin, Twitter, Zap } from "lucide-react";
+import { Github, Linkedin, Twitter } from "lucide-react";
 import { appConfig } from "@/lib/config";
+import { BrandLogo } from "@/components/brand-logo";
 
 type FooterLink = {
   label: string;
@@ -76,17 +77,11 @@ export function Footer() {
         <div className="grid grid-cols-2 md:grid-cols-5 gap-6 mb-10">
           {/* Brand */}
           <div className="col-span-2 md:col-span-1">
-            <div className="flex items-center gap-2.5 mb-4">
-              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#f6a50d] to-[#d97706] flex items-center justify-center">
-                <Zap size={15} className="text-[#1a0f00] fill-[#1a0f00]" />
-              </div>
-              <span
-                className="text-white"
-                style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: "1.1rem" }}
-              >
-                Meeting<span className="text-[#f6a50d]">Flow</span>
-              </span>
-            </div>
+            <BrandLogo
+              className="mb-4 flex items-center gap-2.5"
+              iconClassName="h-8 w-8"
+              textClassName="text-white"
+            />
             <p
               className="text-[#6b7280] leading-relaxed mb-6"
               style={{ fontSize: '0.9rem' }}
@@ -101,7 +96,7 @@ export function Footer() {
                   target="_blank"
                   rel="noreferrer"
                   aria-label={label}
-                  className="w-9 h-9 rounded-lg border border-[#1f1f1f] flex items-center justify-center text-[#6b7280] hover:text-[#f6a50d] hover:border-[#f6a50d]/30 transition-colors"
+                  className="w-9 h-9 rounded-lg border border-[#1f1f1f] flex items-center justify-center text-[#6b7280] hover:text-[#fed104] hover:border-[#fed104]/30 transition-colors"
                 >
                   <Icon size={15} />
                 </a>
@@ -130,7 +125,7 @@ export function Footer() {
                         href={link.href}
                         target={isExternalDownload ? "_blank" : undefined}
                         rel={isExternalDownload ? "noreferrer" : undefined}
-                        className="text-[#6b7280] hover:text-[#f6a50d] transition-colors"
+                        className="text-[#6b7280] hover:text-[#fed104] transition-colors"
                         style={{ fontSize: '0.9rem' }}
                       >
                         {link.label}
@@ -138,7 +133,7 @@ export function Footer() {
                     ) : (
                       <Link
                         href={link.href}
-                        className="text-[#6b7280] hover:text-[#f6a50d] transition-colors"
+                        className="text-[#6b7280] hover:text-[#fed104] transition-colors"
                         style={{ fontSize: '0.9rem' }}
                       >
                         {link.label}
