@@ -13,20 +13,31 @@ struct AuthGateView: View {
     var body: some View {
         ZStack {
             // ── Deep background ──────────────────────────────────────
-            Color(red: 0.03, green: 0.03, blue: 0.06)
-                .ignoresSafeArea()
+            // Darker top-to-bottom gradient instead of a flat fill: rich near-black
+            // at the top fading to pure black at the bottom for more depth.
+            LinearGradient(
+                colors: [
+                    Color(red: 0.018, green: 0.018, blue: 0.032),
+                    Color(red: 0.008, green: 0.008, blue: 0.014),
+                    Color.black
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .ignoresSafeArea()
 
             // ── Ambient glows ────────────────────────────────────────
             if !reduceMotion {
-                // Brand amber glow behind logo
+                // Brand amber glow behind logo — subtle, so it reads as a faint
+                // halo rather than a brown wash over the whole top.
                 RadialGradient(
                     colors: [
-                        Color.brandOrange.opacity(0.12),
+                        Color.brandOrange.opacity(0.07),
                         Color.clear
                     ],
-                    center: .init(x: 0.5, y: 0.15),
+                    center: .init(x: 0.5, y: 0.13),
                     startRadius: 0,
-                    endRadius: 320
+                    endRadius: 260
                 )
                 .ignoresSafeArea()
                 .scaleEffect(glowPulse ? 1.1 : 1.0)
@@ -108,7 +119,7 @@ struct AuthGateView: View {
                                 reduceMotion ? nil : .spring(response: 0.65, dampingFraction: 0.75).delay(0.2),
                                 value: isVisible
                             )
-                            .frame(maxWidth: 390)
+                            .frame(maxWidth: 424)
 
                         // ── Footer ───────────────────────────────────
                         VStack(spacing: 4) {

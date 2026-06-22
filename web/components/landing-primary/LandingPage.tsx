@@ -23,16 +23,12 @@ const UseCases = dynamic(() => import("./UseCases").then((m) => ({ default: m.Us
   loading: () => <div className="h-96 bg-[#0a0a0a]" />,
   ssr: false,
 });
-const Testimonials = dynamic(() => import("./Testimonials").then((m) => ({ default: m.Testimonials })), {
-  loading: () => <div className="h-96 bg-[#0a0a0a]" />,
+const SoftwareReel = dynamic(() => import("./SoftwareReel").then((m) => ({ default: m.SoftwareReel })), {
+  loading: () => <div className="h-[520px] bg-[#0a0a0a]" />,
   ssr: false,
 });
 const Pricing = dynamic(() => import("./Pricing").then((m) => ({ default: m.Pricing })), {
   loading: () => <div className="h-96 bg-[#0d0d0d]" />,
-  ssr: false,
-});
-const Privacy = dynamic(() => import("./Privacy").then((m) => ({ default: m.Privacy })), {
-  loading: () => <div className="h-96 bg-[#0a0a0a]" />,
   ssr: false,
 });
 const CTASection = dynamic(() => import("./CTASection").then((m) => ({ default: m.CTASection })), {
@@ -86,13 +82,12 @@ export function LandingPage() {
       <main>
         <Hero />
         <LogoBar />
+        <SoftwareReel />
         <HowItWorks />
         <Features />
         <LiveDemo />
         <UseCases />
-        <Testimonials />
         <Pricing />
-        <Privacy />
         <CTASection />
       </main>
       <Footer />

@@ -7,6 +7,8 @@ import { Check, Zap } from "lucide-react";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { SectionBadge } from "./SectionBadge";
 
+gsap.registerPlugin(ScrollTrigger);
+
 const plans = [
   {
     id: "starter",

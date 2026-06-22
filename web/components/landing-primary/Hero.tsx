@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { motion, useScroll, useTransform } from "framer-motion";
+import { motion } from "framer-motion";
 import { ArrowRight, Mic, Sparkles, Star, Zap } from "lucide-react";
 import { useEffect, useRef } from "react";
 import gsap from "gsap";
@@ -12,6 +12,7 @@ import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { SectionBadge } from "./SectionBadge";
 
 const BRAND = "#fed104";
+gsap.registerPlugin(ScrollTrigger);
 
 function AppleIcon({ size = 18, className = "" }: { size?: number; className?: string }) {
   return (
@@ -33,10 +34,6 @@ export function Hero() {
   const glowRef = useRef<HTMLDivElement>(null);
   const mockupRef = useRef<HTMLDivElement>(null);
   const reducedMotion = useReducedMotion();
-  
-  const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end start"] });
-  const mockupY = useTransform(scrollYProgress, [0, 1], [0, 80]);
-
   // GSAP parallax for background glows
   useEffect(() => {
     if (typeof window === "undefined" || reducedMotion || !glowRef.current) return;
@@ -305,10 +302,7 @@ export function Hero() {
           style={{ maxWidth: "1020px" }}
           className="relative mx-auto mt-4 will-change-transform"
         >
-          <motion.div
-            style={{ y: mockupY }}
-            className="relative"
-          >
+          <motion.div className="relative">
           {/* Bottom glow */}
           <div
             className="absolute -bottom-12 left-1/2 -translate-x-1/2 w-3/4 h-36 opacity-40"

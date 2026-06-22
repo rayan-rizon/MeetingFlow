@@ -1,26 +1,18 @@
 "use client";
 
-import { motion, useInView, useScroll, useTransform } from "framer-motion";
+import { motion, useInView } from "framer-motion";
 import { useRef } from "react";
 import { AnimatedTranscription } from "./AnimatedTranscription";
 import { SectionBadge } from "./SectionBadge";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 
 export function LiveDemo() {
-  const sectionRef = useRef(null);
   const contentRef = useRef(null);
   const inView = useInView(contentRef, { once: true, margin: "-100px" });
   const reducedMotion = useReducedMotion();
 
-  const { scrollYProgress } = useScroll({
-    target: sectionRef,
-    offset: ["start end", "end start"]
-  });
-
-  const y = useTransform(scrollYProgress, [0, 1], [100, -100]);
-
   return (
-    <section id="live-demo" ref={sectionRef} className="relative py-16 px-6 bg-[#0a0a0a] overflow-hidden">
+    <section id="live-demo" className="relative py-16 px-6 bg-[#0a0a0a] overflow-hidden">
       {/* Animated background particles */}
       {!reducedMotion && (
         <div className="absolute inset-0 overflow-hidden pointer-events-none">
@@ -49,7 +41,8 @@ export function LiveDemo() {
       {/* Parallax gradient */}
       {!reducedMotion && (
         <motion.div
-          style={{ y }}
+          animate={{ y: [24, -24, 24], scale: [1, 1.06, 1] }}
+          transition={{ duration: 12, repeat: Infinity, ease: "easeInOut" }}
           className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] rounded-full opacity-10 blur-[120px] pointer-events-none"
         >
           <div

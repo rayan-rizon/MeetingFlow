@@ -4,10 +4,23 @@ import { BrandLogo } from "./BrandLogo";
 const BRAND = "#fed104";
 
 const footerLinks = {
-  Product: ["Features", "How It Works", "Pricing", "Changelog", "Roadmap"],
-  Company: ["About", "Blog", "Careers", "Press Kit"],
-  Support: ["Documentation", "Help Center", "Privacy Policy", "Terms of Service"],
-  "Use Cases": ["Job Interviews", "Investor Pitches", "Sales Calls", "Board Presentations"],
+  Product: [
+    { label: "Software Visuals", href: "#software" },
+    { label: "Features", href: "#features" },
+    { label: "How It Works", href: "#how-it-works" },
+    { label: "Pricing", href: "#pricing" },
+  ],
+  Account: [
+    { label: "Sign In", href: "/sign-in" },
+    { label: "Dashboard", href: "/dashboard" },
+    { label: "Billing", href: "/dashboard/billing" },
+  ],
+  "Use Cases": [
+    { label: "Job Interviews", href: "#use-cases" },
+    { label: "Investor Pitches", href: "#use-cases" },
+    { label: "Sales Calls", href: "#use-cases" },
+    { label: "Board Presentations", href: "#use-cases" },
+  ],
 };
 
 export function Footer() {
@@ -53,7 +66,7 @@ export function Footer() {
           </div>
 
           {/* Links columns (Middle) */}
-          <div className="lg:col-span-6 grid grid-cols-2 sm:grid-cols-4 gap-8">
+          <div className="lg:col-span-6 grid grid-cols-2 sm:grid-cols-3 gap-8">
             {Object.entries(footerLinks).map(([category, links]) => (
               <div key={category} className="space-y-4">
                 <h5
@@ -68,13 +81,13 @@ export function Footer() {
                 </h5>
                 <ul className="space-y-2.5">
                   {links.map((link) => (
-                    <li key={link}>
+                    <li key={link.label}>
                       <a
-                        href="#"
+                        href={link.href}
                         className="group inline-flex items-center text-[#6b7280] hover:text-[#fed104] transition-all duration-300 hover:translate-x-1"
                         style={{ fontSize: 'var(--body-small)' }}
                       >
-                        {link}
+                        {link.label}
                       </a>
                     </li>
                   ))}
@@ -93,9 +106,9 @@ export function Footer() {
             </h6>
             <div className="rounded-2xl bg-white/[0.02] border border-white/[0.05] p-5">
               <h3 className="text-white font-medium mb-1.5" style={{ fontSize: '1rem' }}>Elevate your meetings.</h3>
-              <p className="text-[#6b7280] mb-4" style={{ fontSize: 'var(--body-small)' }}>Join professionals who win every pitch and interview.</p>
+              <p className="text-[#6b7280] mb-4" style={{ fontSize: 'var(--body-small)' }}>See the desktop app, create an account, and download when ready.</p>
               <a 
-                href="#"
+                href="/sign-in"
                 className="inline-flex w-full items-center justify-center rounded-xl bg-[#fed104] text-black font-semibold px-4 py-2.5 hover:bg-[#fed104]/90 transition-colors shadow-[0_0_20px_rgba(254,209,4,0.2)]"
                 style={{ fontSize: 'var(--body-small)' }}
               >

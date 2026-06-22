@@ -282,9 +282,9 @@ struct AuthFormCard: View {
                 .buttonStyle(.plain)
             }
         }
-        .padding(32)
-        .background(Color(white: 0.08))
-        .frame(width: 400)
+        .padding(34)
+        .background(Color(white: 0.07))
+        .frame(width: 424)
         .preferredColorScheme(.dark)
     }
 

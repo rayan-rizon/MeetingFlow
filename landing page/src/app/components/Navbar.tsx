@@ -13,7 +13,7 @@ export function Navbar() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  const links = ["Features", "How It Works", "Use Cases", "Pricing", "Privacy"];
+  const links = ["Features", "How It Works", "Use Cases", "Pricing"];
 
   return (
     <motion.nav

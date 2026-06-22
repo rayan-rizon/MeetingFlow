@@ -22,21 +22,19 @@ const socialLinks = [
 
 const baseFooterLinks: Record<string, FooterLink[]> = {
   Product: [
+    { label: "Software Visuals", href: "/#software" },
     { label: "Features", href: "/#features" },
     { label: "How It Works", href: "/#how-it-works" },
-    { label: "Pricing", href: "/#pricing" },
-    { label: "Privacy", href: "/#privacy" }
+    { label: "Pricing", href: "/pricing" }
   ],
   Company: [
     { label: "Sign In", href: "/sign-in" },
-    { label: "Pricing Page", href: "/pricing" },
     { label: "Dashboard", href: "/dashboard" }
   ],
   Support: [
     { label: "Account Access", href: "/sign-in" },
     { label: "Reset Password", href: "/reset-password" },
-    { label: "Billing", href: "/dashboard/billing" },
-    { label: "Privacy Section", href: "/#privacy" }
+    { label: "Billing", href: "/dashboard/billing" }
   ],
   "Use Cases": [
     { label: "Job Interviews", href: "/#use-cases" },
@@ -168,7 +166,7 @@ export function Footer() {
             </h6>
             <div className="rounded-2xl bg-white/[0.02] border border-white/[0.05] p-5">
               <h3 className="text-white font-medium mb-1.5" style={{ fontSize: '1rem' }}>Elevate your meetings.</h3>
-              <p className="text-[#6b7280] mb-4" style={{ fontSize: '0.875rem' }}>Join professionals who win every pitch and interview.</p>
+              <p className="text-[#6b7280] mb-4" style={{ fontSize: '0.875rem' }}>See the desktop app, create an account, and download when ready.</p>
               <a 
                 href={primaryDownloadHref}
                 className="inline-flex w-full items-center justify-center rounded-xl bg-[#fed104] text-black font-semibold px-4 py-2.5 hover:bg-[#fed104]/90 transition-colors shadow-[0_0_20px_rgba(254,209,4,0.2)]"

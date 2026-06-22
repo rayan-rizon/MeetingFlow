@@ -16,7 +16,7 @@ export function AuthButton({
     return (
       <Link
         href="/sign-in"
-        className="rounded-full bg-white px-5 py-2 text-sm font-bold text-slate-950 transition-all hover:scale-105 active:scale-95 shadow-lg shadow-white/5"
+        className="inline-flex h-11 items-center rounded-full border border-white/10 bg-white/[0.07] px-5 text-sm font-black text-white shadow-lg shadow-black/20 transition-all hover:border-[#fed104]/35 hover:bg-white/[0.12] hover:text-[#fed104] active:scale-95"
       >
         Sign in
       </Link>
@@ -25,7 +25,7 @@ export function AuthButton({
 
   return (
     <div className="flex items-center gap-3">
-       <Link href="/dashboard/profile" className="hidden sm:flex h-9 w-9 items-center justify-center rounded-full bg-white/5 border border-white/10 text-slate-400 hover:text-white hover:bg-white/10 transition-all">
+       <Link href="/dashboard/profile" className="hidden h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-white/[0.06] text-slate-300 transition-all hover:border-[#fed104]/35 hover:bg-white/[0.1] hover:text-[#fed104] sm:flex">
          <CircleUserRound className="h-4 w-4" />
        </Link>
        <button
@@ -36,7 +36,7 @@ export function AuthButton({
           router.push("/");
           router.refresh();
         }}
-        className="flex items-center gap-2 rounded-full border border-white/5 bg-white/[0.04] px-4 py-2 text-sm font-bold text-slate-300 transition-all hover:bg-white/10 hover:text-white active:scale-95"
+        className="flex h-11 items-center gap-2 rounded-full border border-white/10 bg-white/[0.06] px-4 text-sm font-black text-slate-200 transition-all hover:border-[#fed104]/35 hover:bg-white/[0.1] hover:text-[#fed104] active:scale-95"
       >
         <LogOut className="h-4 w-4" />
         <span className="hidden xs:inline">Sign out</span>

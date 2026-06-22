@@ -35,17 +35,8 @@ struct ControlBarView: View {
     /// Ultra-compact pill: waveform icon + optional live dot + expand chevron
     private var minimizedBar: some View {
         HStack(spacing: 8) {
-            // Waveform icon
-            Image(systemName: "waveform.circle.fill")
-                .resizable()
-                .scaledToFit()
-                .frame(width: 22, height: 22)
-                .foregroundStyle(
-                    colorScheme == .dark ? Color.black.opacity(0.6) : Color.white,
-                    LinearGradient(colors: [.yellow, .brandOrange],
-                                   startPoint: .topLeading, endPoint: .bottomTrailing)
-                )
-                .accessibilityHidden(true)
+            // App logo
+            AppLogoMarkView(size: 22)
 
             // Live recording indicator (only visible during active meeting)
             if sttService.isListening {
@@ -79,15 +70,9 @@ struct ControlBarView: View {
     private var expandedBar: some View {
         HStack(spacing: 10) {
             
-            // App Icon
-            Image(systemName: "waveform.circle.fill")
-                .resizable()
-                .scaledToFit()
-                .frame(width: 24, height: 24)
-                .foregroundStyle(colorScheme == .dark ? Color.black.opacity(0.6) : Color.white, LinearGradient(colors: [.yellow, .brandOrange], startPoint: .topLeading, endPoint: .bottomTrailing))
+            // App logo
+            AppLogoMarkView(size: 24)
                 .padding(.leading, 8)
-                .accessibilityLabel("Meeting Flow")
-                .accessibilityHidden(true)
             
             ZStack {
                 if authService.isLoading {

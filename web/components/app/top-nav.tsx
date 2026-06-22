@@ -2,85 +2,84 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState, useCallback } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { useEffect, useMemo, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import {
+  CreditCard,
+  LayoutDashboard,
+  Menu,
+  MonitorDown,
+  Settings2,
+  UserRound,
+  X,
+} from "lucide-react";
 import { AuthButton } from "@/components/app/auth-button";
-import { cn } from "@/lib/utils";
-import { appConfig } from "@/lib/config";
 import { BrandLogo } from "@/components/brand-logo";
-import { Menu, X, ChevronRight } from "lucide-react";
+import { appConfig } from "@/lib/config";
+import { cn } from "@/lib/utils";
 
-export function TopNav({
-  isAuthenticated
-}: {
-  isAuthenticated: boolean;
-}) {
+type NavItem = {
+  name: string;
+  href: string;
+  icon?: React.ComponentType<{ className?: string }>;
+};
+
+const visitorNav: NavItem[] = [
+  { name: "Software", href: "/#software" },
+  { name: "Features", href: "/#features" },
+  { name: "How it works", href: "/#how-it-works" },
+  { name: "Use cases", href: "/#use-cases" },
+  { name: "Pricing", href: "/pricing" },
+];
+
+const userNav: NavItem[] = [
+  { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
+  { name: "Setup", href: "/dashboard/setup", icon: Settings2 },
+  { name: "Billing", href: "/dashboard/billing", icon: CreditCard },
+  { name: "Account", href: "/dashboard/profile", icon: UserRound },
+];
+
+function getHash(href: string) {
+  return href.includes("#") ? href.split("#")[1] : undefined;
+}
+
+export function TopNav({ isAuthenticated }: { isAuthenticated: boolean }) {
   const pathname = usePathname();
   const [currentHash, setCurrentHash] = useState("");
-  const [hoveredItem, setHoveredItem] = useState<string | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
-  const isAppRoute = pathname.startsWith("/dashboard");
 
-  // Marketing navigation - always available
-  const marketingNavItems = [
-    { name: "Overview", href: "/" },
-    { name: "Features", href: "/#features", scrollTo: "features" },
-    { name: "Pricing", href: "/pricing" },
-    { name: "Privacy", href: "/#privacy", scrollTo: "privacy" },
-  ];
-
-  // Dashboard navigation - only for authenticated users
-  const dashboardNavItems = [
-    { name: "Dashboard", href: "/dashboard" },
-    { name: "Account", href: "/dashboard/profile" },
-    { name: "Billing", href: "/dashboard/billing" },
-  ];
-
-  // Combine nav items based on auth state and current route
-  const getNavItems = useCallback(() => {
-    if (isAuthenticated) {
-      // When authenticated, show dashboard nav on app routes
-      // On marketing pages, show marketing nav BUT with Dashboard as first item
-      if (isAppRoute) {
-        return dashboardNavItems;
-      }
-      return [{ name: "Dashboard", href: "/dashboard" }, ...marketingNavItems.slice(1)];
-    }
-    // Not authenticated - always show marketing nav
-    return marketingNavItems;
-  }, [isAuthenticated, isAppRoute]);
-
-  const navItems = getNavItems();
+  const navItems = useMemo(() => (isAuthenticated ? userNav : visitorNav), [isAuthenticated]);
 
   const primaryDownloadHref =
     appConfig.downloads.mac !== "#"
       ? appConfig.downloads.mac
       : appConfig.downloads.windows !== "#"
         ? appConfig.downloads.windows
-        : null;
+        : isAuthenticated
+          ? "/dashboard"
+          : "/sign-in";
 
-  const isExternalDownload = Boolean(primaryDownloadHref?.startsWith("http"));
+  const isExternalDownload = primaryDownloadHref.startsWith("http");
 
   useEffect(() => {
     if (typeof window === "undefined") return;
 
-    const syncHash = () => setCurrentHash(window.location.hash);
-    const handleScroll = () => setIsScrolled(window.scrollY > 20);
+    const sync = () => {
+      setCurrentHash(window.location.hash);
+      setIsScrolled(window.scrollY > 16);
+    };
 
-    syncHash();
-    handleScroll();
-    
-    window.addEventListener("hashchange", syncHash);
-    window.addEventListener("scroll", handleScroll, { passive: true });
+    sync();
+    window.addEventListener("hashchange", sync);
+    window.addEventListener("scroll", sync, { passive: true });
 
     return () => {
-      window.removeEventListener("hashchange", syncHash);
-      window.removeEventListener("scroll", handleScroll);
+      window.removeEventListener("hashchange", sync);
+      window.removeEventListener("scroll", sync);
     };
   }, [pathname]);
 
-  // Close mobile menu on route change
   useEffect(() => {
     setMobileOpen(false);
   }, [pathname]);
@@ -89,234 +88,156 @@ export function TopNav({
     return null;
   }
 
-  function isActive(href: string): boolean {
+  function isActive(href: string) {
     if (href.includes("#")) {
       const [targetPath, targetHash] = href.split("#");
-      const normalizedPath = targetPath || "/";
-      return pathname === normalizedPath && currentHash === `#${targetHash}`;
-    }
-
-    if (href === "/") {
-      return pathname === "/" && currentHash === "";
+      return pathname === (targetPath || "/") && currentHash === `#${targetHash}`;
     }
 
     if (href === "/dashboard") return pathname === "/dashboard";
-    return pathname === href || pathname.startsWith(href + "/");
+    return pathname === href || pathname.startsWith(`${href}/`);
   }
 
-  // Handle navigation click for smooth hash scrolling
-  const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement>, item: { href: string; scrollTo?: string }) => {
-    if (item.scrollTo) {
-      e.preventDefault();
-      
-      // Update hash immediately for active state
-      window.history.pushState(null, "", item.href);
-      setCurrentHash(`#${item.scrollTo}`);
-      
-      // Scroll to section smoothly
-      const element = document.getElementById(item.scrollTo);
-      if (element) {
-        const navHeight = 72; // Header height
-        const elementPosition = element.getBoundingClientRect().top + window.scrollY - navHeight - 20;
-        window.scrollTo({
-          top: elementPosition,
-          behavior: "smooth"
-        });
-      }
+  function handleNavClick(event: React.MouseEvent<HTMLAnchorElement>, item: NavItem) {
+    const hash = getHash(item.href);
+    if (!hash) return;
+
+    event.preventDefault();
+    window.history.pushState(null, "", item.href);
+    setCurrentHash(`#${hash}`);
+    setMobileOpen(false);
+
+    const target = document.getElementById(hash);
+    if (target) {
+      window.scrollTo({
+        top: target.getBoundingClientRect().top + window.scrollY - 104,
+        behavior: "smooth",
+      });
     }
-  };
+  }
 
   return (
     <>
       <motion.header
-        initial={{ y: -100, opacity: 0 }}
+        initial={{ y: -24, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
-        transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-        className={cn(
-          "fixed top-0 left-0 right-0 z-50 transition-all duration-300",
-          isScrolled 
-            ? "bg-black/95 shadow-xl backdrop-blur-xl" 
-            : "bg-gradient-to-b from-black/90 via-black/40 to-transparent"
-        )}
+        transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+        className="fixed inset-x-0 top-3 z-50 px-4 md:px-6"
       >
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4 md:px-10 lg:px-12">
-        <BrandLogo
-          href={isAuthenticated ? "/dashboard" : "/"}
-          className="group flex items-center gap-2 font-display text-2xl font-bold tracking-tight text-white transition-transform active:scale-95"
-          iconClassName="h-8 w-8 transition-transform group-hover:scale-105"
-          textClassName="hidden sm:inline"
-        />
+        <div
+          className={cn(
+            "mx-auto flex h-[68px] max-w-7xl items-center justify-between rounded-[1.35rem] border px-4 shadow-2xl transition-all duration-300 md:px-5",
+            isScrolled
+              ? "border-white/12 bg-[#070707]/88 shadow-black/45 backdrop-blur-2xl"
+              : "border-white/10 bg-[#080806]/68 shadow-black/30 backdrop-blur-xl"
+          )}
+        >
+          <BrandLogo
+            href={isAuthenticated ? "/dashboard" : "/"}
+            className="group flex min-w-0 items-center gap-2.5 rounded-full pr-2 font-display text-xl font-black tracking-normal text-white"
+            iconClassName="h-8 w-8 shrink-0 transition-transform group-hover:scale-105"
+            textClassName="text-base font-black text-white sm:text-xl"
+          />
 
-          {/* Desktop Navigation */}
-          <nav className="hidden items-center gap-1 text-sm md:flex">
+          <nav className="hidden items-center gap-1 rounded-full border border-white/[0.07] bg-black/20 p-1 md:flex">
             {navItems.map((item) => {
+              const Icon = item.icon;
               const active = isActive(item.href);
-              const isHovered = hoveredItem === item.href;
-              
+
               return (
                 <Link
                   key={item.href}
                   href={item.href}
-                  onClick={(e) => handleNavClick(e, item)}
-                  onMouseEnter={() => setHoveredItem(item.href)}
-                  onMouseLeave={() => setHoveredItem(null)}
+                  onClick={(event) => handleNavClick(event, item)}
                   className={cn(
-                    "relative rounded-full px-4 py-2 text-sm font-semibold transition-all duration-200",
+                    "group relative inline-flex h-10 items-center gap-2 overflow-hidden rounded-full px-3.5 text-sm font-bold tracking-normal transition-colors",
                     active
-                      ? "text-white font-bold"
-                      : "text-slate-300 hover:text-white"
+                      ? "bg-[#fed104] text-[#160f00] shadow-[0_0_22px_rgba(254,209,4,0.22)]"
+                      : "text-slate-300 hover:bg-white/[0.08] hover:text-white"
                   )}
                 >
-                  {/* Active background */}
-                  <motion.div
-                    className="absolute inset-0 rounded-full bg-white/10"
-                    initial={false}
-                    animate={{ opacity: active ? 1 : 0 }}
-                    transition={{ duration: 0.2 }}
-                  />
-                  
-                  {/* Hover/Active underline indicator */}
-                  <motion.div
-                    className="absolute bottom-0 left-1/2 h-[2px] rounded-full"
-                    initial={false}
-                    animate={{ 
-                      width: active || isHovered ? "50%" : "0%",
-                      x: "-50%",
-                      opacity: active ? 1 : 0.6
-                    }}
-                    transition={{ duration: 0.2, ease: "easeOut" }}
-                    style={{
-                      background: "linear-gradient(90deg, transparent, #fed104, transparent)",
-                      boxShadow: "0 0 8px rgba(254, 209, 4, 0.8)",
-                    }}
-                  />
-                  
-                  <span className="relative z-10">{item.name}</span>
+                  {Icon && <Icon className="h-4 w-4" />}
+                  <span>{item.name}</span>
                 </Link>
               );
             })}
           </nav>
 
-          {/* Right side actions */}
-          <div className="flex items-center gap-3">
-            {!isAuthenticated && primaryDownloadHref && (
-              <Link
-                href={primaryDownloadHref}
-                target={isExternalDownload ? "_blank" : undefined}
-                rel={isExternalDownload ? "noreferrer" : undefined}
-                className="hidden rounded-full border border-amber-400/30 bg-amber-400/10 px-4 py-2 text-xs font-semibold uppercase tracking-[0.14em] text-amber-100 transition-all hover:bg-amber-400/20 lg:inline-flex"
-              >
-                Download
-              </Link>
-            )}
-            
+          <div className="flex items-center gap-2">
+            <Link
+              href={primaryDownloadHref}
+              target={isExternalDownload ? "_blank" : undefined}
+              rel={isExternalDownload ? "noreferrer" : undefined}
+              className="hidden h-11 items-center gap-2 rounded-full bg-[#fed104] px-5 text-sm font-black text-[#160f00] shadow-[0_0_28px_rgba(254,209,4,0.26)] transition-transform hover:scale-[1.03] active:scale-[0.98] lg:inline-flex"
+            >
+              <MonitorDown className="h-4 w-4" />
+              Download
+            </Link>
+
             <div className="hidden md:block">
               <AuthButton isAuthenticated={isAuthenticated} />
             </div>
 
-            {/* Mobile menu button */}
             <button
-              onClick={() => setMobileOpen(!mobileOpen)}
-              className="md:hidden flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-white/5 text-white transition-colors hover:bg-white/10"
+              type="button"
+              onClick={() => setMobileOpen((open) => !open)}
+              className="flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-white/[0.06] text-white transition-colors hover:bg-white/[0.1] md:hidden"
               aria-label={mobileOpen ? "Close menu" : "Open menu"}
             >
-              <AnimatePresence mode="wait">
-                {mobileOpen ? (
-                  <motion.div
-                    key="close"
-                    initial={{ rotate: -90, opacity: 0 }}
-                    animate={{ rotate: 0, opacity: 1 }}
-                    exit={{ rotate: 90, opacity: 0 }}
-                    transition={{ duration: 0.15 }}
-                  >
-                    <X className="h-5 w-5" />
-                  </motion.div>
-                ) : (
-                  <motion.div
-                    key="menu"
-                    initial={{ rotate: 90, opacity: 0 }}
-                    animate={{ rotate: 0, opacity: 1 }}
-                    exit={{ rotate: -90, opacity: 0 }}
-                    transition={{ duration: 0.15 }}
-                  >
-                    <Menu className="h-5 w-5" />
-                  </motion.div>
-                )}
-              </AnimatePresence>
+              {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>
           </div>
         </div>
       </motion.header>
 
-      {/* Mobile Menu */}
       <AnimatePresence>
         {mobileOpen && (
           <motion.div
-            initial={{ opacity: 0, y: -20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -20 }}
-            transition={{ duration: 0.2, ease: "easeOut" }}
-            className="fixed top-[72px] left-0 right-0 z-40 md:hidden"
+            initial={{ opacity: 0, y: -12, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -12, scale: 0.98 }}
+            transition={{ duration: 0.18 }}
+            className="fixed inset-x-0 top-[86px] z-40 px-4 md:hidden"
           >
-            <div className="mx-4 rounded-2xl border border-white/10 bg-black/95 backdrop-blur-xl shadow-2xl overflow-hidden">
-              <nav className="p-4 space-y-1">
-                {navItems.map((item, index) => {
-                  const active = isActive(item.href);
+            <div className="overflow-hidden rounded-[1.35rem] border border-white/10 bg-[#070707] shadow-2xl shadow-black/60">
+              <nav className="grid gap-1 p-3">
+                {navItems.map((item) => {
+                  const Icon = item.icon;
                   return (
-                    <motion.div
+                    <Link
                       key={item.href}
-                      initial={{ opacity: 0, x: -20 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      transition={{ delay: index * 0.05 }}
+                      href={item.href}
+                      onClick={(event) => handleNavClick(event, item)}
+                      className={cn(
+                        "flex items-center gap-3 rounded-2xl px-4 py-3 text-sm font-bold transition-colors",
+                        isActive(item.href)
+                          ? "bg-[#fed104] text-[#160f00]"
+                          : "text-slate-200 hover:bg-white/[0.08] hover:text-white"
+                      )}
                     >
-                      <Link
-                        href={item.href}
-                        onClick={(e) => {
-                          handleNavClick(e, item);
-                          setMobileOpen(false);
-                        }}
-                        className={cn(
-                          "flex items-center justify-between rounded-xl px-4 py-3 text-sm font-semibold transition-colors",
-                          active
-                            ? "bg-white/10 text-white font-bold"
-                            : "text-slate-300 hover:bg-white/5 hover:text-white"
-                        )}
-                      >
-                        <span>{item.name}</span>
-                        <ChevronRight className={cn(
-                          "h-4 w-4 transition-transform",
-                          active ? "text-amber-400" : "text-slate-500"
-                        )} />
-                      </Link>
-                    </motion.div>
+                      {Icon && <Icon className="h-4 w-4" />}
+                      {item.name}
+                    </Link>
                   );
                 })}
               </nav>
-              
-              <div className="border-t border-white/10 p-4">
-                <div className="flex items-center justify-between">
-                  {!isAuthenticated && primaryDownloadHref && (
-                    <Link
-                      href={primaryDownloadHref}
-                      target={isExternalDownload ? "_blank" : undefined}
-                      rel={isExternalDownload ? "noreferrer" : undefined}
-                      className="rounded-full border border-amber-400/30 bg-amber-400/10 px-4 py-2 text-xs font-semibold uppercase tracking-[0.14em] text-amber-100 transition-all hover:bg-amber-400/20"
-                    >
-                      Download
-                    </Link>
-                  )}
-                  <div className="ml-auto">
-                    <AuthButton isAuthenticated={isAuthenticated} />
-                  </div>
-                </div>
+              <div className="grid gap-2 border-t border-white/10 p-3">
+                <Link
+                  href={primaryDownloadHref}
+                  target={isExternalDownload ? "_blank" : undefined}
+                  rel={isExternalDownload ? "noreferrer" : undefined}
+                  className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#fed104] px-4 text-sm font-black text-[#160f00]"
+                >
+                  <MonitorDown className="h-4 w-4" />
+                  Download
+                </Link>
+                <AuthButton isAuthenticated={isAuthenticated} />
               </div>
             </div>
           </motion.div>
         )}
       </AnimatePresence>
-
-      {/* Spacer for fixed header */}
-      <div className="h-[72px]" />
+      <div className="h-[92px]" />
     </>
   );
 }
