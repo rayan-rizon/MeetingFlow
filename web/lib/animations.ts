@@ -7,7 +7,7 @@ if (typeof window !== "undefined") {
 }
 
 // Brand color
-export const BRAND = "#f6a50d";
+export const BRAND = "#fed104";
 
 // Spring configuration for smooth animations
 export const springConfig = {
@@ -132,7 +132,7 @@ export const floatingAnimation = (element: string | Element) => {
 export const cardLift = {
   whileHover: {
     y: -8,
-    boxShadow: "0 20px 40px rgba(246, 165, 13, 0.15)",
+    boxShadow: "0 20px 40px rgba(254, 209, 4, 0.15)",
   },
   transition: { type: "spring", stiffness: 300, damping: 20 },
 };
@@ -148,9 +148,9 @@ export const textReveal = {
 export const glowPulse = {
   animate: {
     boxShadow: [
-      "0 0 20px rgba(246, 165, 13, 0.2)",
-      "0 0 40px rgba(246, 165, 13, 0.4)",
-      "0 0 20px rgba(246, 165, 13, 0.2)",
+      "0 0 20px rgba(254, 209, 4, 0.2)",
+      "0 0 40px rgba(254, 209, 4, 0.4)",
+      "0 0 20px rgba(254, 209, 4, 0.2)",
     ],
   },
   transition: {

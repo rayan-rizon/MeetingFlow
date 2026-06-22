@@ -42,7 +42,7 @@ struct AuthGateView: View {
             VStack(spacing: 0) {
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 0) {
-                        Spacer(minLength: 20)
+                        Spacer(minLength: 6)
 
                         // ── Hero Section ─────────────────────────────
                         VStack(spacing: 20) {
@@ -54,36 +54,7 @@ struct AuthGateView: View {
                                     .frame(width: 100, height: 100)
                                     .blur(radius: 16)
 
-                                // macOS-style icon with rounded square + gradient
-                                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                                    .fill(
-                                        LinearGradient(
-                                            colors: [
-                                                Color.brandOrange,
-                                                Color(red: 0.88, green: 0.52, blue: 0.0)
-                                            ],
-                                            startPoint: .topLeading,
-                                            endPoint: .bottomTrailing
-                                        )
-                                    )
-                                    .frame(width: 72, height: 72)
-                                    .shadow(color: Color.brandOrange.opacity(0.5), radius: 18, x: 0, y: 8)
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 22, style: .continuous)
-                                            .stroke(Color.white.opacity(0.18), lineWidth: 1)
-                                    )
-
-                                // Waveform icon inside
-                                Image(systemName: "waveform.path")
-                                    .font(.system(size: 32, weight: .bold))
-                                    .foregroundStyle(
-                                        LinearGradient(
-                                            colors: [Color.white, Color.white.opacity(0.85)],
-                                            startPoint: .top,
-                                            endPoint: .bottom
-                                        )
-                                    )
-                                    .symbolRenderingMode(.hierarchical)
+                                AuthLogoView(size: 84)
                             }
                             .scaleEffect(isVisible || reduceMotion ? 1 : 0.7)
                             .opacity(isVisible || reduceMotion ? 1 : 0)
@@ -122,7 +93,7 @@ struct AuthGateView: View {
                             .offset(y: isVisible || reduceMotion ? 0 : 8)
                             .opacity(isVisible || reduceMotion ? 1 : 0)
                         }
-                        .padding(.bottom, 28)
+                            .padding(.bottom, 18)
                         .animation(
                             reduceMotion ? nil : .spring(response: 0.65, dampingFraction: 0.78).delay(0.1),
                             value: isVisible

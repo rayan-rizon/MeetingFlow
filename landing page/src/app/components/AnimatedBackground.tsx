@@ -16,7 +16,7 @@ export function AnimatedBackground() {
         }}
         className="absolute top-20 left-[10%] w-64 h-64 rounded-full opacity-10 blur-[80px]"
         style={{
-          background: "radial-gradient(circle, #f5a40d 0%, transparent 70%)",
+          background: "radial-gradient(circle, #fed104 0%, transparent 70%)",
         }}
       />
       
@@ -50,7 +50,7 @@ export function AnimatedBackground() {
         }}
         className="absolute bottom-[20%] left-[20%] w-80 h-80 rounded-full opacity-10 blur-[90px]"
         style={{
-          background: "radial-gradient(circle, #f5a40d 0%, transparent 70%)",
+          background: "radial-gradient(circle, #fed104 0%, transparent 70%)",
         }}
       />
 
@@ -59,8 +59,8 @@ export function AnimatedBackground() {
         className="absolute inset-0 opacity-[0.03]"
         style={{
           backgroundImage: `
-            linear-gradient(rgba(245,164,13,0.3) 1px, transparent 1px),
-            linear-gradient(90deg, rgba(245,164,13,0.3) 1px, transparent 1px)
+            linear-gradient(rgba(254,209,4,0.3) 1px, transparent 1px),
+            linear-gradient(90deg, rgba(254,209,4,0.3) 1px, transparent 1px)
           `,
           backgroundSize: "50px 50px",
         }}

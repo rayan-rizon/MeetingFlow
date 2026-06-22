@@ -2,10 +2,10 @@
 
 :root {
   --font-size: 16px;
-  --font-display: 'Sora', system-ui, -apple-system, sans-serif;
-  --font-body: 'Manrope', system-ui, -apple-system, sans-serif;
+  --font-display: "Avenir Next", "Segoe UI", "Inter", sans-serif;
+  --font-body: "Avenir Next", "Segoe UI", "Inter", sans-serif;
   
-  /* Typography Scale - Sora (Display/Headline) + Manrope (Body) */
+  /* Typography Scale - Avenir Next (Display/Headline/Body) */
   /* Display - Hero moments, Weight 800, Tracking -0.02em */
   --display-large: 3.5rem;
   --display-medium: 2.75rem;
@@ -21,7 +21,7 @@
   --title-medium: 1rem;
   --title-small: 0.875rem;
   
-  /* Body - Reading text (Manrope), Weight 400-500, Tracking +0.01em, Line-height 1.6 */
+  /* Body - Reading text, Weight 400-500, Tracking +0.01em, Line-height 1.6 */
   --body-large: 1rem;
   --body-medium: 0.875rem;
   --body-small: 0.75rem;
@@ -114,7 +114,7 @@
 
   /* Glassmorphism Tokens - Dark */
   --glass-background: rgba(15, 15, 15, 0.4);
-  --glass-border: rgba(245, 164, 13, 0.1);
+  --glass-border: rgba(254, 209, 4, 0.1);
   --glass-shadow: rgba(0, 0, 0, 0.4);
   --glass-blur: 16px;
 }
@@ -286,6 +286,6 @@ input {
 
 .glass-hover:hover {
   background: rgba(255, 255, 255, 0.1);
-  border-color: rgba(245, 164, 13, 0.3);
+  border-color: rgba(254, 209, 4, 0.3);
   transform: translateY(-2px);
 }

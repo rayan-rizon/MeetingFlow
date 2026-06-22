@@ -1,5 +1,5 @@
 import { motion, useInView } from "framer-motion";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { MicAnim, FileAnim, CpuAnim, EyeAnim } from "./animations/StepIcons";
 
 const steps = [
@@ -10,7 +10,7 @@ const steps = [
     description:
       "MeetingFlow continuously captures meeting audio using local voice activity detection, minimizing latency while prioritizing your privacy.",
     detail: "Local VAD processing • Noise reduction • Multi-language support",
-    color: "#f5a40d",
+    color: "#fed104",
   },
   {
     icon: FileAnim,
@@ -28,7 +28,7 @@ const steps = [
     description:
       "Gemini models craft contextual responses tailored to your resume, target role, and the conversation history — arriving in 2–3 seconds.",
     detail: "Gemini Pro/Flash • Context-aware • Conversation memory",
-    color: "#f5a40d",
+    color: "#fed104",
   },
   {
     icon: EyeAnim,
@@ -37,7 +37,7 @@ const steps = [
     description:
       "Overlay suggestions appear instantly — discreet, on-screen prompts you can read during the conversation without breaking eye contact.",
     detail: "Floating overlay • One-click copy • Regenerate on demand",
-    color: "#f5a40d",
+    color: "#fed104",
   },
 ];
 
@@ -46,91 +46,129 @@ function StepCard({ step, index }: { step: typeof steps[0]; index: number }) {
   const inView = useInView(ref, { once: true, margin: "-80px" });
   const Icon = step.icon;
 
+  const [coords, setCoords] = useState({ x: 0, y: 0 });
+  const [isHovered, setIsHovered] = useState(false);
+
+  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    setCoords({
+      x: e.clientX - rect.left,
+      y: e.clientY - rect.top,
+    });
+  };
+
   return (
     <motion.div
       ref={ref}
       initial={{ opacity: 0, y: 50 }}
       animate={inView ? { opacity: 1, y: 0 } : {}}
       transition={{ duration: 0.6, delay: index * 0.15, ease: "easeOut" }}
-      className="relative group"
+      className="relative group h-full"
     >
       {/* Connector line (not on last) */}
       {index < steps.length - 1 && (
-        <div className="hidden lg:block absolute top-10 left-[calc(100%_+_0px)] w-full h-px z-0">
+        <div className="hidden lg:block absolute top-12 left-[calc(100%_-_10px)] w-[calc(100%_+_20px)] h-px z-0 pointer-events-none">
           <div
             className="h-px w-full"
             style={{
-              background:
-                "linear-gradient(to right, rgba(245,164,13,0.4), rgba(245,164,13,0.05))",
+              background: `linear-gradient(to right, ${step.color}60, rgba(254,209,4,0.02))`,
             }}
           />
         </div>
       )}
 
       <div
-        className="relative z-10 bg-gradient-to-b from-[#111] to-[#0a0a0a] border border-[#1f1f1f] rounded-3xl p-8 hover:border-[#f5a40d]/40 transition-all duration-500 cursor-default group-hover:-translate-y-2"
+        onMouseMove={handleMouseMove}
+        onMouseEnter={() => setIsHovered(true)}
+        onMouseLeave={() => setIsHovered(false)}
+        className="relative p-[1.5px] rounded-[24px] overflow-hidden transition-all duration-500 h-full cursor-default"
         style={{
-          boxShadow: "0 10px 40px rgba(0,0,0,0.5)",
-        }}
-        onMouseEnter={(e) => {
-          (e.currentTarget as HTMLElement).style.boxShadow =
-            "0 20px 60px rgba(245,164,13,0.12)";
-        }}
-        onMouseLeave={(e) => {
-          (e.currentTarget as HTMLElement).style.boxShadow = "0 10px 40px rgba(0,0,0,0.5)";
+          background: isHovered
+            ? `radial-gradient(250px circle at ${coords.x}px ${coords.y}px, ${step.color}80, rgba(31, 31, 31, 0.4))`
+            : "rgba(31, 31, 31, 0.4)",
+          boxShadow: isHovered 
+            ? `0 20px 50px -12px ${step.color}15, 0 10px 30px rgba(0,0,0,0.7)`
+            : "0 10px 40px rgba(0,0,0,0.5)",
         }}
       >
-        {/* Step number */}
-        <div className="flex items-center justify-between mb-8">
-          <div
-            className="w-14 h-14 rounded-2xl flex items-center justify-center shadow-inner relative overflow-hidden"
-            style={{ background: `linear-gradient(135deg, ${step.color}25, ${step.color}05)`, border: `1px solid ${step.color}30` }}
-          >
-            <Icon color={step.color} />
-            <motion.div 
-               className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"
-               animate={{ x: ['-100%', '100%'] }}
-               transition={{ duration: 1.5, repeat: Infinity, ease: 'linear' }}
+        <div
+          className="relative z-10 bg-gradient-to-b from-[#0f0f11] to-[#070708] rounded-[22px] p-6 h-full flex flex-col justify-between overflow-hidden"
+        >
+          {/* Spotlight hover background overlay */}
+          {isHovered && (
+            <div
+              className="absolute inset-0 pointer-events-none transition-opacity duration-500"
+              style={{
+                background: `radial-gradient(350px circle at ${coords.x}px ${coords.y}px, ${step.color}08, transparent)`
+              }}
             />
-          </div>
+          )}
+
+          {/* Giant Watermark Step Number */}
           <span
-            className="text-[#1a1a1a] transition-colors duration-500 group-hover:text-[#2a2a2a]"
+            className="absolute top-2 right-4 text-[4.75rem] font-extrabold select-none pointer-events-none transition-all duration-700 leading-none text-transparent"
             style={{
-              fontWeight: 800,
-              fontSize: "3rem",
-              lineHeight: 1,
+              WebkitTextStroke: isHovered ? `1px ${step.color}50` : "1px rgba(255,255,255,0.12)",
+              color: isHovered ? `${step.color}15` : "rgba(255,255,255,0.02)",
+              textShadow: isHovered ? `0 0 25px ${step.color}15` : "none",
             }}
           >
             {step.number}
           </span>
-        </div>
 
-        <h3
-          className="text-white mb-3"
-          style={{
-            fontWeight: 700,
-            fontSize: 'var(--headline-small)',
-            letterSpacing: '-0.01em',
-          }}
-        >
-          {step.title}
-        </h3>
-        <p
-          className="text-[#8a8f98] mb-6"
-          style={{ fontSize: 'var(--body-medium)', lineHeight: 1.6, letterSpacing: '0.01em' }}
-        >
-          {step.description}
-        </p>
-        <div className="flex flex-wrap gap-2">
-          {step.detail.split(" • ").map((tag) => (
-            <span
-              key={tag}
-              className="px-3 py-1.5 rounded-md bg-[#161616] border border-[#252525] text-[#6b7280]"
-              style={{ fontSize: 'var(--label-medium)', fontWeight: 700, letterSpacing: '0.05em' }}
+          <div className="relative z-20">
+            {/* Icon box container */}
+            <div className="flex items-center justify-between mb-5">
+              <div
+                className="w-12 h-12 rounded-xl flex items-center justify-center relative overflow-hidden border transition-all duration-500 shadow-md"
+                style={{
+                  background: isHovered ? `linear-gradient(135deg, ${step.color}20, ${step.color}03)` : "rgba(255, 255, 255, 0.02)",
+                  borderColor: isHovered ? `${step.color}40` : "rgba(255, 255, 255, 0.08)",
+                  boxShadow: isHovered ? `0 0 20px ${step.color}20, inset 0 1px 1px rgba(255,255,255,0.05)` : "inset 0 1px 1px rgba(255,255,255,0.02)",
+                }}
+              >
+                <Icon color={step.color} />
+                <motion.div
+                  className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"
+                  animate={{ x: ["-100%", "100%"] }}
+                  transition={{ duration: 1.5, repeat: Infinity, ease: "linear" }}
+                />
+              </div>
+            </div>
+
+            <h3
+              className="text-white mb-2 font-bold tracking-tight transition-all duration-300"
+              style={{
+                fontSize: "1.25rem",
+                textShadow: isHovered ? `0 0 12px ${step.color}20` : "none",
+              }}
             >
-              {tag}
-            </span>
-          ))}
+              {step.title}
+            </h3>
+            
+            <p
+              className="text-zinc-400 mb-5 transition-colors duration-300 text-xs leading-relaxed"
+            >
+              {step.description}
+            </p>
+          </div>
+
+          {/* Tags list */}
+          <div className="flex flex-wrap gap-1.5 mt-auto relative z-20">
+            {step.detail.split(" • ").map((tag) => (
+              <span
+                key={tag}
+                className="text-[9px] font-semibold uppercase tracking-wider px-2 py-1 rounded-md transition-all duration-300"
+                style={{
+                  background: isHovered ? `${step.color}08` : "rgba(255,255,255,0.02)",
+                  border: isHovered ? `1px solid ${step.color}20` : "1px solid rgba(255,255,255,0.05)",
+                  color: isHovered ? "#ffffff" : "rgba(255,255,255,0.4)",
+                }}
+              >
+                {tag}
+              </span>
+            ))}
+          </div>
         </div>
       </div>
     </motion.div>
@@ -142,7 +180,7 @@ export function HowItWorks() {
   const titleInView = useInView(titleRef, { once: true });
 
   return (
-    <section id="how-it-works" className="bg-[#0a0a0a] py-28 px-6">
+    <section id="how-it-works" className="bg-[#0a0a0a] py-16 px-6">
       <div className="max-w-7xl mx-auto">
         <motion.div
           ref={titleRef}
@@ -152,8 +190,8 @@ export function HowItWorks() {
           className="text-center mb-16"
         >
           <span
-            className="text-[#f5a40d] uppercase block mb-4"
-            style={{ fontSize: 'var(--label-large)', fontWeight: 700, letterSpacing: '0.2em' }}
+            className="text-[#fed104] uppercase block mb-4"
+            style={{ fontSize: 'var(--label-large)', fontWeight: 500, letterSpacing: '0.2em' }}
           >
             How It Works
           </span>
@@ -168,7 +206,7 @@ export function HowItWorks() {
           >
             Four steps to{" "}
             <span style={{
-              background: "linear-gradient(135deg, #f5a40d, #fac842)",
+              background: "linear-gradient(135deg, #fff5b8 0%, #fed104 50%, #c69400 100%)",
               WebkitBackgroundClip: "text",
               WebkitTextFillColor: "transparent",
               backgroundClip: "text",
@@ -190,39 +228,6 @@ export function HowItWorks() {
             <StepCard key={step.number} step={step} index={i} />
           ))}
         </div>
-
-        {/* Timeline bar */}
-        <motion.div
-          initial={{ opacity: 0, scaleX: 0 }}
-          whileInView={{ opacity: 1, scaleX: 1 }}
-          viewport={{ once: true }}
-          transition={{ duration: 1.2, delay: 0.5 }}
-          className="mt-12 mx-auto max-w-2xl"
-        >
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[#4b5563] text-xs" style={{ fontFamily: "var(--font-body)" }}>Meeting starts</span>
-            <span className="text-[#f5a40d] text-xs" style={{ fontFamily: "var(--font-body)" }}>Response in ~2-3s</span>
-          </div>
-          <div className="h-1.5 bg-[#1a1a1a] rounded-full overflow-hidden">
-            <motion.div
-              className="h-full rounded-full"
-              style={{
-                background: "linear-gradient(to right, #f5a40d, #fac842, #f5a40d)",
-              }}
-              initial={{ width: "0%" }}
-              whileInView={{ width: "100%" }}
-              viewport={{ once: true }}
-              transition={{ duration: 2, delay: 0.8, ease: "easeOut" }}
-            />
-          </div>
-          <div className="flex justify-between mt-1">
-            {["Audio Capture", "VAD", "Transcription", "AI Generation", "Display"].map((label) => (
-              <span key={label} className="text-[#2d2d2d] text-xs hidden sm:block" style={{ fontFamily: "var(--font-body)" }}>
-                {label}
-              </span>
-            ))}
-          </div>
-        </motion.div>
       </div>
     </section>
   );

@@ -51,7 +51,7 @@ export function ResetPasswordForm() {
   }
 
   return (
-    <div className="rounded-[2rem] border border-[#f6a50d]/20 bg-white/[0.05] p-8 shadow-halo backdrop-blur">
+    <div className="rounded-[2rem] border border-[#fed104]/20 bg-white/[0.05] p-8 shadow-halo backdrop-blur">
       <h1 className="font-display text-4xl tracking-tight text-white">
         Reset password
       </h1>
@@ -68,7 +68,7 @@ export function ResetPasswordForm() {
             type="password"
             value={password}
             onChange={(event) => setPassword(event.target.value)}
-            className="w-full rounded-2xl border border-[#f6a50d]/20 bg-slate-950/40 px-4 py-3 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-[#f6a50d]/50"
+            className="w-full rounded-2xl border border-[#fed104]/20 bg-slate-950/40 px-4 py-3 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-[#fed104]/50"
           />
         </label>
 
@@ -80,7 +80,7 @@ export function ResetPasswordForm() {
             type="password"
             value={confirmPassword}
             onChange={(event) => setConfirmPassword(event.target.value)}
-            className="w-full rounded-2xl border border-[#f6a50d]/20 bg-slate-950/40 px-4 py-3 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-[#f6a50d]/50"
+            className="w-full rounded-2xl border border-[#fed104]/20 bg-slate-950/40 px-4 py-3 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-[#fed104]/50"
           />
         </label>
 

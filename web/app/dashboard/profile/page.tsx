@@ -43,10 +43,10 @@ function getInitials(name: string | null | undefined, email: string | null | und
 
 function getAvatarGradient(initials: string) {
   const palette = [
-    "from-amber-300 to-amber-500",
-    "from-orange-300 to-orange-500",
-    "from-yellow-300 to-orange-400",
-    "from-ember-300 to-ember-500",
+    "from-[#fff5b8] to-[#fed104]",
+    "from-[#fed104] to-[#c69400]",
+    "from-[#fff5b8] to-[#c69400]",
+    "from-[#fed104] to-[#997300]",
   ];
   const idx = (initials.charCodeAt(0) + (initials.charCodeAt(1) || 0)) % palette.length;
   return palette[idx];
@@ -174,7 +174,7 @@ function AccountTab({ user, supabase, router }: { user: any; supabase: any; rout
         <motion.div
           whileHover={{ scale: 1.04 }}
           transition={{ type: "spring", stiffness: 300, damping: 20 }}
-          className={`relative h-24 w-24 rounded-full bg-gradient-to-br ${avatarGradient} flex items-center justify-center shadow-[0_0_32px_rgba(251,191,36,0.25)] cursor-pointer select-none`}
+          className={`relative h-24 w-24 rounded-full bg-gradient-to-br ${avatarGradient} flex items-center justify-center shadow-[0_0_32px_rgba(254,209,4,0.25)] cursor-pointer select-none`}
         >
           <span className="font-display text-3xl font-black text-slate-950">{initials}</span>
           <div className="absolute inset-0 rounded-full ring-1 ring-white/10" />
@@ -231,7 +231,7 @@ function AccountTab({ user, supabase, router }: { user: any; supabase: any; rout
           className={`flex h-11 w-full items-center justify-center gap-2 rounded-[1rem] font-bold text-sm transition-all ${
             saveSuccess
               ? "bg-emerald-500/20 border border-emerald-500/30 text-emerald-400"
-              : "bg-ember-400/90 text-slate-950 hover:bg-ember-300 shadow-[0_0_20px_rgba(251,191,36,0.2)]"
+              : "bg-gradient-to-r from-[#fed104] to-[#c69400] text-slate-950 hover:from-[#fff5b8] hover:to-[#fed104] shadow-[0_0_20px_rgba(254,209,4,0.2)]"
           }`}
         >
           {saving ? (
@@ -350,12 +350,12 @@ function AffiliateTab({ user }: { user: any }) {
   return (
     <div className="space-y-6 max-w-2xl">
       {/* Hero card */}
-      <div className="relative overflow-hidden rounded-[1.75rem] border border-ember-400/20 bg-gradient-to-br from-ember-400/[0.08] to-ember-500/[0.03] p-8">
-        <div className="absolute top-0 right-0 h-48 w-48 bg-ember-400/10 blur-3xl rounded-full translate-x-1/2 -translate-y-1/2" />
+      <div className="relative overflow-hidden rounded-[1.75rem] border border-[#fed104]/20 bg-gradient-to-br from-[#fed104]/[0.08] to-[#c69400]/[0.03] p-8">
+        <div className="absolute top-0 right-0 h-48 w-48 bg-[#fed104]/10 blur-3xl rounded-full translate-x-1/2 -translate-y-1/2" />
         <div className="relative">
           <div className="flex items-center gap-3 mb-4">
-            <div className="h-10 w-10 rounded-2xl bg-ember-400/10 border border-ember-400/20 flex items-center justify-center">
-              <Share2 className="h-5 w-5 text-ember-400" />
+            <div className="h-10 w-10 rounded-2xl bg-[#fed104]/10 border border-[#fed104]/20 flex items-center justify-center">
+              <Share2 className="h-5 w-5 text-[#fed104]" />
             </div>
             <div>
               <h2 className="text-lg font-display font-bold text-white">Refer & Earn</h2>
@@ -364,7 +364,7 @@ function AffiliateTab({ user }: { user: any }) {
           </div>
           <p className="text-sm text-slate-300 leading-relaxed">
             Share your unique link and earn{" "}
-            <span className="text-ember-400 font-bold">20% commission</span>{" "}
+            <span className="text-[#fed104] font-bold">20% commission</span>{" "}
             on every subscription your referrals start. Rewards are paid monthly.
           </p>
         </div>
@@ -406,14 +406,14 @@ function AffiliateTab({ user }: { user: any }) {
           </motion.button>
         </div>
         <p className="text-xs text-slate-500">
-          Your unique referral code: <span className="text-ember-400 font-bold font-mono">{referralCode}</span>
+          Your unique referral code: <span className="text-[#fed104] font-bold font-mono">{referralCode}</span>
         </p>
       </div>
 
       {/* Coming soon notice */}
-      <div className="flex items-center gap-3 rounded-2xl border border-amber-400/20 bg-amber-400/[0.05] px-5 py-4">
-        <RefreshCw className="h-4 w-4 text-amber-400 shrink-0" />
-        <p className="text-xs text-amber-200/80 leading-relaxed">
+      <div className="flex items-center gap-3 rounded-2xl border border-[#fed104]/20 bg-[#fed104]/[0.05] px-5 py-4">
+        <RefreshCw className="h-4 w-4 text-[#fed104] shrink-0" />
+        <p className="text-xs text-[#fed104]/80 leading-relaxed">
           Affiliate payouts and detailed analytics are coming soon. Your referral data is being tracked in the meantime.
         </p>
       </div>

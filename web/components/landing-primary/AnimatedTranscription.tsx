@@ -87,9 +87,9 @@ export function AnimatedTranscription() {
               animate={{ scale: [1, 1.2, 1] }}
               transition={{ duration: 2, repeat: Infinity }}
             >
-              <Mic className="text-[#f6a50d]" size={18} />
+              <Mic className="text-[#fed104]" size={18} />
             </motion.div>
-            <span className="text-[#f6a50d] uppercase tracking-wider" style={{ fontSize: 'var(--label-small)', fontWeight: 700 }}>
+            <span className="text-[#fed104] uppercase tracking-wider" style={{ fontSize: 'var(--label-small)', fontWeight: 700 }}>
               Live Transcript
             </span>
           </div>
@@ -97,7 +97,7 @@ export function AnimatedTranscription() {
             {[0, 1, 2].map((i) => (
               <motion.div
                 key={i}
-                className="w-1 h-4 bg-[#f6a50d] rounded-full"
+                className="w-1 h-4 bg-[#fed104] rounded-full"
                 animate={{ scaleY: [0.5, 1, 0.5] }}
                 transition={{ duration: 1, repeat: Infinity, delay: i * 0.2 }}
               />
@@ -122,9 +122,9 @@ export function AnimatedTranscription() {
               </div>
             </div>
 
-            <div className="bg-[#f6a50d]/10 border border-[#f6a50d]/30 rounded-xl p-3 flex gap-2 items-start mt-2 min-h-[84px]">
-              <Sparkles className="text-[#f6a50d] flex-shrink-0 mt-0.5" size={16} />
-              <p className="text-[#f6a50d] text-sm leading-relaxed">
+            <div className="bg-[#fed104]/10 border border-[#fed104]/30 rounded-xl p-3 flex gap-2 items-start mt-2 min-h-[84px]">
+              <Sparkles className="text-[#fed104] flex-shrink-0 mt-0.5" size={16} />
+              <p className="text-[#fed104] text-sm leading-relaxed">
                 {visibleAIText}
                 {!isFading && visibleWordCount < aiWords.length && (
                   <motion.span

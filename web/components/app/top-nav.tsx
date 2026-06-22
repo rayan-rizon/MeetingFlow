@@ -7,6 +7,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { AuthButton } from "@/components/app/auth-button";
 import { cn } from "@/lib/utils";
 import { appConfig } from "@/lib/config";
+import { BrandLogo } from "@/components/brand-logo";
 import { Menu, X, ChevronRight } from "lucide-react";
 
 export function TopNav({
@@ -134,21 +135,17 @@ export function TopNav({
         className={cn(
           "fixed top-0 left-0 right-0 z-50 transition-all duration-300",
           isScrolled 
-            ? "border-b border-white/10 bg-black/80 shadow-xl backdrop-blur-xl" 
-            : "border-b border-transparent bg-transparent"
+            ? "bg-black/95 shadow-xl backdrop-blur-xl" 
+            : "bg-gradient-to-b from-black/90 via-black/40 to-transparent"
         )}
       >
         <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4 md:px-10 lg:px-12">
-          {/* Logo */}
-          <Link
-            href={isAuthenticated ? "/dashboard" : "/"}
-            className="group flex items-center gap-2 font-display text-2xl font-bold tracking-tight text-white transition-transform active:scale-95"
-          >
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-amber-400 to-ember-500 shadow-[0_0_15px_rgba(251,191,36,0.3)] transition-shadow group-hover:shadow-[0_0_20px_rgba(251,191,36,0.5)]">
-              <span className="text-slate-950 font-black text-lg">M</span>
-            </div>
-            <span className="hidden sm:inline">Meeting Flow</span>
-          </Link>
+        <BrandLogo
+          href={isAuthenticated ? "/dashboard" : "/"}
+          className="group flex items-center gap-2 font-display text-2xl font-bold tracking-tight text-white transition-transform active:scale-95"
+          iconClassName="h-8 w-8 transition-transform group-hover:scale-105"
+          textClassName="hidden sm:inline"
+        />
 
           {/* Desktop Navigation */}
           <nav className="hidden items-center gap-1 text-sm md:flex">
@@ -164,10 +161,10 @@ export function TopNav({
                   onMouseEnter={() => setHoveredItem(item.href)}
                   onMouseLeave={() => setHoveredItem(null)}
                   className={cn(
-                    "relative rounded-full px-4 py-2 text-sm font-medium transition-all duration-200",
+                    "relative rounded-full px-4 py-2 text-sm font-semibold transition-all duration-200",
                     active
-                      ? "text-white font-semibold"
-                      : "text-slate-400 hover:text-white"
+                      ? "text-white font-bold"
+                      : "text-slate-300 hover:text-white"
                   )}
                 >
                   {/* Active background */}
@@ -189,8 +186,8 @@ export function TopNav({
                     }}
                     transition={{ duration: 0.2, ease: "easeOut" }}
                     style={{
-                      background: "linear-gradient(90deg, transparent, #fbbf24, transparent)",
-                      boxShadow: "0 0 8px rgba(251, 191, 36, 0.8)",
+                      background: "linear-gradient(90deg, transparent, #fed104, transparent)",
+                      boxShadow: "0 0 8px rgba(254, 209, 4, 0.8)",
                     }}
                   />
                   
@@ -279,10 +276,10 @@ export function TopNav({
                           setMobileOpen(false);
                         }}
                         className={cn(
-                          "flex items-center justify-between rounded-xl px-4 py-3 text-sm font-medium transition-colors",
+                          "flex items-center justify-between rounded-xl px-4 py-3 text-sm font-semibold transition-colors",
                           active
-                            ? "bg-white/10 text-white"
-                            : "text-slate-400 hover:bg-white/5 hover:text-white"
+                            ? "bg-white/10 text-white font-bold"
+                            : "text-slate-300 hover:bg-white/5 hover:text-white"
                         )}
                       >
                         <span>{item.name}</span>

@@ -7,7 +7,7 @@ const companies = [
 
 export function LogoBar() {
   return (
-    <section className="bg-[#0d0d0d] border-y border-[#1a1a1a] py-10 overflow-hidden">
+    <section className="bg-[#0d0d0d] border-y border-[#1a1a1a] py-8 overflow-hidden">
       <div className="max-w-7xl mx-auto px-6 mb-6 text-center">
         <div className="flex justify-center">
           <SectionBadge>Used by professionals at</SectionBadge>
@@ -27,7 +27,7 @@ export function LogoBar() {
           {[...companies, ...companies].map((name, i) => (
             <div
               key={i}
-              className="text-[#2e2e2e] whitespace-nowrap hover:text-[#f6a50d]/40 transition-colors"
+              className="text-[#2e2e2e] whitespace-nowrap hover:text-[#fed104]/40 transition-colors"
               style={{
                 fontFamily: "var(--font-display)",
                 fontWeight: 700,

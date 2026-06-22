@@ -206,8 +206,8 @@ export default function PricingPageClient({ dbPlans = [] }: { dbPlans?: any[] })
     <div className="relative min-h-screen overflow-hidden bg-[#050505] text-[#f4efe4]">
       {/* Background glows */}
       <div className="pointer-events-none fixed inset-0 -z-10">
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(242,202,80,0.12),transparent_40%),radial-gradient(ellipse_at_bottom_right,rgba(245,150,56,0.08),transparent_45%)]" />
-        <div className="absolute left-1/2 top-0 h-px w-full -translate-x-1/2 bg-gradient-to-r from-transparent via-ember-400/30 to-transparent" />
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(254,209,4,0.12),transparent_40%),radial-gradient(ellipse_at_bottom_right,rgba(254,209,4,0.05),transparent_45%)]" />
+        <div className="absolute left-1/2 top-0 h-px w-full -translate-x-1/2 bg-gradient-to-r from-transparent via-[#fed104]/30 to-transparent" />
       </div>
 
       <div className="mx-auto max-w-7xl px-6 pb-24 pt-14 md:px-10 lg:px-12">
@@ -218,14 +218,14 @@ export default function PricingPageClient({ dbPlans = [] }: { dbPlans?: any[] })
           transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
           className="mb-16 text-center"
         >
-          <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-ember-200/25 bg-ember-200/8 px-5 py-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-ember-200">
-            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-ember-400" />
+          <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-[#fed104]/25 bg-[#fed104]/8 px-5 py-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#fed104]">
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#fed104]" />
             Transparent Pricing
           </div>
 
           <h1 className="font-display text-5xl font-bold leading-tight tracking-tight text-white md:text-6xl lg:text-7xl">
             Simple plans for{" "}
-            <span className="bg-gradient-to-r from-[#f6a50d] via-[#fbd971] to-[#d4920a] bg-clip-text text-transparent">
+            <span className="bg-gradient-to-r from-[#fff5b8] via-[#fed104] to-[#c69400] bg-clip-text text-transparent">
               serious professionals
             </span>
           </h1>
@@ -346,13 +346,13 @@ export default function PricingPageClient({ dbPlans = [] }: { dbPlans?: any[] })
                 className={cn(
                   "relative flex h-full flex-col rounded-[2rem] border p-8 shadow-[0_24px_80px_rgba(0,0,0,0.4)]",
                   plan.featured
-                    ? "border-ember-400/50 bg-[linear-gradient(160deg,rgba(242,201,80,0.2),rgba(15,9,1,0.55))]"
+                    ? "border-[#fed104]/50 bg-[linear-gradient(160deg,rgba(254,209,4,0.2),rgba(15,9,1,0.55))]"
                     : "border-white/[0.09] bg-[linear-gradient(160deg,rgba(255,255,255,0.05),rgba(0,0,0,0.4))]"
                 )}
               >
                 {/* Featured glow */}
                 {plan.featured && (
-                  <div className="pointer-events-none absolute -inset-px rounded-[2rem] bg-[radial-gradient(ellipse_at_top,rgba(246,165,13,0.18),transparent_65%)]" />
+                  <div className="pointer-events-none absolute -inset-px rounded-[2rem] bg-[radial-gradient(ellipse_at_top,rgba(254,209,4,0.18),transparent_65%)]" />
                 )}
 
                 {/* Badge */}
@@ -361,7 +361,7 @@ export default function PricingPageClient({ dbPlans = [] }: { dbPlans?: any[] })
                     className={cn(
                       "mb-5 inline-flex w-fit items-center gap-1.5 rounded-full px-3 py-1 text-[10px] font-black uppercase tracking-[0.18em]",
                       plan.featured
-                        ? "border border-ember-400/40 bg-ember-400/15 text-ember-300"
+                        ? "border border-[#fed104]/40 bg-[#fed104]/15 text-[#fed104]"
                         : "border border-white/15 bg-white/5 text-slate-300"
                     )}
                   >
@@ -376,7 +376,7 @@ export default function PricingPageClient({ dbPlans = [] }: { dbPlans?: any[] })
                     className={cn(
                       "flex h-9 w-9 items-center justify-center rounded-xl border",
                       plan.featured
-                        ? "border-ember-400/40 bg-ember-400/15 text-ember-300"
+                        ? "border-[#fed104]/40 bg-[#fed104]/15 text-[#fed104]"
                         : "border-white/10 bg-white/5 text-slate-300"
                     )}
                   >
@@ -428,7 +428,7 @@ export default function PricingPageClient({ dbPlans = [] }: { dbPlans?: any[] })
                           "h-4 w-4 shrink-0",
                           f.included
                             ? plan.featured
-                              ? "text-ember-300"
+                              ? "text-[#fed104]"
                               : "text-emerald-400"
                             : "text-white/15"
                         )}
@@ -450,7 +450,7 @@ export default function PricingPageClient({ dbPlans = [] }: { dbPlans?: any[] })
                   className={cn(
                     "mt-8 flex h-12 items-center justify-center gap-2 rounded-full text-sm font-bold uppercase tracking-[0.12em] transition-all",
                     plan.featured
-                      ? "bg-[#f6a50d] text-[#1c1100] hover:bg-[#fabe40] shadow-[0_0_28px_rgba(246,165,13,0.35)] hover:shadow-[0_0_40px_rgba(246,165,13,0.5)]"
+                      ? "bg-[#fed104] text-[#1c1100] hover:bg-[#fabe40] shadow-[0_0_28px_rgba(254,209,4,0.35)] hover:shadow-[0_0_40px_rgba(254,209,4,0.5)]"
                       : "border border-white/15 bg-white/[0.06] text-white hover:bg-white/12 hover:border-white/25"
                   )}
                 >
@@ -474,7 +474,7 @@ export default function PricingPageClient({ dbPlans = [] }: { dbPlans?: any[] })
               key={g.text}
               className="flex items-center gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.02] px-5 py-4"
             >
-              <span className="text-ember-400 shrink-0">{g.icon}</span>
+              <span className="text-[#fed104] shrink-0">{g.icon}</span>
               <p className="text-xs font-medium leading-snug text-[#bdaf9a]">{g.text}</p>
             </div>
           ))}
@@ -488,7 +488,7 @@ export default function PricingPageClient({ dbPlans = [] }: { dbPlans?: any[] })
           className="mt-20"
         >
           <div className="mb-8 text-center">
-            <p className="text-[11px] font-black uppercase tracking-[0.26em] text-ember-400/70">
+            <p className="text-[11px] font-black uppercase tracking-[0.26em] text-[#fed104]/70">
               Compare Plans
             </p>
             <h2 className="mt-3 font-display text-3xl font-bold text-white md:text-4xl">
@@ -508,7 +508,7 @@ export default function PricingPageClient({ dbPlans = [] }: { dbPlans?: any[] })
                       key={p.id}
                       className={cn(
                         "p-5 text-center text-xs font-black uppercase tracking-[0.18em]",
-                        p.featured ? "text-ember-300" : "text-slate-400"
+                        p.featured ? "text-[#fed104]" : "text-slate-400"
                       )}
                     >
                       {p.name}
@@ -545,7 +545,7 @@ export default function PricingPageClient({ dbPlans = [] }: { dbPlans?: any[] })
                           v === "—"
                             ? "text-white/20"
                             : mergedPlans[vi]?.featured
-                              ? "text-ember-200"
+                              ? "text-[#fed104]"
                               : "text-slate-300",
                           v === "✓" && "text-emerald-400"
                         )}
@@ -568,7 +568,7 @@ export default function PricingPageClient({ dbPlans = [] }: { dbPlans?: any[] })
           className="mt-20 max-w-3xl mx-auto"
         >
           <div className="mb-10 text-center">
-            <p className="text-[11px] font-black uppercase tracking-[0.26em] text-ember-400/70">FAQ</p>
+            <p className="text-[11px] font-black uppercase tracking-[0.26em] text-[#fed104]/70">FAQ</p>
             <h2 className="mt-3 font-display text-3xl font-bold text-white md:text-4xl">
               Straight answers before you commit
             </h2>
@@ -619,11 +619,11 @@ export default function PricingPageClient({ dbPlans = [] }: { dbPlans?: any[] })
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6, delay: 0.7 }}
-          className="relative mt-20 overflow-hidden rounded-[2rem] border border-ember-400/20 bg-[radial-gradient(ellipse_at_center,rgba(242,201,80,0.15),rgba(15,9,1,0.6))] p-12 text-center"
+          className="relative mt-20 overflow-hidden rounded-[2rem] border border-[#fed104]/20 bg-[radial-gradient(ellipse_at_center,rgba(254,209,4,0.15),rgba(15,9,1,0.6))] p-12 text-center"
         >
-          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(246,165,13,0.12),transparent_65%)]" />
+          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(254,209,4,0.12),transparent_65%)]" />
           <div className="relative">
-            <p className="text-[11px] font-black uppercase tracking-[0.26em] text-ember-400/80">
+            <p className="text-[11px] font-black uppercase tracking-[0.26em] text-[#fed104]/80">
               Ready to start?
             </p>
             <h2 className="mt-3 font-display text-3xl font-bold text-white md:text-5xl">
@@ -635,7 +635,7 @@ export default function PricingPageClient({ dbPlans = [] }: { dbPlans?: any[] })
             <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
               <Link
                 href="/sign-in?next=/app/billing"
-                className="inline-flex h-14 items-center gap-2 rounded-full bg-gradient-to-r from-[#f6a50d] to-[#d4920a] px-8 text-sm font-bold uppercase tracking-[0.14em] text-[#1c1100] shadow-[0_0_40px_rgba(246,165,13,0.3)] transition-all hover:scale-[1.02] hover:shadow-[0_0_60px_rgba(246,165,13,0.45)]"
+                className="inline-flex h-14 items-center gap-2 rounded-full bg-gradient-to-r from-[#fed104] to-[#c69400] px-8 text-sm font-bold uppercase tracking-[0.14em] text-[#1c1100] shadow-[0_0_40px_rgba(254,209,4,0.3)] transition-all hover:scale-[1.02] hover:shadow-[0_0_60px_rgba(254,209,4,0.45)]"
               >
                 Get started free
                 <ArrowRight className="h-4 w-4" />

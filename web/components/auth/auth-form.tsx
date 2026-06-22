@@ -16,7 +16,7 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { absoluteUrl } from "@/lib/config";
 
-const BRAND = "#f6a50d";
+const BRAND = "#fed104";
 
 type Mode = "signin" | "signup";
 
@@ -42,10 +42,10 @@ function PasswordInput({
 }) {
   const [show, setShow] = useState(false);
   return (
-    <div className="relative group flex items-center gap-3 rounded-2xl border border-[#f6a50d]/15 bg-white/[0.03] px-4 py-3 transition-all duration-400 hover:border-[#f6a50d]/25 hover:bg-white/[0.05] focus-within:-translate-y-px focus-within:shadow-[0_4px_24px_rgba(245,164,13,0.14)]"
+    <div className="relative group flex items-center gap-3 rounded-2xl border border-[#fed104]/15 bg-white/[0.03] px-4 py-3 transition-all duration-400 hover:border-[#fed104]/25 hover:bg-white/[0.05] focus-within:-translate-y-px focus-within:shadow-[0_4px_24px_rgba(254,209,4,0.14)]"
       style={{ borderColor: undefined }}
     >
-      <Lock className="h-4 w-4 shrink-0 text-[#4b5563] transition-colors duration-400 group-focus-within:text-[#f6a50d]" />
+      <Lock className="h-4 w-4 shrink-0 text-[#4b5563] transition-colors duration-400 group-focus-within:text-[#fed104]" />
       <input
         type={show ? "text" : "password"}
         value={value}
@@ -156,12 +156,8 @@ export function AuthForm() {
   }
 
   return (
-    <motion.div
-      layout
-      initial={{ opacity: 0, x: 28, y: 10 }}
-      animate={{ opacity: 1, x: 0, y: 0 }}
-      transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1], delay: 0.18 }}
-      className="rounded-[28px] border border-white/[0.085] bg-[#111213]/95 p-7 shadow-[0_32px_90px_rgba(0,0,0,0.55)] backdrop-blur-2xl"
+    <div
+      className="h-full flex flex-col justify-center rounded-[28px] border border-white/[0.085] bg-[#111213]/95 p-7 shadow-[0_32px_90px_rgba(0,0,0,0.55)] backdrop-blur-2xl"
       style={{ boxShadow: `0 32px 90px rgba(0,0,0,0.55), 0 0 0 1px rgba(255,255,255,0.05)` }}
     >
       {/* ── Mode tabs ──────────────────────────────────── */}
@@ -171,7 +167,7 @@ export function AuthForm() {
           layoutId="tab-bg"
           className="absolute top-1.5 bottom-1.5 rounded-xl"
           style={{
-            background: `linear-gradient(135deg, ${BRAND}, #d97706)`,
+            background: `linear-gradient(135deg, ${BRAND}, #c69400)`,
             left: mode === "signin" ? "6px" : "calc(50% + 2px)",
             right: mode === "signin" ? "calc(50% + 2px)" : "6px",
             width: "calc(50% - 8px)",
@@ -192,9 +188,9 @@ export function AuthForm() {
         ))}
       </div>
 
-      <motion.div layout className="flex flex-col gap-5">
+      <motion.div layout initial={false} className="flex flex-col gap-5">
         {/* Heading */}
-        <motion.div layout="position">
+        <motion.div layout="position" initial={false}>
           <p
             className="mb-1 text-[10px] font-bold uppercase tracking-[0.26em]"
             style={{ color: BRAND }}
@@ -202,13 +198,13 @@ export function AuthForm() {
             {mode === "signup" ? "Get started" : "Welcome back"}
           </p>
           <motion.h2
-            layout="position"
+            layout="position" initial={false}
             className="text-2xl font-bold tracking-tight text-white"
             style={{ fontFamily: "var(--font-display)" }}
           >
             {mode === "signup" ? "Create your account" : "Access Meeting Flow"}
           </motion.h2>
-          <motion.p layout="position" className="mt-1.5 text-sm text-[#6b7280]">
+          <motion.p layout="position" initial={false} className="mt-1.5 text-sm text-[#6b7280]">
             {mode === "signup"
               ? "Unlock automated transcription, AI answers, and meeting insights."
               : "Sign in to sync your notes and manage your workspace."}
@@ -217,13 +213,13 @@ export function AuthForm() {
 
         {/* Google OAuth */}
         <motion.button
-          layout="position"
+          layout="position" initial={false}
           type="button"
           onClick={handleGoogle}
           disabled={busy}
           whileHover={{ y: -1, boxShadow: "0 8px 20px -4px rgba(255,255,255,0.06)" }}
           whileTap={{ scale: 0.99 }}
-          className="group inline-flex w-full items-center justify-center gap-3 rounded-2xl border border-[#f6a50d]/20 bg-white/[0.03] px-5 py-3 text-sm font-semibold text-white transition-all duration-200 hover:border-[#f6a50d]/30 hover:bg-white/[0.06] disabled:cursor-not-allowed disabled:opacity-50"
+          className="group inline-flex w-full items-center justify-center gap-3 rounded-2xl border border-[#fed104]/20 bg-white/[0.03] px-5 py-3 text-sm font-semibold text-white transition-all duration-200 hover:border-[#fed104]/30 hover:bg-white/[0.06] disabled:cursor-not-allowed disabled:opacity-50"
         >
           <GoogleIcon />
           Continue with Google
@@ -231,7 +227,7 @@ export function AuthForm() {
         </motion.button>
 
         {/* Divider */}
-        <motion.div layout="position" className="flex items-center gap-3 text-[10px] font-semibold uppercase tracking-[0.22em] text-[#3f4553]">
+        <motion.div layout="position" initial={false} className="flex items-center gap-3 text-[10px] font-semibold uppercase tracking-[0.22em] text-[#3f4553]">
           <span className="h-px flex-1 bg-white/[0.07]" />
           <span>or email</span>
           <span className="h-px flex-1 bg-white/[0.07]" />
@@ -248,8 +244,8 @@ export function AuthForm() {
               transition={{ duration: 0.28, ease: [0.04, 0.62, 0.23, 0.98] }}
             >
               <label className="mb-2 block text-xs font-semibold text-[#8b8f9a]">Full name</label>
-              <div className="group flex items-center gap-3 rounded-2xl border border-[#f6a50d]/15 bg-white/[0.03] px-4 py-3 transition-all duration-300 hover:border-[#f6a50d]/25 hover:bg-white/[0.05] focus-within:-translate-y-px focus-within:shadow-[0_4px_24px_rgba(245,164,13,0.14)]">
-                <UserPlus className="h-4 w-4 shrink-0 text-[#4b5563] transition-colors duration-300 group-focus-within:text-[#f6a50d]" />
+              <div className="group flex items-center gap-3 rounded-2xl border border-[#fed104]/15 bg-white/[0.03] px-4 py-3 transition-all duration-300 hover:border-[#fed104]/25 hover:bg-white/[0.05] focus-within:-translate-y-px focus-within:shadow-[0_4px_24px_rgba(254,209,4,0.14)]">
+                <UserPlus className="h-4 w-4 shrink-0 text-[#4b5563] transition-colors duration-300 group-focus-within:text-[#fed104]" />
                 <input
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
@@ -263,10 +259,10 @@ export function AuthForm() {
         </AnimatePresence>
 
         {/* Email */}
-        <motion.div layout="position">
+        <motion.div layout="position" initial={false}>
           <label className="mb-2 block text-xs font-semibold text-[#8b8f9a]">Email address</label>
-          <div className="group flex items-center gap-3 rounded-2xl border border-[#f6a50d]/15 bg-white/[0.03] px-4 py-3 transition-all duration-300 hover:border-[#f6a50d]/25 hover:bg-white/[0.05] focus-within:-translate-y-px focus-within:shadow-[0_4px_24px_rgba(245,164,13,0.14)]">
-            <Mail className="h-4 w-4 shrink-0 text-[#4b5563] transition-colors duration-300 group-focus-within:text-[#f6a50d]" />
+          <div className="group flex items-center gap-3 rounded-2xl border border-[#fed104]/15 bg-white/[0.03] px-4 py-3 transition-all duration-300 hover:border-[#fed104]/25 hover:bg-white/[0.05] focus-within:-translate-y-px focus-within:shadow-[0_4px_24px_rgba(254,209,4,0.14)]">
+            <Mail className="h-4 w-4 shrink-0 text-[#4b5563] transition-colors duration-300 group-focus-within:text-[#fed104]" />
             <input
               type="email"
               value={email}
@@ -279,7 +275,7 @@ export function AuthForm() {
         </motion.div>
 
         {/* Password */}
-        <motion.div layout="position">
+        <motion.div layout="position" initial={false}>
           <div className="mb-2 flex items-center justify-between">
             <label className="text-xs font-semibold text-[#8b8f9a]">Password</label>
             {mode === "signin" && (
@@ -352,7 +348,7 @@ export function AuthForm() {
         </AnimatePresence>
 
         {/* Submit */}
-        <motion.div layout="position" className="pt-1">
+        <motion.div layout="position" initial={false} className="pt-1">
           <motion.button
             type="button"
             onClick={handleSubmit}
@@ -361,7 +357,7 @@ export function AuthForm() {
             whileTap={{ scale: 0.99 }}
             className="group relative w-full overflow-hidden rounded-2xl px-5 py-3.5 text-sm font-bold text-black transition-all disabled:cursor-not-allowed disabled:opacity-50"
             style={{
-              background: `linear-gradient(135deg, ${BRAND} 0%, #d97706 100%)`,
+              background: `linear-gradient(135deg, ${BRAND} 0%, #c69400 100%)`,
               boxShadow: `0 8px 28px -6px ${BRAND}40`,
             }}
           >
@@ -389,7 +385,7 @@ export function AuthForm() {
         </motion.div>
 
         {/* Switch mode */}
-        <motion.p layout="position" className="text-center text-xs text-[#5d6475]">
+        <motion.p layout="position" initial={false} className="text-center text-xs text-[#5d6475]">
           {mode === "signup" ? "Already have an account? " : "Need an account? "}
           <button
             type="button"
@@ -401,6 +397,6 @@ export function AuthForm() {
           </button>
         </motion.p>
       </motion.div>
-    </motion.div>
+    </div>
   );
 }

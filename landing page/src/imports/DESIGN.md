@@ -28,8 +28,8 @@ To achieve a "Liquid Gold" feel, use subtle linear gradients for primary CTAs:
 
 ---
 
-## 3. Typography: The Manrope Standard
-We use **Manrope** for its modern, geometric-yet-humanist feel. To maintain a premium look, tracking (letter-spacing) should be tightened for large headings and opened slightly for small labels.
+## 3. Typography: The Avenir Next Standard
+We use **Avenir Next** (with **Inter** as a web fallback) for a clean, editorial, and highly legible look that feels Apple-native. To maintain a premium look, tracking (letter-spacing) should be tightened for large headings and opened slightly for small labels.
 
 *   **Display (L/M/S):** Used for "Hero" moments. Tracking: `-0.02em`. Weight: 800 (Extra Bold).
 *   **Headline (L/M/S):** Editorial headers. Tracking: `-0.01em`. Weight: 700.

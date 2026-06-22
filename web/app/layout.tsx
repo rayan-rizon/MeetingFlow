@@ -10,6 +10,16 @@ export const metadata: Metadata = {
   description:
     "Meeting Flow combines native desktop clients with a Supabase and Stripe web control surface for setup, billing, and account workflows.",
   metadataBase: new URL(appConfig.siteUrl),
+  icons: {
+    icon: [{ url: "/icon.png", type: "image/png" }],
+    apple: [{ url: "/icon.png", type: "image/png" }],
+  },
+  openGraph: {
+    title: "Meeting Flow | Interview Intelligence Control Surface",
+    description:
+      "Meeting Flow combines native desktop clients with a Supabase and Stripe web control surface for setup, billing, and account workflows.",
+    images: [{ url: "/icon.png", width: 735, height: 735, alt: "Meeting Flow" }],
+  },
   other: {
     preconnect: "https://images.unsplash.com",
     "dns-prefetch": "https://images.unsplash.com",

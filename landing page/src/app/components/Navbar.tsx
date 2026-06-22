@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Menu, X, Zap } from "lucide-react";
+import { Menu, X } from "lucide-react";
+import { BrandLogo } from "./BrandLogo";
 
 export function Navbar() {
   const [scrolled, setScrolled] = useState(false);
@@ -21,23 +22,12 @@ export function Navbar() {
       transition={{ duration: 0.6, ease: "easeOut" }}
       className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
         scrolled
-          ? "glass border-b border-[#f5a40d]/10"
-          : "bg-transparent"
+          ? "glass border-b border-[#fed104]/10"
+          : "bg-gradient-to-b from-black/85 via-black/40 to-transparent"
       }`}
     >
       <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
-        {/* Logo */}
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#f5a40d] to-[#f5a40d] flex items-center justify-center shadow-lg shadow-[#f5a40d]/30">
-            <Zap size={16} className="text-black fill-black" />
-          </div>
-          <span
-            className="text-white"
-            style={{ fontWeight: 700, fontSize: 'var(--title-large)' }}
-          >
-            Meeting<span className="text-[#f5a40d]">Flow</span>
-          </span>
-        </div>
+        <BrandLogo />
 
         {/* Desktop Links */}
         <div className="hidden md:flex items-center gap-8">
@@ -45,8 +35,8 @@ export function Navbar() {
             <a
               key={link}
               href={`#${link.toLowerCase().replace(/ /g, "-")}`}
-              className="text-[#9ca3af] hover:text-[#f5a40d] transition-colors duration-200"
-              style={{ fontSize: 'var(--body-medium)', fontWeight: 500 }}
+              className="text-[#d1d5db] hover:text-[#fed104] transition-colors duration-200"
+              style={{ fontSize: 'var(--body-medium)', fontWeight: 600 }}
             >
               {link}
             </a>
@@ -56,13 +46,13 @@ export function Navbar() {
         {/* CTA */}
         <div className="hidden md:flex items-center gap-3">
           <button
-            className="text-[#9ca3af] hover:text-white transition-colors px-4 py-2"
-            style={{ fontSize: 'var(--body-medium)', fontWeight: 500 }}
+            className="text-[#d1d5db] hover:text-white transition-colors px-4 py-2"
+            style={{ fontSize: 'var(--body-medium)', fontWeight: 600 }}
           >
             Sign In
           </button>
           <button
-            className="px-5 py-2.5 rounded-lg bg-gradient-to-r from-[#f5a40d] to-[#f5a40d] text-black hover:opacity-90 transition-opacity shadow-lg shadow-[#f5a40d]/20"
+            className="px-5 py-2.5 rounded-lg bg-gradient-to-r from-[#fed104] to-[#c69400] text-black hover:opacity-90 transition-opacity shadow-lg shadow-[#fed104]/20"
             style={{ fontSize: 'var(--body-medium)', fontWeight: 600 }}
           >
             Download Free
@@ -92,15 +82,15 @@ export function Navbar() {
                 <a
                   key={link}
                   href={`#${link.toLowerCase().replace(/ /g, "-")}`}
-                  className="text-[#9ca3af] hover:text-[#f5a40d] transition-colors py-1"
+                  className="text-[#d1d5db] hover:text-[#fed104] transition-colors py-1"
                   onClick={() => setMobileOpen(false)}
-                  style={{ fontSize: 'var(--body-medium)', fontWeight: 500 }}
+                  style={{ fontSize: 'var(--body-medium)', fontWeight: 600 }}
                 >
                   {link}
                 </a>
               ))}
               <button
-                className="px-5 py-3 rounded-lg bg-gradient-to-r from-[#f5a40d] to-[#f5a40d] text-black mt-2"
+                className="px-5 py-3 rounded-lg bg-gradient-to-r from-[#fed104] to-[#c69400] text-black mt-2"
                 style={{ fontSize: 'var(--body-medium)', fontWeight: 600 }}
               >
                 Download Free

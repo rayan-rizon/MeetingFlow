@@ -59,7 +59,7 @@ export function Testimonials() {
   const titleInView = useInView(titleRef, { once: true });
 
   return (
-    <section className="py-28 px-6 bg-[#0a0a0a]">
+    <section className="py-16 px-6 bg-[#0a0a0a]">
       <div className="max-w-7xl mx-auto">
         <motion.div
           ref={titleRef}
@@ -69,7 +69,7 @@ export function Testimonials() {
           className="text-center mb-16"
         >
           <span
-            className="text-[#f5a40d] text-sm uppercase tracking-[0.2em] block mb-4"
+            className="text-[#fed104] text-sm uppercase tracking-[0.2em] block mb-4"
             style={{ fontFamily: "var(--font-body)", fontWeight: 600 }}
           >
             Success Stories
@@ -85,7 +85,7 @@ export function Testimonials() {
             Professionals who{" "}
             <span
               style={{
-                background: "linear-gradient(135deg, #f5a40d, #fac842)",
+                background: "linear-gradient(135deg, #fff5b8 0%, #fed104 50%, #c69400 100%)",
                 WebkitBackgroundClip: "text",
                 WebkitTextFillColor: "transparent",
                 backgroundClip: "text",
@@ -104,12 +104,12 @@ export function Testimonials() {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
               transition={{ duration: 0.55, delay: (i % 3) * 0.1 }}
-              className="bg-[#0f0f0f] border border-[#1a1a1a] rounded-2xl p-7 hover:border-[#f5a40d]/30 hover:shadow-[0_0_30px_rgba(245,164,13,0.05)] transition-all duration-300 group mb-5"
+              className="bg-[#0f0f0f] border border-[#1a1a1a] rounded-2xl p-7 hover:border-[#fed104]/30 hover:shadow-[0_0_30px_rgba(254,209,4,0.05)] transition-all duration-300 group mb-5"
             >
               {/* Stars */}
               <div className="flex gap-1 mb-5">
                 {Array.from({ length: t.stars }).map((_, j) => (
-                  <Star key={j} size={14} className="fill-[#f5a40d] text-[#f5a40d]" />
+                  <Star key={j} size={14} className="fill-[#fed104] text-[#fed104]" />
                 ))}
               </div>
 
@@ -124,7 +124,7 @@ export function Testimonials() {
                 <img
                   src={t.avatar}
                   alt={t.name}
-                  className="w-12 h-12 rounded-full object-cover border-2 border-[#1f1f1f] group-hover:border-[#f5a40d]/50 transition-colors"
+                  className="w-12 h-12 rounded-full object-cover border-2 border-[#1f1f1f] group-hover:border-[#fed104]/50 transition-colors"
                 />
                 <div>
                   <div
@@ -159,7 +159,7 @@ export function Testimonials() {
               {/* Stars */}
               <div className="flex gap-1 mb-4">
                 {Array.from({ length: t.stars }).map((_, j) => (
-                  <Star key={j} size={14} className="fill-[#f5a40d] text-[#f5a40d]" />
+                  <Star key={j} size={14} className="fill-[#fed104] text-[#fed104]" />
                 ))}
               </div>
 
