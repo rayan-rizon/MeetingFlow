@@ -1,0 +1,34 @@
+/Users/rayanrizon/Desktop/New Project/Meeting Flow/.swiftlint.yml
+/Users/rayanrizon/Desktop/New Project/Meeting Flow/Exports/MeetingFlow_Comprehensive_Evaluation.md
+/Users/rayanrizon/Desktop/New Project/Meeting Flow/README.md
+/Users/rayanrizon/Desktop/New Project/Meeting Flow/Sources/MeetingFlow/Resources/companion.html
+/Users/rayanrizon/Desktop/New Project/Meeting Flow/Tests/ClaudeEvaluationPrompt.md
+/Users/rayanrizon/Desktop/New Project/Meeting Flow/Tests/MeetingFlowTests/Golden/ContextManagerPrompts.golden.txt
+/Users/rayanrizon/Desktop/New Project/Meeting Flow/Tests/MeetingFlowTests/Golden/SanitizerOutputs.golden.txt
+/Users/rayanrizon/Desktop/New Project/Meeting Flow/web/README.md
+/Users/rayanrizon/Desktop/New Project/Meeting Flow/windows/BUILD-RUN-WINUI.md
+/Users/rayanrizon/Desktop/New Project/Meeting Flow/Meeting Ui/SCR-20260405-bcni.jpeg
+/Users/rayanrizon/Desktop/New Project/Meeting Flow/Meeting Ui/SCR-20260410-oqys.jpeg
+/Users/rayanrizon/Desktop/New Project/Meeting Flow/Meeting Ui/SCR-20260410-orin.png
+/Users/rayanrizon/Desktop/New Project/Meeting Flow/Meeting Ui/SCR-20260410-orky.png
+/Users/rayanrizon/Desktop/New Project/Meeting Flow/Meeting Ui/SCR-20260410-oroa.png
+/Users/rayanrizon/Desktop/New Project/Meeting Flow/Meeting Ui/SCR-20260410-orri.jpeg
+/Users/rayanrizon/Desktop/New Project/Meeting Flow/Meeting Ui/SCR-20260410-orwj.jpeg
+/Users/rayanrizon/Desktop/New Project/Meeting Flow/Meeting Ui/SCR-20260410-osee.jpeg
+/Users/rayanrizon/Desktop/New Project/Meeting Flow/Meeting Ui/SCR-20260410-osft.jpeg
+/Users/rayanrizon/Desktop/New Project/Meeting Flow/Meeting Ui/SCR-20260410-oshs.jpeg
+/Users/rayanrizon/Desktop/New Project/Meeting Flow/Meeting Ui/SCR-20260410-osjm.jpeg
+/Users/rayanrizon/Desktop/New Project/Meeting Flow/Meeting Ui/SCR-20260410-ospg.jpeg
+/Users/rayanrizon/Desktop/New Project/Meeting Flow/Meeting Ui/SCR-20260410-osrh.jpeg
+/Users/rayanrizon/Desktop/New Project/Meeting Flow/Meeting Ui/SCR-20260410-osxn.jpeg
+/Users/rayanrizon/Desktop/New Project/Meeting Flow/Sources/MeetingFlow/Resources/AppIcon.png
+/Users/rayanrizon/Desktop/New Project/Meeting Flow/Sources/MeetingFlow/Resources/AppIcon.svg
+/Users/rayanrizon/Desktop/New Project/Meeting Flow/Sources/MeetingFlow/Resources/AppLogo.png
+/Users/rayanrizon/Desktop/New Project/Meeting Flow/Sources/MeetingFlow/Resources/AppLogo.svg
+/Users/rayanrizon/Desktop/New Project/Meeting Flow/Sources/MeetingFlow/Resources/AppLogoMark.png
+/Users/rayanrizon/Desktop/New Project/Meeting Flow/icon.svg
+/Users/rayanrizon/Desktop/New Project/Meeting Flow/logo.svg
+/Users/rayanrizon/Desktop/New Project/Meeting Flow/web/public/icon.png
+/Users/rayanrizon/Desktop/New Project/Meeting Flow/web/public/icon.svg
+/Users/rayanrizon/Desktop/New Project/Meeting Flow/web/public/logo.png
+/Users/rayanrizon/Desktop/New Project/Meeting Flow/web/public/logo.svg

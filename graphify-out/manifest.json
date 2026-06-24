@@ -1,0 +1,1972 @@
+{
+  "Exports/responses.json": {
+    "mtime": 1775571463.0086837,
+    "ast_hash": "41a307f9484fd9010abe94fe5c8f373a",
+    "semantic_hash": "41a307f9484fd9010abe94fe5c8f373a"
+  },
+  "Package.swift": {
+    "mtime": 1781064087.9347053,
+    "ast_hash": "a4713a2aae626add7eaae06f13fcbbe5",
+    "semantic_hash": "a4713a2aae626add7eaae06f13fcbbe5"
+  },
+  "Sources/MeetingFlow/Core/App/AppDelegate.swift": {
+    "mtime": 1782108354.2733004,
+    "ast_hash": "91ebe4d38c05fb36d403ff3f0de7db18",
+    "semantic_hash": "91ebe4d38c05fb36d403ff3f0de7db18"
+  },
+  "Sources/MeetingFlow/Core/App/main.swift": {
+    "mtime": 1772894132.0,
+    "ast_hash": "096e13cfb9a8faa5bad7ab7989d9b390",
+    "semantic_hash": "096e13cfb9a8faa5bad7ab7989d9b390"
+  },
+  "Sources/MeetingFlow/Core/Infrastructure/AppConfig.swift": {
+    "mtime": 1781063469.278224,
+    "ast_hash": "68c7a8fac4db076782e2635289a4960d",
+    "semantic_hash": "68c7a8fac4db076782e2635289a4960d"
+  },
+  "Sources/MeetingFlow/Core/Infrastructure/Bundle+Safe.swift": {
+    "mtime": 1782107048.9353366,
+    "ast_hash": "8ce9c246eed75cf421e0b1e1eca2a37f",
+    "semantic_hash": "8ce9c246eed75cf421e0b1e1eca2a37f"
+  },
+  "Sources/MeetingFlow/Core/Infrastructure/CircuitBreaker.swift": {
+    "mtime": 1781064087.9360962,
+    "ast_hash": "ed05b4463dc4bd8f2f8c008daaa31271",
+    "semantic_hash": "ed05b4463dc4bd8f2f8c008daaa31271"
+  },
+  "Sources/MeetingFlow/Core/Infrastructure/DeadLetterQueue.swift": {
+    "mtime": 1781064087.936613,
+    "ast_hash": "141428c679b463f1e81982dbb1b83b18",
+    "semantic_hash": "141428c679b463f1e81982dbb1b83b18"
+  },
+  "Sources/MeetingFlow/Core/Infrastructure/EventBus.swift": {
+    "mtime": 1774715387.3424602,
+    "ast_hash": "3cc650cb2c86f7495e920b591286d993",
+    "semantic_hash": "3cc650cb2c86f7495e920b591286d993"
+  },
+  "Sources/MeetingFlow/Core/Infrastructure/HardwareInfo.swift": {
+    "mtime": 1772894132.0,
+    "ast_hash": "1ffe0b1df66905afa184110029280fed",
+    "semantic_hash": "1ffe0b1df66905afa184110029280fed"
+  },
+  "Sources/MeetingFlow/Core/Infrastructure/LocalDataScope.swift": {
+    "mtime": 1773065297.719617,
+    "ast_hash": "8699604119c4c7f3b72f9aa84dfa3c52",
+    "semantic_hash": "8699604119c4c7f3b72f9aa84dfa3c52"
+  },
+  "Sources/MeetingFlow/Core/Infrastructure/LocalWebServer.swift": {
+    "mtime": 1780316873.3389761,
+    "ast_hash": "7151307b8ad225d0a6566a6aa29d407e",
+    "semantic_hash": "7151307b8ad225d0a6566a6aa29d407e"
+  },
+  "Sources/MeetingFlow/Core/Infrastructure/Logger.swift": {
+    "mtime": 1775140109.8120112,
+    "ast_hash": "698eefe89fb6434db962c28fd97c7489",
+    "semantic_hash": "698eefe89fb6434db962c28fd97c7489"
+  },
+  "Sources/MeetingFlow/Core/Infrastructure/MemoryPressureHandler.swift": {
+    "mtime": 1773534531.5485177,
+    "ast_hash": "6b1d44200e5f7e69ce0dce42a08ec5de",
+    "semantic_hash": "6b1d44200e5f7e69ce0dce42a08ec5de"
+  },
+  "Sources/MeetingFlow/Core/Infrastructure/NetworkMonitorService.swift": {
+    "mtime": 1780316873.3400433,
+    "ast_hash": "5e5f32f9ded4fb272a4914fdc53c3e99",
+    "semantic_hash": "5e5f32f9ded4fb272a4914fdc53c3e99"
+  },
+  "Sources/MeetingFlow/Core/Infrastructure/PerformanceProfiler.swift": {
+    "mtime": 1775347838.967771,
+    "ast_hash": "0c4698b633b4d93d92262bf17c278d82",
+    "semantic_hash": "0c4698b633b4d93d92262bf17c278d82"
+  },
+  "Sources/MeetingFlow/Core/Infrastructure/RateLimitManager.swift": {
+    "mtime": 1781064087.9370189,
+    "ast_hash": "4d35318f574c612624beff0a62bf0133",
+    "semantic_hash": "4d35318f574c612624beff0a62bf0133"
+  },
+  "Sources/MeetingFlow/Core/Infrastructure/SessionStore.swift": {
+    "mtime": 1781063469.27853,
+    "ast_hash": "eac24a932f48efa4ba9827be2bdc00fd",
+    "semantic_hash": "eac24a932f48efa4ba9827be2bdc00fd"
+  },
+  "Sources/MeetingFlow/Core/Infrastructure/SettingsResetUtility.swift": {
+    "mtime": 1781064087.937597,
+    "ast_hash": "d618a4b6ff277ac0d9dfde4d59157fe4",
+    "semantic_hash": "d618a4b6ff277ac0d9dfde4d59157fe4"
+  },
+  "Sources/MeetingFlow/Core/Models/AppModels+Data.swift": {
+    "mtime": 1773100101.16171,
+    "ast_hash": "82a999aee175e5b84e307328960f0e0f",
+    "semantic_hash": "82a999aee175e5b84e307328960f0e0f"
+  },
+  "Sources/MeetingFlow/Core/Models/AppModels.swift": {
+    "mtime": 1775487754.277497,
+    "ast_hash": "07234c727ce76fe74972727dd0f8eb4b",
+    "semantic_hash": "07234c727ce76fe74972727dd0f8eb4b"
+  },
+  "Sources/MeetingFlow/Core/Models/MeetingReport.swift": {
+    "mtime": 1774950693.7765455,
+    "ast_hash": "50b049ab4161e99cf90bbf9de3d55a7b",
+    "semantic_hash": "50b049ab4161e99cf90bbf9de3d55a7b"
+  },
+  "Sources/MeetingFlow/Core/Models/ProfileManager.swift": {
+    "mtime": 1773966035.5103111,
+    "ast_hash": "a8435d8dc66011bfbbbc321196524c72",
+    "semantic_hash": "a8435d8dc66011bfbbbc321196524c72"
+  },
+  "Sources/MeetingFlow/Core/Security/KeychainService.swift": {
+    "mtime": 1772982866.0880756,
+    "ast_hash": "1cac8da5643142738f99aab6e754903f",
+    "semantic_hash": "1cac8da5643142738f99aab6e754903f"
+  },
+  "Sources/MeetingFlow/Core/Security/ProcessDisguiser.swift": {
+    "mtime": 1772894132.0,
+    "ast_hash": "a17093ecfaf0ed2c69ea748f1725f399",
+    "semantic_hash": "a17093ecfaf0ed2c69ea748f1725f399"
+  },
+  "Sources/MeetingFlow/Resources/questions.json": {
+    "mtime": 1772998404.176917,
+    "ast_hash": "8b399fdf031b4fb7cf9e323b62e924ee",
+    "semantic_hash": "8b399fdf031b4fb7cf9e323b62e924ee"
+  },
+  "Sources/MeetingFlow/RustCore/TypeConversions.swift": {
+    "mtime": 1781064087.9384022,
+    "ast_hash": "919bd4a0fbacd1c1df83936bc279a24f",
+    "semantic_hash": "919bd4a0fbacd1c1df83936bc279a24f"
+  },
+  "Sources/MeetingFlow/Services/AI/AdaptiveModelSelector.swift": {
+    "mtime": 1781064087.9390078,
+    "ast_hash": "442467fe9c070cbd3e648c1b3a6745c9",
+    "semantic_hash": "442467fe9c070cbd3e648c1b3a6745c9"
+  },
+  "Sources/MeetingFlow/Services/AI/AdaptiveResponsePolicy.swift": {
+    "mtime": 1781064087.9396138,
+    "ast_hash": "37969aaab830059e6c90ee0928a19352",
+    "semantic_hash": "37969aaab830059e6c90ee0928a19352"
+  },
+  "Sources/MeetingFlow/Services/AI/CodeAnalysisService.swift": {
+    "mtime": 1774434060.8584185,
+    "ast_hash": "9b09f5456e400b132d5263f5f9111a7a",
+    "semantic_hash": "9b09f5456e400b132d5263f5f9111a7a"
+  },
+  "Sources/MeetingFlow/Services/AI/ConversationContextManager.swift": {
+    "mtime": 1781064087.9404786,
+    "ast_hash": "e136327308b1b89987510a8f9763bbf2",
+    "semantic_hash": "e136327308b1b89987510a8f9763bbf2"
+  },
+  "Sources/MeetingFlow/Services/AI/FollowUpContextSnapshot.swift": {
+    "mtime": 1773151844.3824856,
+    "ast_hash": "e311c4168d3d7823d938520189c18e63",
+    "semantic_hash": "e311c4168d3d7823d938520189c18e63"
+  },
+  "Sources/MeetingFlow/Services/AI/FollowUpPredictor.swift": {
+    "mtime": 1774003350.44037,
+    "ast_hash": "4c8a03021d15ae12b9b1b783b77177cd",
+    "semantic_hash": "4c8a03021d15ae12b9b1b783b77177cd"
+  },
+  "Sources/MeetingFlow/Services/AI/GeminiAPIClient.swift": {
+    "mtime": 1781064087.9410944,
+    "ast_hash": "92ee0076f1819a74e34081f90443620c",
+    "semantic_hash": "92ee0076f1819a74e34081f90443620c"
+  },
+  "Sources/MeetingFlow/Services/AI/ResumeParsingService.swift": {
+    "mtime": 1772894132.0,
+    "ast_hash": "c79b2ebb848d81daa80056dd9b871cf3",
+    "semantic_hash": "c79b2ebb848d81daa80056dd9b871cf3"
+  },
+  "Sources/MeetingFlow/Services/AI/SystemPromptCache.swift": {
+    "mtime": 1772989862.041983,
+    "ast_hash": "c52948c4270102a39672ad458df48d11",
+    "semantic_hash": "c52948c4270102a39672ad458df48d11"
+  },
+  "Sources/MeetingFlow/Services/Audio/AudioCaptureService.swift": {
+    "mtime": 1775347730.0631611,
+    "ast_hash": "91ab281750ea7be124cc10d375e9f53e",
+    "semantic_hash": "91ab281750ea7be124cc10d375e9f53e"
+  },
+  "Sources/MeetingFlow/Services/Audio/FloatSampleChunkBuffer.swift": {
+    "mtime": 1775347695.9238553,
+    "ast_hash": "27501955fe9e6038d228b7db870ce322",
+    "semantic_hash": "27501955fe9e6038d228b7db870ce322"
+  },
+  "Sources/MeetingFlow/Services/Audio/SystemAudioCaptureService.swift": {
+    "mtime": 1775347739.8282218,
+    "ast_hash": "882f9165e52933b70177df60832f6683",
+    "semantic_hash": "882f9165e52933b70177df60832f6683"
+  },
+  "Sources/MeetingFlow/Services/Audio/VADProcessor.swift": {
+    "mtime": 1781064087.9418178,
+    "ast_hash": "2573ea43517801915d31541d752acd21",
+    "semantic_hash": "2573ea43517801915d31541d752acd21"
+  },
+  "Sources/MeetingFlow/Services/Auth/SupabaseService.swift": {
+    "mtime": 1780316873.342088,
+    "ast_hash": "97f5424337770c59bf9c5ed5853cb85b",
+    "semantic_hash": "97f5424337770c59bf9c5ed5853cb85b"
+  },
+  "Sources/MeetingFlow/Services/Report/MeetingReportService.swift": {
+    "mtime": 1775039346.8691003,
+    "ast_hash": "2083d6cdbdeb0e61ab2dc8e2789abbb9",
+    "semantic_hash": "2083d6cdbdeb0e61ab2dc8e2789abbb9"
+  },
+  "Sources/MeetingFlow/Services/Response/PrefetchManager.swift": {
+    "mtime": 1775347846.73177,
+    "ast_hash": "ba1f03e595796f7b428fe86eb843085b",
+    "semantic_hash": "ba1f03e595796f7b428fe86eb843085b"
+  },
+  "Sources/MeetingFlow/Services/Response/ResponseCache.swift": {
+    "mtime": 1781064087.942321,
+    "ast_hash": "62fad7dafd9f9aa77a18c23772b30552",
+    "semantic_hash": "62fad7dafd9f9aa77a18c23772b30552"
+  },
+  "Sources/MeetingFlow/Services/Response/ResponseManager.swift": {
+    "mtime": 1781064087.9435632,
+    "ast_hash": "06a5793855965425e9de8add8d87e8b8",
+    "semantic_hash": "06a5793855965425e9de8add8d87e8b8"
+  },
+  "Sources/MeetingFlow/Services/Response/ResponseOutputSanitizer.swift": {
+    "mtime": 1781064087.9443507,
+    "ast_hash": "c7f996b3c029ee5c8f14d00b8c15ebc1",
+    "semantic_hash": "c7f996b3c029ee5c8f14d00b8c15ebc1"
+  },
+  "Sources/MeetingFlow/Services/Response/ResponseQualityValidator.swift": {
+    "mtime": 1781064087.9452786,
+    "ast_hash": "3a285cff8a7330673bc84e51d0055c90",
+    "semantic_hash": "3a285cff8a7330673bc84e51d0055c90"
+  },
+  "Sources/MeetingFlow/Services/Response/TemplateLibrary.swift": {
+    "mtime": 1781064087.945932,
+    "ast_hash": "eba0852155f34afbec59213abc96ea90",
+    "semantic_hash": "eba0852155f34afbec59213abc96ea90"
+  },
+  "Sources/MeetingFlow/Services/STT/AppleSpeechEngine.swift": {
+    "mtime": 1772894132.0,
+    "ast_hash": "65b7d3ee6c56f793aed35073815ae21e",
+    "semantic_hash": "65b7d3ee6c56f793aed35073815ae21e"
+  },
+  "Sources/MeetingFlow/Services/STT/OpenAITranscriptionEngine.swift": {
+    "mtime": 1781064087.9463406,
+    "ast_hash": "b6c49f69452f38e8319f2978b1a252df",
+    "semantic_hash": "b6c49f69452f38e8319f2978b1a252df"
+  },
+  "Sources/MeetingFlow/Services/STT/QuestionClassifier.swift": {
+    "mtime": 1781064087.946716,
+    "ast_hash": "2ab74ad1d44fc131f6f17fbb7cb70c7b",
+    "semantic_hash": "2ab74ad1d44fc131f6f17fbb7cb70c7b"
+  },
+  "Sources/MeetingFlow/Services/STT/STTService.swift": {
+    "mtime": 1781063469.2789342,
+    "ast_hash": "19a410043d083c6ee89209fc9090833c",
+    "semantic_hash": "19a410043d083c6ee89209fc9090833c"
+  },
+  "Sources/MeetingFlow/Services/STT/SpeechConfidenceAnalyzer.swift": {
+    "mtime": 1772997048.7177246,
+    "ast_hash": "c1ff0410551894daab866880617dde4d",
+    "semantic_hash": "c1ff0410551894daab866880617dde4d"
+  },
+  "Sources/MeetingFlow/Services/STT/TranscriptionEnvelope.swift": {
+    "mtime": 1772894132.0,
+    "ast_hash": "592db1d7eb6d48a1dfc03e04d89f9c4b",
+    "semantic_hash": "592db1d7eb6d48a1dfc03e04d89f9c4b"
+  },
+  "Sources/MeetingFlow/Services/STT/TurnAssembly.swift": {
+    "mtime": 1781063469.2791307,
+    "ast_hash": "09baa548a41243bf2385753f294cbbb8",
+    "semantic_hash": "09baa548a41243bf2385753f294cbbb8"
+  },
+  "Sources/MeetingFlow/Services/STT/WhisperEngine.swift": {
+    "mtime": 1782159422.266101,
+    "ast_hash": "0226c208078ca155c92de46491c81d9c",
+    "semantic_hash": "0226c208078ca155c92de46491c81d9c"
+  },
+  "Sources/MeetingFlow/Services/STT/WhisperModelResolver.swift": {
+    "mtime": 1773005331.7295961,
+    "ast_hash": "350f9c3e254369ea0d74606b65488c78",
+    "semantic_hash": "350f9c3e254369ea0d74606b65488c78"
+  },
+  "Sources/MeetingFlow/Services/ScreenCapture/ScreenCaptureService.swift": {
+    "mtime": 1780316873.3427498,
+    "ast_hash": "791ab16f1cf416bf321a26c521ade5f4",
+    "semantic_hash": "791ab16f1cf416bf321a26c521ade5f4"
+  },
+  "Sources/MeetingFlow/Services/Subscription/SubscriptionService.swift": {
+    "mtime": 1781063469.2793963,
+    "ast_hash": "4190602b26626c28fb69a1b7043e416d",
+    "semantic_hash": "4190602b26626c28fb69a1b7043e416d"
+  },
+  "Sources/MeetingFlow/UI/Auth/AuthFormCard.swift": {
+    "mtime": 1782108389.8951235,
+    "ast_hash": "d4b0434f12a67b11d59a8205400e64aa",
+    "semantic_hash": "d4b0434f12a67b11d59a8205400e64aa"
+  },
+  "Sources/MeetingFlow/UI/Auth/AuthGateView.swift": {
+    "mtime": 1782108397.5511918,
+    "ast_hash": "96c40812e72b22e05c9588391e3a0679",
+    "semantic_hash": "96c40812e72b22e05c9588391e3a0679"
+  },
+  "Sources/MeetingFlow/UI/Components/AppLogoMarkView.swift": {
+    "mtime": 1782108024.4534097,
+    "ast_hash": "e5bafd24f22000da11b9b2c4198f9831",
+    "semantic_hash": "e5bafd24f22000da11b9b2c4198f9831"
+  },
+  "Sources/MeetingFlow/UI/Components/AuthGlowView.swift": {
+    "mtime": 1774979402.576753,
+    "ast_hash": "7d4532998d84ed06dd2a2438f2bc7d2c",
+    "semantic_hash": "7d4532998d84ed06dd2a2438f2bc7d2c"
+  },
+  "Sources/MeetingFlow/UI/Components/AuthLogoView.swift": {
+    "mtime": 1782107048.95529,
+    "ast_hash": "a949a64b24a5594af1768a8361a7106c",
+    "semantic_hash": "a949a64b24a5594af1768a8361a7106c"
+  },
+  "Sources/MeetingFlow/UI/Components/AuthTextField.swift": {
+    "mtime": 1775173797.9107118,
+    "ast_hash": "e8f3ca5016ff25e2911fc77b798a4e26",
+    "semantic_hash": "e8f3ca5016ff25e2911fc77b798a4e26"
+  },
+  "Sources/MeetingFlow/UI/Components/AuthWaveView.swift": {
+    "mtime": 1772894132.0,
+    "ast_hash": "877a515911ea86ad42a6f9d8672f11d7",
+    "semantic_hash": "877a515911ea86ad42a6f9d8672f11d7"
+  },
+  "Sources/MeetingFlow/UI/Components/CategoryBadge.swift": {
+    "mtime": 1774027195.2164445,
+    "ast_hash": "c3c3454d29394afc826c3c40ec3bf065",
+    "semantic_hash": "c3c3454d29394afc826c3c40ec3bf065"
+  },
+  "Sources/MeetingFlow/UI/Components/CodePanelView.swift": {
+    "mtime": 1782159561.6458588,
+    "ast_hash": "3ebfe8dccffe1b65e4b436d5f8d4ae70",
+    "semantic_hash": "3ebfe8dccffe1b65e4b436d5f8d4ae70"
+  },
+  "Sources/MeetingFlow/UI/Components/ConfidenceCoachView.swift": {
+    "mtime": 1774027412.815457,
+    "ast_hash": "81c4e45469ead401fd94769d1be294c2",
+    "semantic_hash": "81c4e45469ead401fd94769d1be294c2"
+  },
+  "Sources/MeetingFlow/UI/Components/FlowLayout.swift": {
+    "mtime": 1774161256.8097787,
+    "ast_hash": "fa3c586b0229ab98a20996cafefe0ef7",
+    "semantic_hash": "fa3c586b0229ab98a20996cafefe0ef7"
+  },
+  "Sources/MeetingFlow/UI/Components/FormattedResponseText.swift": {
+    "mtime": 1773100101.1616442,
+    "ast_hash": "e9099b081386bcdd6dd53004449dbea9",
+    "semantic_hash": "e9099b081386bcdd6dd53004449dbea9"
+  },
+  "Sources/MeetingFlow/UI/Components/GlassCard.swift": {
+    "mtime": 1774029645.7708876,
+    "ast_hash": "ac6ed541de8e7cd770e9c9dca9b46352",
+    "semantic_hash": "ac6ed541de8e7cd770e9c9dca9b46352"
+  },
+  "Sources/MeetingFlow/UI/Components/GoogleLogoView.swift": {
+    "mtime": 1772894132.0,
+    "ast_hash": "8e7fabc102607043b5163a93393214b7",
+    "semantic_hash": "8e7fabc102607043b5163a93393214b7"
+  },
+  "Sources/MeetingFlow/UI/Components/InteractionBubblesView.swift": {
+    "mtime": 1774042719.0706859,
+    "ast_hash": "07af5c70eacab1b388decba1ab19daf7",
+    "semantic_hash": "07af5c70eacab1b388decba1ab19daf7"
+  },
+  "Sources/MeetingFlow/UI/Components/KeyCapView.swift": {
+    "mtime": 1772894132.0,
+    "ast_hash": "34019e5ef4d10fc6c78f77152c45b013",
+    "semantic_hash": "34019e5ef4d10fc6c78f77152c45b013"
+  },
+  "Sources/MeetingFlow/UI/Components/LiquidBackground.swift": {
+    "mtime": 1774029645.7719038,
+    "ast_hash": "58d54e0a28b9da880d1c3d69afadba36",
+    "semantic_hash": "58d54e0a28b9da880d1c3d69afadba36"
+  },
+  "Sources/MeetingFlow/UI/Components/ModernSettingsSection.swift": {
+    "mtime": 1774029025.3590622,
+    "ast_hash": "5c5f5cf1230cd4d817eb6b868bdbfdad",
+    "semantic_hash": "5c5f5cf1230cd4d817eb6b868bdbfdad"
+  },
+  "Sources/MeetingFlow/UI/Components/ProfileHeaderView.swift": {
+    "mtime": 1773152525.8216465,
+    "ast_hash": "40bf5f48ba0a4611f57dadc068c72168",
+    "semantic_hash": "40bf5f48ba0a4611f57dadc068c72168"
+  },
+  "Sources/MeetingFlow/UI/Components/PulsingOrb.swift": {
+    "mtime": 1774910341.5157304,
+    "ast_hash": "e4f35147b73243ac62df6a72d85ae7d1",
+    "semantic_hash": "e4f35147b73243ac62df6a72d85ae7d1"
+  },
+  "Sources/MeetingFlow/UI/Components/StreamingResponseView.swift": {
+    "mtime": 1775324099.3597624,
+    "ast_hash": "67ead943d7dd3594e98efa16c346db5a",
+    "semantic_hash": "67ead943d7dd3594e98efa16c346db5a"
+  },
+  "Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift": {
+    "mtime": 1781063469.2797363,
+    "ast_hash": "245611f46a4b9c98f5c885079bc65ea0",
+    "semantic_hash": "245611f46a4b9c98f5c885079bc65ea0"
+  },
+  "Sources/MeetingFlow/UI/Components/TranscriptSearchBar.swift": {
+    "mtime": 1781063469.2801404,
+    "ast_hash": "10f65bae431e25bd39e2cfc754559956",
+    "semantic_hash": "10f65bae431e25bd39e2cfc754559956"
+  },
+  "Sources/MeetingFlow/UI/Components/TypewriterText.swift": {
+    "mtime": 1775394953.4472787,
+    "ast_hash": "19303a78f25a924d8fb263fbd0a7acc0",
+    "semantic_hash": "19303a78f25a924d8fb263fbd0a7acc0"
+  },
+  "Sources/MeetingFlow/UI/Extensions/Color+Theme.swift": {
+    "mtime": 1775141223.2234724,
+    "ast_hash": "52dc980fc94da83039ff8343d9c12508",
+    "semantic_hash": "52dc980fc94da83039ff8343d9c12508"
+  },
+  "Sources/MeetingFlow/UI/Extensions/Notification+Extensions.swift": {
+    "mtime": 1775207146.4042957,
+    "ast_hash": "a65233de79a12a447ff55982b25e1613",
+    "semantic_hash": "a65233de79a12a447ff55982b25e1613"
+  },
+  "Sources/MeetingFlow/UI/Extensions/StealthWindowModifier.swift": {
+    "mtime": 1772894132.0,
+    "ast_hash": "fb32f07a43395c8c03476269cc77be6a",
+    "semantic_hash": "fb32f07a43395c8c03476269cc77be6a"
+  },
+  "Sources/MeetingFlow/UI/Main/ControlBarView.swift": {
+    "mtime": 1782159755.069159,
+    "ast_hash": "ccce413e0a28d88ea6cfd00fe7222dd6",
+    "semantic_hash": "ccce413e0a28d88ea6cfd00fe7222dd6"
+  },
+  "Sources/MeetingFlow/UI/Main/OverlayView.swift": {
+    "mtime": 1782159933.738617,
+    "ast_hash": "ce4fdcc83cc59c587c102bfd126b4bf8",
+    "semantic_hash": "ce4fdcc83cc59c587c102bfd126b4bf8"
+  },
+  "Sources/MeetingFlow/UI/Main/StatusBarController.swift": {
+    "mtime": 1774976277.096496,
+    "ast_hash": "5285b7308fee93f292eb5edaa9a9e516",
+    "semantic_hash": "5285b7308fee93f292eb5edaa9a9e516"
+  },
+  "Sources/MeetingFlow/UI/Main/UnifiedView.swift": {
+    "mtime": 1775207405.1260579,
+    "ast_hash": "0394f613a36526db75126919a5f0b9ec",
+    "semantic_hash": "0394f613a36526db75126919a5f0b9ec"
+  },
+  "Sources/MeetingFlow/UI/Main/UnifiedWindowController.swift": {
+    "mtime": 1775207715.4002407,
+    "ast_hash": "3acd417246b63265d3b429031c2c0f6a",
+    "semantic_hash": "3acd417246b63265d3b429031c2c0f6a"
+  },
+  "Sources/MeetingFlow/UI/Main/WarningBannerView.swift": {
+    "mtime": 1774976285.359125,
+    "ast_hash": "dcade8be1e8cf78ebc2a22b73b08266c",
+    "semantic_hash": "dcade8be1e8cf78ebc2a22b73b08266c"
+  },
+  "Sources/MeetingFlow/UI/Onboarding.swift": {
+    "mtime": 1781064087.9475417,
+    "ast_hash": "b773d4d7112d877da714d4df4238e541",
+    "semantic_hash": "b773d4d7112d877da714d4df4238e541"
+  },
+  "Sources/MeetingFlow/UI/Report/MeetingReportView.swift": {
+    "mtime": 1775141209.088584,
+    "ast_hash": "e49ae9bf766577b9083eab926bdeb694",
+    "semantic_hash": "e49ae9bf766577b9083eab926bdeb694"
+  },
+  "Sources/MeetingFlow/UI/Settings/AppearanceSettingsView.swift": {
+    "mtime": 1781063469.2814424,
+    "ast_hash": "12290a4c8bce6034b4e34ad2d8af7470",
+    "semantic_hash": "12290a4c8bce6034b4e34ad2d8af7470"
+  },
+  "Sources/MeetingFlow/UI/Settings/AudioModelSettingsView.swift": {
+    "mtime": 1782161276.6826754,
+    "ast_hash": "3e731447209d3032e48fab68497cb2df",
+    "semantic_hash": "3e731447209d3032e48fab68497cb2df"
+  },
+  "Sources/MeetingFlow/UI/Settings/HistoryDataView.swift": {
+    "mtime": 1775180760.5223467,
+    "ast_hash": "4bc37fed10931e3be6e881a3c46538e9",
+    "semantic_hash": "4bc37fed10931e3be6e881a3c46538e9"
+  },
+  "Sources/MeetingFlow/UI/Settings/InterviewSetupView.swift": {
+    "mtime": 1773954962.0230758,
+    "ast_hash": "af959b80c03f7e52bb73d565181a9065",
+    "semantic_hash": "af959b80c03f7e52bb73d565181a9065"
+  },
+  "Sources/MeetingFlow/UI/Settings/MobileSyncView.swift": {
+    "mtime": 1781063469.281745,
+    "ast_hash": "e6fa3d58feef4384b5ced110e39a4d83",
+    "semantic_hash": "e6fa3d58feef4384b5ced110e39a4d83"
+  },
+  "Sources/MeetingFlow/UI/Settings/SessionHistoryView.swift": {
+    "mtime": 1781063469.2820256,
+    "ast_hash": "95b8c0314286d89869af8f628d7d6004",
+    "semantic_hash": "95b8c0314286d89869af8f628d7d6004"
+  },
+  "Sources/MeetingFlow/UI/Settings/SettingsView.swift": {
+    "mtime": 1782159394.068825,
+    "ast_hash": "758db1b4393de1fe24c4c0b89d5ba715",
+    "semantic_hash": "758db1b4393de1fe24c4c0b89d5ba715"
+  },
+  "Sources/MeetingFlow/UI/Settings/SubscriptionView.swift": {
+    "mtime": 1775181086.1011689,
+    "ast_hash": "e4ccdb2c897272d5b8ecea6f02bc2434",
+    "semantic_hash": "e4ccdb2c897272d5b8ecea6f02bc2434"
+  },
+  "Sources/MeetingFlow/UI/ViewModels/ScreenCaptureViewModel.swift": {
+    "mtime": 1782159577.9384694,
+    "ast_hash": "9ab9eb0296741a524b7c2eec8c58fe41",
+    "semantic_hash": "9ab9eb0296741a524b7c2eec8c58fe41"
+  },
+  "Tests/MeetingFlowTests/AdaptiveResponsePolicyTests.swift": {
+    "mtime": 1774003417.8627062,
+    "ast_hash": "d6739f86d10c5f7a10346f631ca969e4",
+    "semantic_hash": "d6739f86d10c5f7a10346f631ca969e4"
+  },
+  "Tests/MeetingFlowTests/AllModelsQualityTests.swift": {
+    "mtime": 1775354765.9544423,
+    "ast_hash": "00619d9257a666719744f9fea28be6c4",
+    "semantic_hash": "00619d9257a666719744f9fea28be6c4"
+  },
+  "Tests/MeetingFlowTests/ComprehensiveAIEvaluationTests.swift": {
+    "mtime": 1775575183.2619073,
+    "ast_hash": "a591d97a07e858ac817bd99af4348137",
+    "semantic_hash": "a591d97a07e858ac817bd99af4348137"
+  },
+  "Tests/MeetingFlowTests/ContextManagerGoldenTests.swift": {
+    "mtime": 1781064087.9479709,
+    "ast_hash": "222f2ebd15346d4b521df38860ffb512",
+    "semantic_hash": "222f2ebd15346d4b521df38860ffb512"
+  },
+  "Tests/MeetingFlowTests/ContextRelevanceTests.swift": {
+    "mtime": 1774035436.9771283,
+    "ast_hash": "fa0f62724ed87cdff4838f3d41f1b532",
+    "semantic_hash": "fa0f62724ed87cdff4838f3d41f1b532"
+  },
+  "Tests/MeetingFlowTests/GeminiRustCoreParityTests.swift": {
+    "mtime": 1781064087.9484782,
+    "ast_hash": "bca9524bc6f4dc4fb810cd015d1f1a27",
+    "semantic_hash": "bca9524bc6f4dc4fb810cd015d1f1a27"
+  },
+  "Tests/MeetingFlowTests/GeminiSSEAndQueueTests.swift": {
+    "mtime": 1781064087.948938,
+    "ast_hash": "dd03b00e583c1cf80e5472e410fe9d83",
+    "semantic_hash": "dd03b00e583c1cf80e5472e410fe9d83"
+  },
+  "Tests/MeetingFlowTests/MeetingFlowTests.swift": {
+    "mtime": 1774003417.8656304,
+    "ast_hash": "bddea4160e62f08bf74d56b344e32f92",
+    "semantic_hash": "bddea4160e62f08bf74d56b344e32f92"
+  },
+  "Tests/MeetingFlowTests/ModelLatencyBenchmarkTests.swift": {
+    "mtime": 1775344248.038772,
+    "ast_hash": "fa14b7f82100f0bbf155575f3f7b21ea",
+    "semantic_hash": "fa14b7f82100f0bbf155575f3f7b21ea"
+  },
+  "Tests/MeetingFlowTests/NaturalnessValidationTests.swift": {
+    "mtime": 1775354814.6223931,
+    "ast_hash": "797cce2aae0626ea94663191cd878ded",
+    "semantic_hash": "797cce2aae0626ea94663191cd878ded"
+  },
+  "Tests/MeetingFlowTests/PromptRegressionTests.swift": {
+    "mtime": 1775421641.5582297,
+    "ast_hash": "9c3d443a026b825519d4a425c9942eff",
+    "semantic_hash": "9c3d443a026b825519d4a425c9942eff"
+  },
+  "Tests/MeetingFlowTests/ResponseCachePureLogicParityTests.swift": {
+    "mtime": 1781064087.9523582,
+    "ast_hash": "c4a409014105d7a9283dfce16e6c6ec5",
+    "semantic_hash": "c4a409014105d7a9283dfce16e6c6ec5"
+  },
+  "Tests/MeetingFlowTests/ResponseExporter.swift": {
+    "mtime": 1775405595.351918,
+    "ast_hash": "4a274072667a9fa733d517f41cc9ae6a",
+    "semantic_hash": "4a274072667a9fa733d517f41cc9ae6a"
+  },
+  "Tests/MeetingFlowTests/ResponseQualityValidatorParityTests.swift": {
+    "mtime": 1781064087.9526436,
+    "ast_hash": "5a9fd984244f0f44ed3661e4205e6450",
+    "semantic_hash": "5a9fd984244f0f44ed3661e4205e6450"
+  },
+  "Tests/MeetingFlowTests/ResponseReliabilityTests.swift": {
+    "mtime": 1781064087.9530766,
+    "ast_hash": "43caa255fc0048fff105c5a36de511b1",
+    "semantic_hash": "43caa255fc0048fff105c5a36de511b1"
+  },
+  "Tests/MeetingFlowTests/ResponseTestData.swift": {
+    "mtime": 1775681831.1398113,
+    "ast_hash": "f4975e44d3c5604d30000fa35ccf91ca",
+    "semantic_hash": "f4975e44d3c5604d30000fa35ccf91ca"
+  },
+  "Tests/MeetingFlowTests/RoleSpecificResponseTests.swift": {
+    "mtime": 1774035438.3533242,
+    "ast_hash": "83b69043ad43d04de91f268289173a90",
+    "semantic_hash": "83b69043ad43d04de91f268289173a90"
+  },
+  "Tests/MeetingFlowTests/STTHardeningTests.swift": {
+    "mtime": 1781063469.28237,
+    "ast_hash": "105bb081f3971391a5eb00e8545e547a",
+    "semantic_hash": "105bb081f3971391a5eb00e8545e547a"
+  },
+  "Tests/MeetingFlowTests/SanitizerGoldenTests.swift": {
+    "mtime": 1781064087.9533627,
+    "ast_hash": "8c1e952ed3c822ffa2f2e99eed8c255c",
+    "semantic_hash": "8c1e952ed3c822ffa2f2e99eed8c255c"
+  },
+  "Tests/MeetingFlowTests/SettingsImpactTests.swift": {
+    "mtime": 1774035435.242641,
+    "ast_hash": "8343cfd743c1d8c2ff860a506a354307",
+    "semantic_hash": "8343cfd743c1d8c2ff860a506a354307"
+  },
+  "Tests/MeetingFlowTests/SilenceCoachTests.swift": {
+    "mtime": 1774003417.8666313,
+    "ast_hash": "099104ee5c2337f273c14ef1204267ac",
+    "semantic_hash": "099104ee5c2337f273c14ef1204267ac"
+  },
+  "Tests/MeetingFlowTests/SmokeTest.swift": {
+    "mtime": 1773949011.3814592,
+    "ast_hash": "eb9080106d794dc1ecc7ec6befe6622b",
+    "semantic_hash": "eb9080106d794dc1ecc7ec6befe6622b"
+  },
+  "Tests/MeetingFlowTests/TemplateLibraryParityTests.swift": {
+    "mtime": 1781064087.9536593,
+    "ast_hash": "15ead0f9c5946192fbd4b9b8bf1e07ee",
+    "semantic_hash": "15ead0f9c5946192fbd4b9b8bf1e07ee"
+  },
+  "Tests/MeetingFlowTests/TestQualityRules.swift": {
+    "mtime": 1775570080.63423,
+    "ast_hash": "df72f3431cc813c0c34db37018cee3d0",
+    "semantic_hash": "df72f3431cc813c0c34db37018cee3d0"
+  },
+  "Tests/MeetingFlowTests/TestQualityRulesTests.swift": {
+    "mtime": 1775354701.7596257,
+    "ast_hash": "37e13fc46f4ccd6393a5ae156961cc57",
+    "semantic_hash": "37e13fc46f4ccd6393a5ae156961cc57"
+  },
+  "package.json": {
+    "mtime": 1774708434.7313774,
+    "ast_hash": "334f1780e8036a673791c76d0a53ef36",
+    "semantic_hash": "334f1780e8036a673791c76d0a53ef36"
+  },
+  "shared/bindings/csharp/meeting_flow_core.cs": {
+    "mtime": 1781064087.9547205,
+    "ast_hash": "0c9aebc400b280497af5e8c6ae7e56f3",
+    "semantic_hash": "0c9aebc400b280497af5e8c6ae7e56f3"
+  },
+  "shared/bindings/swift/MeetingFlowCore/MeetingFlowCoreFFI.xcframework/macos-arm64/Headers/meeting_flow_coreFFI.c": {
+    "mtime": 1772894132.0,
+    "ast_hash": "bd7b8f77d27b41c956a94bf7aa39adc4",
+    "semantic_hash": "bd7b8f77d27b41c956a94bf7aa39adc4"
+  },
+  "shared/bindings/swift/MeetingFlowCore/MeetingFlowCoreFFI.xcframework/macos-arm64/Headers/meeting_flow_coreFFI.h": {
+    "mtime": 1781064087.9552162,
+    "ast_hash": "f8228dbb16b5cc3309a41f7dd3a2b290",
+    "semantic_hash": "f8228dbb16b5cc3309a41f7dd3a2b290"
+  },
+  "shared/bindings/swift/MeetingFlowCore/Package.swift": {
+    "mtime": 1772894132.0,
+    "ast_hash": "9507c516f21d5189b8aeea383945a6e7",
+    "semantic_hash": "9507c516f21d5189b8aeea383945a6e7"
+  },
+  "shared/bindings/swift/MeetingFlowCore/Sources/MeetingFlowCore/meeting_flow_core.swift": {
+    "mtime": 1781064088.0555274,
+    "ast_hash": "739aa8d4aa31a46d85dda3f6dcf79025",
+    "semantic_hash": "739aa8d4aa31a46d85dda3f6dcf79025"
+  },
+  "shared/bindings/swift/MeetingFlowCore/Sources/MeetingFlowCore/meeting_flow_coreFFI.h": {
+    "mtime": 1781064088.055982,
+    "ast_hash": "f8228dbb16b5cc3309a41f7dd3a2b290",
+    "semantic_hash": "f8228dbb16b5cc3309a41f7dd3a2b290"
+  },
+  "shared/build-swift-bindings.sh": {
+    "mtime": 1781064088.0565002,
+    "ast_hash": "66aef95f5bacd81a6209196263504e2f",
+    "semantic_hash": "66aef95f5bacd81a6209196263504e2f"
+  },
+  "shared/crates/core/src/adaptive_model_selector.rs": {
+    "mtime": 1781064088.0588448,
+    "ast_hash": "3d6ee85083e4d83447c906076e0123e5",
+    "semantic_hash": "3d6ee85083e4d83447c906076e0123e5"
+  },
+  "shared/crates/core/src/bin/uniffi-bindgen.rs": {
+    "mtime": 1781064088.0599244,
+    "ast_hash": "95fef831ed698c18d16ad03386aec4eb",
+    "semantic_hash": "95fef831ed698c18d16ad03386aec4eb"
+  },
+  "shared/crates/core/src/circuit_breaker.rs": {
+    "mtime": 1781064088.0616603,
+    "ast_hash": "3b60bc8b2e3d940574728d12b652f087",
+    "semantic_hash": "3b60bc8b2e3d940574728d12b652f087"
+  },
+  "shared/crates/core/src/config.rs": {
+    "mtime": 1781064088.0623689,
+    "ast_hash": "7dff9cce56d53364baf205e27eec58ec",
+    "semantic_hash": "7dff9cce56d53364baf205e27eec58ec"
+  },
+  "shared/crates/core/src/context_manager.rs": {
+    "mtime": 1781064088.0635488,
+    "ast_hash": "1283276c6a4191032288a2aaff6f9fd9",
+    "semantic_hash": "1283276c6a4191032288a2aaff6f9fd9"
+  },
+  "shared/crates/core/src/context_manager/tests.rs": {
+    "mtime": 1781064088.0641446,
+    "ast_hash": "119f96d074db07aecb7ef9d1ea0c4e72",
+    "semantic_hash": "119f96d074db07aecb7ef9d1ea0c4e72"
+  },
+  "shared/crates/core/src/dead_letter_queue.rs": {
+    "mtime": 1781064088.0645838,
+    "ast_hash": "e22e33b7742ab921d26e06a7292e8732",
+    "semantic_hash": "e22e33b7742ab921d26e06a7292e8732"
+  },
+  "shared/crates/core/src/event_bus.rs": {
+    "mtime": 1781064088.0649424,
+    "ast_hash": "8101015ba35e0503f63ac6690389dae0",
+    "semantic_hash": "8101015ba35e0503f63ac6690389dae0"
+  },
+  "shared/crates/core/src/gemini_client.rs": {
+    "mtime": 1781064088.06538,
+    "ast_hash": "334c1e0912208e9b56349451e0d231b4",
+    "semantic_hash": "334c1e0912208e9b56349451e0d231b4"
+  },
+  "shared/crates/core/src/lib.rs": {
+    "mtime": 1781064088.0658681,
+    "ast_hash": "d5abf8eb62bd2c51043ae959f4ba6cb3",
+    "semantic_hash": "d5abf8eb62bd2c51043ae959f4ba6cb3"
+  },
+  "shared/crates/core/src/models.rs": {
+    "mtime": 1781064088.0665274,
+    "ast_hash": "d066a8c94bda9ae6b470c665e0113f3f",
+    "semantic_hash": "d066a8c94bda9ae6b470c665e0113f3f"
+  },
+  "shared/crates/core/src/question_classifier.rs": {
+    "mtime": 1781064088.0671885,
+    "ast_hash": "e1e6bcd995b10c0375bc700e2171faac",
+    "semantic_hash": "e1e6bcd995b10c0375bc700e2171faac"
+  },
+  "shared/crates/core/src/rate_limiter.rs": {
+    "mtime": 1781064088.0678566,
+    "ast_hash": "fe9cf520c086b2d0097c69f9f77a5677",
+    "semantic_hash": "fe9cf520c086b2d0097c69f9f77a5677"
+  },
+  "shared/crates/core/src/response_cache.rs": {
+    "mtime": 1781064088.0684159,
+    "ast_hash": "06cbdfa13c96a4a45128da5d34e92c69",
+    "semantic_hash": "06cbdfa13c96a4a45128da5d34e92c69"
+  },
+  "shared/crates/core/src/response_quality.rs": {
+    "mtime": 1781064088.0693746,
+    "ast_hash": "9eac6c5ab89995db91d24ceed6c37afd",
+    "semantic_hash": "9eac6c5ab89995db91d24ceed6c37afd"
+  },
+  "shared/crates/core/src/response_sanitizer.rs": {
+    "mtime": 1781064088.0698392,
+    "ast_hash": "08d1019b41e6d16497dfd34716b2ecf2",
+    "semantic_hash": "08d1019b41e6d16497dfd34716b2ecf2"
+  },
+  "shared/crates/core/src/template_library.rs": {
+    "mtime": 1781064088.0702794,
+    "ast_hash": "2e362d3bcd345ceff43aa445f26673b0",
+    "semantic_hash": "2e362d3bcd345ceff43aa445f26673b0"
+  },
+  "shared/crates/core/src/vad.rs": {
+    "mtime": 1781064088.070896,
+    "ast_hash": "75eb0d670311bf299798c79d48cec2fb",
+    "semantic_hash": "75eb0d670311bf299798c79d48cec2fb"
+  },
+  "skills-lock.json": {
+    "mtime": 1772894132.0,
+    "ast_hash": "3afb295db272c8707e89eac10b9746d3",
+    "semantic_hash": "3afb295db272c8707e89eac10b9746d3"
+  },
+  "supabase/functions/ai-proxy/index.ts": {
+    "mtime": 1781064088.071423,
+    "ast_hash": "ba7268b04f57548b7b32f27a767e367f",
+    "semantic_hash": "ba7268b04f57548b7b32f27a767e367f"
+  },
+  "supabase/functions/create-checkout/index.ts": {
+    "mtime": 1781064088.072107,
+    "ast_hash": "0df48c4a5bfbadfc688f0c263f4b0b86",
+    "semantic_hash": "0df48c4a5bfbadfc688f0c263f4b0b86"
+  },
+  "supabase/functions/create-portal/index.ts": {
+    "mtime": 1781064088.0725532,
+    "ast_hash": "1c5ae28076fd5df2fe13f3f8e75fc390",
+    "semantic_hash": "1c5ae28076fd5df2fe13f3f8e75fc390"
+  },
+  "supabase/functions/stripe-webhook/index.ts": {
+    "mtime": 1781064088.0731473,
+    "ast_hash": "15d36b8fd53eb6824afe5d72933b9570",
+    "semantic_hash": "15d36b8fd53eb6824afe5d72933b9570"
+  },
+  "supabase/functions/sync-subscription/index.ts": {
+    "mtime": 1781064088.07352,
+    "ast_hash": "3388bd39f88623140916d7246056e96a",
+    "semantic_hash": "3388bd39f88623140916d7246056e96a"
+  },
+  "supabase/migrations/20260306180150_remote.sql": {
+    "mtime": 1773873000.7414598,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": "d41d8cd98f00b204e9800998ecf8427e"
+  },
+  "supabase/migrations/20260306180208_remote.sql": {
+    "mtime": 1773873000.7442608,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": "d41d8cd98f00b204e9800998ecf8427e"
+  },
+  "supabase/migrations/20260306180222_remote.sql": {
+    "mtime": 1773873000.746816,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": "d41d8cd98f00b204e9800998ecf8427e"
+  },
+  "supabase/migrations/20260306180249_remote.sql": {
+    "mtime": 1773873000.7492561,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": "d41d8cd98f00b204e9800998ecf8427e"
+  },
+  "supabase/migrations/20260306180302_remote.sql": {
+    "mtime": 1773873000.7520478,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": "d41d8cd98f00b204e9800998ecf8427e"
+  },
+  "supabase/migrations/20260306180337_remote.sql": {
+    "mtime": 1773873000.7547443,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": "d41d8cd98f00b204e9800998ecf8427e"
+  },
+  "supabase/migrations/20260319_credits_billing_system.sql": {
+    "mtime": 1773874024.177174,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": "d41d8cd98f00b204e9800998ecf8427e"
+  },
+  "supabase/migrations/20260320_credits_billing_rpc_v2.sql": {
+    "mtime": 1773875913.1398358,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": "d41d8cd98f00b204e9800998ecf8427e"
+  },
+  "supabase/migrations/20260321_backfill_credits.sql": {
+    "mtime": 1773875804.416256,
+    "ast_hash": "7aa4dd870d5a8776bd94702f3e08d9b9",
+    "semantic_hash": "7aa4dd870d5a8776bd94702f3e08d9b9"
+  },
+  "supabase/migrations/20260322_fix_usage_limit_rpc.sql": {
+    "mtime": 1773877075.5376642,
+    "ast_hash": "2aa0c3a2c6c3ad7c65acdfc4b69c7ace",
+    "semantic_hash": "2aa0c3a2c6c3ad7c65acdfc4b69c7ace"
+  },
+  "supabase/migrations/20260323_fix_usage_limit_rpc_v2.sql": {
+    "mtime": 1773877152.8612607,
+    "ast_hash": "812d9fbb8d7fd3b2cecd5acdfd18f377",
+    "semantic_hash": "812d9fbb8d7fd3b2cecd5acdfd18f377"
+  },
+  "supabase/migrations/20260324_fix_increment_usage_schema.sql": {
+    "mtime": 1773878310.147504,
+    "ast_hash": "2e79bae3af61260c4be0dced5c30d43c",
+    "semantic_hash": "2e79bae3af61260c4be0dced5c30d43c"
+  },
+  "supabase/migrations/20260325000000_validate_promo_code.sql": {
+    "mtime": 1774078776.927162,
+    "ast_hash": "b904ff3c4c53854fd133c1cdaf60f30e",
+    "semantic_hash": "b904ff3c4c53854fd133c1cdaf60f30e"
+  },
+  "supabase/migrations/20260325000001_update_promo_code.sql": {
+    "mtime": 1774078790.3021932,
+    "ast_hash": "bdd49954409ec1529d812f65b2016d01",
+    "semantic_hash": "bdd49954409ec1529d812f65b2016d01"
+  },
+  "supabase/migrations/20260326_stripe_webhook_schema.sql": {
+    "mtime": 1774107003.8013906,
+    "ast_hash": "cb4660729c849e474841abd1bf8d26ea",
+    "semantic_hash": "cb4660729c849e474841abd1bf8d26ea"
+  },
+  "supabase/migrations/20260327_backfill_stripe_customers.sql": {
+    "mtime": 1774108037.9729936,
+    "ast_hash": "d0500a0d4c0c88431837cb76377d3280",
+    "semantic_hash": "d0500a0d4c0c88431837cb76377d3280"
+  },
+  "supabase/migrations/20260328120000_user_setup_profiles.sql": {
+    "mtime": 1774705898.3553817,
+    "ast_hash": "3e211a380a5687fdd7a24362d86440c9",
+    "semantic_hash": "3e211a380a5687fdd7a24362d86440c9"
+  },
+  "supabase/migrations/20260403100000_user_sessions.sql": {
+    "mtime": 1775229491.0870113,
+    "ast_hash": "5dcc9923659a3477cd7137aa4d4d7acf",
+    "semantic_hash": "5dcc9923659a3477cd7137aa4d4d7acf"
+  },
+  "supabase/migrations/20260403103000_harden_user_sessions_grants.sql": {
+    "mtime": 1775229491.156351,
+    "ast_hash": "30ac17de21c1e7a5b99a96388c31cac8",
+    "semantic_hash": "30ac17de21c1e7a5b99a96388c31cac8"
+  },
+  "supabase/migrations/20260604193000_harden_billing_rpc_access.sql": {
+    "mtime": 1781064088.073823,
+    "ast_hash": "45c544cbcadfaa27b5a511b060cff1c9",
+    "semantic_hash": "45c544cbcadfaa27b5a511b060cff1c9"
+  },
+  "supabase/migrations/20260604194500_harden_setup_profile_trigger.sql": {
+    "mtime": 1781064088.0742402,
+    "ast_hash": "a2eaf869979244d56f59252bc9a66796",
+    "semantic_hash": "a2eaf869979244d56f59252bc9a66796"
+  },
+  "supabase/migrations/20260604200000_optimize_public_rls_policies.sql": {
+    "mtime": 1781064088.074842,
+    "ast_hash": "88bb1256dbc2de404dae4d89914a0a5b",
+    "semantic_hash": "88bb1256dbc2de404dae4d89914a0a5b"
+  },
+  "supabase/migrations/20260604201000_lock_promo_codes_policy.sql": {
+    "mtime": 1781064088.0751495,
+    "ast_hash": "f284db13c9d3e6182997d0a28ff227ec",
+    "semantic_hash": "f284db13c9d3e6182997d0a28ff227ec"
+  },
+  "web/app/api/billing/checkout/route.ts": {
+    "mtime": 1775261582.0179152,
+    "ast_hash": "5cc98ccfeb92e9970002733c2a8a452d",
+    "semantic_hash": "5cc98ccfeb92e9970002733c2a8a452d"
+  },
+  "web/app/api/billing/portal/route.ts": {
+    "mtime": 1775261605.0769975,
+    "ast_hash": "2051ad5cca8949ba5c59bbb2190abcd6",
+    "semantic_hash": "2051ad5cca8949ba5c59bbb2190abcd6"
+  },
+  "web/app/api/geo/route.ts": {
+    "mtime": 1775209984.5430942,
+    "ast_hash": "bc8f208b8d7294075dcfb9673a67dc24",
+    "semantic_hash": "bc8f208b8d7294075dcfb9673a67dc24"
+  },
+  "web/app/auth/callback/route.ts": {
+    "mtime": 1775261537.1968043,
+    "ast_hash": "71a24c1f28bd123452a3b08489eebb1a",
+    "semantic_hash": "71a24c1f28bd123452a3b08489eebb1a"
+  },
+  "web/app/auth/page.tsx": {
+    "mtime": 1774977958.6327891,
+    "ast_hash": "01513f106b7ee5e4b96e2af169ba34a3",
+    "semantic_hash": "01513f106b7ee5e4b96e2af169ba34a3"
+  },
+  "web/app/dashboard/billing/page.tsx": {
+    "mtime": 1775260911.1684034,
+    "ast_hash": "0786ae1f9d84251a594069c6132d4897",
+    "semantic_hash": "0786ae1f9d84251a594069c6132d4897"
+  },
+  "web/app/dashboard/error.tsx": {
+    "mtime": 1775261608.476839,
+    "ast_hash": "a3c679898fa0ba36e240d818053cf36d",
+    "semantic_hash": "a3c679898fa0ba36e240d818053cf36d"
+  },
+  "web/app/dashboard/layout.tsx": {
+    "mtime": 1775267442.7989113,
+    "ast_hash": "daa00613ec40b7129bf6861abd88487f",
+    "semantic_hash": "daa00613ec40b7129bf6861abd88487f"
+  },
+  "web/app/dashboard/loading.tsx": {
+    "mtime": 1774977958.6298504,
+    "ast_hash": "4c75ad38255c8849f49b47cb3750be23",
+    "semantic_hash": "4c75ad38255c8849f49b47cb3750be23"
+  },
+  "web/app/dashboard/page.tsx": {
+    "mtime": 1782107048.9804673,
+    "ast_hash": "81e83aa13a0e0e7e704c94a203304452",
+    "semantic_hash": "81e83aa13a0e0e7e704c94a203304452"
+  },
+  "web/app/dashboard/profile/page.tsx": {
+    "mtime": 1782107048.9807084,
+    "ast_hash": "bfe72767b408a85c2e9896e3ff7228b6",
+    "semantic_hash": "bfe72767b408a85c2e9896e3ff7228b6"
+  },
+  "web/app/error.tsx": {
+    "mtime": 1775260696.5960574,
+    "ast_hash": "c31feafe8cfbc6ab6acae7f587b795d4",
+    "semantic_hash": "c31feafe8cfbc6ab6acae7f587b795d4"
+  },
+  "web/app/global-error.tsx": {
+    "mtime": 1775260696.5617368,
+    "ast_hash": "77b0473a55399d12f88b9c6f46245fb2",
+    "semantic_hash": "77b0473a55399d12f88b9c6f46245fb2"
+  },
+  "web/app/layout.tsx": {
+    "mtime": 1782143360.9692113,
+    "ast_hash": "abd10cdd21797aa0e10908b3932be237",
+    "semantic_hash": "abd10cdd21797aa0e10908b3932be237"
+  },
+  "web/app/page.tsx": {
+    "mtime": 1774977958.6363466,
+    "ast_hash": "e51afcd956f4938f46c029a03ba97abc",
+    "semantic_hash": "e51afcd956f4938f46c029a03ba97abc"
+  },
+  "web/app/pricing/PricingClient.tsx": {
+    "mtime": 1782107048.981251,
+    "ast_hash": "b1dd75b73e55f8eeae1da9c249a16b9a",
+    "semantic_hash": "b1dd75b73e55f8eeae1da9c249a16b9a"
+  },
+  "web/app/pricing/page.tsx": {
+    "mtime": 1775260696.5616798,
+    "ast_hash": "883cb3cc47eff5f589949c6d4f88a6fd",
+    "semantic_hash": "883cb3cc47eff5f589949c6d4f88a6fd"
+  },
+  "web/app/reset-password/page.tsx": {
+    "mtime": 1774977958.6352105,
+    "ast_hash": "3d858aeea346105e41c537ae363a9cc0",
+    "semantic_hash": "3d858aeea346105e41c537ae363a9cc0"
+  },
+  "web/app/robots.ts": {
+    "mtime": 1782143360.9695318,
+    "ast_hash": "f0010c5e928c4829dfb9ea4c5713d1cc",
+    "semantic_hash": "f0010c5e928c4829dfb9ea4c5713d1cc"
+  },
+  "web/app/sign-in/page.tsx": {
+    "mtime": 1782107048.9814868,
+    "ast_hash": "0bdc1547da56a80bf113888db3de9ee3",
+    "semantic_hash": "0bdc1547da56a80bf113888db3de9ee3"
+  },
+  "web/app/sitemap.ts": {
+    "mtime": 1782143360.9697752,
+    "ast_hash": "29295d80ad5b687eef418add3670a2fe",
+    "semantic_hash": "29295d80ad5b687eef418add3670a2fe"
+  },
+  "web/components/app/auth-button.tsx": {
+    "mtime": 1782145874.5278451,
+    "ast_hash": "512dd6d1c1679366d1789d17c0546aae",
+    "semantic_hash": "512dd6d1c1679366d1789d17c0546aae"
+  },
+  "web/components/app/billing-actions.tsx": {
+    "mtime": 1775260696.515657,
+    "ast_hash": "26f68650a46b2e7f127fe5bcf982eb13",
+    "semantic_hash": "26f68650a46b2e7f127fe5bcf982eb13"
+  },
+  "web/components/app/dashboard-skeleton.tsx": {
+    "mtime": 1775267442.8006325,
+    "ast_hash": "442bb9e100feccbc55bd1dda3709a52f",
+    "semantic_hash": "442bb9e100feccbc55bd1dda3709a52f"
+  },
+  "web/components/app/page-transition.tsx": {
+    "mtime": 1782146747.8991694,
+    "ast_hash": "6b5f85aff6fb2a89d3ccc7273b64810e",
+    "semantic_hash": "6b5f85aff6fb2a89d3ccc7273b64810e"
+  },
+  "web/components/app/top-nav.tsx": {
+    "mtime": 1782157993.3611975,
+    "ast_hash": "0c251407c0ffb90f83af92c47c11405c",
+    "semantic_hash": "0c251407c0ffb90f83af92c47c11405c"
+  },
+  "web/components/auth/auth-form.tsx": {
+    "mtime": 1782107048.982,
+    "ast_hash": "d4c557c7769376977a3ff62ff2cbee67",
+    "semantic_hash": "d4c557c7769376977a3ff62ff2cbee67"
+  },
+  "web/components/auth/reset-password-form.tsx": {
+    "mtime": 1782107048.982307,
+    "ast_hash": "3ad576c128136fa58834559a9ba8be86",
+    "semantic_hash": "3ad576c128136fa58834559a9ba8be86"
+  },
+  "web/components/brand-logo.tsx": {
+    "mtime": 1782107048.9824476,
+    "ast_hash": "02e43b8b672b8947508f74e49f707eda",
+    "semantic_hash": "02e43b8b672b8947508f74e49f707eda"
+  },
+  "web/components/landing-primary/AnimatedTranscription.tsx": {
+    "mtime": 1782107048.9826648,
+    "ast_hash": "bb3ec4c6bd0979f5b52f5a2ee515e9ed",
+    "semantic_hash": "bb3ec4c6bd0979f5b52f5a2ee515e9ed"
+  },
+  "web/components/landing-primary/CTASection.tsx": {
+    "mtime": 1782107048.9829879,
+    "ast_hash": "e82cc1d2a6851cd1cc482b1f47e50d78",
+    "semantic_hash": "e82cc1d2a6851cd1cc482b1f47e50d78"
+  },
+  "web/components/landing-primary/Features.tsx": {
+    "mtime": 1782147407.4280057,
+    "ast_hash": "b7d7c6183003fe7051e24c527c68058b",
+    "semantic_hash": "b7d7c6183003fe7051e24c527c68058b"
+  },
+  "web/components/landing-primary/Footer.tsx": {
+    "mtime": 1782143412.0547135,
+    "ast_hash": "375246bd745a42e41f33afbe23be1115",
+    "semantic_hash": "375246bd745a42e41f33afbe23be1115"
+  },
+  "web/components/landing-primary/Hero.tsx": {
+    "mtime": 1782146344.9478376,
+    "ast_hash": "204970ca6c94672452b2bdc8ec0b0d16",
+    "semantic_hash": "204970ca6c94672452b2bdc8ec0b0d16"
+  },
+  "web/components/landing-primary/HowItWorks.tsx": {
+    "mtime": 1782147407.428492,
+    "ast_hash": "55973939bcdd380584e0f118e9c52773",
+    "semantic_hash": "55973939bcdd380584e0f118e9c52773"
+  },
+  "web/components/landing-primary/LandingPage.tsx": {
+    "mtime": 1782146786.3534741,
+    "ast_hash": "91505009377c0eccfa8acfd3babac276",
+    "semantic_hash": "91505009377c0eccfa8acfd3babac276"
+  },
+  "web/components/landing-primary/LiveDemo.tsx": {
+    "mtime": 1782146344.9487205,
+    "ast_hash": "e13a56798600c1b6bd00eabb070191e1",
+    "semantic_hash": "e13a56798600c1b6bd00eabb070191e1"
+  },
+  "web/components/landing-primary/LogoBar.tsx": {
+    "mtime": 1782107048.9849074,
+    "ast_hash": "900769fa6b69984d04ab2d5f7cfe9eb2",
+    "semantic_hash": "900769fa6b69984d04ab2d5f7cfe9eb2"
+  },
+  "web/components/landing-primary/Pricing.tsx": {
+    "mtime": 1782147407.429377,
+    "ast_hash": "45ba887f3344ccb6c7c908f00f46b3cb",
+    "semantic_hash": "45ba887f3344ccb6c7c908f00f46b3cb"
+  },
+  "web/components/landing-primary/SectionBadge.tsx": {
+    "mtime": 1782107048.9861681,
+    "ast_hash": "77ef4f7f2949878fd06acb39100d1bd8",
+    "semantic_hash": "77ef4f7f2949878fd06acb39100d1bd8"
+  },
+  "web/components/landing-primary/SoftwareReel.tsx": {
+    "mtime": 1782147357.741835,
+    "ast_hash": "42fb106aaa60137b4e773ec4ce0ffe4b",
+    "semantic_hash": "42fb106aaa60137b4e773ec4ce0ffe4b"
+  },
+  "web/components/landing-primary/UseCases.tsx": {
+    "mtime": 1782147407.4288955,
+    "ast_hash": "11d812dc67ccbc524b4ed082c5093781",
+    "semantic_hash": "11d812dc67ccbc524b4ed082c5093781"
+  },
+  "web/components/landing-primary/animations/StepIcons.tsx": {
+    "mtime": 1782107048.9873104,
+    "ast_hash": "3ad18eb5eae75474af3679c16b1a614f",
+    "semantic_hash": "3ad18eb5eae75474af3679c16b1a614f"
+  },
+  "web/components/marketing/marketing-shell.tsx": {
+    "mtime": 1782107048.987569,
+    "ast_hash": "a405f0daa0ff90c4fca64db588400873",
+    "semantic_hash": "a405f0daa0ff90c4fca64db588400873"
+  },
+  "web/hooks/useReducedMotion.ts": {
+    "mtime": 1775172952.2571793,
+    "ast_hash": "e8e00f8cc50e8102343420891157ffe9",
+    "semantic_hash": "e8e00f8cc50e8102343420891157ffe9"
+  },
+  "web/hooks/useScrollAnimation.ts": {
+    "mtime": 1775172937.9572523,
+    "ast_hash": "51ad763e11de542e7daa4f7a77614e43",
+    "semantic_hash": "51ad763e11de542e7daa4f7a77614e43"
+  },
+  "web/instrumentation-client.ts": {
+    "mtime": 1781064088.076524,
+    "ast_hash": "670f7de7bb863438e8692390412ca179",
+    "semantic_hash": "670f7de7bb863438e8692390412ca179"
+  },
+  "web/instrumentation.ts": {
+    "mtime": 1781064088.0768063,
+    "ast_hash": "a9993eb6031a6974a53de3231dfe36f4",
+    "semantic_hash": "a9993eb6031a6974a53de3231dfe36f4"
+  },
+  "web/lib/animations.ts": {
+    "mtime": 1782107048.9880202,
+    "ast_hash": "b0dfade6d12392ef71322ae5df67f21c",
+    "semantic_hash": "b0dfade6d12392ef71322ae5df67f21c"
+  },
+  "web/lib/config.ts": {
+    "mtime": 1775220900.1271672,
+    "ast_hash": "07b1660d5b306bcc92ee1c43cbe08bf0",
+    "semantic_hash": "07b1660d5b306bcc92ee1c43cbe08bf0"
+  },
+  "web/lib/marketing-plans.ts": {
+    "mtime": 1774977958.6537921,
+    "ast_hash": "fe4dae3360664d74edbab3cd8e1832d1",
+    "semantic_hash": "fe4dae3360664d74edbab3cd8e1832d1"
+  },
+  "web/lib/marketing.ts": {
+    "mtime": 1774977958.6545079,
+    "ast_hash": "2c3d7f94172e2dc90dd5b9eb7689c0f2",
+    "semantic_hash": "2c3d7f94172e2dc90dd5b9eb7689c0f2"
+  },
+  "web/lib/pricing.tsx": {
+    "mtime": 1775257877.9610043,
+    "ast_hash": "2956445db58acb601d676a0e1f914cff",
+    "semantic_hash": "2956445db58acb601d676a0e1f914cff"
+  },
+  "web/lib/supabase/client.ts": {
+    "mtime": 1774977958.6520412,
+    "ast_hash": "fd2450acb362decbb3e183f2ae98d68f",
+    "semantic_hash": "fd2450acb362decbb3e183f2ae98d68f"
+  },
+  "web/lib/supabase/middleware.ts": {
+    "mtime": 1774977958.6515017,
+    "ast_hash": "580598f48a5cb2aa60b07812f1943f32",
+    "semantic_hash": "580598f48a5cb2aa60b07812f1943f32"
+  },
+  "web/lib/supabase/server.ts": {
+    "mtime": 1774977958.6525319,
+    "ast_hash": "883a5b42644a4c52016e64f127c221ca",
+    "semantic_hash": "883a5b42644a4c52016e64f127c221ca"
+  },
+  "web/lib/types.ts": {
+    "mtime": 1774977958.6531835,
+    "ast_hash": "a81343249f5fe1b1c0c0e32f8dde1474",
+    "semantic_hash": "a81343249f5fe1b1c0c0e32f8dde1474"
+  },
+  "web/lib/utils.ts": {
+    "mtime": 1774977958.6507254,
+    "ast_hash": "d9837f38cc05303254571985e3164050",
+    "semantic_hash": "d9837f38cc05303254571985e3164050"
+  },
+  "web/middleware.ts": {
+    "mtime": 1782099487.254795,
+    "ast_hash": "825397a0bc623a106548c24bf6bdfdd2",
+    "semantic_hash": "825397a0bc623a106548c24bf6bdfdd2"
+  },
+  "web/next-env.d.ts": {
+    "mtime": 1774706098.7437487,
+    "ast_hash": "ba64ff7d54714a8f64db89b1003207d8",
+    "semantic_hash": "ba64ff7d54714a8f64db89b1003207d8"
+  },
+  "web/next.config.mjs": {
+    "mtime": 1781064088.077398,
+    "ast_hash": "7568601f0d452ebaabed31c14b6ddf1e",
+    "semantic_hash": "7568601f0d452ebaabed31c14b6ddf1e"
+  },
+  "web/package.json": {
+    "mtime": 1782145707.664263,
+    "ast_hash": "d785b8a979e3e4acb0d1c349baff8695",
+    "semantic_hash": "d785b8a979e3e4acb0d1c349baff8695"
+  },
+  "web/postcss.config.mjs": {
+    "mtime": 1774705898.3518934,
+    "ast_hash": "442ee6f3f950b33482963958f133b78c",
+    "semantic_hash": "442ee6f3f950b33482963958f133b78c"
+  },
+  "web/tailwind.config.ts": {
+    "mtime": 1782107049.0020173,
+    "ast_hash": "18cca9e523a4c3c7bc2772f9a57d821b",
+    "semantic_hash": "18cca9e523a4c3c7bc2772f9a57d821b"
+  },
+  "web/tsconfig.json": {
+    "mtime": 1774705898.3516638,
+    "ast_hash": "ac819b6f62e7ca2899991671d2c677e3",
+    "semantic_hash": "ac819b6f62e7ca2899991671d2c677e3"
+  },
+  "windows/MeetingFlow.Core/MeetingFlow.Core.csproj": {
+    "mtime": 1775817529.1736763,
+    "ast_hash": "86315f51e18bb49b2df7875b8a127031",
+    "semantic_hash": "86315f51e18bb49b2df7875b8a127031"
+  },
+  "windows/MeetingFlow.Core/meeting_flow_core.cs": {
+    "mtime": 1781064088.0804532,
+    "ast_hash": "0c9aebc400b280497af5e8c6ae7e56f3",
+    "semantic_hash": "0c9aebc400b280497af5e8c6ae7e56f3"
+  },
+  "windows/MeetingFlow.Tests/AdaptivePolicyParityTests.cs": {
+    "mtime": 1780316873.344815,
+    "ast_hash": "da26d8a816e573c78245c874fbf733ba",
+    "semantic_hash": "da26d8a816e573c78245c874fbf733ba"
+  },
+  "windows/MeetingFlow.Tests/IntegrationTests.cs": {
+    "mtime": 1781064088.0809624,
+    "ast_hash": "82f0468ea9d2524db53c8f18fbd6660c",
+    "semantic_hash": "82f0468ea9d2524db53c8f18fbd6660c"
+  },
+  "windows/MeetingFlow.Tests/MeetingFlow.Tests.csproj": {
+    "mtime": 1776180734.2635942,
+    "ast_hash": "484d281e3c91e117d1f55a44d0b66e72",
+    "semantic_hash": "484d281e3c91e117d1f55a44d0b66e72"
+  },
+  "windows/MeetingFlow.Tests/OAuthRegressionTests.cs": {
+    "mtime": 1781064088.0812447,
+    "ast_hash": "627cebb32cf4bf8e03d0b2440c019960",
+    "semantic_hash": "627cebb32cf4bf8e03d0b2440c019960"
+  },
+  "windows/MeetingFlow.Tests/ResponseAndSpeechTests.cs": {
+    "mtime": 1781063469.2837977,
+    "ast_hash": "3b0eab9dfdca4eb80faca3ec49ae187e",
+    "semantic_hash": "3b0eab9dfdca4eb80faca3ec49ae187e"
+  },
+  "windows/MeetingFlow.Tests/WinUIParityTests.cs": {
+    "mtime": 1781064088.0817506,
+    "ast_hash": "9ecfe5f16197e604034a3f963ed48817",
+    "semantic_hash": "9ecfe5f16197e604034a3f963ed48817"
+  },
+  "windows/MeetingFlow.Tests/WindowStealthManagerTests.cs": {
+    "mtime": 1780316873.346937,
+    "ast_hash": "241d4b1de7660c3cae0056a37c6d887c",
+    "semantic_hash": "241d4b1de7660c3cae0056a37c6d887c"
+  },
+  "windows/MeetingFlow.WinUI/App.cs": {
+    "mtime": 1782160290.3932972,
+    "ast_hash": "2e741e412c072368df0963202b0f762c",
+    "semantic_hash": "2e741e412c072368df0963202b0f762c"
+  },
+  "windows/MeetingFlow.WinUI/AssemblyInfo.cs": {
+    "mtime": 1775143298.52085,
+    "ast_hash": "c7462a4e9cf8cdea7179fe4a9c87c1fd",
+    "semantic_hash": "c7462a4e9cf8cdea7179fe4a9c87c1fd"
+  },
+  "windows/MeetingFlow.WinUI/Bindings/meeting_flow_core.cs": {
+    "mtime": 1781064088.0828156,
+    "ast_hash": "0c9aebc400b280497af5e8c6ae7e56f3",
+    "semantic_hash": "0c9aebc400b280497af5e8c6ae7e56f3"
+  },
+  "windows/MeetingFlow.WinUI/Controls/AudioLevelBars.cs": {
+    "mtime": 1775143298.5595174,
+    "ast_hash": "16574f04c8b79bf8cfbcebcb4b1d7187",
+    "semantic_hash": "16574f04c8b79bf8cfbcebcb4b1d7187"
+  },
+  "windows/MeetingFlow.WinUI/Controls/CategoryBadge.cs": {
+    "mtime": 1775817529.1744306,
+    "ast_hash": "d9e5d300db6b7475fff409e6768eeaac",
+    "semantic_hash": "d9e5d300db6b7475fff409e6768eeaac"
+  },
+  "windows/MeetingFlow.WinUI/Controls/CodePanelView.xaml.cs": {
+    "mtime": 1775143298.5705116,
+    "ast_hash": "9a7b3e5c0af0a3ebb4e5a050cd78eacb",
+    "semantic_hash": "9a7b3e5c0af0a3ebb4e5a050cd78eacb"
+  },
+  "windows/MeetingFlow.WinUI/Controls/ConfidenceCoachView.cs": {
+    "mtime": 1775817529.1745887,
+    "ast_hash": "aab6b24a4d1d2a5a60a5acfebfc6fc18",
+    "semantic_hash": "aab6b24a4d1d2a5a60a5acfebfc6fc18"
+  },
+  "windows/MeetingFlow.WinUI/Controls/DotGridOverlay.cs": {
+    "mtime": 1775817529.1746838,
+    "ast_hash": "811f188f55d43b6e522586701c6d2715",
+    "semantic_hash": "811f188f55d43b6e522586701c6d2715"
+  },
+  "windows/MeetingFlow.WinUI/Controls/FlowLayoutPanel.cs": {
+    "mtime": 1775817529.1748285,
+    "ast_hash": "5dfbecbca069b8452c578265992a3e13",
+    "semantic_hash": "5dfbecbca069b8452c578265992a3e13"
+  },
+  "windows/MeetingFlow.WinUI/Controls/FormattedResponseText.cs": {
+    "mtime": 1775817529.1750169,
+    "ast_hash": "f6b21ca0773137bd4e77613e499ecc62",
+    "semantic_hash": "f6b21ca0773137bd4e77613e499ecc62"
+  },
+  "windows/MeetingFlow.WinUI/Controls/HighlightTextBlock.cs": {
+    "mtime": 1775817529.1751997,
+    "ast_hash": "b2c5d58d56d098f3e63328c606a6ac54",
+    "semantic_hash": "b2c5d58d56d098f3e63328c606a6ac54"
+  },
+  "windows/MeetingFlow.WinUI/Controls/InstantText.cs": {
+    "mtime": 1775817529.1753855,
+    "ast_hash": "564ee79ba469e23fd39967dd56d86f0b",
+    "semantic_hash": "564ee79ba469e23fd39967dd56d86f0b"
+  },
+  "windows/MeetingFlow.WinUI/Controls/LiquidBackground.cs": {
+    "mtime": 1775817529.1755185,
+    "ast_hash": "4be47fcb1dd78086fac728309adc7bfe",
+    "semantic_hash": "4be47fcb1dd78086fac728309adc7bfe"
+  },
+  "windows/MeetingFlow.WinUI/Controls/MeetingReportPanel.xaml.cs": {
+    "mtime": 1781064088.083683,
+    "ast_hash": "bd2151b3eb71b02c6b71fe82ca629d89",
+    "semantic_hash": "bd2151b3eb71b02c6b71fe82ca629d89"
+  },
+  "windows/MeetingFlow.WinUI/Controls/ModernSettingsSection.cs": {
+    "mtime": 1781064088.0840654,
+    "ast_hash": "b0ef3cdb028480170bffbecbd6892c94",
+    "semantic_hash": "b0ef3cdb028480170bffbecbd6892c94"
+  },
+  "windows/MeetingFlow.WinUI/Controls/PillButton.cs": {
+    "mtime": 1775817529.1756115,
+    "ast_hash": "80827d992c51711101c97a1ec23d3dbd",
+    "semantic_hash": "80827d992c51711101c97a1ec23d3dbd"
+  },
+  "windows/MeetingFlow.WinUI/Controls/PulsingOrb.cs": {
+    "mtime": 1775143298.5760958,
+    "ast_hash": "7639f4ef387f3ac33869a577fe069e2e",
+    "semantic_hash": "7639f4ef387f3ac33869a577fe069e2e"
+  },
+  "windows/MeetingFlow.WinUI/Controls/StreamingResponseView.xaml.cs": {
+    "mtime": 1775143298.5465229,
+    "ast_hash": "a7bd2eef0baa32da6e138660fde89bdd",
+    "semantic_hash": "a7bd2eef0baa32da6e138660fde89bdd"
+  },
+  "windows/MeetingFlow.WinUI/Controls/SyntaxHighlightedCodeBlock.cs": {
+    "mtime": 1775817529.1761923,
+    "ast_hash": "f333fc01716650028f9978ffbb756bc3",
+    "semantic_hash": "f333fc01716650028f9978ffbb756bc3"
+  },
+  "windows/MeetingFlow.WinUI/Controls/TranscriptSearchBar.xaml.cs": {
+    "mtime": 1775143298.5571172,
+    "ast_hash": "eb13db0451c9217c8a82470bf0dc8390",
+    "semantic_hash": "eb13db0451c9217c8a82470bf0dc8390"
+  },
+  "windows/MeetingFlow.WinUI/Controls/TypewriterTextBlock.cs": {
+    "mtime": 1775817529.1763368,
+    "ast_hash": "0635172f6b7c380359f29eff85a8d84b",
+    "semantic_hash": "0635172f6b7c380359f29eff85a8d84b"
+  },
+  "windows/MeetingFlow.WinUI/Converters/InverseBooleanToVisibilityConverter.cs": {
+    "mtime": 1775143298.5231671,
+    "ast_hash": "d10d08016ca611f5a9d9957972e856e4",
+    "semantic_hash": "d10d08016ca611f5a9d9957972e856e4"
+  },
+  "windows/MeetingFlow.WinUI/Converters/ValueConverters.cs": {
+    "mtime": 1775143298.5254965,
+    "ast_hash": "bd48d378b4f62bae06cb0c5fddbaf932",
+    "semantic_hash": "bd48d378b4f62bae06cb0c5fddbaf932"
+  },
+  "windows/MeetingFlow.WinUI/MeetingFlow.WinUI.csproj": {
+    "mtime": 1781064088.084829,
+    "ast_hash": "24cbc62f609dda267777c16e04b9d976",
+    "semantic_hash": "24cbc62f609dda267777c16e04b9d976"
+  },
+  "windows/MeetingFlow.WinUI/Models/MeetingReportModel.cs": {
+    "mtime": 1775143298.5282683,
+    "ast_hash": "6a8eed3733a0a98e3ef78c3f9c0bb167",
+    "semantic_hash": "6a8eed3733a0a98e3ef78c3f9c0bb167"
+  },
+  "windows/MeetingFlow.WinUI/Models/PlanCardModel.cs": {
+    "mtime": 1781063469.2841053,
+    "ast_hash": "b1eaa17fa0698e8dcc650a7b71f9506c",
+    "semantic_hash": "b1eaa17fa0698e8dcc650a7b71f9506c"
+  },
+  "windows/MeetingFlow.WinUI/Models/QuestionCategory.cs": {
+    "mtime": 1775143298.54106,
+    "ast_hash": "b6595b52203654b311012edf6e424ef7",
+    "semantic_hash": "b6595b52203654b311012edf6e424ef7"
+  },
+  "windows/MeetingFlow.WinUI/Models/SessionEventType.cs": {
+    "mtime": 1775143298.5306923,
+    "ast_hash": "acb162ea64594824c16cee16f6de2cf1",
+    "semantic_hash": "acb162ea64594824c16cee16f6de2cf1"
+  },
+  "windows/MeetingFlow.WinUI/Models/SpeakerLabel.cs": {
+    "mtime": 1775143298.533583,
+    "ast_hash": "f6a91983418d766355274f344440f19a",
+    "semantic_hash": "f6a91983418d766355274f344440f19a"
+  },
+  "windows/MeetingFlow.WinUI/Models/SupportedLanguageOption.cs": {
+    "mtime": 1780316873.3526063,
+    "ast_hash": "0b8f202016ff7ab76cd0e44d05a93563",
+    "semantic_hash": "0b8f202016ff7ab76cd0e44d05a93563"
+  },
+  "windows/MeetingFlow.WinUI/Models/TurnIntentAnalysis.cs": {
+    "mtime": 1775143298.5384195,
+    "ast_hash": "8fa044cd045c8601d70729135c060dc8",
+    "semantic_hash": "8fa044cd045c8601d70729135c060dc8"
+  },
+  "windows/MeetingFlow.WinUI/Models/UtteranceIntent.cs": {
+    "mtime": 1775143298.5360544,
+    "ast_hash": "375e278843846e96c4957b600c357b2c",
+    "semantic_hash": "375e278843846e96c4957b600c357b2c"
+  },
+  "windows/MeetingFlow.WinUI/Program.cs": {
+    "mtime": 1781064088.0853298,
+    "ast_hash": "bb4fdb9f2ad249f1ce7ae41de05ce299",
+    "semantic_hash": "bb4fdb9f2ad249f1ce7ae41de05ce299"
+  },
+  "windows/MeetingFlow.WinUI/Services/AI/AdaptiveModelSelector.cs": {
+    "mtime": 1781064088.0857449,
+    "ast_hash": "fad3b0bcea5bee00a859b62a75e8572e",
+    "semantic_hash": "fad3b0bcea5bee00a859b62a75e8572e"
+  },
+  "windows/MeetingFlow.WinUI/Services/AI/AdaptiveResponsePolicy.cs": {
+    "mtime": 1780316873.353181,
+    "ast_hash": "a980da1e84aa872bb885b1543f928e9f",
+    "semantic_hash": "a980da1e84aa872bb885b1543f928e9f"
+  },
+  "windows/MeetingFlow.WinUI/Services/AI/ConversationContextManager.cs": {
+    "mtime": 1781064088.08646,
+    "ast_hash": "688c59aa5eed1ca8ef7a2bd73874b3e0",
+    "semantic_hash": "688c59aa5eed1ca8ef7a2bd73874b3e0"
+  },
+  "windows/MeetingFlow.WinUI/Services/AI/FollowUpPredictor.cs": {
+    "mtime": 1775817529.1777775,
+    "ast_hash": "2ee332f19518226fca767c02374dc082",
+    "semantic_hash": "2ee332f19518226fca767c02374dc082"
+  },
+  "windows/MeetingFlow.WinUI/Services/AI/LanguageDetectionService.cs": {
+    "mtime": 1775817529.178168,
+    "ast_hash": "084447da4e35cb8d833df26c5eceb8d1",
+    "semantic_hash": "084447da4e35cb8d833df26c5eceb8d1"
+  },
+  "windows/MeetingFlow.WinUI/Services/AI/MeetingTypeNormalizer.cs": {
+    "mtime": 1780316873.3544893,
+    "ast_hash": "c94a0862491775537e0eca058cc76a8d",
+    "semantic_hash": "c94a0862491775537e0eca058cc76a8d"
+  },
+  "windows/MeetingFlow.WinUI/Services/AI/PrefetchManager.cs": {
+    "mtime": 1775817529.1785374,
+    "ast_hash": "832e432a28d93fb8e33a329dfe016cee",
+    "semantic_hash": "832e432a28d93fb8e33a329dfe016cee"
+  },
+  "windows/MeetingFlow.WinUI/Services/AI/QuestionClassifier.cs": {
+    "mtime": 1781064088.0868738,
+    "ast_hash": "76fde31e665a0b925740c29ca1d46125",
+    "semantic_hash": "76fde31e665a0b925740c29ca1d46125"
+  },
+  "windows/MeetingFlow.WinUI/Services/AI/ResponseAnalyzer.cs": {
+    "mtime": 1775817529.1792805,
+    "ast_hash": "ad5b6f9b785481e90e83ad4814cb09a8",
+    "semantic_hash": "ad5b6f9b785481e90e83ad4814cb09a8"
+  },
+  "windows/MeetingFlow.WinUI/Services/AI/ResponseCache.cs": {
+    "mtime": 1775817529.1796513,
+    "ast_hash": "430538169446a4ab3278e7b5be89b190",
+    "semantic_hash": "430538169446a4ab3278e7b5be89b190"
+  },
+  "windows/MeetingFlow.WinUI/Services/AI/ResponseQualityValidator.cs": {
+    "mtime": 1781064088.087384,
+    "ast_hash": "8a7e078dd9e5caac4e0620223c9d892d",
+    "semantic_hash": "8a7e078dd9e5caac4e0620223c9d892d"
+  },
+  "windows/MeetingFlow.WinUI/Services/AI/SpeechConfidenceAnalyzer.cs": {
+    "mtime": 1775817529.1805112,
+    "ast_hash": "014138d2d300f908d8bdf6915643838f",
+    "semantic_hash": "014138d2d300f908d8bdf6915643838f"
+  },
+  "windows/MeetingFlow.WinUI/Services/AI/SystemPromptCache.cs": {
+    "mtime": 1775817529.1806712,
+    "ast_hash": "aa3782e05e440647b1f63bbc1209ce18",
+    "semantic_hash": "aa3782e05e440647b1f63bbc1209ce18"
+  },
+  "windows/MeetingFlow.WinUI/Services/AI/TemplateLibrary.cs": {
+    "mtime": 1781064088.0877962,
+    "ast_hash": "60c3ff242a12ea53b7382049669f032c",
+    "semantic_hash": "60c3ff242a12ea53b7382049669f032c"
+  },
+  "windows/MeetingFlow.WinUI/Services/AI/WindowsResponseManager.cs": {
+    "mtime": 1781064088.0884845,
+    "ast_hash": "298b391289884e535d8f37c458f02bde",
+    "semantic_hash": "298b391289884e535d8f37c458f02bde"
+  },
+  "windows/MeetingFlow.WinUI/Services/Audio/AudioCaptureService.cs": {
+    "mtime": 1781064088.0889251,
+    "ast_hash": "0704a0d0c5d51032ea414573a0933dfa",
+    "semantic_hash": "0704a0d0c5d51032ea414573a0933dfa"
+  },
+  "windows/MeetingFlow.WinUI/Services/Audio/OpenAITranscriptionService.cs": {
+    "mtime": 1775817529.1817079,
+    "ast_hash": "e73d613d4bb0824ffad75eff093235d3",
+    "semantic_hash": "e73d613d4bb0824ffad75eff093235d3"
+  },
+  "windows/MeetingFlow.WinUI/Services/Audio/STTServiceAdapter.cs": {
+    "mtime": 1775817529.1818006,
+    "ast_hash": "90b01fb7e76f239d4f5d512d993bb003",
+    "semantic_hash": "90b01fb7e76f239d4f5d512d993bb003"
+  },
+  "windows/MeetingFlow.WinUI/Services/Audio/SystemAudioService.cs": {
+    "mtime": 1780316873.356494,
+    "ast_hash": "e27449cabd2fead79f28b2b5758534cc",
+    "semantic_hash": "e27449cabd2fead79f28b2b5758534cc"
+  },
+  "windows/MeetingFlow.WinUI/Services/Audio/TranscriptionEnvelope.cs": {
+    "mtime": 1775817529.1820512,
+    "ast_hash": "b670e74d2230b989efbad001354fca46",
+    "semantic_hash": "b670e74d2230b989efbad001354fca46"
+  },
+  "windows/MeetingFlow.WinUI/Services/Audio/VADProcessor.cs": {
+    "mtime": 1781064088.0893123,
+    "ast_hash": "2ecb652fc5e13bf75b4c9545cdf35fe9",
+    "semantic_hash": "2ecb652fc5e13bf75b4c9545cdf35fe9"
+  },
+  "windows/MeetingFlow.WinUI/Services/Audio/WhisperService.cs": {
+    "mtime": 1782160311.3274732,
+    "ast_hash": "58a4121ed27b22d8f0526c059a19da5b",
+    "semantic_hash": "58a4121ed27b22d8f0526c059a19da5b"
+  },
+  "windows/MeetingFlow.WinUI/Services/Audio/WhisperState.cs": {
+    "mtime": 1782160386.2983093,
+    "ast_hash": "6ab2bea6b441dc0b37f0073f40ddc7e6",
+    "semantic_hash": "6ab2bea6b441dc0b37f0073f40ddc7e6"
+  },
+  "windows/MeetingFlow.WinUI/Services/Audio/WindowsSpeechPipeline.cs": {
+    "mtime": 1781064088.0900264,
+    "ast_hash": "4d62d0f7ed44c90af8e5ff58b903100a",
+    "semantic_hash": "4d62d0f7ed44c90af8e5ff58b903100a"
+  },
+  "windows/MeetingFlow.WinUI/Services/Config/AppConfig.cs": {
+    "mtime": 1781063469.2846615,
+    "ast_hash": "097256ea68ba7a2c1f283fc7a0f77a83",
+    "semantic_hash": "097256ea68ba7a2c1f283fc7a0f77a83"
+  },
+  "windows/MeetingFlow.WinUI/Services/Config/AppPreferences.cs": {
+    "mtime": 1780316873.3588834,
+    "ast_hash": "33667dd2db93156cdf27bc4f46c4d054",
+    "semantic_hash": "33667dd2db93156cdf27bc4f46c4d054"
+  },
+  "windows/MeetingFlow.WinUI/Services/Config/ProfileManager.cs": {
+    "mtime": 1780316873.3592339,
+    "ast_hash": "fbf06dd5368b54e7d20290146b610d7e",
+    "semantic_hash": "fbf06dd5368b54e7d20290146b610d7e"
+  },
+  "windows/MeetingFlow.WinUI/Services/Config/ThemePalette.cs": {
+    "mtime": 1775817529.1830437,
+    "ast_hash": "3502e5a506395f7751572f57337c559a",
+    "semantic_hash": "3502e5a506395f7751572f57337c559a"
+  },
+  "windows/MeetingFlow.WinUI/Services/CoreMappings.cs": {
+    "mtime": 1781064088.0904634,
+    "ast_hash": "1adc01b2f774200cd7b0053fb515b39f",
+    "semantic_hash": "1adc01b2f774200cd7b0053fb515b39f"
+  },
+  "windows/MeetingFlow.WinUI/Services/Infrastructure/AppLogger.cs": {
+    "mtime": 1775817529.1832263,
+    "ast_hash": "41cad42ea82c6f54b7f91949d7ea8800",
+    "semantic_hash": "41cad42ea82c6f54b7f91949d7ea8800"
+  },
+  "windows/MeetingFlow.WinUI/Services/Infrastructure/CircuitBreaker.cs": {
+    "mtime": 1781064088.090846,
+    "ast_hash": "0ce92e42cae3978e8eda09b9ae504707",
+    "semantic_hash": "0ce92e42cae3978e8eda09b9ae504707"
+  },
+  "windows/MeetingFlow.WinUI/Services/Infrastructure/DeadLetterQueue.cs": {
+    "mtime": 1775817529.1834092,
+    "ast_hash": "46d1b2d9f09227715f23b9c0e5252879",
+    "semantic_hash": "46d1b2d9f09227715f23b9c0e5252879"
+  },
+  "windows/MeetingFlow.WinUI/Services/Infrastructure/EventBus.cs": {
+    "mtime": 1780316873.35986,
+    "ast_hash": "31fe28e5c56976dc016cc8c07c6eca09",
+    "semantic_hash": "31fe28e5c56976dc016cc8c07c6eca09"
+  },
+  "windows/MeetingFlow.WinUI/Services/Infrastructure/LocalDataScope.cs": {
+    "mtime": 1775817529.1836329,
+    "ast_hash": "b676bd9571d7642e3c8f52e0db6623c6",
+    "semantic_hash": "b676bd9571d7642e3c8f52e0db6623c6"
+  },
+  "windows/MeetingFlow.WinUI/Services/Infrastructure/MemoryPressureHandler.cs": {
+    "mtime": 1775817529.1837246,
+    "ast_hash": "c59cb32ad1268b5bee21ff54aacc4923",
+    "semantic_hash": "c59cb32ad1268b5bee21ff54aacc4923"
+  },
+  "windows/MeetingFlow.WinUI/Services/Infrastructure/NetworkMonitor.cs": {
+    "mtime": 1775817529.1838865,
+    "ast_hash": "15500f0c01619a7ceca4806bf61c8a6b",
+    "semantic_hash": "15500f0c01619a7ceca4806bf61c8a6b"
+  },
+  "windows/MeetingFlow.WinUI/Services/Infrastructure/PerformanceProfiler.cs": {
+    "mtime": 1775817529.1839738,
+    "ast_hash": "882c8207ac779141de03ea405c1d49a9",
+    "semantic_hash": "882c8207ac779141de03ea405c1d49a9"
+  },
+  "windows/MeetingFlow.WinUI/Services/Infrastructure/RateLimitManager.cs": {
+    "mtime": 1781064088.091271,
+    "ast_hash": "45b4996dbc5b7e34b6e075a983f05edb",
+    "semantic_hash": "45b4996dbc5b7e34b6e075a983f05edb"
+  },
+  "windows/MeetingFlow.WinUI/Services/Infrastructure/SessionStore.cs": {
+    "mtime": 1775817529.184218,
+    "ast_hash": "d87e692c6aa6f4f130a4be9b4abf9095",
+    "semantic_hash": "d87e692c6aa6f4f130a4be9b4abf9095"
+  },
+  "windows/MeetingFlow.WinUI/Services/Infrastructure/SubscriptionService.cs": {
+    "mtime": 1781063469.2849069,
+    "ast_hash": "1639aebf108c894888880c748eb34888",
+    "semantic_hash": "1639aebf108c894888880c748eb34888"
+  },
+  "windows/MeetingFlow.WinUI/Services/Infrastructure/SupabaseService.cs": {
+    "mtime": 1781064088.0917993,
+    "ast_hash": "d84462c67008f09eec1d9b13332df376",
+    "semantic_hash": "d84462c67008f09eec1d9b13332df376"
+  },
+  "windows/MeetingFlow.WinUI/Services/Platform/CredentialService.cs": {
+    "mtime": 1781064088.0922084,
+    "ast_hash": "97eecc879df1c9fcec912013d24230e7",
+    "semantic_hash": "97eecc879df1c9fcec912013d24230e7"
+  },
+  "windows/MeetingFlow.WinUI/Services/Platform/HardwareInfo.cs": {
+    "mtime": 1775817529.1847334,
+    "ast_hash": "7c1115178c3188f9a77deea3462ddaf0",
+    "semantic_hash": "7c1115178c3188f9a77deea3462ddaf0"
+  },
+  "windows/MeetingFlow.WinUI/Services/Platform/HotkeyService.cs": {
+    "mtime": 1775817529.1848867,
+    "ast_hash": "77a976e0056ebd4ed3642c0d6665fdf8",
+    "semantic_hash": "77a976e0056ebd4ed3642c0d6665fdf8"
+  },
+  "windows/MeetingFlow.WinUI/Services/Platform/LocalWebServer.cs": {
+    "mtime": 1780316873.3631592,
+    "ast_hash": "38489c3c0ddf6cafae12b8d9f1088b86",
+    "semantic_hash": "38489c3c0ddf6cafae12b8d9f1088b86"
+  },
+  "windows/MeetingFlow.WinUI/Services/Platform/ScreenCaptureService.cs": {
+    "mtime": 1780316873.3658688,
+    "ast_hash": "d638c11f26dbd7b6db32993a87a0179c",
+    "semantic_hash": "d638c11f26dbd7b6db32993a87a0179c"
+  },
+  "windows/MeetingFlow.WinUI/Services/Platform/UrlSchemeRegistrar.cs": {
+    "mtime": 1780316873.366227,
+    "ast_hash": "3d3a4658226d6ae766e1d5aea6dedabf",
+    "semantic_hash": "3d3a4658226d6ae766e1d5aea6dedabf"
+  },
+  "windows/MeetingFlow.WinUI/Services/Platform/WindowHelper.cs": {
+    "mtime": 1781064088.092751,
+    "ast_hash": "9e0790a868d4b147b6b8c332b9c2899c",
+    "semantic_hash": "9e0790a868d4b147b6b8c332b9c2899c"
+  },
+  "windows/MeetingFlow.WinUI/Services/Platform/WindowStealthManager.cs": {
+    "mtime": 1775817529.1865697,
+    "ast_hash": "e036fbcc2c55c89b87acaa61d23bdcbf",
+    "semantic_hash": "e036fbcc2c55c89b87acaa61d23bdcbf"
+  },
+  "windows/MeetingFlow.WinUI/Services/Session/CodeAnalysisService.cs": {
+    "mtime": 1775817529.1868646,
+    "ast_hash": "40c70654f771acb699a041ddcb7be2d5",
+    "semantic_hash": "40c70654f771acb699a041ddcb7be2d5"
+  },
+  "windows/MeetingFlow.WinUI/Services/Session/MeetingSessionService.cs": {
+    "mtime": 1781064088.09357,
+    "ast_hash": "55cdff085be0236658156c01c21af4c9",
+    "semantic_hash": "55cdff085be0236658156c01c21af4c9"
+  },
+  "windows/MeetingFlow.WinUI/Services/Session/ReportPdfBuilder.cs": {
+    "mtime": 1775817529.1874037,
+    "ast_hash": "791fc420e12efb1461de9839baae6b97",
+    "semantic_hash": "791fc420e12efb1461de9839baae6b97"
+  },
+  "windows/MeetingFlow.WinUI/Services/Session/ResumeParsingService.cs": {
+    "mtime": 1775817529.1875784,
+    "ast_hash": "9375f58b5f24dc02ea32f5ff034b6fe0",
+    "semantic_hash": "9375f58b5f24dc02ea32f5ff034b6fe0"
+  },
+  "windows/MeetingFlow.WinUI/Services/UI/AnimationHelper.cs": {
+    "mtime": 1780316873.3847198,
+    "ast_hash": "95722bb8a722d5ee43edd7646a465b7e",
+    "semantic_hash": "95722bb8a722d5ee43edd7646a465b7e"
+  },
+  "windows/MeetingFlow.WinUI/Services/UI/ThemeManager.cs": {
+    "mtime": 1781064088.0939896,
+    "ast_hash": "918ac0fabd413168357aaaea738197a8",
+    "semantic_hash": "918ac0fabd413168357aaaea738197a8"
+  },
+  "windows/MeetingFlow.WinUI/ViewModels/AuthViewModel.cs": {
+    "mtime": 1781064088.094923,
+    "ast_hash": "4d22cf58b9c6b8d8239f8de72ce92adb",
+    "semantic_hash": "4d22cf58b9c6b8d8239f8de72ce92adb"
+  },
+  "windows/MeetingFlow.WinUI/ViewModels/OverlayViewModel.cs": {
+    "mtime": 1782160412.1307218,
+    "ast_hash": "cc249978adbb125d62138bff7f57ae77",
+    "semantic_hash": "cc249978adbb125d62138bff7f57ae77"
+  },
+  "windows/MeetingFlow.WinUI/ViewModels/ScreenCaptureViewModel.cs": {
+    "mtime": 1775817529.1897273,
+    "ast_hash": "ff84e8c8a15432ef758336adf03f54b7",
+    "semantic_hash": "ff84e8c8a15432ef758336adf03f54b7"
+  },
+  "windows/MeetingFlow.WinUI/ViewModels/SessionHistoryItem.cs": {
+    "mtime": 1781063469.2854242,
+    "ast_hash": "47ad4b726082e930681926e207dccf12",
+    "semantic_hash": "47ad4b726082e930681926e207dccf12"
+  },
+  "windows/MeetingFlow.WinUI/ViewModels/SettingsViewModel.cs": {
+    "mtime": 1782160327.836735,
+    "ast_hash": "202e447cc6652f722e462a79fb6423ab",
+    "semantic_hash": "202e447cc6652f722e462a79fb6423ab"
+  },
+  "windows/MeetingFlow.WinUI/ViewModels/WinUIRelayCommand.cs": {
+    "mtime": 1775143298.5162792,
+    "ast_hash": "80bb573119c27ed3c0b9708755d89146",
+    "semantic_hash": "80bb573119c27ed3c0b9708755d89146"
+  },
+  "windows/MeetingFlow.WinUI/Views/AuthWindow.xaml.cs": {
+    "mtime": 1781064088.096787,
+    "ast_hash": "b74e5195564dd8f84040c4725fc536bc",
+    "semantic_hash": "b74e5195564dd8f84040c4725fc536bc"
+  },
+  "windows/MeetingFlow.WinUI/Views/HotkeyRow.xaml.cs": {
+    "mtime": 1775143298.5863364,
+    "ast_hash": "ea29c94d3f228d287b732f34765335ca",
+    "semantic_hash": "ea29c94d3f228d287b732f34765335ca"
+  },
+  "windows/MeetingFlow.WinUI/Views/OnboardingWindow.xaml.cs": {
+    "mtime": 1780316873.4192028,
+    "ast_hash": "6091bfd7443843702045403080ecc461",
+    "semantic_hash": "6091bfd7443843702045403080ecc461"
+  },
+  "windows/MeetingFlow.WinUI/Views/OverlayWindow.xaml.cs": {
+    "mtime": 1781064088.0979311,
+    "ast_hash": "2163a6eef1133573e27e815e2b97ad99",
+    "semantic_hash": "2163a6eef1133573e27e815e2b97ad99"
+  },
+  "windows/MeetingFlow.WinUI/Views/SettingsWindow.xaml.cs": {
+    "mtime": 1782160251.129221,
+    "ast_hash": "853425c1756c349c7aafbfc86b173b2a",
+    "semantic_hash": "853425c1756c349c7aafbfc86b173b2a"
+  },
+  "windows/MeetingFlow.WinUI/Views/TestModalWindow.xaml.cs": {
+    "mtime": 1780316873.4593627,
+    "ast_hash": "9a4dcc86148d75ad1dd8232645584b2a",
+    "semantic_hash": "9a4dcc86148d75ad1dd8232645584b2a"
+  },
+  "windows/MeetingFlow.sln": {
+    "mtime": 1776180734.3143961,
+    "ast_hash": "fa84d30c8d4b70cc05fa7be2d4025dc7",
+    "semantic_hash": "fa84d30c8d4b70cc05fa7be2d4025dc7"
+  },
+  "windows/scripts/sync-rust-core.ps1": {
+    "mtime": 1781064088.0992632,
+    "ast_hash": "4f8f4768eef70b19b65deb9af1d0be02",
+    "semantic_hash": "4f8f4768eef70b19b65deb9af1d0be02"
+  },
+  "windows/scripts/verify-winui-parity.ps1": {
+    "mtime": 1781064088.09977,
+    "ast_hash": "fa75a9a59e159da66c89636e3d796ccb",
+    "semantic_hash": "fa75a9a59e159da66c89636e3d796ccb"
+  },
+  ".swiftlint.yml": {
+    "mtime": 1772894132.0,
+    "ast_hash": "2cc03433f53d99cc6d17c23e148bcfc1",
+    "semantic_hash": "2cc03433f53d99cc6d17c23e148bcfc1"
+  },
+  "Exports/MeetingFlow_Comprehensive_Evaluation.md": {
+    "mtime": 1775571463.0029824,
+    "ast_hash": "8017e680138758bf240ac64e973994cc",
+    "semantic_hash": "8017e680138758bf240ac64e973994cc"
+  },
+  "README.md": {
+    "mtime": 1782146786.3529081,
+    "ast_hash": "5ba393bfb542b2772f1eed25fbf3e274",
+    "semantic_hash": "5ba393bfb542b2772f1eed25fbf3e274"
+  },
+  "Sources/MeetingFlow/Resources/companion.html": {
+    "mtime": 1773065368.4844897,
+    "ast_hash": "8b90ec73b4bf5e1b2836743926d23a79",
+    "semantic_hash": "8b90ec73b4bf5e1b2836743926d23a79"
+  },
+  "Tests/ClaudeEvaluationPrompt.md": {
+    "mtime": 1775406007.941503,
+    "ast_hash": "ea561574e6e5d532f266a343b03e1308",
+    "semantic_hash": "ea561574e6e5d532f266a343b03e1308"
+  },
+  "Tests/MeetingFlowTests/Golden/ContextManagerPrompts.golden.txt": {
+    "mtime": 1781064087.9502125,
+    "ast_hash": "9e8821657e6155e187283a7308f24bdf",
+    "semantic_hash": "9e8821657e6155e187283a7308f24bdf"
+  },
+  "Tests/MeetingFlowTests/Golden/SanitizerOutputs.golden.txt": {
+    "mtime": 1781064087.9520464,
+    "ast_hash": "ab20f00a72870e6c3e5d7b5c937ca6eb",
+    "semantic_hash": "ab20f00a72870e6c3e5d7b5c937ca6eb"
+  },
+  "web/README.md": {
+    "mtime": 1775007270.85715,
+    "ast_hash": "e55bc64e4bd6c88e213824256aab78fb",
+    "semantic_hash": "e55bc64e4bd6c88e213824256aab78fb"
+  },
+  "windows/BUILD-RUN-WINUI.md": {
+    "mtime": 1781064088.0798573,
+    "ast_hash": "b98612ef074e94a703afb3aacdcddbb2",
+    "semantic_hash": "b98612ef074e94a703afb3aacdcddbb2"
+  },
+  "Meeting Ui/SCR-20260405-bcni.jpeg": {
+    "mtime": 1776180734.2299268,
+    "ast_hash": "345906dabdaf4321fa2b8f1e2986ef8c",
+    "semantic_hash": "345906dabdaf4321fa2b8f1e2986ef8c"
+  },
+  "Meeting Ui/SCR-20260410-oqys.jpeg": {
+    "mtime": 1776180734.231567,
+    "ast_hash": "9cf2b6017a5edd85ab08e32e7cd087f6",
+    "semantic_hash": "9cf2b6017a5edd85ab08e32e7cd087f6"
+  },
+  "Meeting Ui/SCR-20260410-orin.png": {
+    "mtime": 1776180734.2328274,
+    "ast_hash": "c718f83535c63721f1cb223c8e433ccf",
+    "semantic_hash": "c718f83535c63721f1cb223c8e433ccf"
+  },
+  "Meeting Ui/SCR-20260410-orky.png": {
+    "mtime": 1776180734.233404,
+    "ast_hash": "aa5ed6fc1d27e5c73109e1b5a7e18361",
+    "semantic_hash": "aa5ed6fc1d27e5c73109e1b5a7e18361"
+  },
+  "Meeting Ui/SCR-20260410-oroa.png": {
+    "mtime": 1776180734.2366421,
+    "ast_hash": "e17d38f4d9a9b12e6f533bb631c11626",
+    "semantic_hash": "e17d38f4d9a9b12e6f533bb631c11626"
+  },
+  "Meeting Ui/SCR-20260410-orri.jpeg": {
+    "mtime": 1776180734.238039,
+    "ast_hash": "a4209cb999087a2e096697d7fb9cd03a",
+    "semantic_hash": "a4209cb999087a2e096697d7fb9cd03a"
+  },
+  "Meeting Ui/SCR-20260410-orwj.jpeg": {
+    "mtime": 1776180734.2389915,
+    "ast_hash": "dbdf60084af7b36b81c789326ca94495",
+    "semantic_hash": "dbdf60084af7b36b81c789326ca94495"
+  },
+  "Meeting Ui/SCR-20260410-osee.jpeg": {
+    "mtime": 1776180734.242069,
+    "ast_hash": "4efd0627a79083526153c91fbdcad07d",
+    "semantic_hash": "4efd0627a79083526153c91fbdcad07d"
+  },
+  "Meeting Ui/SCR-20260410-osft.jpeg": {
+    "mtime": 1776180734.2452726,
+    "ast_hash": "c07063d25586a873bd2c8ae491f0dd0f",
+    "semantic_hash": "c07063d25586a873bd2c8ae491f0dd0f"
+  },
+  "Meeting Ui/SCR-20260410-oshs.jpeg": {
+    "mtime": 1776180734.2480206,
+    "ast_hash": "8fc45899cd315183d9abb6395e73ae21",
+    "semantic_hash": "8fc45899cd315183d9abb6395e73ae21"
+  },
+  "Meeting Ui/SCR-20260410-osjm.jpeg": {
+    "mtime": 1776180734.2508955,
+    "ast_hash": "9386a8da435f2f05db9e01ce3136714c",
+    "semantic_hash": "9386a8da435f2f05db9e01ce3136714c"
+  },
+  "Meeting Ui/SCR-20260410-ospg.jpeg": {
+    "mtime": 1776180734.2539587,
+    "ast_hash": "335dfc2fa8b85a3941cc7643edacb5fc",
+    "semantic_hash": "335dfc2fa8b85a3941cc7643edacb5fc"
+  },
+  "Meeting Ui/SCR-20260410-osrh.jpeg": {
+    "mtime": 1776180734.2580583,
+    "ast_hash": "5c154f9551cfde5b6ca060e30732f014",
+    "semantic_hash": "5c154f9551cfde5b6ca060e30732f014"
+  },
+  "Meeting Ui/SCR-20260410-osxn.jpeg": {
+    "mtime": 1776180734.2605639,
+    "ast_hash": "defbaff7da436a533f3a6dc60844d9cf",
+    "semantic_hash": "defbaff7da436a533f3a6dc60844d9cf"
+  },
+  "Sources/MeetingFlow/Resources/AppIcon.png": {
+    "mtime": 1782107048.949221,
+    "ast_hash": "719a9d920b9598d2622a371e12bc30d2",
+    "semantic_hash": "719a9d920b9598d2622a371e12bc30d2"
+  },
+  "Sources/MeetingFlow/Resources/AppIcon.svg": {
+    "mtime": 1782107048.9531913,
+    "ast_hash": "29f4959f2e1cb52ecc88fdb0898209cb",
+    "semantic_hash": "29f4959f2e1cb52ecc88fdb0898209cb"
+  },
+  "Sources/MeetingFlow/Resources/AppLogo.png": {
+    "mtime": 1782107048.9536383,
+    "ast_hash": "ba0f97b476a305c71544a4fd5c95e786",
+    "semantic_hash": "ba0f97b476a305c71544a4fd5c95e786"
+  },
+  "Sources/MeetingFlow/Resources/AppLogo.svg": {
+    "mtime": 1782107048.954736,
+    "ast_hash": "acd623775d9a48871738ce5776335a23",
+    "semantic_hash": "acd623775d9a48871738ce5776335a23"
+  },
+  "Sources/MeetingFlow/Resources/AppLogoMark.png": {
+    "mtime": 1782108008.5822182,
+    "ast_hash": "dc6ba1375616aef8c4db03eaa6e69ac7",
+    "semantic_hash": "dc6ba1375616aef8c4db03eaa6e69ac7"
+  },
+  "icon.svg": {
+    "mtime": 1782107048.9588006,
+    "ast_hash": "29f4959f2e1cb52ecc88fdb0898209cb",
+    "semantic_hash": "29f4959f2e1cb52ecc88fdb0898209cb"
+  },
+  "logo.svg": {
+    "mtime": 1782107048.980231,
+    "ast_hash": "acd623775d9a48871738ce5776335a23",
+    "semantic_hash": "acd623775d9a48871738ce5776335a23"
+  },
+  "web/public/icon.png": {
+    "mtime": 1782107048.9965978,
+    "ast_hash": "719a9d920b9598d2622a371e12bc30d2",
+    "semantic_hash": "719a9d920b9598d2622a371e12bc30d2"
+  },
+  "web/public/icon.svg": {
+    "mtime": 1782107049.0002394,
+    "ast_hash": "29f4959f2e1cb52ecc88fdb0898209cb",
+    "semantic_hash": "29f4959f2e1cb52ecc88fdb0898209cb"
+  },
+  "web/public/logo.png": {
+    "mtime": 1782107049.0006685,
+    "ast_hash": "ba0f97b476a305c71544a4fd5c95e786",
+    "semantic_hash": "ba0f97b476a305c71544a4fd5c95e786"
+  },
+  "web/public/logo.svg": {
+    "mtime": 1782107049.001766,
+    "ast_hash": "acd623775d9a48871738ce5776335a23",
+    "semantic_hash": "acd623775d9a48871738ce5776335a23"
+  }
+}
