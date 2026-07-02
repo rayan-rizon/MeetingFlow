@@ -29,7 +29,7 @@ public struct SilenceSuggestion: Codable, Hashable, Sendable {
 /// 2. Role-specific fallbacks when context is thin
 /// 3. Generic candidate questions as a last resort
 public final class FollowUpPredictor: Sendable {
-    private enum RoleFocus {
+    private enum RoleFocus: Sendable {
         case engineering
         case product
         case design
@@ -38,6 +38,43 @@ public final class FollowUpPredictor: Sendable {
         case security
         case business
         case general
+    }
+
+    private struct TextRule: Sendable {
+        let keywords: [String]
+        let requiredKeywords: [String]
+        let questionTemplates: [String]
+
+        init(keywords: [String], requiredKeywords: [String] = [], questionTemplates: [String]) {
+            self.keywords = keywords
+            self.requiredKeywords = requiredKeywords
+            self.questionTemplates = questionTemplates
+        }
+
+        func matches(_ text: String) -> Bool {
+            requiredKeywords.allSatisfy { text.contains($0) } &&
+                keywords.contains { text.contains($0) }
+        }
+
+        func render(displayRole: String) -> [String] {
+            questionTemplates.map {
+                $0.replacingOccurrences(of: "{role}", with: displayRole)
+            }
+        }
+    }
+
+    private struct IntentQuestionRule: Sendable {
+        let intent: FollowUpContextSnapshot.Intent
+        let questions: [String]
+    }
+
+    private struct RoleFocusRule: Sendable {
+        let focus: RoleFocus
+        let keywords: [String]
+
+        func matches(_ role: String) -> Bool {
+            keywords.contains { role.contains($0) }
+        }
     }
 
     // MARK: - Singleton
@@ -207,40 +244,9 @@ public final class FollowUpPredictor: Sendable {
     }
 
     private func generateCandidateLedQuestions(from snapshot: FollowUpContextSnapshot, displayRole: String) -> [String] {
-        var questions: [String] = []
-        let intents = snapshot.intents
-
-        if intents.contains(.timeline) {
-            questions.append("What timeline should I expect from here?")
-            questions.append("What would be the most useful thing to clarify about next steps?")
-        }
-        if intents.contains(.status) {
-            questions.append("What is the current status from your side?")
-            questions.append("What should I understand about what's happening right now?")
-        }
-        if intents.contains(.response) {
-            questions.append("Is there any blocker preventing a response right now?")
-            questions.append("What's the best way to follow up from here?")
-        }
-        if intents.contains(.planning) {
-            questions.append("What would a good plan look like from here?")
-            questions.append("Which step should come first?")
-        }
-        if intents.contains(.priority) {
-            questions.append("What should I prioritize first?")
-            questions.append("Which item matters most to resolve next?")
-        }
-        if intents.contains(.team) {
-            questions.append("Who should I stay aligned with on this next?")
-            questions.append("How should this be coordinated across the team?")
-        }
-        if intents.contains(.technical) {
-            questions.append("Which technical constraint matters most for the next step?")
-            questions.append("How hands-on would I be with the implementation details here?")
-        }
-        if intents.contains(.growth) {
-            questions.append("What would strong progress look like from here?")
-            questions.append("What should I focus on to stand out in this context?")
+        var questions = Self.candidateIntentQuestionRules.reduce(into: [String]()) { result, rule in
+            guard snapshot.intents.contains(rule.intent) else { return }
+            result.append(contentsOf: rule.questions)
         }
 
         if questions.isEmpty, let anchor = snapshot.anchorTerms.first {
@@ -377,66 +383,9 @@ public final class FollowUpPredictor: Sendable {
 
         let q = interviewerQuestion.lowercased()
         let a = candidateAnswer.lowercased()
-        var questions: [String] = []
 
-        // ── When interviewer asks about challenges/difficulties ──────────
-        if q.contains("challenge") || q.contains("difficult") || q.contains("struggle") || q.contains("hard time") {
-            questions.append("What's the biggest challenge the \(displayRole) team is facing right now?")
-            questions.append("How does the team typically handle unexpected setbacks?")
-        }
-
-        // ── When interviewer asks about team/collaboration ───────────────
-        if q.contains("team") || q.contains("collaborat") || q.contains("work with") || q.contains("cross-functional") {
-            questions.append("How big is the \(displayRole) team I'd be joining?")
-            questions.append("What does collaboration look like day to day here?")
-        }
-
-        // ── When interviewer asks about leadership/management ────────────
-        if q.contains("lead") || q.contains("manag") || q.contains("direct") || q.contains("oversee") {
-            questions.append("What's the management style like on the \(displayRole) team?")
-            questions.append("How much autonomy would I have as a \(displayRole)?")
-        }
-
-        // ── When interviewer asks about failures/mistakes ────────────────
-        if q.contains("fail") || q.contains("mistake") || q.contains("went wrong") || q.contains("regret") {
-            questions.append("How does the team handle mistakes — is there a blameless culture?")
-            questions.append("What's the process when something goes wrong in production?")
-        }
-
-        // ── When interviewer asks about success/achievements ─────────────
-        if q.contains("success") || q.contains("proud") || q.contains("achievement") || q.contains("accomplish") {
-            questions.append("What does success look like for a \(displayRole) after 6 months?")
-            questions.append("How are achievements recognized on the team?")
-        }
-
-        // ── When interviewer asks about technical design/architecture ────
-        if q.contains("design") || q.contains("architect") || q.contains("build") || q.contains("implement") || q.contains("system") {
-            questions.append("What's the current tech stack I'd be working with?")
-            questions.append("Is there room to propose new tools or approaches?")
-        }
-
-        // ── When interviewer asks about conflict/disagreement ────────────
-        if q.contains("conflict") || q.contains("disagree") || q.contains("pushback") || q.contains("tension") {
-            questions.append("How does the \(displayRole) team usually resolve disagreements?")
-            questions.append("Is there a culture of open feedback here?")
-        }
-
-        // ── When interviewer asks about motivation/career ────────────────
-        if q.contains("why") && (q.contains("role") || q.contains("company") || q.contains("position") || q.contains("leaving")) {
-            questions.append("What do people enjoy most about working here?")
-            questions.append("What's the growth path for a \(displayRole)?")
-        }
-
-        // ── When interviewer asks about experience/background ────────────
-        if q.contains("experience") || q.contains("background") || q.contains("tell me about yourself") || q.contains("walk me through") {
-            questions.append("What kind of experience matters most for this \(displayRole) role?")
-            questions.append("What does the onboarding process look like for a \(displayRole)?")
-        }
-
-        // ── When interviewer asks about problem-solving/approach ─────────
-        if q.contains("approach") || q.contains("how would you") || q.contains("solve") || q.contains("process") {
-            questions.append("What tools does the \(displayRole) team use for this kind of work?")
-            questions.append("Is there a preferred methodology the team follows?")
+        var questions = Self.interviewerQuestionRules.flatMap { rule in
+            rule.matches(q) ? rule.render(displayRole: displayRole) : []
         }
 
         // ── Direct conversation reference ─────────────────────────────
@@ -446,22 +395,9 @@ public final class FollowUpPredictor: Sendable {
             questions.append("How relevant is \(entity) to this \(displayRole) role day to day?")
         }
 
-        // ── Answer-content awareness ───────────────────────────────
-
-        // Candidate mentioned a project
-        if a.contains("project") || a.contains("built") || a.contains("developed") || a.contains("launched") {
-            questions.append("Are there similar projects planned that I'd get to work on as a \(displayRole)?")
-        }
-
-        // Candidate mentioned learning
-        if a.contains("learn") || a.contains("improve") || a.contains("grow") || a.contains("training") {
-            questions.append("Does the company offer learning resources or training budgets?")
-        }
-
-        // Candidate mentioned metrics/results
-        if a.contains("%") || a.contains("percent") || a.contains("reduced") || a.contains("increased") || a.contains("improved") {
-            questions.append("What metrics does the \(displayRole) team track most closely?")
-        }
+        questions.append(contentsOf: Self.answerQuestionRules.flatMap { rule in
+            rule.matches(a) ? rule.render(displayRole: displayRole) : []
+        })
 
         return questions
     }
@@ -629,6 +565,96 @@ public final class FollowUpPredictor: Sendable {
         ]),
     ]
 
+    private static let candidateIntentQuestionRules: [IntentQuestionRule] = [
+        IntentQuestionRule(intent: .timeline, questions: [
+            "What timeline should I expect from here?",
+            "What would be the most useful thing to clarify about next steps?",
+        ]),
+        IntentQuestionRule(intent: .status, questions: [
+            "What is the current status from your side?",
+            "What should I understand about what's happening right now?",
+        ]),
+        IntentQuestionRule(intent: .response, questions: [
+            "Is there any blocker preventing a response right now?",
+            "What's the best way to follow up from here?",
+        ]),
+        IntentQuestionRule(intent: .planning, questions: [
+            "What would a good plan look like from here?",
+            "Which step should come first?",
+        ]),
+        IntentQuestionRule(intent: .priority, questions: [
+            "What should I prioritize first?",
+            "Which item matters most to resolve next?",
+        ]),
+        IntentQuestionRule(intent: .team, questions: [
+            "Who should I stay aligned with on this next?",
+            "How should this be coordinated across the team?",
+        ]),
+        IntentQuestionRule(intent: .technical, questions: [
+            "Which technical constraint matters most for the next step?",
+            "How hands-on would I be with the implementation details here?",
+        ]),
+        IntentQuestionRule(intent: .growth, questions: [
+            "What would strong progress look like from here?",
+            "What should I focus on to stand out in this context?",
+        ]),
+    ]
+
+    private static let interviewerQuestionRules: [TextRule] = [
+        TextRule(keywords: ["challenge", "difficult", "struggle", "hard time"], questionTemplates: [
+            "What's the biggest challenge the {role} team is facing right now?",
+            "How does the team typically handle unexpected setbacks?",
+        ]),
+        TextRule(keywords: ["team", "collaborat", "work with", "cross-functional"], questionTemplates: [
+            "How big is the {role} team I'd be joining?",
+            "What does collaboration look like day to day here?",
+        ]),
+        TextRule(keywords: ["lead", "manag", "direct", "oversee"], questionTemplates: [
+            "What's the management style like on the {role} team?",
+            "How much autonomy would I have as a {role}?",
+        ]),
+        TextRule(keywords: ["fail", "mistake", "went wrong", "regret"], questionTemplates: [
+            "How does the team handle mistakes — is there a blameless culture?",
+            "What's the process when something goes wrong in production?",
+        ]),
+        TextRule(keywords: ["success", "proud", "achievement", "accomplish"], questionTemplates: [
+            "What does success look like for a {role} after 6 months?",
+            "How are achievements recognized on the team?",
+        ]),
+        TextRule(keywords: ["design", "architect", "build", "implement", "system"], questionTemplates: [
+            "What's the current tech stack I'd be working with?",
+            "Is there room to propose new tools or approaches?",
+        ]),
+        TextRule(keywords: ["conflict", "disagree", "pushback", "tension"], questionTemplates: [
+            "How does the {role} team usually resolve disagreements?",
+            "Is there a culture of open feedback here?",
+        ]),
+        TextRule(keywords: ["role", "company", "position", "leaving"], requiredKeywords: ["why"], questionTemplates: [
+            "What do people enjoy most about working here?",
+            "What's the growth path for a {role}?",
+        ]),
+        TextRule(keywords: ["experience", "background", "tell me about yourself", "walk me through"], questionTemplates: [
+            "What kind of experience matters most for this {role} role?",
+            "What does the onboarding process look like for a {role}?",
+        ]),
+        TextRule(keywords: ["approach", "how would you", "solve", "process"], questionTemplates: [
+            "What tools does the {role} team use for this kind of work?",
+            "Is there a preferred methodology the team follows?",
+        ]),
+    ]
+
+    private static let answerQuestionRules: [TextRule] = [
+        TextRule(keywords: ["project", "built", "developed", "launched"], questionTemplates: [
+            "Are there similar projects planned that I'd get to work on as a {role}?",
+        ]),
+        TextRule(keywords: ["learn", "improve", "grow", "training"], questionTemplates: [
+            "Does the company offer learning resources or training budgets?",
+        ]),
+        TextRule(keywords: ["%", "percent", "reduced", "increased", "improved"], questionTemplates: [
+            "What metrics does the {role} team track most closely?",
+        ]),
+    ]
+
     // MARK: - Category Fallbacks (Candidate Perspective)
 
     /// Generic candidate questions organized by interview question category.
@@ -773,29 +799,18 @@ public final class FollowUpPredictor: Sendable {
     }
 
     private func roleFocus(for role: String) -> RoleFocus {
-        if role.contains("security") || role.contains("infosec") || role.contains("pentest") {
-            return .security
-        }
-        if role.contains("devops") || role.contains("sre") || role.contains("platform") || role.contains("cloud") || role.contains("infrastructure") {
-            return .infrastructure
-        }
-        if role.contains("engineer") || role.contains("developer") || role.contains("ios") || role.contains("android") || role.contains("frontend") || role.contains("backend") {
-            return .engineering
-        }
-        if role.contains("product") || role.contains("project") || role.contains("program manager") {
-            return .product
-        }
-        if role.contains("designer") || role.contains("ux") || role.contains("ui") {
-            return .design
-        }
-        if role.contains("data") || role.contains("machine learning") || role.contains("ml") || role.contains("ai engineer") {
-            return .data
-        }
-        if role.contains("sales") || role.contains("marketing") || role.contains("business") {
-            return .business
-        }
-        return .general
+        Self.roleFocusRules.first { $0.matches(role) }?.focus ?? .general
     }
+
+    private static let roleFocusRules: [RoleFocusRule] = [
+        RoleFocusRule(focus: .security, keywords: ["security", "infosec", "pentest"]),
+        RoleFocusRule(focus: .infrastructure, keywords: ["devops", "sre", "platform", "cloud", "infrastructure"]),
+        RoleFocusRule(focus: .engineering, keywords: ["engineer", "developer", "ios", "android", "frontend", "backend"]),
+        RoleFocusRule(focus: .product, keywords: ["product", "project", "program manager"]),
+        RoleFocusRule(focus: .design, keywords: ["designer", "ux", "ui"]),
+        RoleFocusRule(focus: .data, keywords: ["data", "machine learning", "ml", "ai engineer"]),
+        RoleFocusRule(focus: .business, keywords: ["sales", "marketing", "business"]),
+    ]
 
     private static func isUsefulContextTurn(_ turn: ConversationTurn) -> Bool {
         isUsefulText(turn.text)

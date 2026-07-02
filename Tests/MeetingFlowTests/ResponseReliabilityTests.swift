@@ -122,6 +122,63 @@ final class GeminiAPIClientParserTests: XCTestCase {
     }
 }
 
+final class ResponseAlternativeParserTests: XCTestCase {
+    func testParsesDashSeparatedAlternatives() {
+        let response = """
+        First answer with enough substance.
+        ---
+        Second answer with enough substance.
+        """
+
+        XCTAssertEqual(
+            ResponseAlternativeParser(response: response).parse(),
+            [
+                "First answer with enough substance.",
+                "Second answer with enough substance.",
+            ]
+        )
+    }
+
+    func testParsesLegacyAlternativeLabels() {
+        let response = """
+        A1: First answer with enough substance.
+        Still first.
+        A2: Second answer with enough substance.
+        """
+
+        XCTAssertEqual(
+            ResponseAlternativeParser(response: response).parse(),
+            [
+                "First answer with enough substance.\nStill first.",
+                "Second answer with enough substance.",
+            ]
+        )
+    }
+
+    func testFallsBackToWholeResponseWhenNoAlternativeMarkersExist() {
+        let response = "One complete answer without separators."
+
+        XCTAssertEqual(ResponseAlternativeParser(response: response).parse(), [response])
+    }
+
+    func testValidationDropsShortAndNearDuplicateAlternatives() {
+        let alternatives = [
+            "Too short",
+            "A detailed alternative answer with enough substance for display.",
+            "A detailed alternative answer with enough substance for display!",
+            "A second distinct answer with enough substance for display.",
+        ]
+
+        XCTAssertEqual(
+            ResponseAlternativeParser(response: alternatives.joined(separator: "\n---\n")).validated(),
+            [
+                "A detailed alternative answer with enough substance for display.",
+                "A second distinct answer with enough substance for display.",
+            ]
+        )
+    }
+}
+
 @MainActor
 final class ResponseManagerReliabilityTests: XCTestCase {
 
@@ -133,8 +190,12 @@ final class ResponseManagerReliabilityTests: XCTestCase {
     }
 
     func testIncompleteStreamIsNotAcceptedAsFinal() {
-        XCTAssertFalse(ResponseManager.shouldAcceptCompletedStream(fullText: "Partial answer", finishedCleanly: false))
-        XCTAssertTrue(ResponseManager.shouldAcceptCompletedStream(fullText: "Complete answer", finishedCleanly: true))
+        XCTAssertFalse(ResponseStreamingPreviewPolicy.shouldAcceptCompletedStream(
+            ResponseCompletedStream(fullText: "Partial answer", finishedCleanly: false)
+        ))
+        XCTAssertTrue(ResponseStreamingPreviewPolicy.shouldAcceptCompletedStream(
+            ResponseCompletedStream(fullText: "Complete answer", finishedCleanly: true)
+        ))
     }
 
     func testShortVisibleFlashPreviewArmsTimeoutRecovery() {
@@ -156,15 +217,21 @@ final class ResponseManagerReliabilityTests: XCTestCase {
 
     func testStreamingPreviewNormalizationRemovesTransientListMarkers() {
         XCTAssertEqual(
-            ResponseManager.normalizedStreamingPreviewText("- I'm ready to help."),
+            ResponseStreamingPreviewPolicy.normalizedStreamingPreviewText(
+                ResponsePreviewText(rawValue: "- I'm ready to help.")
+            ),
             "I'm ready to help."
         )
         XCTAssertEqual(
-            ResponseManager.normalizedStreamingPreviewText("-That's a great tip."),
+            ResponseStreamingPreviewPolicy.normalizedStreamingPreviewText(
+                ResponsePreviewText(rawValue: "-That's a great tip.")
+            ),
             "That's a great tip."
         )
         XCTAssertEqual(
-            ResponseManager.normalizedStreamingPreviewText("1. Start with the user problem."),
+            ResponseStreamingPreviewPolicy.normalizedStreamingPreviewText(
+                ResponsePreviewText(rawValue: "1. Start with the user problem.")
+            ),
             "Start with the user problem."
         )
     }
@@ -180,28 +247,28 @@ final class ResponseManagerReliabilityTests: XCTestCase {
         let policy = AdaptiveResponsePolicy.resolve(for: turn, profile: UserProfile(length: .concise))
 
         XCTAssertFalse(
-            ResponseManager.shouldDisplayStreamingPreview(
-                "Got it.",
+            ResponseStreamingPreviewPolicy.shouldDisplayStreamingPreview(ResponseStreamingPreviewRequest(
+                text: ResponsePreviewText(rawValue: "Got it."),
                 question: turn.text,
                 expectedLanguage: "en",
                 policy: policy
-            )
+            ))
         )
         XCTAssertFalse(
-            ResponseManager.shouldDisplayStreamingPreview(
-                "Absolutely, I'll keep that in mind.",
+            ResponseStreamingPreviewPolicy.shouldDisplayStreamingPreview(ResponseStreamingPreviewRequest(
+                text: ResponsePreviewText(rawValue: "Absolutely, I'll keep that in mind."),
                 question: turn.text,
                 expectedLanguage: "en",
                 policy: policy
-            )
+            ))
         )
         XCTAssertTrue(
-            ResponseManager.shouldDisplayStreamingPreview(
-                "Absolutely, I'll keep that in mind throughout the interview.",
+            ResponseStreamingPreviewPolicy.shouldDisplayStreamingPreview(ResponseStreamingPreviewRequest(
+                text: ResponsePreviewText(rawValue: "Absolutely, I'll keep that in mind throughout the interview."),
                 question: turn.text,
                 expectedLanguage: "en",
                 policy: policy
-            )
+            ))
         )
     }
 
@@ -221,20 +288,20 @@ final class ResponseManagerReliabilityTests: XCTestCase {
         )
 
         XCTAssertFalse(
-            ResponseManager.shouldDisplayStreamingPreview(
-                "Absolutely",
+            ResponseStreamingPreviewPolicy.shouldDisplayStreamingPreview(ResponseStreamingPreviewRequest(
+                text: ResponsePreviewText(rawValue: "Absolutely"),
                 question: "Thanks for the reminder.",
                 expectedLanguage: "en",
                 policy: policy
-            )
+            ))
         )
         XCTAssertTrue(
-            ResponseManager.shouldDisplayStreamingPreview(
-                "Absolutely.",
+            ResponseStreamingPreviewPolicy.shouldDisplayStreamingPreview(ResponseStreamingPreviewRequest(
+                text: ResponsePreviewText(rawValue: "Absolutely."),
                 question: "Thanks for the reminder.",
                 expectedLanguage: "en",
                 policy: policy
-            )
+            ))
         )
     }
 

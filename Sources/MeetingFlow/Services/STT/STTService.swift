@@ -560,50 +560,7 @@ public final class STTService: ObservableObject {
         // FAST LANE: System audio energy tracking (fires EVERY chunk)
         // ════════════════════════════════════════════════════════════════
         if source == .systemAudio {
-            totalSystemAudioChunks += 1
-            let chunkRMS = precomputedRMS >= 0 ? precomputedRMS : Self.computeRMS(chunk.samples)
-
-            if totalSystemAudioChunks <= 20 || totalSystemAudioChunks % 50 == 0 {
-                AppLogger.stt.info("🔊 SYS AUDIO CHUNK #\(self.totalSystemAudioChunks) — RMS=\(String(format: "%.6f", chunkRMS)) threshold=\(String(format: "%.6f", self.systemAudioEnergyThreshold)) isAbove=\(chunkRMS > self.systemAudioEnergyThreshold)")
-            }
-
-            systemAudioLevel = chunkRMS
-            EventBus.shared.publish(.systemAudioLevel(rms: chunkRMS))
-
-            if chunkRMS > systemAudioEnergyThreshold {
-                let wasPlaying = isSystemAudioPlayingNow
-                lastSystemAudioEnergyTime = Date()
-                systemAudioConsecutiveActiveChunks += 1
-                systemAudioDiagnostic = "🟢 Energy detected (RMS=\(String(format: "%.4f", chunkRMS)))"
-
-                if !wasPlaying {
-                    AppLogger.stt.info("🔊 System audio ENERGY detected (RMS=\(String(format: "%.4f", chunkRMS))) — mic suppression ACTIVE")
-                }
-
-                // ── Grace period before mic flush ──────────────────────────────────
-                // Only flush the mic pipeline after sustained system audio activity.
-                // This prevents a single cough, breath, or UI keyclick from wiping
-                // the candidate's in-progress partial mid-sentence.
-            } else {
-                // Energy dropped — reset the consecutive counter.
-                systemAudioConsecutiveActiveChunks = 0
-                if totalSystemAudioChunks <= 5 {
-                    systemAudioDiagnostic = "Chunks flowing (\(totalSystemAudioChunks)) — no energy yet"
-                }
-            }
-
-            // Update speaker-speech-active state for UI (drives bubble visibility).
-            // Keep active while speaker pipeline is still transcribing to avoid
-            // candidate-side false "transcribing" after speaker turn completion.
-            let speakerActive = systemPipeline.isSpeechDetected ||
-                isSystemAudioPlayingNow ||
-                isSystemCloudTranscribing ||
-                isSystemTranscribing ||
-                !speakerPartialTranscript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            if isSpeakerSpeechActive != speakerActive {
-                isSpeakerSpeechActive = speakerActive
-            }
-
+            processSystemAudioEnergy(from: chunk, precomputedRMS: precomputedRMS)
         }
 
         // ════════════════════════════════════════════════════════════════
@@ -620,33 +577,8 @@ public final class STTService: ObservableObject {
             // louder than the system audio (user deliberately speaking over interviewer).
             // This is the EARLIEST possible suppression point — prevents bleed-through
             // from reaching VAD, transcription, or the UI.
-            if isSystemAudioServiceRunning && isSystemAudioPlayingNow {
-                // Absolute threshold: candidate speaking at normal mic volume regardless of
-                // system audio level (handles simultaneous speech — both talking at once).
-                let micIsDeliberatelySpeaking = Self.isMicDominantForSpeakerPriority(
-                    micLevel: micRMS,
-                    systemAudioLevel: systemAudioLevel
-                )
-                if !micIsDeliberatelySpeaking {
-                    // Only flush the mic pipeline after SUSTAINED system audio activity.
-                    // AppConfig.systemAudioFlushGraceChunks (= 2, ≈ 0.6 s) was defined for
-                    // this purpose but was never checked here — fixing that now.
-                    // This prevents a single system-audio chunk (cough, keystroke, brief audio)
-                    // from wiping the candidate's in-progress partial mid-sentence.
-                    if systemAudioConsecutiveActiveChunks >= AppConfig.systemAudioFlushGraceChunks {
-                        // Don't flush if the candidate already has confirmed text in this turn —
-                        // they started speaking before the speaker, so this is genuine simultaneous speech.
-                        let hasMicConfirmedText = !confirmedMicTranscript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                        if !hasMicConfirmedText && (micPipeline.isSpeechDetected || !micPipeline.speechFrames.isEmpty) {
-                            micPipeline.flushSpeech()
-                            partialTranscript = ""
-                            isSpeechDetected = false
-                            AppLogger.stt.debug("🎤 Mic flushed — sustained system audio (chunks=\(self.systemAudioConsecutiveActiveChunks) mic=\(String(format: "%.4f", micRMS)) sys=\(String(format: "%.4f", self.systemAudioLevel)))")
-                        }
-                    }
-                    reconcileCandidateLiveTranscriptSuppression()
-                    return  // Drop this mic chunk (flush only after grace period above)
-                }
+            if shouldDropMicrophoneChunkDuringSystemAudio(micRMS: micRMS) {
+                return
             }
         }
 
@@ -825,17 +757,78 @@ public final class STTService: ObservableObject {
         // Refresh speaker-active state after VAD has processed this chunk.
         // systemPipeline.isSpeechDetected may have changed above, so re-sync the published flag.
         if source == .systemAudio {
-            let nowActive = systemPipeline.isSpeechDetected ||
-                isSystemAudioPlayingNow ||
-                isSystemCloudTranscribing ||
-                isSystemTranscribing ||
-                !speakerPartialTranscript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            if isSpeakerSpeechActive != nowActive {
-                isSpeakerSpeechActive = nowActive
-            }
+            syncSpeakerSpeechActive()
         }
 
         reconcileCandidateLiveTranscriptSuppression()
+    }
+
+    private func processSystemAudioEnergy(from chunk: AudioChunk, precomputedRMS: Float) {
+        totalSystemAudioChunks += 1
+        let chunkRMS = precomputedRMS >= 0 ? precomputedRMS : Self.computeRMS(chunk.samples)
+
+        if totalSystemAudioChunks <= 20 || totalSystemAudioChunks % 50 == 0 {
+            AppLogger.stt.info("🔊 SYS AUDIO CHUNK #\(self.totalSystemAudioChunks) — RMS=\(String(format: "%.6f", chunkRMS)) threshold=\(String(format: "%.6f", self.systemAudioEnergyThreshold)) isAbove=\(chunkRMS > self.systemAudioEnergyThreshold)")
+        }
+
+        systemAudioLevel = chunkRMS
+        EventBus.shared.publish(.systemAudioLevel(rms: chunkRMS))
+
+        if chunkRMS > systemAudioEnergyThreshold {
+            let wasPlaying = isSystemAudioPlayingNow
+            lastSystemAudioEnergyTime = Date()
+            systemAudioConsecutiveActiveChunks += 1
+            systemAudioDiagnostic = "🟢 Energy detected (RMS=\(String(format: "%.4f", chunkRMS)))"
+
+            if !wasPlaying {
+                AppLogger.stt.info("🔊 System audio ENERGY detected (RMS=\(String(format: "%.4f", chunkRMS))) — mic suppression ACTIVE")
+            }
+        } else {
+            systemAudioConsecutiveActiveChunks = 0
+            if totalSystemAudioChunks <= 5 {
+                systemAudioDiagnostic = "Chunks flowing (\(totalSystemAudioChunks)) — no energy yet"
+            }
+        }
+
+        syncSpeakerSpeechActive()
+    }
+
+    private func shouldDropMicrophoneChunkDuringSystemAudio(micRMS: Float) -> Bool {
+        guard isSystemAudioServiceRunning && isSystemAudioPlayingNow else { return false }
+
+        let micIsDeliberatelySpeaking = Self.isMicDominantForSpeakerPriority(
+            micLevel: micRMS,
+            systemAudioLevel: systemAudioLevel
+        )
+        guard !micIsDeliberatelySpeaking else { return false }
+
+        flushMicPipelineAfterSustainedSystemAudio(micRMS: micRMS)
+        reconcileCandidateLiveTranscriptSuppression()
+        return true
+    }
+
+    private func flushMicPipelineAfterSustainedSystemAudio(micRMS: Float) {
+        guard systemAudioConsecutiveActiveChunks >= AppConfig.systemAudioFlushGraceChunks else { return }
+
+        let hasMicConfirmedText = !confirmedMicTranscript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        guard !hasMicConfirmedText && (micPipeline.isSpeechDetected || !micPipeline.speechFrames.isEmpty) else { return }
+
+        micPipeline.flushSpeech()
+        partialTranscript = ""
+        isSpeechDetected = false
+        AppLogger.stt.debug("🎤 Mic flushed — sustained system audio (chunks=\(self.systemAudioConsecutiveActiveChunks) mic=\(String(format: "%.4f", micRMS)) sys=\(String(format: "%.4f", self.systemAudioLevel)))")
+    }
+
+    private func syncSpeakerSpeechActive() {
+        let isActive = systemPipeline.isSpeechDetected ||
+            isSystemAudioPlayingNow ||
+            isSystemCloudTranscribing ||
+            isSystemTranscribing ||
+            !speakerPartialTranscript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+
+        if isSpeakerSpeechActive != isActive {
+            isSpeakerSpeechActive = isActive
+        }
     }
 
     // MARK: - Transcription

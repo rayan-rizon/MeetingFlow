@@ -113,6 +113,42 @@ public final class ResponseManager: ObservableObject {
     private static let cjkLanguageCodes: Set<String> = ["zh", "ja", "ko"]
     private static let denseLanguageCodes: Set<String> = ["ar", "bn", "hi", "ru"]
 
+    private struct StreamingGenerationRequest {
+        let turn: ConversationTurn
+        let responseId: UUID
+        let start: Date
+        let profile: UserProfile
+        let policy: AdaptiveResponsePolicy
+        let prompt: String
+        let systemInstruction: String
+        let model: GeminiModel
+        let temperature: Double
+        let liveTokenBudget: Int
+    }
+
+    private struct StreamTextState {
+        var fullText: String
+        var finishedCleanly: Bool
+        var streamTimedOut: Bool
+        var streamDegenerate: Bool
+    }
+
+    private enum StreamRecoveryOutcome {
+        case ready(StreamTextState)
+        case needsTemplateFallback
+    }
+
+    private struct ResponsePostProcessingResult {
+        let text: String
+        let confidence: Float
+    }
+
+    private struct StreamUsageMetrics {
+        let latencyMs: Int
+        let inputTokens: Int
+        let outputTokens: Int
+    }
+
     // MARK: - Setup
     
     public func setupOnce() {
@@ -408,46 +444,24 @@ public final class ResponseManager: ObservableObject {
 
         do {
             // 1. Cache lookup FIRST (instant — no delay for cached responses)
-            if let cached = await cache.get(question: turn.text, profile: profile, category: turn.questionCategory, policy: policy) {
-                await PerformanceProfiler.shared.recordCacheAccess(hit: true)
-                let cachedText = finalizedResponseText(
-                    for: turn,
-                    profile: profile,
-                    text: ResponseOutputSanitizer.sanitize(cached.answer)
-                )
-                let response = AIResponse(
-                    id: responseId,
-                    text: cachedText,
-                    questionText: turn.text,
-                    model: GeminiModel(rawValue: cached.model) ?? .gemini25Flash,
-                    confidence: cached.confidence,
-                    questionCategory: QuestionCategory(rawValue: cached.questionCategory) ?? .unknown,
-                    latencyMs: Int(Date().timeIntervalSince(start) * 1000)
-                )
-                await deliver(response: response, streaming: false)
-                AppLogger.ai.info("Cache HIT — skipped delay & API call")
+            if await deliverCachedResponseIfAvailable(
+                for: turn,
+                responseId: responseId,
+                start: start,
+                profile: profile,
+                policy: policy
+            ) {
                 return
             }
             await PerformanceProfiler.shared.recordCacheAccess(hit: false)
 
             // 2. Speculative response check (generated from partial transcription)
-            if let speculative = consumeSpeculativeResponse(for: turn.text) {
-                let speculativeText = finalizedResponseText(
-                    for: turn,
-                    profile: profile,
-                    text: ResponseOutputSanitizer.sanitize(speculative)
-                )
-                let response = AIResponse(
-                    id: responseId,
-                    text: speculativeText,
-                    questionText: turn.text,
-                    model: AppConfig.fallbackGeminiModel,
-                    confidence: 0.75,
-                    questionCategory: turn.questionCategory,
-                    latencyMs: Int(Date().timeIntervalSince(start) * 1000)
-                )
-                await deliver(response: response, streaming: false)
-                AppLogger.ai.info("Speculative HIT — response delivered from partial transcription")
+            if await deliverSpeculativeResponseIfAvailable(
+                for: turn,
+                responseId: responseId,
+                start: start,
+                profile: profile
+            ) {
                 return
             }
 
@@ -478,6 +492,71 @@ public final class ResponseManager: ObservableObject {
         }
     }
 
+    private func deliverCachedResponseIfAvailable(
+        for turn: ConversationTurn,
+        responseId: UUID,
+        start: Date,
+        profile: UserProfile,
+        policy: AdaptiveResponsePolicy
+    ) async -> Bool {
+        guard let cached = await cache.get(
+            question: turn.text,
+            profile: profile,
+            category: turn.questionCategory,
+            policy: policy
+        ) else {
+            return false
+        }
+
+        await PerformanceProfiler.shared.recordCacheAccess(hit: true)
+        let cachedText = finalizedResponseText(
+            for: turn,
+            profile: profile,
+            text: ResponseOutputSanitizer.sanitize(cached.answer)
+        )
+        let response = AIResponse(
+            id: responseId,
+            text: cachedText,
+            questionText: turn.text,
+            model: GeminiModel(rawValue: cached.model) ?? .gemini25Flash,
+            confidence: cached.confidence,
+            questionCategory: QuestionCategory(rawValue: cached.questionCategory) ?? .unknown,
+            latencyMs: Int(Date().timeIntervalSince(start) * 1000)
+        )
+        await deliver(response: response, streaming: false)
+        AppLogger.ai.info("Cache HIT — skipped delay & API call")
+        return true
+    }
+
+    private func deliverSpeculativeResponseIfAvailable(
+        for turn: ConversationTurn,
+        responseId: UUID,
+        start: Date,
+        profile: UserProfile
+    ) async -> Bool {
+        guard let speculative = consumeSpeculativeResponse(for: turn.text) else {
+            return false
+        }
+
+        let speculativeText = finalizedResponseText(
+            for: turn,
+            profile: profile,
+            text: ResponseOutputSanitizer.sanitize(speculative)
+        )
+        let response = AIResponse(
+            id: responseId,
+            text: speculativeText,
+            questionText: turn.text,
+            model: AppConfig.fallbackGeminiModel,
+            confidence: 0.75,
+            questionCategory: turn.questionCategory,
+            latencyMs: Int(Date().timeIntervalSince(start) * 1000)
+        )
+        await deliver(response: response, streaming: false)
+        AppLogger.ai.info("Speculative HIT — response delivered from partial transcription")
+        return true
+    }
+
     // MARK: - Streaming from Gemini
 
     private func streamFromGemini(
@@ -490,514 +569,55 @@ public final class ResponseManager: ObservableObject {
         let systemInstruction = context.buildSystemInstruction()
         let prompt = context.buildPrompt(for: turn, policy: policy)
         let temperature = Self.temperatureForMeetingType(profile.meetingType)
-        var fullText = ""
-        var finishedCleanly = false
-        var streamTimedOut = false
-        var streamDegenerate = false
-        var lastTokenTime = Date()
-        var tokenBuffer = ""
-        var lastFlushTime = Date.distantPast
-        var lastHealthCheckLength = 0
 
         do {
-            let model: GeminiModel
-            let simpleIntents: Set<UtteranceIntent> = [.filler, .acknowledgement, .scheduling]
-            if simpleIntents.contains(turn.utteranceIntent) && SubscriptionService.shared.isModelAllowed(.gemini25FlashLite) {
-                model = .gemini25FlashLite
-            } else {
-                let useAdaptive = UserDefaults.standard.bool(forKey: "adaptiveModelSelection")
-                model = useAdaptive ? costOptimizedModel(for: turn) : selectedPrimaryModel()
-            }
-            
-            let liveTokenBudget = Self.liveTokenBudget(for: model, policy: policy, category: turn.questionCategory)
-            primaryRequestsThisSession += 1
-            let stream = await apiClient.streamResponseEvents(
+            let model = selectedStreamModel(for: turn)
+        let liveTokenBudget = ResponseStreamingBudget.liveTokenBudget(
+            for: model,
+            policy: policy,
+            category: turn.questionCategory
+        )
+            let request = StreamingGenerationRequest(
+                turn: turn,
+                responseId: responseId,
+                start: start,
+                profile: profile,
+                policy: policy,
                 prompt: prompt,
                 systemInstruction: systemInstruction,
                 model: model,
                 temperature: temperature,
-                maxOutputTokens: liveTokenBudget,
-                topP: policy.topP,
-                topK: policy.topK
+                liveTokenBudget: liveTokenBudget
             )
+            let stream = await openGeminiStream(request: request)
+            let consumedState = try await consumeInitialStreamState(from: stream, request: request)
 
-            let streamIdleTimeout = Self.streamIdleTimeout(for: model)
-            let streamAbortTimeout = Self.streamAbortTimeout(for: model)
-            let abortDeadline = Date().addingTimeInterval(streamAbortTimeout)
-
-            // Monitor for stream idle and abort timeouts in a parallel task
-            let streamMonitor = Task { [weak self] in
-                while !Task.isCancelled {
-                    try await Task.sleep(for: .milliseconds(500))
-                    guard let self, self.isGenerating else { break }
-
-                    let now = Date()
-                    let idleElapsed = now.timeIntervalSince(lastTokenTime)
-                    let textLength = fullText.count
-                    let bufferedPreviewText = Self.normalizedStreamingPreviewText(fullText)
-                    let timeoutArmed = Self.shouldArmStreamTimeout(
-                        textLength: textLength,
-                        hasRenderedPreview: !self.streamingText.isEmpty || Self.shouldRenderStreamingPreview(bufferedPreviewText),
-                        model: model
-                    )
-
-                    // Stream idle: no token for streamIdleTimeoutSeconds and we have some content
-                    if idleElapsed >= streamIdleTimeout && timeoutArmed {
-                        AppLogger.ai.warning("Stream idle timeout (\(Int(idleElapsed))s). Delivering partial response (\(textLength) chars).")
-                        streamTimedOut = true
-                        break
-                    }
-
-                    // Stream abort: total stream time exceeded
-                    if now > abortDeadline && timeoutArmed {
-                        AppLogger.ai.warning("Stream abort timeout. Delivering partial response (\(textLength) chars).")
-                        streamTimedOut = true
-                        break
-                    }
-                }
-            }
-
-            for try await event in stream {
-                try Task.checkCancellation()
-                if streamTimedOut || streamDegenerate { break }
-                switch event {
-                case .token(let token):
-                    Self.appendToken(token, to: &fullText)
-                    tokenBuffer += token
-                    lastTokenTime = Date()
-
-                    // Mid-stream health check every N accumulated characters
-                    let checkInterval = AppConfig.streamHealthCheckIntervalChars
-                    if fullText.count - lastHealthCheckLength >= checkInterval {
-                        lastHealthCheckLength = fullText.count
-                        let health = ResponseQualityValidator.streamCheckpoint(
-                            fullText,
-                            question: turn.text,
-                            expectedLanguage: turn.detectedLanguage
-                        )
-                        if health == .degenerate {
-                            AppLogger.ai.warning("Stream health: degenerate output detected at \(fullText.count) chars. Aborting stream.")
-                            streamDegenerate = true
-                            break
-                        }
-                    }
-
-                    // Flush token buffer every ~16ms (≈60fps) for smooth word-by-word reveal.
-                    // Start painting from the first token to minimize perceived TTFT in the overlay.
-                    let now = Date()
-                    let previewText = Self.normalizedStreamingPreviewText(fullText)
-                    if Self.shouldDisplayStreamingPreview(
-                        previewText,
-                        question: turn.text,
-                        expectedLanguage: turn.detectedLanguage,
-                        policy: policy
-                    ) && now.timeIntervalSince(lastFlushTime) >= 0.016 {
-                        streamingText = previewText
-                        EventBus.shared.publish(.responseToken(token: tokenBuffer, responseId: responseId))
-                        tokenBuffer = ""
-                        lastFlushTime = now
-                    }
-                case .completed(let clean):
-                    finishedCleanly = clean
-                }
-            }
-
-            // Flush any remaining buffered tokens once we've streamed at least one character,
-            // or if the short stream is complete and healthy enough to be accepted.
-            if !tokenBuffer.isEmpty {
-                let previewText = Self.normalizedStreamingPreviewText(fullText)
-                let willAccept = !streamTimedOut && !streamDegenerate && Self.shouldAcceptCompletedStream(fullText: fullText, finishedCleanly: finishedCleanly)
-                if Self.shouldDisplayStreamingPreview(
-                    previewText,
-                    question: turn.text,
-                    expectedLanguage: turn.detectedLanguage,
-                    policy: policy
-                ) || willAccept {
-                    streamingText = previewText
-                    EventBus.shared.publish(.responseToken(token: tokenBuffer, responseId: responseId))
-                }
-            }
-
-            streamMonitor.cancel()
-
-            // If stream timed out, truncate to last complete sentence
-            if streamTimedOut {
-                fullText = Self.truncateToLastCompleteSentence(fullText)
-
-                let hasTerminalEnding = Self.hasTerminalEnding(fullText)
-                let likelyCutOff = ResponseQualityValidator.isLikelyCutOff(
-                    fullText,
-                    minimumWordsForSignal: Self.cutOffSignalThreshold(for: policy)
-                )
-
-                if likelyCutOff || !hasTerminalEnding {
-                    AppLogger.ai.warning("Timed-out stream appears cut off. Attempting non-stream recovery.")
-                    let recoveryTokens = Self.recoveryTokenBudget(
-                        model: model,
-                        liveTokenBudget: liveTokenBudget,
-                        policy: policy
-                    )
-                    if let recovered = try await recoverIncompleteStream(
-                        prompt: prompt,
-                        systemInstruction: systemInstruction,
-                        model: model,
-                        temperature: temperature,
-                        maxOutputTokens: recoveryTokens
-                    ), !ResponseQualityValidator.isLikelyCutOff(recovered, minimumWordsForSignal: 8) {
-                        fullText = recovered
-                        streamTimedOut = false
-                    } else if let retried = await qualityRetry(
-                        prompt: prompt,
-                        systemInstruction: systemInstruction,
-                        turn: turn,
-                        primaryModel: model,
-                        policy: policy,
-                        temperature: temperature,
-                        start: start,
-                        responseId: responseId
-                    ), !ResponseQualityValidator.isLikelyCutOff(retried, minimumWordsForSignal: 8) {
-                        fullText = retried
-                        streamTimedOut = false
-                    } else {
-                        await deliverTemplateResponse(for: turn, responseId: responseId, start: start)
-                        return
-                    }
-                }
-
-                finishedCleanly = true
-            }
-
-            // If mid-stream health check detected degenerate output, truncate and handle
-            if streamDegenerate {
-                fullText = Self.truncateToLastCompleteSentence(fullText)
-                let words = fullText.split(whereSeparator: { $0.isWhitespace })
-                if words.count >= 40 {
-                    // Enough content to deliver as partial response
-                    finishedCleanly = true
-                    streamTimedOut = true // use lower confidence path
-                    AppLogger.ai.info("Degenerate stream: delivering partial (\(words.count) words)")
-                } else {
-                    // Not enough content — try lightweight retry on fallback model
-                    AppLogger.ai.info("Degenerate stream: insufficient content (\(words.count) words), attempting quality retry")
-                    if let retried = await qualityRetry(
-                        prompt: prompt,
-                        systemInstruction: systemInstruction,
-                        turn: turn,
-                        primaryModel: model,
-                        policy: policy,
-                        temperature: temperature,
-                        start: start,
-                        responseId: responseId
-                    ) {
-                        fullText = retried
-                        finishedCleanly = true
-                    } else {
-                        await deliverTemplateResponse(for: turn, responseId: responseId, start: start)
-                        return
-                    }
-                }
-            }
-
-            if !streamTimedOut && !streamDegenerate && !Self.shouldAcceptCompletedStream(fullText: fullText, finishedCleanly: finishedCleanly) {
-                AppLogger.ai.warning("Gemini stream ended without terminal marker. Retrying once with non-streaming generation.")
-                let recoveryTokens = Self.recoveryTokenBudget(
-                    model: model,
-                    liveTokenBudget: liveTokenBudget,
-                    policy: policy
-                )
-                guard let recovered = try await recoverIncompleteStream(
-                    prompt: prompt,
-                    systemInstruction: systemInstruction,
-                    model: model,
-                    temperature: temperature,
-                    maxOutputTokens: recoveryTokens
-                ), !recovered.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                    await deliverTemplateResponse(for: turn, responseId: responseId, start: start)
-                    return
-                }
-                fullText = recovered
-            }
-
-            if ResponseQualityValidator.isLikelyCutOff(fullText, minimumWordsForSignal: Self.cutOffSignalThreshold(for: policy)) {
-                AppLogger.ai.warning("Response appears cut off after stream processing. Retrying once before fallback.")
-                let recoveryTokens = Self.recoveryTokenBudget(
-                    model: model,
-                    liveTokenBudget: liveTokenBudget,
-                    policy: policy
-                )
-                if let recovered = try await recoverIncompleteStream(
-                    prompt: prompt,
-                    systemInstruction: systemInstruction,
-                    model: model,
-                    temperature: temperature,
-                    maxOutputTokens: recoveryTokens
-                ), !ResponseQualityValidator.isLikelyCutOff(recovered, minimumWordsForSignal: 8) {
-                    fullText = recovered
-                    streamTimedOut = false
-                } else if let retried = await qualityRetry(
-                    prompt: prompt,
-                    systemInstruction: systemInstruction,
-                    turn: turn,
-                    primaryModel: model,
-                    policy: policy,
-                    temperature: temperature,
-                    start: start,
-                    responseId: responseId
-                ), !ResponseQualityValidator.isLikelyCutOff(retried, minimumWordsForSignal: 8) {
-                    fullText = retried
-                    streamTimedOut = false
-                } else {
-                    await deliverTemplateResponse(for: turn, responseId: responseId, start: start)
-                    return
-                }
-            }
-
-            guard !fullText.isEmpty else {
+            guard let streamState = try await recoverStreamStateOrFallback(consumedState, request: request) else {
                 await deliverTemplateResponse(for: turn, responseId: responseId, start: start)
                 return
             }
 
-            let usage = await apiClient.consumeLatestTokenUsage()
-            let ttftMs = await apiClient.consumeLatestTTFTMs()
+            guard !streamState.fullText.isEmpty else {
+                await deliverTemplateResponse(for: turn, responseId: responseId, start: start)
+                return
+            }
 
-            let latencyMs = Int(Date().timeIntervalSince(start) * 1000)
-            let inputTokens = usage?.promptTokenCount ?? Self.estimateTokens(in: prompt, languageCode: turn.detectedLanguage)
-            let outputTokens = usage?.candidatesTokenCount ?? Self.estimateTokens(in: fullText, languageCode: turn.detectedLanguage)
-            inputTokensThisSession  += inputTokens
-            outputTokensThisSession += outputTokens
+            let metrics = await consumeStreamUsageMetrics(streamState: streamState, request: request)
+            guard let processed = await validateAndRefineStreamResponse(
+                streamState.fullText,
+                request: request,
+                streamTimedOut: streamState.streamTimedOut
+            ) else {
+                await deliverTemplateResponse(for: turn, responseId: responseId, start: start)
+                return
+            }
 
-            await PerformanceProfiler.shared.recordModelLatency(
-                model: model,
-                e2eMs: Double(latencyMs),
-                ttftMs: ttftMs.map(Double.init),
-                timedOut: streamTimedOut || streamDegenerate
+            await deliverCompletedStreamResponse(
+                processed,
+                streamState: streamState,
+                metrics: metrics,
+                request: request
             )
-
-            // Post-generation quality validation
-            let baseConfidence: Float = streamTimedOut ? 0.70 : 0.85
-            var quality = ResponseQualityValidator.validate(
-                fullText,
-                question: turn.text,
-                policy: policy,
-                expectedLanguage: turn.detectedLanguage,
-                baseConfidence: baseConfidence
-            )
-
-            // Session coherence check: penalize if response repeats earlier answers
-            let recentResponses = responseHistory.suffix(3).map(\.text)
-            let coherencePenalty = ResponseQualityValidator.checkSessionCoherence(
-                newResponse: fullText,
-                previousResponses: Array(recentResponses)
-            )
-            if coherencePenalty > 0 {
-                quality = ResponseQualityScore(
-                    baseConfidence: quality.baseConfidence,
-                    lengthAdherencePenalty: quality.lengthAdherencePenalty,
-                    fillerPenalty: quality.fillerPenalty,
-                    placeholderPenalty: quality.placeholderPenalty,
-                    questionEchoPenalty: quality.questionEchoPenalty,
-                    substancePenalty: quality.substancePenalty,
-                    languageMismatchPenalty: quality.languageMismatchPenalty,
-                    coherencePenalty: coherencePenalty,
-                    truncationPenalty: quality.truncationPenalty
-                )
-            }
-
-            // Auto-fix common issues if quality is borderline
-            if quality.fillerPenalty > 0 || quality.placeholderPenalty > 0 {
-                let cleaned = ResponseQualityValidator.autoFix(fullText)
-                if !cleaned.isEmpty { fullText = cleaned }
-            }
-
-            // If quality is too low after fixes, try lightweight retry before template fallback
-            if quality.requiresReplacement {
-                AppLogger.ai.warning("Response quality too low (confidence=\(quality.adjustedConfidence)). Attempting quality retry on fallback model.")
-                if let retried = await qualityRetry(
-                    prompt: prompt,
-                    systemInstruction: systemInstruction,
-                    turn: turn,
-                    primaryModel: model,
-                    policy: policy,
-                    temperature: temperature,
-                    start: start,
-                    responseId: responseId
-                ) {
-                    if Self.shouldAcceptRefinedReplacement(original: fullText, refined: retried, question: turn.text, expectedLanguage: turn.detectedLanguage) {
-                        fullText = retried
-                    }
-                } else {
-                    await deliverTemplateResponse(for: turn, responseId: responseId, start: start)
-                    return
-                }
-            }
-
-            // Additional relevance guard: catch short, generic acknowledgements
-            // that don't answer the user's actual question (common on low-cost tiers).
-            if ResponseQualityValidator.isLikelyGenericOffTopic(
-                fullText,
-                question: turn.text,
-                expectedLanguage: turn.detectedLanguage
-            ) {
-                AppLogger.ai.warning("Detected likely generic/off-topic response. Attempting relevance retry.")
-                if let retried = await qualityRetry(
-                    prompt: prompt,
-                    systemInstruction: systemInstruction,
-                    turn: turn,
-                    primaryModel: model,
-                    policy: policy,
-                    temperature: temperature,
-                    start: start,
-                    responseId: responseId,
-                    forceRelevance: true
-                ) {
-                    if Self.shouldAcceptRefinedReplacement(original: fullText, refined: retried, question: turn.text, expectedLanguage: turn.detectedLanguage) {
-                        fullText = retried
-                    }
-                }
-            }
-
-            // Ambiguous short follow-ups ("What about the other thing?") must still
-            // continue the active thread instead of returning a generic micro-reply.
-            if Self.isAmbiguousFollowUpQuestion(turn.text),
-               fullText.split(whereSeparator: { $0.isWhitespace }).count < 18 {
-                AppLogger.ai.warning("Ambiguous follow-up produced a too-short reply. Attempting continuation retry.")
-                if let retried = await qualityRetry(
-                    prompt: prompt,
-                    systemInstruction: systemInstruction,
-                    turn: turn,
-                    primaryModel: model,
-                    policy: policy,
-                    temperature: temperature,
-                    start: start,
-                    responseId: responseId,
-                    forceRelevance: true,
-                    forceContinuation: true
-                ) {
-                    fullText = retried
-                }
-            }
-
-            // Interview responses should maintain enough substance to feel distinct.
-            if profile.meetingType == .interview,
-               turn.utteranceIntent == .question,
-               turn.questionCategory != .smallTalk,
-               fullText.split(whereSeparator: { $0.isWhitespace }).count < 55 {
-                AppLogger.ai.warning("Interview response too short for footprint. Attempting depth retry.")
-                if let retried = await qualityRetry(
-                    prompt: prompt,
-                    systemInstruction: systemInstruction,
-                    turn: turn,
-                    primaryModel: model,
-                    policy: policy,
-                    temperature: temperature,
-                    start: start,
-                    responseId: responseId,
-                    forceRelevance: true
-                ) {
-                    fullText = retried
-                }
-            }
-
-            if profile.meetingType == .clientCall,
-               (ResponseQualityValidator.hasUnpromptedClientCallJargon(responseText: fullText, question: turn.text) ||
-                ResponseQualityValidator.hasSelfFocusedClientCallOpening(fullText)) {
-                AppLogger.ai.warning("Client-call response violated plain-language/opening rules. Attempting client-call retry.")
-                if let retried = await qualityRetry(
-                    prompt: prompt,
-                    systemInstruction: systemInstruction,
-                    turn: turn,
-                    primaryModel: model,
-                    policy: policy,
-                    temperature: temperature,
-                    start: start,
-                    responseId: responseId,
-                    forcePlainLanguage: true
-                ) {
-                    if !ResponseQualityValidator.hasUnpromptedClientCallJargon(responseText: retried, question: turn.text) &&
-                        !ResponseQualityValidator.hasSelfFocusedClientCallOpening(retried) {
-                        fullText = retried
-                    }
-                }
-            }
-            if profile.meetingType == .clientCall,
-               ResponseQualityValidator.hasSelfFocusedClientCallOpening(fullText) {
-                fullText = Self.reframeClientCallOpening(fullText)
-            }
-
-            // Deterministic final guards for consistently weak model outputs.
-            if profile.meetingType == .clientCall {
-                fullText = Self.ensureClientCallClientFirst(fullText)
-            }
-            if profile.meetingType == .interview,
-               turn.utteranceIntent == .question,
-               turn.questionCategory != .smallTalk {
-                fullText = Self.ensureInterviewMinimumDepth(fullText, question: turn.text, minWords: 55)
-            }
-            if Self.isAmbiguousFollowUpQuestion(turn.text) {
-                fullText = Self.ensureAmbiguousFollowUpGrounded(fullText, priorResponse: responseHistory.last?.text)
-            }
-
-            if ResponseQualityValidator.hasTextIntegrityIssues(fullText) {
-                AppLogger.ai.warning("Response contains merged-word/text-integrity artifacts. Attempting cleanup retry.")
-                if let retried = await qualityRetry(
-                    prompt: prompt,
-                    systemInstruction: systemInstruction,
-                    turn: turn,
-                    primaryModel: model,
-                    policy: policy,
-                    temperature: temperature,
-                    start: start,
-                    responseId: responseId,
-                    forceTextCleanup: true
-                ) {
-                    let sanitizedRetry = ResponseOutputSanitizer.sanitize(retried)
-                    if !ResponseQualityValidator.hasTextIntegrityIssues(sanitizedRetry) {
-                        fullText = sanitizedRetry
-                    }
-                }
-            }
-
-            let confidence = quality.requiresReplacement ? Float(0.65) : quality.adjustedConfidence
-
-            let sanitizedText = finalizedResponseText(
-                for: turn,
-                profile: profile,
-                text: fullText
-            )
-            let normalizedResponseText = Self.normalizedResponseText(sanitizedText)
-            let response = AIResponse(
-                id: responseId,
-                text: sanitizedText,
-                questionText: turn.text,
-                model: model,
-                confidence: confidence,
-                questionCategory: turn.questionCategory,
-                inputTokens: inputTokens,
-                outputTokens: outputTokens,
-                latencyMs: latencyMs
-            )
-
-            // Cache the result (skip caching partial/timed-out or low-quality responses)
-            if !streamTimedOut && confidence >= 0.60 {
-                await cache.set(
-                    question: turn.text,
-                    profile: profile,
-                    category: turn.questionCategory,
-                    policy: policy,
-                    answer: normalizedResponseText,
-                    model: model,
-                    confidence: confidence,
-                    storedCategory: turn.questionCategory
-                )
-            }
-
-            await deliver(response: response, streaming: false)
-
-            // Record performance metrics
-            await PerformanceProfiler.shared.record(.endToEndLatency, valueMs: Double(latencyMs))
-            await PerformanceProfiler.shared.record(.apiLatency, valueMs: Double(latencyMs))
-            await PerformanceProfiler.shared.record(.responseQuality, valueMs: Double(confidence) * 100)
-            await PerformanceProfiler.shared.recordStreamCompletion(clean: !streamTimedOut)
         } catch is CancellationError {
             self.isGenerating = false
             self.streamingQuestionText = nil
@@ -1008,6 +628,541 @@ public final class ResponseManager: ObservableObject {
             let appError = AppError.requestFailed(statusCode: 0, body: error.localizedDescription)
             await handlePrimaryError(appError, for: turn, responseId: responseId, start: start, context: "ResponseManager.stream")
         }
+    }
+
+    private func selectedStreamModel(for turn: ConversationTurn) -> GeminiModel {
+        let simpleIntents: Set<UtteranceIntent> = [.filler, .acknowledgement, .scheduling]
+        if simpleIntents.contains(turn.utteranceIntent),
+           SubscriptionService.shared.isModelAllowed(.gemini25FlashLite) {
+            return .gemini25FlashLite
+        }
+
+        let useAdaptive = UserDefaults.standard.bool(forKey: "adaptiveModelSelection")
+        return useAdaptive ? costOptimizedModel(for: turn) : selectedPrimaryModel()
+    }
+
+    private func openGeminiStream(
+        request: StreamingGenerationRequest
+    ) async -> AsyncThrowingStream<GeminiStreamEvent, Error> {
+        primaryRequestsThisSession += 1
+        return await apiClient.streamResponseEvents(
+            prompt: request.prompt,
+            systemInstruction: request.systemInstruction,
+            model: request.model,
+            temperature: request.temperature,
+            maxOutputTokens: request.liveTokenBudget,
+            topP: request.policy.topP,
+            topK: request.policy.topK
+        )
+    }
+
+    private func consumeInitialStreamState(
+        from stream: AsyncThrowingStream<GeminiStreamEvent, Error>,
+        request: StreamingGenerationRequest
+    ) async throws -> StreamTextState {
+        let consumedStream = try await ResponseStreamConsumer(
+            responseId: request.responseId,
+            turn: request.turn,
+            policy: request.policy,
+            model: request.model,
+            isGenerating: { [weak self] in self?.isGenerating == true },
+            currentStreamingText: { [weak self] in self?.streamingText ?? "" },
+            setStreamingText: { [weak self] text in self?.streamingText = text }
+        ).consume(stream)
+
+        return StreamTextState(
+            fullText: consumedStream.fullText,
+            finishedCleanly: consumedStream.finishedCleanly,
+            streamTimedOut: consumedStream.streamTimedOut,
+            streamDegenerate: consumedStream.streamDegenerate
+        )
+    }
+
+    private func recoverStreamStateOrFallback(
+        _ streamState: StreamTextState,
+        request: StreamingGenerationRequest
+    ) async throws -> StreamTextState? {
+        switch try await recoverStreamTextIfNeeded(streamState, request: request) {
+        case .ready(let state):
+            return state
+        case .needsTemplateFallback:
+            return nil
+        }
+    }
+
+    private func consumeStreamUsageMetrics(
+        streamState: StreamTextState,
+        request: StreamingGenerationRequest
+    ) async -> StreamUsageMetrics {
+        let usage = await apiClient.consumeLatestTokenUsage()
+        let ttftMs = await apiClient.consumeLatestTTFTMs()
+        let latencyMs = Int(Date().timeIntervalSince(request.start) * 1000)
+        let inputTokens = usage?.promptTokenCount ??
+            Self.estimateTokens(in: request.prompt, languageCode: request.turn.detectedLanguage)
+        let outputTokens = usage?.candidatesTokenCount ??
+            Self.estimateTokens(in: streamState.fullText, languageCode: request.turn.detectedLanguage)
+
+        inputTokensThisSession += inputTokens
+        outputTokensThisSession += outputTokens
+
+        await PerformanceProfiler.shared.recordModelLatency(
+            model: request.model,
+            e2eMs: Double(latencyMs),
+            ttftMs: ttftMs.map(Double.init),
+            timedOut: streamState.streamTimedOut || streamState.streamDegenerate
+        )
+
+        return StreamUsageMetrics(
+            latencyMs: latencyMs,
+            inputTokens: inputTokens,
+            outputTokens: outputTokens
+        )
+    }
+
+    private func deliverCompletedStreamResponse(
+        _ processed: ResponsePostProcessingResult,
+        streamState: StreamTextState,
+        metrics: StreamUsageMetrics,
+        request: StreamingGenerationRequest
+    ) async {
+        let sanitizedText = finalizedResponseText(
+            for: request.turn,
+            profile: request.profile,
+            text: processed.text
+        )
+                let normalizedResponseText = ResponseStreamingPreviewPolicy.normalizedResponseText(
+                    ResponsePreviewText(rawValue: sanitizedText)
+                )
+        let response = AIResponse(
+            id: request.responseId,
+            text: sanitizedText,
+            questionText: request.turn.text,
+            model: request.model,
+            confidence: processed.confidence,
+            questionCategory: request.turn.questionCategory,
+            inputTokens: metrics.inputTokens,
+            outputTokens: metrics.outputTokens,
+            latencyMs: metrics.latencyMs
+        )
+
+        if !streamState.streamTimedOut && processed.confidence >= 0.60 {
+            await cache.set(
+                question: request.turn.text,
+                profile: request.profile,
+                category: request.turn.questionCategory,
+                policy: request.policy,
+                answer: normalizedResponseText,
+                model: request.model,
+                confidence: processed.confidence,
+                storedCategory: request.turn.questionCategory
+            )
+        }
+
+        await deliver(response: response, streaming: false)
+        await PerformanceProfiler.shared.record(.endToEndLatency, valueMs: Double(metrics.latencyMs))
+        await PerformanceProfiler.shared.record(.apiLatency, valueMs: Double(metrics.latencyMs))
+        await PerformanceProfiler.shared.record(.responseQuality, valueMs: Double(processed.confidence) * 100)
+        await PerformanceProfiler.shared.recordStreamCompletion(clean: !streamState.streamTimedOut)
+    }
+
+    private func recoverStreamTextIfNeeded(
+        _ initialState: StreamTextState,
+        request: StreamingGenerationRequest
+    ) async throws -> StreamRecoveryOutcome {
+        guard let timedOutState = try await recoverTimedOutStreamState(initialState, request: request),
+              let degenerateState = await recoverDegenerateStreamState(timedOutState, request: request),
+              let completedState = try await recoverUncleanCompletedStreamState(degenerateState, request: request),
+              let cutOffState = try await recoverCutOffStreamState(completedState, request: request) else {
+            return .needsTemplateFallback
+        }
+
+        return .ready(cutOffState)
+    }
+
+    private func recoverTimedOutStreamState(
+        _ initialState: StreamTextState,
+        request: StreamingGenerationRequest
+    ) async throws -> StreamTextState? {
+        guard initialState.streamTimedOut else { return initialState }
+
+        var state = initialState
+        state.fullText = Self.truncateToLastCompleteSentence(state.fullText)
+
+        if isStreamTextCutOffAfterTimeout(state.fullText, policy: request.policy) {
+            AppLogger.ai.warning("Timed-out stream appears cut off. Attempting non-stream recovery.")
+            guard let recovered = try await recoverCutOffStream(request: request) else {
+                return nil
+            }
+            state.fullText = recovered
+            state.streamTimedOut = false
+        }
+
+        state.finishedCleanly = true
+        return state
+    }
+
+    private func recoverDegenerateStreamState(
+        _ initialState: StreamTextState,
+        request: StreamingGenerationRequest
+    ) async -> StreamTextState? {
+        guard initialState.streamDegenerate else { return initialState }
+
+        switch await recoverDegenerateStream(initialState, request: request) {
+        case .ready(let recoveredState):
+            return recoveredState
+        case .needsTemplateFallback:
+            return nil
+        }
+    }
+
+    private func recoverUncleanCompletedStreamState(
+        _ initialState: StreamTextState,
+        request: StreamingGenerationRequest
+    ) async throws -> StreamTextState? {
+        guard shouldRecoverUncleanCompletedStream(initialState) else { return initialState }
+
+        AppLogger.ai.warning("Gemini stream ended without terminal marker. Retrying once with non-streaming generation.")
+        guard let recovered = try await recoverIncompleteStream(
+            prompt: request.prompt,
+            systemInstruction: request.systemInstruction,
+            model: request.model,
+            temperature: request.temperature,
+            maxOutputTokens: ResponseStreamingBudget.recoveryTokenBudget(
+                model: request.model,
+                liveTokenBudget: request.liveTokenBudget,
+                policy: request.policy
+            )
+        ), !recovered.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return nil
+        }
+
+        var state = initialState
+        state.fullText = recovered
+        return state
+    }
+
+    private func recoverCutOffStreamState(
+        _ initialState: StreamTextState,
+        request: StreamingGenerationRequest
+    ) async throws -> StreamTextState? {
+        guard ResponseQualityValidator.isLikelyCutOff(
+            initialState.fullText,
+            minimumWordsForSignal: ResponseStreamingBudget.cutOffSignalThreshold(for: request.policy)
+        ) else { return initialState }
+
+        AppLogger.ai.warning("Response appears cut off after stream processing. Retrying once before fallback.")
+        guard let recovered = try await recoverCutOffStream(request: request) else {
+            return nil
+        }
+
+        var state = initialState
+        state.fullText = recovered
+        state.streamTimedOut = false
+        return state
+    }
+
+    private func isStreamTextCutOffAfterTimeout(
+        _ text: String,
+        policy: AdaptiveResponsePolicy
+    ) -> Bool {
+            !ResponseStreamingPreviewPolicy.hasTerminalEnding(ResponsePreviewText(rawValue: text)) ||
+            ResponseQualityValidator.isLikelyCutOff(
+                text,
+            minimumWordsForSignal: ResponseStreamingBudget.cutOffSignalThreshold(for: policy)
+            )
+    }
+
+    private func shouldRecoverUncleanCompletedStream(_ state: StreamTextState) -> Bool {
+        !state.streamTimedOut &&
+            !state.streamDegenerate &&
+        !ResponseStreamingPreviewPolicy.shouldAcceptCompletedStream(
+            ResponseCompletedStream(fullText: state.fullText, finishedCleanly: state.finishedCleanly)
+        )
+    }
+
+    private func recoverCutOffStream(request: StreamingGenerationRequest) async throws -> String? {
+        let recoveryTokens = ResponseStreamingBudget.recoveryTokenBudget(
+            model: request.model,
+            liveTokenBudget: request.liveTokenBudget,
+            policy: request.policy
+        )
+
+        if let recovered = try await recoverIncompleteStream(
+            prompt: request.prompt,
+            systemInstruction: request.systemInstruction,
+            model: request.model,
+            temperature: request.temperature,
+            maxOutputTokens: recoveryTokens
+        ), !ResponseQualityValidator.isLikelyCutOff(recovered, minimumWordsForSignal: 8) {
+            return recovered
+        }
+
+        if let retried = await qualityRetry(
+            prompt: request.prompt,
+            systemInstruction: request.systemInstruction,
+            turn: request.turn,
+            primaryModel: request.model,
+            policy: request.policy,
+            temperature: request.temperature,
+            start: request.start,
+            responseId: request.responseId
+        ), !ResponseQualityValidator.isLikelyCutOff(retried, minimumWordsForSignal: 8) {
+            return retried
+        }
+
+        return nil
+    }
+
+    private func recoverDegenerateStream(
+        _ initialState: StreamTextState,
+        request: StreamingGenerationRequest
+    ) async -> StreamRecoveryOutcome {
+        var state = initialState
+        state.fullText = Self.truncateToLastCompleteSentence(state.fullText)
+        let words = state.fullText.split(whereSeparator: { $0.isWhitespace })
+
+        guard words.count < 40 else {
+            state.finishedCleanly = true
+            state.streamTimedOut = true
+            AppLogger.ai.info("Degenerate stream: delivering partial (\(words.count) words)")
+            return .ready(state)
+        }
+
+        AppLogger.ai.info("Degenerate stream: insufficient content (\(words.count) words), attempting quality retry")
+        guard let retried = await qualityRetry(
+            prompt: request.prompt,
+            systemInstruction: request.systemInstruction,
+            turn: request.turn,
+            primaryModel: request.model,
+            policy: request.policy,
+            temperature: request.temperature,
+            start: request.start,
+            responseId: request.responseId
+        ) else {
+            return .needsTemplateFallback
+        }
+
+        state.fullText = retried
+        state.finishedCleanly = true
+        return .ready(state)
+    }
+
+    private func validateAndRefineStreamResponse(
+        _ rawText: String,
+        request: StreamingGenerationRequest,
+        streamTimedOut: Bool
+    ) async -> ResponsePostProcessingResult? {
+        var fullText = rawText
+        let baseConfidence: Float = streamTimedOut ? 0.70 : 0.85
+        var quality = ResponseQualityValidator.validate(
+            fullText,
+            question: request.turn.text,
+            policy: request.policy,
+            expectedLanguage: request.turn.detectedLanguage,
+            baseConfidence: baseConfidence
+        )
+
+        quality = applySessionCoherencePenalty(to: quality, responseText: fullText)
+
+        fullText = autoFixedStreamResponse(fullText, quality: quality)
+        guard let refinedText = await retryLowQualityStreamResponseIfNeeded(
+            fullText,
+            quality: quality,
+            request: request
+        ) else { return nil }
+
+        fullText = refinedText
+        fullText = await retryGenericOrShortResponsesIfNeeded(fullText, request: request)
+        fullText = await retryClientCallResponseIfNeeded(fullText, request: request)
+        fullText = applyDeterministicFinalGuards(fullText, request: request)
+        fullText = await retryTextIntegrityIfNeeded(fullText, request: request)
+
+        let confidence = quality.requiresReplacement ? Float(0.65) : quality.adjustedConfidence
+        return ResponsePostProcessingResult(text: fullText, confidence: confidence)
+    }
+
+    private func autoFixedStreamResponse(
+        _ text: String,
+        quality: ResponseQualityScore
+    ) -> String {
+        guard quality.fillerPenalty > 0 || quality.placeholderPenalty > 0 else { return text }
+
+        let cleaned = ResponseQualityValidator.autoFix(text)
+        return cleaned.isEmpty ? text : cleaned
+    }
+
+    private func retryLowQualityStreamResponseIfNeeded(
+        _ currentText: String,
+        quality: ResponseQualityScore,
+        request: StreamingGenerationRequest
+    ) async -> String? {
+        guard quality.requiresReplacement else { return currentText }
+
+        AppLogger.ai.warning("Response quality too low (confidence=\(quality.adjustedConfidence)). Attempting quality retry on fallback model.")
+        guard let retried = await qualityRetry(request: request) else { return nil }
+        guard Self.shouldAcceptRefinedReplacement(
+            original: currentText,
+            refined: retried,
+            question: request.turn.text,
+            expectedLanguage: request.turn.detectedLanguage
+        ) else {
+            return currentText
+        }
+
+        return retried
+    }
+
+    private func qualityRetry(
+        request: StreamingGenerationRequest,
+        forceRelevance: Bool = false,
+        forcePlainLanguage: Bool = false,
+        forceTextCleanup: Bool = false,
+        forceContinuation: Bool = false
+    ) async -> String? {
+        await qualityRetry(
+            prompt: request.prompt,
+            systemInstruction: request.systemInstruction,
+            turn: request.turn,
+            primaryModel: request.model,
+            policy: request.policy,
+            temperature: request.temperature,
+            start: request.start,
+            responseId: request.responseId,
+            forceRelevance: forceRelevance,
+            forcePlainLanguage: forcePlainLanguage,
+            forceTextCleanup: forceTextCleanup,
+            forceContinuation: forceContinuation
+        )
+    }
+
+    private func applySessionCoherencePenalty(
+        to quality: ResponseQualityScore,
+        responseText: String
+    ) -> ResponseQualityScore {
+        let recentResponses = responseHistory.suffix(3).map(\.text)
+        let coherencePenalty = ResponseQualityValidator.checkSessionCoherence(
+            newResponse: responseText,
+            previousResponses: Array(recentResponses)
+        )
+        guard coherencePenalty > 0 else { return quality }
+
+        return ResponseQualityScore(
+            baseConfidence: quality.baseConfidence,
+            lengthAdherencePenalty: quality.lengthAdherencePenalty,
+            fillerPenalty: quality.fillerPenalty,
+            placeholderPenalty: quality.placeholderPenalty,
+            questionEchoPenalty: quality.questionEchoPenalty,
+            substancePenalty: quality.substancePenalty,
+            languageMismatchPenalty: quality.languageMismatchPenalty,
+            coherencePenalty: coherencePenalty,
+            truncationPenalty: quality.truncationPenalty
+        )
+    }
+
+    private func retryGenericOrShortResponsesIfNeeded(
+        _ initialText: String,
+        request: StreamingGenerationRequest
+    ) async -> String {
+        var fullText = initialText
+
+        if ResponseQualityValidator.isLikelyGenericOffTopic(
+            fullText,
+            question: request.turn.text,
+            expectedLanguage: request.turn.detectedLanguage
+        ) {
+            AppLogger.ai.warning("Detected likely generic/off-topic response. Attempting relevance retry.")
+            if let retried = await qualityRetry(request: request, forceRelevance: true),
+               Self.shouldAcceptRefinedReplacement(
+                   original: fullText,
+                   refined: retried,
+                   question: request.turn.text,
+                   expectedLanguage: request.turn.detectedLanguage
+               ) {
+                fullText = retried
+            }
+        }
+
+        if Self.isAmbiguousFollowUpQuestion(request.turn.text),
+           fullText.split(whereSeparator: { $0.isWhitespace }).count < 18 {
+            AppLogger.ai.warning("Ambiguous follow-up produced a too-short reply. Attempting continuation retry.")
+            if let retried = await qualityRetry(request: request, forceRelevance: true, forceContinuation: true) {
+                fullText = retried
+            }
+        }
+
+        if request.profile.meetingType == .interview,
+           request.turn.utteranceIntent == .question,
+           request.turn.questionCategory != .smallTalk,
+           fullText.split(whereSeparator: { $0.isWhitespace }).count < 55 {
+            AppLogger.ai.warning("Interview response too short for footprint. Attempting depth retry.")
+            if let retried = await qualityRetry(request: request, forceRelevance: true) {
+                fullText = retried
+            }
+        }
+
+        return fullText
+    }
+
+    private func retryClientCallResponseIfNeeded(
+        _ initialText: String,
+        request: StreamingGenerationRequest
+    ) async -> String {
+        guard request.profile.meetingType == .clientCall else { return initialText }
+
+        var fullText = initialText
+        let violatesClientCallRules = ResponseQualityValidator.hasUnpromptedClientCallJargon(
+            responseText: fullText,
+            question: request.turn.text
+        ) || ResponseQualityValidator.hasSelfFocusedClientCallOpening(fullText)
+
+        if violatesClientCallRules {
+            AppLogger.ai.warning("Client-call response violated plain-language/opening rules. Attempting client-call retry.")
+            if let retried = await qualityRetry(request: request, forcePlainLanguage: true),
+               !ResponseQualityValidator.hasUnpromptedClientCallJargon(responseText: retried, question: request.turn.text),
+               !ResponseQualityValidator.hasSelfFocusedClientCallOpening(retried) {
+                fullText = retried
+            }
+        }
+
+        if ResponseQualityValidator.hasSelfFocusedClientCallOpening(fullText) {
+            fullText = Self.reframeClientCallOpening(fullText)
+        }
+
+        return fullText
+    }
+
+    private func applyDeterministicFinalGuards(
+        _ initialText: String,
+        request: StreamingGenerationRequest
+    ) -> String {
+        var fullText = initialText
+
+        if request.profile.meetingType == .clientCall {
+            fullText = Self.ensureClientCallClientFirst(fullText)
+        }
+        if request.profile.meetingType == .interview,
+           request.turn.utteranceIntent == .question,
+           request.turn.questionCategory != .smallTalk {
+            fullText = Self.ensureInterviewMinimumDepth(fullText, question: request.turn.text, minWords: 55)
+        }
+        if Self.isAmbiguousFollowUpQuestion(request.turn.text) {
+            fullText = Self.ensureAmbiguousFollowUpGrounded(fullText, priorResponse: responseHistory.last?.text)
+        }
+
+        return fullText
+    }
+
+    private func retryTextIntegrityIfNeeded(
+        _ initialText: String,
+        request: StreamingGenerationRequest
+    ) async -> String {
+        guard ResponseQualityValidator.hasTextIntegrityIssues(initialText) else { return initialText }
+
+        AppLogger.ai.warning("Response contains merged-word/text-integrity artifacts. Attempting cleanup retry.")
+        guard let retried = await qualityRetry(request: request, forceTextCleanup: true) else { return initialText }
+
+        let sanitizedRetry = ResponseOutputSanitizer.sanitize(retried)
+        return ResponseQualityValidator.hasTextIntegrityIssues(sanitizedRetry) ? initialText : sanitizedRetry
     }
 
     /// Truncate text to the last complete sentence for clean partial delivery.
@@ -1062,108 +1217,23 @@ public final class ResponseManager: ObservableObject {
         forceTextCleanup: Bool = false,
         forceContinuation: Bool = false
     ) async -> String? {
-        let liveBudget = Self.liveTokenBudget(
-            for: primaryModel,
-            policy: policy,
-            category: turn.questionCategory
-        )
-        let retryTokens = max(96, Int(Double(liveBudget) * 0.7))
-        let retryModel: GeminiModel = {
-            switch primaryModel {
-            case .gemini25FlashLite:
-                return .gemini25Flash
-            case .gemini25Pro, .gemini3Pro:
-                return .gemini25Flash
-            default:
-                return AppConfig.fallbackGeminiModel
-            }
-        }()
-
-        // Append a corrective hint based on detected issues
-        let languageHint: String
-        if turn.detectedLanguage != "en" {
-            languageHint = " Respond in the language with code: \(turn.detectedLanguage)."
-        } else {
-            languageHint = ""
-        }
-        let relevanceHint = forceRelevance
-            ? " Include at least two concrete details from the question. Do not give generic encouragement or meta-commentary."
-            : ""
-        let plainLanguageHint = forcePlainLanguage
-            ? " For this client-facing answer, use plain everyday language, keep the opening client-oriented, and avoid named infrastructure or unexplained technical jargon unless the client asked for it. Do not mention Kafka, Kubernetes, Redis, Cassandra, GraphQL, microservices, event-driven, latency, throughput, sharding, CQRS, saga, distributed tracing, gRPC, Terraform, Helm, or Istio unless the client used that exact word."
-            : ""
-        let textCleanupHint = forceTextCleanup
-            ? " Ensure every sentence has clean readable spacing. Do not merge words together, and keep bullets or short lines properly spaced."
-            : ""
-        let continuationHint = forceContinuation
-            ? " This is a short follow-up. Continue from the immediately prior answer and add one concrete missing detail rather than asking for clarification."
-            : ""
-        let retryPrompt = prompt + "\n\n(Directly answer the question with a complete response and finish your final sentence. Avoid truncation or dangling endings.\(languageHint)\(relevanceHint)\(plainLanguageHint)\(textCleanupHint)\(continuationHint))"
-
-        do {
-            AppLogger.ai.info(
-                "Issuing Gemini quality retry request relevance=\(forceRelevance, privacy: .public) plainLanguage=\(forcePlainLanguage, privacy: .public) textCleanup=\(forceTextCleanup, privacy: .public)"
-            )
-            primaryRequestsThisSession += 1
-            let retried = try await apiClient.generateResponse(
-                prompt: retryPrompt,
+        await ResponseQualityRetryCoordinator(
+            apiClient: apiClient,
+            onRequestStarted: { [weak self] in self?.primaryRequestsThisSession += 1 }
+        ).retry(
+            ResponseQualityRetryRequest(
+                prompt: prompt,
                 systemInstruction: systemInstruction,
-                model: retryModel,
-                temperature: min(temperature + 0.05, 1.0),
-                maxOutputTokens: retryTokens
-            )
-
-            let trimmed = retried.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else { return nil }
-
-            // Validate the retry
-            let retryQuality = ResponseQualityValidator.validate(
-                trimmed,
-                question: turn.text,
+                turn: turn,
+                primaryModel: primaryModel,
                 policy: policy,
-                expectedLanguage: turn.detectedLanguage,
-                baseConfidence: 0.75
+                temperature: temperature,
+                forceRelevance: forceRelevance,
+                forcePlainLanguage: forcePlainLanguage,
+                forceTextCleanup: forceTextCleanup,
+                forceContinuation: forceContinuation
             )
-
-            if retryQuality.requiresReplacement {
-                AppLogger.ai.warning("Quality retry also failed (confidence=\(retryQuality.adjustedConfidence))")
-                return nil
-            }
-
-            if ResponseQualityValidator.isLikelyGenericOffTopic(
-                trimmed,
-                question: turn.text,
-                expectedLanguage: turn.detectedLanguage
-            ) {
-                AppLogger.ai.warning("Quality retry still generic/off-topic")
-                return nil
-            }
-
-            if forcePlainLanguage &&
-                (ResponseQualityValidator.hasUnpromptedClientCallJargon(responseText: trimmed, question: turn.text) ||
-                 ResponseQualityValidator.hasSelfFocusedClientCallOpening(trimmed)) {
-                AppLogger.ai.warning("Quality retry still violates client-call plain-language/opening rules")
-                return nil
-            }
-
-            if forceTextCleanup && ResponseQualityValidator.hasTextIntegrityIssues(trimmed) {
-                AppLogger.ai.warning("Quality retry still contains text-integrity artifacts")
-                return nil
-            }
-
-            // Auto-fix the retried response too
-            var fixedText = trimmed
-            if retryQuality.fillerPenalty > 0 || retryQuality.placeholderPenalty > 0 {
-                let cleaned = ResponseQualityValidator.autoFix(fixedText)
-                if !cleaned.isEmpty { fixedText = cleaned }
-            }
-
-            AppLogger.ai.info("Quality retry succeeded (confidence=\(retryQuality.adjustedConfidence))")
-            return fixedText
-        } catch {
-            AppLogger.ai.warning("Quality retry failed: \(error.localizedDescription)")
-            return nil
-        }
+        )
     }
 
     private func handlePrimaryError(
@@ -1321,7 +1391,9 @@ public final class ResponseManager: ObservableObject {
         // Force the UI to have the definitive final text so that cache hits,
         // speculative hits, and recovered responses (which didn't stream)
         // are correctly driven through the word-reveal animation.
-        let deliveredPreviewText = Self.normalizedStreamingPreviewText(response.text)
+        let deliveredPreviewText = ResponseStreamingPreviewPolicy.normalizedStreamingPreviewText(
+            ResponsePreviewText(rawValue: response.text)
+        )
         streamingText = deliveredPreviewText
 
         currentResponse = response
@@ -1522,7 +1594,7 @@ public final class ResponseManager: ObservableObject {
         )
 
         var alts: [AIResponse] = []
-        let parts = validateAlternatives(parseAlternatives(response))
+        let parts = ResponseAlternativeParser(response: response).validated()
 
         for altText in parts where !altText.isEmpty && altText != primary {
             let alt = AIResponse(
@@ -1599,110 +1671,14 @@ public final class ResponseManager: ObservableObject {
         alternativeErrorMessage = nil
     }
 
-    /// Parse alternatives separated by "---" on its own line.
-    /// Falls back gracefully if the delimiter isn't present.
-    private func parseAlternatives(_ response: String) -> [String] {
-        // Primary strategy: split on "---" separator
-        let separatorPattern = #"(?m)^\s*---\s*$"#
-        if let regex = try? NSRegularExpression(pattern: separatorPattern),
-           regex.firstMatch(in: response, range: NSRange(response.startIndex..., in: response)) != nil {
-            let parts = response.components(separatedBy: "\n")
-            var results: [String] = []
-            var currentChunk: [String] = []
-            for line in parts {
-                let trimmed = line.trimmingCharacters(in: .whitespaces)
-                if trimmed == "---" {
-                    let text = currentChunk.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
-                    if !text.isEmpty { results.append(text) }
-                    currentChunk = []
-                } else {
-                    currentChunk.append(line)
-                }
-            }
-            let lastChunk = currentChunk.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
-            if !lastChunk.isEmpty { results.append(lastChunk) }
-            if results.count >= 2 { return results }
-        }
-
-        // Legacy fallback: A1:/A2: format (for backward compatibility)
-        var legacyResults: [String] = []
-        let lines = response.components(separatedBy: "\n")
-        var currentAnswer = ""
-        var inAnswer = false
-        for line in lines {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if trimmed.hasPrefix("A1:") || trimmed.hasPrefix("A2:") {
-                if inAnswer && !currentAnswer.isEmpty {
-                    legacyResults.append(currentAnswer.trimmingCharacters(in: .whitespacesAndNewlines))
-                }
-                currentAnswer = String(trimmed.dropFirst(3))
-                inAnswer = true
-            } else if inAnswer {
-                currentAnswer += "\n" + line
-            }
-        }
-        if inAnswer && !currentAnswer.isEmpty {
-            legacyResults.append(currentAnswer.trimmingCharacters(in: .whitespacesAndNewlines))
-        }
-        if !legacyResults.isEmpty { return legacyResults }
-
-        // Final fallback: treat entire response as one alternative
-        if !response.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return [response.trimmingCharacters(in: .whitespacesAndNewlines)]
-        }
-        return []
-    }
-
-    /// Validate and deduplicate parsed alternatives.
-    /// Removes alternatives that are too short or near-duplicates of each other.
-    private func validateAlternatives(_ alternatives: [String], minimumLength: Int = 20) -> [String] {
-        var validated: [String] = []
-        for alt in alternatives {
-            // Skip too-short alternatives
-            guard alt.count >= minimumLength else { continue }
-
-            // Skip near-duplicates: check character overlap with already-accepted alternatives
-            let isDuplicate = validated.contains { existing in
-                let overlap = Self.characterOverlapRatio(existing, alt)
-                return overlap > 0.90
-            }
-            if !isDuplicate {
-                validated.append(alt)
-            }
-        }
-        return validated
-    }
-
-    /// Simple character overlap ratio between two strings (0.0 to 1.0).
-    private static func characterOverlapRatio(_ a: String, _ b: String) -> Double {
-        let shorter = min(a.count, b.count)
-        let longer = max(a.count, b.count)
-        guard longer > 0 else { return 1.0 }
-
-        // Use common prefix + suffix as a fast approximation
-        let commonPrefix = a.commonPrefix(with: b).count
-        let commonSuffix = String(a.reversed()).commonPrefix(with: String(b.reversed())).count
-        let overlap = min(commonPrefix + commonSuffix, shorter)
-        return Double(overlap) / Double(longer)
-    }
-
     // MARK: - P2: Carousel Navigation
 
     /// Cycle to the next alternative answer (wraps around).
     public func cycleToNextAlternative() {
         guard !alternatives.isEmpty else { return }
         selectedAlternativeIndex = (selectedAlternativeIndex + 1) % (alternatives.count + 1)
-        // Index 0 = primary, 1..N = alternatives
-        if selectedAlternativeIndex == 0 {
-            // Show primary
-            if let primary = responseHistory.last {
-                currentResponse = primary
-            }
-        } else {
-            let altIdx = selectedAlternativeIndex - 1
-            if altIdx < alternatives.count {
-                currentResponse = alternatives[altIdx]
-            }
+        if let selectedResponse = responseForSelectedAlternative() {
+            currentResponse = selectedResponse
         }
     }
 
@@ -1711,28 +1687,17 @@ public final class ResponseManager: ObservableObject {
         guard !alternatives.isEmpty else { return }
         let totalOptions = alternatives.count + 1
         selectedAlternativeIndex = (selectedAlternativeIndex - 1 + totalOptions) % totalOptions
-        if selectedAlternativeIndex == 0 {
-            if let primary = responseHistory.last {
-                currentResponse = primary
-            }
-        } else {
-            let altIdx = selectedAlternativeIndex - 1
-            if altIdx < alternatives.count {
-                currentResponse = alternatives[altIdx]
-            }
+        if let selectedResponse = responseForSelectedAlternative() {
+            currentResponse = selectedResponse
         }
     }
 
-    nonisolated static func shouldAcceptCompletedStream(fullText: String, finishedCleanly: Bool) -> Bool {
-        let trimmed = fullText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return false }
-        if finishedCleanly { return true }
+    private func responseForSelectedAlternative() -> AIResponse? {
+        guard selectedAlternativeIndex > 0 else { return responseHistory.last }
 
-        // Some providers/proxies can end a stream without an explicit [DONE] marker.
-        // Accept clearly complete responses to avoid unnecessary fallback re-generation
-        // that causes "stuck then full response" UI hand-offs.
-        let wordCount = trimmed.split(whereSeparator: { $0.isWhitespace }).count
-        return wordCount >= 12 && hasTerminalEnding(trimmed)
+        let alternativeIndex = selectedAlternativeIndex - 1
+        guard alternatives.indices.contains(alternativeIndex) else { return nil }
+        return alternatives[alternativeIndex]
     }
 
     nonisolated static func streamIdleTimeout(for model: GeminiModel) -> TimeInterval {
@@ -1788,217 +1753,6 @@ public final class ResponseManager: ObservableObject {
         return textLength >= visiblePreviewMinimum
     }
 
-    nonisolated static func liveTokenBudget(
-        for model: GeminiModel,
-        policy: AdaptiveResponsePolicy,
-        category: QuestionCategory
-    ) -> Int {
-        let baseCap: Int
-        switch model {
-        case .gemini25FlashLite:
-            baseCap = 180
-        case .gemini25Flash, .gemini2Flash, .gemini3Flash:
-            baseCap = 240
-        case .gemini25Pro, .gemini3Pro:
-            baseCap = 320
-        }
-
-        let categoryBoost: Int
-        switch category {
-        case .systemDesign, .caseStudy:
-            categoryBoost = 80
-        case .behavioral, .technical:
-            categoryBoost = 40
-        default:
-            categoryBoost = 0
-        }
-
-        let bandBoost: Int
-        switch policy.band {
-        case .expanded:
-            bandBoost = policy.minWords >= 300 ? 280 : 180
-        case .standard:
-            bandBoost = policy.minWords >= 100 ? 80 : 40
-        case .short, .micro:
-            bandBoost = 0
-        }
-
-        let capped = min(policy.maxOutputTokens, baseCap + categoryBoost + bandBoost)
-        return max(96, capped)
-    }
-
-    nonisolated static func recoveryTokenBudget(
-        model: GeminiModel,
-        liveTokenBudget: Int,
-        policy: AdaptiveResponsePolicy
-    ) -> Int {
-        let recoveryCap: Int
-        switch model {
-        case .gemini25FlashLite, .gemini25Flash, .gemini2Flash, .gemini3Flash:
-            recoveryCap = policy.band == .expanded ? 720 : 420
-        case .gemini25Pro, .gemini3Pro:
-            recoveryCap = policy.band == .expanded ? 960 : 540
-        }
-
-        let budget = max(liveTokenBudget, Int(Double(liveTokenBudget) * 1.25))
-        return min(max(128, budget), min(policy.alternativeMaxOutputTokens, recoveryCap))
-    }
-
-    nonisolated static func hasTerminalEnding(_ text: String) -> Bool {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let last = trimmed.last else { return false }
-        let terminalCharacters: Set<Character> = [".", "!", "?", ")", "]", "}", "\"", "'"]
-        return terminalCharacters.contains(last)
-    }
-
-    nonisolated static func shouldRenderStreamingPreview(_ text: String) -> Bool {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return false }
-
-        let compact = trimmed.replacingOccurrences(of: " ", with: "")
-        let knownArtifacts: Set<String> = ["\"\"", "(\"\")", "“”", "('')", "''"]
-        if knownArtifacts.contains(compact) {
-            return false
-        }
-
-        if trimmed.rangeOfCharacter(from: .alphanumerics) != nil {
-            return true
-        }
-
-        // For non-alphanumeric starts (e.g., bullets/code fences), wait for a slightly
-        // longer chunk to avoid flashing punctuation-only placeholders.
-        let exclusions: Set<String> = ["...", "---", "==="]
-        let meaningfulScalars = trimmed.split(whereSeparator: { $0.isWhitespace })
-            .map { $0.trimmingCharacters(in: .punctuationCharacters) }
-            .filter { $0.count >= 3 && !exclusions.contains($0) }
-        return !meaningfulScalars.isEmpty || trimmed.count >= 6
-    }
-
-    nonisolated static func shouldDisplayStreamingPreview(
-        _ text: String,
-        question: String,
-        expectedLanguage: String?,
-        policy: AdaptiveResponsePolicy
-    ) -> Bool {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard shouldRenderStreamingPreview(trimmed) else { return false }
-
-        let wordCount = trimmed.split(whereSeparator: { $0.isWhitespace }).count
-
-        // Micro acknowledgements are visually noisy when streamed because Flash can
-        // emit a tiny placeholder reply and then replace it with a recovery/retry result.
-        // Hold these until the sentence is complete, then reveal the accepted final text.
-        if policy.band == .micro && !hasTerminalEnding(trimmed) {
-            return false
-        }
-
-        // Suppress short generic acknowledgement previews that are likely to be
-        // refined or retried. This prevents "Got it." -> "Absolutely..." swaps.
-        if wordCount <= 24 &&
-            ResponseQualityValidator.isLikelyGenericOffTopic(
-                trimmed,
-                question: question,
-                expectedLanguage: expectedLanguage
-            ) {
-            return false
-        }
-
-        if wordCount <= 24 && isGenericAcknowledgementPreview(trimmed, question: question) {
-            return false
-        }
-
-        // For short answers, wait until there is at least a small stable phrase
-        // before painting the preview to avoid one-word or two-word flashes.
-        if policy.band == .short && !hasTerminalEnding(trimmed) && wordCount < 4 {
-            return false
-        }
-
-        return true
-    }
-
-    nonisolated static func isGenericAcknowledgementPreview(_ text: String, question: String) -> Bool {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let lowered = trimmed.lowercased()
-        let genericOpeners = [
-            "got it",
-            "absolutely",
-            "sure",
-            "understood",
-            "makes sense",
-            "thanks",
-            "thank you",
-        ]
-        guard genericOpeners.contains(where: { lowered.hasPrefix($0) }) else {
-            return false
-        }
-
-        let questionWords = question
-            .lowercased()
-            .split { !$0.isLetter && !$0.isNumber }
-            .map(String.init)
-        guard questionWords.count >= 8 else { return false }
-
-        let stopWords: Set<String> = [
-            "that", "this", "with", "have", "your", "you", "and", "the", "for", "are", "will",
-            "would", "could", "should", "throughout",
-        ]
-        let promptKeywords = Set(questionWords.filter { $0.count >= 5 && !stopWords.contains($0) })
-        guard !promptKeywords.isEmpty else { return true }
-
-        return !promptKeywords.contains { lowered.contains($0) }
-    }
-
-    nonisolated static func normalizedStreamingPreviewText(_ text: String) -> String {
-        var output = normalizedResponseText(text)
-
-        if let leadingBulletRegex = try? NSRegularExpression(pattern: #"(?m)^(\s*)[\-\•\*]\s*(?=[A-Za-z"'“])"#) {
-            let range = NSRange(output.startIndex..., in: output)
-            output = leadingBulletRegex.stringByReplacingMatches(in: output, range: range, withTemplate: "$1")
-        }
-
-        output = output
-            .components(separatedBy: .newlines)
-            .map { line in
-                let indent = line.prefix { $0 == " " || $0 == "\t" }
-                let trimmed = line.trimmingCharacters(in: .whitespaces)
-
-                if trimmed.hasPrefix("- ") || trimmed.hasPrefix("* ") || trimmed.hasPrefix("• ") {
-                    return "\(indent)\(trimmed.dropFirst(2))"
-                }
-
-                if let range = trimmed.range(of: #"^[0-9]+\.\s+"#, options: .regularExpression) {
-                    return "\(indent)\(trimmed[range.upperBound...])"
-                }
-
-                return line
-            }
-            .joined(separator: "\n")
-
-        return output
-    }
-
-    nonisolated static func normalizedResponseText(_ text: String) -> String {
-        var output = text
-
-        // Remove common transient prefix artifacts seen in early stream chunks.
-        let knownPrefixArtifacts = ["(\"\")", "\"\"", "“”", "('')", "''"]
-        for artifact in knownPrefixArtifacts where output.hasPrefix(artifact) {
-            output.removeFirst(artifact.count)
-            // Trim only the leading whitespace/newlines left by the artifact;
-            // preserving trailing whitespace is critical for streaming chunk joining.
-            while let first = output.first, first.isWhitespace || first.isNewline {
-                output.removeFirst()
-            }
-        }
-
-        // Clean simple markdown emphasis markers from the live preview so text
-        // doesn't visibly morph when final formatting/sanitization is applied.
-        output = output.replacingOccurrences(of: "**", with: "")
-        output = output.replacingOccurrences(of: "__", with: "")
-
-        return output
-    }
-
     nonisolated static func shouldAcceptRefinedReplacement(
         original: String,
         refined: String,
@@ -2023,15 +1777,6 @@ public final class ResponseManager: ObservableObject {
 
     nonisolated static func shouldUseTemplateFallback(for error: AppError, isOnline: Bool) -> Bool {
         error.requiresOfflineFallback || !isOnline
-    }
-
-    nonisolated static func cutOffSignalThreshold(for policy: AdaptiveResponsePolicy) -> Int {
-        switch policy.band {
-        case .micro, .short:
-            return 4
-        case .standard, .expanded:
-            return 6
-        }
     }
 
     nonisolated static func isAmbiguousFollowUpQuestion(_ text: String) -> Bool {
@@ -2144,32 +1889,6 @@ public final class ResponseManager: ObservableObject {
             return "\(opener) \(remainder)"
         }
         return opener
-    }
-
-    /// Appends a new token to the accumulated response text with smart spacing.
-    /// Ensures that if the model emits chunks without spaces (common in Flash/Lite),
-    /// we reconstruct the missing space at the boundary if both words are alphanumeric.
-    private static func appendToken(_ token: String, to accumulated: inout String) {
-        guard !token.isEmpty else { return }
-
-        if !accumulated.isEmpty {
-            let lastChar = accumulated.last!
-            let firstChar = token.first!
-
-            // Only insert a space if there's an alphanumeric boundary and no existing whitespace.
-            if !lastChar.isWhitespace && !firstChar.isWhitespace {
-                let isAlphanumericPunctuation = CharacterSet.punctuationCharacters.contains(lastChar.unicodeScalars.first!)
-                let isClosingBrace = [")", "]", "}", "\""].contains(lastChar)
-
-                if (lastChar.isLetter || lastChar.isNumber) && (firstChar.isLetter || firstChar.isNumber) {
-                    accumulated.append(" ")
-                } else if isAlphanumericPunctuation && !isClosingBrace && (firstChar.isLetter || firstChar.isNumber) {
-                    accumulated.append(" ")
-                }
-            }
-        }
-
-        accumulated.append(token)
     }
 
     func replaceStateForTesting(
