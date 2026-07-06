@@ -239,7 +239,7 @@ public final class STTService: ObservableObject {
             }
             return
         }
-        
+
         guard !isSystemAudioServiceRunning else { return }
         isSystemAudioServiceRunning = true
         warningMessage = nil // Clear "No System Audio" warning when it's activated
@@ -274,7 +274,11 @@ public final class STTService: ObservableObject {
 
     @MainActor
     private final class PipelineState {
-        var vad = VADProcessor()
+        var vad: VADProcessor
+
+        init(vad: VADProcessor = VADProcessor()) {
+            self.vad = vad
+        }
         var speechFrames: [Float] = []
         var lastTranscribedFrameCount: Int = 0
         var isSpeechDetected: Bool = false
@@ -333,7 +337,12 @@ public final class STTService: ObservableObject {
     }
 
     private var micPipeline = PipelineState()
-    private var systemPipeline = PipelineState()
+    /// System audio pipeline uses a lower VAD threshold + longer hangover:
+    /// loopback audio is quieter than mic input and has codec/network gaps.
+    private var systemPipeline = PipelineState(vad: VADProcessor(
+        energyThreshold: AppConfig.systemAudioVadThreshold,
+        silenceHangoverMs: AppConfig.systemAudioVadHangoverMs
+    ))
 
     // MARK: - Silence Coach
     private var silenceTimerTask: Task<Void, Never>?
@@ -552,6 +561,27 @@ public final class STTService: ObservableObject {
         }
     }
 
+    private func handleVADSpeechStart(pipeline: PipelineState, turn: TurnAssembly, source: AudioSource) {
+        let srcName = source == .microphone ? "🎤 Mic" : "🔊 System"
+        AppLogger.stt.debug("\(srcName): Speech START (chunk #\(pipeline.chunkCount))")
+        pipeline.speechStartTime = Date()
+        pipeline.partialPeakLength = 0
+        turn.segmentID += 1
+        turn.startedAt = Date()
+        turn.finalState = .streaming
+
+        if source == .microphone {
+            turn.speakerOverride = nil
+            turnCommitTask?.cancel()
+            turnCommitTask = nil
+            micCommitDeferredPending = false
+        } else {
+            speakerTurnCommitTask?.cancel()
+            speakerTurnCommitTask = nil
+            speakerCommitDeferredPending = false
+        }
+    }
+
     // MARK: - Audio Chunk Processing
 
     private func handleAudioChunk(_ chunk: AudioChunk, precomputedRMS: Float = -1.0, source: AudioSource) async {
@@ -601,32 +631,7 @@ public final class STTService: ObservableObject {
 
         if decision.isSpeech {
             if !pipeline.isSpeechDetected {
-                let srcName = source == .microphone ? "🎤 Mic" : "🔊 System"
-                AppLogger.stt.debug("\(srcName): Speech START (chunk #\(pipeline.chunkCount))")
-                pipeline.speechStartTime = Date()
-                pipeline.partialPeakLength = 0
-                turn.segmentID += 1
-                turn.startedAt = Date()
-                turn.finalState = .streaming
-                if source == .microphone {
-                    turn.speakerOverride = nil
-                }
-                
-                // Cancel turn commit timer — user resumed speaking, continue the turn
-                if source == .microphone {
-                    turnCommitTask?.cancel()
-                    turnCommitTask = nil
-                    micCommitDeferredPending = false
-                    
-                    // Continuation detection: if speech resumes within continuationWindow
-                    // of the last segment end, keep the accumulated transcript (same turn).
-                    // Otherwise it's a new turn — but DON'T clear here; let commit timer handle it.
-                    // The confirmed transcript persists until committed.
-                } else {
-                    speakerTurnCommitTask?.cancel()
-                    speakerTurnCommitTask = nil
-                    speakerCommitDeferredPending = false
-                }
+                handleVADSpeechStart(pipeline: pipeline, turn: turn, source: source)
             }
             pipeline.isSpeechDetected = true
             pipeline.speechFrames.append(contentsOf: chunk.samples)
@@ -713,32 +718,10 @@ public final class STTService: ObservableObject {
                 await self?.transcribe(samples: finalSamples, isFinal: true, source: capturedSource, generation: generation)
                 
                 await MainActor.run { [weak self] in
-                    guard let self = self else { return }
-                    if capturedSource == .microphone {
-                        self.micPipeline.finalProcessingTask = nil
-                        self.isMicTranscribing = false
-                        if self.micTurn.deferredCommitRequestID == generation {
-                            self.micTurn.deferredCommitRequestID = nil
-                            AppLogger.stt.info("⚡ Mic: Deferred commit triggered at task end")
-                            self.commitPendingTurn(source: .microphone)
-                        }
-                    } else {
-                        self.systemPipeline.finalProcessingTask = nil
-                        self.isSystemTranscribing = false
-                        if self.systemTurn.deferredCommitRequestID == generation {
-                            self.systemTurn.deferredCommitRequestID = nil
-                            AppLogger.stt.info("⚡ Speaker: late transcription arrived after deferred commit — committing immediately")
-                            self.commitPendingTurn(source: .systemAudio)
-                        }
-                    }
-                    self.endCloudRequest(for: capturedSource)
+                    self?.finalizeTranscriptionTask(source: capturedSource, generation: generation)
                 }
             }
-            if capturedSource == .microphone {
-                isMicTranscribing = true
-            } else {
-                isSystemTranscribing = true
-            }
+            setTranscribingFlag(true, for: capturedSource)
             
             // Start turn commit timer — if no speech for turnCommitDelay, commit the turn
             scheduleTurnCommit(source: source)
@@ -763,17 +746,54 @@ public final class STTService: ObservableObject {
         reconcileCandidateLiveTranscriptSuppression()
     }
 
+
+    private func finalizeTranscriptionTask(source: AudioSource, generation: Int) {
+        if source == .microphone {
+            micPipeline.finalProcessingTask = nil
+            isMicTranscribing = false
+            if micTurn.deferredCommitRequestID == generation {
+                micTurn.deferredCommitRequestID = nil
+                AppLogger.stt.info("⚡ Mic: Deferred commit triggered at task end")
+                commitPendingTurn(source: .microphone)
+            }
+        } else {
+            systemPipeline.finalProcessingTask = nil
+            isSystemTranscribing = false
+            if systemTurn.deferredCommitRequestID == generation {
+                systemTurn.deferredCommitRequestID = nil
+                AppLogger.stt.info("⚡ Speaker: late transcription arrived after deferred commit — committing immediately")
+                commitPendingTurn(source: .systemAudio)
+            }
+        }
+        endCloudRequest(for: source)
+    }
+
+    private func setTranscribingFlag(_ value: Bool, for source: AudioSource) {
+        if source == .microphone {
+            isMicTranscribing = value
+        } else {
+            isSystemTranscribing = value
+        }
+    }
+
     private func processSystemAudioEnergy(from chunk: AudioChunk, precomputedRMS: Float) {
         totalSystemAudioChunks += 1
         let chunkRMS = precomputedRMS >= 0 ? precomputedRMS : Self.computeRMS(chunk.samples)
 
+        logSystemAudioChunkIfNeeded(chunkRMS)
+        systemAudioLevel = chunkRMS
+        EventBus.shared.publish(.systemAudioLevel(rms: chunkRMS))
+        updateSystemAudioActiveState(chunkRMS: chunkRMS)
+        syncSpeakerSpeechActive()
+    }
+
+    private func logSystemAudioChunkIfNeeded(_ chunkRMS: Float) {
         if totalSystemAudioChunks <= 20 || totalSystemAudioChunks % 50 == 0 {
             AppLogger.stt.info("🔊 SYS AUDIO CHUNK #\(self.totalSystemAudioChunks) — RMS=\(String(format: "%.6f", chunkRMS)) threshold=\(String(format: "%.6f", self.systemAudioEnergyThreshold)) isAbove=\(chunkRMS > self.systemAudioEnergyThreshold)")
         }
+    }
 
-        systemAudioLevel = chunkRMS
-        EventBus.shared.publish(.systemAudioLevel(rms: chunkRMS))
-
+    private func updateSystemAudioActiveState(chunkRMS: Float) {
         if chunkRMS > systemAudioEnergyThreshold {
             let wasPlaying = isSystemAudioPlayingNow
             lastSystemAudioEnergyTime = Date()
@@ -789,12 +809,23 @@ public final class STTService: ObservableObject {
                 systemAudioDiagnostic = "Chunks flowing (\(totalSystemAudioChunks)) — no energy yet"
             }
         }
-
-        syncSpeakerSpeechActive()
     }
 
+    /// Decide whether to drop a mic chunk as speaker bleed-through.
+    ///
+    /// AUDIO IS NEVER DESTROYED LIGHTLY: dropping chunks (or flushing accumulated
+    /// frames) permanently loses candidate speech — the old raw-energy gate meant
+    /// ANY system sound (music, notification dings, Zoom comfort noise) silenced
+    /// the mic pipeline entirely ("doesn't transcribe at all"). Now we require:
+    ///   1. The system pipeline's VAD to be actively detecting SPEECH (not just energy), AND
+    ///   2. The mic to NOT be dominant (candidate deliberately talking over), AND
+    ///   3. No candidate speech already in progress (never wipe mid-sentence).
+    /// Everything else flows through: transcription + text-dedup + relabeling
+    /// handle residual bleed-through reversibly downstream.
     private func shouldDropMicrophoneChunkDuringSystemAudio(micRMS: Float) -> Bool {
-        guard isSystemAudioServiceRunning && isSystemAudioPlayingNow else { return false }
+        guard isSystemAudioServiceRunning,
+              systemPipeline.isSpeechDetected,
+              isSystemAudioPlayingNow else { return false }
 
         let micIsDeliberatelySpeaking = Self.isMicDominantForSpeakerPriority(
             micLevel: micRMS,
@@ -802,21 +833,12 @@ public final class STTService: ObservableObject {
         )
         guard !micIsDeliberatelySpeaking else { return false }
 
-        flushMicPipelineAfterSustainedSystemAudio(micRMS: micRMS)
+        // Candidate mid-sentence? Keep collecting — dedup handles overlap later.
+        let micHasSpeechInProgress = micPipeline.isSpeechDetected || !micPipeline.speechFrames.isEmpty
+        guard !micHasSpeechInProgress else { return false }
+
         reconcileCandidateLiveTranscriptSuppression()
         return true
-    }
-
-    private func flushMicPipelineAfterSustainedSystemAudio(micRMS: Float) {
-        guard systemAudioConsecutiveActiveChunks >= AppConfig.systemAudioFlushGraceChunks else { return }
-
-        let hasMicConfirmedText = !confirmedMicTranscript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        guard !hasMicConfirmedText && (micPipeline.isSpeechDetected || !micPipeline.speechFrames.isEmpty) else { return }
-
-        micPipeline.flushSpeech()
-        partialTranscript = ""
-        isSpeechDetected = false
-        AppLogger.stt.debug("🎤 Mic flushed — sustained system audio (chunks=\(self.systemAudioConsecutiveActiveChunks) mic=\(String(format: "%.4f", micRMS)) sys=\(String(format: "%.4f", self.systemAudioLevel)))")
     }
 
     private func syncSpeakerSpeechActive() {
@@ -838,7 +860,7 @@ public final class STTService: ObservableObject {
     ///   the result arrives, the result is discarded (stale). Finals are always applied.
     private func transcribe(samples: [Float], isFinal: Bool, source: AudioSource, generation: Int = 0) async {
         let durationSeconds = Double(samples.count) / AppConfig.audioSampleRate
-        guard durationSeconds > 0.3 else { return }
+        guard Self.shouldAttemptTranscription(durationSeconds: durationSeconds) else { return }
 
         let srcName = source == .microphone ? "🎤" : "🔊"
         let turn = turnAssembly(for: source)
@@ -1011,14 +1033,15 @@ public final class STTService: ObservableObject {
                     let similarityToSystem = lastSystemAudioTranscription.map {
                         Self.textSimilarity($0.text, processedText)
                     } ?? 0
-                    if Self.shouldRelabelMicAsInterviewer(
+                    let context = RelabelContext(
                         systemAudioEnabled: isSystemAudioServiceRunning,
                         recentSystemActivity: isSystemAudioRecentlyActiveForAttribution || isSystemAudioFlowing,
                         textSimilarity: similarityToSystem,
                         micRMS: turn.lastSegmentRMS,
                         systemAudioLevel: max(systemAudioLevel, AppConfig.systemAudioEnergyThreshold),
                         confidence: envelope.confidence
-                    ) {
+                    )
+                    if Self.shouldRelabelMicAsInterviewer(context: context) {
                         turn.speakerOverride = .interviewer
                         AppLogger.stt.info("🔄 Mic transcription re-labeled as INTERVIEWER (system audio overlap)")
                     } else {
@@ -1137,24 +1160,22 @@ public final class STTService: ObservableObject {
     private func setPartialTranscript(_ text: String, for source: AudioSource) {
         if source == .microphone {
             // ── Mic partial suppression during speaker speech ─────────────────
-            // The Mac mic physically picks up speaker audio from the speakers
-            // (bleed-through). Neither energy thresholds nor text-similarity can
-            // reliably catch every case: loud bleed-through fools energy checks,
-            // and the mic transcribes faster than the speaker pipeline produces
-            // text for comparison.
+            // The Mac mic picks up speaker audio from the speakers (bleed-through).
             //
-            // Suppress ALL mic partials while the speaker is active. The candidate
-            // pipeline still runs — genuine candidate speech commits as final turns
-            // through the standard text-similarity dedup pipeline (which has the
-            // full speaker transcript to compare against by commit time).
-            // Uses the 2.0s active window to cover natural inter-sentence pauses.
-            let speakerPipelineActive = isSystemAudioServiceRunning && (
-                isSystemAudioPlayingNow ||
-                systemPipeline.isSpeechDetected ||
-                isSystemCloudTranscribing ||
-                isSystemTranscribing ||
-                !speakerPartialTranscript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            )
+            // Old behavior suppressed ALL mic partials whenever ANY system audio
+            // energy was present (2s window) — in a real meeting that is nearly
+            // always, so the candidate's live text never appeared and mic-side
+            // turns looked like "not transcribing at all". Now suppression needs
+            // EVIDENCE, not just energy:
+            //   1. The system pipeline's VAD is actively detecting speech AND the
+            //      mic is not dominant (candidate not deliberately talking over), OR
+            //   2. The mic text overlaps the live speaker transcript (bleed-through
+            //      confirmed by text similarity).
+            // Residual duplicates are still caught at commit time by the standard
+            // text-dedup pipeline.
+            let speakerSpeechConfirmed = isSystemAudioServiceRunning &&
+                systemPipeline.isSpeechDetected &&
+                !Self.isMicDominantForSpeakerPriority(micLevel: micLevel, systemAudioLevel: systemAudioLevel)
 
             let recentSpeakerActivity = isSystemAudioServiceRunning && (
                 isSystemAudioRecentlyActiveForAttribution ||
@@ -1172,7 +1193,7 @@ public final class STTService: ObservableObject {
                 recentSystemActivity: recentSpeakerActivity
             )
 
-            if (speakerPipelineActive || overlapsSpeakerText) && !text.isEmpty {
+            if (speakerSpeechConfirmed || overlapsSpeakerText) && !text.isEmpty {
                 partialTranscript = ""
                 reconcileCandidateLiveTranscriptSuppression()
                 return
@@ -1580,8 +1601,12 @@ public final class STTService: ObservableObject {
         micLevel: Float,
         systemAudioLevel: Float
     ) -> Bool {
+        // Absolute: clear speech-level mic energy — the candidate is talking,
+        // regardless of what the speakers are doing.
         let micHasAbsoluteSpeech = micLevel > AppConfig.vadThreshold * 2.0
-        let micIsDominant = micLevel > systemAudioLevel * 1.5
+        // Relative: 1.2× (was 1.5×) — bleed-through arrives acoustically attenuated,
+        // so a mic level even slightly above system output means a real person at the mic.
+        let micIsDominant = micLevel > systemAudioLevel * 1.2
         return micHasAbsoluteSpeech || micIsDominant
     }
 
@@ -1595,16 +1620,18 @@ public final class STTService: ObservableObject {
         return Double(intersection) / Double(union)
     }
 
-    nonisolated static func shouldRelabelMicAsInterviewer(
-        systemAudioEnabled: Bool,
-        recentSystemActivity: Bool,
-        textSimilarity: Double,
-        micRMS: Float,
-        systemAudioLevel: Float,
-        confidence: Float
-    ) -> Bool {
-        guard systemAudioEnabled else { return false }
-        guard recentSystemActivity else { return false }
+    struct RelabelContext {
+        let systemAudioEnabled: Bool
+        let recentSystemActivity: Bool
+        let textSimilarity: Double
+        let micRMS: Float
+        let systemAudioLevel: Float
+        let confidence: Float
+    }
+
+    nonisolated static func shouldRelabelMicAsInterviewer(context: RelabelContext) -> Bool {
+        guard context.systemAudioEnabled else { return false }
+        guard context.recentSystemActivity else { return false }
 
         // Use a much stricter threshold for non-English languages to prevent
         // false speaker relabeling. Jaccard word-overlap is unreliable for
@@ -1613,15 +1640,15 @@ public final class STTService: ObservableObject {
         let similarityThreshold: Double = isNonEnglish ? 0.92 : 0.72
 
         // Only re-label when text is a near-exact duplicate of system audio (speaker bleed-through)
-        if textSimilarity >= similarityThreshold {
+        if context.textSimilarity >= similarityThreshold {
             return true
         }
 
         // Very conservative energy check: only for extremely quiet mic + very low confidence
         // Disabled for non-English to prevent false positives with lower-confidence multilingual models
         if !isNonEnglish,
-           micRMS <= max(systemAudioLevel * 0.8, AppConfig.systemAudioEnergyThreshold),
-           confidence < 0.50 {
+           context.micRMS <= max(context.systemAudioLevel * 0.8, AppConfig.systemAudioEnergyThreshold),
+           context.confidence < 0.50 {
             return true
         }
 
@@ -1892,6 +1919,10 @@ public final class STTService: ObservableObject {
 
     nonisolated static func isAnyCloudTranscriptionInFlight(micCount: Int, systemCount: Int) -> Bool {
         micCount + systemCount > 0
+    }
+
+    nonisolated static func shouldAttemptTranscription(durationSeconds: Double) -> Bool {
+        durationSeconds + 0.001 >= AppConfig.minPartialAudioSeconds
     }
 
     nonisolated static func inferredSpeaker(

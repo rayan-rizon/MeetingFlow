@@ -52,6 +52,32 @@ final class STTHardeningTests: XCTestCase {
         XCTAssertEqual(delay, AppConfig.cloudTurnCommitDelay, accuracy: 0.001)
     }
 
+    func testTranscriptionDurationGateAcceptsOneLiveChunk() {
+        XCTAssertTrue(STTService.shouldAttemptTranscription(durationSeconds: AppConfig.audioChunkDuration))
+        XCTAssertFalse(STTService.shouldAttemptTranscription(durationSeconds: 0.1))
+    }
+
+    func testSystemAudioSampleConverterDownsamples48kTo16k() {
+        let samples = (0..<480).map(Float.init)
+        let converted = SystemAudioSampleConverter.normalizeTo16kMono(
+            samples,
+            sourceSampleRate: 48_000
+        )
+
+        XCTAssertEqual(converted.count, 160)
+        XCTAssertEqual(converted[0], 0, accuracy: 0.001)
+        XCTAssertEqual(converted[1], 3, accuracy: 0.001)
+        XCTAssertEqual(converted[159], 477, accuracy: 0.001)
+    }
+
+    func testSystemAudioSampleConverterKeeps16kInput() {
+        let samples: [Float] = [0, 0.25, -0.5, 1.0]
+        XCTAssertEqual(
+            SystemAudioSampleConverter.normalizeTo16kMono(samples, sourceSampleRate: 16_000),
+            samples
+        )
+    }
+
     func testSelectedWhisperModelPreferenceWins() {
         let defaults = UserDefaults(suiteName: #function)!
         defer { defaults.removePersistentDomain(forName: #function) }
@@ -76,27 +102,27 @@ final class STTHardeningTests: XCTestCase {
 
     func testMicBleedThroughRuleRequiresRecentSystemActivity() {
         XCTAssertFalse(
-            STTService.shouldRelabelMicAsInterviewer(
+            STTService.shouldRelabelMicAsInterviewer(context: .init(
                 systemAudioEnabled: true,
                 recentSystemActivity: false,
                 textSimilarity: 0.8,
                 micRMS: 0.01,
                 systemAudioLevel: 0.03,
                 confidence: 0.4
-            )
+            ))
         )
     }
 
     func testMicBleedThroughRuleTriggersOnOverlapAndLowConfidence() {
         XCTAssertTrue(
-            STTService.shouldRelabelMicAsInterviewer(
+            STTService.shouldRelabelMicAsInterviewer(context: .init(
                 systemAudioEnabled: true,
                 recentSystemActivity: true,
                 textSimilarity: 0.2,
                 micRMS: 0.003,
                 systemAudioLevel: 0.03,
                 confidence: 0.30
-            )
+            ))
         )
     }
 

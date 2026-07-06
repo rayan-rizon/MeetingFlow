@@ -41,9 +41,9 @@ public final class ResponseManager: ObservableObject {
 
     /// Dismiss the error banner.
     public func dismissError() { lastErrorMessage = nil }
-    
+
     // MARK: - Error Fallback Generation
-    
+
     private static let shortFallbacks: [String] = [
         "I'd be happy to dig into that — give me just a moment.",
         "Got it — let me think about how best to phrase that.",
@@ -67,7 +67,7 @@ public final class ResponseManager: ObservableObject {
 
     private static var fallbackRotationIndex = 0
     private static var reflectiveRotationIndex = 0
-    
+
     /// Generates a natural-sounding, intent-aware fallback phrase to display in the AI response bubble
     /// when the live API fails. This prevents raw error strings from leaking into the conversation UI.
     private static func neutralFallbackForError(turn: ConversationTurn, error: AppError) -> String {
@@ -76,7 +76,7 @@ public final class ResponseManager: ObservableObject {
             reflectiveRotationIndex += 1
             return phrase
         }
-        
+
         let phrase = shortFallbacks[fallbackRotationIndex % shortFallbacks.count]
         fallbackRotationIndex += 1
         return phrase
@@ -89,7 +89,7 @@ public final class ResponseManager: ObservableObject {
     }
 
     // MARK: - Private
-    
+
     private var isSetup = false
 
     // All singletons are lazy so no heavy init happens before they're needed.
@@ -150,7 +150,7 @@ public final class ResponseManager: ObservableObject {
     }
 
     // MARK: - Setup
-    
+
     public func setupOnce() {
         guard !isSetup else { return }
         isSetup = true
@@ -162,7 +162,7 @@ public final class ResponseManager: ObservableObject {
     private func subscribeToTranscriptions() {
         EventBus.shared.subscribeToTranscriptions { [weak self] turn in
             guard let self else { return }
-            
+
             let updateHistory: @MainActor () -> Void = {
                 self.context.addTurn(turn)
                 Task {
@@ -173,7 +173,7 @@ public final class ResponseManager: ObservableObject {
                     await self.generateResponse(for: turn)
                 }
             }
-            
+
             if Thread.isMainThread {
                 MainActor.assumeIsolated {
                     updateHistory()
@@ -211,7 +211,7 @@ public final class ResponseManager: ObservableObject {
         guard words.count >= AppConfig.speculativeMinWords else { return }
         guard !isGenerating else { return }
         guard isOnline else { return }
-        
+
         // Cost guard: disable speculation when hit rate is too low
         speculativeTask = Task { [weak self] in
             guard let self else { return }
@@ -341,80 +341,99 @@ public final class ResponseManager: ObservableObject {
         if let latestPrimaryResponse {
             currentResponse = latestPrimaryResponse
         }
-        
+
         // Temporarily remove from cache to ensure fresh hit
         Task {
             await cache.remove(question: lastTurn.text, profile: profile, category: lastTurn.questionCategory, policy: policy)
         }
-        
+
         let responseId = UUID()
         clearStreamingTask?.cancel()
         clearStreamingTask = nil
         isGenerating = true
         streamingText = ""
         EventBus.shared.publish(.responseGenerationStarted(responseId: responseId))
-        
-        generationTask = Task {
-            let prompt = context.buildPrompt(for: lastTurn, policy: policy)
-            let systemInstruction = context.buildSystemInstruction()
-            let start = Date()
-            let temperature = Self.temperatureForMeetingType(profile.meetingType)
-            
-            do {
-                guard SubscriptionService.shared.canStartBillableRequest else {
-                    throw AppError.rateLimitExceeded(
-                        retryAfter: 60,
-                        message: "Monthly AI usage exhausted for the current plan."
-                    )
-                }
 
-                let model = selectedPrimaryModel()
-                self.primaryRequestsThisSession += 1
-                // Ask for a fresh take — naturally, not with meta-instructions
-                let regeneratePrompt = prompt + "\n\n(Give a fresh response to this — approach it from a slightly different angle or emphasis while staying equally strong and genuine.)"
-                let altText = try await apiClient.generateResponse(
-                    prompt: regeneratePrompt,
-                    systemInstruction: systemInstruction,
-                    model: model,
-                    temperature: min(temperature + 0.08, 1.0),
-                    maxOutputTokens: policy.maxOutputTokens
-                )
-                let usage = await apiClient.consumeLatestTokenUsage()
-                
-                let response = AIResponse(
-                    id: responseId,
-                    text: altText,
-                    questionText: lastTurn.text,
-                    model: model,
-                    confidence: 0.85,
-                    questionCategory: lastTurn.questionCategory,
-                    inputTokens: usage?.promptTokenCount ?? 0,
-                    outputTokens: usage?.candidatesTokenCount ?? 0,
-                    latencyMs: Int(Date().timeIntervalSince(start) * 1000)
-                )
-                
-                await deliver(response: response, streaming: false)
-                
-            } catch is CancellationError {
-                await MainActor.run {
-                    self.isGenerating = false
-                    self.streamingQuestionText = nil
-                    self.streamingText = ""
-                }
-            } catch let error as AppError {
-                await handlePrimaryError(error, for: lastTurn, responseId: responseId, start: start, context: "ResponseManager.regenerate")
-            } catch {
-                let appError = AppError.requestFailed(statusCode: 0, body: error.localizedDescription)
-                await handlePrimaryError(appError, for: lastTurn, responseId: responseId, start: start, context: "ResponseManager.regenerate")
-            }
+        generationTask = Task {
+            await executeRegeneration(for: lastTurn, policy: policy, profile: profile, responseId: responseId)
         }
+    }
+
+    private func executeRegeneration(
+        for lastTurn: ConversationTurn,
+        policy: AdaptiveResponsePolicy,
+        profile: UserProfile,
+        responseId: UUID
+    ) async {
+        let prompt = context.buildPrompt(for: lastTurn, policy: policy)
+        let systemInstruction = context.buildSystemInstruction()
+        let start = Date()
+        let temperature = Self.temperatureForMeetingType(profile.meetingType)
+
+        do {
+            try await performRegenerationAPIRequest(
+                lastTurn: lastTurn,
+                policy: policy,
+                prompt: prompt,
+                systemInstruction: systemInstruction,
+                temperature: temperature,
+                start: start,
+                responseId: responseId
+            )
+        } catch {
+            await handleGenerationError(error, for: lastTurn, responseId: responseId, start: start, context: "ResponseManager.regenerate")
+        }
+    }
+
+    private func performRegenerationAPIRequest(
+        lastTurn: ConversationTurn,
+        policy: AdaptiveResponsePolicy,
+        prompt: String,
+        systemInstruction: String,
+        temperature: Double,
+        start: Date,
+        responseId: UUID
+    ) async throws {
+        guard SubscriptionService.shared.canStartBillableRequest else {
+            throw AppError.rateLimitExceeded(
+                retryAfter: 60,
+                message: "Monthly AI usage exhausted for the current plan."
+            )
+        }
+
+        let model = selectedPrimaryModel()
+        self.primaryRequestsThisSession += 1
+        // Ask for a fresh take — naturally, not with meta-instructions
+        let regeneratePrompt = prompt + "\n\n(Give a fresh response to this — approach it from a slightly different angle or emphasis while staying equally strong and genuine.)"
+        let altText = try await apiClient.generateResponse(
+            prompt: regeneratePrompt,
+            systemInstruction: systemInstruction,
+            model: model,
+            temperature: min(temperature + 0.08, 1.0),
+            maxOutputTokens: policy.maxOutputTokens
+        )
+        let usage = await apiClient.consumeLatestTokenUsage()
+
+        let response = AIResponse(
+            id: responseId,
+            text: altText,
+            questionText: lastTurn.text,
+            model: model,
+            confidence: 0.85,
+            questionCategory: lastTurn.questionCategory,
+            inputTokens: usage?.promptTokenCount ?? 0,
+            outputTokens: usage?.candidatesTokenCount ?? 0,
+            latencyMs: Int(Date().timeIntervalSince(start) * 1000)
+        )
+
+        await deliver(response: response, streaming: false)
     }
 
     public func generateResponse(for turn: ConversationTurn) async {
         // Only respond to usable interviewer turns. The prompt/policy decides whether
         // the reply should be a full answer or a brief conversational response.
-        guard turn.speaker == .interviewer, turn.isUsable else { 
-            return 
+        guard turn.speaker == .interviewer, turn.isUsable else {
+            return
         }
 
         generationTask?.cancel()
@@ -443,53 +462,69 @@ public final class ResponseManager: ObservableObject {
         let policy = Self.responsePolicy(for: turn, profile: profile)
 
         do {
-            // 1. Cache lookup FIRST (instant — no delay for cached responses)
-            if await deliverCachedResponseIfAvailable(
-                for: turn,
-                responseId: responseId,
-                start: start,
-                profile: profile,
-                policy: policy
-            ) {
+            if await tryDeliverFastResponse(for: turn, responseId: responseId, start: start, profile: profile, policy: policy) {
                 return
             }
-            await PerformanceProfiler.shared.recordCacheAccess(hit: false)
-
-            // 2. Speculative response check (generated from partial transcription)
-            if await deliverSpeculativeResponseIfAvailable(
-                for: turn,
-                responseId: responseId,
-                start: start,
-                profile: profile
-            ) {
-                return
-            }
-
-            // 3. Offline template fallback
-            if !isOnline {
-                await deliverTemplateResponse(for: turn, responseId: responseId, start: start)
-                return
-            }
-
-            // 4. Live Gemini streaming
-            try Task.checkCancellation()
-            guard SubscriptionService.shared.canStartBillableRequest else {
-                throw AppError.rateLimitExceeded(
-                    retryAfter: 60,
-                    message: "Monthly AI usage exhausted for the current plan."
-                )
-            }
-            await streamFromGemini(for: turn, responseId: responseId, start: start, profile: profile, policy: policy)
-
-        } catch is CancellationError {
-            self.isGenerating = false
-            self.streamingQuestionText = nil
-        } catch let error as AppError {
-            await handlePrimaryError(error, for: turn, responseId: responseId, start: start, context: "ResponseManager.generate")
+            try await executeLiveGeminiStreaming(turn: turn, responseId: responseId, start: start, profile: profile, policy: policy)
         } catch {
-            let appError = AppError.requestFailed(statusCode: 0, body: error.localizedDescription)
-            await handlePrimaryError(appError, for: turn, responseId: responseId, start: start, context: "ResponseManager.generate")
+            await handleGenerationError(error, for: turn, responseId: responseId, start: start, context: "ResponseManager.generate")
         }
+    }
+
+    private func executeLiveGeminiStreaming(
+        turn: ConversationTurn,
+        responseId: UUID,
+        start: Date,
+        profile: UserProfile,
+        policy: AdaptiveResponsePolicy
+    ) async throws {
+        // 4. Live Gemini streaming
+        try Task.checkCancellation()
+        guard SubscriptionService.shared.canStartBillableRequest else {
+            throw AppError.rateLimitExceeded(
+                retryAfter: 60,
+                message: "Monthly AI usage exhausted for the current plan."
+            )
+        }
+        await streamFromGemini(for: turn, responseId: responseId, start: start, profile: profile, policy: policy)
+    }
+
+    private func tryDeliverFastResponse(
+        for turn: ConversationTurn,
+        responseId: UUID,
+        start: Date,
+        profile: UserProfile,
+        policy: AdaptiveResponsePolicy
+    ) async -> Bool {
+        // 1. Cache lookup FIRST (instant — no delay for cached responses)
+        if await deliverCachedResponseIfAvailable(
+            for: turn,
+            responseId: responseId,
+            start: start,
+            profile: profile,
+            policy: policy
+        ) {
+            return true
+        }
+        await PerformanceProfiler.shared.recordCacheAccess(hit: false)
+
+        // 2. Speculative response check (generated from partial transcription)
+        if await deliverSpeculativeResponseIfAvailable(
+            for: turn,
+            responseId: responseId,
+            start: start,
+            profile: profile
+        ) {
+            return true
+        }
+
+        // 3. Offline template fallback
+        if !isOnline {
+            await deliverTemplateResponse(for: turn, responseId: responseId, start: start)
+            return true
+        }
+
+        return false
     }
 
     private func deliverCachedResponseIfAvailable(
@@ -571,13 +606,7 @@ public final class ResponseManager: ObservableObject {
         let temperature = Self.temperatureForMeetingType(profile.meetingType)
 
         do {
-            let model = selectedStreamModel(for: turn)
-        let liveTokenBudget = ResponseStreamingBudget.liveTokenBudget(
-            for: model,
-            policy: policy,
-            category: turn.questionCategory
-        )
-            let request = StreamingGenerationRequest(
+            try await executeStreamAPIRequest(
                 turn: turn,
                 responseId: responseId,
                 start: start,
@@ -585,48 +614,102 @@ public final class ResponseManager: ObservableObject {
                 policy: policy,
                 prompt: prompt,
                 systemInstruction: systemInstruction,
-                model: model,
-                temperature: temperature,
-                liveTokenBudget: liveTokenBudget
+                temperature: temperature
             )
-            let stream = await openGeminiStream(request: request)
-            let consumedState = try await consumeInitialStreamState(from: stream, request: request)
-
-            guard let streamState = try await recoverStreamStateOrFallback(consumedState, request: request) else {
-                await deliverTemplateResponse(for: turn, responseId: responseId, start: start)
-                return
-            }
-
-            guard !streamState.fullText.isEmpty else {
-                await deliverTemplateResponse(for: turn, responseId: responseId, start: start)
-                return
-            }
-
-            let metrics = await consumeStreamUsageMetrics(streamState: streamState, request: request)
-            guard let processed = await validateAndRefineStreamResponse(
-                streamState.fullText,
-                request: request,
-                streamTimedOut: streamState.streamTimedOut
-            ) else {
-                await deliverTemplateResponse(for: turn, responseId: responseId, start: start)
-                return
-            }
-
-            await deliverCompletedStreamResponse(
-                processed,
-                streamState: streamState,
-                metrics: metrics,
-                request: request
-            )
-        } catch is CancellationError {
-            self.isGenerating = false
-            self.streamingQuestionText = nil
-            self.streamingText = ""
-        } catch let error as AppError {
-            await handlePrimaryError(error, for: turn, responseId: responseId, start: start, context: "ResponseManager.stream")
         } catch {
+            await handleGenerationError(error, for: turn, responseId: responseId, start: start, context: "ResponseManager.stream")
+        }
+    }
+
+    private func executeStreamAPIRequest(
+        turn: ConversationTurn,
+        responseId: UUID,
+        start: Date,
+        profile: UserProfile,
+        policy: AdaptiveResponsePolicy,
+        prompt: String,
+        systemInstruction: String,
+        temperature: Double
+    ) async throws {
+        let model = selectedStreamModel(for: turn)
+        let liveTokenBudget = ResponseStreamingBudget.liveTokenBudget(
+            for: model,
+            policy: policy,
+            category: turn.questionCategory
+        )
+        let request = StreamingGenerationRequest(
+            turn: turn,
+            responseId: responseId,
+            start: start,
+            profile: profile,
+            policy: policy,
+            prompt: prompt,
+            systemInstruction: systemInstruction,
+            model: model,
+            temperature: temperature,
+            liveTokenBudget: liveTokenBudget
+        )
+
+        let success = try await tryProcessLiveStream(request: request, turn: turn, responseId: responseId, start: start)
+        if !success {
+            await deliverTemplateResponse(for: turn, responseId: responseId, start: start)
+        }
+    }
+
+    /// Attempts to process the live stream. Returns false if it should fall back to a template response.
+    private func tryProcessLiveStream(
+        request: StreamingGenerationRequest,
+        turn: ConversationTurn,
+        responseId: UUID,
+        start: Date
+    ) async throws -> Bool {
+        let stream = await openGeminiStream(request: request)
+        let consumedState = try await consumeInitialStreamState(from: stream, request: request)
+
+        guard let streamState = try await recoverStreamStateOrFallback(consumedState, request: request) else {
+            return false
+        }
+
+        guard !streamState.fullText.isEmpty else {
+            return false
+        }
+
+        let metrics = await consumeStreamUsageMetrics(streamState: streamState, request: request)
+        guard let processed = await validateAndRefineStreamResponse(
+            streamState.fullText,
+            request: request,
+            streamTimedOut: streamState.streamTimedOut
+        ) else {
+            return false
+        }
+
+        await deliverCompletedStreamResponse(
+            processed,
+            streamState: streamState,
+            metrics: metrics,
+            request: request
+        )
+        return true
+    }
+
+    private func handleGenerationError(
+        _ error: Error,
+        for turn: ConversationTurn,
+        responseId: UUID,
+        start: Date,
+        context: StaticString
+    ) async {
+        if error is CancellationError {
+            await MainActor.run {
+                self.isGenerating = false
+                self.streamingQuestionText = nil
+                self.streamingText = ""
+            }
+        } else if let appError = error as? AppError {
+            await handlePrimaryError(appError, for: turn, responseId: responseId, start: start, context: context)
+        } else {
             let appError = AppError.requestFailed(statusCode: 0, body: error.localizedDescription)
-            await handlePrimaryError(appError, for: turn, responseId: responseId, start: start, context: "ResponseManager.stream")
+            await handlePrimaryError(appError, for: turn, responseId: responseId, start: start, context: context)
         }
     }
 
@@ -786,7 +869,7 @@ public final class ResponseManager: ObservableObject {
         guard initialState.streamTimedOut else { return initialState }
 
         var state = initialState
-        state.fullText = Self.truncateToLastCompleteSentence(state.fullText)
+        state.fullText = ResponseTextProcessor.truncateToLastCompleteSentence(state.fullText)
 
         if isStreamTextCutOffAfterTimeout(state.fullText, policy: request.policy) {
             AppLogger.ai.warning("Timed-out stream appears cut off. Attempting non-stream recovery.")
@@ -918,7 +1001,7 @@ public final class ResponseManager: ObservableObject {
         request: StreamingGenerationRequest
     ) async -> StreamRecoveryOutcome {
         var state = initialState
-        state.fullText = Self.truncateToLastCompleteSentence(state.fullText)
+        state.fullText = ResponseTextProcessor.truncateToLastCompleteSentence(state.fullText)
         let words = state.fullText.split(whereSeparator: { $0.isWhitespace })
 
         guard words.count < 40 else {
@@ -1082,7 +1165,7 @@ public final class ResponseManager: ObservableObject {
             }
         }
 
-        if Self.isAmbiguousFollowUpQuestion(request.turn.text),
+        if ResponseTextProcessor.isAmbiguousFollowUpQuestion(request.turn.text),
            fullText.split(whereSeparator: { $0.isWhitespace }).count < 18 {
             AppLogger.ai.warning("Ambiguous follow-up produced a too-short reply. Attempting continuation retry.")
             if let retried = await qualityRetry(request: request, forceRelevance: true, forceContinuation: true) {
@@ -1125,7 +1208,7 @@ public final class ResponseManager: ObservableObject {
         }
 
         if ResponseQualityValidator.hasSelfFocusedClientCallOpening(fullText) {
-            fullText = Self.reframeClientCallOpening(fullText)
+            fullText = ResponseTextProcessor.reframeClientCallOpening(fullText)
         }
 
         return fullText
@@ -1138,15 +1221,15 @@ public final class ResponseManager: ObservableObject {
         var fullText = initialText
 
         if request.profile.meetingType == .clientCall {
-            fullText = Self.ensureClientCallClientFirst(fullText)
+            fullText = ResponseTextProcessor.ensureClientCallClientFirst(fullText)
         }
         if request.profile.meetingType == .interview,
            request.turn.utteranceIntent == .question,
            request.turn.questionCategory != .smallTalk {
-            fullText = Self.ensureInterviewMinimumDepth(fullText, question: request.turn.text, minWords: 55)
+            fullText = ResponseTextProcessor.ensureInterviewMinimumDepth(fullText, question: request.turn.text, minWords: 55)
         }
-        if Self.isAmbiguousFollowUpQuestion(request.turn.text) {
-            fullText = Self.ensureAmbiguousFollowUpGrounded(fullText, priorResponse: responseHistory.last?.text)
+        if ResponseTextProcessor.isAmbiguousFollowUpQuestion(request.turn.text) {
+            fullText = ResponseTextProcessor.ensureAmbiguousFollowUpGrounded(fullText, priorResponse: responseHistory.last?.text)
         }
 
         return fullText
@@ -1163,21 +1246,6 @@ public final class ResponseManager: ObservableObject {
 
         let sanitizedRetry = ResponseOutputSanitizer.sanitize(retried)
         return ResponseQualityValidator.hasTextIntegrityIssues(sanitizedRetry) ? initialText : sanitizedRetry
-    }
-
-    /// Truncate text to the last complete sentence for clean partial delivery.
-    private nonisolated static func truncateToLastCompleteSentence(_ text: String) -> String {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return trimmed }
-
-        // Find last sentence-ending punctuation
-        let sentenceEnders: [Character] = [".", "!", "?"]
-        if let lastIndex = trimmed.lastIndex(where: { sentenceEnders.contains($0) }) {
-            return String(trimmed[...lastIndex])
-        }
-
-        // No sentence ender found — return as-is
-        return trimmed
     }
 
     private func recoverIncompleteStream(
@@ -1247,7 +1315,7 @@ public final class ResponseManager: ObservableObject {
 
         // Show user-facing error banner
         lastErrorMessage = error.userFacingMessage
-        
+
         // Show explicit system error in the AI response bubble instead of generic fallback
         await deliverErrorResponse(for: turn, responseId: responseId, start: start, error: error)
 
@@ -1269,7 +1337,7 @@ public final class ResponseManager: ObservableObject {
         error: AppError
     ) async {
         let profile = ProfileManager.shared.activeProfile
-        let fallback = Self.fallbackTextForInvalidOutput(turn: turn)
+        let fallback = ResponseTextProcessor.fallbackTextForInvalidOutput(turn: turn)
         let msg = finalizedResponseText(for: turn, profile: profile, text: fallback)
         let response = AIResponse(
             id: responseId,
@@ -1312,80 +1380,16 @@ public final class ResponseManager: ObservableObject {
     // MARK: - Response Delivery
 
     private func finalizedResponseText(for turn: ConversationTurn, profile: UserProfile, text: String) -> String {
-        Self.finalizedResponseTextForDelivery(
-            for: turn,
+        let context = ResponsePostProcessContext(
+            generatedText: text,
+            turn: turn,
             profile: profile,
-            text: text,
             priorResponse: responseHistory.last?.text
         )
+        return ResponseTextProcessor.finalizeText(context: context)
     }
 
-    nonisolated static func finalizedResponseTextForDelivery(
-        for turn: ConversationTurn,
-        profile: UserProfile,
-        text: String,
-        priorResponse: String?
-    ) -> String {
-        let rawInvalid = isInvalidGeneratedOutput(text)
-        var output = ResponseOutputSanitizer.sanitize(text).trimmingCharacters(in: .whitespacesAndNewlines)
-        if rawInvalid || isInvalidGeneratedOutput(output) {
-            output = fallbackTextForInvalidOutput(turn: turn)
-        }
-        if profile.meetingType == .clientCall {
-            output = Self.ensureClientCallClientFirst(output)
-            output = Self.ensureClientCallPlainLanguage(output, question: turn.text)
-        }
-        if profile.meetingType == .interview,
-           turn.utteranceIntent == .question,
-           turn.questionCategory != .smallTalk {
-            output = Self.ensureInterviewMinimumDepth(output, question: turn.text, minWords: 55)
-        }
-        if Self.isAmbiguousFollowUpQuestion(turn.text) {
-            output = Self.ensureAmbiguousFollowUpGrounded(output, priorResponse: priorResponse)
-        }
-        return output
-    }
 
-    nonisolated static func fallbackTextForInvalidOutput(turn: ConversationTurn) -> String {
-        if AdaptiveResponsePolicy.isReflectiveFollowUp(turn.text) {
-            return "I'm happy to dive deeper into any of these areas. What would be most helpful to explore next?"
-        }
-
-        let lowered = turn.text.lowercased()
-        if turn.questionCategory == .roleplay ||
-            lowered.contains("pretend") ||
-            lowered.contains("role-play") ||
-            lowered.contains("unhappy customer") ||
-            lowered.contains("customer who's unhappy") {
-            return """
-            I would start by acknowledging the concern clearly and calmly, then ask one or two questions to understand what went wrong from the customer's point of view. I would avoid defending the product too early. Once I understood the impact, I would restate the issue, offer the next concrete step, and set a clear follow-up expectation so the customer feels heard and sees progress.
-            """
-        }
-
-        if turn.questionCategory == .technical {
-            return "I would first clarify the constraints and the expected outcome, then isolate the biggest risk before proposing a solution. From there I would explain the trade-offs, validate the approach with a small test or measurement, and communicate the next step clearly so the team can move forward without guessing."
-        }
-
-        return "I'd be happy to dig into that — give me just a moment."
-    }
-
-    nonisolated static func isInvalidGeneratedOutput(_ text: String) -> Bool {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return true }
-
-        let patterns = [
-            #"^\s*error:"#,
-            #"^\s*\[[A-Z0-9_ -]*(ERROR|FAILED|FAILURE|TIMEOUT|RATE_LIMIT)[A-Z0-9_ -]*\]\s*:"#,
-            #"^\s*:?\s*No response from .*API"#,
-            #"^\s*:?\s*Request failed:"#,
-            #"^\s*:?\s*API Error:"#,
-            #"^\s*:?\s*Gemini API Error:"#
-        ]
-
-        return patterns.contains { pattern in
-            trimmed.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
-        }
-    }
 
     private func deliver(response: AIResponse, streaming: Bool) async {
         // Force the UI to have the definitive final text so that cache hits,
@@ -1400,7 +1404,7 @@ public final class ResponseManager: ObservableObject {
         responseHistory.append(response)
         isGenerating = false
         streamingQuestionText = nil
-        
+
         // Calculate dynamic delay based on word count (8ms per word + buffer)
         let wordCount = deliveredPreviewText.split(whereSeparator: { $0.isWhitespace }).count
         let revealMs = wordCount * 6
@@ -1779,117 +1783,6 @@ public final class ResponseManager: ObservableObject {
         error.requiresOfflineFallback || !isOnline
     }
 
-    nonisolated static func isAmbiguousFollowUpQuestion(_ text: String) -> Bool {
-        let lowered = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return lowered.contains("other thing") ||
-            lowered.contains("what about the other") ||
-            lowered == "and?" ||
-            lowered == "so?" ||
-            lowered == "what about that?"
-    }
-
-    nonisolated static func ensureInterviewMinimumDepth(_ text: String, question: String, minWords: Int) -> String {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let words = trimmed.split(whereSeparator: { $0.isWhitespace }).count
-        guard words < minWords else { return trimmed }
-
-        let questionHint = question.lowercased().contains("distributed")
-            ? "In practice, I focus on keeping distributed components observable, failure-tolerant, and easy for the team to operate."
-            : "In practice, I make the trade-offs explicit early, validate with measurable outcomes, and align the team on execution details."
-        return "\(trimmed) \(questionHint)"
-    }
-
-    nonisolated static func ensureAmbiguousFollowUpGrounded(_ text: String, priorResponse: String?) -> String {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let words = trimmed.split(whereSeparator: { $0.isWhitespace }).count
-        if words >= 14 && trimmed.lowercased().contains("other") {
-            return trimmed
-        }
-
-        let priorSnippet: String
-        if let prior = priorResponse, !prior.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            let sentence = prior.split(whereSeparator: { ".!?".contains($0) }).first.map(String.init) ?? prior
-            priorSnippet = sentence.trimmingCharacters(in: .whitespacesAndNewlines)
-        } else {
-            priorSnippet = "the previous point"
-        }
-
-        return "The other thing I'd add is a practical follow-through on \(priorSnippet.lowercased()): define the next step, owner, and success signal so it translates into action."
-    }
-
-    nonisolated static func ensureClientCallClientFirst(_ text: String) -> String {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return trimmed }
-
-        let firstSentence = trimmed
-            .split(whereSeparator: { ".!?".contains($0) })
-            .first?
-            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let normalizedFirst = firstSentence
-            .lowercased()
-            .replacingOccurrences(of: "’", with: "'")
-
-        let startsSelfFocused = normalizedFirst.hasPrefix("i ") ||
-            normalizedFirst.hasPrefix("i'") ||
-            normalizedFirst.hasPrefix("my ") ||
-            normalizedFirst.hasPrefix("in my experience")
-
-        guard startsSelfFocused else { return trimmed }
-        return reframeClientCallOpening(trimmed)
-    }
-
-    nonisolated static func ensureClientCallPlainLanguage(_ text: String, question: String) -> String {
-        var output = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !output.isEmpty else { return output }
-
-        let prompt = question.lowercased()
-
-        func replace(_ pattern: String, with replacement: String, allowedBy allowedTerms: [String]) {
-            guard !allowedTerms.contains(where: { prompt.contains($0.lowercased()) }) else { return }
-            guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return }
-            let range = NSRange(output.startIndex..., in: output)
-            output = regex.stringByReplacingMatches(in: output, range: range, withTemplate: replacement)
-        }
-
-        replace(#"\blow[- ]latency\b"#, with: "fast", allowedBy: ["latency"])
-        replace(#"\bhigh[- ]throughput\b"#, with: "high-capacity", allowedBy: ["throughput"])
-        replace(#"\bmicroservices architecture\b"#, with: "a set of smaller services", allowedBy: ["microservices"])
-        replace(#"\bdistributed tracing\b"#, with: "request tracking", allowedBy: ["distributed tracing"])
-        replace(#"\bevent[- ]driven\b"#, with: "event-based", allowedBy: ["event-driven"])
-        replace(#"\bmicroservices\b"#, with: "smaller services", allowedBy: ["microservices"])
-        replace(#"\bkafka\b"#, with: "the message system", allowedBy: ["kafka"])
-        replace(#"\bkubernetes\b"#, with: "the hosting setup", allowedBy: ["kubernetes"])
-        replace(#"\bredis\b"#, with: "the fast cache", allowedBy: ["redis"])
-        replace(#"\bcassandra\b"#, with: "the data store", allowedBy: ["cassandra"])
-        replace(#"\bgraphql\b"#, with: "the query layer", allowedBy: ["graphql"])
-        replace(#"\blatency\b"#, with: "response time", allowedBy: ["latency"])
-        replace(#"\bthroughput\b"#, with: "traffic capacity", allowedBy: ["throughput"])
-        replace(#"\bsharding\b"#, with: "data splitting", allowedBy: ["sharding"])
-        replace(#"\bcqrs\b"#, with: "separate read and write paths", allowedBy: ["cqrs"])
-        replace(#"\bsaga\b"#, with: "multi-step recovery plan", allowedBy: ["saga"])
-        replace(#"\bgrpc\b"#, with: "service-to-service calls", allowedBy: ["grpc"])
-        replace(#"\bterraform\b"#, with: "the infrastructure setup", allowedBy: ["terraform"])
-        replace(#"\bhelm\b"#, with: "deployment packaging", allowedBy: ["helm"])
-        replace(#"\bistio\b"#, with: "service traffic controls", allowedBy: ["istio"])
-
-        return output
-    }
-
-    nonisolated static func reframeClientCallOpening(_ text: String) -> String {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return trimmed }
-
-        let opener = "Absolutely — the key thing for your situation is keeping the outcome practical and reliable."
-        if let firstStop = trimmed.firstIndex(where: { ".!?".contains($0) }) {
-            let remainderStart = trimmed.index(after: firstStop)
-            let remainder = trimmed[remainderStart...].trimmingCharacters(in: .whitespacesAndNewlines)
-            if remainder.isEmpty {
-                return opener
-            }
-            return "\(opener) \(remainder)"
-        }
-        return opener
-    }
 
     func replaceStateForTesting(
         currentResponse: AIResponse?,

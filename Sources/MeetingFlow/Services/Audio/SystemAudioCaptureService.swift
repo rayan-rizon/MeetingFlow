@@ -253,7 +253,7 @@ private final class SystemAudioStreamOutput: NSObject, SCStreamOutput, @unchecke
                     }
                 }
             }
-            onSamples(floatSamples)
+            emitNormalized(floatSamples, sourceSampleRate: asbd.pointee.mSampleRate)
 
         } else if bitsPerChannel == 16 {
             let bytesPerFrame = 2 * max(1, channelCount)
@@ -274,10 +274,48 @@ private final class SystemAudioStreamOutput: NSObject, SCStreamOutput, @unchecke
                     }
                 }
             }
-            onSamples(floatSamples)
+            emitNormalized(floatSamples, sourceSampleRate: asbd.pointee.mSampleRate)
 
         } else {
             AppLogger.audio.warning("🔊 SCK: Unsupported bit depth: \(bitsPerChannel)")
         }
+    }
+
+    private func emitNormalized(_ monoSamples: [Float], sourceSampleRate: Double) {
+        let normalized = SystemAudioSampleConverter.normalizeTo16kMono(
+            monoSamples,
+            sourceSampleRate: sourceSampleRate
+        )
+        guard !normalized.isEmpty else { return }
+        onSamples(normalized)
+    }
+}
+
+enum SystemAudioSampleConverter {
+    static func normalizeTo16kMono(_ samples: [Float], sourceSampleRate: Double) -> [Float] {
+        guard !samples.isEmpty, sourceSampleRate > 0 else { return [] }
+
+        let targetRate = AppConfig.audioSampleRate
+        guard abs(sourceSampleRate - targetRate) > 0.5 else {
+            return samples
+        }
+
+        return resample(samples, fromRate: sourceSampleRate, toRate: targetRate)
+    }
+
+    private static func resample(_ input: [Float], fromRate: Double, toRate: Double) -> [Float] {
+        let ratio = toRate / fromRate
+        let outputLength = max(1, Int((Double(input.count) * ratio).rounded()))
+        var output = [Float](repeating: 0, count: outputLength)
+
+        for i in output.indices {
+            let sourceIndex = Double(i) / ratio
+            let left = min(Int(sourceIndex), input.count - 1)
+            let right = min(left + 1, input.count - 1)
+            let fraction = Float(sourceIndex - Double(left))
+            output[i] = input[left] * (1 - fraction) + input[right] * fraction
+        }
+
+        return output
     }
 }

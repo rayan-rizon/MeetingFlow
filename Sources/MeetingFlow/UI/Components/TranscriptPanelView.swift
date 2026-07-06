@@ -405,22 +405,22 @@ private struct TranscriptBubble: View {
                 .multilineTextAlignment(isInterviewer ? .leading : .trailing)
                 .lineSpacing(4)
                 .textSelection(.enabled)
-                .foregroundStyle(.primary.opacity(0.9))
+                .foregroundStyle(.primary.opacity(colorScheme == .light ? 0.92 : 0.90))
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
                 .background(
                     ZStack {
                         // 1. Foundation
                         RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(colorScheme == .dark ? Color.black.opacity(0.32) : Color.white.opacity(0.50))
+                            .fill(colorScheme == .dark ? Color.black.opacity(0.32) : Color.white.opacity(0.62))
                         
                         // 2. Tint reflection
                         RoundedRectangle(cornerRadius: 14, style: .continuous)
                             .fill(isInterviewer 
-                                ? Color.blue.opacity(colorScheme == .light ? 0.15 : 0.12) 
-                                : Color.green.opacity(colorScheme == .light ? 0.20 : 0.10))
+                                ? Color.blue.opacity(colorScheme == .light ? 0.13 : 0.12)
+                                : Color.green.opacity(colorScheme == .light ? 0.16 : 0.10))
                         
-                        // 3. Glass material
+                        // 3. Light glass material, balanced with a solid foundation for readability
                         RoundedRectangle(cornerRadius: 14, style: .continuous)
                             .fill(.thinMaterial)
                         
@@ -607,7 +607,7 @@ private struct LiveTranscriptBubble: View {
                             speed: 0.03, // Extra fast for live feel
                             multilineAlignment: isInterviewer ? .leading : .trailing
                         )
-                        .foregroundStyle(.primary.opacity(0.80))
+                        .foregroundStyle(.primary.opacity(colorScheme == .light ? 0.90 : 0.82))
                         .padding(.horizontal, 16)
                         .padding(.vertical, 12)
                         .opacity((hasText || showTextGracePeriod) ? 1 : 0)
@@ -658,13 +658,13 @@ private struct LiveTranscriptBubble: View {
                         ZStack {
                             // 1. Foundation
                             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .fill(colorScheme == .dark ? Color.black.opacity(0.32) : Color.white.opacity(0.05))
-                            
+                                .fill(colorScheme == .dark ? Color.black.opacity(0.32) : Color.white.opacity(0.58))
+
                             // 2. Tint reflection
                             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .fill(isInterviewer 
-                                    ? Color.blue.opacity(colorScheme == .light ? 0.04 : 0.05) 
-                                    : Color.green.opacity(colorScheme == .light ? 0.06 : 0.04))
+                                .fill(isInterviewer
+                                    ? Color.blue.opacity(colorScheme == .light ? 0.11 : 0.05)
+                                    : Color.green.opacity(colorScheme == .light ? 0.13 : 0.04))
                             
                             // 3. Glass material
                             RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -686,9 +686,9 @@ private struct LiveTranscriptBubble: View {
                             // Tinted Border
                             RoundedRectangle(cornerRadius: 14, style: .continuous)
                                 .strokeBorder(
-                                    isInterviewer 
-                                        ? Color.blue.opacity(colorScheme == .light ? 0.15 : 0.08) 
-                                        : Color.green.opacity(colorScheme == .light ? 0.20 : 0.08),
+                                    isInterviewer
+                                        ? Color.blue.opacity(colorScheme == .light ? 0.38 : 0.08)
+                                        : Color.green.opacity(colorScheme == .light ? 0.42 : 0.08),
                                     lineWidth: 0.4
                                 )
                         }

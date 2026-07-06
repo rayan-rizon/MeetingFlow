@@ -321,37 +321,88 @@ struct CodePanelView: View {
 
     private var noCodeFoundView: some View {
         VStack(spacing: 12) {
-            if let thumbnail = viewModel.captureThumbnail {
-                Image(nsImage: thumbnail)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(maxHeight: 110)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                    .opacity(0.85)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8)
-                            .stroke(Color.primary.opacity(0.1), lineWidth: 1)
-                    )
-            }
+            HStack(alignment: .top, spacing: 12) {
+                if let thumbnail = viewModel.captureThumbnail {
+                    Image(nsImage: thumbnail)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(maxHeight: 110)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .opacity(0.85)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8)
+                                .stroke(Color.primary.opacity(0.1), lineWidth: 1)
+                        )
+                }
 
-            VStack(spacing: 6) {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 22))
-                    .foregroundStyle(.green)
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 13))
+                            .foregroundStyle(.green)
+                        Text("Screen Context Saved")
+                            .font(.system(size: 12, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.primary)
+                    }
 
-                Text("Screen Context Saved")
-                    .font(.system(size: 12, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.primary)
+                    Text("No coding problem detected. The AI will use this context in its next answers.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
 
-                Text("No code detected — saved the screen context for the AI.")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 24)
+                    // What the AI actually saw — so "saved context" isn't a black box.
+                    if !viewModel.screenContext.isEmpty {
+                        Text(viewModel.screenContext)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.primary.opacity(0.8))
+                            .lineSpacing(3)
+                            .lineLimit(4)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 8)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Color.primary.opacity(0.05))
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                    }
+
+                    HStack(spacing: 8) {
+                        Button {
+                            viewModel.captureAndAnalyze()
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "camera")
+                                Text("Recapture")
+                            }
+                            .font(.system(size: 10, weight: .semibold, design: .rounded))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(Color.cyan.opacity(0.15))
+                            .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                viewModel.dismiss()
+                            }
+                        } label: {
+                            Text("Close")
+                                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(Color.primary.opacity(0.06))
+                                .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.top, 2)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .frame(maxWidth: .infinity, minHeight: 150)
-        .padding(.vertical, 16)
+        .frame(maxWidth: .infinity, minHeight: 150, alignment: .top)
+        .padding(.vertical, 14)
+        .padding(.horizontal, 4)
     }
 
     private var errorMessageView: some View {

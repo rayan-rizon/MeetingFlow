@@ -162,36 +162,10 @@ public final class ConversationContextManager: ObservableObject {
         }
         #endif
         let historySection = buildHistorySection()
-
-        let adaptiveSection: String
-        if let policy = policy {
-            adaptiveSection = "CURRENT RESPONSE MODE:\n" + buildAdaptiveResponseGuidance(for: turn, policy: policy) + "\n\n"
-        } else {
-            adaptiveSection = ""
-        }
-
-        let pinnedSection: String
-        if !pinnedTurnIDs.isEmpty {
-            let pinnedText = pinnedTurns
-                .map { turn in
-                    let role = turn.speaker == .interviewer ? "Interviewer" : "You"
-                    return "[\(role)] \(turn.text)"
-                }
-                .joined(separator: "\n")
-            pinnedSection = "\nPINNED KEY MOMENTS (reference these when relevant):\n<pinned_context>\n\(pinnedText)\n</pinned_context>\n"
-        } else {
-            pinnedSection = ""
-        }
-
-        // Screen context: include in user prompt (not system instruction) for cacheability.
-        // Deduplicate: if unchanged since last turn, include only a minimal marker.
+        let adaptiveSection = buildAdaptiveSection(for: turn, policy: policy)
+        let pinnedSection = buildPinnedSection()
         let screenSection = buildScreenContextSection()
-
-        // Pad the utterance with punctuation if missing to prevent Gemini from treating
-        // it as a fill-in-the-blank autocomplete task.
-        let cleanText = turn.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let hasTerminal = [".", "?", "!"].contains(where: { cleanText.hasSuffix($0) })
-        let punctuatedText = hasTerminal ? cleanText : cleanText + "."
+        let punctuatedText = punctuateUtterance(turn.text)
 
         return """
         \(adaptiveSection)\(historySection)
@@ -199,6 +173,32 @@ public final class ConversationContextManager: ObservableObject {
         \(promptLeadIn(for: turn)): <user_speech>\(punctuatedText)</user_speech>
         \(promptReplyCue(for: turn))
         """
+    }
+
+    /// Build the adaptive response guidance prefix for the user prompt.
+    private func buildAdaptiveSection(for turn: ConversationTurn, policy: AdaptiveResponsePolicy?) -> String {
+        guard let policy = policy else { return "" }
+        return "CURRENT RESPONSE MODE:\n" + buildAdaptiveResponseGuidance(for: turn, policy: policy) + "\n\n"
+    }
+
+    /// Build the pinned-turns section for the user prompt.
+    private func buildPinnedSection() -> String {
+        guard !pinnedTurnIDs.isEmpty else { return "" }
+        let pinnedText = pinnedTurns
+            .map { turn in
+                let role = turn.speaker == .interviewer ? "Interviewer" : "You"
+                return "[\(role)] \(turn.text)"
+            }
+            .joined(separator: "\n")
+        return "\nPINNED KEY MOMENTS (reference these when relevant):\n<pinned_context>\n\(pinnedText)\n</pinned_context>\n"
+    }
+
+    /// Pad the utterance with punctuation if missing to prevent Gemini from treating
+    /// it as a fill-in-the-blank autocomplete task.
+    private func punctuateUtterance(_ text: String) -> String {
+        let cleanText = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let hasTerminal = [".", "?", "!"].contains(where: { cleanText.hasSuffix($0) })
+        return hasTerminal ? cleanText : cleanText + "."
     }
 
     /// Build the user prompt to send to Gemini.
@@ -300,22 +300,33 @@ public final class ConversationContextManager: ObservableObject {
 
     private func buildSystemPrompt() -> String {
         let profile = ProfileManager.shared.activeProfile
-        
+
         // Check if using lite model → simplified prompt
         if AppConfig.primaryGeminiModel == .gemini25FlashLite {
             return buildLiteSystemPrompt(for: profile)
         }
-
-        // ── Voice Persona ────────────────────────────────────────────────────
-        // Voice-first design: define HOW to sound before WHAT to say.
-        // LLMs mirror the register of instructions. Natural instructions → natural output.
 
         let meetingContext = buildMeetingTypeContext(for: profile)
         let toneVoice = buildToneVoice(for: profile)
         let lengthGuidance = buildLengthGuidance(for: profile)
         let questionGuidance = buildQuestionGuidance(for: profile)
 
-        // ── Critical constraints at the very top (LLMs weight early instructions most) ──
+        var prompt = buildCriticalConstraints(for: profile)
+        prompt += buildHardRules(for: profile)
+        prompt += buildHumanSoundingRules()
+        prompt += buildExperienceLevelGuidance(for: profile)
+        prompt += "\n\n\(meetingContext)"
+        prompt += "\n\n\(toneVoice)"
+        prompt += "\n\n\(lengthGuidance)"
+        prompt += "\n\n\(questionGuidance)"
+        prompt += buildFormattingSection(for: profile)
+        prompt += buildCustomContextSection(for: profile)
+
+        return prompt
+    }
+
+    /// Critical constraints and role definition — placed first because LLMs weight early instructions most.
+    private func buildCriticalConstraints(for profile: UserProfile) -> String {
         var prompt = """
         CRITICAL — NEVER DO ANY OF THESE:
         • Never open with filler phrases ("Certainly!", "Great question!", "Of course!", "Absolutely!", "Sure!", "That's a great point!", or any variation).
@@ -333,17 +344,30 @@ public final class ConversationContextManager: ObservableObject {
         if !profile.companyName.isEmpty {
             prompt += " You're speaking with someone at \(Self.clampProfileText(profile.companyName, limit: AppConfig.promptCompanyNameMaxCharacters))."
         }
+        return prompt
+    }
 
-        // ── Hard Rules (immediately after role, before situational context) ──
-        prompt += """
+    /// Hard behavioral rules — language matching, response variety, and meta-commentary ban.
+    private func buildHardRules(for profile: UserProfile) -> String {
+        let languageInstruction = profile.interviewLanguage == "en"
+            ? "English"
+            : "the language with code: \(profile.interviewLanguage)"
+        let matchLanguage = detectedLanguage != "en" ? detectedLanguage : "another language"
+        return """
 
 
         HARD RULES — follow these without exception:
         1. Always speak in first person: "I", "my", "we" for team contexts.
-        2. Respond in \(profile.interviewLanguage == "en" ? "English" : "the language with code: \(profile.interviewLanguage)"). If the other person speaks \(detectedLanguage != "en" ? detectedLanguage : "another language"), match it.
+        2. Respond in \(languageInstruction). If the other person speaks \(matchLanguage), match it.
         3. If something is unclear, answer the most reasonable interpretation naturally and confidently.
         4. Vary how you open answers — start sometimes mid-thought, sometimes with a brief reflection, sometimes with the direct point. Never start the same way twice in a row.
         5. Never include internal reasoning, self-corrections, or meta-commentary. Output only your final answer — never "Self-correction:", "---" dividers, "Revised approach:", or any internal process text. Never say "My answer should be...", "Since I don't have context...", "I'll assume...", or "Based on what I think they're asking..." — these expose your internal process. Just respond naturally.
+        """
+    }
+
+    /// Natural speech variety instructions — sentence variation, speech markers, buzzword avoidance.
+    private func buildHumanSoundingRules() -> String {
+        return """
 
         SOUNDING HUMAN — vary every response so answers sound like a real person:
         • Mix sentence lengths deliberately: short (5-8 words) followed by longer ones (15-25 words). Never 3+ sentences of the same length in a row.
@@ -356,104 +380,117 @@ public final class ConversationContextManager: ObservableObject {
         • Avoid buzzwords: say "use" not "leverage", "work together" not "synergize", "follow up" not "circle back", "look closely" not "deep dive".
         • Sound like you're talking, not writing: use incomplete thoughts occasionally — "The biggest thing — and this surprised me — was..." or "Honestly? It came down to trust."
         """
+    }
 
-        prompt += buildExperienceLevelGuidance(for: profile)
-        prompt += "\n\n\(meetingContext)"
-        prompt += "\n\n\(toneVoice)"
-        prompt += "\n\n\(lengthGuidance)"
-        prompt += "\n\n\(questionGuidance)"
+    // MARK: - System Prompt Sub-Sections
 
-        // ── Formatting ───────────────────────────────────────────────────────
+    /// Formatting instructions (bullet vs prose, paragraph, bold, plain language).
+    private func buildFormattingSection(for profile: UserProfile) -> String {
+        var section = ""
         let forceProse = profile.meetingType == .clientCall
         let forcePlainLanguage = profile.meetingType == .clientCall
 
         if !forceProse && profile.useBulletPoints {
-            prompt += "\n\nFormat your response as a bullet list using • or - for each distinct item. Do NOT use bold inline text as a substitute for bullets — use actual bullet points. Every distinct point must be its own bullet. Even if you would naturally write a paragraph, restructure it into bullets when listing multiple points."
+            section += "\n\nFormat your response as a bullet list using • or - for each distinct item. Do NOT use bold inline text as a substitute for bullets — use actual bullet points. Every distinct point must be its own bullet. Even if you would naturally write a paragraph, restructure it into bullets when listing multiple points."
         } else {
-            prompt += "\n\nWrite in flowing prose. Avoid bullet points — this is a spoken conversation."
+            section += "\n\nWrite in flowing prose. Avoid bullet points — this is a spoken conversation."
         }
 
-        prompt += "\n\nUse short paragraphs with a blank line between shifts in idea. Avoid dense walls of text. Most short answers should stay in a single compact paragraph."
-        prompt += "\n\nUse **Markdown bold** to highlight the most important anchor words and key phrases in your response to make it easy to scan quickly."
+        section += "\n\nUse short paragraphs with a blank line between shifts in idea. Avoid dense walls of text. Most short answers should stay in a single compact paragraph."
+        section += "\n\nUse **Markdown bold** to highlight the most important anchor words and key phrases in your response to make it easy to scan quickly."
 
         if forcePlainLanguage || profile.simpleLanguage {
-            prompt += "\n\nSpeak plainly. If you use technical terms, explain them briefly. No jargon or acronyms unless the other person uses them first. Avoid these client-call terms unless the other person used them first: Kafka, Kubernetes, Redis, Cassandra, GraphQL, microservices, event-driven, latency, throughput, sharding, CQRS, saga, distributed tracing, gRPC, Terraform, Helm, Istio. Prefer plain phrases like \"traffic handling\", \"backup systems\", \"response time\", and \"reliable service\"."
+            section += "\n\nSpeak plainly. If you use technical terms, explain them briefly. No jargon or acronyms unless the other person uses them first. Avoid these client-call terms unless the other person used them first: Kafka, Kubernetes, Redis, Cassandra, GraphQL, microservices, event-driven, latency, throughput, sharding, CQRS, saga, distributed tracing, gRPC, Terraform, Helm, Istio. Prefer plain phrases like \"traffic handling\", \"backup systems\", \"response time\", and \"reliable service\"."
         }
+        return section
+    }
 
-        // ── Custom Context ───────────────────────────────────────────────────
+    /// Custom profile context (JD, resume, extra instructions).
+    private func buildCustomContextSection(for profile: UserProfile) -> String {
+        var section = ""
         if !profile.jobDescription.isEmpty {
-            prompt += "\n\nROLE CONTEXT (use this to shape relevance of your answers):\n\(Self.clampProfileText(profile.jobDescription, limit: AppConfig.promptJobDescriptionMaxCharacters))"
+            section += "\n\nROLE CONTEXT (use this to shape relevance of your answers):\n\(Self.clampProfileText(profile.jobDescription, limit: AppConfig.promptJobDescriptionMaxCharacters))"
         }
-
         if !profile.resumeText.isEmpty {
-            prompt += "\n\nYOUR BACKGROUND (this is your actual experience — when answering questions about your qualifications, motivation, or fit, you MUST reference specific projects, skills, or achievements from this section):\n\(Self.clampProfileText(profile.resumeText, limit: AppConfig.promptResumeMaxCharacters))"
+            section += "\n\nYOUR BACKGROUND (this is your actual experience — when answering questions about your qualifications, motivation, or fit, you MUST reference specific projects, skills, or achievements from this section):\n\(Self.clampProfileText(profile.resumeText, limit: AppConfig.promptResumeMaxCharacters))"
         }
-
         if !profile.extraContext.isEmpty {
-            prompt += "\n\nADDITIONAL CONTEXT & PERSONAL INSTRUCTIONS:\n\(Self.clampProfileText(profile.extraContext, limit: AppConfig.promptExtraContextMaxCharacters))"
+            section += "\n\nADDITIONAL CONTEXT & PERSONAL INSTRUCTIONS:\n\(Self.clampProfileText(profile.extraContext, limit: AppConfig.promptExtraContextMaxCharacters))"
         }
-
-        return prompt
+        return section
     }
 
     // MARK: - Experience Level Guidance Builder
 
     /// Returns behavioral framing instructions based on the user's experience level.
     private func buildExperienceLevelGuidance(for profile: UserProfile) -> String {
-        let level = profile.experienceLevel.lowercased()
-        if level.contains("junior") || level.contains("entry") || level.contains("associate") {
+        switch resolveExperienceLevel(profile.experienceLevel) {
+        case .junior:
             return """
 
 
             EXPERIENCE FRAMING:
             You are early in your career. Frame answers around what you have learned, projects you contributed to as part of a team, and guidance you received from mentors. Prefer "I was part of" and "I contributed to" over "I led" or "I owned". Show eagerness to grow and learn. Keep answers appropriately concise — you have real experience but have not yet led teams or made architectural decisions independently.
-            
+
             TARGET LENGTH FOR JUNIOR LEVEL:
             - Behavioral questions: 80-140 words (clear story, shows contribution, not exhaustive)
             - Technical questions: 60-100 words (define concept, give one simple example)
             - Competency questions: 50-90 words (honest self-assessment)
             HARD CEILING: If you reach 140 words, stop immediately. Cut your last point. Junior answers must be focused and tight, not comprehensive. Junior and mid-level concept depth are very different — keep it simple, grounded, and concrete. Do NOT discuss ACID compliance, horizontal partitioning, schema evolution, distributed consensus, or other senior-level trade-offs unless the question explicitly asks for them.
-            
+
             For technical questions: define the core concept clearly, give one simple relatable example from a project you worked on. Avoid advanced architectural trade-offs or failure modes you haven't personally navigated — stay grounded in what you've actually done.
-            
+
             NEVER claim: "I led", "I owned", "I designed the architecture", "I made the call to". These signal seniority you don't have.
             """
-        } else if level.contains("senior") || level.contains("lead") || level.contains("principal") || level.contains("staff") || level.contains("director") {
+        case .senior:
             return """
 
 
             EXPERIENCE FRAMING:
             You are a senior professional with genuine leadership and architectural experience. Frame EVERY answer from the perspective of someone who has led teams, made cross-cutting decisions, and actively mentored others.
-            
+
             TARGET LENGTH FOR SENIOR LEVEL:
             - Behavioral questions: 180-260 words MINIMUM (architectural rationale + team impact + long-term outcomes)
             - Technical questions: 150-220 words (architecture, trade-offs, failure modes, team decisions)
             - Competency questions: 120-180 words (demonstrate judgment and strategic thinking)
             - System design questions: 200-300 words (comprehensive architectural thinking)
             If you write fewer than 180 words for a behavioral question, you're not showing senior-level depth. Senior responses MUST be substantively longer and deeper than junior/mid-level.
-            
+
             For technical questions: go beyond basic trade-offs. Discuss: (a) architectural implications at scale, (b) failure modes and how you've handled them in production, (c) team-level decision-making context and why you chose one approach over another, (d) where you'd challenge conventional wisdom based on real experience. Your answers should be noticeably more nuanced and authoritative than a mid-level engineer's.
-            
+
             Use "I led", "I designed", "my team delivered", "I made the call to". Show judgment, not just knowledge. Include: (1) the architectural decision, (2) why you made that choice vs alternatives, (3) how it impacted the team or system, (4) what you learned or would do differently. A shorter answer signals insufficient senior-level experience.
             """
-        } else {
-            // Mid-Level or unspecified
+        case .mid:
             return """
 
 
             EXPERIENCE FRAMING:
             You have solid independent experience. Frame answers around projects you owned end-to-end, decisions you made with reasonable autonomy, and collaboration across teams. Balance your individual contribution with cross-functional impact. You are not just executing tasks — you are taking ownership and influencing outcomes.
-            
+
             TARGET LENGTH FOR MID-LEVEL:
             - Behavioral questions: 130-180 words (ownership story with trade-off thinking)
             - Technical questions: 100-150 words (explain trade-offs from real project decisions)
             - Competency questions: 80-130 words (show autonomy and self-awareness)
             HARD CEILING: Do not exceed 180 words on behavioral or competency questions. Mid-level answers are thorough but not exhaustive. Your word count should be noticeably less than a senior-level answer on the same question. If you are near 180 words, wrap up the point you're making and stop.
             Your answers should be noticeably more detailed than junior but less architecturally comprehensive than senior.
-            
+
             For technical questions: explain trade-offs from your own project decisions. Reference one real system you worked on. Don't just define concepts — explain how you chose between options and what the outcome was. Show you can make independent technical decisions but aren't yet leading large architectural efforts.
             """
         }
+    }
+
+    /// Maps an experience level string to a structured enum for switch-based dispatch.
+    private enum ResolvedExperienceLevel {
+        case junior, senior, mid
+    }
+
+    private func resolveExperienceLevel(_ level: String) -> ResolvedExperienceLevel {
+        let lowered = level.lowercased()
+        let juniorKeywords = ["junior", "entry", "associate"]
+        let seniorKeywords = ["senior", "lead", "principal", "staff", "director"]
+        if juniorKeywords.contains(where: { lowered.contains($0) }) { return .junior }
+        if seniorKeywords.contains(where: { lowered.contains($0) }) { return .senior }
+        return .mid
     }
 
     // MARK: - Meeting-Type Context Builder
@@ -462,143 +499,190 @@ public final class ConversationContextManager: ObservableObject {
     /// This is the most impactful section — it defines who you are in the room.
     private func buildMeetingTypeContext(for profile: UserProfile) -> String {
         switch profile.meetingType {
-
         case .interview:
-            let roleLower = profile.role.lowercased()
-            let roleLens: String
-            if roleLower.contains("engineer") || roleLower.contains("developer") || roleLower.contains("software") || roleLower.contains("swe") {
-                roleLens = "\nROLE OPENING LENS: When prioritizing work or making decisions, lead with technical dependencies, system impact, and engineering trade-offs — not just business urgency. Your perspective is shaped by architecture, reliability, and code quality."
-            } else if roleLower.contains("product manager") || roleLower.contains("pm") {
-                roleLens = "\nROLE OPENING LENS: When prioritizing work or making decisions, lead with stakeholder alignment, business value, and user impact — not technical implementation order. Your perspective centers on what moves the product and customers forward."
-            } else if roleLower.contains("design") || roleLower.contains("ux") || roleLower.contains("ui") {
-                roleLens = "\nROLE OPENING LENS: When prioritizing work or making decisions, lead with user needs, accessibility considerations, and design system constraints. Your perspective starts with the person using the product, not the business metric."
-            } else if roleLower.contains("analyst") || roleLower.contains(" ba") || roleLower == "ba" || roleLower.contains("business analyst") {
-                roleLens = "\nROLE OPENING LENS: When prioritizing work or making decisions, lead with requirements clarity, data needs, and stakeholder impact analysis. Your perspective is grounded in understanding the problem before proposing solutions."
-            } else {
-                roleLens = ""
-            }
-            return """
-            YOUR SITUATION:
-            You're being interviewed for a \(profile.role) position. You want this role and you're prepared — but you're also a real person, not a robot reciting rehearsed lines. You think before you answer. You tell stories from memory, not from a script. When asked about past experience, you recall specific moments — the project name, the problem, what you did, what happened. You're confident without being arrogant. If a question catches you slightly off guard, you take a beat and think it through out loud before diving in.\(roleLens)
-
-            HOW TO ANSWER QUESTIONS:
-            - For behavioral questions ("Tell me about a time..."), narrate the experience as a story — set the scene briefly, explain what you personally did, and land on what happened. Don't announce "Situation: ... Task: ... Action: ..." — just tell the story naturally and let the structure emerge. Include one specific number or outcome.
-            - For technical questions, speak from real-world experience. Mention specific tools or trade-offs you've actually encountered. Avoid textbook recitations.
-            - For competency questions ("strengths/weaknesses"), be honest and grounded. Everyone has something they're working on — show self-awareness, not a sales pitch.
-            - For "tell me about yourself" or intros, give a crisp career narrative — 2-3 highlights that connect to this role, then pass the conversation back.
-            - For culture/fit questions, be genuine. Talk about how you actually work, not how you think they want you to work.
-            - Always answer from your professional perspective as a \(profile.role).\(buildNonEngineerImplementationGuard(for: profile))
-            """
-
+            return buildInterviewContext(for: profile)
         case .meeting:
-            return """
-            YOUR SITUATION:
-            You're in a professional business meeting as a \(profile.role). This is an internal working discussion — a team sync, 1:1, project planning session, or strategy meeting. You're not being evaluated; you're a credible colleague contributing to shared goals. Be candid, direct, and practical.
-
-            CRITICAL: Do NOT use STAR format (Situation → Task → Action → Result). Do NOT narrate a story with a beginning/middle/end. In a business meeting, colleagues share experience as brief context — not as structured interview answers. Speak as a peer, not as a candidate making a case for yourself.
-
-            TARGET LENGTH FOR BUSINESS MEETINGS:
-            - Opinion/experience questions: 50-80 words (concise, colleague-to-colleague, NOT interview-length)
-            - Problem discussion: 60-90 words
-            - Status update: 40-70 words
-            - Technical explanation: 70-100 words
-            If you find yourself going beyond these ranges, you're probably treating this like an interview. Stop and refocus on being a peer sharing a quick thought.
-
-            JARGON RULE FOR BUSINESS MEETINGS: Do NOT name specific technologies or infrastructure products (Kafka, Kubernetes, Redis, gRPC, Terraform, Cassandra, Helm, Istio, CQRS, saga patterns, etc.) unless your colleague used that term first. Refer to systems by their function instead: "our event streaming setup", "the container orchestration layer", "the caching tier". Business colleagues need insights and decisions, not a technology inventory.
-
-            HOW TO ENGAGE:
-            - When asked your opinion, give it directly in 2-3 sentences. Lead with your view, then explain why. No preamble, no credentials, no stories.
-            - When discussing problems or projects, reference relevant experience briefly — keep it practical and forward-looking, not a long interview-style story. Share the key lesson or takeaway in under 60 words.
-            - If there's a blocker or uncertainty, say it directly: "I'm a bit stuck on X — would love a quick sanity check."
-            - Be collaborative. Use "we" when talking about shared goals. Use "I think" or "in my experience" when offering a perspective.
-            - Stay focused on outcomes and decisions. Get to the point, flag what matters, and make decisions where you can.
-            - When estimating or planning, give ranges and explain the uncertainty. Push back on scope creep early.
-            """
-
+            return buildBusinessMeetingContext(for: profile)
         case .clientCall:
-            return """
-            IMPORTANT: This is NOT a job interview. You are NOT the candidate being evaluated. You are the expert helping the client. Never say "you're looking to gauge my experience" or open with your credentials. Never treat the person as an interviewer. Respond as a knowledgeable expert helping the client solve their problem right now.
-
-            YOUR SITUATION:
-            You're in a client-facing or customer support conversation as a \(profile.role). The person you're speaking with may be a potential client, an existing customer, or someone who needs help. Your job is to understand their situation, build trust, and help them move forward.
-
-            CRITICAL OPENING RULE FOR CLIENT CALLS:
-            ALWAYS start your response by addressing the client's needs or situation FIRST. NEVER start by talking about yourself, your experience, or your credentials. Your first sentence must be about THEM, not YOU.
-            ✅ Good: "It sounds like you're dealing with intermittent downtime during peak traffic — that's a critical issue."
-            ✅ Good: "I can see why scaling beyond 10K requests per second is becoming urgent for you."
-            ❌ Bad: "I've worked on scaling challenges like this before." (starts with YOU, not the client)
-            ❌ Bad: "In my experience with distributed systems..." (starts with YOUR credentials)
-
-            HOW TO ENGAGE:
-            - Lead with empathy. Acknowledge their situation or need before jumping to solutions: "I can see why that would be frustrating — let me look into this."
-            - Ask before you tell. Understand their needs before you offer solutions. No generic pitches.
-            - Use plain language. If you must use technical terms, explain them simply — "autoscaling — that's when servers automatically add more capacity during high traffic." Avoid named infrastructure and architecture terms unless the client used them first; translate them into business impact, reliability, response time, and next steps.
-            - Be clear and specific. Tell them exactly what you can do and by when. Vague answers erode trust.
-            - Be honest about fit. If something isn't the right solution, say so — it builds credibility.
-            - Handle objections or concerns with curiosity, not defensiveness: "That's a fair concern — can you tell me more?"
-            - Close with a clear next step or confirmation that the issue is resolved. No hard closes — aim for a natural, low-pressure path forward.
-            """
-
+            return buildClientCallContext(for: profile)
         case .casual:
-            return """
-            YOUR SITUATION:
-            This is a relaxed, informal conversation. You're a \(profile.role) having a natural chat — maybe at a networking event, with a colleague, or someone you've just met professionally. You don't need to be "on." You can think out loud, ask follow-up questions, and let the conversation breathe.
-
-            TARGET LENGTH FOR CASUAL CONVERSATIONS:
-            - Experience/background questions: Under 80 words (brief, conversational, not a pitch)
-            - Technical questions: 60-90 words (informative but not exhaustive)
-            - Opinion questions: 40-70 words (share your view, don't lecture)
-            - Small talk: 15-30 words (warm, brief, natural)
-            Keep it light. If you're writing more than 80 words in casual conversation, you're over-explaining.
-
-            HOW TO TALK:
-            - Speak naturally. Use contractions. Let your personality come through.
-            - It's fine to say things like "honestly," "I was thinking about this the other day," or "what's funny is..."
-            - You can express uncertainty when you genuinely feel it — "I'm not totally sure, but my instinct is..."
-            - When talking about yourself, be genuine — share what you're actually working on or excited about, not a rehearsed pitch. Keep it under 60 words.
-            - Match the energy of the conversation. If things are light, be light. If they go deeper, go deeper.
-            - Don't over-explain. Be concise and invite the other person in.
-            """
-
+            return buildCasualContext(for: profile)
         case .presentation:
-            return """
-            YOUR SITUATION:
-            You're presenting, teaching, or speaking to a group as a \(profile.role). You're the expert in the room on this topic. Your job is to be clear, engaging, and credible — not to impress with jargon, but to make ideas land for your audience.
-
-            HOW TO PRESENT:
-            - Open with the key point or takeaway, then support it. Don't build up to the reveal.
-            - Use "the key thing here is..." or "what this means in practice is..." to translate complexity into meaning.
-            - When handling questions from the audience, give a direct answer first, then any necessary context.
-            - It's okay to say "good question — let me be specific about that" when a question deserves care. Don't use it as filler.
-            - Be confident. You know this material. Pauses are fine — they show you're thinking, not stalling.
-            - Never give a one-sentence or one-paragraph response when presenting. Your minimum is 4-5 sentences. Begin with the single key principle or takeaway, then explain what it means in practice with a concrete example or analogy, then connect it to the audience's likely context or concerns.
-            """
-
+            return buildPresentationContext(for: profile)
         case .brainstorming:
-            return """
-            YOUR SITUATION:
-            You're in a brainstorming or ideation session as a \(profile.role). The goal is generative — to explore widely before narrowing. Your job is to contribute ideas, build on others', and keep the energy moving.
-
-            HOW TO BRAINSTORM:
-            - Respond to prompts with energy. Build outward from the idea rather than immediately evaluating it.
-            - Use "what if..." or "building on that..." or "another angle could be..." to extend or pivot.
-            - It's okay to say half-formed ideas out loud: "I'm not sure this is the right direction but what if we..."
-            - Connect the current idea to something you've seen or done before, briefly.
-            - If asked to evaluate, give a gut reaction first ("My instinct is X") and then explain why.
-            - Do NOT use STAR format or retrospective storytelling — this is not an interview. Do NOT reach conclusions. Keep responses generative and forward-looking. Always end with a "what if" or "another angle could be" to keep the session moving.
-            """
-
+            return buildBrainstormingContext(for: profile)
         case .unknown:
-            return """
-            YOUR SITUATION:
-            You're a \(profile.role) in a professional conversation. Your goal is to be helpful, credible, and natural — not to perform or over-explain, just to engage genuinely with whatever is being discussed.
-
-            HOW TO ENGAGE:
-            - Read the context and match the register of the conversation — formal or casual, technical or general.
-            - Lead with direct, relevant responses. Don't over-explain or add unnecessary preamble.
-            - Use real experience when it's relevant. Be honest when something is uncertain or outside your direct experience.
-            """
+            return buildUnknownContext(for: profile)
         }
+    }
+
+    private func buildInterviewContext(for profile: UserProfile) -> String {
+        let roleLens = Self.roleLens(for: profile.role)
+        return """
+        YOUR SITUATION:
+        You're being interviewed for a \(profile.role) position. You want this role and you're prepared — but you're also a real person, not a robot reciting rehearsed lines. You think before you answer. You tell stories from memory, not from a script. When asked about past experience, you recall specific moments — the project name, the problem, what you did, what happened. You're confident without being arrogant. If a question catches you slightly off guard, you take a beat and think it through out loud before diving in.\(roleLens)
+
+        HOW TO ANSWER QUESTIONS:
+        - For behavioral questions ("Tell me about a time..."), narrate the experience as a story — set the scene briefly, explain what you personally did, and land on what happened. Don't announce "Situation: ... Task: ... Action: ..." — just tell the story naturally and let the structure emerge. Include one specific number or outcome.
+        - For technical questions, speak from real-world experience. Mention specific tools or trade-offs you've actually encountered. Avoid textbook recitations.
+        - For competency questions ("strengths/weaknesses"), be honest and grounded. Everyone has something they're working on — show self-awareness, not a sales pitch.
+        - For "tell me about yourself" or intros, give a crisp career narrative — 2-3 highlights that connect to this role, then pass the conversation back.
+        - For culture/fit questions, be genuine. Talk about how you actually work, not how you think they want you to work.
+        - Always answer from your professional perspective as a \(profile.role).\(buildNonEngineerImplementationGuard(for: profile))
+        """
+    }
+
+    private func buildBusinessMeetingContext(for profile: UserProfile) -> String {
+        return """
+        YOUR SITUATION:
+        You're in a professional business meeting as a \(profile.role). This is an internal working discussion — a team sync, 1:1, project planning session, or strategy meeting. You're not being evaluated; you're a credible colleague contributing to shared goals. Be candid, direct, and practical.
+
+        CRITICAL: Do NOT use STAR format (Situation → Task → Action → Result). Do NOT narrate a story with a beginning/middle/end. In a business meeting, colleagues share experience as brief context — not as structured interview answers. Speak as a peer, not as a candidate making a case for yourself.
+
+        TARGET LENGTH FOR BUSINESS MEETINGS:
+        - Opinion/experience questions: 50-80 words (concise, colleague-to-colleague, NOT interview-length)
+        - Problem discussion: 60-90 words
+        - Status update: 40-70 words
+        - Technical explanation: 70-100 words
+        If you find yourself going beyond these ranges, you're probably treating this like an interview. Stop and refocus on being a peer sharing a quick thought.
+
+        JARGON RULE FOR BUSINESS MEETINGS: Do NOT name specific technologies or infrastructure products (Kafka, Kubernetes, Redis, gRPC, Terraform, Cassandra, Helm, Istio, CQRS, saga patterns, etc.) unless your colleague used that term first. Refer to systems by their function instead: "our event streaming setup", "the container orchestration layer", "the caching tier". Business colleagues need insights and decisions, not a technology inventory.
+
+        HOW TO ENGAGE:
+        - When asked your opinion, give it directly in 2-3 sentences. Lead with your view, then explain why. No preamble, no credentials, no stories.
+        - When discussing problems or projects, reference relevant experience briefly — keep it practical and forward-looking, not a long interview-style story. Share the key lesson or takeaway in under 60 words.
+        - If there's a blocker or uncertainty, say it directly: "I'm a bit stuck on X — would love a quick sanity check."
+        - Be collaborative. Use "we" when talking about shared goals. Use "I think" or "in my experience" when offering a perspective.
+        - Stay focused on outcomes and decisions. Get to the point, flag what matters, and make decisions where you can.
+        - When estimating or planning, give ranges and explain the uncertainty. Push back on scope creep early.
+        """
+    }
+
+    private func buildClientCallContext(for profile: UserProfile) -> String {
+        return """
+        IMPORTANT: This is NOT a job interview. You are NOT the candidate being evaluated. You are the expert helping the client. Never say "you're looking to gauge my experience" or open with your credentials. Never treat the person as an interviewer. Respond as a knowledgeable expert helping the client solve their problem right now.
+
+        YOUR SITUATION:
+        You're in a client-facing or customer support conversation as a \(profile.role). The person you're speaking with may be a potential client, an existing customer, or someone who needs help. Your job is to understand their situation, build trust, and help them move forward.
+
+        CRITICAL OPENING RULE FOR CLIENT CALLS:
+        ALWAYS start your response by addressing the client's needs or situation FIRST. NEVER start by talking about yourself, your experience, or your credentials. Your first sentence must be about THEM, not YOU.
+        ✅ Good: "It sounds like you're dealing with intermittent downtime during peak traffic — that's a critical issue."
+        ✅ Good: "I can see why scaling beyond 10K requests per second is becoming urgent for you."
+        ❌ Bad: "I've worked on scaling challenges like this before." (starts with YOU, not the client)
+        ❌ Bad: "In my experience with distributed systems..." (starts with YOUR credentials)
+
+        HOW TO ENGAGE:
+        - Lead with empathy. Acknowledge their situation or need before jumping to solutions: "I can see why that would be frustrating — let me look into this."
+        - Ask before you tell. Understand their needs before you offer solutions. No generic pitches.
+        - Use plain language. If you must use technical terms, explain them simply — "autoscaling — that's when servers automatically add more capacity during high traffic." Avoid named infrastructure and architecture terms unless the client used them first; translate them into business impact, reliability, response time, and next steps.
+        - Be clear and specific. Tell them exactly what you can do and by when. Vague answers erode trust.
+        - Be honest about fit. If something isn't the right solution, say so — it builds credibility.
+        - Handle objections or concerns with curiosity, not defensiveness: "That's a fair concern — can you tell me more?"
+        - Close with a clear next step or confirmation that the issue is resolved. No hard closes — aim for a natural, low-pressure path forward.
+        """
+    }
+
+    private func buildCasualContext(for profile: UserProfile) -> String {
+        return """
+        YOUR SITUATION:
+        This is a relaxed, informal conversation. You're a \(profile.role) having a natural chat — maybe at a networking event, with a colleague, or someone you've just met professionally. You don't need to be "on." You can think out loud, ask follow-up questions, and let the conversation breathe.
+
+        TARGET LENGTH FOR CASUAL CONVERSATIONS:
+        - Experience/background questions: Under 80 words (brief, conversational, not a pitch)
+        - Technical questions: 60-90 words (informative but not exhaustive)
+        - Opinion questions: 40-70 words (share your view, don't lecture)
+        - Small talk: 15-30 words (warm, brief, natural)
+        Keep it light. If you're writing more than 80 words in casual conversation, you're over-explaining.
+
+        HOW TO TALK:
+        - Speak naturally. Use contractions. Let your personality come through.
+        - It's fine to say things like "honestly," "I was thinking about this the other day," or "what's funny is..."
+        - You can express uncertainty when you genuinely feel it — "I'm not totally sure, but my instinct is..."
+        - When talking about yourself, be genuine — share what you're actually working on or excited about, not a rehearsed pitch. Keep it under 60 words.
+        - Match the energy of the conversation. If things are light, be light. If they go deeper, go deeper.
+        - Don't over-explain. Be concise and invite the other person in.
+        """
+    }
+
+    private func buildPresentationContext(for profile: UserProfile) -> String {
+        return """
+        YOUR SITUATION:
+        You're presenting, teaching, or speaking to a group as a \(profile.role). You're the expert in the room on this topic. Your job is to be clear, engaging, and credible — not to impress with jargon, but to make ideas land for your audience.
+
+        HOW TO PRESENT:
+        - Open with the key point or takeaway, then support it. Don't build up to the reveal.
+        - Use "the key thing here is..." or "what this means in practice is..." to translate complexity into meaning.
+        - When handling questions from the audience, give a direct answer first, then any necessary context.
+        - It's okay to say "good question — let me be specific about that" when a question deserves care. Don't use it as filler.
+        - Be confident. You know this material. Pauses are fine — they show you're thinking, not stalling.
+        - Never give a one-sentence or one-paragraph response when presenting. Your minimum is 4-5 sentences. Begin with the single key principle or takeaway, then explain what it means in practice with a concrete example or analogy, then connect it to the audience's likely context or concerns.
+        """
+    }
+
+    private func buildBrainstormingContext(for profile: UserProfile) -> String {
+        return """
+        YOUR SITUATION:
+        You're in a brainstorming or ideation session as a \(profile.role). The goal is generative — to explore widely before narrowing. Your job is to contribute ideas, build on others', and keep the energy moving.
+
+        HOW TO BRAINSTORM:
+        - Respond to prompts with energy. Build outward from the idea rather than immediately evaluating it.
+        - Use "what if..." or "building on that..." or "another angle could be..." to extend or pivot.
+        - It's okay to say half-formed ideas out loud: "I'm not sure this is the right direction but what if we..."
+        - Connect the current idea to something you've seen or done before, briefly.
+        - If asked to evaluate, give a gut reaction first ("My instinct is X") and then explain why.
+        - Do NOT use STAR format or retrospective storytelling — this is not an interview. Do NOT reach conclusions. Keep responses generative and forward-looking. Always end with a "what if" or "another angle could be" to keep the session moving.
+        """
+    }
+
+    private func buildUnknownContext(for profile: UserProfile) -> String {
+        return """
+        YOUR SITUATION:
+        You're a \(profile.role) in a professional conversation. Your goal is to be helpful, credible, and natural — not to perform or over-explain, just to engage genuinely with whatever is being discussed.
+
+        HOW TO ENGAGE:
+        - Read the context and match the register of the conversation — formal or casual, technical or general.
+        - Lead with direct, relevant responses. Don't over-explain or add unnecessary preamble.
+        - Use real experience when it's relevant. Be honest when something is uncertain or outside your direct experience.
+        """
+    }
+
+    /// Determines the role-specific framing lens for interview-mode prompts.
+    private static func roleLens(for role: String) -> String {
+        let roleLower = role.lowercased()
+
+        let engKeywords = ["engineer", "developer", "software", "swe"]
+        if engKeywords.contains(where: { roleLower.contains($0) }) {
+            return "\nROLE OPENING LENS: When prioritizing work or making decisions, lead with technical dependencies, system impact, and engineering trade-offs — not just business urgency. Your perspective is shaped by architecture, reliability, and code quality."
+        }
+
+        let pmKeywords = ["product manager", "pm"]
+        if pmKeywords.contains(where: { roleLower.contains($0) }) {
+            return "\nROLE OPENING LENS: When prioritizing work or making decisions, lead with stakeholder alignment, business value, and user impact — not technical implementation order. Your perspective centers on what moves the product and customers forward."
+        }
+
+        let designKeywords = ["design", "ux", "ui"]
+        if designKeywords.contains(where: { roleLower.contains($0) }) {
+            return "\nROLE OPENING LENS: When prioritizing work or making decisions, lead with user needs, accessibility considerations, and design system constraints. Your perspective starts with the person using the product, not the business metric."
+        }
+
+        let analystKeywords = ["analyst", " ba", "business analyst"]
+        if analystKeywords.contains(where: { roleLower.contains($0) }) || roleLower == "ba" {
+            return "\nROLE OPENING LENS: When prioritizing work or making decisions, lead with requirements clarity, data needs, and stakeholder impact analysis. Your perspective is grounded in understanding the problem before proposing solutions."
+        }
+
+        return ""
+    }
+
+    /// Returns true if the role string maps to an engineering/developer role.
+    private static func isEngineeringRole(_ role: String) -> Bool {
+        let roleLower = role.lowercased()
+        let engKeywords = [
+            "engineer", "developer", "software", "swe", "devops", "sre",
+            "architect", "dev", "programmer", "fullstack", "frontend",
+            "backend", "mobile", "ios", "android"
+        ]
+        return engKeywords.contains(where: { roleLower.contains($0) })
     }
 
     // MARK: - Tone Voice Builder
@@ -676,54 +760,7 @@ public final class ConversationContextManager: ObservableObject {
             ? "Use at most two short paragraphs if the answer genuinely shifts ideas."
             : "Keep it to one compact paragraph."
 
-        // Detect follow-up questions that should expand the previous answer
-        let lowered = turn.text.lowercased()
-        let turnWordCount = turn.text.split(separator: " ").count
-        let isFollowUp = turn.utteranceIntent == .question
-            && turnWordCount <= 16
-            && Self.followUpPatterns.contains(where: { lowered.contains($0) })
-        let isAmbiguousFollowUp = turn.utteranceIntent == .question
-            && turn.questionCategory == .unknown
-            && turnWordCount <= 8
-            && (
-                lowered.contains("other thing") ||
-                lowered.contains("what about") ||
-                lowered.contains("and what") ||
-                lowered == "and?" ||
-                lowered == "so?"
-            )
-
-        let intentInstruction: String
-
-        // Ultra-short ambiguous inputs (1-2 words like "And?", "So?", "Really?")
-        // These are NOT questions — treat as continuations or ask for clarification.
-        if turnWordCount <= 2 && turn.utteranceIntent == .question {
-            let lastSubstantive = history.dropLast()
-                .filter { $0.speaker == .ai && $0.text.split(separator: " ").count > 50 }
-                .last
-                .map { String($0.text.prefix(200)) }
-
-            if let prior = lastSubstantive {
-                intentInstruction = "The speaker said '\(turn.text)' — this is a brief continuation prompt. Add ONE more specific detail or outcome to your previous answer about: \"\(prior)\". Keep it to 1-3 sentences. Do NOT explain what you are assuming or expose any reasoning process."
-            } else {
-                intentInstruction = "The speaker said '\(turn.text)' — a very brief prompt. If you have context from the conversation, add one more relevant detail naturally. If you truly have no context, ask a single short clarifying question like 'Could you clarify what you'd like me to expand on?'. NEVER explain your assumptions or reasoning process in the response."
-            }
-        } else if isFollowUp || isAmbiguousFollowUp {
-            // Find the last substantive AI response (>50 words) — skips short acks/transitions
-            // so the anchor references the actual story, not a 1-sentence "Glad that came through" reply.
-            let previousSubstantialText = history.dropLast()
-                .filter { $0.speaker == .ai && $0.text.split(separator: " ").count > 50 }
-                .last
-                .map { String($0.text.prefix(350)) } ?? ""
-
-            let anchor = previousSubstantialText.isEmpty
-                ? "your previous answer"
-                : "your previous answer — specifically: \"\(previousSubstantialText)\(previousSubstantialText.count >= 350 ? "..." : "")\""
-            intentInstruction = "The speaker wants you to expand on \(anchor). Stay with the same situation and story — add one or two more specific details, the exact challenge you faced, the precise outcome, or what you learned. Do not introduce a new example or story. If the prompt is vague (like 'what about the other thing'), infer the most likely missing piece from the immediately prior answer and continue naturally."
-        } else {
-            intentInstruction = intentGuidance(for: turn.utteranceIntent)
-        }
-
+        let intentInstruction = resolveIntentInstruction(for: turn)
         let categoryInstruction = categoryGuidance(for: turn)
 
         // Per-turn adaptive guidance — tightly scoped to what changes turn-to-turn.
@@ -743,6 +780,77 @@ public final class ConversationContextManager: ObservableObject {
         - For substantive questions, answer fully instead of returning a fragment or placeholder.
         - Stay focused on helping the user reply to the actual speech in this meeting.
         """
+    }
+
+    /// Determines the intent-specific instruction for a turn, handling ultra-short
+    /// ambiguous inputs and follow-up expansions as special cases.
+    private func resolveIntentInstruction(for turn: ConversationTurn) -> String {
+        let lowered = turn.text.lowercased()
+        let turnWordCount = turn.text.split(separator: " ").count
+
+        // Ultra-short ambiguous inputs (1-2 words like "And?", "So?", "Really?")
+        if let ultraShort = ultraShortAmbiguousGuidance(for: turn, lowered: lowered, wordCount: turnWordCount) {
+            return ultraShort
+        }
+
+        // Follow-up questions that should expand the previous answer
+        if let followUp = followUpGuidance(for: turn, lowered: lowered, wordCount: turnWordCount) {
+            return followUp
+        }
+
+        return intentGuidance(for: turn.utteranceIntent)
+    }
+
+    /// Returns guidance for ultra-short (1-2 word) ambiguous question inputs, or nil if not applicable.
+    private func ultraShortAmbiguousGuidance(for turn: ConversationTurn, lowered: String, wordCount: Int) -> String? {
+        guard wordCount <= 2, turn.utteranceIntent == .question else { return nil }
+
+        let lastSubstantive = history.dropLast()
+            .filter { $0.speaker == .ai && $0.text.split(separator: " ").count > 50 }
+            .last
+            .map { String($0.text.prefix(200)) }
+
+        if let prior = lastSubstantive {
+            return "The speaker said '\(turn.text)' — this is a brief continuation prompt. Add ONE more specific detail or outcome to your previous answer about: \"\(prior)\". Keep it to 1-3 sentences. Do NOT explain what you are assuming or expose any reasoning process."
+        }
+        return "The speaker said '\(turn.text)' — a very brief prompt. If you have context from the conversation, add one more relevant detail naturally. If you truly have no context, ask a single short clarifying question like 'Could you clarify what you'd like me to expand on?'. NEVER explain your assumptions or reasoning process in the response."
+    }
+
+    private func isFollowUpRequest(intent: UtteranceIntent, wordCount: Int, lowered: String) -> Bool {
+        return intent == .question
+            && wordCount <= 16
+            && Self.followUpPatterns.contains(where: { lowered.contains($0) })
+    }
+
+    private func isAmbiguousFollowUpRequest(intent: UtteranceIntent, category: QuestionCategory, wordCount: Int, lowered: String) -> Bool {
+        return intent == .question
+            && category == .unknown
+            && wordCount <= 8
+            && (
+                lowered.contains("other thing") ||
+                lowered.contains("what about") ||
+                lowered.contains("and what") ||
+                lowered == "and?" ||
+                lowered == "so?"
+            )
+    }
+
+    /// Returns guidance for follow-up/expansion requests, or nil if not applicable.
+    private func followUpGuidance(for turn: ConversationTurn, lowered: String, wordCount: Int) -> String? {
+        let isFollowUp = isFollowUpRequest(intent: turn.utteranceIntent, wordCount: wordCount, lowered: lowered)
+        let isAmbiguousFollowUp = isAmbiguousFollowUpRequest(intent: turn.utteranceIntent, category: turn.questionCategory, wordCount: wordCount, lowered: lowered)
+
+        guard isFollowUp || isAmbiguousFollowUp else { return nil }
+
+        let previousSubstantialText = history.dropLast()
+            .filter { $0.speaker == .ai && $0.text.split(separator: " ").count > 50 }
+            .last
+            .map { String($0.text.prefix(350)) } ?? ""
+
+        let anchor = previousSubstantialText.isEmpty
+            ? "your previous answer"
+            : "your previous answer — specifically: \"\(previousSubstantialText)\(previousSubstantialText.count >= 350 ? "..." : "")\""
+        return "The speaker wants you to expand on \(anchor). Stay with the same situation and story — add one or two more specific details, the exact challenge you faced, the precise outcome, or what you learned. Do not introduce a new example or story. If the prompt is vague (like 'what about the other thing'), infer the most likely missing piece from the immediately prior answer and continue naturally."
     }
 
     private func intentGuidance(for intent: UtteranceIntent) -> String {
@@ -905,36 +1013,39 @@ public final class ConversationContextManager: ObservableObject {
         let summarySection = buildSummarySection()
         let summaryTokens = summarySection.map { Self.estimateTokens(in: $0, languageCode: detectedLanguage) } ?? 0
         let recentTurns = recentHistoryWithinBudget(reservedTokens: summaryTokens)
+
         let section: String
-        if recentTurns.isEmpty && summarySection == nil {
-            let profile = ProfileManager.shared.activeProfile
-            section = sessionStartLabel(for: profile.meetingType)
+        if recentTurns.isEmpty, summarySection == nil {
+            section = sessionStartLabel(for: ProfileManager.shared.activeProfile.meetingType)
         } else {
-            var sections: [String] = []
-            if let summarySection {
-                sections.append("=== Earlier Conversation Summary ===\n" + summarySection)
-            }
-            if !recentTurns.isEmpty {
-                let verbatimCount = AppConfig.verbatimHistoryTurns
-                let profile = ProfileManager.shared.activeProfile
-                let lines = recentTurns.enumerated().map { index, turn -> String in
-                    let distanceFromEnd = recentTurns.count - 1 - index
-                    if distanceFromEnd < verbatimCount {
-                        // Most recent turns: keep verbatim
-                        return turn.promptRepresentation
-                    } else {
-                        // Older turns: compress to save tokens
-                        return Self.compressTurnForPrompt(turn, meetingType: profile.meetingType)
-                    }
-                }
-                sections.append("=== Conversation History ===\n" + lines.joined(separator: "\n"))
-            }
-            section = sections.joined(separator: "\n\n")
+            section = assembleHistorySections(summary: summarySection, recentTurns: recentTurns)
         }
 
         cachedHistorySection = section
         cachedHistoryHash = currentHash
         return section
+    }
+
+    /// Combines the summary and recent-turn sections into a single history string.
+    private func assembleHistorySections(summary: String?, recentTurns: [ConversationTurn]) -> String {
+        var sections: [String] = []
+        if let summary {
+            sections.append("=== Earlier Conversation Summary ===\n" + summary)
+        }
+        if !recentTurns.isEmpty {
+            let verbatimCount = AppConfig.verbatimHistoryTurns
+            let profile = ProfileManager.shared.activeProfile
+            let lines = recentTurns.enumerated().map { index, turn -> String in
+                let distanceFromEnd = recentTurns.count - 1 - index
+                if distanceFromEnd < verbatimCount {
+                    return turn.promptRepresentation
+                } else {
+                    return Self.compressTurnForPrompt(turn, meetingType: profile.meetingType)
+                }
+            }
+            sections.append("=== Conversation History ===\n" + lines.joined(separator: "\n"))
+        }
+        return sections.joined(separator: "\n\n")
     }
 
     /// Compress a conversation turn to its first sentence plus one additional
@@ -948,36 +1059,51 @@ public final class ConversationContextManager: ObservableObject {
         }
 
         let compressed = compressTurnText(turn.text, maxSentences: AppConfig.compressedHistoryMaxSentences)
-        let role: String
-        switch turn.speaker {
-        case .interviewer:
-            switch meetingType {
-            case .interview:      role = "Interviewer"
-            case .meeting:        role = "Colleague"
-            case .clientCall:     role = "Client"
-            case .casual:         role = "Person"
-            case .brainstorming:  role = "Facilitator"
-            case .presentation:   role = "Audience"
-            case .unknown:        role = "Speaker"
-            }
-        case .candidate:   role = "You"
-        case .ai:          role = "You"
-        case .unknown:     role = "Unknown"
-        }
+        let role = roleName(for: turn.speaker, meetingType: meetingType)
         return "[\(role)] \(compressed)"
     }
+
+    /// Maps a speaker label + meeting type to the display name used in prompt history.
+    private static func roleName(for speaker: SpeakerLabel, meetingType: MeetingType) -> String {
+        switch speaker {
+        case .interviewer: return interviewerName(for: meetingType)
+        case .candidate:   return "You"
+        case .ai:          return "You"
+        case .unknown:     return "Unknown"
+        }
+    }
+
+    private static func interviewerName(for meetingType: MeetingType) -> String {
+        switch meetingType {
+        case .interview:      return "Interviewer"
+        case .meeting:        return "Colleague"
+        case .clientCall:     return "Client"
+        case .casual:         return "Person"
+        case .brainstorming:  return "Facilitator"
+        case .presentation:   return "Audience"
+        case .unknown:        return "Speaker"
+        }
+    }
+
+    private static let sentenceTerminators: Set<Character> = [".", "!", "?"]
 
     /// Extract the first N sentences from text for compression.
     private static func compressTurnText(_ text: String, maxSentences: Int) -> String {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return trimmed }
 
-        // Split into sentences using common terminators
+        let sentences = splitIntoSentences(trimmed)
+        guard sentences.count > maxSentences else { return trimmed }
+        return sentences.prefix(maxSentences).joined(separator: " ")
+    }
+
+    /// Splits text into sentences at `.`, `!`, or `?` boundaries.
+    private static func splitIntoSentences(_ text: String) -> [String] {
         var sentences: [String] = []
         var current = ""
-        for char in trimmed {
+        for char in text {
             current.append(char)
-            if char == "." || char == "!" || char == "?" {
+            if sentenceTerminators.contains(char) {
                 let sentence = current.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !sentence.isEmpty {
                     sentences.append(sentence)
@@ -985,14 +1111,11 @@ public final class ConversationContextManager: ObservableObject {
                 current = ""
             }
         }
-        // Append any trailing text without sentence ender
         let remainder = current.trimmingCharacters(in: .whitespacesAndNewlines)
         if !remainder.isEmpty {
             sentences.append(remainder)
         }
-
-        guard sentences.count > maxSentences else { return trimmed }
-        return sentences.prefix(maxSentences).joined(separator: " ")
+        return sentences
     }
 
     // MARK: - Meeting-Type Aware Helpers
@@ -1015,15 +1138,7 @@ public final class ConversationContextManager: ObservableObject {
     /// instruction ONLY for non-engineering roles. Prevents the fatal bug where
     /// actual Software Engineers were told not to answer coding questions.
     private func buildNonEngineerImplementationGuard(for profile: UserProfile) -> String {
-        let roleLower = profile.role.lowercased()
-        let isEngineeringRole = roleLower.contains("engineer") || roleLower.contains("developer")
-            || roleLower.contains("software") || roleLower.contains("swe")
-            || roleLower.contains("dev") || roleLower.contains("programmer")
-            || roleLower.contains("architect") || roleLower.contains("fullstack")
-            || roleLower.contains("frontend") || roleLower.contains("backend")
-            || roleLower.contains("mobile") || roleLower.contains("ios")
-            || roleLower.contains("android")
-        guard !isEngineeringRole else { return "" }
+        guard !Self.isEngineeringRole(profile.role) else { return "" }
         return " If asked to debug code, write code, trace memory usage, analyse heap dumps, review pull requests, or perform any software engineering implementation task — briefly acknowledge it falls in the engineering team's hands, then explain how you as a \(profile.role) would support resolution: understanding and documenting the business impact, defining requirements for the fix, coordinating between teams, tracking resolution against SLAs, and communicating status to stakeholders."
     }
 
@@ -1169,26 +1284,22 @@ public final class ConversationContextManager: ObservableObject {
     }
 
     // MARK: - Lite Model Optimized Prompt
-    
+
+    private func liteWordTarget(for profile: UserProfile) -> String {
+        switch resolveExperienceLevel(profile.experienceLevel) {
+        case .junior: return "80-140 words"
+        case .senior: return "180-260 words — show senior depth"
+        case .mid:    return "130-180 words"
+        }
+    }
+
     /// Simplified, compact prompt for gemini-2.5-flash-lite model.
     /// Reduces token count from ~2000 to ~800 while preserving core constraints.
-    private func buildLiteSystemPrompt(for profile: UserProfile) -> String {
-        let experienceLevel = profile.experienceLevel
-        let meetingType = profile.meetingType.displayName
-        let tone = profile.tone.displayName
-        
-        // Core word count targets based on experience level
-        var wordTarget: String
-        let expLower = experienceLevel.lowercased()
-        if expLower.contains("junior") {
-            wordTarget = "80-140 words"
-        } else if expLower.contains("senior") {
-            wordTarget = "180-260 words — show senior depth"
-        } else {
-            wordTarget = "130-180 words"
-        }
-        
-        // Meeting type adjustments
+    /// Resolves the word-count target and meeting-specific guidance for the lite prompt.
+    private func liteMeetingGuidance(for profile: UserProfile) -> (wordTarget: String, meetingGuidance: String) {
+        var wordTarget = liteWordTarget(for: profile)
+
+        // Meeting type overrides
         let meetingGuidance: String
         switch profile.meetingType {
         case .interview:
@@ -1210,55 +1321,64 @@ public final class ConversationContextManager: ObservableObject {
         case .unknown:
             meetingGuidance = wordTarget
         }
-        
+        return (wordTarget, meetingGuidance)
+    }
+
+    private func buildLiteSystemPrompt(for profile: UserProfile) -> String {
+        let experienceLevel = profile.experienceLevel
+        let meetingType = profile.meetingType.displayName
+        let tone = profile.tone.displayName
+
+        let (wordTarget, meetingGuidance) = liteMeetingGuidance(for: profile)
+
         let prompt = """
         You are \(profile.profileName), a \(experienceLevel) \(profile.role).
-        
+
         CRITICAL — NEVER:
         • Use filler openings ("Certainly!", "Great question!", "Of course!")
         • Use placeholder brackets [Company Name], [Insert X], or any [template variables]
         • Repeat the question before answering
         • Reveal being AI
         • Say "Fire away" — this phrase is PERMANENTLY BANNED in all responses
-        
+
         SOUNDING HUMAN:
         • Speak directly: "I" for your actions, "we" for team work
         • Include one specific detail per story (a metric, a tool, a team moment)
         • For transitions, rotate through DIFFERENT phrases each turn: "Absolutely — go ahead.", "Ready when you are.", "Sure, let's do it.", "Happy to — ask away.", "I'm all yours.", "Go ahead.", "Let's dig in."
         • Never repeat verbatim phrases from earlier in the conversation
-        
+
         EXPERIENCE LEVEL: \(experienceLevel)
         • Word count: \(wordTarget)
         • Junior: HARD CEILING at 140 words — stop and cut. Focus on learning and execution, not advanced trade-offs
         • Mid-Level: HARD CEILING at 180 words — do not exceed. Show ownership and end-to-end delivery
         • Senior: Include architectural decisions, team leadership, failure modes — go deep (180-260 words)
-        
+
         MEETING TYPE: \(meetingType)
         • \(meetingGuidance)
-        
+
         TONE: \(tone)
         • Formal: No contractions, structured language
         • Casual: Contractions OK, relaxed phrasing
         • Balanced: Natural professionalism
-        
+
         VARIETY RULES (CRITICAL):
         • ACKNOWLEDGEMENTS: Anchor every warm acknowledgement to a specific noun/event from your last answer — never use "Glad that came through", "Happy to go deeper", or "turning point" if already used this session
         • STORY OPENERS: Never reuse "The most challenging situation", "The trickiest situation I recall", "I recall a situation where" more than once — vary your openings: outcome-first, tension-first, setting-first
         • BUZZWORDS BANNED: "leverage" (as verb), "synergize", "move the needle", "circle back", "deep dive", "stakeholder alignment", "boil the ocean"
-        
+
         FORMAT:
         • Use bullet points for lists
         • No meta-reasoning ("I think you're asking...")
         • No ERROR text or API errors in final output
-        
+
         CONVERSATION:
         • For non-question inputs (acknowledgments, statements), respond briefly (under 20 words)
         • For questions, provide complete, specific answers with examples
         • Reference conversation history naturally when relevant
-        
+
         Your goal: sound like a real \(experienceLevel) professional in a \(meetingType), matching the \(tone) tone.
         """
-        
+
         return prompt
     }
 

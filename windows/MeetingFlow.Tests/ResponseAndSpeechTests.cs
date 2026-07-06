@@ -199,6 +199,47 @@ public sealed class WindowsSpeechPipelineRescueTests
 
         Assert.Equal("technical_terms", reason);
     }
+
+    [Fact]
+    public void IsMicDominantForSpeakerPriority_UsesAbsoluteAndRelativeStrength()
+    {
+        Assert.False(WindowsSpeechPipeline.IsMicDominantForSpeakerPriority(
+            micEnergy: 0.006f,
+            systemAudioLevel: 0.020f));
+
+        Assert.True(WindowsSpeechPipeline.IsMicDominantForSpeakerPriority(
+            micEnergy: 0.021f,
+            systemAudioLevel: 0.040f));
+
+        Assert.True(WindowsSpeechPipeline.IsMicDominantForSpeakerPriority(
+            micEnergy: 0.018f,
+            systemAudioLevel: 0.010f));
+    }
+
+    [Fact]
+    public void ShouldDropMicrophoneChunkDuringSystemSpeech_DropsOnlyFreshBleedThrough()
+    {
+        Assert.True(WindowsSpeechPipeline.ShouldDropMicrophoneChunkDuringSystemSpeech(
+            micEnergy: 0.006f,
+            systemAudioLevel: 0.020f,
+            systemAudioEnabled: true,
+            systemSpeechActive: true,
+            micHasSpeechInProgress: false));
+
+        Assert.False(WindowsSpeechPipeline.ShouldDropMicrophoneChunkDuringSystemSpeech(
+            micEnergy: 0.006f,
+            systemAudioLevel: 0.020f,
+            systemAudioEnabled: true,
+            systemSpeechActive: true,
+            micHasSpeechInProgress: true));
+
+        Assert.False(WindowsSpeechPipeline.ShouldDropMicrophoneChunkDuringSystemSpeech(
+            micEnergy: 0.021f,
+            systemAudioLevel: 0.040f,
+            systemAudioEnabled: true,
+            systemSpeechActive: true,
+            micHasSpeechInProgress: false));
+    }
 }
 
 public sealed class WindowsSilenceSuggestionTests

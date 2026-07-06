@@ -5,6 +5,7 @@ import SwiftUI
 struct AuthFormCard: View {
     @ObservedObject var auth = SupabaseService.shared
     @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
 
     @State private var isSignUp = false
     @State private var email = ""
@@ -25,11 +26,11 @@ struct AuthFormCard: View {
                 authTabButton("Sign Up", isSelected: isSignUp, icon: "person.badge.plus.fill") { isSignUp = true }
             }
             .padding(4)
-            .background(Color.white.opacity(0.06))
+            .background(tabContainerFill)
             .clipShape(RoundedRectangle(cornerRadius: 10))
             .overlay(
                 RoundedRectangle(cornerRadius: 10)
-                    .stroke(Color.white.opacity(0.06), lineWidth: 1)
+                    .stroke(Color.primary.opacity(colorScheme == .light ? 0.08 : 0.06), lineWidth: 1)
             )
             .padding(.bottom, 2)
 
@@ -122,12 +123,12 @@ struct AuthFormCard: View {
 
             // ── Divider ──────────────────────────────────────────────
             HStack(spacing: 12) {
-                Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
+                Rectangle().fill(Color.primary.opacity(colorScheme == .light ? 0.12 : 0.08)).frame(height: 1)
                 Text("or")
                     .font(.system(size: 13, weight: .regular))
-                    .foregroundColor(Color(white: 0.45))
+                    .foregroundStyle(secondaryTextColor)
                     .fixedSize()
-                Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
+                Rectangle().fill(Color.primary.opacity(colorScheme == .light ? 0.12 : 0.08)).frame(height: 1)
             }
 
             // ── Google OAuth ─────────────────────────────────────────
@@ -141,13 +142,14 @@ struct AuthFormCard: View {
                     Text("Continue with Google")
                         .font(.system(size: 15, weight: .medium))
                 }
-                .foregroundColor(.white)
+                .foregroundStyle(primaryTextColor)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 13)
-                .background(Color.white.opacity(0.07))
+                .background(secondaryButtonFill)
                 .clipShape(RoundedRectangle(cornerRadius: 10))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 10).stroke(Color.white.opacity(0.1), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 10)
+                        .stroke(Color.primary.opacity(colorScheme == .light ? 0.10 : 0.10), lineWidth: 1)
                 )
             }
             .buttonStyle(AuthButtonStyle())
@@ -158,16 +160,38 @@ struct AuthFormCard: View {
         .background(
             ZStack {
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .fill(Color.white.opacity(0.04))
+                    .fill(colorScheme == .light ? Color.white.opacity(0.52) : Color.white.opacity(0.05))
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .fill(.ultraThinMaterial.opacity(0.3))
+                    .fill(.thinMaterial)
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(colorScheme == .light ? 0.48 : 0.10),
+                                Color.clear,
+                                Color.brandOrange.opacity(colorScheme == .light ? 0.05 : 0.04)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
             }
         )
         .overlay(
             RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .stroke(Color.white.opacity(0.08), lineWidth: 1)
+                .stroke(
+                    LinearGradient(
+                        colors: [
+                            Color.white.opacity(colorScheme == .light ? 0.82 : 0.18),
+                            Color.primary.opacity(colorScheme == .light ? 0.10 : 0.06)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 1
+                )
         )
-        .shadow(color: Color.black.opacity(0.45), radius: 40, x: 0, y: 20)
+        .shadow(color: Color.black.opacity(colorScheme == .light ? 0.16 : 0.45), radius: 40, x: 0, y: 20)
         .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.8), value: isSignUp)
         .sheet(isPresented: $showForgotPassword) {
             forgotPasswordSheet
@@ -200,26 +224,29 @@ struct AuthFormCard: View {
             HStack(spacing: 6) {
                 Image(systemName: icon)
                     .font(.system(size: 11, weight: isSelected ? .bold : .medium))
-                    .foregroundColor(isSelected ? .white : Color(white: 0.5))
+                    .foregroundStyle(isSelected ? selectedTabTextColor : secondaryTextColor)
                 Text(title)
                     .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
-                    .foregroundColor(isSelected ? .white : Color(white: 0.5))
+                    .foregroundStyle(isSelected ? selectedTabTextColor : secondaryTextColor)
             }
             .frame(maxWidth: .infinity)
+            .frame(height: 38)
             .padding(.vertical, 9)
             .background(
                 Group {
                     if isSelected {
                         RoundedRectangle(cornerRadius: 8)
-                            .fill(Color.white.opacity(0.12))
+                            .fill(selectedTabFill)
                     } else {
                         Color.clear
                     }
                 }
             )
             .clipShape(RoundedRectangle(cornerRadius: 8))
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private var forgotPasswordSheet: some View {
@@ -228,7 +255,7 @@ struct AuthFormCard: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Reset Password")
                         .font(.system(size: 18, weight: .bold))
-                        .foregroundColor(.white)
+                        .foregroundStyle(primaryTextColor)
                     Text("We'll email you a secure reset link.")
                         .font(.system(size: 12))
                         .foregroundColor(.secondary)
@@ -283,9 +310,32 @@ struct AuthFormCard: View {
             }
         }
         .padding(34)
-        .background(Color(white: 0.07))
+        .background(colorScheme == .light ? Color.white.opacity(0.80) : Color(white: 0.07))
         .frame(width: 424)
-        .preferredColorScheme(.dark)
+    }
+
+    private var primaryTextColor: Color {
+        colorScheme == .light ? Color.black.opacity(0.88) : Color.white.opacity(0.94)
+    }
+
+    private var secondaryTextColor: Color {
+        colorScheme == .light ? Color.black.opacity(0.58) : Color.white.opacity(0.52)
+    }
+
+    private var selectedTabTextColor: Color {
+        colorScheme == .light ? Color.black.opacity(0.88) : Color.white.opacity(0.96)
+    }
+
+    private var tabContainerFill: Color {
+        colorScheme == .light ? Color.white.opacity(0.46) : Color.white.opacity(0.06)
+    }
+
+    private var selectedTabFill: Color {
+        colorScheme == .light ? Color.white.opacity(0.74) : Color.white.opacity(0.13)
+    }
+
+    private var secondaryButtonFill: Color {
+        colorScheme == .light ? Color.white.opacity(0.64) : Color.white.opacity(0.07)
     }
 
     // MARK: - Actions

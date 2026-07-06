@@ -19,8 +19,12 @@ internal sealed class WindowsSpeechPipeline : IDisposable
     private readonly WhisperService _whisper;
     private readonly OpenAITranscriptionService _cloudTranscription = OpenAITranscriptionService.Shared;
     private readonly VADProcessor _micVad = new();
-    private readonly VADProcessor _systemVad = new();
+    private readonly VADProcessor _systemVad = new(
+        energyThreshold: AppConfig.SystemAudioVadThreshold,
+        silenceHangoverMs: AppConfig.SystemAudioVadHangoverMs);
     private readonly object _bufferLock = new();
+    private readonly PartialTranscriptionState _candidatePartialState = new();
+    private readonly PartialTranscriptionState _speakerPartialState = new();
 
     private readonly List<float> _micBuffer = [];
     private readonly List<float> _systemBuffer = [];
@@ -170,6 +174,8 @@ internal sealed class WindowsSpeechPipeline : IDisposable
         _lastSystemSpeechAt = DateTime.MinValue;
         _isSpeakerSpeechActive = false;
         _systemAudioLevel = 0f;
+        _candidatePartialState.Reset();
+        _speakerPartialState.Reset();
         IsListening = false;
     }
 
@@ -191,6 +197,8 @@ internal sealed class WindowsSpeechPipeline : IDisposable
         _lastSystemSpeechAt = DateTime.MinValue;
         _isSpeakerSpeechActive = false;
         _systemAudioLevel = 0f;
+        _candidatePartialState.Reset();
+        _speakerPartialState.Reset();
         SpeechConfidenceAnalyzer.Shared.Reset();
     }
 
@@ -199,23 +207,12 @@ internal sealed class WindowsSpeechPipeline : IDisposable
         var vad = _micVad.Process(chunk.Samples);
         EventBus.Shared.PublishSpeechDetection(new SpeechDetectionEvent(vad.IsSpeech, SpeakerLabel.Candidate, vad.Energy));
 
-        // ── Mic suppression when system audio is dominant ──────────────────
-        // When the interviewer is speaking through system audio, the mic picks
-        // up bleed-through from the speakers. Suppress mic audio collection
-        // entirely (don't even accumulate frames) unless the mic is significantly
-        // louder than the system audio (user deliberately speaking over interviewer).
+        // Drop only fresh bleed-through chunks. Never flush an in-progress mic turn:
+        // that permanently loses candidate speech and made live transcripts vanish.
         if (IsSystemAudioDominant(chunk.RMSEnergy))
         {
-            lock (_bufferLock)
-            {
-                if (_micBuffer.Count > 0)
-                {
-                    AppLogger.STT.Debug($"🎤 Mic suppressed — system audio dominant (flushed {_micBuffer.Count} frames)");
-                    _micBuffer.Clear();
-                    _lastCandidatePartial = string.Empty;
-                }
-            }
-            return; // Drop this mic chunk entirely
+            AppLogger.STT.Debug("Mic chunk suppressed while speaker owns the turn");
+            return;
         }
 
         if (!vad.IsSpeech)
@@ -229,7 +226,7 @@ internal sealed class WindowsSpeechPipeline : IDisposable
             TrimBuffer(_micBuffer);
         }
 
-        _ = PublishPartialAsync(SpeakerLabel.Candidate);
+        SchedulePartial(SpeakerLabel.Candidate);
         ScheduleCommit(SpeakerLabel.Candidate);
     }
 
@@ -267,7 +264,7 @@ internal sealed class WindowsSpeechPipeline : IDisposable
             EventBus.Shared.PublishSpeechDetection(new SpeechDetectionEvent(true, SpeakerLabel.Interviewer, vad.Energy));
         }
 
-        _ = PublishPartialAsync(SpeakerLabel.Interviewer);
+        SchedulePartial(SpeakerLabel.Interviewer);
         ScheduleCommit(SpeakerLabel.Interviewer);
     }
 
@@ -283,13 +280,13 @@ internal sealed class WindowsSpeechPipeline : IDisposable
             return false;
         }
 
-        // Suppress mic when system audio was active within 450ms
-        // and mic is not clearly louder.  Threshold 1.5x (macOS parity) — 2.5x was
-        // too aggressive and suppressed candidate speech during moderate interviewer volume.
-        bool activeRecently = DateTime.UtcNow - _lastSystemSpeechAt < TimeSpan.FromMilliseconds(450);
-        bool micHasAbsoluteSpeech = micEnergy > AppConfig.VadThreshold * 2.0f;      // ~0.030
-        bool micIsDominant        = micEnergy > _systemAudioLevel * 1.5f;
-        return activeRecently && !micHasAbsoluteSpeech && !micIsDominant;
+        bool activeRecently = DateTime.UtcNow - _lastSystemSpeechAt < TimeSpan.FromSeconds(AppConfig.SystemAudioActiveWindowForSuppression);
+        return ShouldDropMicrophoneChunkDuringSystemSpeech(
+            micEnergy,
+            _systemAudioLevel,
+            _systemAudioEnabled,
+            activeRecently,
+            HasBufferedAudio(SpeakerLabel.Candidate));
     }
 
     private void ScheduleCommit(SpeakerLabel speaker)
@@ -323,7 +320,7 @@ internal sealed class WindowsSpeechPipeline : IDisposable
         }, cts.Token);
     }
 
-    private async Task PublishPartialAsync(SpeakerLabel speaker)
+    private void SchedulePartial(SpeakerLabel speaker)
     {
         if (UsesCloudTranscription)
         {
@@ -336,10 +333,80 @@ internal sealed class WindowsSpeechPipeline : IDisposable
             return;
         }
 
+        var state = PartialStateFor(speaker);
+        int minNewSamples = (int)Math.Ceiling(AppConfig.StreamingInterval * AppConfig.AudioSampleRate);
+        int generation;
+
+        lock (state.Gate)
+        {
+            int newSamples = Math.Max(0, audio.Length - state.LastSubmittedSampleCount);
+            if (state.LastSubmittedSampleCount > 0 && newSamples < minNewSamples)
+            {
+                return;
+            }
+
+            if (state.IsInFlight)
+            {
+                state.HasQueuedRefresh = true;
+                return;
+            }
+
+            state.IsInFlight = true;
+            state.HasQueuedRefresh = false;
+            state.LastSubmittedSampleCount = audio.Length;
+            generation = state.Generation;
+            state.InFlightGeneration = generation;
+        }
+
+        _ = Task.Run(() => RunPartialAsync(speaker, audio, state, generation));
+    }
+
+    private async Task RunPartialAsync(
+        SpeakerLabel speaker,
+        float[] audio,
+        PartialTranscriptionState state,
+        int generation)
+    {
+        try
+        {
+            await PublishPartialAsync(speaker, audio, state, generation);
+        }
+        finally
+        {
+            bool shouldRefresh;
+            lock (state.Gate)
+            {
+                if (state.InFlightGeneration == generation)
+                {
+                    state.IsInFlight = false;
+                }
+
+                shouldRefresh = state.HasQueuedRefresh;
+                state.HasQueuedRefresh = false;
+            }
+
+            if (shouldRefresh && IsListening)
+            {
+                SchedulePartial(speaker);
+            }
+        }
+    }
+
+    private async Task PublishPartialAsync(
+        SpeakerLabel speaker,
+        float[] audio,
+        PartialTranscriptionState state,
+        int generation)
+    {
         try
         {
             var (text, _) = await _whisper.TranscribeAsync(audio);
             if (string.IsNullOrWhiteSpace(text))
+            {
+                return;
+            }
+
+            if (IsStalePartial(state, generation))
             {
                 return;
             }
@@ -359,9 +426,7 @@ internal sealed class WindowsSpeechPipeline : IDisposable
                 if (_systemAudioEnabled && _isSpeakerSpeechActive && string.IsNullOrEmpty(_lastSpeakerPartial))
                 {
                     float micRms = ComputeRms(SnapshotBuffer(SpeakerLabel.Candidate));
-                    bool micHasStrongSpeech = micRms > AppConfig.VadThreshold * 3.0f;   // ~0.045
-                    bool micIsClearlyDominant = micRms > _systemAudioLevel * 2.0f;
-                    if (!micHasStrongSpeech && !micIsClearlyDominant)
+                    if (!IsMicDominantForSpeakerPriority(micRms, _systemAudioLevel))
                         return;
                 }
 
@@ -369,9 +434,7 @@ internal sealed class WindowsSpeechPipeline : IDisposable
                 if (_systemAudioEnabled && (DateTime.UtcNow - _lastSystemSpeechAt < TimeSpan.FromMilliseconds(450)))
                 {
                     float micRms = ComputeRms(SnapshotBuffer(SpeakerLabel.Candidate));
-                    bool micHasAbsoluteSpeech = micRms > AppConfig.VadThreshold * 2.0f;
-                    bool micIsDominant = micRms > _systemAudioLevel * 1.5f;
-                    if (!micHasAbsoluteSpeech && !micIsDominant)
+                    if (!IsMicDominantForSpeakerPriority(micRms, _systemAudioLevel))
                         return;
                 }
 
@@ -571,6 +634,28 @@ internal sealed class WindowsSpeechPipeline : IDisposable
         return null;
     }
 
+    internal static bool IsMicDominantForSpeakerPriority(float micEnergy, float systemAudioLevel)
+    {
+        bool micHasAbsoluteSpeech = micEnergy > AppConfig.VadThreshold * 2.0f;
+        bool micIsDominant = micEnergy > systemAudioLevel * 1.2f;
+        return micHasAbsoluteSpeech || micIsDominant;
+    }
+
+    internal static bool ShouldDropMicrophoneChunkDuringSystemSpeech(
+        float micEnergy,
+        float systemAudioLevel,
+        bool systemAudioEnabled,
+        bool systemSpeechActive,
+        bool micHasSpeechInProgress)
+    {
+        if (!systemAudioEnabled || !systemSpeechActive || micHasSpeechInProgress)
+        {
+            return false;
+        }
+
+        return !IsMicDominantForSpeakerPriority(micEnergy, systemAudioLevel);
+    }
+
     internal static bool LikelyTechnicalTranscript(string text)
     {
         if (string.IsNullOrWhiteSpace(text))
@@ -671,6 +756,16 @@ internal sealed class WindowsSpeechPipeline : IDisposable
         }
     }
 
+    private bool HasBufferedAudio(SpeakerLabel speaker)
+    {
+        lock (_bufferLock)
+        {
+            return speaker == SpeakerLabel.Candidate
+                ? _micBuffer.Count > 0
+                : _systemBuffer.Count > 0;
+        }
+    }
+
     private float[] TakeBuffer(SpeakerLabel speaker)
     {
         lock (_bufferLock)
@@ -678,7 +773,19 @@ internal sealed class WindowsSpeechPipeline : IDisposable
             var source = speaker == SpeakerLabel.Candidate ? _micBuffer : _systemBuffer;
             var copy = source.ToArray();
             source.Clear();
+            PartialStateFor(speaker).Reset();
             return copy;
+        }
+    }
+
+    private PartialTranscriptionState PartialStateFor(SpeakerLabel speaker)
+        => speaker == SpeakerLabel.Candidate ? _candidatePartialState : _speakerPartialState;
+
+    private static bool IsStalePartial(PartialTranscriptionState state, int generation)
+    {
+        lock (state.Gate)
+        {
+            return state.Generation != generation;
         }
     }
 
@@ -772,5 +879,25 @@ internal sealed class WindowsSpeechPipeline : IDisposable
     public void Dispose()
     {
         Stop();
+    }
+
+    private sealed class PartialTranscriptionState
+    {
+        public readonly object Gate = new();
+        public bool IsInFlight;
+        public bool HasQueuedRefresh;
+        public int LastSubmittedSampleCount;
+        public int Generation;
+        public int InFlightGeneration;
+
+        public void Reset()
+        {
+            lock (Gate)
+            {
+                Generation += 1;
+                HasQueuedRefresh = false;
+                LastSubmittedSampleCount = 0;
+            }
+        }
     }
 }

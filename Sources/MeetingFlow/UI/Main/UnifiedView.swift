@@ -50,17 +50,27 @@ struct UnifiedView: View {
                         backgroundShape
                             .fill(Color.black.opacity(0.15))
                     } else {
-                        // 1. Frosted white foundation
+                        // 1. Lightweight liquid foundation
                         backgroundShape
-                            .fill(Color.white.opacity(0.20))
+                            .fill(Color.white.opacity(0.10))
                         
-                        // 2. Crisp glass layer
-                        backgroundShape
-                            .fill(.thinMaterial)
-                        
-                        // 3. Secondary material layer for depth
+                        // 2. Thin system glass
                         backgroundShape
                             .fill(.ultraThinMaterial)
+                        
+                        // 3. Specular liquid sweep, keeps the surface from reading flat gray
+                        backgroundShape
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        Color.white.opacity(0.28),
+                                        Color.white.opacity(0.08),
+                                        Color.brandOrange.opacity(0.035)
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
                     }
                 }
             }
@@ -96,14 +106,14 @@ struct UnifiedView: View {
                                 lineWidth: 2.5
                             )
                     } else {
-                        // Liquid white frosted edge - Specular Top
+                        // Liquid white edge - Specular Top
                         backgroundShape
                             .stroke(
                                 LinearGradient(
                                     colors: [
-                                        Color.white.opacity(1.0),
-                                        Color.white.opacity(0.4),
-                                        Color.white.opacity(0.7)
+                                        Color.white.opacity(0.92),
+                                        Color.white.opacity(0.18),
+                                        Color.primary.opacity(0.08)
                                     ],
                                     startPoint: .topLeading,
                                     endPoint: .bottomTrailing
@@ -120,7 +130,7 @@ struct UnifiedView: View {
                                 ),
                                 lineWidth: 3.0
                             )
-                            .shadow(color: Color.black.opacity(0.08), radius: 2, x: 0, y: 1)
+                            .shadow(color: Color.black.opacity(0.10), radius: 2, x: 0, y: 1)
                     }
                 }
             }

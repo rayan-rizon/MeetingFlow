@@ -13,10 +13,11 @@ public enum AppConfig {
     /// Minimum silence duration to consider speech ended (seconds).
     public static let silenceDuration: Double = 2.5
     /// VAD energy threshold (0.0–1.0). Measured as signal standard deviation.
-    /// 0.015 catches quiet-to-normal Mac mic speech (typical RMS 0.01–0.03)
-    /// while staying 3× above the noise floor (fan/AC ≈ 0.001–0.005).
-    /// Raise to 0.025 if you get spurious triggers; lower to 0.010 for very quiet environments.
-    public static let vadThreshold: Float = 0.015
+    /// 0.010 catches quiet-to-normal Mac mic speech (typical RMS 0.008–0.03).
+    /// Quiet mics / low input gain produce speech at RMS ~0.008–0.012 — the previous
+    /// 0.015 missed these entirely ("doesn't transcribe at all"). The adaptive noise
+    /// floor (noiseFloor × 3.5) still guards against fan/AC noise in loud rooms.
+    public static let vadThreshold: Float = 0.010
     /// VAD silence hangover in milliseconds — how long silence must persist before ending a speech segment.
     /// 800ms strictly optimizes for live meeting responsiveness.
     public static let vadSilenceHangoverMs: Int = 800
@@ -32,9 +33,9 @@ public enum AppConfig {
     /// Shorter commit window applied after a confirmed final transcription returns.
     /// Replaces the full turnCommitDelay once text is confirmed — allows quick commit
     /// while still catching sentence continuations (e.g. "I have... five years of experience").
-    /// 0.45s minimizes handoff latency after a final transcript while still allowing
-    /// tiny follow-up fragments to land before the turn is committed.
-    public static let postTranscriptionCommitDelay: TimeInterval = 0.45
+    /// 1.2s: natural inter-phrase pauses in meeting speech run 0.8–1.5s. The previous
+    /// 0.45s committed mid-sentence, producing fragmented turns ("Do you think you…").
+    public static let postTranscriptionCommitDelay: TimeInterval = 1.2
     /// Maximum audio window for streaming partial transcriptions (seconds).
     public static let maxPartialAudioSeconds: Double = 15.0
     /// Minimum accumulated audio before firing the first streaming partial (seconds).
@@ -237,6 +238,17 @@ public enum AppConfig {
     /// Set above typical fan/AC noise floor (~0.001) but below normal speech (~0.01–0.05).
     /// Raise this if mic is incorrectly suppressed; lower if quiet interviewers are missed.
     public static let systemAudioEnergyThreshold: Float = 0.004
+    /// VAD energy threshold for the SYSTEM AUDIO pipeline.
+    /// ScreenCaptureKit loopback audio is much quieter than mic input (typical speech
+    /// RMS 0.004–0.02 vs mic 0.01–0.05). Using the mic threshold (0.015) here caused
+    /// the speaker pipeline to miss quiet-to-normal system audio entirely — the energy
+    /// tracker suppressed the mic (bleed-through guard) while the system VAD never
+    /// fired, so nothing was transcribed at all.
+    public static let systemAudioVadThreshold: Float = 0.006
+    /// VAD silence hangover for the SYSTEM AUDIO pipeline (milliseconds).
+    /// Zoom/Meet audio has network-jitter gaps and codec fades that the 800ms mic
+    /// hangover interprets as end-of-speech, splitting sentences into fragments.
+    public static let systemAudioVadHangoverMs: Int = 1400
     /// Consecutive system audio chunks above threshold before the mic pipeline is flushed.
     /// Each chunk ≈ 0.3s. Default 2 = ~0.6s grace period.
     /// Prevents a single cough, breath, or UI keystroke from wiping the candidate's partial mid-sentence.

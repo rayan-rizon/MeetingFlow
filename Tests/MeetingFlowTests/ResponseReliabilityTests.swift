@@ -314,7 +314,7 @@ final class ResponseManagerReliabilityTests: XCTestCase {
     func testClientCallFinalGuardRemovesUnpromptedJargon() {
         let question = "How would you explain moving one large app into a more reliable setup?"
         let raw = "Absolutely — I led the migration to a microservices architecture using Kafka to reduce latency and improve throughput."
-        let cleaned = ResponseManager.ensureClientCallPlainLanguage(raw, question: question)
+        let cleaned = ResponseTextProcessor.ensureClientCallPlainLanguage(raw, question: question)
 
         XCTAssertFalse(ResponseQualityValidator.hasUnpromptedClientCallJargon(responseText: cleaned, question: question))
         XCTAssertFalse(cleaned.localizedCaseInsensitiveContains("microservices"))
@@ -326,7 +326,7 @@ final class ResponseManagerReliabilityTests: XCTestCase {
     func testClientCallFinalGuardKeepsPromptedJargon() {
         let question = "Can you explain how microservices affect latency?"
         let raw = "Absolutely — microservices can improve latency when each service has a clear purpose."
-        let cleaned = ResponseManager.ensureClientCallPlainLanguage(raw, question: question)
+        let cleaned = ResponseTextProcessor.ensureClientCallPlainLanguage(raw, question: question)
 
         XCTAssertTrue(cleaned.localizedCaseInsensitiveContains("microservices"))
         XCTAssertTrue(cleaned.localizedCaseInsensitiveContains("latency"))
@@ -341,12 +341,12 @@ final class ResponseManagerReliabilityTests: XCTestCase {
             utteranceIntent: .question
         )
         let profile = UserProfile(meetingType: .interview, length: .concise)
-        let cleaned = ResponseManager.finalizedResponseTextForDelivery(
-            for: turn,
+        let cleaned = ResponseTextProcessor.finalizeText(context: .init(
+            generatedText: "ERROR: request failed",
+            turn: turn,
             profile: profile,
-            text: "ERROR: request failed",
             priorResponse: nil
-        )
+        ))
 
         XCTAssertFalse(cleaned.hasPrefix("ERROR:"))
         XCTAssertFalse(cleaned.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -361,12 +361,12 @@ final class ResponseManagerReliabilityTests: XCTestCase {
             utteranceIntent: .question
         )
         let profile = UserProfile(role: "UX/UI Designer", meetingType: .interview, length: .detailed)
-        let cleaned = ResponseManager.finalizedResponseTextForDelivery(
-            for: turn,
+        let cleaned = ResponseTextProcessor.finalizeText(context: .init(
+            generatedText: "[GENERATION_FAILED]: No response from Gemini API within 90s",
+            turn: turn,
             profile: profile,
-            text: "[GENERATION_FAILED]: No response from Gemini API within 90s",
             priorResponse: nil
-        )
+        ))
 
         XCTAssertFalse(cleaned.contains("GENERATION_FAILED"))
         XCTAssertTrue(cleaned.localizedCaseInsensitiveContains("customer"))

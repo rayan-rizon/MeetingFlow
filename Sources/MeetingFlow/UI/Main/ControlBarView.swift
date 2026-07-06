@@ -311,17 +311,26 @@ struct ControlBarView: View {
             .padding(.vertical, 6)
             .background(
                 ZStack {
-                    // 1. Foundation
+                    // 1. Lightweight liquid foundation
                     Capsule()
-                        .fill(colorScheme == .dark ? Color.black.opacity(0.40) : Color.white.opacity(0.60))
+                        .fill(colorScheme == .dark ? Color.black.opacity(0.34) : Color.white.opacity(0.42))
                     
                     // 2. Reflective layer
                     Capsule()
-                        .fill(Color.primary.opacity(isHoveringProfile ? 0.08 : 0.04))
+                        .fill(
+                            LinearGradient(
+                                colors: [
+                                    Color.white.opacity(colorScheme == .light ? 0.36 : 0.08),
+                                    Color.primary.opacity(isHoveringProfile ? 0.06 : 0.025)
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
                     
                     // 3. Glass material
                     Capsule()
-                        .fill(.thinMaterial)
+                        .fill(.ultraThinMaterial)
                 }
             )
             .overlay(
@@ -411,17 +420,26 @@ struct ControlActionButton: View {
             .padding(.vertical, 6)
             .background(
                 ZStack {
-                    // 1. Foundation
+                    // 1. Lightweight liquid foundation
                     Capsule()
-                        .fill(colorScheme == .dark ? Color.black.opacity(0.40) : Color.white.opacity(0.60))
+                        .fill(colorScheme == .dark ? Color.black.opacity(0.34) : Color.white.opacity(0.42))
                     
                     // 2. Reflective layer
                     Capsule()
-                        .fill(Color.primary.opacity(isHovered ? 0.08 : 0.04))
+                        .fill(
+                            LinearGradient(
+                                colors: [
+                                    Color.white.opacity(colorScheme == .light ? 0.36 : 0.08),
+                                    Color.primary.opacity(isHovered ? 0.06 : 0.025)
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
                     
                     // 3. Glass material
                     Capsule()
-                        .fill(.thinMaterial)
+                        .fill(.ultraThinMaterial)
                 }
             )
             .overlay(

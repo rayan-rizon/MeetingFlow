@@ -10,12 +10,12 @@ public static class AppConfig
     public const int AudioSampleRate = 16_000;
     public const double AudioChunkDuration = 0.3;
     public const double SilenceDuration = 2.5;
-    public const float VadThreshold = 0.015f;
+    public const float VadThreshold = 0.010f;
     public const int VadSilenceHangoverMs = 800;              // macOS parity: 800ms
     public const int VadSpeechOnsetMs = 100;
     public const double TurnCommitDelay = 2.0;                // macOS parity: 2.0s
     public const double CloudTurnCommitDelay = 5.0;           // macOS parity: 5.0s
-    public const double PostTranscriptionCommitDelay = 0.45; // macOS parity: 0.45s
+    public const double PostTranscriptionCommitDelay = 1.2; // macOS parity: 1.2s
     public const double MaxPartialAudioSeconds = 15.0;
     public const double MinPartialAudioSeconds = 0.3;
 
@@ -95,6 +95,8 @@ public static class AppConfig
 
     // System audio / speaker suppression
     public const float SystemAudioEnergyThreshold = 0.004f;
+    public const float SystemAudioVadThreshold = 0.006f;
+    public const int SystemAudioVadHangoverMs = 1400;
     public const int SystemAudioFlushGraceChunks = 2;
     public const double SystemAudioActiveWindowForSuppression = 0.8; // macOS parity
     public const double OneSidedContainmentThreshold = 0.55;         // macOS parity

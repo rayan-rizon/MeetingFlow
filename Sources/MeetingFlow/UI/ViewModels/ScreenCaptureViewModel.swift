@@ -186,24 +186,16 @@ public final class ScreenCaptureViewModel: ObservableObject {
                     // Auto-switch to solution tab if generation succeeded
                     selectedTab = .solution
                 }
-            } else {
-                // No code — keep the panel open a moment to show the "context saved"
-                // state, then slide it out gracefully (animated so it doesn't just
-                // blink away).
-                DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { [weak self] in
-                    guard let self = self else { return }
-                    if !self.isAnalyzing && self.analysisResult?.containsCode == false {
-                        withAnimation(.easeInOut(duration: 0.28)) {
-                            self.showCodePanel = false
-                        }
-                    }
-                }
             }
+            // No-code path: panel STAYS open showing the saved screen context.
+            // (Previously auto-closed after a delay — users saw "Analyzing…" then the
+            // panel vanish with nothing shown. The user closes it explicitly now.)
 
             // Show brief completion status then auto-clear
-            captureStatus = "Done"
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
-                if self?.captureStatus == "Done" { self?.captureStatus = "" }
+            let doneStatus = result.containsCode ? "Done" : "Context saved"
+            captureStatus = doneStatus
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
+                if self?.captureStatus == doneStatus { self?.captureStatus = "" }
             }
         }
     }
