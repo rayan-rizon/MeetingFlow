@@ -1,0 +1,229 @@
+import Foundation
+
+extension STTService {
+    struct TranscriptText {
+        let value: String
+    }
+
+    struct AudioSampleBuffer {
+        let samples: [Float]
+    }
+
+    struct AudioLevels {
+        let micLevel: Float
+        let systemAudioLevel: Float
+    }
+
+    struct TextPair {
+        let lhs: String
+        let rhs: String
+    }
+
+    struct CommitDelayContext {
+        let engine: TranscriptionEngine
+        let hasConfirmedText: Bool
+    }
+
+    struct CloudTranscriptionCounts {
+        let micCount: Int
+        let systemCount: Int
+    }
+
+    struct TranscriptionDuration {
+        let seconds: Double
+    }
+
+    /// Returns the ratio of Latin/ASCII alphabetic characters to total alphabetic characters.
+    /// Used to detect when Whisper outputs romanized text for a non-Latin language.
+    nonisolated static func latinCharacterRatio(_ text: TranscriptText) -> Double {
+        let alphabetic = text.value.unicodeScalars.filter { CharacterSet.letters.contains($0) }
+        guard !alphabetic.isEmpty else { return 0 }
+        let latin = alphabetic.filter { $0.value < 0x0250 } // Basic Latin + Latin Extended
+        return Double(latin.count) / Double(alphabetic.count)
+    }
+
+    /// Compute RMS energy of an audio buffer.
+    nonisolated static func computeRMS(_ buffer: AudioSampleBuffer) -> Float {
+        guard !buffer.samples.isEmpty else { return 0 }
+        let sumOfSquares = buffer.samples.reduce(Float(0)) { $0 + $1 * $1 }
+        return sqrt(sumOfSquares / Float(buffer.samples.count))
+    }
+
+    nonisolated static func isMicDominantForSpeakerPriority(_ levels: AudioLevels) -> Bool {
+        let micHasAbsoluteSpeech = levels.micLevel > AppConfig.vadThreshold * 2.0
+        let micIsDominant = levels.micLevel > levels.systemAudioLevel * 1.2
+        return micHasAbsoluteSpeech || micIsDominant
+    }
+
+    /// Jaccard word-overlap similarity between two texts (0.0-1.0).
+    nonisolated static func textSimilarity(_ pair: TextPair) -> Double {
+        let wordsA = Set(pair.lhs.lowercased().split(separator: " ").map(String.init))
+        let wordsB = Set(pair.rhs.lowercased().split(separator: " ").map(String.init))
+        guard !wordsA.isEmpty || !wordsB.isEmpty else { return 0.0 }
+        let intersection = wordsA.intersection(wordsB).count
+        let union = wordsA.union(wordsB).count
+        return Double(intersection) / Double(union)
+    }
+
+    struct RelabelContext {
+        let systemAudioEnabled: Bool
+        let recentSystemActivity: Bool
+        let textSimilarity: Double
+        let micRMS: Float
+        let systemAudioLevel: Float
+        let confidence: Float
+    }
+
+    struct SpeakerTextMatch {
+        let candidateText: String
+        let speakerTexts: [String]
+    }
+
+    struct TranscriptSuppressionContext {
+        let match: SpeakerTextMatch
+        let systemAudioEnabled: Bool
+        let speakerActivityConfirmed: Bool
+    }
+
+    private struct ShortContainedEnglishFragmentContext {
+        let normalizedMic: String
+        let normalizedSystem: String
+        let micWordCount: Int
+        let isNonEnglish: Bool
+    }
+
+    private struct OneSidedSpeakerContainmentContext {
+        let micWords: [String]
+        let micWordCount: Int
+        let normalizedSystem: String
+        let isNonEnglish: Bool
+    }
+
+    nonisolated static func shouldRelabelMicAsInterviewer(context: RelabelContext) -> Bool {
+        guard context.systemAudioEnabled else { return false }
+        guard context.recentSystemActivity else { return false }
+
+        let isNonEnglish = WhisperModelResolver.currentLanguageCode() != "en"
+        let similarityThreshold: Double = isNonEnglish ? 0.92 : 0.72
+
+        if context.textSimilarity >= similarityThreshold {
+            return true
+        }
+
+        if !isNonEnglish,
+           context.micRMS <= max(context.systemAudioLevel * 0.8, AppConfig.systemAudioEnergyThreshold),
+           context.confidence < 0.50 {
+            return true
+        }
+
+        return false
+    }
+
+    nonisolated private static func normalizedComparisonText(_ text: TranscriptText) -> String {
+        text.value
+            .lowercased()
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    nonisolated static func candidateTextMatchesSpeakerText(_ match: SpeakerTextMatch) -> Bool {
+        let normalizedMic = normalizedComparisonText(.init(value: match.candidateText))
+        guard !normalizedMic.isEmpty else { return false }
+
+        let micWordCount = normalizedMic.split(separator: " ").count
+        let isNonEnglish = WhisperModelResolver.currentLanguageCode() != "en"
+        let suppressThreshold: Double = isNonEnglish ? 0.92 : 0.65
+        let micWords = normalizedMic.split(separator: " ").map(String.init)
+
+        for speakerText in match.speakerTexts {
+            let normalizedSystem = normalizedComparisonText(.init(value: speakerText))
+            guard !normalizedSystem.isEmpty else { continue }
+
+            if textSimilarity(.init(lhs: normalizedMic, rhs: normalizedSystem)) >= suppressThreshold {
+                return true
+            }
+
+            if isShortContainedEnglishFragment(.init(
+                normalizedMic: normalizedMic,
+                normalizedSystem: normalizedSystem,
+                micWordCount: micWordCount,
+                isNonEnglish: isNonEnglish
+            )) {
+                return true
+            }
+
+            if hasOneSidedSpeakerContainment(.init(
+                micWords: micWords,
+                micWordCount: micWordCount,
+                normalizedSystem: normalizedSystem,
+                isNonEnglish: isNonEnglish
+            )) {
+                return true
+            }
+        }
+
+        return false
+    }
+
+    nonisolated private static func isShortContainedEnglishFragment(_ context: ShortContainedEnglishFragmentContext) -> Bool {
+        !context.isNonEnglish &&
+            context.micWordCount <= 10 &&
+            context.normalizedMic.count >= 6 &&
+            (context.normalizedSystem.contains(context.normalizedMic) ||
+                context.normalizedMic.contains(context.normalizedSystem))
+    }
+
+    nonisolated private static func hasOneSidedSpeakerContainment(_ context: OneSidedSpeakerContainmentContext) -> Bool {
+        guard !context.isNonEnglish, context.micWordCount >= 3 else { return false }
+        let systemWordSet = Set(context.normalizedSystem.split(separator: " ").map(String.init))
+        let overlap = context.micWords.filter { systemWordSet.contains($0) }.count
+        return Double(overlap) / Double(context.micWordCount) >= AppConfig.oneSidedContainmentThreshold
+    }
+
+    nonisolated static func shouldSuppressCandidateLiveTranscript(context: TranscriptSuppressionContext) -> Bool {
+        shouldSuppressSpeakerOverlap(context: context)
+    }
+
+    nonisolated static func shouldRollbackCandidateConfirmedTranscript(context: TranscriptSuppressionContext) -> Bool {
+        guard context.systemAudioEnabled else { return false }
+        return candidateTextMatchesSpeakerText(context.match)
+    }
+
+    nonisolated static func shouldSuppressMicDuplicateInterviewer(context: TranscriptSuppressionContext) -> Bool {
+        shouldSuppressSpeakerOverlap(context: context)
+    }
+
+    nonisolated private static func shouldSuppressSpeakerOverlap(context: TranscriptSuppressionContext) -> Bool {
+        guard context.systemAudioEnabled else { return false }
+        guard context.speakerActivityConfirmed else { return false }
+        return candidateTextMatchesSpeakerText(context.match)
+    }
+
+    nonisolated static func commitDelay(_ context: CommitDelayContext) -> TimeInterval {
+        if context.hasConfirmedText {
+            return AppConfig.postTranscriptionCommitDelay
+        }
+
+        return context.engine == .gpt4oMiniTranscribe
+            ? AppConfig.cloudTurnCommitDelay
+            : AppConfig.turnCommitDelay
+    }
+
+    nonisolated static func isAnyCloudTranscriptionInFlight(_ counts: CloudTranscriptionCounts) -> Bool {
+        counts.micCount + counts.systemCount > 0
+    }
+
+    nonisolated static func shouldAttemptTranscription(_ duration: TranscriptionDuration) -> Bool {
+        duration.seconds + 0.001 >= AppConfig.minPartialAudioSeconds
+    }
+
+    nonisolated static func inferredSpeaker(source: AudioSource, speakerOverride: SpeakerLabel?) -> SpeakerLabel {
+        if let speakerOverride {
+            return speakerOverride
+        }
+
+        return source == .systemAudio ? .interviewer : .candidate
+    }
+}

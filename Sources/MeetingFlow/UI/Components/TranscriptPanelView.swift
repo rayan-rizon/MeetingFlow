@@ -119,10 +119,10 @@ struct TranscriptPanelView: View {
             isMicCloudTranscribing: sttService.isMicCloudTranscribing,
             isSpeechDetected: sttService.isSpeechDetected,
             speakerActive: sttService.isSpeakerSpeechActive,
-            micDominantOverSpeaker: STTService.isMicDominantForSpeakerPriority(
+            micDominantOverSpeaker: STTService.isMicDominantForSpeakerPriority(.init(
                 micLevel: sttService.micLevel,
                 systemAudioLevel: sttService.systemAudioLevel
-            )
+            ))
         )
     }
 

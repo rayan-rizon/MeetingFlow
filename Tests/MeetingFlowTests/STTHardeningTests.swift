@@ -5,9 +5,6 @@ final class STTHardeningTests: XCTestCase {
 
     func testSpeakerOverridePersistsThroughCommitRouting() {
         let speaker = STTService.inferredSpeaker(
-            text: "let's talk about caching",
-            category: .technical,
-            systemAudioEnabled: true,
             source: .microphone,
             speakerOverride: .interviewer
         )
@@ -36,25 +33,25 @@ final class STTHardeningTests: XCTestCase {
     }
 
     func testCloudInFlightDerivedFromPerSourceCounters() {
-        XCTAssertTrue(STTService.isAnyCloudTranscriptionInFlight(micCount: 1, systemCount: 0))
-        XCTAssertTrue(STTService.isAnyCloudTranscriptionInFlight(micCount: 0, systemCount: 1))
-        XCTAssertTrue(STTService.isAnyCloudTranscriptionInFlight(micCount: 1, systemCount: 1))
-        XCTAssertFalse(STTService.isAnyCloudTranscriptionInFlight(micCount: 0, systemCount: 0))
+        XCTAssertTrue(STTService.isAnyCloudTranscriptionInFlight(.init(micCount: 1, systemCount: 0)))
+        XCTAssertTrue(STTService.isAnyCloudTranscriptionInFlight(.init(micCount: 0, systemCount: 1)))
+        XCTAssertTrue(STTService.isAnyCloudTranscriptionInFlight(.init(micCount: 1, systemCount: 1)))
+        XCTAssertFalse(STTService.isAnyCloudTranscriptionInFlight(.init(micCount: 0, systemCount: 0)))
     }
 
     func testCommitDelayUsesPostTranscriptionWindowWhenTextConfirmed() {
-        let delay = STTService.commitDelay(engine: .whisper, hasConfirmedText: true)
+        let delay = STTService.commitDelay(.init(engine: .whisper, hasConfirmedText: true))
         XCTAssertEqual(delay, AppConfig.postTranscriptionCommitDelay, accuracy: 0.001)
     }
 
     func testCommitDelayUsesCloudWindowBeforeFinalText() {
-        let delay = STTService.commitDelay(engine: .gpt4oMiniTranscribe, hasConfirmedText: false)
+        let delay = STTService.commitDelay(.init(engine: .gpt4oMiniTranscribe, hasConfirmedText: false))
         XCTAssertEqual(delay, AppConfig.cloudTurnCommitDelay, accuracy: 0.001)
     }
 
     func testTranscriptionDurationGateAcceptsOneLiveChunk() {
-        XCTAssertTrue(STTService.shouldAttemptTranscription(durationSeconds: AppConfig.audioChunkDuration))
-        XCTAssertFalse(STTService.shouldAttemptTranscription(durationSeconds: 0.1))
+        XCTAssertTrue(STTService.shouldAttemptTranscription(.init(seconds: AppConfig.audioChunkDuration)))
+        XCTAssertFalse(STTService.shouldAttemptTranscription(.init(seconds: 0.1)))
     }
 
     func testSystemAudioSampleConverterDownsamples48kTo16k() {
@@ -90,9 +87,6 @@ final class STTHardeningTests: XCTestCase {
 
     func testSingleSourceDeclarativeSpeechRemainsCandidate() {
         let speaker = STTService.inferredSpeaker(
-            text: "I led the migration last quarter and reduced latency by 40 percent",
-            category: .technical,
-            systemAudioEnabled: false,
             source: .microphone,
             speakerOverride: nil
         )
@@ -128,47 +122,53 @@ final class STTHardeningTests: XCTestCase {
 
     func testMicCommitSuppressionTriggersForLiveSystemOverlap() {
         XCTAssertTrue(
-            STTService.shouldSuppressMicDuplicateInterviewer(
-                micText: "middle section",
-                systemTexts: ["Middle section", "and fruit?"],
+            STTService.shouldSuppressMicDuplicateInterviewer(context: .init(
+                match: .init(
+                    candidateText: "middle section",
+                    speakerTexts: ["Middle section", "and fruit?"]
+                ),
                 systemAudioEnabled: true,
-                recentSystemActivity: true
-            )
+                speakerActivityConfirmed: true
+            ))
         )
     }
 
     func testMicCommitSuppressionRequiresSystemActivity() {
         XCTAssertFalse(
-            STTService.shouldSuppressMicDuplicateInterviewer(
-                micText: "middle section",
-                systemTexts: ["Middle section"],
+            STTService.shouldSuppressMicDuplicateInterviewer(context: .init(
+                match: .init(
+                    candidateText: "middle section",
+                    speakerTexts: ["Middle section"]
+                ),
                 systemAudioEnabled: true,
-                recentSystemActivity: false
-            )
+                speakerActivityConfirmed: false
+            ))
         )
     }
 
     func testCandidateLiveSuppressionActivatesForSpeakerDominantOverlap() {
         XCTAssertTrue(
-            STTService.shouldSuppressCandidateLiveTranscript(
-                candidateText: "to each interview question in the description",
-                speakerTexts: ["to each interview question in the description below the video"],
+            STTService.shouldSuppressCandidateLiveTranscript(context: .init(
+                match: .init(
+                    candidateText: "to each interview question in the description",
+                    speakerTexts: ["to each interview question in the description below the video"]
+                ),
                 systemAudioEnabled: true,
-                speakerIsActive: true,
-                micDominant: false
-            )
+                speakerActivityConfirmed: true
+            ))
         )
     }
 
     func testCandidateLiveSuppressionAllowsDominantInterruption() {
         XCTAssertFalse(
-            STTService.shouldSuppressCandidateLiveTranscript(
-                candidateText: "let me jump in for a second",
-                speakerTexts: ["the architecture uses a background worker for retries"],
+            STTService.shouldSuppressCandidateLiveTranscript(context: .init(
+                match: .init(
+                    candidateText: "let me jump in for a second",
+                    speakerTexts: ["the architecture uses a background worker for retries"]
+                ),
                 systemAudioEnabled: true,
-                speakerIsActive: true,
-                micDominant: true
-            )
+                speakerActivityConfirmed: true
+            ))
         )
     }
 
@@ -177,11 +177,14 @@ final class STTHardeningTests: XCTestCase {
         turn.appendConfirmedText("to each interview question in the description")
 
         XCTAssertTrue(
-            STTService.shouldRollbackCandidateConfirmedTranscript(
-                candidateText: "to each interview question in the description",
-                speakerTexts: ["to each interview question in the description below the video"],
-                systemAudioEnabled: true
-            )
+            STTService.shouldRollbackCandidateConfirmedTranscript(context: .init(
+                match: .init(
+                    candidateText: "to each interview question in the description",
+                    speakerTexts: ["to each interview question in the description below the video"]
+                ),
+                systemAudioEnabled: true,
+                speakerActivityConfirmed: true
+            ))
         )
 
         turn.removeTrailingSegment("to each interview question in the description")
@@ -328,22 +331,22 @@ final class STTHardeningTests: XCTestCase {
 
     func testMicDominanceRequiresAbsoluteOrRelativeStrength() {
         XCTAssertFalse(
-            STTService.isMicDominantForSpeakerPriority(
+            STTService.isMicDominantForSpeakerPriority(.init(
                 micLevel: 0.01,
                 systemAudioLevel: 0.02
-            )
+            ))
         )
         XCTAssertTrue(
-            STTService.isMicDominantForSpeakerPriority(
+            STTService.isMicDominantForSpeakerPriority(.init(
                 micLevel: 0.031,
                 systemAudioLevel: 0.04
-            )
+            ))
         )
         XCTAssertTrue(
-            STTService.isMicDominantForSpeakerPriority(
+            STTService.isMicDominantForSpeakerPriority(.init(
                 micLevel: 0.03,
                 systemAudioLevel: 0.015
-            )
+            ))
         )
     }
 
