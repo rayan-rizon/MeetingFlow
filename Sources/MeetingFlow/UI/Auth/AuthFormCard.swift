@@ -25,12 +25,13 @@ struct AuthFormCard: View {
                 authTabButton("Sign In", isSelected: !isSignUp, icon: "person.fill") { isSignUp = false }
                 authTabButton("Sign Up", isSelected: isSignUp, icon: "person.badge.plus.fill") { isSignUp = true }
             }
-            .padding(4)
+            .frame(height: 52)
+            .padding(5)
             .background(tabContainerFill)
-            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 10)
-                    .stroke(Color.primary.opacity(colorScheme == .light ? 0.08 : 0.06), lineWidth: 1)
+                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    .stroke(Color.primary.opacity(colorScheme == .light ? 0.10 : 0.08), lineWidth: 1)
             )
             .padding(.bottom, 2)
 
@@ -160,16 +161,16 @@ struct AuthFormCard: View {
         .background(
             ZStack {
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .fill(colorScheme == .light ? Color.white.opacity(0.52) : Color.white.opacity(0.05))
+                    .fill(.regularMaterial)
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .fill(.thinMaterial)
+                    .fill(colorScheme == .light ? Color.white.opacity(0.68) : Color.black.opacity(0.34))
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
                     .fill(
                         LinearGradient(
                             colors: [
-                                Color.white.opacity(colorScheme == .light ? 0.48 : 0.10),
+                                Color.white.opacity(colorScheme == .light ? 0.42 : 0.12),
                                 Color.clear,
-                                Color.brandOrange.opacity(colorScheme == .light ? 0.05 : 0.04)
+                                Color.brandOrange.opacity(colorScheme == .light ? 0.08 : 0.04)
                             ],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
@@ -219,7 +220,8 @@ struct AuthFormCard: View {
 
     private func authTabButton(_ title: String, isSelected: Bool, icon: String, action: @escaping () -> Void) -> some View {
         Button(action: {
-            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { action() }
+            guard !isSelected else { return }
+            withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.86)) { action() }
         }) {
             HStack(spacing: 6) {
                 Image(systemName: icon)
@@ -230,22 +232,29 @@ struct AuthFormCard: View {
                     .foregroundStyle(isSelected ? selectedTabTextColor : secondaryTextColor)
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 38)
-            .padding(.vertical, 9)
+            .frame(height: 42)
             .background(
                 Group {
                     if isSelected {
-                        RoundedRectangle(cornerRadius: 8)
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
                             .fill(selectedTabFill)
+                            .shadow(
+                                color: Color.black.opacity(colorScheme == .light ? 0.06 : 0.18),
+                                radius: 10,
+                                x: 0,
+                                y: 4
+                            )
                     } else {
                         Color.clear
                     }
                 }
             )
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .frame(maxWidth: .infinity, minHeight: 42)
+        .contentShape(Rectangle())
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
@@ -327,15 +336,15 @@ struct AuthFormCard: View {
     }
 
     private var tabContainerFill: Color {
-        colorScheme == .light ? Color.white.opacity(0.46) : Color.white.opacity(0.06)
+        colorScheme == .light ? Color.white.opacity(0.68) : Color.white.opacity(0.08)
     }
 
     private var selectedTabFill: Color {
-        colorScheme == .light ? Color.white.opacity(0.74) : Color.white.opacity(0.13)
+        colorScheme == .light ? Color.white.opacity(0.94) : Color.white.opacity(0.16)
     }
 
     private var secondaryButtonFill: Color {
-        colorScheme == .light ? Color.white.opacity(0.64) : Color.white.opacity(0.07)
+        colorScheme == .light ? Color.white.opacity(0.78) : Color.white.opacity(0.08)
     }
 
     // MARK: - Actions

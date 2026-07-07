@@ -32,13 +32,17 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
     private bool _isRunning;
     private Uri? _localUrl;
     private int _connectedDevices;
-    private string? _pairingSecret;
+    private byte[]? _pairingKey;
+    private string? _encodedPairingKey;
+    private string? _pairingChallenge;
 
     private readonly object _tokenLock = new();
     private string _pendingTokens = string.Empty;
     private CancellationTokenSource? _flushCts;
     private Timer? _heartbeatTimer;
     private const int HeartbeatIntervalMs = 15_000;
+    private const int HttpRequestBufferBytes = 4096;
+    private const int MaxHttpRequestBytes = 16 * 1024;
 
     private LocalWebServer()
     {
@@ -80,8 +84,10 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
             _listener.Start();
 
             var port = ((IPEndPoint)_listener.LocalEndpoint).Port;
-            _pairingSecret = GeneratePairingSecret();
-            LocalUrl = BuildLocalUrl(ResolveLocalAddress(), port, _pairingSecret);
+            _pairingKey = GenerateRandomBytes(32);
+            _encodedPairingKey = Base64UrlEncode(_pairingKey);
+            _pairingChallenge = GeneratePairingChallenge();
+            LocalUrl = BuildLocalUrl(ResolveLocalAddress(), port, _encodedPairingKey);
             IsRunning = true;
 
             EventBus.Shared.OnResponseToken += HandleResponseToken;
@@ -95,7 +101,7 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
                 TimeSpan.FromMilliseconds(HeartbeatIntervalMs),
                 TimeSpan.FromMilliseconds(HeartbeatIntervalMs));
 
-            AppLogger.UI.Info($"Local companion server listening at {LocalUrl}");
+            AppLogger.UI.Info($"Local companion server listening on {LocalUrl.Host}:{LocalUrl.Port}");
         }
         catch (Exception ex)
         {
@@ -153,7 +159,9 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
         {
             _pendingTokens = string.Empty;
         }
-        _pairingSecret = null;
+        _pairingKey = null;
+        _encodedPairingKey = null;
+        _pairingChallenge = null;
         _listener = null;
         _flushCts?.Dispose();
         _flushCts = null;
@@ -213,7 +221,7 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
 
             if (IsWebSocketUpgrade(request))
             {
-                if (!IsAuthorized(request))
+                if (!IsAuthorizedWebSocket(request))
                 {
                     await SendForbiddenResponseAsync(stream, cancellationToken);
                     return;
@@ -226,12 +234,6 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
 
             if (request.StartsWith("GET", StringComparison.OrdinalIgnoreCase))
             {
-                if (!IsAuthorized(request))
-                {
-                    await SendForbiddenResponseAsync(stream, cancellationToken);
-                    return;
-                }
-
                 await ServeCompanionHtmlAsync(stream, cancellationToken);
             }
         }
@@ -251,37 +253,49 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
 
     private async Task<string> ReadHttpRequestAsync(NetworkStream stream, CancellationToken cancellationToken)
     {
-        var buffer = new byte[4096];
+        var buffer = new byte[HttpRequestBufferBytes];
         using var requestBytes = new MemoryStream();
 
         while (!cancellationToken.IsCancellationRequested)
         {
             int read = await stream.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken);
-            if (read <= 0)
-            {
-                break;
-            }
+            if (read <= 0) break;
 
             requestBytes.Write(buffer, 0, read);
-            if (requestBytes.Length >= 4)
+            if (HasHttpHeaderTerminator(requestBytes))
             {
-                var data = requestBytes.ToArray();
-                for (int i = 3; i < data.Length; i++)
-                {
-                    if (data[i - 3] == '\r' && data[i - 2] == '\n' && data[i - 1] == '\r' && data[i] == '\n')
-                    {
-                        return Encoding.UTF8.GetString(data);
-                    }
-                }
+                return Encoding.UTF8.GetString(requestBytes.ToArray());
             }
 
-            if (requestBytes.Length > 16 * 1024)
-            {
-                break;
-            }
+            if (requestBytes.Length > MaxHttpRequestBytes) break;
         }
 
         return Encoding.UTF8.GetString(requestBytes.ToArray());
+    }
+
+    private static bool HasHttpHeaderTerminator(MemoryStream requestBytes)
+    {
+        if (requestBytes.Length < 4) return false;
+
+        var data = requestBytes.GetBuffer();
+        var length = (int)requestBytes.Length;
+        for (int i = 3; i < length; i++)
+        {
+            if (IsHttpHeaderTerminatorAt(data, i))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsHttpHeaderTerminatorAt(byte[] data, int index)
+    {
+        return data[index - 3] == '\r'
+            && data[index - 2] == '\n'
+            && data[index - 1] == '\r'
+            && data[index] == '\n';
     }
 
     private static bool IsWebSocketUpgrade(string request)
@@ -291,7 +305,8 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
 
     private async Task ServeCompanionHtmlAsync(NetworkStream stream, CancellationToken cancellationToken)
     {
-        var body = Encoding.UTF8.GetBytes(_companionHtml);
+        var html = _companionHtml.Replace("__MEETING_FLOW_PAIRING_CHALLENGE__", _pairingChallenge ?? string.Empty);
+        var body = Encoding.UTF8.GetBytes(html);
         var header = string.Join("\r\n",
             "HTTP/1.1 200 OK",
             "Content-Type: text/html; charset=utf-8",
@@ -339,13 +354,21 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
             return;
         }
 
-        var response = string.Join("\r\n",
+        var selectedProtocol = ExtractWebSocketProtocol(request);
+        var responseLines = new List<string>
+        {
             "HTTP/1.1 101 Switching Protocols",
             "Upgrade: websocket",
             "Connection: Upgrade",
-            $"Sec-WebSocket-Accept: {acceptKey}",
-            "",
-            "");
+            $"Sec-WebSocket-Accept: {acceptKey}"
+        };
+        if (!string.IsNullOrWhiteSpace(selectedProtocol))
+        {
+            responseLines.Add($"Sec-WebSocket-Protocol: {selectedProtocol}");
+        }
+        responseLines.Add("");
+        responseLines.Add("");
+        var response = string.Join("\r\n", responseLines);
 
         var responseBytes = Encoding.UTF8.GetBytes(response);
         await stream.WriteAsync(responseBytes.AsMemory(0, responseBytes.Length), cancellationToken);
@@ -420,7 +443,13 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
         }
 
         var json = JsonSerializer.Serialize(payload);
-        var frame = EncodeWebSocketFrame(json);
+        var frameText = EncryptFrameText(Encoding.UTF8.GetBytes(json));
+        if (frameText is null)
+        {
+            return;
+        }
+
+        var frame = EncodeWebSocketFrame(frameText);
         var deadClients = new List<WebSocketClient>();
 
         foreach (var client in snapshot)
@@ -602,24 +631,36 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
     {
         foreach (var networkInterface in NetworkInterface.GetAllNetworkInterfaces())
         {
-            if (networkInterface.OperationalStatus != OperationalStatus.Up ||
-                networkInterface.NetworkInterfaceType == NetworkInterfaceType.Loopback)
-            {
-                continue;
-            }
+            if (!IsUsableNetworkInterface(networkInterface)) continue;
 
-            var ipProps = networkInterface.GetIPProperties();
-            foreach (var address in ipProps.UnicastAddresses)
+            var address = FirstUsableIPv4Address(networkInterface);
+            if (address is not null)
             {
-                if (address.Address.AddressFamily == AddressFamily.InterNetwork &&
-                    !IPAddress.IsLoopback(address.Address))
-                {
-                    return address.Address.ToString();
-                }
+                return address;
             }
         }
 
         return "127.0.0.1";
+    }
+
+    private static bool IsUsableNetworkInterface(NetworkInterface networkInterface)
+    {
+        return networkInterface.OperationalStatus == OperationalStatus.Up
+            && networkInterface.NetworkInterfaceType != NetworkInterfaceType.Loopback;
+    }
+
+    private static string? FirstUsableIPv4Address(NetworkInterface networkInterface)
+    {
+        foreach (var address in networkInterface.GetIPProperties().UnicastAddresses)
+        {
+            if (address.Address.AddressFamily == AddressFamily.InterNetwork
+                && !IPAddress.IsLoopback(address.Address))
+            {
+                return address.Address.ToString();
+            }
+        }
+
+        return null;
     }
 
     private static string? BuildAcceptKey(string request)
@@ -649,79 +690,146 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
         return Convert.ToBase64String(hash);
     }
 
-    private static Uri BuildLocalUrl(string host, int port, string pairingSecret)
+    private static Uri BuildLocalUrl(string host, int port, string pairingKey)
     {
-        return new Uri($"http://{host}:{port}/?pair={Uri.EscapeDataString(pairingSecret)}");
+        return new Uri($"http://{host}:{port}/#key={pairingKey}");
     }
 
-    private static string GeneratePairingSecret()
+    private static byte[] GenerateRandomBytes(int count)
     {
-        Span<byte> bytes = stackalloc byte[24];
+        var bytes = new byte[count];
         RandomNumberGenerator.Fill(bytes);
+        return bytes;
+    }
+
+    private static string GeneratePairingChallenge()
+    {
+        return Base64UrlEncode(GenerateRandomBytes(16));
+    }
+
+    private static string Base64UrlEncode(byte[] bytes)
+    {
         return Convert.ToBase64String(bytes)
             .TrimEnd('=')
             .Replace('+', '-')
             .Replace('/', '_');
     }
 
-    private bool IsAuthorized(string request)
+    private bool IsAuthorizedWebSocket(string request)
     {
-        if (string.IsNullOrWhiteSpace(_pairingSecret))
+        if (_pairingKey is null || string.IsNullOrWhiteSpace(_pairingChallenge))
         {
             return false;
         }
 
-        var target = ExtractRequestTarget(request);
-        if (string.IsNullOrWhiteSpace(target))
+        var proof = ExtractWebSocketProtocol(request);
+        if (string.IsNullOrWhiteSpace(proof) || !proof.StartsWith("mf.v1.", StringComparison.Ordinal))
         {
             return false;
         }
 
-        if (!Uri.TryCreate($"http://localhost{target}", UriKind.Absolute, out var uri))
-        {
-            return false;
-        }
-
-        var query = ParseQuery(uri.Query);
-        if (!query.TryGetValue("pair", out var providedSecret) || providedSecret is null)
-        {
-            return false;
-        }
-
-        // Fixed-time comparison to avoid leaking the pairing secret via timing.
-        var expected = Encoding.UTF8.GetBytes(_pairingSecret);
-        var provided = Encoding.UTF8.GetBytes(providedSecret);
-        return CryptographicOperations.FixedTimeEquals(expected, provided);
+        using var hmac = new HMACSHA256(_pairingKey);
+        var expected = Base64UrlEncode(hmac.ComputeHash(Encoding.UTF8.GetBytes(_pairingChallenge)));
+        var provided = proof["mf.v1.".Length..];
+        return FixedTimeEquals(provided, expected);
     }
 
-    private static string? ExtractRequestTarget(string request)
+    private static string? ExtractWebSocketProtocol(string request)
     {
-        using var reader = new StringReader(request);
-        var requestLine = reader.ReadLine();
-        if (string.IsNullOrWhiteSpace(requestLine))
+        const string header = "Sec-WebSocket-Protocol:";
+        var start = request.IndexOf(header, StringComparison.OrdinalIgnoreCase);
+        if (start < 0)
         {
             return null;
         }
 
-        var parts = requestLine.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        return parts.Length >= 2 ? parts[1] : null;
-    }
-
-    private static Dictionary<string, string> ParseQuery(string query)
-    {
-        var values = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var pair in query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+        start += header.Length;
+        var end = request.IndexOf("\r\n", start, StringComparison.Ordinal);
+        if (end < 0)
         {
-            var parts = pair.Split('=', 2);
-            if (parts.Length != 2)
-            {
-                continue;
-            }
-
-            values[Uri.UnescapeDataString(parts[0])] = Uri.UnescapeDataString(parts[1]);
+            return null;
         }
 
-        return values;
+        return request[start..end]
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .FirstOrDefault(value => value.StartsWith("mf.v1.", StringComparison.Ordinal));
+    }
+
+    private static bool FixedTimeEquals(string provided, string expected)
+    {
+        var providedBytes = Encoding.UTF8.GetBytes(provided);
+        var expectedBytes = Encoding.UTF8.GetBytes(expected);
+        if (providedBytes.Length != expectedBytes.Length)
+        {
+            return false;
+        }
+
+        return CryptographicOperations.FixedTimeEquals(providedBytes, expectedBytes);
+    }
+
+    private string? EncryptFrameText(byte[] plaintext)
+    {
+        if (_pairingKey is null)
+        {
+            return null;
+        }
+
+        var nonce = GenerateRandomBytes(16);
+        var ciphertext = XorWithHmacKeystream(plaintext, _pairingKey, nonce);
+        var tag = HmacSha256(_pairingKey, Concat(
+            Encoding.UTF8.GetBytes("mf-v1-frame"),
+            nonce,
+            ciphertext));
+        return JsonSerializer.Serialize(new Dictionary<string, string>
+        {
+            ["type"] = "encrypted",
+            ["iv"] = Base64UrlEncode(nonce),
+            ["ciphertext"] = Base64UrlEncode(ciphertext),
+            ["tag"] = Base64UrlEncode(tag)
+        });
+    }
+
+    private static byte[] HmacSha256(byte[] key, byte[] data)
+    {
+        using var hmac = new HMACSHA256(key);
+        return hmac.ComputeHash(data);
+    }
+
+    private static byte[] XorWithHmacKeystream(byte[] input, byte[] key, byte[] nonce)
+    {
+        var output = new byte[input.Length];
+        var offset = 0;
+        uint counter = 0;
+
+        while (offset < input.Length)
+        {
+            var counterBytes = BitConverter.GetBytes(IPAddress.HostToNetworkOrder((int)counter));
+            var block = HmacSha256(key, Concat(
+                Encoding.UTF8.GetBytes("mf-v1-stream"),
+                nonce,
+                counterBytes));
+
+            for (var i = 0; i < block.Length && offset < input.Length; i++, offset++)
+            {
+                output[offset] = (byte)(input[offset] ^ block[i]);
+            }
+            counter++;
+        }
+
+        return output;
+    }
+
+    private static byte[] Concat(params byte[][] arrays)
+    {
+        var length = arrays.Sum(array => array.Length);
+        var result = new byte[length];
+        var offset = 0;
+        foreach (var array in arrays)
+        {
+            Buffer.BlockCopy(array, 0, result, offset, array.Length);
+            offset += array.Length;
+        }
+        return result;
     }
 
     private void SetField<T>(ref T field, T value, [CallerMemberName] string? name = null)

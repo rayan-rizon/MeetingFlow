@@ -149,6 +149,7 @@ Deno.serve(async (req: Request) => {
       .from("subscription_plans")
       .select(`id, name, ${priceColumn}`)
       .eq("id", plan_id)
+      .eq("is_active", true)
       .single();
 
     if (planError || !plan) {

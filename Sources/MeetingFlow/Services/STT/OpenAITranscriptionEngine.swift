@@ -125,7 +125,7 @@ public actor OpenAITranscriptionEngine {
             let result = try parseResponse(data, isFinal: isFinal, startTime: start)
             
             let elapsed = Int(Date().timeIntervalSince(start) * 1000)
-            AppLogger.stt.info("OpenAI transcription completed in \(elapsed)ms: \"\(result.text.prefix(50))…\"")
+            AppLogger.stt.info("OpenAI transcription completed in \(elapsed, privacy: .public)ms (\(result.text.count, privacy: .public) chars)")
             
             await PerformanceProfiler.shared.record(.sttLatency, valueMs: Double(elapsed))
             

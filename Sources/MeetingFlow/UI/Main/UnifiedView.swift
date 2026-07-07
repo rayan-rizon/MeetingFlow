@@ -38,39 +38,42 @@ struct UnifiedView: View {
                 
                 if !isResizing {
                     if colorScheme == .dark {
-                        // 1. Deep black foundation for high contrast
-                        backgroundShape
-                            .fill(Color.black.opacity(0.40))
-                        
-                        // 2. Thick glass material
                         backgroundShape
                             .fill(.thinMaterial)
-                        
-                        // 3. Subtle dark overlay for depth
                         backgroundShape
-                            .fill(Color.black.opacity(0.15))
+                            .fill(Color.black.opacity(0.34))
+                        backgroundShape
+                            .fill(liquidSweepGradient)
+                        backgroundShape
+                            .fill(liquidEdgeGradient)
                     } else {
-                        // 1. Lightweight liquid foundation
                         backgroundShape
-                            .fill(Color.white.opacity(0.10))
-                        
-                        // 2. Thin system glass
+                            .fill(.thinMaterial)
                         backgroundShape
-                            .fill(.ultraThinMaterial)
-                        
-                        // 3. Specular liquid sweep, keeps the surface from reading flat gray
+                            .fill(Color.white.opacity(0.24))
+                        backgroundShape
+                            .fill(liquidSweepGradient)
+                        backgroundShape
+                            .fill(liquidEdgeGradient)
+                    }
+
+                    if showTranscript {
                         backgroundShape
                             .fill(
                                 LinearGradient(
                                     colors: [
-                                        Color.white.opacity(0.28),
-                                        Color.white.opacity(0.08),
-                                        Color.brandOrange.opacity(0.035)
+                                        Color.primary.opacity(colorScheme == .light ? 0.015 : 0.025),
+                                        Color.clear
                                     ],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
+                                    startPoint: .bottom,
+                                    endPoint: .center
                                 )
                             )
+                    }
+                } else {
+                    if colorScheme == .light {
+                        backgroundShape
+                            .fill(Color.white.opacity(0.34))
                     }
                 }
             }
@@ -171,6 +174,31 @@ struct UnifiedView: View {
     @ViewBuilder
     private var backgroundShape: some Shape {
         RoundedRectangle(cornerRadius: showTranscript ? 22 : (isMinimized ? 18 : 28), style: .continuous)
+    }
+
+    private var liquidSweepGradient: LinearGradient {
+        LinearGradient(
+            colors: [
+                Color.white.opacity(colorScheme == .light ? 0.46 : 0.12),
+                Color.white.opacity(colorScheme == .light ? 0.18 : 0.05),
+                Color.brandOrange.opacity(colorScheme == .light ? 0.045 : 0.025),
+                Color.primary.opacity(colorScheme == .light ? 0.025 : 0.045)
+            ],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
+
+    private var liquidEdgeGradient: LinearGradient {
+        LinearGradient(
+            colors: [
+                Color.white.opacity(colorScheme == .light ? 0.55 : 0.16),
+                Color.clear,
+                Color.white.opacity(colorScheme == .light ? 0.10 : 0.04)
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
     }
 }
 

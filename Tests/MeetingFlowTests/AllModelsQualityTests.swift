@@ -28,11 +28,13 @@ final class AllModelsQualityTests: XCTestCase {
         testHarness = ResponseTestHarness(responseManager: ResponseManager.shared, minRequestIntervalSeconds: 2.0)
 
         if !Self.signedIn {
-            let password = ProcessInfo.processInfo.environment["TEST_PREMIUM_PASSWORD"] ?? ""
-            if !password.isEmpty {
+            let env = ProcessInfo.processInfo.environment
+            let email = env["TEST_PREMIUM_EMAIL"] ?? env["TEST_SUPABASE_EMAIL"] ?? ""
+            let password = env["TEST_PREMIUM_PASSWORD"] ?? env["TEST_SUPABASE_PASSWORD"] ?? ""
+            if !email.isEmpty, !password.isEmpty {
                 let signInExpectation = XCTestExpectation(description: "Sign in")
                 Task {
-                    try? await SupabaseService.shared.signIn(email: "alexius.rizon@gmail.com", password: password)
+                    _ = try? await SupabaseService.shared.signIn(email: email, password: password)
                     signInExpectation.fulfill()
                 }
                 wait(for: [signInExpectation], timeout: 15)

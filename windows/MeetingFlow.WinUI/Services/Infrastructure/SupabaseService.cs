@@ -179,6 +179,11 @@ public sealed class SupabaseService : INotifyPropertyChanged
     /// </summary>
     public async Task HandleOAuthCallbackAsync(string callbackUrl)
     {
+        if (!HasPendingOAuth())
+        {
+            throw new SupabaseException("Unexpected OAuth callback without an active sign-in request.");
+        }
+
         var parameters = ParseOAuthCallbackParameters(callbackUrl);
 
         // Check for error first
@@ -359,6 +364,14 @@ public sealed class SupabaseService : INotifyPropertyChanged
             _pendingOAuth = null;
         }
         pending?.TrySetResult(true);
+    }
+
+    private bool HasPendingOAuth()
+    {
+        lock (_oauthLock)
+        {
+            return _pendingOAuth is { Task.IsCompleted: false };
+        }
     }
 
     private void FailPendingOAuth(Exception exception)

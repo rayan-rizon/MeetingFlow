@@ -88,9 +88,11 @@ Deno.serve(async (req: Request) => {
         // Find the customer whose metadata matches our user
         const matched = customers.data.find(
           (c: any) => c.metadata?.supabase_user_id === userId
-        ) || customers.data[0]; // Fall back to first customer with that email
-        stripeCustomerId = matched.id;
-        console.log("Found Stripe customer by email");
+        );
+        if (matched) {
+          stripeCustomerId = matched.id;
+          console.log("Found Stripe customer by verified metadata");
+        }
       }
     }
 

@@ -161,13 +161,13 @@ final class ModelLatencyBenchmarkTests: XCTestCase {
         let env = ProcessInfo.processInfo.environment
         let email = env["TEST_PREMIUM_EMAIL"]
             ?? env["TEST_SUPABASE_EMAIL"]
-            ?? "alexius.rizon@gmail.com"
+            ?? ""
         let password = env["TEST_PREMIUM_PASSWORD"]
             ?? env["TEST_SUPABASE_PASSWORD"]
             ?? ""
 
-        guard !password.isEmpty else {
-            throw XCTSkip("No auth session and no TEST_PREMIUM_PASSWORD/TEST_SUPABASE_PASSWORD set.")
+        guard !email.isEmpty, !password.isEmpty else {
+            throw XCTSkip("No auth session and no TEST_PREMIUM_EMAIL/TEST_SUPABASE_EMAIL plus TEST_PREMIUM_PASSWORD/TEST_SUPABASE_PASSWORD set.")
         }
 
         _ = try await SupabaseService.shared.signIn(email: email, password: password)

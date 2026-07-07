@@ -24,7 +24,7 @@ public struct MobileSyncView: View {
                         Toggle("", isOn: $isCompanionEnabled)
                             .toggleStyle(.switch)
                             .labelsHidden()
-                            .onChange(of: isCompanionEnabled) { enabled in
+                            .onChange(of: isCompanionEnabled) { _, enabled in
                                 if enabled { server.start() } else { server.stop() }
                             }
                     }

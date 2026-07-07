@@ -7,20 +7,14 @@ import SwiftUI
 struct AuthGateView: View {
 
     @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
     @State private var isVisible = false
     @State private var glowPulse = false
 
     var body: some View {
         ZStack {
-            // ── Deep background ──────────────────────────────────────
-            // Darker top-to-bottom gradient instead of a flat fill: rich near-black
-            // at the top fading to pure black at the bottom for more depth.
             LinearGradient(
-                colors: [
-                    Color(red: 0.018, green: 0.018, blue: 0.032),
-                    Color(red: 0.008, green: 0.008, blue: 0.014),
-                    Color.black
-                ],
+                colors: authBackgroundColors,
                 startPoint: .top,
                 endPoint: .bottom
             )
@@ -74,13 +68,7 @@ struct AuthGateView: View {
                             VStack(spacing: 6) {
                                 Text("Meeting Flow")
                                     .font(.system(size: 26, weight: .bold, design: .rounded))
-                                    .foregroundStyle(
-                                        LinearGradient(
-                                            colors: [Color.white, Color.white.opacity(0.8)],
-                                            startPoint: .top,
-                                            endPoint: .bottom
-                                        )
-                                    )
+                                    .foregroundStyle(titleGradient)
 
                                 // Tagline with brand accent
                                 HStack(spacing: 6) {
@@ -89,7 +77,7 @@ struct AuthGateView: View {
                                         .foregroundStyle(.brandOrange)
                                     Text("Your AI meeting co-pilot")
                                         .font(.system(size: 13, weight: .medium))
-                                        .foregroundColor(Color(white: 0.55))
+                                        .foregroundColor(subtitleColor)
                                 }
                             }
                             .offset(y: isVisible || reduceMotion ? 0 : 12)
@@ -131,7 +119,7 @@ struct AuthGateView: View {
                             }
                         }
                         .font(.system(size: 10))
-                        .foregroundColor(Color(white: 0.35))
+                        .foregroundColor(footerTextColor)
                         .padding(.top, 20)
 
                         Spacer(minLength: 40)
@@ -155,12 +143,46 @@ struct AuthGateView: View {
                 .foregroundStyle(.brandOrange)
             Text(label)
                 .font(.system(size: 10, weight: .semibold))
-                .foregroundColor(Color(white: 0.6))
+                .foregroundColor(subtitleColor)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
-        .background(Color.white.opacity(0.05))
+        .background(colorScheme == .light ? Color.white.opacity(0.68) : Color.white.opacity(0.05))
         .clipShape(Capsule())
-        .overlay(Capsule().stroke(Color.white.opacity(0.07), lineWidth: 1))
+        .overlay(Capsule().stroke(Color.primary.opacity(colorScheme == .light ? 0.08 : 0.07), lineWidth: 1))
+    }
+
+    private var authBackgroundColors: [Color] {
+        if colorScheme == .light {
+            return [
+                Color(red: 0.95, green: 0.96, blue: 0.98),
+                Color(red: 0.90, green: 0.92, blue: 0.95),
+                Color(red: 0.84, green: 0.87, blue: 0.91)
+            ]
+        }
+
+        return [
+            Color(red: 0.018, green: 0.018, blue: 0.032),
+            Color(red: 0.008, green: 0.008, blue: 0.014),
+            Color.black
+        ]
+    }
+
+    private var titleGradient: LinearGradient {
+        LinearGradient(
+            colors: colorScheme == .light
+                ? [Color.black.opacity(0.92), Color.black.opacity(0.70)]
+                : [Color.white, Color.white.opacity(0.8)],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+
+    private var subtitleColor: Color {
+        colorScheme == .light ? Color.black.opacity(0.62) : Color(white: 0.55)
+    }
+
+    private var footerTextColor: Color {
+        colorScheme == .light ? Color.black.opacity(0.48) : Color(white: 0.35)
     }
 }

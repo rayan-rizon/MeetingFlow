@@ -1198,11 +1198,11 @@ This turn is a **Expanded reply** for a live spoken conversation.
 
 === Earlier Conversation Summary ===
 Earlier topics: technical.
-Asked before: Interview question number 1 about distributed systems and reliability..
-I already covered: Answer number 1: I approached it by measuring, isolating the bottleneck, and validating the fix under load..
+[Turn 1] Q: Interview question number 1 about distributed systems and reliability.
+-> A: Answer number 1: I approached it by measuring, isolating the bottleneck, and validating the fix under load.
 Earlier topics: technical.
-Asked before: Interview question number 2 about distributed systems and reliability..
-I already covered: Answer number 2: I approached it by measuring, isolating the bottleneck, and validating the fix under load..
+[Turn 1] Q: Interview question number 2 about distributed systems and reliability.
+-> A: Answer number 2: I approached it by measuring, isolating the bottleneck, and validating the fix under load.
 
 === Conversation History ===
 Interviewer: Interview question number 3 about distributed systems and reliability.

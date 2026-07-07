@@ -181,7 +181,7 @@
                     <!-- Tab selector -->
                     <Grid Background="{StaticResource TabContainerBg}"
                           CornerRadius="{StaticResource TabContainerRadius}"
-                          Padding="4" Height="40">
+                          Padding="5" Height="52">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="*"/>
@@ -196,7 +196,7 @@
                                 CornerRadius="8" BorderThickness="0"/>
                         <Button x:Name="SignUpTab"
                                 Grid.Column="1"
-                                Content="Create Account"
+                                Content="Sign Up"
                                 Click="SignUpTab_Click"
                                 HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                                 FontSize="13" FontWeight="Normal"

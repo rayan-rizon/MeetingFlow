@@ -566,7 +566,7 @@ public sealed partial class App : Application
             || uri.AbsolutePath.StartsWith("/callback", StringComparison.OrdinalIgnoreCase))
         {
             // Forward the full URI to Supabase for token exchange
-            AppLogger.Auth.Info($"Auth callback received: {uri}");
+            AppLogger.Auth.Info($"Auth callback received: host={uri.Host} path={uri.AbsolutePath}");
             _dispatcherQueue?.TryEnqueue(async () =>
             {
                 try { await SupabaseService.Shared.HandleOAuthCallbackAsync(uri.ToString()); }
@@ -657,6 +657,14 @@ public sealed partial class App : Application
             catch (Exception ex) { AppLogger.Core.Error("Failed to refresh subscription", ex); }
 
             _dispatcherQueue?.TryEnqueue(() => _authWindow?.Close());
+        }
+        else
+        {
+            StopMeeting();
+            _overlayWindow?.ViewModel.ClearHistoryCommand.Execute(null);
+            ProfileManager.Shared.ReloadForUser(null);
+            SessionStore.Shared.ReloadForUser(null);
+            ConversationContextManager.Shared.Clear();
         }
     }
 

@@ -2,6 +2,7 @@ import Foundation
 import Network
 import Combine
 import CryptoKit
+import Security
 
 // MARK: - LocalWebServer
 //
@@ -38,7 +39,9 @@ public final class LocalWebServer: ObservableObject {
     // Token batching: accumulate rapid-fire tokens, flush every 50ms as one frame
     private var pendingTokens: String = ""
     private var tokenFlushTask: Task<Void, Never>?
-    private var pairingSecret: String?
+    private var pairingKeyData: Data?
+    private var pairingKey: String?
+    private var pairingChallenge: String?
 
     // MARK: - Public API
 
@@ -48,7 +51,10 @@ public final class LocalWebServer: ObservableObject {
 
         // Pre-load the companion HTML
         loadCompanionHTML()
-        pairingSecret = Self.generatePairingSecret()
+        let keyData = Self.generateRandomData(byteCount: 32)
+        pairingKeyData = keyData
+        pairingKey = Self.base64URLEncode(keyData)
+        pairingChallenge = Self.generatePairingChallenge()
 
         let params = NWParameters.tcp
         params.allowLocalEndpointReuse = true
@@ -70,7 +76,7 @@ public final class LocalWebServer: ObservableObject {
                 case .ready:
                     let port = listener.port?.rawValue ?? 0
                     self?.isRunning = true
-                    self?.localURL = Self.buildLocalURL(port: port, pairingSecret: self?.pairingSecret)
+                    self?.localURL = Self.buildLocalURL(port: port, pairingKey: self?.pairingKey)
                     AppLogger.app.info("LocalWebServer: Listening on port \(port, privacy: .public)")
                     // Subscribe to AI events now that we are ready
                     self?.subscribeToEvents()
@@ -97,7 +103,9 @@ public final class LocalWebServer: ObservableObject {
         tokenFlushTask?.cancel()
         tokenFlushTask = nil
         pendingTokens = ""
-        pairingSecret = nil
+        pairingKeyData = nil
+        pairingKey = nil
+        pairingChallenge = nil
         wsConnections.forEach { $0.cancel() }
         wsConnections.removeAll()
         listener?.cancel()
@@ -113,7 +121,8 @@ public final class LocalWebServer: ObservableObject {
 
     private func handleNewConnection(_ connection: NWConnection) {
         connection.start(queue: DispatchQueue.global(qos: .utility))
-        let pairingSecret = self.pairingSecret
+        let pairingKeyData = self.pairingKeyData
+        let pairingChallenge = self.pairingChallenge
 
         // Read the HTTP request
         connection.receive(minimumIncompleteLength: 1, maximumLength: 4096) { [weak self] data, _, isComplete, error in
@@ -123,14 +132,13 @@ public final class LocalWebServer: ObservableObject {
             }
 
             let requestStr = String(data: data, encoding: .utf8) ?? ""
-            guard Self.isAuthorized(requestStr, pairingSecret: pairingSecret) else {
-                Task { @MainActor in self.sendForbiddenResponse(to: connection) }
-                return
-            }
-
             // Safari / mobile browsers send "GET / HTTP/1.1" or "GET /favicon.ico ..."
             // WebSocket upgrades always contain the Upgrade header
             if requestStr.contains("Upgrade: websocket") || requestStr.contains("upgrade: websocket") {
+                guard Self.isAuthorizedWebSocket(requestStr, pairingKeyData: pairingKeyData, challenge: pairingChallenge) else {
+                    Task { @MainActor in self.sendForbiddenResponse(to: connection) }
+                    return
+                }
                 Task { @MainActor in self.upgradeToWebSocket(connection, requestStr: requestStr) }
             } else if requestStr.hasPrefix("GET") {
                 // Serve companion HTML for ANY GET request (handles /, /favicon.ico, etc.)
@@ -145,7 +153,8 @@ public final class LocalWebServer: ObservableObject {
     // MARK: - HTTP: Serve Companion HTML
 
     private func serveHTML(to connection: NWConnection) {
-        let html = companionHTML ?? "<h1>Companion not found.</h1>"
+        let html = (companionHTML ?? "<h1>Companion not found.</h1>")
+            .replacingOccurrences(of: "__MEETING_FLOW_PAIRING_CHALLENGE__", with: pairingChallenge ?? "")
         let body = html.data(using: .utf8) ?? Data()
 
         let header = [
@@ -191,7 +200,9 @@ public final class LocalWebServer: ObservableObject {
             return
         }
 
-        let response = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: \(acceptKey)\r\n\r\n"
+        let responseProtocol = Self.webSocketProtocol(from: requestStr)
+        let protocolHeader = responseProtocol.map { "Sec-WebSocket-Protocol: \($0)\r\n" } ?? ""
+        let response = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: \(acceptKey)\r\n\(protocolHeader)\r\n"
         if let data = response.data(using: .utf8) {
             connection.send(content: data, completion: .contentProcessed { [weak self] error in
                 if error == nil {
@@ -241,9 +252,9 @@ public final class LocalWebServer: ObservableObject {
     private func pushJSON(_ dict: [String: String]) {
         guard !wsConnections.isEmpty else { return }
         guard let data = try? JSONSerialization.data(withJSONObject: dict),
-              let json = String(data: data, encoding: .utf8) else { return }
+              let frameText = encryptedFrameText(for: data) else { return }
 
-        let frame = encodeWebSocketFrame(text: json)
+        let frame = encodeWebSocketFrame(text: frameText)
         let deadConnections = wsConnections.filter { $0.state == .cancelled || $0.state == .failed(NWError.posix(.ENOTCONN)) }
         deadConnections.forEach { removeConnection($0) }
 
@@ -382,6 +393,24 @@ public final class LocalWebServer: ObservableObject {
         return Data(digest).base64EncodedString()
     }
 
+    private func encryptedFrameText(for plaintext: Data) -> String? {
+        guard let pairingKeyData else { return nil }
+        let nonce = Self.generateRandomData(byteCount: 16)
+        let ciphertext = Self.xorWithHMACKeystream(plaintext, keyData: pairingKeyData, nonce: nonce)
+        var tagInput = Data("mf-v1-frame".utf8)
+        tagInput.append(nonce)
+        tagInput.append(ciphertext)
+        let tag = Self.hmacSHA256(tagInput, keyData: pairingKeyData)
+        let envelope = [
+            "type": "encrypted",
+            "iv": Self.base64URLEncode(nonce),
+            "ciphertext": Self.base64URLEncode(ciphertext),
+            "tag": Self.base64URLEncode(tag)
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: envelope) else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
     // MARK: - Companion HTML Loading
 
     private func loadCompanionHTML() {
@@ -405,7 +434,7 @@ public final class LocalWebServer: ObservableObject {
 
     // MARK: - Hostname Resolution
 
-    private static func buildLocalURL(port: UInt16, pairingSecret: String?) -> URL? {
+    static func buildLocalURL(port: UInt16, pairingKey: String?) -> URL? {
         // Try to find a non-loopback IPv4 address on the local network
         var ifaddr: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&ifaddr) == 0 else { return nil }
@@ -422,46 +451,111 @@ public final class LocalWebServer: ObservableObject {
                 let ip = String(cString: hostname)
                 // Skip loopback
                 if ip != "127.0.0.1" {
-                    return buildScopedURL(host: ip, port: port, pairingSecret: pairingSecret)
+                    return buildScopedURL(host: ip, port: port, pairingKey: pairingKey)
                 }
             }
             current = interface.ifa_next
         }
-        return buildScopedURL(host: "127.0.0.1", port: port, pairingSecret: pairingSecret)
+        return buildScopedURL(host: "127.0.0.1", port: port, pairingKey: pairingKey)
     }
 
-    private static func buildScopedURL(host: String, port: UInt16, pairingSecret: String?) -> URL? {
+    nonisolated static func buildScopedURL(host: String, port: UInt16, pairingKey: String?) -> URL? {
         var components = URLComponents()
         components.scheme = "http"
         components.host = host
         components.port = Int(port)
         components.path = "/"
-        if let pairingSecret {
-            components.queryItems = [URLQueryItem(name: "pair", value: pairingSecret)]
+        if let pairingKey {
+            components.fragment = "key=\(pairingKey)"
         }
         return components.url
     }
 
-    private static func generatePairingSecret() -> String {
-        UUID().uuidString.replacingOccurrences(of: "-", with: "")
+    static func generateRandomData(byteCount: Int) -> Data {
+        var bytes = [UInt8](repeating: 0, count: byteCount)
+        let status = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+        if status != errSecSuccess {
+            bytes = (0..<byteCount).map { _ in UInt8.random(in: 0...UInt8.max) }
+        }
+
+        return Data(bytes)
     }
 
-    nonisolated private static func isAuthorized(_ request: String, pairingSecret: String?) -> Bool {
-        guard let requestTarget = Self.requestTarget(from: request),
-              let pairingSecret else {
+    static func generatePairingChallenge() -> String {
+        base64URLEncode(generateRandomData(byteCount: 16))
+    }
+
+    nonisolated static func base64URLEncode(_ data: Data) -> String {
+        data.base64EncodedString()
+            .trimmingCharacters(in: CharacterSet(charactersIn: "="))
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+    }
+
+    nonisolated static func verifyPairingProof(_ proof: String, challenge: String, pairingKeyData: Data) -> Bool {
+        let prefix = "mf.v1."
+        guard proof.hasPrefix(prefix),
+              let challengeData = challenge.data(using: .utf8) else {
             return false
         }
 
-        guard let components = URLComponents(string: "http://localhost\(requestTarget)"),
-              let receivedSecret = components.queryItems?.first(where: { $0.name == "pair" })?.value else {
+        let received = String(proof.dropFirst(prefix.count))
+        let expected = base64URLEncode(hmacSHA256(challengeData, keyData: pairingKeyData))
+        return Self.constantTimeEquals(received, expected)
+    }
+
+    nonisolated static func hmacSHA256(_ data: Data, keyData: Data) -> Data {
+        let key = SymmetricKey(data: keyData)
+        return Data(HMAC<SHA256>.authenticationCode(for: data, using: key))
+    }
+
+    nonisolated static func xorWithHMACKeystream(_ plaintext: Data, keyData: Data, nonce: Data) -> Data {
+        let input = Array(plaintext)
+        var output = [UInt8](repeating: 0, count: input.count)
+        var offset = 0
+        var counter: UInt32 = 0
+
+        while offset < input.count {
+            var blockInput = Data("mf-v1-stream".utf8)
+            blockInput.append(nonce)
+            var bigEndianCounter = counter.bigEndian
+            withUnsafeBytes(of: &bigEndianCounter) { blockInput.append(contentsOf: $0) }
+            let block = Array(hmacSHA256(blockInput, keyData: keyData))
+
+            for byte in block where offset < input.count {
+                output[offset] = input[offset] ^ byte
+                offset += 1
+            }
+            counter += 1
+        }
+
+        return Data(output)
+    }
+
+    nonisolated private static func isAuthorizedWebSocket(_ request: String, pairingKeyData: Data?, challenge: String?) -> Bool {
+        guard let pairingKeyData,
+              let challenge,
+              let proof = webSocketProtocol(from: request) else {
             return false
         }
 
-        return Self.constantTimeEquals(receivedSecret, pairingSecret)
+        return verifyPairingProof(proof, challenge: challenge, pairingKeyData: pairingKeyData)
+    }
+
+    nonisolated private static func webSocketProtocol(from request: String) -> String? {
+        guard let protocolRange = request.range(of: "Sec-WebSocket-Protocol:", options: .caseInsensitive) else {
+            return nil
+        }
+        let afterHeader = request[protocolRange.upperBound...]
+        guard let endRange = afterHeader.range(of: "\r\n") else { return nil }
+        return afterHeader[..<endRange.lowerBound]
+            .split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .first { $0.hasPrefix("mf.v1.") }
     }
 
     /// Length-independent, content fixed-time string comparison to avoid leaking the
-    /// pairing secret through comparison timing.
+    /// pairing proof through comparison timing.
     nonisolated private static func constantTimeEquals(_ a: String, _ b: String) -> Bool {
         let lhs = Array(a.utf8)
         let rhs = Array(b.utf8)

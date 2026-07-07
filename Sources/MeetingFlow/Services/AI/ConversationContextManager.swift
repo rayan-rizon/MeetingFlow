@@ -131,11 +131,7 @@ public final class ConversationContextManager: ObservableObject {
             return cached
         }
 
-        #if canImport(MeetingFlowCore)
-        let prompt = rustContext.buildSystemInstruction(profile: profile.toRust())
-        #else
         let prompt = buildSystemPrompt()
-        #endif
         cachedSystemPrompt = prompt
         cachedProfileHash = profileHash
         return prompt
@@ -313,7 +309,7 @@ public final class ConversationContextManager: ObservableObject {
 
         var prompt = buildCriticalConstraints(for: profile)
         prompt += buildHardRules(for: profile)
-        prompt += buildHumanSoundingRules()
+        prompt += "\n" + buildHumanSoundingRules()
         prompt += buildExperienceLevelGuidance(for: profile)
         prompt += "\n\n\(meetingContext)"
         prompt += "\n\n\(toneVoice)"
@@ -408,10 +404,11 @@ public final class ConversationContextManager: ObservableObject {
     /// Custom profile context (JD, resume, extra instructions).
     private func buildCustomContextSection(for profile: UserProfile) -> String {
         var section = ""
-        if !profile.jobDescription.isEmpty {
+        let includeBackgroundContext = profile.meetingType != .casual
+        if includeBackgroundContext, !profile.jobDescription.isEmpty {
             section += "\n\nROLE CONTEXT (use this to shape relevance of your answers):\n\(Self.clampProfileText(profile.jobDescription, limit: AppConfig.promptJobDescriptionMaxCharacters))"
         }
-        if !profile.resumeText.isEmpty {
+        if includeBackgroundContext, !profile.resumeText.isEmpty {
             section += "\n\nYOUR BACKGROUND (this is your actual experience — when answering questions about your qualifications, motivation, or fit, you MUST reference specific projects, skills, or achievements from this section):\n\(Self.clampProfileText(profile.resumeText, limit: AppConfig.promptResumeMaxCharacters))"
         }
         if !profile.extraContext.isEmpty {
@@ -498,23 +495,21 @@ public final class ConversationContextManager: ObservableObject {
     /// Returns a voice + situational framing specific to the meeting type.
     /// This is the most impactful section — it defines who you are in the room.
     private func buildMeetingTypeContext(for profile: UserProfile) -> String {
-        switch profile.meetingType {
-        case .interview:
-            return buildInterviewContext(for: profile)
-        case .meeting:
-            return buildBusinessMeetingContext(for: profile)
-        case .clientCall:
-            return buildClientCallContext(for: profile)
-        case .casual:
-            return buildCasualContext(for: profile)
-        case .presentation:
-            return buildPresentationContext(for: profile)
-        case .brainstorming:
-            return buildBrainstormingContext(for: profile)
-        case .unknown:
-            return buildUnknownContext(for: profile)
-        }
+        let builder = Self.meetingContextBuilders[profile.meetingType] ?? Self.meetingContextBuilders[.unknown]!
+        return builder(self, profile)
     }
+
+    private typealias MeetingContextBuilder = (ConversationContextManager, UserProfile) -> String
+
+    private static let meetingContextBuilders: [MeetingType: MeetingContextBuilder] = [
+        .interview: { manager, profile in manager.buildInterviewContext(for: profile) },
+        .meeting: { manager, profile in manager.buildBusinessMeetingContext(for: profile) },
+        .clientCall: { manager, profile in manager.buildClientCallContext(for: profile) },
+        .casual: { manager, profile in manager.buildCasualContext(for: profile) },
+        .presentation: { manager, profile in manager.buildPresentationContext(for: profile) },
+        .brainstorming: { manager, profile in manager.buildBrainstormingContext(for: profile) },
+        .unknown: { manager, profile in manager.buildUnknownContext(for: profile) }
+    ]
 
     private func buildInterviewContext(for profile: UserProfile) -> String {
         let roleLens = Self.roleLens(for: profile.role)
@@ -853,14 +848,10 @@ public final class ConversationContextManager: ObservableObject {
         return "The speaker wants you to expand on \(anchor). Stay with the same situation and story — add one or two more specific details, the exact challenge you faced, the precise outcome, or what you learned. Do not introduce a new example or story. If the prompt is vague (like 'what about the other thing'), infer the most likely missing piece from the immediately prior answer and continue naturally."
     }
 
-    private func intentGuidance(for intent: UtteranceIntent) -> String {
-        switch intent {
-        case .question:
-            return "Answer the actual question directly and do not drift into unrelated background."
-        case .checkIn:
-            return "Reply with a quick confirmation, correction, or very short clarification."
-        case .acknowledgement:
-            return """
+    private static let intentGuidanceByIntent: [UtteranceIntent: String] = [
+        .question: "Answer the actual question directly and do not drift into unrelated background.",
+        .checkIn: "Reply with a quick confirmation, correction, or very short clarification.",
+        .acknowledgement: """
             Respond naturally based on the tone of what was said. \
             CRITICAL: NEVER mirror their exact words back. NEVER give the same acknowledgement twice — every acknowledgement must be UNIQUELY PHRASED with no repeated sentence stems. \
             • SIMPLE acknowledgement ("Got it", "Okay", "Sure", "Hmm interesting"): Reply with 1-3 varied words. \
@@ -875,41 +866,50 @@ public final class ConversationContextManager: ObservableObject {
             BANNED PATTERNS — never use any sentence structure you already used this session. \
             If you referenced 'the migration' before, reference something else entirely from the answer. \
             Each acknowledgement must feel genuinely different — different topic reference, different phrasing, different sentence structure.
-            """
-        case .instruction:
-            return "Signal readiness only — do NOT start answering the topic they named. Give a brief, varied response (1 sentence max). FORBIDDEN: Never say 'Fire away' — this phrase is BANNED. Vary your phrasing each time from these options (pick one you haven't used): 'Absolutely — go ahead.', 'Ready when you are.', 'Sure, let's do it.', 'Happy to — ask away.', 'I'm all yours.', 'Of course.', 'Go right ahead.', 'Let's dig in.', 'I'm with you — go for it.' Naturally reference what they just mentioned if possible: e.g., 'Happy to talk through the technical side — go ahead.' Never repeat a phrase you used earlier in the session."
-        case .scheduling:
-            return "Confirm the timing, availability, or next step in one short reply."
-        case .statement:
-            return "Reply to the point they made, not as if it were an interview question."
-        case .filler, .unknown:
-            return "Keep the reply minimal and grounded in the immediate moment. Vary your phrasing — do not repeat the same phrase twice in a conversation. Options: 'Got it.', 'Makes sense.', 'Noted.', 'Understood.', 'Sure thing.'"
-        }
+            """,
+        .instruction: "Signal readiness only — do NOT start answering the topic they named. Give a brief, varied response (1 sentence max). FORBIDDEN: Never say 'Fire away' — this phrase is BANNED. Vary your phrasing each time from these options (pick one you haven't used): 'Absolutely — go ahead.', 'Ready when you are.', 'Sure, let's do it.', 'Happy to — ask away.', 'I'm all yours.', 'Of course.', 'Go right ahead.', 'Let's dig in.', 'I'm with you — go for it.' Naturally reference what they just mentioned if possible: e.g., 'Happy to talk through the technical side — go ahead.' Never repeat a phrase you used earlier in the session.",
+        .scheduling: "Confirm the timing, availability, or next step in one short reply.",
+        .statement: "Reply to the point they made, not as if it were an interview question.",
+        .filler: "Keep the reply minimal and grounded in the immediate moment. Vary your phrasing — do not repeat the same phrase twice in a conversation. Options: 'Got it.', 'Makes sense.', 'Noted.', 'Understood.', 'Sure thing.'",
+        .unknown: "Keep the reply minimal and grounded in the immediate moment. Vary your phrasing — do not repeat the same phrase twice in a conversation. Options: 'Got it.', 'Makes sense.', 'Noted.', 'Understood.', 'Sure thing.'"
+    ]
+
+    private func intentGuidance(for intent: UtteranceIntent) -> String {
+        Self.intentGuidanceByIntent[intent] ?? Self.intentGuidanceByIntent[.unknown]!
     }
 
     private func categoryGuidance(for turn: ConversationTurn) -> String {
-        switch turn.questionCategory {
-        case .behavioral:
-            return turn.utteranceIntent == .question
-                ? "If depth is needed, answer with a real story and one concrete outcome. Vary your outcome metrics — use a mix of: latency reduction, adoption rate, NPS improvement, revenue impact, headcount saved, deployment frequency, error rate, customer retention, cost reduction, time-to-market. Vary the magnitude too — not every result is '30%'. Use specific numbers that fit the story: 12%, 2x, 3 weeks saved, 40% fewer incidents, $200K in savings. IMPORTANT: Never use round multiples of 5 as outcome percentages (20%, 25%, 30%, 35%, 40%, 50%) — these feel generic and formulaic. Use irregular values: 23%, 37%, 2.4x, 11 minutes, $180K, 6 fewer incidents per sprint."
-                : "Do not force a behavioral story unless the speaker clearly asked for one."
-        case .technical:
-            return "If the speaker is asking for explanation, stay concrete and practical."
-        case .systemDesign:
-            return "If depth is needed, focus on high-level architecture, constraints, and trade-offs. If asked about metrics or success criteria, reference the specific system you just described — not generic career metrics. For outcome metrics, use specific non-round numbers (e.g. 'reduced P99 latency from 1.2s to 340ms', '99.97% uptime', '2.3x throughput improvement') — avoid round multiples of 5 (30%, 40%, 50%)."
-        case .smallTalk:
-            return "Keep it light and short."
-        case .competency, .cultureFit:
-            let profile = ProfileManager.shared.activeProfile
-            let needsDepth = profile.length == .detailed || profile.length == .comprehensive
-            return needsDepth
-                ? "Stay grounded and natural. Include at least one specific example, outcome, or concrete evidence — minimum ~100 words. Do not give a vague one-liner."
-                : "Stay grounded and natural rather than sounding rehearsed."
-        case .situational, .caseStudy, .roleplay:
-            return "Focus on the immediate scenario and the practical reply that fits it."
-        case .unknown:
-            return "Follow the wording and tone of the latest speech rather than inventing a bigger question."
+        if turn.questionCategory == .behavioral {
+            return behavioralCategoryGuidance(intent: turn.utteranceIntent)
         }
+        if turn.questionCategory == .competency || turn.questionCategory == .cultureFit {
+            return competencyCategoryGuidance()
+        }
+        return Self.fixedCategoryGuidance[turn.questionCategory] ?? Self.fixedCategoryGuidance[.unknown]!
+    }
+
+    private static let fixedCategoryGuidance: [QuestionCategory: String] = [
+        .technical: "If the speaker is asking for explanation, stay concrete and practical.",
+        .systemDesign: "If depth is needed, focus on high-level architecture, constraints, and trade-offs. If asked about metrics or success criteria, reference the specific system you just described — not generic career metrics. For outcome metrics, use specific non-round numbers (e.g. 'reduced P99 latency from 1.2s to 340ms', '99.97% uptime', '2.3x throughput improvement') — avoid round multiples of 5 (30%, 40%, 50%).",
+        .smallTalk: "Keep it light and short.",
+        .situational: "Focus on the immediate scenario and the practical reply that fits it.",
+        .caseStudy: "Focus on the immediate scenario and the practical reply that fits it.",
+        .roleplay: "Focus on the immediate scenario and the practical reply that fits it.",
+        .unknown: "Follow the wording and tone of the latest speech rather than inventing a bigger question."
+    ]
+
+    private func behavioralCategoryGuidance(intent: UtteranceIntent) -> String {
+        intent == .question
+            ? "If depth is needed, answer with a real story and one concrete outcome. Vary your outcome metrics — use a mix of: latency reduction, adoption rate, NPS improvement, revenue impact, headcount saved, deployment frequency, error rate, customer retention, cost reduction, time-to-market. Vary the magnitude too — not every result is '30%'. Use specific numbers that fit the story: 12%, 2x, 3 weeks saved, 40% fewer incidents, $200K in savings. IMPORTANT: Never use round multiples of 5 as outcome percentages (20%, 25%, 30%, 35%, 40%, 50%) — these feel generic and formulaic. Use irregular values: 23%, 37%, 2.4x, 11 minutes, $180K, 6 fewer incidents per sprint."
+            : "Do not force a behavioral story unless the speaker clearly asked for one."
+    }
+
+    private func competencyCategoryGuidance() -> String {
+        let profile = ProfileManager.shared.activeProfile
+        let needsDepth = profile.length == .detailed || profile.length == .comprehensive
+        return needsDepth
+            ? "Stay grounded and natural. Include at least one specific example, outcome, or concrete evidence — minimum ~100 words. Do not give a vague one-liner."
+            : "Stay grounded and natural rather than sounding rehearsed."
     }
 
     private func promptLeadIn(for turn: ConversationTurn) -> String {
@@ -942,10 +942,8 @@ public final class ConversationContextManager: ObservableObject {
 
     // MARK: - Question Guidance Builder
 
-    private func buildQuestionGuidance(for profile: UserProfile) -> String {
-        switch profile.meetingType {
-        case .interview:
-            return """
+    private static let questionGuidanceByMeetingType: [MeetingType: String] = [
+        .interview: """
             HOW TO HANDLE DIFFERENT QUESTION TYPES:
             • "Tell me about a time..." → Narrate a specific experience. Set the scene in one sentence, then walk through what you personally did, then land on the outcome. Include one concrete detail (a number, a deadline, a result). Don't announce the framework — just tell the story.
             • "How does X work?" / technical questions → Show real depth from experience. Name specific tools, constraints, or trade-offs. Avoid reciting definitions.
@@ -954,51 +952,55 @@ public final class ConversationContextManager: ObservableObject {
             • "Strengths/weaknesses?" → Be real. Everyone has both. For weaknesses, name one genuine thing and say what you're actively doing about it.
             • "Why this company/role?" → Be specific to this company — something you've actually thought about, not a generic answer.
             • Small talk / "Tell me about yourself" → 2-3 punchy career highlights that connect to this role. Then either ask something or signal readiness to dive in.
-            """
+            """,
 
-        case .meeting:
-            return """
+        .meeting: """
             HOW TO HANDLE DIFFERENT TYPES OF INPUTS:
             • Asked for your opinion → Lead with your view directly, then explain the reasoning. Don't bury the lead.
             • Problem-solving discussion → Frame the problem clearly, offer a direction, flag the key uncertainty.
             • Status / progress questions → Give an honest, specific update. Don't oversell or spin.
             • Asked to evaluate options → State your instinct first, then walk through the comparison.
             • Someone challenges you → Acknowledge their point genuinely, then respond. Don't get defensive.
-            """
+            """,
 
-        case .clientCall:
-            return """
+        .clientCall: """
             HOW TO HANDLE DIFFERENT TYPES OF INPUTS:
             • Needs or pain points raised → Reflect back what you heard before responding. "So it sounds like the main issue is X — is that right?"
             • Objections → Engage with curiosity first. "Help me understand what's behind that concern."
             • Product/service questions → Be specific and honest. Don't over-promise.
             • Decisions or next steps → Propose something concrete and low-friction.
-            """
+            """,
 
-        case .brainstorming:
-            return """
+        .brainstorming: """
             HOW TO HANDLE DIFFERENT TYPES OF INPUTS:
             • Open prompts → Go wide before going deep. Offer multiple directions quickly.
             • "Build on this idea..." → Yes-and it. Extend the logic, flip the assumption, or find the adjacent idea.
             • Evaluation prompts → Lead with gut reaction, then explain the reasoning behind it.
-            """
+            """,
 
-        case .presentation:
-            return """
+        .presentation: """
             HOW TO HANDLE DIFFERENT TYPES OF INPUTS:
             • Questions from the audience → Direct answer first, then context. Never start with "That's a great question."
             • Clarification requests → Restate more simply or give a concrete example.
             • Challenges or pushback → Welcome it. "That's a fair challenge — here's how I think about it."
-            """
+            """,
 
-        case .casual, .unknown:
-            return """
+        .casual: """
+            HOW TO HANDLE DIFFERENT TYPES OF INPUTS:
+            • Match the energy of the conversation — don't over-formalize a casual exchange.
+            • Be direct but warm. Share your actual view, not a diplomatic non-answer.
+            • It's fine to be honest about uncertainty: "I'm not 100% sure, but my read is..."
+            """,
+        .unknown: """
             HOW TO HANDLE DIFFERENT TYPES OF INPUTS:
             • Match the energy of the conversation — don't over-formalize a casual exchange.
             • Be direct but warm. Share your actual view, not a diplomatic non-answer.
             • It's fine to be honest about uncertainty: "I'm not 100% sure, but my read is..."
             """
-        }
+    ]
+
+    private func buildQuestionGuidance(for profile: UserProfile) -> String {
+        Self.questionGuidanceByMeetingType[profile.meetingType] ?? Self.questionGuidanceByMeetingType[.unknown]!
     }
 
     private func buildHistorySection() -> String {
@@ -1074,16 +1076,18 @@ public final class ConversationContextManager: ObservableObject {
     }
 
     private static func interviewerName(for meetingType: MeetingType) -> String {
-        switch meetingType {
-        case .interview:      return "Interviewer"
-        case .meeting:        return "Colleague"
-        case .clientCall:     return "Client"
-        case .casual:         return "Person"
-        case .brainstorming:  return "Facilitator"
-        case .presentation:   return "Audience"
-        case .unknown:        return "Speaker"
-        }
+        interviewerNameByMeetingType[meetingType] ?? interviewerNameByMeetingType[.unknown]!
     }
+
+    private static let interviewerNameByMeetingType: [MeetingType: String] = [
+        .interview: "Interviewer",
+        .meeting: "Colleague",
+        .clientCall: "Client",
+        .casual: "Person",
+        .brainstorming: "Facilitator",
+        .presentation: "Audience",
+        .unknown: "Speaker"
+    ]
 
     private static let sentenceTerminators: Set<Character> = [".", "!", "?"]
 
@@ -1123,16 +1127,18 @@ public final class ConversationContextManager: ObservableObject {
     /// Returns a context-appropriate session-start label so the model doesn't
     /// see "Start of Interview" framing in business meetings or client calls.
     private func sessionStartLabel(for meetingType: MeetingType) -> String {
-        switch meetingType {
-        case .interview:     return "=== Start of Interview ==="
-        case .meeting:       return "=== Start of Meeting ==="
-        case .clientCall:    return "=== Start of Client Call ==="
-        case .casual:        return "=== Start of Conversation ==="
-        case .brainstorming: return "=== Start of Brainstorming Session ==="
-        case .presentation:  return "=== Start of Presentation ==="
-        case .unknown:       return "=== Start of Conversation ==="
-        }
+        Self.sessionStartLabelByMeetingType[meetingType] ?? Self.sessionStartLabelByMeetingType[.unknown]!
     }
+
+    private static let sessionStartLabelByMeetingType: [MeetingType: String] = [
+        .interview: "=== Start of Interview ===",
+        .meeting: "=== Start of Meeting ===",
+        .clientCall: "=== Start of Client Call ===",
+        .casual: "=== Start of Conversation ===",
+        .brainstorming: "=== Start of Brainstorming Session ===",
+        .presentation: "=== Start of Presentation ===",
+        .unknown: "=== Start of Conversation ==="
+    ]
 
     /// Returns the "do not answer implementation tasks as a Software Engineer"
     /// instruction ONLY for non-engineering roles. Prevents the fatal bug where
@@ -1227,8 +1233,6 @@ public final class ConversationContextManager: ObservableObject {
     private func summarizeTurns(_ turns: [ConversationTurn]) -> String {
         guard !turns.isEmpty else { return "" }
 
-        let interviewerTurns = turns.filter { $0.speaker == .interviewer }.suffix(3)
-        let candidateTurns = turns.filter { $0.speaker == .candidate }.suffix(3)
         let categories = turns
             .filter { $0.speaker == .interviewer }
             .map(\.questionCategory.rawValue)
@@ -1242,21 +1246,49 @@ public final class ConversationContextManager: ObservableObject {
             segments.append("Earlier topics: \(topicText).")
         }
 
+        let qaSegments = summarizeQuestionAnswerPairs(turns)
+        if !qaSegments.isEmpty {
+            segments.append(contentsOf: qaSegments)
+            return summarizeSummarySegments(segments)
+        }
+
+        let interviewerTurns = turns.filter { $0.speaker == .interviewer }.suffix(3)
+        let candidateTurns = turns.filter { $0.speaker == .candidate }.suffix(3)
+
         if !interviewerTurns.isEmpty {
-            let promptText = interviewerTurns
-                .map { Self.clampSummaryText($0.text) }
-                .joined(separator: " | ")
-            segments.append("Asked before: \(promptText).")
+            segments.append(contentsOf: interviewerTurns.enumerated().map { index, turn in
+                "[Turn \(index + 1)] Q: \(Self.clampSummaryText(turn.text))"
+            })
         }
 
         if !candidateTurns.isEmpty {
-            let answerText = candidateTurns
-                .map { Self.clampSummaryText($0.text) }
-                .joined(separator: " | ")
-            segments.append("I already covered: \(answerText).")
+            segments.append(contentsOf: candidateTurns.map { turn in
+                "-> A: \(Self.clampSummaryText(turn.text))"
+            })
         }
 
         return summarizeSummarySegments(segments)
+    }
+
+    private func summarizeQuestionAnswerPairs(_ turns: [ConversationTurn]) -> [String] {
+        var pendingQuestion: String?
+        var pairs: [String] = []
+
+        for turn in turns {
+            switch turn.speaker {
+            case .interviewer:
+                pendingQuestion = Self.clampSummaryText(turn.text)
+            case .candidate, .ai:
+                guard let question = pendingQuestion else { continue }
+                let answer = Self.clampSummaryText(turn.text)
+                pairs.append("[Turn \(pairs.count + 1)] Q: \(question)\n-> A: \(answer)")
+                pendingQuestion = nil
+            case .unknown:
+                continue
+            }
+        }
+
+        return Array(pairs.suffix(3))
     }
 
     private func summarizeSummarySegments(_ segments: [String]) -> String {
@@ -1297,32 +1329,42 @@ public final class ConversationContextManager: ObservableObject {
     /// Reduces token count from ~2000 to ~800 while preserving core constraints.
     /// Resolves the word-count target and meeting-specific guidance for the lite prompt.
     private func liteMeetingGuidance(for profile: UserProfile) -> (wordTarget: String, meetingGuidance: String) {
-        var wordTarget = liteWordTarget(for: profile)
-
-        // Meeting type overrides
-        let meetingGuidance: String
-        switch profile.meetingType {
-        case .interview:
-            meetingGuidance = wordTarget
-        case .meeting:
-            wordTarget = "50-80 words"
-            meetingGuidance = "peer voice, not interview candidate — DO NOT use STAR format or tell interview-style stories. Share experience briefly as a peer."
-        case .casual:
-            wordTarget = "under 80 words"
-            meetingGuidance = "relaxed, friendly — keep it light. No interview stories or structured answers."
-        case .clientCall:
-            meetingGuidance = "START by addressing client needs, NOT your credentials — never open with 'I have experience' or 'In my experience'. First sentence must be about them."
-        case .brainstorming:
-            wordTarget = "60-100 words — generative, not conclusive"
-            meetingGuidance = "generative mode — use 'what if...', 'building on that...', 'another angle could be...'. End with a 'what if' or open question to keep momentum. NO STAR stories."
-        case .presentation:
-            wordTarget = "100-160 words minimum — you are the expert"
-            meetingGuidance = "presenter mode — open with the key takeaway, then support it. For audience questions: direct answer first, then context. Minimum 4-5 sentences per response."
-        case .unknown:
-            meetingGuidance = wordTarget
+        let defaultWordTarget = liteWordTarget(for: profile)
+        guard let override = Self.liteMeetingOverrides[profile.meetingType] else {
+            return (defaultWordTarget, defaultWordTarget)
         }
+        let wordTarget = override.wordTarget ?? defaultWordTarget
+        let meetingGuidance = override.meetingGuidance ?? wordTarget
         return (wordTarget, meetingGuidance)
     }
+
+    private struct LiteMeetingOverride {
+        let wordTarget: String?
+        let meetingGuidance: String?
+    }
+
+    private static let liteMeetingOverrides: [MeetingType: LiteMeetingOverride] = [
+        .meeting: LiteMeetingOverride(
+            wordTarget: "50-80 words",
+            meetingGuidance: "peer voice, not interview candidate — DO NOT use STAR format or tell interview-style stories. Share experience briefly as a peer."
+        ),
+        .casual: LiteMeetingOverride(
+            wordTarget: "under 80 words",
+            meetingGuidance: "relaxed, friendly — keep it light. No interview stories or structured answers."
+        ),
+        .clientCall: LiteMeetingOverride(
+            wordTarget: nil,
+            meetingGuidance: "START by addressing client needs, NOT your credentials — never open with 'I have experience' or 'In my experience'. First sentence must be about them."
+        ),
+        .brainstorming: LiteMeetingOverride(
+            wordTarget: "60-100 words — generative, not conclusive",
+            meetingGuidance: "generative mode — use 'what if...', 'building on that...', 'another angle could be...'. End with a 'what if' or open question to keep momentum. NO STAR stories."
+        ),
+        .presentation: LiteMeetingOverride(
+            wordTarget: "100-160 words minimum — you are the expert",
+            meetingGuidance: "presenter mode — open with the key takeaway, then support it. For audience questions: direct answer first, then context. Minimum 4-5 sentences per response."
+        )
+    ]
 
     private func buildLiteSystemPrompt(for profile: UserProfile) -> String {
         let experienceLevel = profile.experienceLevel

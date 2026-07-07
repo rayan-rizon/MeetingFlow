@@ -12,43 +12,78 @@ struct AppLogoMarkView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        Group {
-            if let img = Self.markImage {
-                Image(nsImage: img)
-                    .resizable()
-                    .interpolation(.high)
-                    .antialiased(true)
-                    .scaledToFit()
-            } else {
-                // Fallback to the original symbol if the asset is missing.
-                Image(systemName: "waveform.circle.fill")
-                    .resizable()
-                    .scaledToFit()
-                    .foregroundStyle(
-                        LinearGradient(colors: [.yellow, .brandOrange],
-                                       startPoint: .topLeading, endPoint: .bottomTrailing)
-                    )
+        ZStack {
+            Circle()
+                .fill(backplateFill)
+                .frame(width: size + 12, height: size + 12)
+                .overlay(
+                    Circle()
+                        .stroke(backplateStroke, lineWidth: 0.8)
+                )
+                .shadow(
+                    color: colorScheme == .light ? Color.black.opacity(0.16) : Color.brandOrange.opacity(0.16),
+                    radius: colorScheme == .light ? 2 : 4,
+                    x: 0,
+                    y: colorScheme == .light ? 1 : 2
+                )
+
+            Group {
+                if let img = Self.markImage {
+                    Image(nsImage: img)
+                        .resizable()
+                        .interpolation(.high)
+                        .antialiased(true)
+                        .scaledToFit()
+                } else {
+                    Image(systemName: "waveform.circle.fill")
+                        .resizable()
+                        .scaledToFit()
+                        .foregroundStyle(
+                            LinearGradient(colors: [.yellow, .brandOrange],
+                                           startPoint: .topLeading, endPoint: .bottomTrailing)
+                        )
+                }
             }
+            .frame(width: size, height: size)
+            .shadow(
+                color: colorScheme == .light ? Color.black.opacity(0.18) : Color.black.opacity(0.28),
+                radius: colorScheme == .light ? 0.8 : 1.5,
+                x: 0,
+                y: 0.5
+            )
         }
-        .frame(width: size, height: size)
-        .background(
-            Circle()
-                .fill(colorScheme == .light ? Color.black.opacity(0.09) : Color.white.opacity(0.06))
-                .frame(width: size + 8, height: size + 8)
-                .blur(radius: colorScheme == .light ? 0.2 : 0)
-        )
-        .overlay(
-            Circle()
-                .stroke(Color.primary.opacity(colorScheme == .light ? 0.10 : 0.08), lineWidth: 0.6)
-                .frame(width: size + 8, height: size + 8)
-        )
-        .shadow(
-            color: colorScheme == .light ? Color.black.opacity(0.24) : Color.brandOrange.opacity(0.18),
-            radius: colorScheme == .light ? 1.2 : 3,
-            x: 0,
-            y: colorScheme == .light ? 0.5 : 1
-        )
+        .frame(width: size + 12, height: size + 12)
         .accessibilityLabel("Meeting Flow")
+    }
+
+    private var backplateFill: some ShapeStyle {
+        if colorScheme == .light {
+            return AnyShapeStyle(
+                LinearGradient(
+                    colors: [
+                        Color(red: 0.11, green: 0.12, blue: 0.13).opacity(0.82),
+                        Color(red: 0.04, green: 0.045, blue: 0.05).opacity(0.74)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+        }
+
+        return AnyShapeStyle(
+            LinearGradient(
+                colors: [
+                    Color.white.opacity(0.10),
+                    Color.white.opacity(0.04)
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        )
+    }
+
+    private var backplateStroke: Color {
+        colorScheme == .light ? Color.white.opacity(0.35) : Color.white.opacity(0.10)
     }
 
     /// Loaded once and cached — avoids re-decoding the PNG on every render.

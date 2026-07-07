@@ -94,7 +94,7 @@ public actor ResumeParsingService {
             throw error
         } catch {
             AppLogger.ai.error("Failed to decode parsed JSON: \(error.localizedDescription)")
-            AppLogger.ai.debug("Raw output was: \(cleanString)")
+            AppLogger.ai.debug("Raw parse output omitted. Character count: \(cleanString.count)")
             throw ParsingError.invalidResponseFormat
         }
     }

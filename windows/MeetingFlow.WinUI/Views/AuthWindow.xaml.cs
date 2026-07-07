@@ -129,11 +129,13 @@ public sealed partial class AuthWindow : Window
 
     private void SignInTab_Click(object sender, RoutedEventArgs e)
     {
+        if (!ViewModel.IsSignUp) return;
         ViewModel.ToggleModeCommand.Execute("signin");
     }
 
     private void SignUpTab_Click(object sender, RoutedEventArgs e)
     {
+        if (ViewModel.IsSignUp) return;
         ViewModel.ToggleModeCommand.Execute("signup");
     }
 

@@ -1,0 +1,330 @@
+use super::{clamp_profile_text, prompt_meeting_type, ContextState, PromptMeetingType};
+use crate::config::AppConfig;
+use crate::models::{ConversationTurn, QuestionCategory, SpeakerLabel, UserProfile};
+
+pub(super) fn build_history_section(state: &ContextState, profile: &UserProfile) -> String {
+    let summary_section = build_summary_section(state);
+    let summary_tokens = summary_section
+        .as_ref()
+        .map(|s| estimate_tokens_in(s, &state.detected_language))
+        .unwrap_or(0);
+    let recent_turns = recent_history_within_budget(state, profile, summary_tokens);
+
+    if recent_turns.is_empty() && summary_section.is_none() {
+        return session_start_label(prompt_meeting_type(profile)).to_string();
+    }
+
+    let mut sections: Vec<String> = Vec::new();
+    if let Some(summary) = summary_section {
+        sections.push(format!("=== Earlier Conversation Summary ===\n{}", summary));
+    }
+    if !recent_turns.is_empty() {
+        sections.push(format!(
+            "=== Conversation History ===\n{}",
+            history_lines(&recent_turns, prompt_meeting_type(profile)).join("\n")
+        ));
+    }
+    sections.join("\n\n")
+}
+
+pub(super) fn merge_history_summary(
+    existing: Option<String>,
+    dropped_turns: &[ConversationTurn],
+) -> Option<String> {
+    let next_summary = summarize_turns(dropped_turns);
+    if next_summary.is_empty() {
+        return existing;
+    }
+    match existing {
+        Some(e) if !e.is_empty() => Some(summarize_summary_segments(&[e, next_summary])),
+        _ => Some(next_summary),
+    }
+}
+
+fn history_lines(
+    recent_turns: &[ConversationTurn],
+    meeting_type: PromptMeetingType,
+) -> Vec<String> {
+    let verbatim_count = AppConfig::VERBATIM_HISTORY_TURNS;
+    recent_turns
+        .iter()
+        .enumerate()
+        .map(|(index, turn)| {
+            let distance_from_end = recent_turns.len() - 1 - index;
+            if distance_from_end < verbatim_count {
+                prompt_representation(turn)
+            } else {
+                compress_turn_for_prompt(turn, meeting_type)
+            }
+        })
+        .collect()
+}
+
+fn recent_history_within_budget(
+    state: &ContextState,
+    profile: &UserProfile,
+    reserved_tokens: i32,
+) -> Vec<ConversationTurn> {
+    let system_prompt_reserve = system_prompt_token_reserve(profile);
+    let budget = (AppConfig::MAX_CONTEXT_TOKENS - system_prompt_reserve - reserved_tokens).max(0);
+    let mut token_count = 0;
+    let mut result: Vec<ConversationTurn> = Vec::new();
+
+    for turn in state.history.iter().rev() {
+        let turn_tokens = estimated_tokens(turn);
+        if token_count + turn_tokens > budget {
+            break;
+        }
+        token_count += turn_tokens;
+        result.insert(0, turn.clone());
+    }
+    result
+}
+
+fn build_summary_section(state: &ContextState) -> Option<String> {
+    match &state.historical_summary {
+        Some(s) if !s.trim().is_empty() => Some(s.clone()),
+        _ => None,
+    }
+}
+
+fn prompt_representation(turn: &ConversationTurn) -> String {
+    let role = match turn.speaker {
+        SpeakerLabel::Interviewer => "Interviewer",
+        SpeakerLabel::Candidate => "You",
+        SpeakerLabel::Ai => "AI Assistant",
+        SpeakerLabel::Unknown => "Unknown",
+    };
+    format!("{}: {}", role, turn.text)
+}
+
+fn compress_turn_for_prompt(turn: &ConversationTurn, meeting_type: PromptMeetingType) -> String {
+    if turn.speaker == SpeakerLabel::Interviewer {
+        return prompt_representation(turn);
+    }
+
+    let compressed = compress_turn_text(&turn.text, AppConfig::COMPRESSED_HISTORY_MAX_SENTENCES);
+    let role = match turn.speaker {
+        SpeakerLabel::Interviewer => interviewer_name(meeting_type),
+        SpeakerLabel::Candidate | SpeakerLabel::Ai => "You",
+        SpeakerLabel::Unknown => "Unknown",
+    };
+    format!("[{}] {}", role, compressed)
+}
+
+fn interviewer_name(meeting_type: PromptMeetingType) -> &'static str {
+    match meeting_type {
+        PromptMeetingType::Interview => "Interviewer",
+        PromptMeetingType::Meeting => "Colleague",
+        PromptMeetingType::ClientCall => "Client",
+        PromptMeetingType::Casual => "Person",
+        PromptMeetingType::Brainstorming => "Facilitator",
+        PromptMeetingType::Presentation => "Audience",
+        PromptMeetingType::Unknown => "Speaker",
+    }
+}
+
+fn compress_turn_text(text: &str, max_sentences: usize) -> String {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return trimmed.to_string();
+    }
+
+    let sentences = split_into_sentences(trimmed);
+    if sentences.len() <= max_sentences {
+        return trimmed.to_string();
+    }
+    sentences
+        .into_iter()
+        .take(max_sentences)
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn split_into_sentences(text: &str) -> Vec<String> {
+    let mut sentences: Vec<String> = Vec::new();
+    let mut current = String::new();
+    for ch in text.chars() {
+        current.push(ch);
+        if matches!(ch, '.' | '!' | '?') {
+            let sentence = current.trim();
+            if !sentence.is_empty() {
+                sentences.push(sentence.to_string());
+            }
+            current.clear();
+        }
+    }
+    let remainder = current.trim();
+    if !remainder.is_empty() {
+        sentences.push(remainder.to_string());
+    }
+    sentences
+}
+
+fn session_start_label(meeting_type: PromptMeetingType) -> &'static str {
+    match meeting_type {
+        PromptMeetingType::Interview => "=== Start of Interview ===",
+        PromptMeetingType::Meeting => "=== Start of Meeting ===",
+        PromptMeetingType::ClientCall => "=== Start of Client Call ===",
+        PromptMeetingType::Casual => "=== Start of Conversation ===",
+        PromptMeetingType::Brainstorming => "=== Start of Brainstorming Session ===",
+        PromptMeetingType::Presentation => "=== Start of Presentation ===",
+        PromptMeetingType::Unknown => "=== Start of Conversation ===",
+    }
+}
+
+fn summarize_turns(turns: &[ConversationTurn]) -> String {
+    if turns.is_empty() {
+        return String::new();
+    }
+
+    let mut segments = topic_segments(turns);
+    let qa_segments = summarize_question_answer_pairs(turns);
+    if !qa_segments.is_empty() {
+        segments.extend(qa_segments);
+        return summarize_summary_segments(&segments);
+    }
+
+    segments.extend(single_speaker_summary_segments(turns));
+    summarize_summary_segments(&segments)
+}
+
+fn topic_segments(turns: &[ConversationTurn]) -> Vec<String> {
+    let categories: Vec<String> = turns
+        .iter()
+        .filter(|t| t.speaker == SpeakerLabel::Interviewer)
+        .map(|t| t.question_category.serialized_value().to_string())
+        .filter(|v| v != QuestionCategory::Unknown.serialized_value())
+        .collect();
+
+    if categories.is_empty() {
+        return Vec::new();
+    }
+
+    let mut seen: Vec<String> = Vec::new();
+    for category in &categories {
+        if !seen.contains(category) {
+            seen.push(category.clone());
+        }
+    }
+    let topic_text = seen.into_iter().take(3).collect::<Vec<_>>().join(", ");
+    vec![format!("Earlier topics: {}.", topic_text)]
+}
+
+fn single_speaker_summary_segments(turns: &[ConversationTurn]) -> Vec<String> {
+    let mut segments: Vec<String> = turns
+        .iter()
+        .filter(|t| t.speaker == SpeakerLabel::Interviewer)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .take(3)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .enumerate()
+        .map(|(index, turn)| format!("[Turn {}] Q: {}", index + 1, clamp_summary_text(&turn.text)))
+        .collect();
+
+    segments.extend(
+        turns
+            .iter()
+            .filter(|t| t.speaker == SpeakerLabel::Candidate)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .take(3)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .map(|turn| format!("-> A: {}", clamp_summary_text(&turn.text))),
+    );
+    segments
+}
+
+fn summarize_question_answer_pairs(turns: &[ConversationTurn]) -> Vec<String> {
+    let mut pending_question: Option<String> = None;
+    let mut pairs: Vec<String> = Vec::new();
+
+    for turn in turns {
+        match turn.speaker {
+            SpeakerLabel::Interviewer => {
+                pending_question = Some(clamp_summary_text(&turn.text));
+            }
+            SpeakerLabel::Candidate | SpeakerLabel::Ai => {
+                if let Some(question) = pending_question.take() {
+                    pairs.push(format!(
+                        "[Turn {}] Q: {}\n-> A: {}",
+                        pairs.len() + 1,
+                        question,
+                        clamp_summary_text(&turn.text)
+                    ));
+                }
+            }
+            SpeakerLabel::Unknown => {}
+        }
+    }
+
+    suffix_owned(pairs, 3)
+}
+
+fn summarize_summary_segments(segments: &[String]) -> String {
+    let lines: Vec<String> = segments
+        .iter()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+    suffix_owned(lines, AppConfig::HISTORY_SUMMARY_MAX_ITEMS).join("\n")
+}
+
+fn suffix_owned<T: Clone>(items: Vec<T>, n: usize) -> Vec<T> {
+    let len = items.len();
+    items[len.saturating_sub(n)..].to_vec()
+}
+
+fn clamp_summary_text(text: &str) -> String {
+    clamp_profile_text(text, 140)
+}
+
+fn estimated_tokens(turn: &ConversationTurn) -> i32 {
+    ((turn.text.chars().count() as i32) / 4).max(1)
+}
+
+fn estimate_tokens_in(text: &str, language_code: &str) -> i32 {
+    if text.trim().is_empty() {
+        return 0;
+    }
+    let normalized = language_code.to_lowercase();
+    let cjk = ["zh", "ja", "ko", "zh-hans", "zh-hant"];
+    let dense = ["ar", "bn", "hi", "ru", "th", "he", "fa", "ur", "ka", "my"];
+
+    let divisor = if cjk.contains(&normalized.as_str()) {
+        1.5
+    } else if dense.contains(&normalized.as_str()) {
+        2.2
+    } else {
+        4.0
+    };
+
+    let count = text.chars().count() as f64;
+    (count / divisor).ceil().max(1.0) as i32
+}
+
+fn system_prompt_token_reserve(profile: &UserProfile) -> i32 {
+    let mut reserve: i32 = 1_800;
+    if !profile.resume_text.is_empty() {
+        let n = AppConfig::PROMPT_RESUME_MAX_CHARACTERS.min(profile.resume_text.chars().count());
+        reserve += (n / 4) as i32;
+    }
+    if !profile.job_description.is_empty() {
+        let n = AppConfig::PROMPT_JOB_DESCRIPTION_MAX_CHARACTERS
+            .min(profile.job_description.chars().count());
+        reserve += (n / 4) as i32;
+    }
+    if !profile.extra_context.is_empty() {
+        let n = AppConfig::PROMPT_EXTRA_CONTEXT_MAX_CHARACTERS
+            .min(profile.extra_context.chars().count());
+        reserve += (n / 4) as i32;
+    }
+    reserve + 300
+}

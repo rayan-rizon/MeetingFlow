@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { absoluteUrl } from "@/lib/config";
+import { normalizeNextPath } from "@/lib/safe-next";
 
 const BRAND = "#fed104";
 
@@ -71,7 +72,7 @@ export function AuthForm() {
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
   const requestedPlan = searchParams.get("plan");
-  const next = searchParams.get("next") ?? "/dashboard";
+  const next = normalizeNextPath(searchParams.get("next"));
 
   const [mode, setMode] = useState<Mode>("signin");
   const [fullName, setFullName] = useState("");

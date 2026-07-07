@@ -493,14 +493,14 @@ internal sealed class WindowsSpeechPipeline : IDisposable
                 string normalized = NormalizeForHallucinationFilter(text);
                 if (IsBlockedHallucination(normalized))
                 {
-                    AppLogger.STT.Info($"Filtered Whisper hallucination: \"{text}\"");
+                    AppLogger.STT.Info($"Filtered Whisper hallucination ({text.Length} chars)");
                     return;
                 }
             }
 
             if (IsDuplicateOfRecent(text, speaker))
             {
-                AppLogger.STT.Info($"Dropped duplicate {speaker} turn: {text}");
+                AppLogger.STT.Info($"Dropped duplicate {speaker} turn ({text.Length} chars)");
                 return;
             }
 

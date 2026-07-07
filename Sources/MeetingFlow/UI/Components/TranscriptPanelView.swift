@@ -405,30 +405,33 @@ private struct TranscriptBubble: View {
                 .multilineTextAlignment(isInterviewer ? .leading : .trailing)
                 .lineSpacing(4)
                 .textSelection(.enabled)
-                .foregroundStyle(.primary.opacity(colorScheme == .light ? 0.92 : 0.90))
+                .foregroundStyle(.primary.opacity(colorScheme == .light ? 0.94 : 0.92))
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
                 .background(
                     ZStack {
-                        // 1. Foundation
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(colorScheme == .dark ? Color.black.opacity(0.32) : Color.white.opacity(0.62))
-                        
-                        // 2. Tint reflection
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(isInterviewer 
-                                ? Color.blue.opacity(colorScheme == .light ? 0.13 : 0.12)
-                                : Color.green.opacity(colorScheme == .light ? 0.16 : 0.10))
-                        
-                        // 3. Light glass material, balanced with a solid foundation for readability
                         RoundedRectangle(cornerRadius: 14, style: .continuous)
                             .fill(.thinMaterial)
                         
-                        // 4. Subtle depth overlay for dark mode
-                        if colorScheme == .dark {
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .fill(Color.primary.opacity(0.04))
-                        }
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(colorScheme == .dark ? Color.black.opacity(0.48) : Color.white.opacity(0.82))
+
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(isInterviewer 
+                                ? Color.blue.opacity(colorScheme == .light ? 0.10 : 0.08)
+                                : Color.green.opacity(colorScheme == .light ? 0.12 : 0.07))
+                        
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        Color.white.opacity(colorScheme == .light ? 0.28 : 0.08),
+                                        Color.clear
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
                     }
                 )
                 .overlay(
@@ -443,8 +446,8 @@ private struct TranscriptBubble: View {
                                 isPinned
                                     ? Color.orange.opacity(0.4)
                                     : (isInterviewer 
-                                        ? Color.blue.opacity(colorScheme == .light ? 0.55 : 0.25) 
-                                        : Color.green.opacity(colorScheme == .light ? 0.65 : 0.25)),
+                                        ? Color.blue.opacity(colorScheme == .light ? 0.48 : 0.28)
+                                        : Color.green.opacity(colorScheme == .light ? 0.55 : 0.28)),
                                 lineWidth: isPinned ? 1.0 : 0.6
                             )
                     }
@@ -607,7 +610,7 @@ private struct LiveTranscriptBubble: View {
                             speed: 0.03, // Extra fast for live feel
                             multilineAlignment: isInterviewer ? .leading : .trailing
                         )
-                        .foregroundStyle(.primary.opacity(colorScheme == .light ? 0.90 : 0.82))
+                        .foregroundStyle(.primary.opacity(colorScheme == .light ? 0.94 : 0.90))
                         .padding(.horizontal, 16)
                         .padding(.vertical, 12)
                         .opacity((hasText || showTextGracePeriod) ? 1 : 0)
@@ -656,25 +659,28 @@ private struct LiveTranscriptBubble: View {
                     .frame(minHeight: 44)
                     .background(
                         ZStack {
-                            // 1. Foundation
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .fill(colorScheme == .dark ? Color.black.opacity(0.32) : Color.white.opacity(0.58))
-
-                            // 2. Tint reflection
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .fill(isInterviewer
-                                    ? Color.blue.opacity(colorScheme == .light ? 0.11 : 0.05)
-                                    : Color.green.opacity(colorScheme == .light ? 0.13 : 0.04))
-                            
-                            // 3. Glass material
                             RoundedRectangle(cornerRadius: 14, style: .continuous)
                                 .fill(.thinMaterial)
-                            
-                            // 4. Subtle depth overlay for dark mode
-                            if colorScheme == .dark {
-                                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                    .fill(Color.primary.opacity(0.04))
-                            }
+
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(colorScheme == .dark ? Color.black.opacity(0.48) : Color.white.opacity(0.84))
+
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(isInterviewer
+                                    ? Color.blue.opacity(colorScheme == .light ? 0.08 : 0.06)
+                                    : Color.green.opacity(colorScheme == .light ? 0.10 : 0.05))
+
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(
+                                    LinearGradient(
+                                        colors: [
+                                            Color.white.opacity(colorScheme == .light ? 0.26 : 0.07),
+                                            Color.clear
+                                        ],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
+                                )
                         }
                     )
                     .overlay(
@@ -687,8 +693,8 @@ private struct LiveTranscriptBubble: View {
                             RoundedRectangle(cornerRadius: 14, style: .continuous)
                                 .strokeBorder(
                                     isInterviewer
-                                        ? Color.blue.opacity(colorScheme == .light ? 0.38 : 0.08)
-                                        : Color.green.opacity(colorScheme == .light ? 0.42 : 0.08),
+                                        ? Color.blue.opacity(colorScheme == .light ? 0.40 : 0.16)
+                                        : Color.green.opacity(colorScheme == .light ? 0.44 : 0.16),
                                     lineWidth: 0.4
                                 )
                         }

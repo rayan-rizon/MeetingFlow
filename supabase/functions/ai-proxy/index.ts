@@ -11,6 +11,25 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-request-type, x-model, x-streaming, x-audio-duration, x-cached-content",
 };
 
+const MAX_STT_AUDIO_BYTES = 25 * 1024 * 1024;
+const MAX_VISION_IMAGE_BYTES = 8 * 1024 * 1024;
+
+interface TokenCounts {
+  tokensIn: number;
+  tokensOut: number;
+}
+
+interface GeminiRequestOptions {
+  prompt: string;
+  systemInstruction: string | null;
+  cachedContent?: string | null;
+  inlineData?: { mimeType: string; data: string } | null;
+  temperature: number;
+  topP: number;
+  topK: number;
+  maxOutputTokens: number | null;
+}
+
 // Explicit safety settings applied to every Gemini request.
 // Defined here so they're always enforced regardless of which proxy function
 // handles the request. Never rely on API defaults — Google can change them.
@@ -44,6 +63,56 @@ function jsonResponse(body: Record<string, unknown>, status: number): Response {
 function isAllowedGeminiModel(model: string, allowedModels: string[]): boolean {
   const normalized = model.trim().toLowerCase();
   return allowedModels.some((allowed) => allowed.trim().toLowerCase() === normalized);
+}
+
+function estimateBase64DecodedBytes(value: string): number {
+  const normalized = value.replace(/\s/g, "");
+  if (normalized.length === 0) return 0;
+  const padding = normalized.endsWith("==") ? 2 : normalized.endsWith("=") ? 1 : 0;
+  return Math.floor((normalized.length * 3) / 4) - padding;
+}
+
+function decodeASCII(data: Uint8Array, start: number, length: number): string {
+  return new TextDecoder("ascii").decode(data.subarray(start, start + length));
+}
+
+function validWavDuration(byteRate: number | null, dataBytes: number | null): number | null {
+  if (byteRate == null) return null;
+  if (byteRate <= 0) return null;
+  if (dataBytes == null) return null;
+  return dataBytes / byteRate;
+}
+
+function hasWavSignature(audioData: Uint8Array): boolean {
+  return decodeASCII(audioData, 0, 4) === "RIFF"
+    && decodeASCII(audioData, 8, 4) === "WAVE";
+}
+
+function parseWavDurationSeconds(audioData: Uint8Array): number | null {
+  if (audioData.length < 44) return null;
+  const view = new DataView(audioData.buffer, audioData.byteOffset, audioData.byteLength);
+  if (!hasWavSignature(audioData)) return null;
+
+  let offset = 12;
+  let byteRate: number | null = null;
+  let dataBytes: number | null = null;
+
+  while (offset + 8 <= audioData.length) {
+    const chunkId = decodeASCII(audioData, offset, 4);
+    const chunkSize = view.getUint32(offset + 4, true);
+    const chunkDataStart = offset + 8;
+    if (chunkDataStart + chunkSize > audioData.length) break;
+
+    if (chunkId === "fmt " && chunkSize >= 16) {
+      byteRate = view.getUint32(chunkDataStart + 8, true);
+    } else if (chunkId === "data") {
+      dataBytes = chunkSize;
+    }
+
+    offset = chunkDataStart + chunkSize + (chunkSize % 2);
+  }
+
+  return validWavDuration(byteRate, dataBytes);
 }
 
 function tokenCountsTimeout(ms: number): Promise<TokenCounts> {
@@ -117,10 +186,69 @@ async function checkPlanAndUsage(userId: string): Promise<{
   };
 }
 
-// Token counts extracted from the final SSE usageMetadata chunk.
-interface TokenCounts {
-  tokensIn: number;
-  tokensOut: number;
+interface UsageReservation {
+  creditsUsed: number;
+  creditsLimit: number;
+  planId: string;
+}
+
+function calculateCreditsCost(requestType: string, requestedModel: string, durationSeconds: number | null = null): number {
+  if (requestType === "openai_stt") {
+    return Math.max(1, Math.ceil((durationSeconds ?? 1) / 60.0));
+  }
+  if (requestType === "gemini_vision") {
+    return 3;
+  }
+  if (requestedModel.includes("pro")) {
+    return 5;
+  }
+  if (requestedModel.includes("flash-lite")) {
+    return 1;
+  }
+  return 2;
+}
+
+async function reserveUsageCredits(
+  supabase: any,
+  userId: string,
+  creditsCost: number,
+): Promise<UsageReservation | Response> {
+  const { data, error } = await supabase.rpc("reserve_usage_credits_v2", {
+    p_user_id: userId,
+    p_credits_cost: creditsCost,
+  });
+
+  if (error) {
+    console.error("reserve_usage_credits_v2 RPC error:", error.message, error.code);
+    return jsonResponse({ error: "Usage accounting unavailable" }, 503);
+  }
+
+  const row = data?.[0];
+  if (!row?.allowed) {
+    return jsonResponse({
+      error: "Usage limit exceeded",
+      credits_used: row?.credits_used ?? 0,
+      credits_limit: row?.credit_limit ?? 0,
+      plan_id: row?.plan_id ?? "free",
+      upgrade_required: true,
+    }, 429);
+  }
+
+  return {
+    creditsUsed: row.credits_used,
+    creditsLimit: row.credit_limit,
+    planId: row.plan_id,
+  };
+}
+
+async function refundReservedCredits(supabase: any, userId: string, creditsCost: number): Promise<void> {
+  const { error } = await supabase.rpc("refund_usage_credits_v2", {
+    p_user_id: userId,
+    p_credits_cost: creditsCost,
+  });
+  if (error) {
+    console.error("refund_usage_credits_v2 RPC error:", error.message, error.code);
+  }
 }
 
 // Intercepts the Gemini SSE stream, tees it so the response can be forwarded
@@ -176,38 +304,73 @@ async function extractTokensFromSSEStream(
   return { stream: clientStream, tokenCounts };
 }
 
-async function proxyGeminiStream(
-  prompt: string,
-  systemInstruction: string | null,
-  cachedContent: string | null,
-  model: string,
-  temperature: number,
-  topP: number,
-  topK: number,
-  maxOutputTokens: number | null,
-): Promise<{ response: Response; tokenCounts: Promise<TokenCounts> }> {
-  const method = "streamGenerateContent";
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:${method}?alt=sse&key=${geminiApiKey}`;
+function buildGeminiRequestBody(options: GeminiRequestOptions): Record<string, unknown> {
+  const parts: Record<string, unknown>[] = [{ text: options.prompt }];
+  if (options.inlineData) {
+    parts.push({ inlineData: options.inlineData });
+  }
 
-  const body: any = {
-    contents: [{ role: "user", parts: [{ text: prompt }] }],
-    generationConfig: {
-      temperature,
-      topP,
-      topK,
-    },
+  const generationConfig: Record<string, unknown> = {
+    temperature: options.temperature,
+    topP: options.topP,
+    topK: options.topK,
+  };
+
+  if (typeof options.maxOutputTokens === "number") {
+    generationConfig.maxOutputTokens = options.maxOutputTokens;
+  }
+
+  const body: Record<string, unknown> = {
+    contents: [{ role: "user", parts }],
+    generationConfig,
     safetySettings: SAFETY_SETTINGS,
   };
 
-  if (typeof maxOutputTokens === "number") {
-    body.generationConfig.maxOutputTokens = maxOutputTokens;
+  if (options.cachedContent) {
+    body.cached_content = options.cachedContent;
+  } else if (options.systemInstruction) {
+    body.system_instruction = { parts: [{ text: options.systemInstruction }] };
   }
 
-  if (cachedContent) {
-    body.cached_content = cachedContent;
-  } else if (systemInstruction) {
-    body.system_instruction = { parts: [{ text: systemInstruction }] };
-  }
+  return body;
+}
+
+function tokenCountsFromUsage(data: any): TokenCounts {
+  const usage = data?.usageMetadata;
+  return {
+    tokensIn: usage?.promptTokenCount ?? 0,
+    tokensOut: usage?.candidatesTokenCount ?? 0,
+  };
+}
+
+async function fetchGeminiJSON(model: string, body: Record<string, unknown>): Promise<{
+  response: Response;
+  tokenCounts: TokenCounts;
+}> {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiApiKey}`;
+  const geminiResponse = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const data = await geminiResponse.json();
+
+  return {
+    response: new Response(JSON.stringify(data), {
+      status: geminiResponse.status,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    }),
+    tokenCounts: tokenCountsFromUsage(data),
+  };
+}
+
+async function proxyGeminiStream(
+  model: string,
+  options: GeminiRequestOptions,
+): Promise<{ response: Response; tokenCounts: Promise<TokenCounts> }> {
+  const method = "streamGenerateContent";
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:${method}?alt=sse&key=${geminiApiKey}`;
+  const body = buildGeminiRequestBody(options);
 
   const geminiResponse = await fetch(url, {
     method: "POST",
@@ -236,119 +399,20 @@ async function proxyGeminiStream(
 }
 
 async function proxyGeminiGenerate(
-  prompt: string,
-  systemInstruction: string | null,
-  cachedContent: string | null,
   model: string,
-  temperature: number,
-  topP: number,
-  topK: number,
-  maxOutputTokens: number | null,
+  options: GeminiRequestOptions,
 ): Promise<{ response: Response; tokenCounts: TokenCounts }> {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiApiKey}`;
-
-  const body: any = {
-    contents: [{ role: "user", parts: [{ text: prompt }] }],
-    generationConfig: {
-      temperature,
-      topP,
-      topK,
-    },
-    safetySettings: SAFETY_SETTINGS,
-  };
-
-  if (typeof maxOutputTokens === "number") {
-    body.generationConfig.maxOutputTokens = maxOutputTokens;
-  }
-
-  if (cachedContent) {
-    body.cached_content = cachedContent;
-  } else if (systemInstruction) {
-    body.system_instruction = { parts: [{ text: systemInstruction }] };
-  }
-
-  const geminiResponse = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-
-  const data = await geminiResponse.json();
-
-  // Extract token counts from the non-streaming response
-  const usage = data?.usageMetadata;
-  const tokenCounts: TokenCounts = {
-    tokensIn: usage?.promptTokenCount ?? 0,
-    tokensOut: usage?.candidatesTokenCount ?? 0,
-  };
-
-  return {
-    response: new Response(JSON.stringify(data), {
-      status: geminiResponse.status,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    }),
-    tokenCounts,
-  };
+  const body = buildGeminiRequestBody(options);
+  return fetchGeminiJSON(model, body);
 }
 
 // Vision (multimodal) proxy — handles image + text input for screen capture analysis
 async function proxyGeminiVision(
-  prompt: string,
-  imageBase64: string,
-  imageMimeType: string,
-  systemInstruction: string | null,
   model: string,
-  temperature: number,
-  topP: number,
-  topK: number,
-  maxOutputTokens: number | null,
+  options: GeminiRequestOptions,
 ): Promise<{ response: Response; tokenCounts: TokenCounts }> {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiApiKey}`;
-
-  const parts: any[] = [
-    { text: prompt },
-    { inlineData: { mimeType: imageMimeType || "image/jpeg", data: imageBase64 } },
-  ];
-
-  const body: any = {
-    contents: [{ role: "user", parts }],
-    generationConfig: {
-      temperature,
-      topP,
-      topK,
-    },
-    safetySettings: SAFETY_SETTINGS,
-  };
-
-  if (typeof maxOutputTokens === "number") {
-    body.generationConfig.maxOutputTokens = maxOutputTokens;
-  }
-
-  if (systemInstruction) {
-    body.system_instruction = { parts: [{ text: systemInstruction }] };
-  }
-
-  const geminiResponse = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-
-  const data = await geminiResponse.json();
-
-  const usage = data?.usageMetadata;
-  const tokenCounts: TokenCounts = {
-    tokensIn: usage?.promptTokenCount ?? 0,
-    tokensOut: usage?.candidatesTokenCount ?? 0,
-  };
-
-  return {
-    response: new Response(JSON.stringify(data), {
-      status: geminiResponse.status,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    }),
-    tokenCounts,
-  };
+  const body = buildGeminiRequestBody(options);
+  return fetchGeminiJSON(model, body);
 }
 
 async function proxyOpenAISTT(audioData: Uint8Array, model: string): Promise<Response> {
@@ -392,6 +456,7 @@ Deno.serve(async (req: Request) => {
   const requestType = req.headers.get("x-request-type") || "gemini_stream";
   const requestedModel = req.headers.get("x-model") || "gemini-2.5-flash";
   const cachedContentHeader = req.headers.get("x-cached-content");
+  let trustedAudioDurationSeconds: number | null = null;
 
   // 2. CHECK PLAN & USAGE
   const plan = await checkPlanAndUsage(user.id);
@@ -428,6 +493,9 @@ Deno.serve(async (req: Request) => {
   }
 
   const startTime = Date.now();
+  const supabase = createClient(supabaseUrl, supabaseServiceKey);
+  let reservation: UsageReservation | null = null;
+  let reservedCreditsCost = 1;
 
   try {
     let response: Response;
@@ -436,105 +504,102 @@ Deno.serve(async (req: Request) => {
 
     if (requestType === "openai_stt") {
       const audioData = new Uint8Array(await req.arrayBuffer());
+      if (audioData.byteLength > MAX_STT_AUDIO_BYTES) {
+        return jsonResponse({ error: "Audio payload too large" }, 413);
+      }
+      trustedAudioDurationSeconds = parseWavDurationSeconds(audioData);
+      reservedCreditsCost = calculateCreditsCost(requestType, requestedModel, trustedAudioDurationSeconds);
+      const reserveResult = await reserveUsageCredits(supabase, user.id, reservedCreditsCost);
+      if (reserveResult instanceof Response) return reserveResult;
+      reservation = reserveResult;
       response = await proxyOpenAISTT(audioData, requestedModel);
     } else if (requestType === "gemini_vision") {
       // Vision (multimodal) — screen capture analysis
       const body = await req.json();
+      if (!body.image_base64 || estimateBase64DecodedBytes(String(body.image_base64)) > MAX_VISION_IMAGE_BYTES) {
+        return jsonResponse({ error: "Image payload too large" }, 413);
+      }
+      reservedCreditsCost = calculateCreditsCost(requestType, requestedModel);
+      const reserveResult = await reserveUsageCredits(supabase, user.id, reservedCreditsCost);
+      if (reserveResult instanceof Response) return reserveResult;
+      reservation = reserveResult;
       const systemInstruction = body.system_instruction || body.systemInstruction || null;
       const topP = body.topP ?? 0.95;
       const topK = body.topK ?? 40;
       const maxOutputTokens = body.maxOutputTokens ?? body.max_output_tokens ?? 1024;
-      const result = await proxyGeminiVision(
-        body.prompt,
-        body.image_base64,
-        body.image_mime_type || "image/jpeg",
+      const result = await proxyGeminiVision(requestedModel, {
+        prompt: body.prompt,
         systemInstruction,
-        requestedModel,
-        body.temperature ?? 0.2,
+        inlineData: { mimeType: body.image_mime_type || "image/jpeg", data: body.image_base64 },
+        temperature: body.temperature ?? 0.2,
         topP,
         topK,
         maxOutputTokens,
-      );
+      });
       response = result.response;
       finalTokenCounts = result.tokenCounts;
     } else if (requestType === "gemini_generate") {
       const body = await req.json();
+      reservedCreditsCost = calculateCreditsCost(requestType, requestedModel);
+      const reserveResult = await reserveUsageCredits(supabase, user.id, reservedCreditsCost);
+      if (reserveResult instanceof Response) return reserveResult;
+      reservation = reserveResult;
       const systemInstruction = body.system_instruction || body.systemInstruction || null;
       const cachedContent = body.cached_content || cachedContentHeader || null;
       const topP = body.topP ?? 0.95;
       const topK = body.topK ?? 40;
       const maxOutputTokens = body.maxOutputTokens ?? body.max_output_tokens ?? null;
-      const result = await proxyGeminiGenerate(
-        body.prompt,
+      const result = await proxyGeminiGenerate(requestedModel, {
+        prompt: body.prompt,
         systemInstruction,
         cachedContent,
-        requestedModel,
-        body.temperature ?? 0.7,
+        temperature: body.temperature ?? 0.7,
         topP,
         topK,
         maxOutputTokens,
-      );
+      });
       response = result.response;
       finalTokenCounts = result.tokenCounts;
     } else {
       // Default: gemini_stream
       const body = await req.json();
+      reservedCreditsCost = calculateCreditsCost(requestType, requestedModel);
+      const reserveResult = await reserveUsageCredits(supabase, user.id, reservedCreditsCost);
+      if (reserveResult instanceof Response) return reserveResult;
+      reservation = reserveResult;
       const systemInstruction = body.system_instruction || body.systemInstruction || null;
       const cachedContent = body.cached_content || cachedContentHeader || null;
       const topP = body.topP ?? 0.95;
       const topK = body.topK ?? 40;
       const maxOutputTokens = body.maxOutputTokens ?? body.max_output_tokens ?? null;
-      const result = await proxyGeminiStream(
-        body.prompt,
+      const result = await proxyGeminiStream(requestedModel, {
+        prompt: body.prompt,
         systemInstruction,
         cachedContent,
-        requestedModel,
-        body.temperature ?? 0.7,
+        temperature: body.temperature ?? 0.7,
         topP,
         topK,
         maxOutputTokens,
-      );
+      });
       response = result.response;
       tokenCountsPromise = result.tokenCounts;
     }
 
     // 5. LOG USAGE (fire-and-forget, don't block response)
-    let durationSeconds = (Date.now() - startTime) / 1000;
-    const providedDuration = req.headers.get("x-audio-duration");
-    if (providedDuration) {
-      const parsed = parseFloat(providedDuration);
-      if (!isNaN(parsed) && parsed > 0) {
-        durationSeconds = parsed;
-      }
-    }
-
-    const supabase = createClient(supabaseUrl, supabaseServiceKey);
-
-    // Calculate credit cost logic to match client
-    let creditsCost = 1; // Default
-    if (requestType === "openai_stt") {
-      creditsCost = Math.max(1, Math.ceil(durationSeconds / 60.0));
-    } else if (requestType === "gemini_vision") {
-      creditsCost = 3;
-    } else {
-      if (requestedModel.includes("pro")) {
-        creditsCost = 5;
-      } else if (requestedModel.includes("flash-lite")) {
-        creditsCost = 1;
-      } else {
-        creditsCost = 2; // e.g. gemini-2.5-flash
-      }
-    }
+    const elapsedSeconds = (Date.now() - startTime) / 1000;
+    const durationSeconds = requestType === "openai_stt"
+      ? Math.max(1, trustedAudioDurationSeconds ?? elapsedSeconds)
+      : elapsedSeconds;
 
     const logUsage = (tokensIn: number, tokensOut: number) =>
-      supabase.rpc("increment_usage_v2", {
+      supabase.rpc("record_reserved_usage_v2", {
         p_user_id: user.id,
         p_request_type: requestType,
         p_model: requestedModel,
         p_tokens_in: tokensIn,
         p_tokens_out: tokensOut,
         p_duration_seconds: durationSeconds,
-        p_credits_cost: creditsCost,
+        p_credits_cost: reservedCreditsCost,
       });
 
     // For streaming: wait for token counts to resolve, then log.
@@ -557,6 +622,9 @@ Deno.serve(async (req: Request) => {
 
     return response;
   } catch (err) {
+    if (reservation) {
+      await refundReservedCredits(supabase, user.id, reservedCreditsCost);
+    }
     console.error("Proxy error:", err);
     return new Response(JSON.stringify({ error: "AI service unavailable" }), {
       status: 502,

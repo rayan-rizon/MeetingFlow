@@ -224,6 +224,10 @@ struct StreamingTextView: View {
     static func sanitizeStreamingMarkdown(_ text: String) -> String {
         var result = text
 
+        if result == "-" || result.hasSuffix("\n-") {
+            result += " "
+        }
+
         // Count occurrences of ** (bold markers)
         let boldCount = result.components(separatedBy: "**").count - 1
         if boldCount % 2 != 0 {

@@ -74,7 +74,7 @@ public struct AudioModelSettingsView: View {
                             .toggleStyle(.switch)
                             .labelsHidden()
                             .controlSize(.small)
-                            .onChange(of: enableSystemAudio) { newValue in
+                            .onChange(of: enableSystemAudio) { _, newValue in
                                 handleSystemAudioChange(newValue)
                             }
                     }
@@ -119,7 +119,7 @@ public struct AudioModelSettingsView: View {
                         .pickerStyle(.menu)
                         .controlSize(.large)
                         .frame(width: 220)
-                        .onChange(of: transcriptionEngine) { newValue in
+                        .onChange(of: transcriptionEngine) { _, newValue in
                             handleEngineChange(newValue)
                         }
                     }
@@ -164,7 +164,7 @@ public struct AudioModelSettingsView: View {
                                 .pickerStyle(.menu)
                                 .controlSize(.large)
                                 .frame(width: 220)
-                                .onChange(of: selectedWhisper) { newValue in
+                                .onChange(of: selectedWhisper) { _, newValue in
                                     handleModelSizeChange(newValue)
                                 }
 
@@ -267,7 +267,7 @@ public struct AudioModelSettingsView: View {
         .onAppear {
             enforceAllowedModelSelection()
         }
-        .onChange(of: subscriptionService.allowedModels) { _ in
+        .onChange(of: subscriptionService.allowedModels) { _, _ in
             enforceAllowedModelSelection()
         }
         .animation(.spring(response: 0.35, dampingFraction: 0.85), value: whisperState.isDownloading)

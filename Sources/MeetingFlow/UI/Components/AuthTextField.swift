@@ -37,15 +37,15 @@ struct AuthTextField: View {
         .background(
             ZStack {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(colorScheme == .light ? Color.white.opacity(0.78) : Color.black.opacity(0.28))
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(.thinMaterial)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(fieldFill)
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(
                         LinearGradient(
                             colors: [
-                                Color.white.opacity(colorScheme == .light ? 0.52 : 0.08),
-                                Color.clear
+                                Color.white.opacity(colorScheme == .light ? 0.58 : 0.10),
+                                Color.primary.opacity(colorScheme == .light ? 0.02 : 0.05)
                             ],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
@@ -62,20 +62,30 @@ struct AuthTextField: View {
                     lineWidth: 1
                 )
         )
+        .shadow(
+            color: Color.black.opacity(colorScheme == .light ? 0.05 : 0.10),
+            radius: 8,
+            x: 0,
+            y: 4
+        )
         .animation(.easeInOut(duration: 0.2), value: isFocused)
     }
 
     private var textColor: Color {
-        colorScheme == .light ? Color.black.opacity(0.88) : Color.white.opacity(0.94)
+        colorScheme == .light ? Color.black.opacity(0.90) : Color.white.opacity(0.95)
     }
 
     private var placeholderColor: Color {
-        colorScheme == .light ? Color.black.opacity(0.48) : Color.white.opacity(0.48)
+        colorScheme == .light ? Color.black.opacity(0.62) : Color.white.opacity(0.58)
     }
 
     private var iconColor: Color {
         if isFocused { return .brandOrange }
-        return colorScheme == .light ? Color.black.opacity(0.56) : Color.white.opacity(0.50)
+        return colorScheme == .light ? Color.black.opacity(0.62) : Color.white.opacity(0.56)
+    }
+
+    private var fieldFill: Color {
+        colorScheme == .light ? Color.white.opacity(0.88) : Color.black.opacity(0.40)
     }
 }
 

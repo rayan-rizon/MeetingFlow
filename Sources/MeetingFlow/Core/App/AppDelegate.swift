@@ -324,7 +324,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     private func handleIncomingURL(_ url: URL) {
         guard url.scheme == "meetingflow" else { return }
         
-        AppLogger.app.info("Received URL: \(url.absoluteString, privacy: .public)")
+        AppLogger.app.info("Received meetingflow URL host=\(url.host ?? "unknown", privacy: .public) path=\(url.path, privacy: .public)")
         
         if url.host == "subscription" {
             if url.path == "/success" || url.path.hasPrefix("/success") {

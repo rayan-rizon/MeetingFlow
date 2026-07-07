@@ -950,7 +950,7 @@ public final class STTService: ObservableObject {
                 envelope = try await transcribeWithWhisperHybrid(samples: samples, isFinal: isFinal, source: source)
             }
 
-            AppLogger.stt.info("📝 \(srcName) Transcribed: \"\(envelope.text, privacy: .public)\" conf=\(envelope.confidence, privacy: .public)")
+            AppLogger.stt.info("📝 \(srcName) Transcribed \(envelope.text.count, privacy: .public) chars conf=\(envelope.confidence, privacy: .public)")
 
             guard !Task.isCancelled else { return }
 
@@ -1006,7 +1006,7 @@ public final class STTService: ObservableObject {
                     .trimmingCharacters(in: .whitespaces)
 
                 if hallucinationBlocklist.contains(stripped) {
-                    AppLogger.stt.info("🚫 Filtered Whisper hallucination: \"\(processedText, privacy: .public)\"")
+                    AppLogger.stt.info("🚫 Filtered Whisper hallucination (\(processedText.count, privacy: .public) chars)")
                     // Do NOT clear the partial — keep showing what was there.
                     return
                 }
@@ -1100,7 +1100,7 @@ public final class STTService: ObservableObject {
                 if let lastSys = lastSystemAudioTranscription,
                    Date().timeIntervalSince(lastSys.time) < textDeduplicationWindow,
                    Self.textSimilarity(lastSys.text, processedText) >= textSimilarityThreshold {
-                    AppLogger.stt.info("🔇 Suppressing duplicate mic transcription (matches system audio: \"\(processedText.prefix(30), privacy: .public)…\")")
+                    AppLogger.stt.info("🔇 Suppressing duplicate mic transcription (matches recent system audio)")
                     rollbackDuplicate(for: .microphone, text: processedText)
                     return
                 }
@@ -1111,7 +1111,7 @@ public final class STTService: ObservableObject {
                 if let lastMic = lastMicTranscription,
                    Date().timeIntervalSince(lastMic.time) < textDeduplicationWindow,
                    Self.textSimilarity(lastMic.text, processedText) >= textSimilarityThreshold {
-                    AppLogger.stt.info("🔇 Replacing duplicate mic transcription with system audio: \"\(processedText.prefix(30), privacy: .public)…\")")
+                    AppLogger.stt.info("🔇 Replacing duplicate mic transcription with system audio")
                     rollbackDuplicate(for: .microphone, text: lastMic.text)
                     lastMicTranscription = nil
                 }
@@ -1860,7 +1860,7 @@ public final class STTService: ObservableObject {
 
         let speakerName = speaker == .interviewer ? "SPEAKER" : "CANDIDATE"
         let srcName = source == .microphone ? "🎤" : "🔊"
-        AppLogger.stt.info("📢 \(srcName) COMMITTED Turn: \"\(conversationTurn.text.prefix(60), privacy: .public)…\" speaker=\(speakerName, privacy: .public)")
+        AppLogger.stt.info("📢 \(srcName) COMMITTED Turn: \(conversationTurn.text.count, privacy: .public) chars speaker=\(speakerName, privacy: .public)")
         
         // Feed candidate turns to confidence analyzer for real-time delivery coaching
         if speaker == .candidate {
