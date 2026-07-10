@@ -761,15 +761,6 @@ public actor GeminiAPIClient {
     // MARK: - Response Parsing
 
     func parseSSEChunk(_ jsonString: String) -> GeminiParsedChunk? {
-        #if canImport(MeetingFlowCore)
-        // Delegate to the shared Rust core (byte-exact port). Returns nil only on
-        // invalid JSON; otherwise text is the joined candidate parts (empty when
-        // absent) and usage is parsed when present — identical to the native impl.
-        guard let parsed = MeetingFlowCore.parseSseChunk(jsonString: jsonString) else {
-            return nil
-        }
-        return GeminiParsedChunk(text: parsed.text, usage: parsed.usage?.toSwift())
-        #else
         guard let data = jsonString.data(using: .utf8),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         else {
@@ -780,7 +771,6 @@ public actor GeminiAPIClient {
         let text = Self.extractJoinedText(from: json) ?? ""
 
         return GeminiParsedChunk(text: text, usage: usage)
-        #endif
     }
 
     func parseNonStreamingResponse(_ data: Data) throws -> GeminiParsedResponse {
@@ -851,7 +841,13 @@ public actor GeminiAPIClient {
     }
 
     nonisolated private static func joinTextParts(_ fragments: [String]) -> String {
-        return fragments.joined()
+        fragments.reduce(into: "") { accumulated, fragment in
+            if shouldInsertSpace(between: accumulated, and: fragment) {
+                accumulated.append(" ")
+            }
+
+            accumulated.append(fragment)
+        }
     }
 
     nonisolated private static func shouldInsertSpace(between accumulatedText: String, and nextFragment: String) -> Bool {

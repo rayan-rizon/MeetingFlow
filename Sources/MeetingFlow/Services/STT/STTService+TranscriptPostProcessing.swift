@@ -140,21 +140,6 @@ extension STTService {
         })
     }
 
-    func shouldRequestCloudTranscription(samples: [Float], durationSeconds: Double) -> Bool {
-        guard durationSeconds >= AppConfig.cloudMinAudioDurationSeconds else {
-            AppLogger.stt.debug("⏭ Skipping cloud API — audio too short (\(String(format: "%.2f", durationSeconds))s < \(AppConfig.cloudMinAudioDurationSeconds)s)")
-            return false
-        }
-
-        let audioRMS = Self.computeRMS(.init(samples: samples))
-        guard audioRMS >= AppConfig.cloudMinRMSThreshold else {
-            AppLogger.stt.debug("⏭ Skipping cloud API — low energy (RMS=\(String(format: "%.4f", audioRMS)))")
-            return false
-        }
-
-        return true
-    }
-
     func currentTranscriptionEngine() -> TranscriptionEngine {
         let raw = UserDefaults.standard.string(forKey: "transcriptionEngine")
             ?? TranscriptionEngine.whisper.rawValue

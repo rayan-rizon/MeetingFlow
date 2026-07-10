@@ -232,7 +232,7 @@ export function UseCases() {
                 </span>
               </div>
               <p className="text-[#e5e7eb] text-sm leading-relaxed" style={{ fontFamily: "var(--font-body)" }}>
-                "Our ARR grew 3x in 12 months, driven by reducing customer acquisition cost by 40% through..."
+                &ldquo;Our ARR grew 3x in 12 months, driven by reducing customer acquisition cost by 40% through...&rdquo;
               </p>
             </motion.div>
           </div>

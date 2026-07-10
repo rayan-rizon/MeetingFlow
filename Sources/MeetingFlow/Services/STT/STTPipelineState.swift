@@ -13,7 +13,7 @@ final class STTPipelineState {
     var isSpeechDetected: Bool = false
     var chunkCount: Int = 0
     var partialProcessingTask: Task<Void, Never>?
-    var finalProcessingTask: Task<Void, Never>?
+    var finalProcessingTasks: [Int: Task<Void, Never>] = [:]
     var partialRefreshQueued: Bool = false
 
     /// Monotonically increasing counter incremented on every new transcription task.
@@ -65,8 +65,8 @@ final class STTPipelineState {
         isSpeechDetected = false
         partialProcessingTask?.cancel()
         partialProcessingTask = nil
-        finalProcessingTask?.cancel()
-        finalProcessingTask = nil
+        finalProcessingTasks.values.forEach { $0.cancel() }
+        finalProcessingTasks.removeAll()
         partialRefreshQueued = false
         transcriptionGeneration = 0
         speechStartTime = nil

@@ -20,6 +20,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var audioCaptureService: AudioCaptureService?
     private var systemAudioService: SystemAudioCaptureService?
+    private var systemAudioRestartTask: Task<Void, Never>?
+    private var systemAudioRestartAttempt = 0
     private var settingsWindow: NSWindow?
     private var onboardingWindow: NSWindow?
     private var authWindow: NSWindow?
@@ -60,6 +62,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         AppLogger.app.info("Meeting Flow shutting down")
         STTService.shared.stopListening()
         audioCaptureService?.stopCapture()
+        systemAudioRestartTask?.cancel()
         systemAudioService?.stopCapture()
         LocalWebServer.shared.stop()
     }
@@ -244,7 +247,15 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func subscribeToGlobalEvents() {
-        // Settings window
+        subscribeToSettingsEvents()
+        subscribeToSessionEvents()
+        subscribeToStatusUpdates()
+        subscribeToGlobalErrors()
+        // Overlay events are owned by OverlayWindowController. A second subscriber
+        // would toggle twice and leave the window hidden.
+    }
+
+    private func subscribeToSettingsEvents() {
         EventBus.shared.subscribe(filter: {
             if case .settingsOpenRequested = $0 { return true }
             return false
@@ -254,8 +265,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         .store(in: &cancellables)
+    }
 
-        // New session
+    private func subscribeToSessionEvents() {
         EventBus.shared.subscribe(filter: {
             if case .newSessionRequested = $0 { return true }
             return false
@@ -265,15 +277,15 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         .store(in: &cancellables)
+    }
 
-        // STT listening state → update status bar icon
+    private func subscribeToStatusUpdates() {
         STTService.shared.$isListening
             .sink { isListening in
                 StatusBarController.shared.updateInterviewState(isListening)
-            }
-            .store(in: &cancellables)
+        }
+        .store(in: &cancellables)
 
-        // Response complete → update session stats
         EventBus.shared.subscribe(filter: {
             if case .responseComplete = $0 { return true }
             return false
@@ -284,15 +296,15 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         .store(in: &cancellables)
 
-        // Usage updated → update session stats (ensure menu bar reflects server-side increments)
         SubscriptionService.shared.$usageSummary
             .receive(on: DispatchQueue.main)
             .sink { _ in
                 StatusBarController.shared.updateSessionStats()
             }
             .store(in: &cancellables)
+    }
 
-        // Error events
+    private func subscribeToGlobalErrors() {
         EventBus.shared.subscribe(filter: {
             if case .errorOccurred = $0 { return true }
             return false
@@ -308,9 +320,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         .store(in: &cancellables)
-        // NOTE: Overlay events (.overlayToggleRequested, .overlayShowRequested, .overlayHideRequested)
-        // are handled exclusively by OverlayWindowController.subscribeToEvents().
-        // Do NOT subscribe here — duplicate subscriptions cause toggle() to fire twice (show → hide → invisible).
     }
 
     // MARK: - URL Handling
@@ -326,54 +335,61 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         
         AppLogger.app.info("Received meetingflow URL host=\(url.host ?? "unknown", privacy: .public) path=\(url.path, privacy: .public)")
         
-        if url.host == "subscription" {
-            if url.path == "/success" || url.path.hasPrefix("/success") {
-                AppLogger.app.info("Subscription successful — syncing with Stripe...")
-                Task { @MainActor in
-                    let previousPlan = SubscriptionService.shared.planId
-
-                    // Short delay to let Stripe fire its webhook first
-                    try? await Task.sleep(nanoseconds: 2_000_000_000)
-
-                    // PRIMARY: Call sync-subscription edge function (queries Stripe directly)
-                    // This bypasses webhook timing entirely as a self-healing mechanism.
-                    let synced = await SubscriptionService.shared.syncSubscription()
-
-                    if synced {
-                        AppLogger.app.info("Subscription synced via edge function. New plan: \(SubscriptionService.shared.planId)")
-                    } else {
-                        // FALLBACK: Poll DB in case the webhook beat us to it
-                        AppLogger.app.info("Sync-subscription returned false, polling DB...")
-                        let delays: [UInt64] = [2, 3, 4, 5]
-                        for (attempt, delaySec) in delays.enumerated() {
-                            try? await Task.sleep(nanoseconds: delaySec * 1_000_000_000)
-                            await SubscriptionService.shared.refresh()
-                            let newPlan = SubscriptionService.shared.planId
-                            if newPlan != previousPlan && newPlan != "free" {
-                                AppLogger.app.info("Subscription updated to '\(newPlan)' on poll attempt \(attempt + 1)")
-                                break
-                            }
-                        }
-                    }
-
-                    let newPlan = SubscriptionService.shared.planId
-                    let planName = SubscriptionService.shared.currentPlan?.name ?? newPlan.capitalized
-                    NotificationCenter.default.post(
-                        name: .subscriptionUpgraded,
-                        object: nil,
-                        userInfo: ["planName": planName, "previousPlan": previousPlan]
-                    )
-                    self.showSettings(tabIdentifier: "billing")
-                }
-            } else if url.path == "/cancel" || url.path.hasPrefix("/cancel") {
-                AppLogger.app.info("Subscription checkout cancelled.")
-                Task { @MainActor in
-                    self.showSettings(tabIdentifier: "billing")
-                }
-            }
-        } else if url.host == "settings" {
+        switch url.host {
+        case "subscription":
+            handleSubscriptionURL(path: url.path)
+        case "settings":
             let tab = url.path.replacingOccurrences(of: "/", with: "")
             showSettings(tabIdentifier: tab.isEmpty ? nil : tab)
+        default:
+            break
+        }
+    }
+
+    private func handleSubscriptionURL(path: String) {
+        if path.hasPrefix("/success") {
+            AppLogger.app.info("Subscription successful — syncing with Stripe...")
+            Task { await completeSubscriptionUpgrade() }
+            return
+        }
+
+        if path.hasPrefix("/cancel") {
+            AppLogger.app.info("Subscription checkout cancelled.")
+            showSettings(tabIdentifier: "billing")
+        }
+    }
+
+    private func completeSubscriptionUpgrade() async {
+        let previousPlan = SubscriptionService.shared.planId
+        try? await Task.sleep(for: .seconds(2))
+
+        let synced = await SubscriptionService.shared.syncSubscription()
+        if synced {
+            AppLogger.app.info("Subscription synced via edge function. New plan: \(SubscriptionService.shared.planId)")
+        } else {
+            await pollForSubscriptionUpgrade(previousPlan: previousPlan)
+        }
+
+        let newPlan = SubscriptionService.shared.planId
+        let planName = SubscriptionService.shared.currentPlan?.name ?? newPlan.capitalized
+        NotificationCenter.default.post(
+            name: .subscriptionUpgraded,
+            object: nil,
+            userInfo: ["planName": planName, "previousPlan": previousPlan]
+        )
+        showSettings(tabIdentifier: "billing")
+    }
+
+    private func pollForSubscriptionUpgrade(previousPlan: String) async {
+        AppLogger.app.info("Sync-subscription returned false, polling DB...")
+        for (attempt, delay) in [2, 3, 4, 5].enumerated() {
+            try? await Task.sleep(for: .seconds(delay))
+            await SubscriptionService.shared.refresh()
+            let newPlan = SubscriptionService.shared.planId
+            guard newPlan == previousPlan || newPlan == "free" else {
+                AppLogger.app.info("Subscription updated to '\(newPlan)' on poll attempt \(attempt + 1)")
+                return
+            }
         }
     }
 
@@ -381,13 +397,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         // Whisper warm-up: load and prime the model in the background so the Neural Engine
         // is ready before the user speaks. Eliminates the 400–800ms cold-start latency on
         // first inference that can race against the turn commit timer.
-        // Whisper warm-up: load and prime the model in the background so the Neural Engine
-        // is ready before the user speaks. Eliminates the 400–800ms cold-start latency on
-        // first inference that can race against the turn commit timer.
         Task.detached(priority: .utility) {
             let engineRaw = UserDefaults.standard.string(forKey: "transcriptionEngine")
                 ?? TranscriptionEngine.whisper.rawValue
-            guard engineRaw == TranscriptionEngine.whisper.rawValue else { return }
+            guard engineRaw != TranscriptionEngine.appleDictation.rawValue else { return }
             do {
                 try await WhisperEngine.shared.loadModel(WhisperModelResolver.resolvedModel())
                 await WhisperEngine.shared.warmup()
@@ -412,66 +425,72 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Reuses the existing AudioCaptureService if available.
     /// Only requests microphone permission when status is `.notDetermined` (first launch).
     public func startAudioPipeline() {
-        // If already running, just ensure STT is listening
-        if let existing = audioCaptureService, existing.isCapturing {
-            if !STTService.shared.isListening {
-                STTService.shared.startListening()
-            }
-            AppLogger.audio.info("Audio pipeline already running")
-            return
-        }
+        guard !resumeExistingAudioPipelineIfPossible() else { return }
 
-        // Reuse existing service or create new one (avoids unnecessary re-initialization)
         let capture = audioCaptureService ?? AudioCaptureService()
         audioCaptureService = capture
+        Task { await startAudioPipeline(using: capture) }
+    }
 
-        Task {
-            // Check current microphone authorization status
-            let currentStatus = AVCaptureDevice.authorizationStatus(for: .audio)
+    private func resumeExistingAudioPipelineIfPossible() -> Bool {
+        guard let existing = audioCaptureService, existing.isCapturing else { return false }
 
-            switch currentStatus {
-            case .authorized:
-                // Already authorized — go straight to capture, no dialog
-                AppLogger.audio.info("Microphone already authorized — skipping permission request")
+        if !STTService.shared.isListening {
+            STTService.shared.startListening()
+        }
+        AppLogger.audio.info("Audio pipeline already running")
+        return true
+    }
 
-            case .notDetermined:
-                // First launch — this is the only time we should show the system dialog
-                let granted = await capture.requestMicrophonePermission()
-                guard granted else {
-                    AppLogger.audio.warning("⚠️ Microphone permission denied at startup")
-                    await MainActor.run { STTService.shared.errorMessage = "⚠️ Microphone access denied." }
-                    return
-                }
+    private func startAudioPipeline(using capture: AudioCaptureService) async {
+        guard await ensureMicrophonePermission(for: capture) else { return }
 
-            case .denied, .restricted:
-                // User previously denied — show guidance, don't trigger system dialog
-                AppLogger.audio.warning("⚠️ Microphone permission \(currentStatus == .denied ? "denied" : "restricted") — cannot start capture")
-                EventBus.shared.publish(.errorOccurred(.audioPermissionDenied))
-                await MainActor.run { STTService.shared.errorMessage = "⚠️ Microphone access denied. Check System Settings > Privacy & Security." }
-                return
+        do {
+            try capture.startCapture()
+            STTService.shared.startListening()
+            await startConfiguredSystemAudioCapture()
+            AppLogger.audio.info("✅ Audio pipeline started — isCapturing=\(capture.isCapturing) isListening=\(STTService.shared.isListening)")
+        } catch {
+            AppLogger.logError(error, context: "AppDelegate.startCapture", logger: AppLogger.audio)
+            STTService.shared.errorMessage = "⚠️ Failed to start microphone: \(error.localizedDescription)"
+        }
+    }
 
-            @unknown default:
-                AppLogger.audio.warning("⚠️ Unknown microphone authorization status")
-                await MainActor.run { STTService.shared.errorMessage = "⚠️ Unknown microphone authorization status." }
-                return
+    private func ensureMicrophonePermission(for capture: AudioCaptureService) async -> Bool {
+        let status = AVCaptureDevice.authorizationStatus(for: .audio)
+        switch status {
+        case .authorized:
+            AppLogger.audio.info("Microphone already authorized — skipping permission request")
+            return true
+        case .notDetermined:
+            let granted = await capture.requestMicrophonePermission()
+            if !granted {
+                AppLogger.audio.warning("⚠️ Microphone permission denied at startup")
+                STTService.shared.errorMessage = "⚠️ Microphone access denied."
             }
+            return granted
+        case .denied, .restricted:
+            handleUnavailableMicrophonePermission(status)
+            return false
+        @unknown default:
+            AppLogger.audio.warning("⚠️ Unknown microphone authorization status")
+            STTService.shared.errorMessage = "⚠️ Unknown microphone authorization status."
+            return false
+        }
+    }
 
-            do {
-                try capture.startCapture()
-                await MainActor.run { STTService.shared.startListening() }
-                
-                // Restart system audio if it's enabled in Settings
-                if UserDefaults.standard.bool(forKey: "enableSystemAudio") {
-                    await self.startSystemAudioCapture()
-                } else {
-                    await MainActor.run { STTService.shared.warningMessage = "⚠️ No System Audio — enable in Settings to capture Speaker." }
-                }
-                
-                AppLogger.audio.info("✅ Audio pipeline started — isCapturing=\(capture.isCapturing) isListening=\(STTService.shared.isListening)")
-            } catch {
-                AppLogger.logError(error, context: "AppDelegate.startCapture", logger: AppLogger.audio)
-                await MainActor.run { STTService.shared.errorMessage = "⚠️ Failed to start microphone: \(error.localizedDescription)" }
-            }
+    private func handleUnavailableMicrophonePermission(_ status: AVAuthorizationStatus) {
+        let statusName = status == .denied ? "denied" : "restricted"
+        AppLogger.audio.warning("⚠️ Microphone permission \(statusName) — cannot start capture")
+        EventBus.shared.publish(.errorOccurred(.audioPermissionDenied))
+        STTService.shared.errorMessage = "⚠️ Microphone access denied. Check System Settings > Privacy & Security."
+    }
+
+    private func startConfiguredSystemAudioCapture() async {
+        if UserDefaults.standard.bool(forKey: "enableSystemAudio") {
+            await startSystemAudioCapture()
+        } else {
+            STTService.shared.warningMessage = "⚠️ No System Audio — enable in Settings to capture Speaker."
         }
     }
 
@@ -493,19 +512,29 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Start capturing system audio (interviewer speaker output) via ScreenCaptureKit.
     public func startSystemAudioCapture() async {
+        await startSystemAudioCapture(reportFailureToUser: true)
+    }
+
+    private func startSystemAudioCapture(reportFailureToUser: Bool) async {
         AppLogger.audio.debug("System audio capture requested")
-        guard systemAudioService == nil else {
+        if let existingService = systemAudioService, existingService.isCapturing {
             AppLogger.audio.info("System audio capture already running")
-            await MainActor.run { STTService.shared.activateSystemAudioMode() }
+            STTService.shared.activateSystemAudioMode()
             return
         }
-        let service = SystemAudioCaptureService()
+
+        systemAudioService = nil
+        let service = SystemAudioCaptureService { [weak self] error in
+            self?.handleUnexpectedSystemAudioStop(error)
+        }
         systemAudioService = service
         do {
             try await service.startCapture()
             // Signal STTService that dual-source mode is now active.
             // Mic audio will be locked as .candidate; system audio as .interviewer.
-            await MainActor.run { STTService.shared.activateSystemAudioMode() }
+            STTService.shared.activateSystemAudioMode()
+            systemAudioRestartAttempt = 0
+            systemAudioRestartTask = nil
             AppLogger.audio.info("✅ System audio capture active — dual-source mode ON")
         } catch {
             let errorMsg = error.localizedDescription
@@ -515,10 +544,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             // We don't want to reset user's preference if it fails once — keep it ON so they don't have to re-toggle it in Settings if it was a transient error.
             // UserDefaults.standard.set(false, forKey: "enableSystemAudio")
             
-            await MainActor.run { 
-                STTService.shared.activateSystemAudioMode(error: errorMsg) 
-                
-                // Show a helpful Native Alert if it's a permission issue
+            STTService.shared.activateSystemAudioMode(error: errorMsg)
+
+            if reportFailureToUser {
                 if let appError = error as? AppError, case .audioPermissionDenied = appError {
                     let alert = NSAlert()
                     alert.messageText = "Screen Recording Permission Required"
@@ -539,8 +567,49 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    private func handleUnexpectedSystemAudioStop(_ error: Error) {
+        guard systemAudioService?.isCapturing == false else { return }
+
+        systemAudioService = nil
+        STTService.shared.deactivateSystemAudioMode()
+        AppLogger.audio.warning("System audio interrupted; scheduling recovery: \(error.localizedDescription, privacy: .public)")
+        scheduleSystemAudioRecovery()
+    }
+
+    private func scheduleSystemAudioRecovery() {
+        guard STTService.shared.isListening,
+              UserDefaults.standard.bool(forKey: "enableSystemAudio") else {
+            return
+        }
+
+        systemAudioRestartAttempt += 1
+        guard let delay = SystemAudioCaptureRetryPolicy.delaySeconds(forAttempt: systemAudioRestartAttempt) else {
+            STTService.shared.warningMessage = "⚠️ System audio stopped. Toggle System Audio in Settings to retry."
+            AppLogger.audio.error("System audio recovery exhausted after \(SystemAudioCaptureRetryPolicy.maxAttempts) attempts")
+            return
+        }
+
+        systemAudioRestartTask?.cancel()
+        systemAudioRestartTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled, let self else { return }
+            guard STTService.shared.isListening,
+                  UserDefaults.standard.bool(forKey: "enableSystemAudio") else {
+                return
+            }
+
+            await self.startSystemAudioCapture(reportFailureToUser: false)
+            if self.systemAudioService?.isCapturing != true {
+                self.scheduleSystemAudioRecovery()
+            }
+        }
+    }
+
     /// Stop system audio capture.
     public func stopSystemAudioCapture() {
+        systemAudioRestartTask?.cancel()
+        systemAudioRestartTask = nil
+        systemAudioRestartAttempt = 0
         systemAudioService?.stopCapture()
         systemAudioService = nil
         // Signal STTService to fall back to text-heuristic labeling.

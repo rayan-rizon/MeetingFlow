@@ -51,7 +51,7 @@ export const useLowPowerMode = (): boolean => {
     // iOS disables requestAnimationFrame in low power mode
     let rafId: number;
     let frameCount = 0;
-    let startTime = performance.now();
+    const startTime = performance.now();
 
     const checkFrameRate = () => {
       frameCount++;

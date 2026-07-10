@@ -244,7 +244,10 @@ public enum AppConfig {
     /// the speaker pipeline to miss quiet-to-normal system audio entirely — the energy
     /// tracker suppressed the mic (bleed-through guard) while the system VAD never
     /// fired, so nothing was transcribed at all.
-    public static let systemAudioVadThreshold: Float = 0.006
+    /// Keep this at or below `systemAudioEnergyThreshold`. A higher VAD threshold
+    /// creates a dead zone where speaker audio suppresses the mic but never enters
+    /// the system transcription pipeline.
+    public static let systemAudioVadThreshold: Float = 0.004
     /// VAD silence hangover for the SYSTEM AUDIO pipeline (milliseconds).
     /// Zoom/Meet audio has network-jitter gaps and codec fades that the 800ms mic
     /// hangover interprets as end-of-speech, splitting sentences into fragments.
@@ -269,6 +272,9 @@ public enum AppConfig {
     /// Minimum audio duration before sending a segment to the cloud STT API.
     /// Filters noise bursts and ultra-short utterances that waste API budget.
     public static let cloudMinAudioDurationSeconds: Double = 1.0
+    /// Final utterances have already passed VAD, so short acknowledgements should
+    /// still be transcribed. Partial requests retain the stricter one-second gate.
+    public static let cloudMinFinalAudioDurationSeconds: Double = audioChunkDuration
     /// Minimum RMS energy required to send audio to cloud STT.
     /// Prevents API calls on near-silent or ambient-noise-only segments.
     public static let cloudMinRMSThreshold: Float = 0.005

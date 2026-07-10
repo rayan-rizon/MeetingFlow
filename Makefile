@@ -9,6 +9,7 @@ RELEASE_DIR   := $(BUILD_DIR)/release
 APP_NAME      := MeetingFlow.app
 BUNDLE_ID     := com.meetingflow.app
 APP_DEBUG     := $(BUILD_DIR)/$(APP_NAME)
+APP_RELEASE   := $(RELEASE_DIR)/$(APP_NAME)
 INFO_PLIST    := Sources/MeetingFlow/Info.plist
 ENTITLEMENTS  := Sources/MeetingFlow/Resources/MeetingFlow.entitlements
 MODEL_DIR     := Sources/MeetingFlow/Resources/Models
@@ -22,7 +23,7 @@ ifeq ($(SIGN_ID),)
     SIGN_ID := -
 endif
 
-.PHONY: all build bundle run run-bundle test clean lint format whisper-model download-model help reset-onboarding
+.PHONY: all build build-release bundle bundle-release run run-release test clean lint format whisper-model download-model help reset-onboarding
 
 ## Default target
 all: bundle
@@ -66,12 +67,33 @@ bundle: build
 			-i com.meetingflow.app \
 			--entitlements "$(ENTITLEMENTS)" \
 			--options runtime \
-			"$(APP_DEBUG)" || \
-		codesign --force --deep --sign "$(SIGN_ID)" -i com.meetingflow.app "$(APP_DEBUG)" || true; \
+			"$(APP_DEBUG)"; \
+		codesign --verify --deep --strict "$(APP_DEBUG)"; \
 		echo "$$CURRENT_HASH" > "$(CHECKSUM_FILE)"; \
 		echo "✓ App bundle ready: $(APP_DEBUG)"; \
 	fi; \
 	}
+
+## Release bundle: optimized executable in a strictly signed app bundle.
+bundle-release: build-release
+	@echo "→ Packaging optimized $(APP_NAME) bundle..."
+	@rm -rf "$(APP_RELEASE)"
+	@mkdir -p "$(APP_RELEASE)/Contents/MacOS" "$(APP_RELEASE)/Contents/Resources"
+	@cp "$(RELEASE_DIR)/MeetingFlow" "$(APP_RELEASE)/Contents/MacOS/MeetingFlow"
+	@cp "$(INFO_PLIST)" "$(APP_RELEASE)/Contents/Info.plist"
+	@cp "Sources/MeetingFlow/Resources/AppIcon.icns" "$(APP_RELEASE)/Contents/Resources/AppIcon.icns" 2>/dev/null || true
+	@if [ -d "$(RELEASE_DIR)/MeetingFlow_MeetingFlow.bundle" ]; then \
+		cp -r "$(RELEASE_DIR)/MeetingFlow_MeetingFlow.bundle" "$(APP_RELEASE)/Contents/Resources/"; \
+	fi
+	@chmod +x "$(APP_RELEASE)/Contents/MacOS/MeetingFlow"
+	@echo "→ Signing release bundle with identity: $(SIGN_ID)"
+	@codesign --force --deep --sign "$(SIGN_ID)" \
+		-i "$(BUNDLE_ID)" \
+		--entitlements "$(ENTITLEMENTS)" \
+		--options runtime \
+		"$(APP_RELEASE)"
+	@codesign --verify --deep --strict "$(APP_RELEASE)"
+	@echo "✓ Optimized app bundle ready: $(APP_RELEASE)"
 
 ## Force a clean re-bundle (ignores checksum, will reset TCC permissions)
 bundle-fresh: build
@@ -85,6 +107,13 @@ run: bundle
 	@pkill -f "Contents/MacOS/MeetingFlow" 2>/dev/null || true
 	@sleep 0.3
 	@open "$(APP_DEBUG)"
+
+## Launch the optimized release bundle.
+run-release: bundle-release
+	@echo "→ Launching optimized $(APP_NAME)..."
+	@pkill -f "Contents/MacOS/MeetingFlow" 2>/dev/null || true
+	@sleep 0.3
+	@open "$(APP_RELEASE)"
 
 ## Reset onboarding (for testing first-launch flow)
 reset-onboarding:
@@ -205,9 +234,11 @@ help:
 	@echo "  make run              Build .app bundle and launch (RECOMMENDED)"
 	@echo "  make run-fresh        Same + reset onboarding to see setup wizard"
 	@echo "  make bundle           Build .app bundle (incremental — preserves permissions)"
+	@echo "  make bundle-release   Build optimized, strictly signed .app bundle"
 	@echo "  make bundle-fresh     Force clean re-bundle (resets TCC permissions)"
 	@echo "  make build            Build debug binary only (no bundle)"
 	@echo "  make build-release    Build release binary (optimized)"
+	@echo "  make run-release      Build and launch optimized release bundle"
 	@echo ""
 	@echo "  Testing & Quality Assurance:"
 	@echo "  make test             Run all unit tests"

@@ -314,7 +314,10 @@ final class ResponseManagerReliabilityTests: XCTestCase {
     func testClientCallFinalGuardRemovesUnpromptedJargon() {
         let question = "How would you explain moving one large app into a more reliable setup?"
         let raw = "Absolutely — I led the migration to a microservices architecture using Kafka to reduce latency and improve throughput."
-        let cleaned = ResponseTextProcessor.ensureClientCallPlainLanguage(raw, question: question)
+        let cleaned = ResponseTextProcessor.ensureClientCallPlainLanguage(ClientCallPlainLanguageRequest(
+            text: raw,
+            question: question
+        ))
 
         XCTAssertFalse(ResponseQualityValidator.hasUnpromptedClientCallJargon(responseText: cleaned, question: question))
         XCTAssertFalse(cleaned.localizedCaseInsensitiveContains("microservices"))
@@ -326,7 +329,10 @@ final class ResponseManagerReliabilityTests: XCTestCase {
     func testClientCallFinalGuardKeepsPromptedJargon() {
         let question = "Can you explain how microservices affect latency?"
         let raw = "Absolutely — microservices can improve latency when each service has a clear purpose."
-        let cleaned = ResponseTextProcessor.ensureClientCallPlainLanguage(raw, question: question)
+        let cleaned = ResponseTextProcessor.ensureClientCallPlainLanguage(ClientCallPlainLanguageRequest(
+            text: raw,
+            question: question
+        ))
 
         XCTAssertTrue(cleaned.localizedCaseInsensitiveContains("microservices"))
         XCTAssertTrue(cleaned.localizedCaseInsensitiveContains("latency"))

@@ -110,9 +110,6 @@ public final class ResponseManager: ObservableObject {
     public private(set) var outputTokensThisSession = 0
     private var latestInterviewerTurn: ConversationTurn?
 
-    private static let cjkLanguageCodes: Set<String> = ["zh", "ja", "ko"]
-    private static let denseLanguageCodes: Set<String> = ["ar", "bn", "hi", "ru"]
-
     private struct StreamingGenerationRequest {
         let turn: ConversationTurn
         let responseId: UUID
@@ -307,7 +304,7 @@ public final class ResponseManager: ObservableObject {
     }
 
     /// Jaccard similarity between word sets of two strings.
-    private nonisolated static func jaccardWordSimilarity(_ a: String, _ b: String) -> Double {
+    nonisolated static func jaccardWordSimilarity(_ a: String, _ b: String) -> Double {
         let wordsA = Set(a.lowercased().split(whereSeparator: { $0.isWhitespace }).map(String.init))
         let wordsB = Set(b.lowercased().split(whereSeparator: { $0.isWhitespace }).map(String.init))
         guard !wordsA.isEmpty || !wordsB.isEmpty else { return 0 }
@@ -652,7 +649,7 @@ public final class ResponseManager: ObservableObject {
 
         let success = try await tryProcessLiveStream(request: request, turn: turn, responseId: responseId, start: start)
         if !success {
-            await deliverTemplateResponse(for: turn, responseId: responseId, start: start)
+            await deliverLocalRecoveryResponse(request: request)
         }
     }
 
@@ -848,6 +845,46 @@ public final class ResponseManager: ObservableObject {
         await PerformanceProfiler.shared.recordStreamCompletion(clean: !streamState.streamTimedOut)
     }
 
+    private func deliverLocalRecoveryResponse(request: StreamingGenerationRequest) async {
+        let fallback = ResponseTextProcessor.fallbackTextForInvalidOutput(
+            turn: request.turn,
+            profile: request.profile,
+            priorResponse: responseHistory.last?.text
+        )
+        let finalizedText = finalizedResponseText(
+            for: request.turn,
+            profile: request.profile,
+            text: fallback
+        )
+        let postProcessContext = ResponsePostProcessContext(
+            generatedText: finalizedText,
+            turn: request.turn,
+            profile: request.profile,
+            priorResponse: responseHistory.last?.text
+        )
+        let sanitizedText = ResponseTextProcessor.fitToPolicy(ResponsePolicyFitRequest(
+            text: finalizedText,
+            context: postProcessContext,
+            policy: request.policy
+        ))
+        let latencyMs = Int(Date().timeIntervalSince(request.start) * 1000)
+        let response = AIResponse(
+            id: request.responseId,
+            text: sanitizedText,
+            questionText: request.turn.text,
+            model: request.model,
+            confidence: 0.62,
+            questionCategory: request.turn.questionCategory,
+            isTemplate: false,
+            inputTokens: Self.estimateTokens(in: request.prompt, languageCode: request.turn.detectedLanguage),
+            outputTokens: Self.estimateTokens(in: sanitizedText, languageCode: request.turn.detectedLanguage),
+            latencyMs: latencyMs
+        )
+
+        await deliver(response: response, streaming: false)
+        await PerformanceProfiler.shared.recordStreamCompletion(clean: false)
+    }
+
     private func recoverStreamTextIfNeeded(
         _ initialState: StreamTextState,
         request: StreamingGenerationRequest
@@ -869,7 +906,7 @@ public final class ResponseManager: ObservableObject {
         guard initialState.streamTimedOut else { return initialState }
 
         var state = initialState
-        state.fullText = ResponseTextProcessor.truncateToLastCompleteSentence(state.fullText)
+        state.fullText = ResponseTextProcessor.truncateToLastCompleteSentence(ResponseText(state.fullText))
 
         if isStreamTextCutOffAfterTimeout(state.fullText, policy: request.policy) {
             AppLogger.ai.warning("Timed-out stream appears cut off. Attempting non-stream recovery.")
@@ -1001,7 +1038,7 @@ public final class ResponseManager: ObservableObject {
         request: StreamingGenerationRequest
     ) async -> StreamRecoveryOutcome {
         var state = initialState
-        state.fullText = ResponseTextProcessor.truncateToLastCompleteSentence(state.fullText)
+        state.fullText = ResponseTextProcessor.truncateToLastCompleteSentence(ResponseText(state.fullText))
         let words = state.fullText.split(whereSeparator: { $0.isWhitespace })
 
         guard words.count < 40 else {
@@ -1059,9 +1096,40 @@ public final class ResponseManager: ObservableObject {
         fullText = await retryClientCallResponseIfNeeded(fullText, request: request)
         fullText = applyDeterministicFinalGuards(fullText, request: request)
         fullText = await retryTextIntegrityIfNeeded(fullText, request: request)
+        fullText = finalRescuedTextIfNeeded(fullText, request: request)
 
         let confidence = quality.requiresReplacement ? Float(0.65) : quality.adjustedConfidence
         return ResponsePostProcessingResult(text: fullText, confidence: confidence)
+    }
+
+    private func finalRescuedTextIfNeeded(
+        _ currentText: String,
+        request: StreamingGenerationRequest
+    ) -> String {
+        let trimmed = currentText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let quality = ResponseQualityValidator.validate(
+            trimmed,
+            question: request.turn.text,
+            policy: request.policy,
+            expectedLanguage: request.turn.detectedLanguage
+        )
+
+        let mustRescue = ResponseTextProcessor.isInvalidGeneratedOutput(ResponseText(trimmed)) ||
+            ResponseQualityValidator.isLikelyCutOff(trimmed, minimumWordsForSignal: max(4, request.policy.minWords / 3)) ||
+            quality.requiresReplacement ||
+            ResponseQualityValidator.isLikelyGenericOffTopic(
+                trimmed,
+                question: request.turn.text,
+                expectedLanguage: request.turn.detectedLanguage
+            )
+
+        guard mustRescue else { return trimmed }
+        AppLogger.ai.warning("Final AI text failed validation after retries; using local profile-aware fallback.")
+        return ResponseTextProcessor.fallbackTextForInvalidOutput(
+            turn: request.turn,
+            profile: request.profile,
+            priorResponse: responseHistory.last?.text
+        )
     }
 
     private func autoFixedStreamResponse(
@@ -1165,7 +1233,7 @@ public final class ResponseManager: ObservableObject {
             }
         }
 
-        if ResponseTextProcessor.isAmbiguousFollowUpQuestion(request.turn.text),
+        if ResponseTextProcessor.isAmbiguousFollowUpQuestion(ResponseText(request.turn.text)),
            fullText.split(whereSeparator: { $0.isWhitespace }).count < 18 {
             AppLogger.ai.warning("Ambiguous follow-up produced a too-short reply. Attempting continuation retry.")
             if let retried = await qualityRetry(request: request, forceRelevance: true, forceContinuation: true) {
@@ -1208,7 +1276,7 @@ public final class ResponseManager: ObservableObject {
         }
 
         if ResponseQualityValidator.hasSelfFocusedClientCallOpening(fullText) {
-            fullText = ResponseTextProcessor.reframeClientCallOpening(fullText)
+            fullText = ResponseTextProcessor.reframeClientCallOpening(ResponseText(fullText))
         }
 
         return fullText
@@ -1221,15 +1289,22 @@ public final class ResponseManager: ObservableObject {
         var fullText = initialText
 
         if request.profile.meetingType == .clientCall {
-            fullText = ResponseTextProcessor.ensureClientCallClientFirst(fullText)
+            fullText = ResponseTextProcessor.ensureClientCallClientFirst(ResponseText(fullText))
         }
         if request.profile.meetingType == .interview,
            request.turn.utteranceIntent == .question,
            request.turn.questionCategory != .smallTalk {
-            fullText = ResponseTextProcessor.ensureInterviewMinimumDepth(fullText, question: request.turn.text, minWords: 55)
+            fullText = ResponseTextProcessor.ensureInterviewMinimumDepth(ResponseMinimumDepthRequest(
+                text: fullText,
+                question: request.turn.text,
+                minWords: 55
+            ))
         }
-        if ResponseTextProcessor.isAmbiguousFollowUpQuestion(request.turn.text) {
-            fullText = ResponseTextProcessor.ensureAmbiguousFollowUpGrounded(fullText, priorResponse: responseHistory.last?.text)
+        if ResponseTextProcessor.isAmbiguousFollowUpQuestion(ResponseText(request.turn.text)) {
+            fullText = ResponseTextProcessor.ensureAmbiguousFollowUpGrounded(ResponseFollowUpGroundingRequest(
+                text: fullText,
+                priorResponse: responseHistory.last?.text
+            ))
         }
 
         return fullText
@@ -1337,7 +1412,11 @@ public final class ResponseManager: ObservableObject {
         error: AppError
     ) async {
         let profile = ProfileManager.shared.activeProfile
-        let fallback = ResponseTextProcessor.fallbackTextForInvalidOutput(turn: turn)
+        let fallback = ResponseTextProcessor.fallbackTextForInvalidOutput(
+            turn: turn,
+            profile: profile,
+            priorResponse: responseHistory.last?.text
+        )
         let msg = finalizedResponseText(for: turn, profile: profile, text: fallback)
         let response = AIResponse(
             id: responseId,
@@ -1392,6 +1471,8 @@ public final class ResponseManager: ObservableObject {
 
 
     private func deliver(response: AIResponse, streaming: Bool) async {
+        let response = normalizedResponseForDelivery(response)
+
         // Force the UI to have the definitive final text so that cache hits,
         // speculative hits, and recovered responses (which didn't stream)
         // are correctly driven through the word-reveal animation.
@@ -1448,6 +1529,16 @@ public final class ResponseManager: ObservableObject {
 
         EventBus.shared.publish(.responseComplete(response))
         AppLogger.ai.info("Response delivered: \(response.latencyMs, privacy: .public)ms confidence=\(response.confidence, privacy: .public) template=\(response.isTemplate, privacy: .public)")
+    }
+
+    private func normalizedResponseForDelivery(_ response: AIResponse) -> AIResponse {
+        ResponseDeliveryNormalizer.normalizedResponse(
+            for: ResponseDeliveryNormalizationContext(
+                response: response,
+                profile: ProfileManager.shared.activeProfile,
+                priorResponse: responseHistory.last?.text
+            )
+        )
     }
 
     // MARK: - Intent Bubble Response
@@ -1704,86 +1795,6 @@ public final class ResponseManager: ObservableObject {
         return alternatives[alternativeIndex]
     }
 
-    nonisolated static func streamIdleTimeout(for model: GeminiModel) -> TimeInterval {
-        switch model {
-        case .gemini25FlashLite, .gemini25Flash, .gemini2Flash, .gemini3Flash:
-            return min(AppConfig.streamIdleTimeoutSeconds, 2.2)
-        case .gemini25Pro, .gemini3Pro:
-            return min(max(AppConfig.streamIdleTimeoutSeconds, 3.2), 4.2)
-        }
-    }
-
-    nonisolated static func streamAbortTimeout(for model: GeminiModel) -> TimeInterval {
-        switch model {
-        case .gemini25FlashLite, .gemini25Flash, .gemini2Flash, .gemini3Flash:
-            return min(AppConfig.streamAbortTimeoutSeconds, 10.0)
-        case .gemini25Pro, .gemini3Pro:
-            return min(max(AppConfig.streamAbortTimeoutSeconds, 12.0), 14.0)
-        }
-    }
-
-    nonisolated static func streamTimeoutMinCharacters(for model: GeminiModel) -> Int {
-        switch model {
-        case .gemini25FlashLite:
-            return 16
-        case .gemini25Flash, .gemini2Flash, .gemini3Flash:
-            return 24
-        case .gemini25Pro, .gemini3Pro:
-            return 32
-        }
-    }
-
-    nonisolated static func shouldArmStreamTimeout(
-        textLength: Int,
-        hasRenderedPreview: Bool,
-        model: GeminiModel
-    ) -> Bool {
-        if textLength >= streamTimeoutMinCharacters(for: model) {
-            return true
-        }
-
-        guard hasRenderedPreview else { return false }
-
-        let visiblePreviewMinimum: Int
-        switch model {
-        case .gemini25FlashLite:
-            visiblePreviewMinimum = 4
-        case .gemini25Flash, .gemini2Flash, .gemini3Flash:
-            visiblePreviewMinimum = 6
-        case .gemini25Pro, .gemini3Pro:
-            visiblePreviewMinimum = 10
-        }
-
-        return textLength >= visiblePreviewMinimum
-    }
-
-    nonisolated static func shouldAcceptRefinedReplacement(
-        original: String,
-        refined: String,
-        question: String,
-        expectedLanguage: String?
-    ) -> Bool {
-        let originalTrimmed = original.trimmingCharacters(in: .whitespacesAndNewlines)
-        let refinedTrimmed = refined.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !originalTrimmed.isEmpty, !refinedTrimmed.isEmpty else { return false }
-
-        // Always accept when original is clearly degraded.
-        if ResponseQualityValidator.isLikelyCutOff(originalTrimmed) ||
-            ResponseQualityValidator.isLikelyGenericOffTopic(originalTrimmed, question: question, expectedLanguage: expectedLanguage) {
-            return true
-        }
-
-        // For otherwise coherent streamed answers, reject drastic rewrites that
-        // would visibly "change the answer" after the user already read it.
-        let similarity = jaccardWordSimilarity(originalTrimmed, refinedTrimmed)
-        return similarity >= 0.55
-    }
-
-    nonisolated static func shouldUseTemplateFallback(for error: AppError, isOnline: Bool) -> Bool {
-        error.requiresOfflineFallback || !isOnline
-    }
-
-
     func replaceStateForTesting(
         currentResponse: AIResponse?,
         responseHistory: [AIResponse],
@@ -1814,42 +1825,6 @@ public final class ResponseManager: ObservableObject {
         let inputCost  = Double(inputTokensThisSession)  / 1_000_000 * billingModel.inputCostPerMillionTokens
         let outputCost = Double(outputTokensThisSession) / 1_000_000 * billingModel.outputCostPerMillionTokens
         sessionCost = inputCost + outputCost
-    }
-
-    private func selectedPrimaryModel() -> GeminiModel {
-        let selected = UserDefaults.standard.string(forKey: "selectedModel")
-        return SubscriptionService.shared.effectiveModel(from: selected)
-    }
-
-    /// Selects a cost-optimized model for simple question categories.
-    /// Uses the cheaper flash-lite model for small talk, fillers, and acknowledgements
-    /// while preserving the user's selected model for substantive questions.
-    private func costOptimizedModel(for turn: ConversationTurn) -> GeminiModel {
-        let simpleCategories: Set<QuestionCategory> = [.smallTalk, .unknown]
-        let simpleIntents: Set<UtteranceIntent> = [.filler, .acknowledgement, .scheduling]
-
-        if simpleCategories.contains(turn.questionCategory) || simpleIntents.contains(turn.utteranceIntent) {
-            if SubscriptionService.shared.isModelAllowed(.gemini25FlashLite) {
-                return .gemini25FlashLite
-            }
-        }
-        return selectedPrimaryModel()
-    }
-
-    private static func estimateTokens(in text: String, languageCode: String?) -> Int {
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return 0 }
-
-        let normalized = (languageCode ?? "en").lowercased()
-        let divisor: Double
-        if cjkLanguageCodes.contains(normalized) {
-            divisor = 1.5
-        } else if denseLanguageCodes.contains(normalized) {
-            divisor = 2.2
-        } else {
-            divisor = 4.0
-        }
-
-        return max(1, Int(ceil(Double(text.count) / divisor)))
     }
 
     // MARK: - Session Management
@@ -1949,28 +1924,4 @@ public final class ResponseManager: ObservableObject {
 
     private var isUsable: Bool { !streamingText.isEmpty || currentResponse != nil }
 
-    // MARK: - Meeting-Type Temperature
-
-    nonisolated static func temperatureForMeetingType(_ meetingType: MeetingType) -> Double {
-        switch meetingType {
-        case .interview:
-            return 0.40  // Precise but not robotic — slight variation for naturalness
-        case .meeting:
-            return 0.40  // Professional and clear, some room for natural phrasing
-        case .clientCall:
-            return 0.35  // Empathetic but precise — controlled warmth
-        case .presentation:
-            return 0.30  // Clear and structured — lower variance
-        case .casual:
-            return 0.55  // Relaxed, think-out-loud energy
-        case .brainstorming:
-            return 0.65  // Generative — high variety is the point
-        case .unknown:
-            return 0.45  // Safe middle ground
-        }
-    }
-
-    private static func responsePolicy(for turn: ConversationTurn, profile: UserProfile) -> AdaptiveResponsePolicy {
-        AdaptiveResponsePolicy.resolve(for: turn, profile: profile)
-    }
 }

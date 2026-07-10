@@ -11,8 +11,18 @@ type Plan = {
   price_usd_cents: number;
   credit_limit: number;
   usage_limit_minutes: number;
-  features: Record<string, any> | null;
+  features: { description?: string } | null;
 };
+
+function CurrentPlanBadge({ isCurrent }: { isCurrent: boolean }) {
+  if (!isCurrent) return null;
+
+  return (
+    <span className="rounded-full border border-emerald-400/20 bg-emerald-400/10 px-2.5 py-1 text-[10px] font-bold uppercase text-emerald-300">
+      Current
+    </span>
+  );
+}
 
 export function BillingActions({ plans, currentPlanId }: { plans: Plan[], currentPlanId: string }) {
   const [loading, setLoading] = useState<string | null>(null);
@@ -69,13 +79,17 @@ export function BillingActions({ plans, currentPlanId }: { plans: Plan[], curren
         {plans.filter(p => p.price_usd_cents > 0).map((plan) => {
           const staticPlan = PRICING_PLANS.find((sp) => sp.id === plan.id);
           const desc = plan.features?.description || staticPlan?.description || "Experience Meeting Flow with higher limits.";
+          const isCurrentPlan = plan.id === currentPlanId;
           return (
           <div
             key={plan.id}
             className="rounded-3xl border border-white/5 bg-white/[0.01] p-6 hover:bg-white/[0.03] flex flex-col justify-between transition-colors"
           >
             <div>
-              <h3 className="font-display font-medium text-3xl text-white">{plan.name}</h3>
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="font-display font-medium text-3xl text-white">{plan.name}</h3>
+                <CurrentPlanBadge isCurrent={isCurrentPlan} />
+              </div>
               <p className="mt-3 text-[13px] leading-relaxed text-slate-400">
                 {desc}
               </p>

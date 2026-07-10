@@ -10,24 +10,14 @@ import {
   Lock,
   Trash2,
   LogOut,
-  CreditCard,
   CheckCircle2,
   AlertTriangle,
-  Copy,
-  Share2,
-  Zap,
-  Clock,
-  TrendingUp,
-  ExternalLink,
-  RefreshCw,
   ShieldCheck,
   ChevronRight,
   Loader2,
 } from "lucide-react";
-import Link from "next/link";
 import { DashboardSkeleton } from "@/components/app/dashboard-skeleton";
-
-type Tab = "account" | "affiliate";
+import type { User as SupabaseUser } from "@supabase/supabase-js";
 
 
 
@@ -53,7 +43,7 @@ function getAvatarGradient(initials: string) {
 }
 
 export default function ProfilePage() {
-  const [userData, setUserData] = useState<any>(null);
+  const [userData, setUserData] = useState<SupabaseUser | null>(null);
   const [loading, setLoading] = useState(true);
 
   const supabase = useMemo(() => createClient(), []);
@@ -125,7 +115,13 @@ export default function ProfilePage() {
 }
 
 /* ─── Account Tab ─── */
-function AccountTab({ user, supabase, router }: { user: any; supabase: any; router: any }) {
+type AccountTabProps = {
+  user: SupabaseUser | null;
+  supabase: ReturnType<typeof createClient>;
+  router: ReturnType<typeof useRouter>;
+};
+
+function AccountTab({ user, supabase, router }: AccountTabProps) {
   const [name, setName] = useState(user?.user_metadata?.full_name ?? "");
   const [email] = useState(user?.email ?? "");
   const [saving, setSaving] = useState(false);
@@ -322,100 +318,6 @@ function AccountTab({ user, supabase, router }: { user: any; supabase: any; rout
             <span className="font-medium">Log Out</span>
           </button>
         </div>
-      </div>
-    </div>
-  );
-}
-
-/* ─── Affiliate Tab ─── */
-function AffiliateTab({ user }: { user: any }) {
-  const [copied, setCopied] = useState(false);
-  const referralCode = user?.id
-    ? `MF-${user.id.slice(0, 8).toUpperCase()}`
-    : "MF-XXXXXXXX";
-  const referralLink = `https://meetingflow.app/?ref=${referralCode}`;
-
-  const handleCopy = () => {
-    navigator.clipboard.writeText(referralLink);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
-  const stats = [
-    { label: "Referrals", value: "0", icon: <Share2 className="h-4 w-4" />, color: "text-ember-400" },
-    { label: "Conversions", value: "0", icon: <CheckCircle2 className="h-4 w-4" />, color: "text-emerald-400" },
-    { label: "Earnings", value: "$0.00", icon: <TrendingUp className="h-4 w-4" />, color: "text-cyan-400" },
-  ];
-
-  return (
-    <div className="space-y-6 max-w-2xl">
-      {/* Hero card */}
-      <div className="relative overflow-hidden rounded-[1.75rem] border border-[#fed104]/20 bg-gradient-to-br from-[#fed104]/[0.08] to-[#c69400]/[0.03] p-8">
-        <div className="absolute top-0 right-0 h-48 w-48 bg-[#fed104]/10 blur-3xl rounded-full translate-x-1/2 -translate-y-1/2" />
-        <div className="relative">
-          <div className="flex items-center gap-3 mb-4">
-            <div className="h-10 w-10 rounded-2xl bg-[#fed104]/10 border border-[#fed104]/20 flex items-center justify-center">
-              <Share2 className="h-5 w-5 text-[#fed104]" />
-            </div>
-            <div>
-              <h2 className="text-lg font-display font-bold text-white">Refer & Earn</h2>
-              <p className="text-xs text-slate-400">Earn rewards for every successful referral</p>
-            </div>
-          </div>
-          <p className="text-sm text-slate-300 leading-relaxed">
-            Share your unique link and earn{" "}
-            <span className="text-[#fed104] font-bold">20% commission</span>{" "}
-            on every subscription your referrals start. Rewards are paid monthly.
-          </p>
-        </div>
-      </div>
-
-      {/* Stats row */}
-      <div className="grid grid-cols-3 gap-4">
-        {stats.map((stat) => (
-          <div
-            key={stat.label}
-            className="rounded-2xl border border-white/[0.06] bg-white/[0.02] p-5 flex flex-col gap-3"
-          >
-            <div className={`${stat.color}`}>{stat.icon}</div>
-            <div>
-              <p className="text-2xl font-display font-bold text-white">{stat.value}</p>
-              <p className="text-xs text-slate-500 mt-0.5">{stat.label}</p>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* Referral link box */}
-      <div className="space-y-3">
-        <p className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-400">Your Referral Link</p>
-        <div className="flex items-center gap-2">
-          <div className="flex-1 rounded-[1rem] border border-white/10 bg-white/[0.03] px-5 py-3.5 text-sm text-slate-300 font-mono select-all truncate">
-            {referralLink}
-          </div>
-          <motion.button
-            onClick={handleCopy}
-            whileTap={{ scale: 0.94 }}
-            className={`shrink-0 flex h-12 w-12 items-center justify-center rounded-[1rem] border transition-all duration-200 ${
-              copied
-                ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-400"
-                : "border-white/10 bg-white/[0.04] text-slate-400 hover:text-white hover:bg-white/[0.08] hover:border-white/20"
-            }`}
-          >
-            {copied ? <CheckCircle2 className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-          </motion.button>
-        </div>
-        <p className="text-xs text-slate-500">
-          Your unique referral code: <span className="text-[#fed104] font-bold font-mono">{referralCode}</span>
-        </p>
-      </div>
-
-      {/* Coming soon notice */}
-      <div className="flex items-center gap-3 rounded-2xl border border-[#fed104]/20 bg-[#fed104]/[0.05] px-5 py-4">
-        <RefreshCw className="h-4 w-4 text-[#fed104] shrink-0" />
-        <p className="text-xs text-[#fed104]/80 leading-relaxed">
-          Affiliate payouts and detailed analytics are coming soon. Your referral data is being tracked in the meantime.
-        </p>
       </div>
     </div>
   );

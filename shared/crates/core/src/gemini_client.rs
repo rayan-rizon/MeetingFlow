@@ -245,23 +245,11 @@ impl GeminiClient {
         }
         self.rate_limiter.record_request();
 
-        let url = gemini_endpoint(&model, true);
-        let body = build_request_body(&prompt, "", temperature);
-
-        let response = match self
-            .http_client
-            .post(&url)
-            .header("Content-Type", "application/json")
-            .header("x-goog-api-key", &self.api_key)
-            .header("Cache-Control", "no-cache")
-            .json(&body)
-            .send()
-            .await
-        {
-            Ok(r) => r,
+        let response = match self.send_stream_request(&prompt, model, temperature).await {
+            Ok(response) => response,
             Err(e) => {
                 self.rate_limiter.record_error();
-                callback.on_error(e.to_string());
+                callback.on_error(e);
                 return;
             }
         };
@@ -273,42 +261,74 @@ impl GeminiClient {
             return;
         }
 
-        // Parse SSE stream line by line
-        use futures::StreamExt;
-        let mut stream = response.bytes_stream();
-        let mut buffer = String::new();
-
-        while let Some(chunk_result) = stream.next().await {
-            match chunk_result {
-                Ok(bytes) => {
-                    let text = String::from_utf8_lossy(&bytes);
-                    buffer.push_str(&text);
-
-                    // Process complete SSE lines
-                    while let Some(line_end) = buffer.find('\n') {
-                        let line = buffer[..line_end].trim().to_string();
-                        buffer = buffer[line_end + 1..].to_string();
-
-                        if let Some(json_str) = line.strip_prefix("data: ") {
-                            if let Some(chunk) = parse_sse_chunk(json_str) {
-                                if !chunk.text.is_empty() {
-                                    callback.on_token(chunk.text);
-                                }
-                            }
-                        }
-                    }
-                }
-                Err(e) => {
-                    callback.on_error(e.to_string());
-                    return;
-                }
-            }
+        if let Err(message) = consume_sse_stream(response, callback.as_ref()).await {
+            callback.on_error(message);
+            return;
         }
 
         // Mark success
         self.rate_limiter.record_success();
 
         callback.on_complete();
+    }
+}
+
+impl GeminiClient {
+    async fn send_stream_request(
+        &self,
+        prompt: &str,
+        model: GeminiModel,
+        temperature: f64,
+    ) -> Result<reqwest::Response, String> {
+        let url = gemini_endpoint(&model, true);
+        let body = build_request_body(prompt, "", temperature);
+
+        self.http_client
+            .post(&url)
+            .header("Content-Type", "application/json")
+            .header("x-goog-api-key", &self.api_key)
+            .header("Cache-Control", "no-cache")
+            .json(&body)
+            .send()
+            .await
+            .map_err(|e| e.to_string())
+    }
+}
+
+async fn consume_sse_stream(
+    response: reqwest::Response,
+    callback: &dyn StreamCallback,
+) -> Result<(), String> {
+    use futures::StreamExt;
+    let mut stream = response.bytes_stream();
+    let mut buffer = String::new();
+
+    while let Some(chunk_result) = stream.next().await {
+        let bytes = chunk_result.map_err(|e| e.to_string())?;
+        buffer.push_str(&String::from_utf8_lossy(&bytes));
+        drain_complete_sse_lines(&mut buffer, callback);
+    }
+
+    Ok(())
+}
+
+fn drain_complete_sse_lines(buffer: &mut String, callback: &dyn StreamCallback) {
+    while let Some(line_end) = buffer.find('\n') {
+        let line = buffer[..line_end].trim().to_string();
+        *buffer = buffer[line_end + 1..].to_string();
+        emit_sse_line(&line, callback);
+    }
+}
+
+fn emit_sse_line(line: &str, callback: &dyn StreamCallback) {
+    let Some(json_str) = line.strip_prefix("data: ") else {
+        return;
+    };
+    let Some(chunk) = parse_sse_chunk(json_str) else {
+        return;
+    };
+    if !chunk.text.is_empty() {
+        callback.on_token(chunk.text);
     }
 }
 
@@ -374,11 +394,11 @@ pub fn parse_sse_chunk(json_string: &str) -> Option<GeminiParsedChunk> {
     Some(GeminiParsedChunk { text, usage })
 }
 
-/// Join ALL candidates[0].content.parts[*].text via plain concatenation.
+/// Join ALL candidates[0].content.parts[*].text while repairing split words.
 ///
 /// Port of `GeminiAPIClient.extractJoinedText(from:)` + `joinTextParts(_:)`
-/// (`.joined()` with NO separator). Returns `None` when the structure is absent
-/// or the joined text is empty (mirrors `text.isEmpty ? nil : text`).
+/// Returns `None` when the structure is absent or the joined text is empty
+/// (mirrors `text.isEmpty ? nil : text`).
 fn extract_joined_text(json: &serde_json::Value) -> Option<String> {
     let parts = json
         .get("candidates")?
@@ -388,16 +408,121 @@ fn extract_joined_text(json: &serde_json::Value) -> Option<String> {
         .get("parts")?
         .as_array()?;
 
-    let text: String = parts
-        .iter()
-        .filter_map(|p| p.get("text").and_then(|t| t.as_str()))
-        .collect();
+    let text = join_text_parts(
+        parts
+            .iter()
+            .filter_map(|p| p.get("text").and_then(|t| t.as_str())),
+    );
 
     if text.is_empty() {
         None
     } else {
         Some(text)
     }
+}
+
+fn join_text_parts<'a>(fragments: impl IntoIterator<Item = &'a str>) -> String {
+    let mut text = String::new();
+
+    for fragment in fragments {
+        if should_insert_space(&text, fragment) {
+            text.push(' ');
+        }
+
+        text.push_str(fragment);
+    }
+
+    text
+}
+
+fn should_insert_space(accumulated_text: &str, next_fragment: &str) -> bool {
+    let Some(boundary) = FragmentBoundary::new(accumulated_text, next_fragment) else {
+        return false;
+    };
+
+    boundary.should_insert_space()
+}
+
+fn is_standalone_bullet_marker(text: &str) -> bool {
+    let trimmed_line = text
+        .split('\n')
+        .next_back()
+        .unwrap_or(text)
+        .trim_matches(char::is_whitespace);
+
+    matches!(trimmed_line, "-" | "•" | "*")
+}
+
+struct FragmentBoundary<'a> {
+    accumulated_text: &'a str,
+    last: char,
+    first: char,
+    has_literal_spacing: bool,
+}
+
+impl<'a> FragmentBoundary<'a> {
+    fn new(accumulated_text: &'a str, next_fragment: &'a str) -> Option<Self> {
+        Some(Self {
+            accumulated_text,
+            last: accumulated_text
+                .chars()
+                .rev()
+                .find(|c| !c.is_whitespace())?,
+            first: next_fragment.chars().find(|c| !c.is_whitespace())?,
+            has_literal_spacing: has_literal_boundary_spacing(accumulated_text, next_fragment),
+        })
+    }
+
+    fn should_insert_space(&self) -> bool {
+        self.can_insert_space()
+            && (self.is_word_boundary()
+                || self.is_sentence_boundary()
+                || self.is_standalone_bullet_boundary())
+    }
+
+    fn can_insert_space(&self) -> bool {
+        !self.has_literal_spacing
+            && !attaches_to_previous(self.first)
+            && !attaches_to_next(self.last)
+    }
+
+    fn is_word_boundary(&self) -> bool {
+        self.last.is_alphanumeric() && self.first.is_alphanumeric()
+    }
+
+    fn is_sentence_boundary(&self) -> bool {
+        is_sentence_punctuation(self.last) && self.first.is_alphanumeric()
+    }
+
+    fn is_standalone_bullet_boundary(&self) -> bool {
+        is_standalone_bullet_marker(self.accumulated_text) && self.first.is_alphanumeric()
+    }
+}
+
+fn has_literal_boundary_spacing(accumulated_text: &str, next_fragment: &str) -> bool {
+    accumulated_text
+        .chars()
+        .next_back()
+        .is_some_and(char::is_whitespace)
+        || next_fragment
+            .chars()
+            .next()
+            .is_some_and(char::is_whitespace)
+}
+
+fn attaches_to_previous(character: char) -> bool {
+    matches!(
+        character,
+        '\'' | '’' | ',' | '.' | '!' | '?' | ';' | ':' | ')' | ']' | '}' | '"'
+    )
+}
+
+fn attaches_to_next(character: char) -> bool {
+    matches!(character, '(' | '[' | '{' | '"')
+}
+
+fn is_sentence_punctuation(character: char) -> bool {
+    matches!(character, '.' | '!' | '?' | ';' | ':')
 }
 
 /// Extract `usageMetadata`, supporting BOTH snake_case and camelCase keys.
@@ -454,314 +579,5 @@ fn parse_non_streaming_response(json: &serde_json::Value) -> Result<String, AppE
 // ─────────────────────────────────────────────
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    const ALL_MODELS: [GeminiModel; 6] = [
-        GeminiModel::Gemini25Flash,
-        GeminiModel::Gemini25Pro,
-        GeminiModel::Gemini2Flash,
-        GeminiModel::Gemini25FlashLite,
-        GeminiModel::Gemini3Flash,
-        GeminiModel::Gemini3Pro,
-    ];
-
-    // ── Fallback decision tables ──────────────────────────────
-
-    #[test]
-    fn test_compatibility_fallback_model() {
-        use GeminiModel::*;
-        assert_eq!(compatibility_fallback_model(Gemini3Pro), Gemini25Pro);
-        assert_eq!(compatibility_fallback_model(Gemini25Pro), Gemini25Flash);
-        assert_eq!(compatibility_fallback_model(Gemini3Flash), Gemini25Flash);
-        // default branch → AppConfig::FALLBACK_GEMINI_MODEL (Gemini25FlashLite).
-        assert_eq!(
-            compatibility_fallback_model(Gemini25Flash),
-            AppConfig::FALLBACK_GEMINI_MODEL
-        );
-        assert_eq!(
-            compatibility_fallback_model(Gemini2Flash),
-            AppConfig::FALLBACK_GEMINI_MODEL
-        );
-        assert_eq!(
-            compatibility_fallback_model(Gemini25FlashLite),
-            AppConfig::FALLBACK_GEMINI_MODEL
-        );
-    }
-
-    #[test]
-    fn test_request_compatible_model() {
-        use GeminiModel::*;
-        assert_eq!(request_compatible_model(Gemini3Flash), Gemini25Flash);
-        assert_eq!(request_compatible_model(Gemini3Pro), Gemini25Pro);
-        // All others pass through unchanged.
-        for m in [Gemini25Flash, Gemini25Pro, Gemini2Flash, Gemini25FlashLite] {
-            assert_eq!(request_compatible_model(m), m);
-        }
-    }
-
-    #[test]
-    fn test_should_fallback_after_malformed() {
-        use GeminiModel::*;
-        assert!(should_fallback_after_malformed(Gemini25Pro));
-        assert!(should_fallback_after_malformed(Gemini3Pro));
-        for m in [Gemini25Flash, Gemini2Flash, Gemini25FlashLite, Gemini3Flash] {
-            assert!(!should_fallback_after_malformed(m));
-        }
-    }
-
-    #[test]
-    fn test_should_fallback_after_http_error_non_request_failed() {
-        // Any non-RequestFailed error → false (Swift guard-case early out).
-        for m in ALL_MODELS {
-            assert!(!should_fallback_after_http_error(
-                AppError::ApiResponseMalformed,
-                m
-            ));
-            assert!(!should_fallback_after_http_error(
-                AppError::NetworkUnavailable,
-                m
-            ));
-        }
-    }
-
-    #[test]
-    fn test_should_fallback_after_http_error_no_distinct_fallback() {
-        // FALLBACK_GEMINI_MODEL == Gemini25FlashLite (matches AppConfig.swift), so
-        // only Gemini25FlashLite has compatibility fallback == itself → it never
-        // falls back regardless of status.
-        let err = |code| AppError::RequestFailed {
-            status_code: code,
-            body: String::new(),
-        };
-        assert!(!should_fallback_after_http_error(
-            err(404),
-            GeminiModel::Gemini25FlashLite
-        ));
-        assert!(!should_fallback_after_http_error(
-            err(0),
-            GeminiModel::Gemini25FlashLite
-        ));
-    }
-
-    #[test]
-    fn test_should_fallback_after_http_error_404() {
-        let err = AppError::RequestFailed {
-            status_code: 404,
-            body: String::new(),
-        };
-        // 404 falls back whenever a distinct fallback exists. With FALLBACK =
-        // Gemini25FlashLite, every model EXCEPT FlashLite has a distinct target.
-        assert!(should_fallback_after_http_error(
-            err.clone(),
-            GeminiModel::Gemini25Pro
-        ));
-        assert!(should_fallback_after_http_error(
-            err.clone(),
-            GeminiModel::Gemini3Pro
-        ));
-        assert!(should_fallback_after_http_error(
-            err.clone(),
-            GeminiModel::Gemini3Flash
-        ));
-        assert!(should_fallback_after_http_error(
-            err.clone(),
-            GeminiModel::Gemini25Flash
-        ));
-        assert!(should_fallback_after_http_error(
-            err.clone(),
-            GeminiModel::Gemini2Flash
-        ));
-        // FlashLite's fallback == itself → no distinct target → false.
-        assert!(!should_fallback_after_http_error(
-            err,
-            GeminiModel::Gemini25FlashLite
-        ));
-    }
-
-    #[test]
-    fn test_should_fallback_after_http_error_status_zero() {
-        let err = AppError::RequestFailed {
-            status_code: 0,
-            body: String::new(),
-        };
-        // Listed models (25flash/2flash/25pro/3flash/3pro), all with distinct
-        // fallbacks now, fall back on synthetic status 0.
-        assert!(should_fallback_after_http_error(
-            err.clone(),
-            GeminiModel::Gemini25Flash
-        ));
-        assert!(should_fallback_after_http_error(
-            err.clone(),
-            GeminiModel::Gemini2Flash
-        ));
-        assert!(should_fallback_after_http_error(
-            err.clone(),
-            GeminiModel::Gemini25Pro
-        ));
-        assert!(should_fallback_after_http_error(
-            err.clone(),
-            GeminiModel::Gemini3Flash
-        ));
-        assert!(should_fallback_after_http_error(
-            err.clone(),
-            GeminiModel::Gemini3Pro
-        ));
-        // FlashLite: not in the status==0 list AND fallback == self → false.
-        assert!(!should_fallback_after_http_error(
-            err,
-            GeminiModel::Gemini25FlashLite
-        ));
-    }
-
-    #[test]
-    fn test_should_fallback_after_http_error_other_status() {
-        // A non-404, non-0 status with a distinct fallback still returns false.
-        let err = AppError::RequestFailed {
-            status_code: 500,
-            body: String::new(),
-        };
-        assert!(!should_fallback_after_http_error(
-            err,
-            GeminiModel::Gemini25Pro
-        ));
-    }
-
-    #[test]
-    fn test_first_token_timeout_seconds() {
-        use GeminiModel::*;
-        // SSE_FIRST_TOKEN_TIMEOUT_SECONDS = 6.0.
-        // Flash family → min(6.0, 3.5) = 3.5.
-        for m in [Gemini25FlashLite, Gemini25Flash, Gemini2Flash, Gemini3Flash] {
-            assert_eq!(first_token_timeout_seconds(m), 3.5);
-        }
-        // Pro family → min(max(6.0, 5.5), 7.0) = 6.0.
-        for m in [Gemini25Pro, Gemini3Pro] {
-            assert_eq!(first_token_timeout_seconds(m), 6.0);
-        }
-    }
-
-    // ── SSE / usage parsers ──────────────────────────────────
-
-    #[test]
-    fn test_parse_sse_chunk_multi_part_concatenation() {
-        let json = r#"{"candidates":[{"content":{"parts":[{"text":"Hello, "},{"text":"world"},{"text":"!"}]}}]}"#;
-        let chunk = parse_sse_chunk(json).unwrap();
-        // Plain concatenation, NO separator.
-        assert_eq!(chunk.text, "Hello, world!");
-        assert_eq!(chunk.usage, None);
-    }
-
-    #[test]
-    fn test_parse_sse_chunk_skips_non_text_parts() {
-        let json =
-            r#"{"candidates":[{"content":{"parts":[{"text":"a"},{"foo":"bar"},{"text":"b"}]}}]}"#;
-        let chunk = parse_sse_chunk(json).unwrap();
-        assert_eq!(chunk.text, "ab");
-    }
-
-    #[test]
-    fn test_parse_sse_chunk_empty_text_when_no_candidates() {
-        // Valid JSON but no candidate text → Some(chunk) with empty text (Swift `?? ""`).
-        let json = r#"{"foo":"bar"}"#;
-        let chunk = parse_sse_chunk(json).unwrap();
-        assert_eq!(chunk.text, "");
-        assert_eq!(chunk.usage, None);
-    }
-
-    #[test]
-    fn test_parse_sse_chunk_done_marker_is_invalid_json() {
-        // The "[DONE]" sentinel is not valid JSON → None.
-        assert!(parse_sse_chunk("[DONE]").is_none());
-    }
-
-    #[test]
-    fn test_parse_sse_chunk_malformed_json() {
-        assert!(parse_sse_chunk("{not json").is_none());
-        assert!(parse_sse_chunk("").is_none());
-    }
-
-    #[test]
-    fn test_usage_metadata_snake_case_numbers() {
-        let json = r#"{"usage_metadata":{"prompt_token_count":10,"candidates_token_count":20,"total_token_count":30}}"#;
-        let usage = extract_usage_metadata(&serde_json::from_str(json).unwrap()).unwrap();
-        assert_eq!(usage.prompt_token_count, 10);
-        assert_eq!(usage.candidates_token_count, 20);
-        assert_eq!(usage.total_token_count, 30);
-    }
-
-    #[test]
-    fn test_usage_metadata_camel_case_numbers() {
-        let json = r#"{"usageMetadata":{"promptTokenCount":5,"candidatesTokenCount":7,"totalTokenCount":12}}"#;
-        let usage = extract_usage_metadata(&serde_json::from_str(json).unwrap()).unwrap();
-        assert_eq!(usage.prompt_token_count, 5);
-        assert_eq!(usage.candidates_token_count, 7);
-        assert_eq!(usage.total_token_count, 12);
-    }
-
-    #[test]
-    fn test_usage_metadata_string_counts() {
-        // intValue accepts numeric strings (Swift String → Int(_)).
-        let json = r#"{"usageMetadata":{"promptTokenCount":"100","candidatesTokenCount":"200","totalTokenCount":"300"}}"#;
-        let usage = extract_usage_metadata(&serde_json::from_str(json).unwrap()).unwrap();
-        assert_eq!(usage.prompt_token_count, 100);
-        assert_eq!(usage.candidates_token_count, 200);
-        assert_eq!(usage.total_token_count, 300);
-    }
-
-    #[test]
-    fn test_usage_metadata_total_defaults_to_sum() {
-        // Missing total → prompt + output.
-        let json = r#"{"usageMetadata":{"promptTokenCount":10,"candidatesTokenCount":15}}"#;
-        let usage = extract_usage_metadata(&serde_json::from_str(json).unwrap()).unwrap();
-        assert_eq!(usage.total_token_count, 25);
-    }
-
-    #[test]
-    fn test_usage_metadata_missing_required_fields() {
-        // Missing prompt → None.
-        let json = r#"{"usageMetadata":{"candidatesTokenCount":15}}"#;
-        assert!(extract_usage_metadata(&serde_json::from_str(json).unwrap()).is_none());
-        // Missing output → None.
-        let json = r#"{"usageMetadata":{"promptTokenCount":15}}"#;
-        assert!(extract_usage_metadata(&serde_json::from_str(json).unwrap()).is_none());
-        // No usage object at all → None.
-        let json = r#"{"candidates":[]}"#;
-        assert!(extract_usage_metadata(&serde_json::from_str(json).unwrap()).is_none());
-    }
-
-    #[test]
-    fn test_parse_sse_chunk_with_usage() {
-        let json = r#"{"candidates":[{"content":{"parts":[{"text":"hi"}]}}],"usageMetadata":{"promptTokenCount":3,"candidatesTokenCount":1,"totalTokenCount":4}}"#;
-        let chunk = parse_sse_chunk(json).unwrap();
-        assert_eq!(chunk.text, "hi");
-        let usage = chunk.usage.unwrap();
-        assert_eq!(usage.prompt_token_count, 3);
-        assert_eq!(usage.candidates_token_count, 1);
-        assert_eq!(usage.total_token_count, 4);
-    }
-
-    #[test]
-    fn test_int_value_invalid_string() {
-        // Non-numeric string → None (matches Swift Int("abc") == nil).
-        assert_eq!(int_value(Some(&serde_json::json!("abc"))), None);
-        assert_eq!(int_value(Some(&serde_json::json!(true))), None);
-        assert_eq!(int_value(None), None);
-    }
-
-    #[test]
-    fn test_parse_non_streaming_response() {
-        let json: serde_json::Value = serde_json::from_str(
-            r#"{"candidates":[{"content":{"parts":[{"text":"answer "},{"text":"text"}]}}]}"#,
-        )
-        .unwrap();
-        assert_eq!(parse_non_streaming_response(&json).unwrap(), "answer text");
-
-        // Empty/absent → malformed error.
-        let empty: serde_json::Value = serde_json::from_str(r#"{"candidates":[]}"#).unwrap();
-        assert!(matches!(
-            parse_non_streaming_response(&empty),
-            Err(AppError::ApiResponseMalformed)
-        ));
-    }
-}
+#[path = "gemini_client_tests.rs"]
+mod gemini_client_tests;

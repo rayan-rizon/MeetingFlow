@@ -211,9 +211,6 @@ public final class STTService: ObservableObject {
     private var lastApplePartialUpdateTime: [AudioSource: Date] = [:]
     private let applePartialThrottleInterval: TimeInterval = 0.166 // ~6Hz updates
 
-    /// Throttle timestamp for system audio cloud partials.
-    /// Limits cloud API calls to at most 1 partial every 2 seconds for the speaker pipeline.
-    private var lastSystemCloudPartialTime: Date?
     private var isReconcilingCandidateLiveTranscript = false
 
     /// Window for text-similarity de-duplication.
@@ -317,7 +314,6 @@ public final class STTService: ObservableObject {
         lastMicSpeechEndTime = nil
         lastSpeakerSpeechEndTime = nil
         lastApplePartialUpdateTime.removeAll()
-        lastSystemCloudPartialTime = nil
 
         // Subscribe to microphone audio
         EventBus.shared.subscribeToAudioChunks { [weak self] chunk in
@@ -392,7 +388,6 @@ public final class STTService: ObservableObject {
         systemAudioLevel = 0.0
         lastMicSpeechEndTime = nil
         lastSpeakerSpeechEndTime = nil
-        lastSystemCloudPartialTime = nil
         refreshCloudTranscribing()
         stopSilenceTimer()
         AppLogger.stt.info("STTService: stopped listening")
@@ -450,8 +445,20 @@ public final class STTService: ObservableObject {
             lastSpeechEndTime = Date()
             
         case .gpt4oMiniTranscribe:
-            // Cloud engine has no model to load — just reset the silence clock
-            // so the countdown starts from when listening is ready.
+            // Cloud finals use local Whisper for live partials and as a recovery
+            // path when the proxy is unavailable. Warm it before speech begins.
+            let alreadyLoaded = await WhisperEngine.shared.isLoaded
+            if !alreadyLoaded {
+                AppLogger.stt.info("⏳ Pre-loading local Whisper fallback for cloud STT…")
+                isModelLoading = true
+                do {
+                    try await WhisperEngine.shared.loadModel(WhisperModelResolver.resolvedModel())
+                    AppLogger.stt.info("✅ Local Whisper fallback ready")
+                } catch {
+                    AppLogger.stt.warning("⚠️ Local Whisper fallback pre-load failed: \(error.localizedDescription)")
+                }
+                isModelLoading = false
+            }
             lastSpeechEndTime = Date()
         }
     }
@@ -609,8 +616,11 @@ public final class STTService: ObservableObject {
 
         let segmentDuration = Double(samples.count) / AppConfig.audioSampleRate
         let segmentRMS = Self.computeRMS(.init(samples: samples))
-        guard segmentDuration >= AppConfig.cloudMinAudioDurationSeconds,
-              segmentRMS >= AppConfig.cloudMinRMSThreshold else { return }
+        guard Self.shouldRequestCloudTranscription(.init(
+            durationSeconds: segmentDuration,
+            rms: segmentRMS,
+            isFinal: true
+        )) else { return }
 
         beginCloudRequest(for: source)
     }
@@ -621,13 +631,14 @@ public final class STTService: ObservableObject {
         source: AudioSource,
         generation: Int
     ) {
-        pipeline.finalProcessingTask = Task { [weak self] in
+        let task = Task { [weak self] in
             await self?.transcribe(samples: samples, isFinal: true, source: source, generation: generation)
 
             await MainActor.run { [weak self] in
                 self?.finalizeTranscriptionTask(source: source, generation: generation)
             }
         }
+        pipeline.finalProcessingTasks[generation] = task
         setTranscribingFlag(true, for: source)
     }
 
@@ -661,8 +672,8 @@ public final class STTService: ObservableObject {
     }
 
     private func finalizeMicTranscriptionTask(generation: Int) {
-        micPipeline.finalProcessingTask = nil
-        isMicTranscribing = false
+        micPipeline.finalProcessingTasks[generation] = nil
+        isMicTranscribing = !micPipeline.finalProcessingTasks.isEmpty
         guard micTurn.deferredCommitRequestID == generation else { return }
 
         micTurn.deferredCommitRequestID = nil
@@ -671,8 +682,8 @@ public final class STTService: ObservableObject {
     }
 
     private func finalizeSystemTranscriptionTask(generation: Int) {
-        systemPipeline.finalProcessingTask = nil
-        isSystemTranscribing = false
+        systemPipeline.finalProcessingTasks[generation] = nil
+        isSystemTranscribing = !systemPipeline.finalProcessingTasks.isEmpty
         guard systemTurn.deferredCommitRequestID == generation else { return }
 
         systemTurn.deferredCommitRequestID = nil
@@ -997,25 +1008,79 @@ public final class STTService: ObservableObject {
         durationSeconds: Double
     ) async throws -> TranscriptionEnvelope? {
         let transcriptionEngineRaw = UserDefaults.standard.string(forKey: "transcriptionEngine") ?? TranscriptionEngine.whisper.rawValue
-        let engine = TranscriptionEngine(rawValue: transcriptionEngineRaw) ?? .whisper
+        let selectedEngine = TranscriptionEngine(rawValue: transcriptionEngineRaw) ?? .whisper
+        let engine = Self.executionEngine(selectedEngine: selectedEngine, isFinal: isFinal)
 
-        AppLogger.stt.info("⚙️ Selected Engine: \(engine.rawValue) (raw: \(transcriptionEngineRaw))")
+        AppLogger.stt.info("⚙️ Selected Engine: \(selectedEngine.rawValue), execution: \(engine.rawValue)")
 
         switch engine {
         case .appleDictation:
             return try await appleTranscriptionEnvelope(samples: samples, source: source)
 
         case .gpt4oMiniTranscribe:
-            guard shouldRequestCloudTranscription(samples: samples, durationSeconds: durationSeconds) else {
-                return nil
-            }
-            let result = try await OpenAITranscriptionEngine.shared.transcribe(samples, isFinal: isFinal)
-            return TranscriptionEnvelope(result: result, engine: .gpt4oMiniTranscribe)
+            return try await cloudFinalTranscriptionEnvelope(
+                samples: samples,
+                durationSeconds: durationSeconds
+            )
 
         case .whisper:
             try await ensureWhisperModelLoaded()
             return try await transcribeWithWhisperHybrid(samples: samples, isFinal: isFinal, source: source)
         }
+    }
+
+    private func cloudFinalTranscriptionEnvelope(
+        samples: [Float],
+        durationSeconds: Double
+    ) async throws -> TranscriptionEnvelope {
+        let rms = Self.computeRMS(.init(samples: samples))
+        let shouldUseCloud = Self.shouldRequestCloudTranscription(.init(
+            durationSeconds: durationSeconds,
+            rms: rms,
+            isFinal: true
+        ))
+
+        guard shouldUseCloud else {
+            return try await localFallbackEnvelope(
+                samples: samples,
+                reason: "cloud_audio_gate"
+            )
+        }
+
+        do {
+            let result = try await OpenAITranscriptionEngine.shared.transcribe(samples, isFinal: true)
+            let cloudEnvelope = TranscriptionEnvelope(result: result, engine: .gpt4oMiniTranscribe)
+            guard cloudEnvelope.isUsable else {
+                return try await localFallbackEnvelope(
+                    samples: samples,
+                    reason: "empty_cloud_result"
+                )
+            }
+            return cloudEnvelope
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let cloudError {
+            AppLogger.stt.warning("☁️ Cloud final failed; using local fallback: \(cloudError.localizedDescription, privacy: .public)")
+            do {
+                return try await localFallbackEnvelope(
+                    samples: samples,
+                    reason: "cloud_request_failed"
+                )
+            } catch let fallbackError {
+                AppLogger.stt.error("❌ Local STT fallback also failed: \(fallbackError.localizedDescription, privacy: .public)")
+                throw cloudError
+            }
+        }
+    }
+
+    private func localFallbackEnvelope(
+        samples: [Float],
+        reason: String
+    ) async throws -> TranscriptionEnvelope {
+        try await ensureWhisperModelLoaded()
+        let result = try await WhisperEngine.shared.transcribe(samples, isFinal: true)
+        AppLogger.stt.info("🛟 Local Whisper fallback completed (\(reason, privacy: .public))")
+        return TranscriptionEnvelope(result: result, engine: .whisper, failureReason: reason)
     }
 
     private func appleTranscriptionEnvelope(samples: [Float], source: AudioSource) async throws -> TranscriptionEnvelope {
@@ -1032,8 +1097,8 @@ public final class STTService: ObservableObject {
 
         AppLogger.stt.info("⏳ Requesting Apple Dictation permissions…")
         isModelLoading = true
-        try? await AppleSpeechEngine.shared.loadModel()
-        isModelLoading = false
+        defer { isModelLoading = false }
+        try await AppleSpeechEngine.shared.loadModel()
     }
 
     private func installApplePartialCallback(source: AudioSource) async {
@@ -1071,11 +1136,10 @@ public final class STTService: ObservableObject {
 
         AppLogger.stt.info("⏳ Loading Whisper model…")
         isModelLoading = true
+        defer { isModelLoading = false }
 
         try? await Task.sleep(nanoseconds: 50_000_000)
         try await WhisperEngine.shared.loadModel(WhisperModelResolver.resolvedModel())
-
-        isModelLoading = false
     }
 
     // MARK: - Utilities
@@ -1087,28 +1151,14 @@ public final class STTService: ObservableObject {
             return
         }
 
-        let currentEngine = currentTranscriptionEngine()
-        guard shouldStartStreamingPartial(
-            pipeline: pipeline,
-            source: source,
-            engine: currentEngine
-        ) else {
+        guard shouldStartStreamingPartial(pipeline: pipeline) else {
             return
         }
 
         startStreamingPartialTask(pipeline: pipeline, source: source)
     }
 
-    private func shouldStartStreamingPartial(
-        pipeline: STTPipelineState,
-        source: AudioSource,
-        engine: TranscriptionEngine
-    ) -> Bool {
-        if source == .microphone && engine == .gpt4oMiniTranscribe {
-            pipeline.partialRefreshQueued = false
-            return false
-        }
-
+    private func shouldStartStreamingPartial(pipeline: STTPipelineState) -> Bool {
         guard pipeline.hasEnoughNewAudioForStreamingPartial(
             minTotalSeconds: AppConfig.minPartialAudioSeconds,
             minNewSeconds: AppConfig.streamingInterval,
@@ -1122,18 +1172,6 @@ public final class STTService: ObservableObject {
             return false
         }
 
-        return shouldAllowCloudStreamingPartial(source: source, engine: engine)
-    }
-
-    private func shouldAllowCloudStreamingPartial(source: AudioSource, engine: TranscriptionEngine) -> Bool {
-        guard source == .systemAudio, engine == .gpt4oMiniTranscribe else { return true }
-
-        let minCloudPartialInterval: TimeInterval = 2.0
-        if let lastPartial = lastSystemCloudPartialTime,
-           Date().timeIntervalSince(lastPartial) < minCloudPartialInterval {
-            return false
-        }
-        lastSystemCloudPartialTime = Date()
         return true
     }
 

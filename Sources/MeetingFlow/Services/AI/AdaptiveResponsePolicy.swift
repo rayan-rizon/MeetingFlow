@@ -74,86 +74,14 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
     }
 
     public static func resolve(for turn: ConversationTurn, profile: UserProfile) -> AdaptiveResponsePolicy {
-        let trimmedText = turn.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let lowercasedText = trimmedText.lowercased()
-        let wordCount = wordCount(in: trimmedText)
-        let baselineBand = baselineBand(for: profile.length)
-        let intent = turn.utteranceIntent
-        var band = baselineBand
-
-        if AdaptiveResponsePolicy.isRolePlay(trimmedText) {
-            band = .micro
-        }
-
-        switch intent {
-        case .acknowledgement, .checkIn, .instruction, .scheduling, .filler:
-            band = .micro
-        case .statement:
-            band = bandForStatement(wordCount: wordCount, baselineBand: baselineBand, meetingType: profile.meetingType)
-        case .question, .unknown:
-            if isMicroPrompt(lowercasedText, wordCount: wordCount, category: turn.questionCategory) {
-                band = .micro
-            } else if isShortPrompt(lowercasedText, wordCount: wordCount, category: turn.questionCategory) {
-                band = min(band, .short)
-            }
-
-            switch turn.questionCategory {
-            case .systemDesign:
-                let floor: AdaptiveResponseBand = profile.length == .concise ? .standard : .expanded
-                band = max(band, floor)
-            case .behavioral, .caseStudy:
-                let floor: AdaptiveResponseBand = profile.length == .concise ? .short : .standard
-                band = max(band, floor)
-            case .technical, .situational, .roleplay:
-                let floor: AdaptiveResponseBand = .short
-                band = max(band, floor)
-            case .smallTalk:
-                band = min(band, .short)
-            case .competency, .cultureFit:
-                if wordCount <= 6 && profile.length == .concise {
-                    band = min(band, .short)
-                }
-            case .unknown:
-                if isReflectiveFollowUp(lowercasedText) {
-                    band = max(band, .short)
-                }
-            }
-        }
-
-        switch profile.meetingType {
-        case .meeting:
-            band = min(band, .short)
-        case .casual:
-            band = min(band, .short)
-        case .clientCall:
-            if band == .expanded && intent == .question && turn.questionCategory != .systemDesign && turn.questionCategory != .caseStudy {
-                band = .standard
-            }
-        case .presentation:
-            if intent != .question || isShortPrompt(lowercasedText, wordCount: wordCount, category: turn.questionCategory) {
-                band = .short
-            }
-        case .brainstorming:
-            if band == .micro {
-                band = .short
-            }
-        case .interview, .unknown:
-            break
-        }
-
-        band = adjustedBandForExperienceLevel(
-            band,
-            profile: profile,
-            category: turn.questionCategory,
-            intent: turn.utteranceIntent,
-            questionText: lowercasedText
-        )
-
+        let context = AdaptiveResponsePolicyContext(turn: turn, profile: profile)
+        let band = resolvedBand(for: context)
         let budgets = sentenceAndWordBudget(for: band, profile: profile)
-        let prefersBullets = profile.useBulletPoints && shouldUseBullets(for: lowercasedText, band: band, category: turn.questionCategory)
+        let prefersBullets = profile.useBulletPoints &&
+            shouldUseBullets(for: context.lowercasedText, band: band, category: turn.questionCategory)
 
         return AdaptiveResponsePolicy(
-            utteranceIntent: intent,
+            utteranceIntent: turn.utteranceIntent,
             band: band,
             minSentences: budgets.minSentences,
             maxSentences: budgets.maxSentences,
@@ -162,9 +90,123 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
             maxOutputTokens: tokenBudget(for: band, profile: profile),
             prefersBullets: prefersBullets,
             allowsMultipleParagraphs: band == .expanded,
-            shouldLeadWithDirectAnswer: shouldLeadDirectly(intent: intent, category: turn.questionCategory),
-            speakabilityHint: speakabilityHint(for: band, category: turn.questionCategory, intent: intent)
+            shouldLeadWithDirectAnswer: shouldLeadDirectly(intent: turn.utteranceIntent, category: turn.questionCategory),
+            speakabilityHint: speakabilityHint(for: band, category: turn.questionCategory, intent: turn.utteranceIntent)
         )
+    }
+
+    private static func resolvedBand(for context: AdaptiveResponsePolicyContext) -> AdaptiveResponseBand {
+        let intentBand = bandAfterIntent(for: context)
+        let meetingBand = bandAfterMeetingType(intentBand, context: context)
+        return adjustedBandForExperienceLevel(meetingBand, context: context)
+    }
+
+    private static func bandAfterIntent(for context: AdaptiveResponsePolicyContext) -> AdaptiveResponseBand {
+        if isRolePlay(context.trimmedText) {
+            return .micro
+        }
+
+        switch context.intent {
+        case .acknowledgement, .checkIn, .instruction, .scheduling, .filler:
+            return .micro
+        case .statement:
+            return bandForStatement(
+                wordCount: context.wordCount,
+                baselineBand: context.baselineBand,
+                meetingType: context.profile.meetingType
+            )
+        case .question, .unknown:
+            return bandForQuestion(context.baselineBand, context: context)
+        }
+    }
+
+    private static func bandForQuestion(
+        _ baselineBand: AdaptiveResponseBand,
+        context: AdaptiveResponsePolicyContext
+    ) -> AdaptiveResponseBand {
+        let promptBand = bandAfterPromptLength(baselineBand, context: context)
+        return bandAfterQuestionCategory(promptBand, context: context)
+    }
+
+    private static func bandAfterPromptLength(
+        _ band: AdaptiveResponseBand,
+        context: AdaptiveResponsePolicyContext
+    ) -> AdaptiveResponseBand {
+        if isMicroPrompt(context.lowercasedText, wordCount: context.wordCount, category: context.category) {
+            return .micro
+        }
+        if isShortPrompt(context.lowercasedText, wordCount: context.wordCount, category: context.category) {
+            return min(band, .short)
+        }
+        return band
+    }
+
+    private static func bandAfterQuestionCategory(
+        _ band: AdaptiveResponseBand,
+        context: AdaptiveResponsePolicyContext
+    ) -> AdaptiveResponseBand {
+        switch context.category {
+        case .systemDesign:
+            return max(band, context.profile.length == .concise ? .standard : .expanded)
+        case .behavioral, .caseStudy:
+            return max(band, context.profile.length == .concise ? .short : .standard)
+        case .technical, .situational, .roleplay:
+            return max(band, .short)
+        case .smallTalk:
+            return min(band, .short)
+        case .competency, .cultureFit:
+            return conciseCompetencyBand(band, context: context)
+        case .unknown:
+            return isReflectiveFollowUp(context.lowercasedText) ? max(band, .short) : band
+        }
+    }
+
+    private static func conciseCompetencyBand(
+        _ band: AdaptiveResponseBand,
+        context: AdaptiveResponsePolicyContext
+    ) -> AdaptiveResponseBand {
+        if context.wordCount <= 6 && context.profile.length == .concise {
+            return min(band, .short)
+        }
+        return band
+    }
+
+    private static func bandAfterMeetingType(
+        _ band: AdaptiveResponseBand,
+        context: AdaptiveResponsePolicyContext
+    ) -> AdaptiveResponseBand {
+        switch context.profile.meetingType {
+        case .meeting, .casual:
+            return min(band, .short)
+        case .clientCall:
+            return clientCallBand(band, context: context)
+        case .presentation:
+            return presentationBand(band, context: context)
+        case .brainstorming:
+            return band == .micro ? .short : band
+        case .interview, .unknown:
+            return band
+        }
+    }
+
+    private static func clientCallBand(
+        _ band: AdaptiveResponseBand,
+        context: AdaptiveResponsePolicyContext
+    ) -> AdaptiveResponseBand {
+        if context.shouldClampExpandedClientCall(band: band) {
+            return .standard
+        }
+        return band
+    }
+
+    private static func presentationBand(
+        _ band: AdaptiveResponseBand,
+        context: AdaptiveResponsePolicyContext
+    ) -> AdaptiveResponseBand {
+        if context.intent != .question || isShortPrompt(context.lowercasedText, wordCount: context.wordCount, category: context.category) {
+            return .short
+        }
+        return band
     }
 
     private static func bandForStatement(wordCount: Int, baselineBand: AdaptiveResponseBand, meetingType: MeetingType) -> AdaptiveResponseBand {
@@ -194,38 +236,8 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
     private static func sentenceAndWordBudget(
         for band: AdaptiveResponseBand,
         profile: UserProfile
-    ) -> (minSentences: Int, maxSentences: Int, minWords: Int, maxWords: Int) {
-        switch band {
-        case .micro:
-            return (1, 1, 4, 24)
-        case .short:
-            switch profile.length {
-            case .concise:
-                return (1, 3, 12, 48)
-            case .detailed:
-                return (1, 3, 18, 56)
-            case .comprehensive:
-                return (1, 4, 30, 64)
-            }
-        case .standard:
-            switch profile.length {
-            case .concise:
-                return (1, 4, 40, 95)
-            case .detailed:
-                return (1, 5, 50, 115)
-            case .comprehensive:
-                return (2, 6, 80, 155)
-            }
-        case .expanded:
-            switch profile.length {
-            case .concise:
-                return (3, 6, 60, 160)
-            case .detailed:
-                return (4, 8, 140, 280)
-            case .comprehensive:
-                return (6, 10, 300, 520)
-            }
-        }
+    ) -> ResponseBudget {
+        sentenceWordBudgets[band]?[profile.length] ?? .micro
     }
 
     private static func neutralFallbackForError(turn: ConversationTurn, error: AppError) -> String {
@@ -234,58 +246,29 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
 
     private static func tokenBudget(for band: AdaptiveResponseBand, profile: UserProfile) -> Int {
         let multiplier = profile.interviewLanguage == "en" ? 1 : 2
-
-        let baseBudget: Int
-        switch (profile.length, band) {
-        case (.concise, .micro): baseBudget = 48
-        case (.concise, .short): baseBudget = 96
-        case (.concise, .standard): baseBudget = 160
-        case (.concise, .expanded): baseBudget = 220
-        case (.detailed, .micro): baseBudget = 64
-        case (.detailed, .short): baseBudget = 128
-        case (.detailed, .standard): baseBudget = 320
-        case (.detailed, .expanded): baseBudget = 520
-        case (.comprehensive, .micro): baseBudget = 72
-        case (.comprehensive, .short): baseBudget = 192
-        case (.comprehensive, .standard): baseBudget = 420
-        case (.comprehensive, .expanded): baseBudget = 960
-        }
-
+        let baseBudget = tokenBudgets[profile.length]?[band] ?? 96
         return min(baseBudget * multiplier, profile.length.maxOutputTokens)
     }
 
     private static func adjustedBandForExperienceLevel(
         _ band: AdaptiveResponseBand,
-        profile: UserProfile,
-        category: QuestionCategory,
-        intent: UtteranceIntent,
-        questionText: String
+        context: AdaptiveResponsePolicyContext
     ) -> AdaptiveResponseBand {
-        guard intent == .question else { return band }
+        guard context.intent == .question else { return band }
         
         // Role-play / creative prompts should stay brief even for seniors
-        if isRolePlay(questionText) { return band }
+        if isRolePlay(context.lowercasedText) { return band }
 
-        let level = profile.experienceLevel.lowercased()
-        let depthSensitiveCategories: Set<QuestionCategory> = [
-            .behavioral, .technical, .situational, .competency, .caseStudy, .systemDesign
-        ]
-
-        let isReflectiveTopic = depthSensitiveCategories.contains(category) || 
-                              category == .behavioral || 
-                              isReflectiveFollowUp(category.displayName.lowercased()) ||
-                              isReflectiveFollowUp(questionText)
-
-        if level.contains("senior") || level.contains("lead") || level.contains("principal") || level.contains("staff") || level.contains("director") {
-            return profile.length == .concise ? max(band, .standard) : max(band, .expanded)
+        if context.isSeniorLevel {
+            return context.profile.length == .concise ? max(band, .standard) : max(band, .expanded)
         }
 
-        if level.contains("junior") || level.contains("entry") || level.contains("associate") {
+        if context.isJuniorLevel {
             return min(band, .standard)
         }
 
         // Mid-Level: enforce a standard floor so it doesn't drop to .short unexpectedly for complex topics
-        if isReflectiveTopic {
+        if context.isReflectiveTopic {
             return max(band, .standard)
         }
         return band
@@ -316,6 +299,14 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
     }
 
     private static func speakabilityHint(for band: AdaptiveResponseBand, category: QuestionCategory, intent: UtteranceIntent) -> String {
+        if let intentHint = speakabilityHint(for: intent) {
+            return intentHint
+        }
+
+        return speakabilityHint(for: band, category: category)
+    }
+
+    private static func speakabilityHint(for intent: UtteranceIntent) -> String? {
         switch intent {
         case .acknowledgement:
             return "A brief natural acknowledgement is enough."
@@ -330,9 +321,11 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
         case .filler:
             return "Keep it extremely short and grounded in the moment."
         case .question, .unknown:
-            break
+            return nil
         }
+    }
 
+    private static func speakabilityHint(for band: AdaptiveResponseBand, category: QuestionCategory) -> String {
         switch band {
         case .micro:
             return "Keep it short, but still answer in a complete sentence if possible."
@@ -418,3 +411,125 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
         text.split { $0.isWhitespace || $0.isNewline }.count
     }
 }
+
+private struct AdaptiveResponsePolicyContext {
+    let turn: ConversationTurn
+    let profile: UserProfile
+    let trimmedText: String
+    let lowercasedText: String
+    let wordCount: Int
+    let baselineBand: AdaptiveResponseBand
+
+    var intent: UtteranceIntent { turn.utteranceIntent }
+    var category: QuestionCategory { turn.questionCategory }
+
+    var isDeepClientCallCategory: Bool {
+        category == .systemDesign || category == .caseStudy
+    }
+
+    func shouldClampExpandedClientCall(band: AdaptiveResponseBand) -> Bool {
+        band == .expanded && intent == .question && !isDeepClientCallCategory
+    }
+
+    var isSeniorLevel: Bool {
+        containsExperienceLevel(["senior", "lead", "principal", "staff", "director"])
+    }
+
+    var isJuniorLevel: Bool {
+        containsExperienceLevel(["junior", "entry", "associate"])
+    }
+
+    var isReflectiveTopic: Bool {
+        depthSensitiveCategories.contains(category) ||
+            AdaptiveResponsePolicy.isReflectiveFollowUp(category.displayName.lowercased()) ||
+            AdaptiveResponsePolicy.isReflectiveFollowUp(lowercasedText)
+    }
+
+    init(turn: ConversationTurn, profile: UserProfile) {
+        self.turn = turn
+        self.profile = profile
+        self.trimmedText = turn.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.lowercasedText = trimmedText.lowercased()
+        self.wordCount = Self.wordCount(in: trimmedText)
+        self.baselineBand = Self.baselineBand(for: profile.length)
+    }
+
+    private func containsExperienceLevel(_ keywords: [String]) -> Bool {
+        let level = profile.experienceLevel.lowercased()
+        return keywords.contains { level.contains($0) }
+    }
+
+    private static func baselineBand(for length: ResponseLength) -> AdaptiveResponseBand {
+        switch length {
+        case .concise: return .short
+        case .detailed: return .standard
+        case .comprehensive: return .expanded
+        }
+    }
+
+    private static func wordCount(in text: String) -> Int {
+        text.split { $0.isWhitespace || $0.isNewline }.count
+    }
+}
+
+private let depthSensitiveCategories: Set<QuestionCategory> = [
+    .behavioral,
+    .technical,
+    .situational,
+    .competency,
+    .caseStudy,
+    .systemDesign
+]
+
+private struct ResponseBudget: Sendable, Hashable {
+    let minSentences: Int
+    let maxSentences: Int
+    let minWords: Int
+    let maxWords: Int
+
+    static let micro = ResponseBudget(minSentences: 1, maxSentences: 1, minWords: 4, maxWords: 24)
+}
+
+private let sentenceWordBudgets: [AdaptiveResponseBand: [ResponseLength: ResponseBudget]] = [
+    .micro: [
+        .concise: .micro,
+        .detailed: .micro,
+        .comprehensive: .micro
+    ],
+    .short: [
+        .concise: ResponseBudget(minSentences: 1, maxSentences: 3, minWords: 12, maxWords: 48),
+        .detailed: ResponseBudget(minSentences: 1, maxSentences: 3, minWords: 18, maxWords: 56),
+        .comprehensive: ResponseBudget(minSentences: 1, maxSentences: 4, minWords: 30, maxWords: 64)
+    ],
+    .standard: [
+        .concise: ResponseBudget(minSentences: 1, maxSentences: 4, minWords: 40, maxWords: 95),
+        .detailed: ResponseBudget(minSentences: 1, maxSentences: 5, minWords: 50, maxWords: 115),
+        .comprehensive: ResponseBudget(minSentences: 2, maxSentences: 6, minWords: 80, maxWords: 155)
+    ],
+    .expanded: [
+        .concise: ResponseBudget(minSentences: 3, maxSentences: 6, minWords: 60, maxWords: 160),
+        .detailed: ResponseBudget(minSentences: 4, maxSentences: 8, minWords: 140, maxWords: 280),
+        .comprehensive: ResponseBudget(minSentences: 6, maxSentences: 10, minWords: 300, maxWords: 520)
+    ]
+]
+
+private let tokenBudgets: [ResponseLength: [AdaptiveResponseBand: Int]] = [
+    .concise: [
+        .micro: 48,
+        .short: 96,
+        .standard: 160,
+        .expanded: 220
+    ],
+    .detailed: [
+        .micro: 64,
+        .short: 128,
+        .standard: 320,
+        .expanded: 520
+    ],
+    .comprehensive: [
+        .micro: 72,
+        .short: 192,
+        .standard: 420,
+        .expanded: 960
+    ]
+]

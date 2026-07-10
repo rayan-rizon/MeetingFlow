@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 
 type BrandLogoProps = {
   href?: string;
@@ -15,10 +16,12 @@ export function BrandLogo({
 }: BrandLogoProps) {
   const content = (
     <>
-      <img
+      <Image
         src="/logo.png"
         alt=""
         aria-hidden="true"
+        width={144}
+        height={144}
         className={`${iconClassName} object-contain`}
       />
       <span className={textClassName}>Meeting Flow</span>

@@ -11,15 +11,11 @@ import {
   Shield,
   Clock,
   Headphones,
-  BarChart3,
   Globe,
   ArrowRight,
   Star,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-
-/* ─── BDT exchange rate (approximate, update periodically) ─── */
-const BDT_RATE = 110; // 1 USD ≈ 110 BDT
 
 type Currency = "USD" | "BDT";
 type Billing = "monthly" | "annual";
@@ -166,7 +162,15 @@ function useBangladeshDetect(): { detected: boolean; ready: boolean } {
   return { detected, ready };
 }
 
-export default function PricingPageClient({ dbPlans = [] }: { dbPlans?: any[] }) {
+type DatabasePlan = {
+  id: string;
+  price_usd_cents: number;
+  price_bdt_cents: number;
+  credit_limit: number;
+  usage_limit_minutes: number;
+};
+
+export default function PricingPageClient({ dbPlans = [] }: { dbPlans?: DatabasePlan[] }) {
   const [billing, setBilling] = useState<Billing>("monthly");
   const [currency, setCurrency] = useState<Currency>("USD");
   const [openFaq, setOpenFaq] = useState<number | null>(null);

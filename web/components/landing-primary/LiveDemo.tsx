@@ -160,7 +160,7 @@ export function LiveDemo() {
             { label: "Languages Supported", value: "10+" },
             { label: "Accuracy Rate", value: "98%" },
             { label: "Models Available", value: "3" },
-          ].map((stat, i) => (
+          ].map((stat) => (
             <div key={stat.label} className="text-center">
               <div
                 className="text-white mb-1"

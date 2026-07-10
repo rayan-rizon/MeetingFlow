@@ -153,9 +153,28 @@ public sealed class ResponseCacheScopeTests
 public sealed class WindowsSpeechPipelineRescueTests
 {
     [Fact]
+    public void SystemAudioThresholds_HaveNoSuppressionDeadZone()
+    {
+        Assert.True(AppConfig.SystemAudioVadThreshold <= AppConfig.SystemAudioEnergyThreshold);
+    }
+
+    [Fact]
+    public void CloudFinalGate_AcceptsShortAcknowledgement()
+    {
+        Assert.True(WindowsSpeechPipeline.ShouldRequestCloudTranscription(
+            AppConfig.AudioChunkDuration,
+            0.02f,
+            isFinal: true));
+        Assert.False(WindowsSpeechPipeline.ShouldRequestCloudTranscription(
+            AppConfig.AudioChunkDuration,
+            0.02f,
+            isFinal: false));
+    }
+
+    [Fact]
     public void ShouldUseCloudRescue_ForEmptyLocalResult()
     {
-        string? reason = WindowsSpeechPipeline.ShouldUseCloudRescue(
+        string? reason = WindowsSpeechPipeline.ShouldUseCloudRescue(new WindowsSpeechPipeline.CloudRescueContext(
             SpeakerLabel.Candidate,
             "",
             0.1f,
@@ -163,7 +182,7 @@ public sealed class WindowsSpeechPipelineRescueTests
             1.5,
             0.02f,
             systemAudioEnabled: false,
-            recentSystemActivity: false);
+            recentSystemActivity: false));
 
         Assert.Equal("empty_local_result", reason);
     }
@@ -171,7 +190,7 @@ public sealed class WindowsSpeechPipelineRescueTests
     [Fact]
     public void ShouldUseCloudRescue_ForRomanizedNonLatinTranscript()
     {
-        string? reason = WindowsSpeechPipeline.ShouldUseCloudRescue(
+        string? reason = WindowsSpeechPipeline.ShouldUseCloudRescue(new WindowsSpeechPipeline.CloudRescueContext(
             SpeakerLabel.Interviewer,
             "ami bangla te bolchi",
             0.91f,
@@ -179,7 +198,7 @@ public sealed class WindowsSpeechPipelineRescueTests
             1.8,
             0.03f,
             systemAudioEnabled: false,
-            recentSystemActivity: false);
+            recentSystemActivity: false));
 
         Assert.Equal("romanized_non_latin", reason);
     }
@@ -187,7 +206,7 @@ public sealed class WindowsSpeechPipelineRescueTests
     [Fact]
     public void ShouldUseCloudRescue_ForTechnicalLowConfidenceTranscript()
     {
-        string? reason = WindowsSpeechPipeline.ShouldUseCloudRescue(
+        string? reason = WindowsSpeechPipeline.ShouldUseCloudRescue(new WindowsSpeechPipeline.CloudRescueContext(
             SpeakerLabel.Interviewer,
             "The API gateway reduced latency in our kubernetes deployment",
             0.70f,
@@ -195,7 +214,7 @@ public sealed class WindowsSpeechPipelineRescueTests
             2.2,
             0.03f,
             systemAudioEnabled: false,
-            recentSystemActivity: false);
+            recentSystemActivity: false));
 
         Assert.Equal("technical_terms", reason);
     }
@@ -219,26 +238,26 @@ public sealed class WindowsSpeechPipelineRescueTests
     [Fact]
     public void ShouldDropMicrophoneChunkDuringSystemSpeech_DropsOnlyFreshBleedThrough()
     {
-        Assert.True(WindowsSpeechPipeline.ShouldDropMicrophoneChunkDuringSystemSpeech(
+        Assert.True(WindowsSpeechPipeline.ShouldDropMicrophoneChunkDuringSystemSpeech(new WindowsSpeechPipeline.MicrophoneSuppressionContext(
             micEnergy: 0.006f,
             systemAudioLevel: 0.020f,
             systemAudioEnabled: true,
             systemSpeechActive: true,
-            micHasSpeechInProgress: false));
+            micHasSpeechInProgress: false)));
 
-        Assert.False(WindowsSpeechPipeline.ShouldDropMicrophoneChunkDuringSystemSpeech(
+        Assert.False(WindowsSpeechPipeline.ShouldDropMicrophoneChunkDuringSystemSpeech(new WindowsSpeechPipeline.MicrophoneSuppressionContext(
             micEnergy: 0.006f,
             systemAudioLevel: 0.020f,
             systemAudioEnabled: true,
             systemSpeechActive: true,
-            micHasSpeechInProgress: true));
+            micHasSpeechInProgress: true)));
 
-        Assert.False(WindowsSpeechPipeline.ShouldDropMicrophoneChunkDuringSystemSpeech(
+        Assert.False(WindowsSpeechPipeline.ShouldDropMicrophoneChunkDuringSystemSpeech(new WindowsSpeechPipeline.MicrophoneSuppressionContext(
             micEnergy: 0.021f,
             systemAudioLevel: 0.040f,
             systemAudioEnabled: true,
             systemSpeechActive: true,
-            micHasSpeechInProgress: false));
+            micHasSpeechInProgress: false)));
     }
 }
 

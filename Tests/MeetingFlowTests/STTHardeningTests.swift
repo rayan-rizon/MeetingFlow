@@ -54,6 +54,53 @@ final class STTHardeningTests: XCTestCase {
         XCTAssertFalse(STTService.shouldAttemptTranscription(.init(seconds: 0.1)))
     }
 
+    func testQuietSystemSpeechHasNoSuppressionDeadZone() {
+        XCTAssertLessThanOrEqual(AppConfig.systemAudioVadThreshold, AppConfig.systemAudioEnergyThreshold)
+
+        let vad = VADProcessor(
+            energyThreshold: AppConfig.systemAudioVadThreshold,
+            silenceHangoverMs: AppConfig.systemAudioVadHangoverMs
+        )
+        let amplitude: Float = 0.007
+        let samples = (0..<Int(AppConfig.audioSampleRate * AppConfig.audioChunkDuration)).map { index in
+            amplitude * sin(2 * .pi * 220 * Float(index) / Float(AppConfig.audioSampleRate))
+        }
+
+        XCTAssertTrue(vad.process(AudioChunk(samples: samples)).isSpeech)
+    }
+
+    func testCloudFinalAcceptsShortAcknowledgementButPartialDoesNot() {
+        let shortDuration = AppConfig.audioChunkDuration
+        XCTAssertTrue(STTService.shouldRequestCloudTranscription(.init(
+            durationSeconds: shortDuration,
+            rms: 0.02,
+            isFinal: true
+        )))
+        XCTAssertFalse(STTService.shouldRequestCloudTranscription(.init(
+            durationSeconds: shortDuration,
+            rms: 0.02,
+            isFinal: false
+        )))
+    }
+
+    func testCloudModeUsesLocalWhisperForLivePartials() {
+        XCTAssertEqual(
+            STTService.executionEngine(selectedEngine: .gpt4oMiniTranscribe, isFinal: false),
+            .whisper
+        )
+        XCTAssertEqual(
+            STTService.executionEngine(selectedEngine: .gpt4oMiniTranscribe, isFinal: true),
+            .gpt4oMiniTranscribe
+        )
+    }
+
+    func testSystemAudioRecoveryUsesBoundedBackoff() {
+        XCTAssertEqual(SystemAudioCaptureRetryPolicy.delaySeconds(forAttempt: 1), 0.5)
+        XCTAssertEqual(SystemAudioCaptureRetryPolicy.delaySeconds(forAttempt: 2), 1.0)
+        XCTAssertEqual(SystemAudioCaptureRetryPolicy.delaySeconds(forAttempt: 3), 2.0)
+        XCTAssertNil(SystemAudioCaptureRetryPolicy.delaySeconds(forAttempt: 4))
+    }
+
     func testSystemAudioSampleConverterDownsamples48kTo16k() {
         let samples = (0..<480).map(Float.init)
         let converted = SystemAudioSampleConverter.normalizeTo16kMono(

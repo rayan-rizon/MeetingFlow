@@ -93,18 +93,18 @@ export const useReveal = (
 ) => {
   const elementRef = useRef<HTMLDivElement>(null);
   const tweenRef = useRef<gsap.core.Tween | null>(null);
+  const {
+    y = 30,
+    duration = 0.8,
+    delay = 0,
+    start = "top 85%",
+    once = true,
+  } = options ?? {};
 
   useEffect(() => {
     if (typeof window === "undefined" || !elementRef.current) return;
 
     const element = elementRef.current;
-    const {
-      y = 30,
-      duration = 0.8,
-      delay = 0,
-      start = "top 85%",
-      once = true,
-    } = options || {};
 
     // Set initial state
     gsap.set(element, { opacity: 0, y });
@@ -132,7 +132,7 @@ export const useReveal = (
         }
       });
     };
-  }, [options?.y, options?.duration, options?.delay, options?.start, options?.once]);
+  }, [y, duration, delay, start, once]);
 
   return elementRef;
 };
@@ -149,6 +149,12 @@ export const useStaggerReveal = (
 ) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const tweenRef = useRef<gsap.core.Tween | null>(null);
+  const {
+    y = 30,
+    duration = 0.6,
+    stagger = 0.08,
+    start = "top 85%",
+  } = options ?? {};
 
   useEffect(() => {
     if (typeof window === "undefined" || !containerRef.current) return;
@@ -157,13 +163,6 @@ export const useStaggerReveal = (
     const elements = container.querySelectorAll(selector);
     
     if (elements.length === 0) return;
-
-    const {
-      y = 30,
-      duration = 0.6,
-      stagger = 0.08,
-      start = "top 85%",
-    } = options || {};
 
     // Set initial state
     gsap.set(elements, { opacity: 0, y });
@@ -191,7 +190,7 @@ export const useStaggerReveal = (
         }
       });
     };
-  }, [selector, options?.y, options?.duration, options?.stagger, options?.start]);
+  }, [selector, y, duration, stagger, start]);
 
   return containerRef;
 };

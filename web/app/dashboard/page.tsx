@@ -14,6 +14,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { appConfig } from "@/lib/config";
 import { DashboardSkeleton } from "@/components/app/dashboard-skeleton";
+import type { User as SupabaseUser } from "@supabase/supabase-js";
 
 type RecentSession = {
   id: string;
@@ -24,6 +25,36 @@ type RecentSession = {
   created_at: string | null;
 };
 
+type Subscription = {
+  plan_id: string;
+  status: string | null;
+  current_period_end: string | null;
+};
+
+type Usage = {
+  total_minutes: number | null;
+  total_requests: number | null;
+  total_credits: number | null;
+};
+
+type Plan = {
+  id: string;
+  name: string;
+  sort_order: number;
+  price_usd_cents: number;
+  credit_limit: number;
+  usage_limit_minutes: number;
+  features: Record<string, unknown> | null;
+};
+
+type DashboardData = {
+  user: SupabaseUser | null;
+  subscription: Subscription | null;
+  usage: Usage | null;
+  recentSessions: RecentSession[];
+  plans: Plan[];
+};
+
 function formatSessionDate(value: string | null | undefined): string {
   if (!value) return "Recent";
   const date = new Date(value);
@@ -32,7 +63,7 @@ function formatSessionDate(value: string | null | undefined): string {
 }
 
 export default function AppHomePage() {
-  const [data, setData] = useState<any>(null);
+  const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const supabase = useMemo(() => createClient(), []);
 
@@ -115,7 +146,7 @@ export default function AppHomePage() {
   };
   const recentSessionList: RecentSession[] = Array.isArray(recentSessions) ? recentSessions : [];
   const currentPlan = Array.isArray(plans)
-    ? plans.find((plan: any) => plan.id === (subscription?.plan_id ?? "free"))
+    ? plans.find((plan: Plan) => plan.id === (subscription?.plan_id ?? "free"))
     : null;
   const minutesUsed = usage?.total_minutes ?? 0;
   const creditsUsed = usage?.total_credits ?? 0;
@@ -152,7 +183,7 @@ export default function AppHomePage() {
           <h2 className="text-3xl font-display font-medium text-white tracking-tight">
              Welcome back, <span className="font-bold text-ember-400">{user?.user_metadata?.full_name?.split(' ')[0] || "User"}</span>
           </h2>
-          <p className="mt-2 text-slate-400">Here's your intelligence snapshot for Meeting Flow.</p>
+          <p className="mt-2 text-slate-400">Here&apos;s your intelligence snapshot for Meeting Flow.</p>
         </div>
         <Link
           href="/dashboard/billing"

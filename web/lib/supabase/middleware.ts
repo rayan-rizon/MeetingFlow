@@ -3,7 +3,7 @@ import { createServerClient } from "@supabase/ssr";
 import { appConfig } from "@/lib/config";
 
 export async function updateSession(request: NextRequest) {
-  let response = NextResponse.next({
+  const response = NextResponse.next({
     request
   });
 

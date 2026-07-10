@@ -22,10 +22,6 @@
     <key>com.apple.security.device.audio-input</key>
     <true/>
 
-    <!-- Screen Recording: required for ScreenCaptureKit system audio capture -->
-    <key>com.apple.security.screencapture</key>
-    <true/>
-
     <!-- User-selected files (read-only — for importing config / templates) -->
     <key>com.apple.security.files.user-selected.read-only</key>
     <true/>

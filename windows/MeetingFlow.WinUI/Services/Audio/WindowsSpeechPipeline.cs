@@ -66,59 +66,99 @@ internal sealed class WindowsSpeechPipeline : IDisposable
         _microphone.OnAudioChunk += HandleMicrophoneChunk;
         _systemAudio.OnAudioChunk += HandleSystemAudioChunk;
 
-        Exception? microphoneFailure = null;
-        bool microphoneStarted = false;
-        bool systemAudioStarted = false;
-
         try
         {
-            try
-            {
-                await _microphone.StartAsync();
-                microphoneStarted = _microphone.IsCapturing;
-            }
-            catch (Exception ex)
-            {
-                microphoneFailure = ex;
-                AppLogger.Audio.Warning($"Microphone unavailable: {ex.Message}");
-            }
-
-            if (_systemAudioEnabled)
-            {
-                await _systemAudio.StartAsync();
-                systemAudioStarted = _systemAudio.IsCapturing;
-                _systemAudioEnabled = systemAudioStarted;
-                if (!systemAudioStarted)
-                {
-                    AppLogger.Audio.Warning("System audio was unavailable; meeting started with microphone capture only");
-                }
-            }
-
-            if (!microphoneStarted && !systemAudioStarted)
-            {
-                throw new InvalidOperationException(
-                    _systemAudioEnabled
-                        ? "No usable microphone or system-audio device is available."
-                        : microphoneFailure?.Message ?? "No usable microphone is available.",
-                    microphoneFailure);
-            }
-
-            if (!microphoneStarted && systemAudioStarted)
-            {
-                AppLogger.Audio.Warning("Meeting started in system-audio-only mode because no microphone is available");
-            }
-
+            var capture = await StartCaptureSourcesAsync();
+            EnsureCaptureAvailable(capture);
+            LogDegradedCaptureMode(capture);
             IsListening = true;
         }
         catch
         {
-            _microphone.OnAudioChunk -= HandleMicrophoneChunk;
-            _systemAudio.OnAudioChunk -= HandleSystemAudioChunk;
-            _microphone.Stop();
-            _systemAudio.Stop();
-            _systemAudioEnabled = false;
+            CleanupFailedStart();
             throw;
         }
+    }
+
+    private readonly record struct CaptureStartResult(
+        bool MicrophoneStarted,
+        bool SystemAudioStarted,
+        bool SystemAudioRequested,
+        Exception? MicrophoneFailure);
+
+    private async Task<CaptureStartResult> StartCaptureSourcesAsync()
+    {
+        var (microphoneStarted, microphoneFailure) = await TryStartMicrophoneAsync();
+        bool systemAudioRequested = _systemAudioEnabled;
+        bool systemAudioStarted = systemAudioRequested && await TryStartSystemAudioAsync();
+        _systemAudioEnabled = systemAudioStarted;
+        return new CaptureStartResult(
+            microphoneStarted,
+            systemAudioStarted,
+            systemAudioRequested,
+            microphoneFailure);
+    }
+
+    private async Task<(bool Started, Exception? Failure)> TryStartMicrophoneAsync()
+    {
+        try
+        {
+            await _microphone.StartAsync();
+            return (_microphone.IsCapturing, null);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Audio.Warning($"Microphone unavailable: {ex.Message}");
+            return (false, ex);
+        }
+    }
+
+    private async Task<bool> TryStartSystemAudioAsync()
+    {
+        try
+        {
+            await _systemAudio.StartAsync();
+            return _systemAudio.IsCapturing;
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Audio.Warning($"System audio unavailable: {ex.Message}");
+            return false;
+        }
+    }
+
+    private static void EnsureCaptureAvailable(CaptureStartResult capture)
+    {
+        if (capture.MicrophoneStarted || capture.SystemAudioStarted)
+        {
+            return;
+        }
+
+        string message = capture.SystemAudioRequested
+            ? "No usable microphone or system-audio device is available."
+            : capture.MicrophoneFailure?.Message ?? "No usable microphone is available.";
+        throw new InvalidOperationException(message, capture.MicrophoneFailure);
+    }
+
+    private static void LogDegradedCaptureMode(CaptureStartResult capture)
+    {
+        if (capture.SystemAudioRequested && !capture.SystemAudioStarted)
+        {
+            AppLogger.Audio.Warning("System audio was unavailable; meeting started with microphone capture only");
+        }
+        if (!capture.MicrophoneStarted && capture.SystemAudioStarted)
+        {
+            AppLogger.Audio.Warning("Meeting started in system-audio-only mode because no microphone is available");
+        }
+    }
+
+    private void CleanupFailedStart()
+    {
+        _microphone.OnAudioChunk -= HandleMicrophoneChunk;
+        _systemAudio.OnAudioChunk -= HandleSystemAudioChunk;
+        _microphone.Stop();
+        _systemAudio.Stop();
+        _systemAudioEnabled = false;
     }
 
     /// <summary>
@@ -129,11 +169,6 @@ internal sealed class WindowsSpeechPipeline : IDisposable
     /// </summary>
     public async Task WarmUpAsync()
     {
-        if (UsesCloudTranscription)
-        {
-            return;
-        }
-
         try
         {
             // 0.5 s of silence at 16 kHz = 8 000 samples — enough to trigger model load
@@ -281,12 +316,12 @@ internal sealed class WindowsSpeechPipeline : IDisposable
         }
 
         bool activeRecently = DateTime.UtcNow - _lastSystemSpeechAt < TimeSpan.FromSeconds(AppConfig.SystemAudioActiveWindowForSuppression);
-        return ShouldDropMicrophoneChunkDuringSystemSpeech(
+        return ShouldDropMicrophoneChunkDuringSystemSpeech(new MicrophoneSuppressionContext(
             micEnergy,
             _systemAudioLevel,
             _systemAudioEnabled,
             activeRecently,
-            HasBufferedAudio(SpeakerLabel.Candidate));
+            HasBufferedAudio(SpeakerLabel.Candidate)));
     }
 
     private void ScheduleCommit(SpeakerLabel speaker)
@@ -322,11 +357,6 @@ internal sealed class WindowsSpeechPipeline : IDisposable
 
     private void SchedulePartial(SpeakerLabel speaker)
     {
-        if (UsesCloudTranscription)
-        {
-            return;
-        }
-
         float[] audio = SnapshotBuffer(speaker);
         if (audio.Length < AppConfig.MinPartialAudioSeconds * AppConfig.AudioSampleRate)
         {
@@ -411,43 +441,7 @@ internal sealed class WindowsSpeechPipeline : IDisposable
                 return;
             }
 
-            if (speaker == SpeakerLabel.Candidate)
-            {
-                if (text == _lastCandidatePartial)
-                {
-                    return;
-                }
-
-                // ── Early-speech bleed suppression ────────────────────────────────
-                // When speaker starts talking, speakerPartialTranscript is briefly
-                // empty. Without a reference text to compare against, Jaccard
-                // dedup can't catch the bleed-through. Block mic partial unless
-                // the mic is meaningfully louder than the system audio.
-                if (_systemAudioEnabled && _isSpeakerSpeechActive && string.IsNullOrEmpty(_lastSpeakerPartial))
-                {
-                    float micRms = ComputeRms(SnapshotBuffer(SpeakerLabel.Candidate));
-                    if (!IsMicDominantForSpeakerPriority(micRms, _systemAudioLevel))
-                        return;
-                }
-
-                // ── Display-layer suppression (macOS setPartialTranscript gate) ──
-                if (_systemAudioEnabled && (DateTime.UtcNow - _lastSystemSpeechAt < TimeSpan.FromMilliseconds(450)))
-                {
-                    float micRms = ComputeRms(SnapshotBuffer(SpeakerLabel.Candidate));
-                    if (!IsMicDominantForSpeakerPriority(micRms, _systemAudioLevel))
-                        return;
-                }
-
-                _lastCandidatePartial = text;
-            }
-            else
-            {
-                if (text == _lastSpeakerPartial)
-                {
-                    return;
-                }
-                _lastSpeakerPartial = text;
-            }
+            if (!AcceptPartial(text, speaker)) return;
 
             EventBus.Shared.PublishPartialTranscription(new PartialTranscriptionEvent(text, speaker, true));
         }
@@ -455,6 +449,37 @@ internal sealed class WindowsSpeechPipeline : IDisposable
         {
             AppLogger.STT.Debug($"Partial transcription skipped: {ex.Message}");
         }
+    }
+
+    private bool AcceptPartial(string text, SpeakerLabel speaker)
+    {
+        if (speaker == SpeakerLabel.Candidate)
+        {
+            return AcceptCandidatePartial(text);
+        }
+
+        if (text == _lastSpeakerPartial) return false;
+        _lastSpeakerPartial = text;
+        return true;
+    }
+
+    private bool AcceptCandidatePartial(string text)
+    {
+        if (text == _lastCandidatePartial || ShouldSuppressCandidatePartial()) return false;
+        _lastCandidatePartial = text;
+        return true;
+    }
+
+    private bool ShouldSuppressCandidatePartial()
+    {
+        if (!_systemAudioEnabled) return false;
+
+        bool awaitingSpeakerText = _isSpeakerSpeechActive && string.IsNullOrEmpty(_lastSpeakerPartial);
+        bool systemSpeechRecent = DateTime.UtcNow - _lastSystemSpeechAt < TimeSpan.FromMilliseconds(450);
+        if (!awaitingSpeakerText && !systemSpeechRecent) return false;
+
+        float micRms = ComputeRms(SnapshotBuffer(SpeakerLabel.Candidate));
+        return !IsMicDominantForSpeakerPriority(micRms, _systemAudioLevel);
     }
 
     /// English-only hallucination blocklist (matches macOS STTService).
@@ -537,61 +562,97 @@ internal sealed class WindowsSpeechPipeline : IDisposable
 
         if (UsesCloudTranscription)
         {
-            if (durationSeconds < AppConfig.CloudMinAudioDurationSeconds)
-            {
-                AppLogger.STT.Debug($"Skipping cloud STT: audio too short ({durationSeconds:F2}s)");
-                return (string.Empty, 0f, langCode);
-            }
-
-            if (rms < AppConfig.CloudMinRmsThreshold)
-            {
-                AppLogger.STT.Debug($"Skipping cloud STT: low energy ({rms:F4})");
-                return (string.Empty, 0f, langCode);
-            }
-
-            return await _cloudTranscription.TranscribeAsync(audio);
+            return await TranscribeCloudPrimaryAsync(audio, langCode, durationSeconds, rms);
         }
 
-        var (text, confidence) = await _whisper.TranscribeAsync(audio);
-        var localResult = (Text: text, Confidence: confidence, Language: langCode);
+        var localResult = await TranscribeLocalAsync(audio, langCode);
+        return await TryCloudRescueAsync(speaker, audio, localResult, durationSeconds, rms);
+    }
 
-        if (!SupabaseService.Shared.IsAuthenticated || !SubscriptionService.Shared.CanStartBillableRequest)
+    private async Task<(string Text, float Confidence, string Language)> TranscribeCloudPrimaryAsync(
+        float[] audio,
+        string languageCode,
+        double durationSeconds,
+        float rms)
+    {
+        if (!ShouldRequestCloudTranscription(durationSeconds, rms, isFinal: true))
         {
-            return localResult;
-        }
-
-        var rescueReason = ShouldUseCloudRescue(
-            speaker,
-            text,
-            confidence,
-            langCode,
-            durationSeconds,
-            rms,
-            _systemAudioEnabled,
-            DateTime.UtcNow - _lastSystemSpeechAt < TimeSpan.FromMilliseconds(450));
-        if (rescueReason is null)
-        {
-            return localResult;
+            AppLogger.STT.Debug("Cloud STT gate rejected final audio; using local fallback");
+            return await TranscribeLocalAsync(audio, languageCode);
         }
 
         try
         {
             var cloudResult = await _cloudTranscription.TranscribeAsync(audio);
-            if (!string.IsNullOrWhiteSpace(cloudResult.Text))
-            {
-                AppLogger.STT.Info($"Cloud rescue succeeded ({rescueReason})");
-                return cloudResult;
-            }
+            if (!string.IsNullOrWhiteSpace(cloudResult.Text)) return cloudResult;
+            AppLogger.STT.Warning("Cloud STT returned empty text; using local fallback");
         }
         catch (Exception ex)
         {
-            AppLogger.STT.Debug($"Cloud rescue skipped after local Whisper result ({rescueReason}): {ex.Message}");
+            AppLogger.STT.Warning($"Cloud STT failed; using local fallback: {ex.Message}");
         }
 
-        return localResult;
+        return await TranscribeLocalAsync(audio, languageCode);
     }
 
-    internal static string? ShouldUseCloudRescue(
+    private async Task<(string Text, float Confidence, string Language)> TryCloudRescueAsync(
+        SpeakerLabel speaker,
+        float[] audio,
+        (string Text, float Confidence, string Language) localResult,
+        double durationSeconds,
+        float rms)
+    {
+        if (!SupabaseService.Shared.IsAuthenticated || !SubscriptionService.Shared.CanStartBillableRequest)
+        {
+            return localResult;
+        }
+
+        var context = new CloudRescueContext(
+            speaker,
+            localResult.Text,
+            localResult.Confidence,
+            localResult.Language,
+            durationSeconds,
+            rms,
+            _systemAudioEnabled,
+            DateTime.UtcNow - _lastSystemSpeechAt < TimeSpan.FromMilliseconds(450));
+        string? reason = ShouldUseCloudRescue(context);
+        if (reason is null) return localResult;
+
+        try
+        {
+            var cloudResult = await _cloudTranscription.TranscribeAsync(audio);
+            if (string.IsNullOrWhiteSpace(cloudResult.Text)) return localResult;
+            AppLogger.STT.Info($"Cloud rescue succeeded ({reason})");
+            return cloudResult;
+        }
+        catch (Exception ex)
+        {
+            AppLogger.STT.Debug($"Cloud rescue skipped after local Whisper result ({reason}): {ex.Message}");
+            return localResult;
+        }
+    }
+
+    private async Task<(string Text, float Confidence, string Language)> TranscribeLocalAsync(
+        float[] audio,
+        string languageCode)
+    {
+        var (text, confidence) = await _whisper.TranscribeAsync(audio);
+        return (text, confidence, languageCode);
+    }
+
+    internal static bool ShouldRequestCloudTranscription(
+        double durationSeconds,
+        float rms,
+        bool isFinal)
+    {
+        double minimumDuration = isFinal
+            ? AppConfig.CloudMinFinalAudioDurationSeconds
+            : AppConfig.CloudMinAudioDurationSeconds;
+        return durationSeconds + 0.001 >= minimumDuration && rms >= AppConfig.CloudMinRmsThreshold;
+    }
+
+    internal readonly record struct CloudRescueContext(
         SpeakerLabel speaker,
         string text,
         float confidence,
@@ -599,40 +660,47 @@ internal sealed class WindowsSpeechPipeline : IDisposable
         double durationSeconds,
         float rms,
         bool systemAudioEnabled,
-        bool recentSystemActivity)
+        bool recentSystemActivity);
+
+    internal static string? ShouldUseCloudRescue(CloudRescueContext context)
     {
-        if (durationSeconds < AppConfig.CloudMinAudioDurationSeconds || rms < AppConfig.CloudMinRmsThreshold)
+        if (!ShouldRequestCloudTranscription(context.durationSeconds, context.rms, isFinal: false))
         {
             return null;
         }
 
-        if (string.IsNullOrWhiteSpace(text))
+        if (string.IsNullOrWhiteSpace(context.text))
         {
             return "empty_local_result";
         }
 
-        if (confidence < 0.55f)
+        if (context.confidence < 0.55f)
         {
             return "low_confidence";
         }
 
-        if (speaker == SpeakerLabel.Candidate && systemAudioEnabled && recentSystemActivity)
+        if (HasCandidateSpeakerConflict(context))
         {
             return "speaker_conflict";
         }
 
-        if (LikelyTechnicalTranscript(text) && confidence < 0.78f)
+        if (LikelyTechnicalTranscript(context.text) && context.confidence < 0.78f)
         {
             return "technical_terms";
         }
 
-        if (IsNonLatinLanguageCode(languageCode) && LatinCharacterRatio(text) > 0.7)
+        if (IsNonLatinLanguageCode(context.languageCode) && LatinCharacterRatio(context.text) > 0.7)
         {
             return "romanized_non_latin";
         }
 
         return null;
     }
+
+    private static bool HasCandidateSpeakerConflict(CloudRescueContext context)
+        => context.speaker == SpeakerLabel.Candidate &&
+           context.systemAudioEnabled &&
+           context.recentSystemActivity;
 
     internal static bool IsMicDominantForSpeakerPriority(float micEnergy, float systemAudioLevel)
     {
@@ -641,19 +709,21 @@ internal sealed class WindowsSpeechPipeline : IDisposable
         return micHasAbsoluteSpeech || micIsDominant;
     }
 
-    internal static bool ShouldDropMicrophoneChunkDuringSystemSpeech(
+    internal readonly record struct MicrophoneSuppressionContext(
         float micEnergy,
         float systemAudioLevel,
         bool systemAudioEnabled,
         bool systemSpeechActive,
-        bool micHasSpeechInProgress)
+        bool micHasSpeechInProgress);
+
+    internal static bool ShouldDropMicrophoneChunkDuringSystemSpeech(MicrophoneSuppressionContext context)
     {
-        if (!systemAudioEnabled || !systemSpeechActive || micHasSpeechInProgress)
+        if (!context.systemAudioEnabled || !context.systemSpeechActive || context.micHasSpeechInProgress)
         {
             return false;
         }
 
-        return !IsMicDominantForSpeakerPriority(micEnergy, systemAudioLevel);
+        return !IsMicDominantForSpeakerPriority(context.micEnergy, context.systemAudioLevel);
     }
 
     internal static bool LikelyTechnicalTranscript(string text)
@@ -706,44 +776,40 @@ internal sealed class WindowsSpeechPipeline : IDisposable
 
     private bool IsDuplicateOfRecent(string text, SpeakerLabel speaker)
     {
-        if (_lastCommittedTurn is null)
-        {
-            return false;
-        }
-
-        var previous = _lastCommittedTurn.Value;
-        if (previous.Speaker == speaker)
-        {
-            return false;
-        }
-
-        if (DateTime.UtcNow - previous.Timestamp > TimeSpan.FromSeconds(3))
-        {
-            return false;
-        }
+        if (!TryGetRecentOppositeSpeakerTurn(speaker, out var previous)) return false;
 
         bool isEnglish = WhisperService.GetCurrentLanguageCode() == "en";
-        // Stricter threshold for non-English (Jaccard unreliable for non-Latin scripts).
-        // 0.65 for English (was 0.72 — too conservative, missed fragment bleed).
         double threshold = isEnglish ? 0.65 : 0.92;
-        if (JaccardSimilarity(previous.Text, text) >= threshold)
-            return true;
+        return JaccardSimilarity(previous.Text, text) >= threshold ||
+            HasEnglishFragmentContainment(text, previous.Text, isEnglish);
+    }
 
-        // One-sided containment check for English: if ≥60% of the mic words appear
-        // in the system text, treat it as a fragment/substring bleed.
-        if (isEnglish)
-        {
-            var micWords = Tokenize(text);
-            if (micWords.Count >= 3)
-            {
-                var systemWords = Tokenize(previous.Text);
-                int overlap = micWords.Count(w => systemWords.Contains(w));
-                if ((double)overlap / micWords.Count >= 0.60)
-                    return true;
-            }
-        }
+    private bool TryGetRecentOppositeSpeakerTurn(
+        SpeakerLabel speaker,
+        out (string Text, SpeakerLabel Speaker, DateTime Timestamp) previous)
+    {
+        previous = default;
+        if (_lastCommittedTurn is not { } candidate) return false;
+        if (candidate.Speaker == speaker) return false;
+        if (DateTime.UtcNow - candidate.Timestamp > TimeSpan.FromSeconds(3)) return false;
 
-        return false;
+        previous = candidate;
+        return true;
+    }
+
+    private static bool HasEnglishFragmentContainment(
+        string candidateText,
+        string speakerText,
+        bool isEnglish)
+    {
+        if (!isEnglish) return false;
+
+        var candidateWords = Tokenize(candidateText);
+        if (candidateWords.Count < 3) return false;
+
+        var speakerWords = Tokenize(speakerText);
+        int overlap = candidateWords.Count(word => speakerWords.Contains(word));
+        return (double)overlap / candidateWords.Count >= 0.60;
     }
 
     private float[] SnapshotBuffer(SpeakerLabel speaker)

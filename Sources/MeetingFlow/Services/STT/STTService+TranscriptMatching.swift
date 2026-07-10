@@ -33,6 +33,12 @@ extension STTService {
         let seconds: Double
     }
 
+    struct CloudAudioGate {
+        let durationSeconds: Double
+        let rms: Float
+        let isFinal: Bool
+    }
+
     /// Returns the ratio of Latin/ASCII alphabetic characters to total alphabetic characters.
     /// Used to detect when Whisper outputs romanized text for a non-Latin language.
     nonisolated static func latinCharacterRatio(_ text: TranscriptText) -> Double {
@@ -217,6 +223,21 @@ extension STTService {
 
     nonisolated static func shouldAttemptTranscription(_ duration: TranscriptionDuration) -> Bool {
         duration.seconds + 0.001 >= AppConfig.minPartialAudioSeconds
+    }
+
+    nonisolated static func shouldRequestCloudTranscription(_ gate: CloudAudioGate) -> Bool {
+        let minimumDuration = gate.isFinal
+            ? AppConfig.cloudMinFinalAudioDurationSeconds
+            : AppConfig.cloudMinAudioDurationSeconds
+        return gate.durationSeconds + 0.001 >= minimumDuration &&
+            gate.rms >= AppConfig.cloudMinRMSThreshold
+    }
+
+    nonisolated static func executionEngine(
+        selectedEngine: TranscriptionEngine,
+        isFinal: Bool
+    ) -> TranscriptionEngine {
+        selectedEngine == .gpt4oMiniTranscribe && !isFinal ? .whisper : selectedEngine
     }
 
     nonisolated static func inferredSpeaker(source: AudioSource, speakerOverride: SpeakerLabel?) -> SpeakerLabel {

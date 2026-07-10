@@ -36,7 +36,7 @@ struct ControlBarView: View {
     private var minimizedBar: some View {
         HStack(spacing: 8) {
             // App logo
-            AppLogoMarkView(size: 22)
+            AppLogoMarkView(size: 16)
 
             // Live recording indicator (only visible during active meeting)
             if sttService.isListening {
@@ -61,7 +61,7 @@ struct ControlBarView: View {
             .accessibilityLabel("Expand control bar")
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 6)
+        .padding(.vertical, 4)
         .transition(.opacity.combined(with: .scale(scale: 0.92)))
     }
 

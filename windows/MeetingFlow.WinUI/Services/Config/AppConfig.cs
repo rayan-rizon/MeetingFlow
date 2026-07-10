@@ -25,6 +25,7 @@ public static class AppConfig
     public const double StreamingInterval = 0.3;
     public const double OpenAITranscriptionTimeoutSeconds = 10.0;
     public const double CloudMinAudioDurationSeconds = 1.0;
+    public const double CloudMinFinalAudioDurationSeconds = AudioChunkDuration;
     public const float CloudMinRmsThreshold = 0.005f;
 
     // AI / generation
@@ -95,7 +96,9 @@ public static class AppConfig
 
     // System audio / speaker suppression
     public const float SystemAudioEnergyThreshold = 0.004f;
-    public const float SystemAudioVadThreshold = 0.006f;
+    // Must not exceed SystemAudioEnergyThreshold: otherwise quiet speaker audio
+    // suppresses the mic without entering the system transcription pipeline.
+    public const float SystemAudioVadThreshold = 0.004f;
     public const int SystemAudioVadHangoverMs = 1400;
     public const int SystemAudioFlushGraceChunks = 2;
     public const double SystemAudioActiveWindowForSuppression = 0.8; // macOS parity

@@ -26,6 +26,16 @@ public final class SystemAudioCaptureService: NSObject, ObservableObject {
     private var streamOutput: SystemAudioStreamOutput?
     private var streamDelegate: SystemAudioStreamDelegate?
     private let audioAccumulator = AudioChunkAccumulator()
+    private let onUnexpectedStop: @MainActor @Sendable (Error) -> Void
+
+    public override convenience init() {
+        self.init(onUnexpectedStop: { _ in })
+    }
+
+    public init(onUnexpectedStop: @escaping @MainActor @Sendable (Error) -> Void) {
+        self.onUnexpectedStop = onUnexpectedStop
+        super.init()
+    }
 
     // MARK: - Permission
 
@@ -84,7 +94,11 @@ public final class SystemAudioCaptureService: NSObject, ObservableObject {
         AppLogger.audio.info("🔧 System audio config: sampleRate=\(config.sampleRate) channels=\(config.channelCount)")
 
         // 4. Create stream with delegate to catch errors
-        let delegate = SystemAudioStreamDelegate()
+        let delegate = SystemAudioStreamDelegate { [weak self] error in
+            Task { @MainActor [weak self] in
+                self?.handleUnexpectedStop(error)
+            }
+        }
         self.streamDelegate = delegate
 
         let stream = SCStream(filter: filter, configuration: config, delegate: delegate)
@@ -103,7 +117,13 @@ public final class SystemAudioCaptureService: NSObject, ObservableObject {
         try stream.addStreamOutput(output, type: SCStreamOutputType.audio, sampleHandlerQueue: processingQueue)
 
         AppLogger.audio.info("🚀 System audio: Starting SCStream capture...")
-        try await stream.startCapture()
+        do {
+            try await stream.startCapture()
+        } catch {
+            streamOutput = nil
+            streamDelegate = nil
+            throw error
+        }
 
         self.stream = stream
         isCapturing = true
@@ -113,23 +133,44 @@ public final class SystemAudioCaptureService: NSObject, ObservableObject {
     // MARK: - Stop Capture
 
     public func stopCapture() {
-        guard isCapturing else { return }
+        guard isCapturing || stream != nil else { return }
+
+        let streamToStop = stream
+        stream = nil
+        streamOutput = nil
+        streamDelegate = nil
+        isCapturing = false
+        audioAccumulator.reset()
 
         Task {
             do {
-                try await stream?.stopCapture()
+                try await streamToStop?.stopCapture()
             } catch {
                 AppLogger.audio.warning("System audio stop error: \(error.localizedDescription)")
             }
-            await MainActor.run {
-                self.stream = nil
-                self.streamOutput = nil
-                self.streamDelegate = nil
-                self.isCapturing = false
-                self.audioAccumulator.reset()
-                AppLogger.audio.info("System audio capture stopped")
-            }
+            AppLogger.audio.info("System audio capture stopped")
         }
+    }
+
+    private func handleUnexpectedStop(_ error: Error) {
+        guard isCapturing else { return }
+
+        stream = nil
+        streamOutput = nil
+        streamDelegate = nil
+        isCapturing = false
+        audioAccumulator.reset()
+        AppLogger.audio.error("❌ System audio capture stopped unexpectedly: \(error.localizedDescription, privacy: .public)")
+        onUnexpectedStop(error)
+    }
+}
+
+enum SystemAudioCaptureRetryPolicy {
+    static let maxAttempts = 3
+
+    static func delaySeconds(forAttempt attempt: Int) -> TimeInterval? {
+        guard attempt > 0, attempt <= maxAttempts else { return nil }
+        return pow(2.0, Double(attempt - 1)) * 0.5
     }
 }
 
@@ -177,8 +218,14 @@ private final class AudioChunkAccumulator: @unchecked Sendable {
 
 /// Catches stream errors that would otherwise be silently lost.
 private final class SystemAudioStreamDelegate: NSObject, SCStreamDelegate, @unchecked Sendable {
+    private let onStopped: @Sendable (Error) -> Void
+
+    init(onStopped: @escaping @Sendable (Error) -> Void) {
+        self.onStopped = onStopped
+    }
+
     func stream(_ stream: SCStream, didStopWithError error: Error) {
-        AppLogger.audio.error("❌ SCStream stopped with error: \(error.localizedDescription)")
+        onStopped(error)
     }
 }
 
@@ -195,89 +242,121 @@ private final class SystemAudioStreamOutput: NSObject, SCStreamOutput, @unchecke
     }
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
-        guard type == .audio else { return }
-        guard sampleBuffer.isValid else { return }
+        guard type == .audio, sampleBuffer.isValid else { return }
 
         callbackCount += 1
-        // Log first few callbacks to confirm SCK is delivering audio
         if callbackCount <= 5 {
             AppLogger.audio.info("🔊 SCK audio callback #\(self.callbackCount)")
         }
 
-        guard let formatDesc = sampleBuffer.formatDescription,
-              let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(formatDesc) else {
+        guard let format = audioFormat(from: sampleBuffer) else {
             AppLogger.audio.warning("🔊 SCK: Missing format description")
             return
         }
 
-        guard asbd.pointee.mFormatID == kAudioFormatLinearPCM else {
-            AppLogger.audio.warning("🔊 SCK: Non-PCM format: \(asbd.pointee.mFormatID)")
+        guard format.formatID == kAudioFormatLinearPCM else {
+            AppLogger.audio.warning("🔊 SCK: Non-PCM format: \(format.formatID)")
             return
         }
 
-        // Log format on first callback
         if callbackCount == 1 {
-            AppLogger.audio.info("🔊 SCK format: \(asbd.pointee.mBitsPerChannel)bit \(asbd.pointee.mSampleRate)Hz \(asbd.pointee.mChannelsPerFrame)ch")
+            AppLogger.audio.info("🔊 SCK format: \(format.bitsPerChannel)bit \(format.sampleRate)Hz \(format.channelCount)ch")
         }
 
-        guard let blockBuffer = CMSampleBufferGetDataBuffer(sampleBuffer) else { return }
+        guard let rawData = rawAudioData(from: sampleBuffer) else { return }
+        guard let samples = decodeMonoSamples(rawData, format: format) else { return }
+        emitNormalized(samples, sourceSampleRate: format.sampleRate)
+    }
 
-        var lengthAtOffset: Int = 0
-        var totalLength: Int = 0
+    private struct PCMFormat {
+        let formatID: AudioFormatID
+        let formatFlags: AudioFormatFlags
+        let sampleRate: Double
+        let channelCount: Int
+        let bitsPerChannel: Int
+    }
+
+    private struct RawAudioData {
+        let pointer: UnsafeMutablePointer<Int8>
+        let byteCount: Int
+    }
+
+    private func audioFormat(from sampleBuffer: CMSampleBuffer) -> PCMFormat? {
+        guard let description = sampleBuffer.formatDescription,
+              let streamDescription = CMAudioFormatDescriptionGetStreamBasicDescription(description) else {
+            return nil
+        }
+
+        let value = streamDescription.pointee
+        return PCMFormat(
+            formatID: value.mFormatID,
+            formatFlags: value.mFormatFlags,
+            sampleRate: value.mSampleRate,
+            channelCount: max(1, Int(value.mChannelsPerFrame)),
+            bitsPerChannel: Int(value.mBitsPerChannel)
+        )
+    }
+
+    private func rawAudioData(from sampleBuffer: CMSampleBuffer) -> RawAudioData? {
+        guard let blockBuffer = CMSampleBufferGetDataBuffer(sampleBuffer) else { return nil }
+
+        var lengthAtOffset = 0
+        var totalLength = 0
         var dataPointer: UnsafeMutablePointer<Int8>?
+        let status = CMBlockBufferGetDataPointer(
+            blockBuffer,
+            atOffset: 0,
+            lengthAtOffsetOut: &lengthAtOffset,
+            totalLengthOut: &totalLength,
+            dataPointerOut: &dataPointer
+        )
+        guard status == noErr, let dataPointer, totalLength > 0 else { return nil }
+        return RawAudioData(pointer: dataPointer, byteCount: totalLength)
+    }
 
-        let status = CMBlockBufferGetDataPointer(blockBuffer, atOffset: 0, lengthAtOffsetOut: &lengthAtOffset, totalLengthOut: &totalLength, dataPointerOut: &dataPointer)
-        guard status == noErr, let data = dataPointer, totalLength > 0 else { return }
+    private func decodeMonoSamples(_ data: RawAudioData, format: PCMFormat) -> [Float]? {
+        switch format.bitsPerChannel {
+        case 32 where format.formatFlags & kAudioFormatFlagIsFloat != 0:
+            return decodeFloat32(data, channelCount: format.channelCount)
+        case 16:
+            return decodeInt16(data, channelCount: format.channelCount)
+        default:
+            AppLogger.audio.warning("🔊 SCK: Unsupported PCM format: \(format.bitsPerChannel)bit flags=\(format.formatFlags)")
+            return nil
+        }
+    }
 
-        let channelCount = Int(asbd.pointee.mChannelsPerFrame)
-        let bitsPerChannel = Int(asbd.pointee.mBitsPerChannel)
+    private func decodeFloat32(_ data: RawAudioData, channelCount: Int) -> [Float] {
+        let frameCount = data.byteCount / (MemoryLayout<Float>.size * channelCount)
+        guard frameCount > 0 else { return [] }
 
-        if bitsPerChannel == 32 {
-            let bytesPerFrame = 4 * max(1, channelCount)
-            let sampleCount = totalLength / bytesPerFrame
-            guard sampleCount > 0 else { return }
+        return data.pointer.withMemoryRebound(to: Float.self, capacity: frameCount * channelCount) { pointer in
+            downmix(frameCount: frameCount, channelCount: channelCount) { pointer[$0] }
+        }
+    }
 
-            var floatSamples = [Float](repeating: 0, count: sampleCount)
-            data.withMemoryRebound(to: Float.self, capacity: sampleCount * channelCount) { floatPtr in
-                if channelCount == 1 {
-                    for i in 0..<sampleCount {
-                        floatSamples[i] = floatPtr[i]
-                    }
-                } else {
-                    for i in 0..<sampleCount {
-                        var sum: Float = 0
-                        for ch in 0..<channelCount {
-                            sum += floatPtr[i * channelCount + ch]
-                        }
-                        floatSamples[i] = sum / Float(channelCount)
-                    }
-                }
+    private func decodeInt16(_ data: RawAudioData, channelCount: Int) -> [Float] {
+        let frameCount = data.byteCount / (MemoryLayout<Int16>.size * channelCount)
+        guard frameCount > 0 else { return [] }
+
+        return data.pointer.withMemoryRebound(to: Int16.self, capacity: frameCount * channelCount) { pointer in
+            downmix(frameCount: frameCount, channelCount: channelCount) {
+                Float(pointer[$0]) / Float(Int16.max)
             }
-            emitNormalized(floatSamples, sourceSampleRate: asbd.pointee.mSampleRate)
+        }
+    }
 
-        } else if bitsPerChannel == 16 {
-            let bytesPerFrame = 2 * max(1, channelCount)
-            let sampleCount = totalLength / bytesPerFrame
-            guard sampleCount > 0 else { return }
-
-            var floatSamples = [Float](repeating: 0, count: sampleCount)
-            data.withMemoryRebound(to: Int16.self, capacity: sampleCount * channelCount) { int16Ptr in
-                for i in 0..<sampleCount {
-                    if channelCount == 1 {
-                        floatSamples[i] = Float(int16Ptr[i]) / 32768.0
-                    } else {
-                        var sum: Float = 0
-                        for ch in 0..<channelCount {
-                            sum += Float(int16Ptr[i * channelCount + ch]) / 32768.0
-                        }
-                        floatSamples[i] = sum / Float(channelCount)
-                    }
-                }
+    private func downmix(
+        frameCount: Int,
+        channelCount: Int,
+        sampleAt: (Int) -> Float
+    ) -> [Float] {
+        (0..<frameCount).map { frame in
+            let start = frame * channelCount
+            let sum = (0..<channelCount).reduce(Float(0)) { partial, channel in
+                partial + sampleAt(start + channel)
             }
-            emitNormalized(floatSamples, sourceSampleRate: asbd.pointee.mSampleRate)
-
-        } else {
-            AppLogger.audio.warning("🔊 SCK: Unsupported bit depth: \(bitsPerChannel)")
+            return sum / Float(channelCount)
         }
     }
 

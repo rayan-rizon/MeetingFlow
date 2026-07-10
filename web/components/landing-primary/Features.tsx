@@ -221,7 +221,7 @@ export function Features() {
             className="text-[#6b7280] mt-4 max-w-xl mx-auto"
             style={{ fontFamily: "var(--font-body)", fontSize: "1rem", lineHeight: 1.7 }}
           >
-            Built for professionals who can't afford to hesitate. Every feature is 
+            Built for professionals who can&apos;t afford to hesitate. Every feature is
             designed to keep you sharp, confident, and in control.
           </p>
         </motion.div>

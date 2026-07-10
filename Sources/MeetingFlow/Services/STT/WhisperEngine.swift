@@ -175,9 +175,11 @@ public actor WhisperEngine {
 
     // MARK: - Transcription
 
-    /// Tracks the in-flight final transcription task so finals are chained sequentially.
-    /// Partials use "latest wins" and do not chain.
-    private var activeTask: Task<TranscriptionResult, Error>?
+    /// WhisperKit inference is not safe or efficient when partials and finals run
+    /// concurrently. Keep one inference lane: latest partial wins, while finals
+    /// cancel queued partial work and retain ordering across speech segments.
+    private var activeFinalTask: Task<TranscriptionResult, Error>?
+    private var activePartialTask: Task<TranscriptionResult, Error>?
 
     /// Transcribe a batch of 16kHz mono PCM float32 samples.
     /// - Parameters:
@@ -196,24 +198,33 @@ public actor WhisperEngine {
         }
 
         if isFinal {
-            // Finals are chained sequentially to ensure ordering
-            let previousTask = activeTask
-            
+            let previousFinal = activeFinalTask
+            let previousPartial = activePartialTask
+            previousPartial?.cancel()
+
             let task = Task<TranscriptionResult, Error> {
-                if let prev = previousTask {
-                    _ = try? await prev.value
-                }
+                _ = try? await previousPartial?.value
+                _ = try? await previousFinal?.value
                 try Task.checkCancellation()
                 return try await performTranscription(samples, whisperKit: whisperKit, isFinal: true)
             }
-            activeTask = task
+            activeFinalTask = task
             return try await task.value
-        } else {
-            // Partials use "latest wins" — no chaining, just run immediately.
-            // If cancelled, the caller handles it gracefully.
-            try Task.checkCancellation()
-            return try await performTranscription(samples, whisperKit: whisperKit, isFinal: false)
         }
+
+        let previousPartial = activePartialTask
+        let activeFinal = activeFinalTask
+        previousPartial?.cancel()
+        let task = Task<TranscriptionResult, Error> {
+            _ = try? await previousPartial?.value
+            _ = try? await activeFinal?.value
+            try Task.checkCancellation()
+            let result = try await performTranscription(samples, whisperKit: whisperKit, isFinal: false)
+            try Task.checkCancellation()
+            return result
+        }
+        activePartialTask = task
+        return try await task.value
     }
     
     private func performTranscription(_ samples: [Float], whisperKit: WhisperKit, isFinal: Bool) async throws -> TranscriptionResult {

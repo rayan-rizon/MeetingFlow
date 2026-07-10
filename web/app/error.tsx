@@ -1,5 +1,7 @@
 'use client';
 
+import Link from 'next/link';
+
 export default function Error({
   error,
   reset,
@@ -26,12 +28,12 @@ export default function Error({
           >
             Try again
           </button>
-          <a
+          <Link
             href="/"
             className="block rounded-lg border border-white/20 hover:bg-white/5 px-6 py-3 font-semibold text-white transition-colors"
           >
             Go to home
-          </a>
+          </Link>
         </div>
 
         {process.env.NODE_ENV === 'development' && (

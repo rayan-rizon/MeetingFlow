@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import dynamic from "next/dynamic";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { Hero } from "./Hero";
@@ -39,7 +39,6 @@ const Footer = dynamic(() => import("./Footer").then((m) => ({ default: m.Footer
 
 export function LandingPage() {
   const reducedMotion = useReducedMotion();
-  const [gsapReady, setGsapReady] = useState(false);
 
   // Lazy load GSAP only when needed
   useEffect(() => {
@@ -58,7 +57,6 @@ export function LandingPage() {
       // Refresh after fonts load
       document.fonts.ready.then(() => ScrollTrigger.refresh());
       
-      setGsapReady(true);
     };
 
     initGSAP();
