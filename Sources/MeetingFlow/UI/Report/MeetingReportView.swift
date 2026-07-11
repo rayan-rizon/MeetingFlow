@@ -20,8 +20,12 @@ struct MeetingReportView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             headerSection
-            
-            ScrollView(.vertical, showsIndicators: false) {
+
+            Divider()
+                .opacity(0.12)
+                .padding(.horizontal, 20)
+
+            ScrollView(.vertical, showsIndicators: true) {
                 VStack(alignment: .leading, spacing: 20) {
                     statsGrid
                     conversationBalanceSection
@@ -33,17 +37,8 @@ struct MeetingReportView: View {
                 .padding(.top, 12)
                 .padding(.bottom, 24)
             }
-            .mask(
-                LinearGradient(
-                    gradient: Gradient(stops: [
-                        .init(color: .white, location: 0),
-                        .init(color: .white, location: 0.93),
-                        .init(color: .clear, location: 1)
-                    ]),
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            )
+            .scrollIndicators(.visible)
+            .contentMargins(.trailing, 8, for: .scrollIndicators)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(reportBackground)
@@ -57,17 +52,23 @@ struct MeetingReportView: View {
     // MARK: - Header
 
     private var headerSection: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
             Image(systemName: "chart.bar.doc.horizontal.fill")
-                .font(.system(size: 11, weight: .bold))
+                .font(.system(size: 13, weight: .bold))
                 .foregroundStyle(
                     LinearGradient(colors: [.blue, .purple], startPoint: .topLeading, endPoint: .bottomTrailing)
                 )
 
-            Text("SESSION REPORT")
-                .font(.system(size: 10, weight: .bold, design: .rounded))
-                .foregroundStyle(.secondary.opacity(0.9))
-                .tracking(1.2)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Session report")
+                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .foregroundStyle(.primary.opacity(0.9))
+
+                Text("\(report.date.formatted(date: .abbreviated, time: .shortened))  ·  \(report.profileName)")
+                    .font(.system(size: 9, weight: .medium, design: .rounded))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
 
             Spacer()
 
@@ -82,9 +83,9 @@ struct MeetingReportView: View {
 
             // Export PDF
             ReportActionButton(
-                icon: exportedPDF ? "checkmark.circle.fill" : "arrow.up.doc.fill",
-                color: exportedPDF ? .green : .blue,
-                tooltip: "Export as PDF"
+                icon: showExportError ? "exclamationmark.triangle.fill" : (exportedPDF ? "checkmark.circle.fill" : "arrow.up.doc.fill"),
+                color: showExportError ? .orange : (exportedPDF ? .green : .blue),
+                tooltip: showExportError ? "PDF export failed" : "Export as PDF"
             ) {
                 exportPDF()
             }
@@ -108,40 +109,59 @@ struct MeetingReportView: View {
     // MARK: - Stats Grid
 
     private var statsGrid: some View {
-        HStack(spacing: 10) {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) {
+                statCards
+            }
+
+            LazyVGrid(
+                columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 2),
+                spacing: 10
+            ) {
+                statCards
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var statCards: some View {
+        ForEach(Array(statItems.enumerated()), id: \.element.label) { index, item in
             StatCard(
-                value: report.formattedDuration,
-                label: "Duration",
-                icon: "clock.fill",
-                color: .blue,
+                value: item.value,
+                label: item.label,
+                icon: item.icon,
+                color: item.color,
                 appeared: appeared,
-                delay: 0.0
+                delay: Double(index) * 0.05
             )
-            StatCard(
-                value: "\(report.interviewerQuestions)",
-                label: "Questions",
-                icon: "questionmark.circle.fill",
-                color: .orange,
-                appeared: appeared,
-                delay: 0.05
-            )
-            StatCard(
+            .frame(minWidth: 116)
+        }
+    }
+
+    private var statItems: [ReportStatItem] {
+        [
+            .init(value: report.formattedDuration, label: "Duration", icon: "clock.fill", color: .blue),
+            .init(value: "\(report.interviewerQuestions)", label: "Questions", icon: "questionmark.circle.fill", color: .orange),
+            .init(
                 value: report.avgCandidateWordCount > 0 ? "~\(report.avgCandidateWordCount)" : "—",
                 label: "Avg Words",
                 icon: "text.alignleft",
-                color: .teal,
-                appeared: appeared,
-                delay: 0.10
-            )
-            StatCard(
-                value: "\(Int(report.avgConfidence * 100))%",
+                color: .teal
+            ),
+            .init(
+                value: report.avgConfidence > 0 ? "\(Int(report.avgConfidence * 100))%" : "—",
                 label: "Confidence",
                 icon: "shield.checkered",
-                color: report.avgConfidence > 0.8 ? .green : (report.avgConfidence > 0.6 ? .brandOrange : .red),
-                appeared: appeared,
-                delay: 0.15
-            )
-        }
+                color: confidenceColor
+            ),
+        ]
+    }
+
+    private var confidenceColor: Color {
+        guard report.avgConfidence > 0 else { return .secondary }
+        if report.avgConfidence > 0.8 { return .green }
+        if report.avgConfidence > 0.6 { return .brandOrange }
+        return .red
     }
 
     // MARK: - Conversation Balance
@@ -331,11 +351,11 @@ struct MeetingReportView: View {
                 }
                 .padding(12)
                 .background(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .fill(Color.purple.opacity(colorScheme == .dark ? 0.08 : 0.05))
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .strokeBorder(Color.purple.opacity(0.15), lineWidth: 0.5)
                 )
             } else if let error = reportService.insightsError {
@@ -409,7 +429,6 @@ struct MeetingReportView: View {
             Text(title)
                 .font(.system(size: 10, weight: .bold, design: .rounded))
                 .foregroundStyle(.secondary.opacity(0.9))
-                .tracking(1.0)
         }
     }
 
@@ -441,9 +460,9 @@ struct MeetingReportView: View {
 
     private var reportBackground: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(colorScheme == .dark ? Color.black.opacity(0.25) : Color.white.opacity(0.4))
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(.ultraThinMaterial)
         }
         .padding(.horizontal, 8)
@@ -519,6 +538,15 @@ struct MeetingReportView: View {
     }
 }
 
+// MARK: - ReportStatItem
+
+private struct ReportStatItem {
+    let value: String
+    let label: String
+    let icon: String
+    let color: Color
+}
+
 // MARK: - StatCard
 
 private struct StatCard: View {
@@ -534,34 +562,33 @@ private struct StatCard: View {
     var body: some View {
         VStack(spacing: 6) {
             Image(systemName: icon)
-                .font(.system(size: 14, weight: .semibold))
+                .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(color)
 
             Text(value)
-                .font(.system(size: 18, weight: .bold, design: .rounded))
+                .font(.system(size: 19, weight: .bold, design: .rounded))
                 .foregroundStyle(.primary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
 
             Text(label.uppercased())
-                .font(.system(size: 8, weight: .bold, design: .rounded))
+                .font(.system(size: 9, weight: .bold, design: .rounded))
                 .foregroundStyle(.secondary)
-                .tracking(0.8)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 12)
         .background(
             ZStack {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(colorScheme == .dark ? Color.black.opacity(0.3) : Color.white.opacity(0.5))
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(color.opacity(colorScheme == .dark ? 0.06 : 0.04))
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(.ultraThinMaterial)
             }
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .strokeBorder(color.opacity(0.2), lineWidth: 0.5)
         )
         .scaleEffect(appeared ? 1.0 : 0.85)

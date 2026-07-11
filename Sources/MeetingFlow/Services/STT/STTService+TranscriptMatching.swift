@@ -24,6 +24,13 @@ extension STTService {
         let hasConfirmedText: Bool
     }
 
+    struct TurnCommitContext {
+        let isSpeechActive: Bool
+        let pendingFinalCount: Int
+        let hasConfirmedText: Bool
+        let isDeferred: Bool
+    }
+
     struct CloudTranscriptionCounts {
         let micCount: Int
         let systemCount: Int
@@ -215,6 +222,16 @@ extension STTService {
         return context.engine == .gpt4oMiniTranscribe
             ? AppConfig.cloudTurnCommitDelay
             : AppConfig.turnCommitDelay
+    }
+
+    nonisolated static func shouldDeferTurnCommit(_ context: TurnCommitContext) -> Bool {
+        context.isSpeechActive || context.pendingFinalCount > 0
+    }
+
+    nonisolated static func shouldCommitDeferredTurn(_ context: TurnCommitContext) -> Bool {
+        context.isDeferred &&
+            !shouldDeferTurnCommit(context) &&
+            context.hasConfirmedText
     }
 
     nonisolated static func isAnyCloudTranscriptionInFlight(_ counts: CloudTranscriptionCounts) -> Bool {

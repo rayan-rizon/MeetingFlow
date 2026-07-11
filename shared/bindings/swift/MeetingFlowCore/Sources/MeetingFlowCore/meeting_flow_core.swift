@@ -5500,9 +5500,6 @@ public func isExpired(createdAt: Int64, now: Int64) -> Bool {
     )
 })
 }
-/**
- * `AdaptiveResponsePolicy.isRolePlay(_:)` — convenience parity helper.
- */
 public func isRolePlay(text: String) -> Bool {
     return try!  FfiConverterBool.lift(try! rustCall() {
     uniffi_meeting_flow_core_fn_func_is_role_play(
@@ -5726,14 +5723,6 @@ public func shouldOverrideForTier(tier: NetworkQualityTier) -> Bool {
     )
 })
 }
-/**
- * `validate(_:question:policy:expectedLanguage:baseConfidence:)`.
- *
- * Policy is decomposed into the primitive fields the heuristics need:
- * `min_words`, `max_words`, `band`, `is_brief`. `is_role_play` mirrors
- * `AdaptiveResponsePolicy.isRolePlay(question)`. `detected_response_language`
- * is the pre-detected dominant language of the response (see module docs).
- */
 public func validateResponseQuality(responseText: String, question: String, minWords: Int32, maxWords: Int32, band: ResponseBand, isBrief: Bool, isRolePlay: Bool, expectedLanguage: String?, detectedResponseLanguage: String?, baseConfidence: Float) -> ResponseQualityScore {
     return try!  FfiConverterTypeResponseQualityScore.lift(try! rustCall() {
     uniffi_meeting_flow_core_fn_func_validate_response_quality(
@@ -5781,7 +5770,7 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_is_expired() != 27162) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_meeting_flow_core_checksum_func_is_role_play() != 14925) {
+    if (uniffi_meeting_flow_core_checksum_func_is_role_play() != 1771) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_is_stale_profile_key() != 41532) {
@@ -5838,7 +5827,7 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_should_override_for_tier() != 6375) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_meeting_flow_core_checksum_func_validate_response_quality() != 44108) {
+    if (uniffi_meeting_flow_core_checksum_func_validate_response_quality() != 46426) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_method_circuitbreaker_is_open() != 32535) {

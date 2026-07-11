@@ -52,6 +52,37 @@ final class VADProcessorTests: XCTestCase {
             "After extended silence post-speech, isSpeech should return false")
     }
 
+    func testHangoverRoundsUpAndRearmsForConsecutiveSentence() {
+        let preciseVAD = VADProcessor(
+            energyThreshold: 0.01,
+            silenceHangoverMs: 800,
+            speechOnsetMs: 0
+        )
+        let quiet = [Float](repeating: 0.0005, count: 4800)
+        let silence = [Float](repeating: 0, count: 4800)
+        let speech: [Float] = (0..<4800).map { index in
+            sin(Float(index) * 0.3) * 0.5
+        }
+
+        for _ in 0..<5 { _ = preciseVAD.process(AudioChunk(samples: quiet)) }
+
+        let firstStart = preciseVAD.process(AudioChunk(samples: speech))
+        XCTAssertTrue(firstStart.isSpeech)
+        XCTAssertTrue(isSpeechStarted(firstStart.event))
+
+        // 800 ms configured with 300 ms chunks requires three chunks (900 ms),
+        // never two chunks (600 ms).
+        XCTAssertTrue(preciseVAD.process(AudioChunk(samples: silence)).isSpeech)
+        XCTAssertTrue(preciseVAD.process(AudioChunk(samples: silence)).isSpeech)
+        let firstEnd = preciseVAD.process(AudioChunk(samples: silence))
+        XCTAssertFalse(firstEnd.isSpeech)
+        XCTAssertTrue(isSpeechEnded(firstEnd.event))
+
+        let secondStart = preciseVAD.process(AudioChunk(samples: speech))
+        XCTAssertTrue(secondStart.isSpeech)
+        XCTAssertTrue(isSpeechStarted(secondStart.event))
+    }
+
     func testResetClearsState() {
         let speech = generateSineWave(frequency: 440, amplitude: 0.7, count: 4800)
         for _ in 0..<25 { _ = vad.process(AudioChunk(samples: speech)) }

@@ -55,8 +55,8 @@ public sealed class VADProcessor
         int chunkDurationMs = (int)(AppConfig.AudioChunkDuration * 1000);
         int onsetMs = speechOnsetMs ?? AppConfig.VadSpeechOnsetMs;
         int hangoverMs = silenceHangoverMs ?? AppConfig.VadSilenceHangoverMs;
-        _onsetChunks = Math.Max(1, onsetMs / chunkDurationMs);
-        _hangoverChunks = Math.Max(1, hangoverMs / chunkDurationMs);
+        _onsetChunks = Math.Max(1, (int)Math.Ceiling((double)onsetMs / chunkDurationMs));
+        _hangoverChunks = Math.Max(1, (int)Math.Ceiling((double)hangoverMs / chunkDurationMs));
 
         // Config stays platform-owned; the core gets the resolved values.
         _core = new CoreVad(_energyThreshold, hangoverMs, onsetMs);

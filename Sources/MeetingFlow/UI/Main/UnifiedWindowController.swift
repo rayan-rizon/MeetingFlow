@@ -18,6 +18,7 @@ public class UnifiedWindowController: NSWindowController {
     private var hotKeyRefCapture: EventHotKeyRef?
     private var eventHandlerRef: EventHandlerRef?
     private var cancellables = Set<AnyCancellable>()
+    private var frameBeforeReport: NSRect?
     
     private init() {
         super.init(window: nil)
@@ -25,6 +26,7 @@ public class UnifiedWindowController: NSWindowController {
         subscribeToSettings()
         subscribeToCodePanelToggle()
         subscribeToMinimize()
+        subscribeToReportPresentation()
     }
 
     required init?(coder: NSCoder) {
@@ -342,6 +344,67 @@ public class UnifiedWindowController: NSWindowController {
                 AppLogger.ui.info("Control bar \(minimized ? "minimized" : "expanded") → height=\(targetHeight)")
             }
             .store(in: &cancellables)
+    }
+
+    private func subscribeToReportPresentation() {
+        MeetingReportService.shared.$currentReport
+            .map { $0 != nil }
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] isPresented in
+                self?.setReportPresented(isPresented)
+            }
+            .store(in: &cancellables)
+    }
+
+    private func setReportPresented(_ isPresented: Bool) {
+        guard let panel else { return }
+
+        if isPresented {
+            guard frameBeforeReport == nil else { return }
+            frameBeforeReport = panel.frame
+            showTranscript()
+
+            let screen = panel.screen ?? NSScreen.main ?? NSScreen.screens.first
+            guard let visibleFrame = screen?.visibleFrame else { return }
+            animatePanel(to: ReportWindowLayout.expandedFrame(
+                from: panel.frame,
+                within: visibleFrame
+            ))
+            panel.orderFrontRegardless()
+            return
+        }
+
+        guard let savedFrame = frameBeforeReport else { return }
+        frameBeforeReport = nil
+        let screen = panel.screen ?? NSScreen.main ?? NSScreen.screens.first
+        let restoredFrame = screen.map { panel.constrainFrameRect(savedFrame, to: $0) } ?? savedFrame
+        animatePanel(to: restoredFrame)
+    }
+
+    private func animatePanel(to frame: NSRect) {
+        guard let panel else { return }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.28
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            panel.animator().setFrame(frame, display: true)
+        }
+    }
+}
+
+enum ReportWindowLayout {
+    static let preferredHeight: CGFloat = 640
+    private static let screenMargin: CGFloat = 20
+
+    static func expandedFrame(from currentFrame: NSRect, within visibleFrame: NSRect) -> NSRect {
+        let maximumHeight = max(56, visibleFrame.height - screenMargin * 2)
+        let targetHeight = min(max(currentFrame.height, preferredHeight), maximumHeight)
+        let anchoredTop = min(currentFrame.maxY, visibleFrame.maxY - screenMargin)
+
+        var frame = currentFrame
+        frame.size.height = targetHeight
+        frame.origin.y = max(visibleFrame.minY + screenMargin, anchoredTop - targetHeight)
+        return frame
     }
 }
 

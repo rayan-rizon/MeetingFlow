@@ -74,8 +74,8 @@ public final class VADProcessor: @unchecked Sendable {
     ) {
         self.energyThreshold = energyThreshold
         let framesPerSecond = 1.0 / AppConfig.audioChunkDuration
-        self.basesilenceHangoverFrames = max(1, Int(Double(silenceHangoverMs) / 1000.0 * framesPerSecond))
-        self.speechOnsetFrames    = max(1, Int(Double(speechOnsetMs) / 1000.0 * framesPerSecond))
+        self.basesilenceHangoverFrames = max(1, Int(ceil(Double(silenceHangoverMs) / 1000.0 * framesPerSecond)))
+        self.speechOnsetFrames = max(1, Int(ceil(Double(speechOnsetMs) / 1000.0 * framesPerSecond)))
         #if canImport(MeetingFlowCore)
         self.rustVad = MeetingFlowCore.VadProcessor(
             energyThreshold: energyThreshold,

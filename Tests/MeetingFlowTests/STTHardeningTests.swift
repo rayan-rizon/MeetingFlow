@@ -49,6 +49,40 @@ final class STTHardeningTests: XCTestCase {
         XCTAssertEqual(delay, AppConfig.cloudTurnCommitDelay, accuracy: 0.001)
     }
 
+    func testTurnCommitPolicyAcrossConsecutiveSentenceStates() {
+        let cases: [(String, STTService.TurnCommitContext, Bool, Bool)] = [
+            ("final pending", .init(
+                isSpeechActive: false,
+                pendingFinalCount: 1,
+                hasConfirmedText: false,
+                isDeferred: false
+            ), true, false),
+            ("next sentence active", .init(
+                isSpeechActive: true,
+                pendingFinalCount: 0,
+                hasConfirmedText: true,
+                isDeferred: true
+            ), true, false),
+            ("all finals complete", .init(
+                isSpeechActive: false,
+                pendingFinalCount: 0,
+                hasConfirmedText: true,
+                isDeferred: true
+            ), false, true),
+            ("empty final", .init(
+                isSpeechActive: false,
+                pendingFinalCount: 0,
+                hasConfirmedText: false,
+                isDeferred: true
+            ), false, false),
+        ]
+
+        for (name, context, expectedDefer, expectedCommit) in cases {
+            XCTAssertEqual(STTService.shouldDeferTurnCommit(context), expectedDefer, name)
+            XCTAssertEqual(STTService.shouldCommitDeferredTurn(context), expectedCommit, name)
+        }
+    }
+
     func testTranscriptionDurationGateAcceptsOneLiveChunk() {
         XCTAssertTrue(STTService.shouldAttemptTranscription(.init(seconds: AppConfig.audioChunkDuration)))
         XCTAssertFalse(STTService.shouldAttemptTranscription(.init(seconds: 0.1)))

@@ -21,8 +21,7 @@ final class TurnAssembly {
     var confidence: Float = 0
     var speakerOverride: SpeakerLabel?
     var segmentID: Int = 0
-    var requestID: Int = 0
-    var deferredCommitRequestID: Int?
+    var commitDeferredUntilFinalsComplete = false
     var startedAt: Date?
     var finalState: TurnFinalState = .idle
     var cloudInFlightCount: Int = 0
@@ -42,8 +41,7 @@ final class TurnAssembly {
         confidence = 0
         speakerOverride = nil
         segmentID = 0
-        requestID = 0
-        deferredCommitRequestID = nil
+        commitDeferredUntilFinalsComplete = false
         startedAt = nil
         finalState = .idle
         cloudInFlightCount = 0

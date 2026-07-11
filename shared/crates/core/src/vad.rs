@@ -112,9 +112,12 @@ const SPECTRAL_BAND_COUNT: usize = 8;
 impl VadInner {
     fn new(energy_threshold: f32, silence_hangover_ms: i32, speech_onset_ms: i32) -> Self {
         let frames_per_second = 1.0 / AppConfig::AUDIO_CHUNK_DURATION;
-        let base_hangover =
-            (silence_hangover_ms as f64 / 1000.0 * frames_per_second).max(1.0) as i32;
-        let onset = (speech_onset_ms as f64 / 1000.0 * frames_per_second).max(1.0) as i32;
+        let base_hangover = (silence_hangover_ms as f64 / 1000.0 * frames_per_second)
+            .ceil()
+            .max(1.0) as i32;
+        let onset = (speech_onset_ms as f64 / 1000.0 * frames_per_second)
+            .ceil()
+            .max(1.0) as i32;
 
         Self {
             state: VadState::Silence,
@@ -400,6 +403,34 @@ mod tests {
         }
         let duration = ended.expect("speech should end after hangover");
         assert!(duration > 0.0);
+    }
+
+    #[test]
+    fn test_hangover_rounds_up_and_rearms_for_consecutive_sentence() {
+        let mut vad = VadInner::new(0.01, 800, 0);
+        let quiet = vec![0.0005f32; 4800];
+        for _ in 0..5 {
+            let _ = vad.process(&quiet);
+        }
+
+        let speech: Vec<f32> = (0..4800).map(|i| (i as f32 * 0.3).sin() * 0.5).collect();
+        let silence = vec![0.0f32; 4800];
+
+        let first_start = vad.process(&speech);
+        assert!(first_start.is_speech);
+        assert_eq!(first_start.event, Some(VadEvent::SpeechStarted));
+
+        // 800ms at 300ms per chunk rounds up to three chunks (900ms),
+        // never down to two chunks (600ms).
+        assert!(vad.process(&silence).is_speech);
+        assert!(vad.process(&silence).is_speech);
+        let first_end = vad.process(&silence);
+        assert!(!first_end.is_speech);
+        assert!(matches!(first_end.event, Some(VadEvent::SpeechEnded { .. })));
+
+        let second_start = vad.process(&speech);
+        assert!(second_start.is_speech);
+        assert_eq!(second_start.event, Some(VadEvent::SpeechStarted));
     }
 
     #[test]

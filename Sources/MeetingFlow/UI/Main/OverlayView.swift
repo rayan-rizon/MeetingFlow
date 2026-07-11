@@ -40,9 +40,6 @@ struct OverlayView: View {
     @State private var isSearching: Bool = false
 
     @AppStorage("transcriptFontSize")      private var transcriptFontSize: Double = 13.0
-    @AppStorage("overlayWidth")            private var overlayWidth: Double = 540.0
-    @AppStorage("overlayHeight")           private var overlayHeight: Double = 280.0
-    @AppStorage("isStealthMode")           private var isStealthMode: Bool = true
     @AppStorage("isTeleprompterMode")       private var isTeleprompterMode: Bool = false
     @AppStorage("isMetronomeEnabled")       private var isMetronomeEnabled: Bool = true
     @AppStorage("isFocusMode")              private var isFocusMode: Bool = false

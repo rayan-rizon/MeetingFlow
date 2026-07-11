@@ -99,22 +99,6 @@ public final class STTService: ObservableObject {
     private var turnCommitTask: Task<Void, Never>?
     private var speakerTurnCommitTask: Task<Void, Never>?
 
-    // MARK: - Deferred Commit Flags (P0 race-condition fix)
-
-    /// Set when the commit timer fires before a final transcription result has arrived.
-    /// When the result eventually arrives, it triggers an immediate commit.
-    /// This prevents transcripts from silently vanishing when cloud API latency
-    /// exceeds the commit timer window.
-    private var micCommitDeferredPending: Bool {
-        get { micTurn.deferredCommitRequestID != nil }
-        set { micTurn.deferredCommitRequestID = newValue ? micTurn.requestID : nil }
-    }
-
-    private var speakerCommitDeferredPending: Bool {
-        get { systemTurn.deferredCommitRequestID != nil }
-        set { systemTurn.deferredCommitRequestID = newValue ? systemTurn.requestID : nil }
-    }
-
     /// When the last speech segment ended (for continuation detection).
     /// If new speech starts within `continuationWindow` of the last segment end,
     /// it's treated as a continuation of the same turn (no transcript reset).
@@ -318,21 +302,25 @@ public final class STTService: ObservableObject {
         // Subscribe to microphone audio
         EventBus.shared.subscribeToAudioChunks { [weak self] chunk in
             guard let self else { return }
-            // subscribeToAudioChunks delivers on .userInteractive global queue (not main).
+            // RMS stays off the main thread; serial EventBus delivery and serial
+            // main-queue handoff preserve capture order through the stateful VAD.
             // Precompute RMS here so it never runs on the @MainActor thread.
             let precomputedRMS = STTService.computeRMS(.init(samples: chunk.samples))
-            Task { @MainActor in await self.handleAudioChunk(chunk, precomputedRMS: precomputedRMS, source: .microphone) }
+            DispatchQueue.main.async { [weak self] in
+                self?.handleAudioChunk(chunk, precomputedRMS: precomputedRMS, source: .microphone)
+            }
         }
         .store(in: &cancellables)
 
         // Subscribe to system audio (interviewer via ScreenCaptureKit)
         EventBus.shared.subscribeToSystemAudioChunks { [weak self] chunk in
             guard let self else { return }
-            // subscribeToSystemAudioChunks delivers on .userInteractive global queue (not main).
+            // System chunks use an independent serial source queue, so mic work
+            // cannot delay them while each source remains strictly ordered.
             // Precompute RMS here so it never runs on the @MainActor thread.
             let precomputedRMS = STTService.computeRMS(.init(samples: chunk.samples))
-            Task { @MainActor in
-                await self.handleAudioChunk(chunk, precomputedRMS: precomputedRMS, source: .systemAudio)
+            DispatchQueue.main.async { [weak self] in
+                self?.handleAudioChunk(chunk, precomputedRMS: precomputedRMS, source: .systemAudio)
             }
         }
         .store(in: &cancellables)
@@ -476,17 +464,15 @@ public final class STTService: ObservableObject {
             turn.speakerOverride = nil
             turnCommitTask?.cancel()
             turnCommitTask = nil
-            micCommitDeferredPending = false
         } else {
             speakerTurnCommitTask?.cancel()
             speakerTurnCommitTask = nil
-            speakerCommitDeferredPending = false
         }
     }
 
     // MARK: - Audio Chunk Processing
 
-    private func handleAudioChunk(_ chunk: AudioChunk, precomputedRMS: Float = -1.0, source: AudioSource) async {
+    private func handleAudioChunk(_ chunk: AudioChunk, precomputedRMS: Float = -1.0, source: AudioSource) {
         if source == .systemAudio {
             processSystemAudioEnergy(from: chunk, precomputedRMS: precomputedRMS)
         }
@@ -575,7 +561,6 @@ public final class STTService: ObservableObject {
 
         pipeline.transcriptionGeneration += 1
         let generation = pipeline.transcriptionGeneration
-        turn.requestID = generation
         let capturedSource = source
 
         beginCloudRequestIfNeeded(samples: finalSamples, source: capturedSource)
@@ -631,14 +616,19 @@ public final class STTService: ObservableObject {
         source: AudioSource,
         generation: Int
     ) {
-        let task = Task { [weak self] in
-            await self?.transcribe(samples: samples, isFinal: true, source: source, generation: generation)
+        let previousTask = pipeline.latestFinalProcessingTask
+        let task = Task { @MainActor [weak self] in
+            await previousTask?.value
+            guard let self else { return }
 
-            await MainActor.run { [weak self] in
-                self?.finalizeTranscriptionTask(source: source, generation: generation)
+            if !Task.isCancelled {
+                await self.transcribe(samples: samples, isFinal: true, source: source, generation: generation)
             }
+            self.finalizeTranscriptionTask(source: source, generation: generation)
         }
         pipeline.finalProcessingTasks[generation] = task
+        pipeline.latestFinalProcessingTask = task
+        pipeline.latestFinalGeneration = generation
         setTranscribingFlag(true, for: source)
     }
 
@@ -673,22 +663,46 @@ public final class STTService: ObservableObject {
 
     private func finalizeMicTranscriptionTask(generation: Int) {
         micPipeline.finalProcessingTasks[generation] = nil
+        if micPipeline.latestFinalGeneration == generation {
+            micPipeline.latestFinalProcessingTask = nil
+            micPipeline.latestFinalGeneration = nil
+        }
         isMicTranscribing = !micPipeline.finalProcessingTasks.isEmpty
-        guard micTurn.deferredCommitRequestID == generation else { return }
-
-        micTurn.deferredCommitRequestID = nil
-        AppLogger.stt.info("⚡ Mic: Deferred commit triggered at task end")
-        commitPendingTurn(source: .microphone)
+        finishDeferredCommitIfReady(source: .microphone)
     }
 
     private func finalizeSystemTranscriptionTask(generation: Int) {
         systemPipeline.finalProcessingTasks[generation] = nil
+        if systemPipeline.latestFinalGeneration == generation {
+            systemPipeline.latestFinalProcessingTask = nil
+            systemPipeline.latestFinalGeneration = nil
+        }
         isSystemTranscribing = !systemPipeline.finalProcessingTasks.isEmpty
-        guard systemTurn.deferredCommitRequestID == generation else { return }
+        finishDeferredCommitIfReady(source: .systemAudio)
+    }
 
-        systemTurn.deferredCommitRequestID = nil
-        AppLogger.stt.info("⚡ Speaker: late transcription arrived after deferred commit — committing immediately")
-        commitPendingTurn(source: .systemAudio)
+    private func finishDeferredCommitIfReady(source: AudioSource) {
+        let pipeline = source == .microphone ? micPipeline : systemPipeline
+        let turn = turnAssembly(for: source)
+        let context = TurnCommitContext(
+            isSpeechActive: pipeline.isSpeechDetected,
+            pendingFinalCount: pipeline.finalProcessingTasks.count,
+            hasConfirmedText: turn.hasConfirmedText,
+            isDeferred: turn.commitDeferredUntilFinalsComplete
+        )
+        guard context.isDeferred else { return }
+        guard !Self.shouldDeferTurnCommit(context) else { return }
+
+        turn.commitDeferredUntilFinalsComplete = false
+        guard Self.shouldCommitDeferredTurn(context) else {
+            let label = source == .microphone ? "Mic" : "Speaker"
+            AppLogger.stt.warning("⚠️ \(label): final transcription completed without usable text")
+            return
+        }
+
+        let label = source == .microphone ? "Mic" : "Speaker"
+        AppLogger.stt.info("⚡ \(label): all queued final segments completed — committing turn")
+        commitPendingTurn(source: source)
     }
 
     private func setTranscribingFlag(_ value: Bool, for source: AudioSource) {
@@ -822,7 +836,6 @@ public final class STTService: ObservableObject {
                 envelope: envelope,
                 isFinal: isFinal,
                 source: source,
-                generation: generation,
                 turn: turn
             ))
             guard appliedFinal else { return }
@@ -856,7 +869,6 @@ public final class STTService: ObservableObject {
         let envelope: TranscriptionEnvelope
         let isFinal: Bool
         let source: AudioSource
-        let generation: Int
         let turn: TurnAssembly
     }
 
@@ -914,14 +926,6 @@ public final class STTService: ObservableObject {
             application.turn.speakerOverride = .interviewer
         }
 
-        guard !commitDeferredTranscriptionIfNeeded(
-            source: application.source,
-            turn: application.turn,
-            generation: application.generation
-        ) else {
-            return false
-        }
-
         scheduleTurnCommit(source: application.source, delayOverride: AppConfig.postTranscriptionCommitDelay)
         application.turn.finalState = .finalReady
         return true
@@ -946,20 +950,6 @@ public final class STTService: ObservableObject {
         } else {
             turn.speakerOverride = nil
         }
-    }
-
-    private func commitDeferredTranscriptionIfNeeded(
-        source: AudioSource,
-        turn: TurnAssembly,
-        generation: Int
-    ) -> Bool {
-        guard turn.deferredCommitRequestID == generation else { return false }
-
-        turn.deferredCommitRequestID = nil
-        let label = source == .microphone ? "Mic" : "Speaker"
-        AppLogger.stt.info("⚡ \(label): late transcription arrived after deferred commit — committing immediately")
-        commitPendingTurn(source: source)
-        return true
     }
 
     private func recordFinalTranscriptionForDeduplication(_ text: String, source: AudioSource) -> Bool {
@@ -1179,7 +1169,6 @@ public final class STTService: ObservableObject {
         pipeline.partialRefreshQueued = false
         pipeline.transcriptionGeneration += 1
         let generation = pipeline.transcriptionGeneration
-        turnAssembly(for: source).requestID = generation
 
         let maxPartialSamples = Int(AppConfig.maxPartialAudioSeconds * AppConfig.audioSampleRate)
         let samplesToTranscribe = Array(pipeline.speechFrames.suffix(maxPartialSamples))
@@ -1443,13 +1432,25 @@ public final class STTService: ObservableObject {
 
     /// Commit the accumulated transcript as a final ConversationTurn and clear the buffer.
     private func commitPendingTurn(source: AudioSource) {
-        let text = drainConfirmedTranscript(for: source)
-        guard !text.isEmpty else {
+        let pipeline = source == .microphone ? micPipeline : systemPipeline
+        let turn = turnAssembly(for: source)
+        let context = TurnCommitContext(
+            isSpeechActive: pipeline.isSpeechDetected,
+            pendingFinalCount: pipeline.finalProcessingTasks.count,
+            hasConfirmedText: turn.hasConfirmedText,
+            isDeferred: turn.commitDeferredUntilFinalsComplete
+        )
+        guard !Self.shouldDeferTurnCommit(context) else {
             markCommitDeferred(for: source)
             return
         }
 
-        let turn = turnAssembly(for: source)
+        turn.commitDeferredUntilFinalsComplete = false
+        let text = drainConfirmedTranscript(for: source)
+        guard !text.isEmpty else {
+            return
+        }
+
         guard !suppressDuplicateMicTurnIfNeeded(text: text, source: source, turn: turn) else {
             return
         }
@@ -1481,13 +1482,9 @@ public final class STTService: ObservableObject {
     }
 
     private func markCommitDeferred(for source: AudioSource) {
-        if source == .microphone {
-            micCommitDeferredPending = true
-            AppLogger.stt.warning("⚠️ Mic commit timer fired with empty buffer — deferring until transcription arrives")
-        } else {
-            speakerCommitDeferredPending = true
-            AppLogger.stt.warning("⚠️ Speaker commit timer fired with empty buffer — deferring until transcription arrives")
-        }
+        turnAssembly(for: source).commitDeferredUntilFinalsComplete = true
+        let label = source == .microphone ? "Mic" : "Speaker"
+        AppLogger.stt.info("⏳ \(label): commit deferred while speech or final transcription is active")
     }
 
     private func suppressDuplicateMicTurnIfNeeded(

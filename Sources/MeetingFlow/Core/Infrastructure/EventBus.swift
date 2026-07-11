@@ -79,6 +79,14 @@ public final class EventBus: @unchecked Sendable {
     // MARK: - Internal Subject
 
     private let subject = PassthroughSubject<AppEvent, Never>()
+    private let microphoneAudioQueue = DispatchQueue(
+        label: "com.meetingflow.eventbus.microphone-audio",
+        qos: .userInteractive
+    )
+    private let systemAudioQueue = DispatchQueue(
+        label: "com.meetingflow.eventbus.system-audio",
+        qos: .userInteractive
+    )
 
     // MARK: - Publish
 
@@ -115,7 +123,7 @@ public final class EventBus: @unchecked Sendable {
         handler: @escaping @Sendable (AudioChunk) -> Void
     ) -> AnyCancellable {
         subject
-            .receive(on: DispatchQueue.global(qos: .userInteractive))
+            .receive(on: microphoneAudioQueue)
             .compactMap { event -> AudioChunk? in
                 if case .audioChunkReady(let chunk) = event { return chunk }
                 return nil
@@ -129,7 +137,7 @@ public final class EventBus: @unchecked Sendable {
         handler: @escaping @Sendable (AudioChunk) -> Void
     ) -> AnyCancellable {
         subject
-            .receive(on: DispatchQueue.global(qos: .userInteractive))
+            .receive(on: systemAudioQueue)
             .compactMap { event -> AudioChunk? in
                 if case .systemAudioChunkReady(let chunk) = event { return chunk }
                 return nil
