@@ -53,6 +53,9 @@ once_cell = "1"
 # Secure random
 rand = "0.8"
 
+# SHA-256 hashing (system prompt cache keys)
+sha2 = "0.10"
+
 # Derive Error trait
 thiserror = "1"
 

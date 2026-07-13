@@ -7,17 +7,23 @@ import { appConfig } from "@/lib/config";
 
 export const metadata: Metadata = {
   title: {
-    default: "Meeting Flow | Real-Time AI Meeting Assistant for macOS and Windows",
+    default: "Meeting Flow — Real-Time AI Meeting Assistant & Interview Copilot",
     template: "%s | Meeting Flow",
   },
   description:
-    "Meeting Flow is a real-time AI meeting assistant for interviews, sales calls, investor pitches, and board meetings with live transcription, contextual response suggestions, billing, and desktop downloads.",
+    "Meeting Flow is a real-time AI meeting assistant for macOS and Windows. Get live meeting transcription and instant, context-aware answer suggestions for job interviews, sales calls, investor pitches, and board meetings — powered by Whisper and Gemini.",
   keywords: [
     "AI meeting assistant",
     "real-time interview assistant",
     "AI interview copilot",
+    "interview answer assistant",
+    "live meeting transcription",
     "meeting transcription app",
+    "real-time speech to text",
     "sales call AI assistant",
+    "investor pitch assistant",
+    "AI copilot for meetings",
+    "Whisper transcription app",
     "macOS meeting assistant",
     "Windows meeting assistant",
   ],
@@ -74,9 +80,11 @@ export default async function RootLayout({
       "Real-time AI meeting assistant with live transcription, contextual response suggestions, account management, billing, and desktop downloads.",
     url: appConfig.siteUrl,
     offers: {
-      "@type": "Offer",
-      price: "9.99",
+      "@type": "AggregateOffer",
+      lowPrice: "0",
+      highPrice: "19.99",
       priceCurrency: "USD",
+      offerCount: 4,
       availability: "https://schema.org/InStock",
     },
   };

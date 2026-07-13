@@ -29,18 +29,31 @@ struct AppLogoMarkView: View {
 
             Group {
                 if let img = Self.markImage {
-                    Image(nsImage: img)
-                        .resizable()
-                        .interpolation(.high)
-                        .antialiased(true)
-                        .scaledToFit()
+                    if colorScheme == .light {
+                        Color.brandOrange
+                            .mask(
+                                Image(nsImage: img)
+                                    .resizable()
+                                    .interpolation(.high)
+                                    .antialiased(true)
+                                    .scaledToFit()
+                            )
+                    } else {
+                        Image(nsImage: img)
+                            .resizable()
+                            .interpolation(.high)
+                            .antialiased(true)
+                            .scaledToFit()
+                    }
                 } else {
                     Image(systemName: "waveform.circle.fill")
                         .resizable()
                         .scaledToFit()
                         .foregroundStyle(
-                            LinearGradient(colors: [.yellow, .brandOrange],
-                                           startPoint: .topLeading, endPoint: .bottomTrailing)
+                            colorScheme == .light ? 
+                            AnyShapeStyle(Color.brandOrange) : 
+                            AnyShapeStyle(LinearGradient(colors: [.yellow, .brandOrange],
+                                           startPoint: .topLeading, endPoint: .bottomTrailing))
                         )
                 }
             }
@@ -61,8 +74,8 @@ struct AppLogoMarkView: View {
             return AnyShapeStyle(
                 LinearGradient(
                     colors: [
-                        Color(red: 0.11, green: 0.12, blue: 0.13).opacity(0.82),
-                        Color(red: 0.04, green: 0.045, blue: 0.05).opacity(0.74)
+                        Color.white.opacity(0.95),
+                        Color.white.opacity(0.65)
                     ],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
@@ -83,7 +96,7 @@ struct AppLogoMarkView: View {
     }
 
     private var backplateStroke: Color {
-        colorScheme == .light ? Color.white.opacity(0.35) : Color.white.opacity(0.10)
+        colorScheme == .light ? Color.black.opacity(0.08) : Color.white.opacity(0.10)
     }
 
     /// Loaded once and cached — avoids re-decoding the PNG on every render.

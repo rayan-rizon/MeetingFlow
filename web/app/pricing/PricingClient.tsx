@@ -27,21 +27,21 @@ export const PRICING_PLANS = [
     badge: null,
     description: "A minimal package designed to let you dip your toes in before committing.",
     price: { monthly: 9.99, annual: 7.99 },
-    bdtPrice: { monthly: 999, annual: 799 },
+    bdtPrice: { monthly: 499, annual: 399 },
     featured: false,
     color: "slate",
     icon: <Zap className="h-5 w-5" />,
     features: [
       { label: "Gemini Flash model", included: true },
       { label: "10 languages supported", included: true },
-      { label: "100 AI credits / mo", included: true },
-      { label: "60 min runtime / mo", included: true },
-      { label: "5s regeneration cooldown", included: true },
-      { label: "7-day session archive", included: true },
+      { label: "600 AI credits / mo", included: true },
+      { label: "300 min runtime / mo", included: true },
+      { label: "Resume parsing & context profiles", included: true },
+      { label: "Job description matching", included: true },
+      { label: "Stealth mode overlay", included: true },
       { label: "Email support", included: true },
-      { label: "Screen capture", included: false },
-      { label: "Performance analytics", included: false },
-      { label: "Team sharing", included: false },
+      { label: "AI feedback & analytics", included: false },
+      { label: "Priority support", included: false },
     ],
     cta: "Start with Starter",
     ctaPlan: "starter",
@@ -49,52 +49,52 @@ export const PRICING_PLANS = [
   {
     id: "pro",
     name: "Pro",
-    badge: null,
+    badge: "Most Popular",
     description: "The ideal balance of credits and features for everyday professionals.",
     price: { monthly: 14.99, annual: 11.99 },
-    bdtPrice: { monthly: 1499, annual: 1199 },
-    featured: false,
-    color: "slate",
+    bdtPrice: { monthly: 799, annual: 639 },
+    featured: true,
+    color: "ember",
     icon: <Star className="h-5 w-5" />,
     features: [
-      { label: "Gemini Pro + Flash", included: true },
+      { label: "Gemini Pro + Flash models", included: true },
       { label: "15+ languages supported", included: true },
-      { label: "500 AI credits / mo", included: true },
-      { label: "300 min runtime / mo", included: true },
-      { label: "3s regeneration cooldown", included: true },
-      { label: "30-day session archive", included: true },
-      { label: "Priority support", included: true },
+      { label: "3,000 AI credits / mo", included: true },
+      { label: "900 min runtime / mo", included: true },
+      { label: "Resume parsing & context profiles", included: true },
+      { label: "Job description matching", included: true },
+      { label: "Stealth mode overlay", included: true },
+      { label: "AI feedback & analytics", included: true },
       { label: "Screen capture support", included: true },
-      { label: "Performance analytics", included: true },
-      { label: "Team sharing", included: false },
+      { label: "Priority support", included: false },
     ],
-    cta: "Go Professional",
+    cta: "Go Pro",
     ctaPlan: "pro",
   },
   {
-    id: "premium",
+    id: "unlimited",
     name: "Premium",
-    badge: null,
+    badge: "Power Users",
     description: "Maximum intelligence credits and runtime for power users who need it all.",
     price: { monthly: 19.99, annual: 15.99 },
-    bdtPrice: { monthly: 1999, annual: 1599 },
+    bdtPrice: { monthly: 1499, annual: 1199 },
     featured: false,
-    color: "slate",
+    color: "amber",
     icon: <Sparkles className="h-5 w-5" />,
     features: [
-      { label: "Gemini Pro 1.5 + Pro", included: true },
+      { label: "Gemini Pro + Flash models", included: true },
       { label: "15+ languages supported", included: true },
-      { label: "Unlimited AI credits", included: true },
-      { label: "Unlimited runtime", included: true },
-      { label: "2s regeneration cooldown", included: true },
-      { label: "Unlimited session archive", included: true },
-      { label: "Dedicated support", included: true },
-      { label: "Unlimited screen captures", included: true },
-      { label: "Advanced analytics", included: true },
-      { label: "Team sharing (up to 5)", included: true },
+      { label: "7,000 AI credits / mo", included: true },
+      { label: "1,200 min runtime / mo", included: true },
+      { label: "Resume parsing & context profiles", included: true },
+      { label: "Job description matching", included: true },
+      { label: "Stealth mode overlay", included: true },
+      { label: "AI feedback & analytics", included: true },
+      { label: "Screen capture support", included: true },
+      { label: "Priority support", included: true },
     ],
     cta: "Go Premium",
-    ctaPlan: "premium",
+    ctaPlan: "unlimited",
   },
 ];
 
@@ -187,8 +187,8 @@ export default function PricingPageClient({ dbPlans = [] }: { dbPlans?: Database
         annual: (dbPlan.price_usd_cents * 0.8) / 100,
       },
       bdtPrice: {
-        monthly: dbPlan.price_bdt_cents,
-        annual: Math.floor(dbPlan.price_bdt_cents * 0.8),
+        monthly: dbPlan.price_bdt_cents / 100,
+        annual: Math.floor(dbPlan.price_bdt_cents * 0.8) / 100,
       },
       features: [
         ...p.features.slice(0, 2),
@@ -210,8 +210,8 @@ export default function PricingPageClient({ dbPlans = [] }: { dbPlans?: Database
     <div className="relative min-h-screen overflow-hidden bg-[#050505] text-[#f4efe4]">
       {/* Background glows */}
       <div className="pointer-events-none fixed inset-0 -z-10">
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(254,209,4,0.12),transparent_40%),radial-gradient(ellipse_at_bottom_right,rgba(254,209,4,0.05),transparent_45%)]" />
-        <div className="absolute left-1/2 top-0 h-px w-full -translate-x-1/2 bg-gradient-to-r from-transparent via-[#fed104]/30 to-transparent" />
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(246, 165, 13,0.12),transparent_40%),radial-gradient(ellipse_at_bottom_right,rgba(246, 165, 13,0.05),transparent_45%)]" />
+        <div className="absolute left-1/2 top-0 h-px w-full -translate-x-1/2 bg-gradient-to-r from-transparent via-[#f6a50d]/30 to-transparent" />
       </div>
 
       <div className="mx-auto max-w-7xl px-6 pb-24 pt-14 md:px-10 lg:px-12">
@@ -222,14 +222,14 @@ export default function PricingPageClient({ dbPlans = [] }: { dbPlans?: Database
           transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
           className="mb-16 text-center"
         >
-          <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-[#fed104]/25 bg-[#fed104]/8 px-5 py-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#fed104]">
-            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#fed104]" />
+          <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-[#f6a50d]/25 bg-[#f6a50d]/8 px-5 py-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#f6a50d]">
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#f6a50d]" />
             Transparent Pricing
           </div>
 
           <h1 className="font-display text-5xl font-bold leading-tight tracking-tight text-white md:text-6xl lg:text-7xl">
             Simple plans for{" "}
-            <span className="bg-gradient-to-r from-[#fff5b8] via-[#fed104] to-[#c69400] bg-clip-text text-transparent">
+            <span className="bg-gradient-to-r from-[#ffd9a0] via-[#f6a50d] to-[#c47f06] bg-clip-text text-transparent">
               serious professionals
             </span>
           </h1>
@@ -237,6 +237,15 @@ export default function PricingPageClient({ dbPlans = [] }: { dbPlans?: Database
           <p className="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-[#c9bcaa] md:text-lg">
             Every plan includes a 7-day free trial. No credit card surprises — cancel anytime from your portal.
           </p>
+
+          {/* Free tier note */}
+          <div className="mx-auto mt-5 inline-flex flex-wrap items-center justify-center gap-2 rounded-full border border-emerald-500/25 bg-emerald-500/[0.06] px-5 py-2 text-sm text-emerald-300">
+            <Zap className="h-3.5 w-3.5" />
+            <span>
+              Start on the <strong className="text-white">Free plan</strong> — 100 AI credits and 20 minutes of
+              runtime each month, no card required.
+            </span>
+          </div>
 
           {/* Controls row */}
           <div className="mt-10 flex flex-wrap items-center justify-center gap-4">
@@ -350,13 +359,13 @@ export default function PricingPageClient({ dbPlans = [] }: { dbPlans?: Database
                 className={cn(
                   "relative flex h-full flex-col rounded-[2rem] border p-8 shadow-[0_24px_80px_rgba(0,0,0,0.4)]",
                   plan.featured
-                    ? "border-[#fed104]/50 bg-[linear-gradient(160deg,rgba(254,209,4,0.2),rgba(15,9,1,0.55))]"
+                    ? "border-[#f6a50d]/50 bg-[linear-gradient(160deg,rgba(246, 165, 13,0.2),rgba(15,9,1,0.55))]"
                     : "border-white/[0.09] bg-[linear-gradient(160deg,rgba(255,255,255,0.05),rgba(0,0,0,0.4))]"
                 )}
               >
                 {/* Featured glow */}
                 {plan.featured && (
-                  <div className="pointer-events-none absolute -inset-px rounded-[2rem] bg-[radial-gradient(ellipse_at_top,rgba(254,209,4,0.18),transparent_65%)]" />
+                  <div className="pointer-events-none absolute -inset-px rounded-[2rem] bg-[radial-gradient(ellipse_at_top,rgba(246, 165, 13,0.18),transparent_65%)]" />
                 )}
 
                 {/* Badge */}
@@ -365,7 +374,7 @@ export default function PricingPageClient({ dbPlans = [] }: { dbPlans?: Database
                     className={cn(
                       "mb-5 inline-flex w-fit items-center gap-1.5 rounded-full px-3 py-1 text-[10px] font-black uppercase tracking-[0.18em]",
                       plan.featured
-                        ? "border border-[#fed104]/40 bg-[#fed104]/15 text-[#fed104]"
+                        ? "border border-[#f6a50d]/40 bg-[#f6a50d]/15 text-[#f6a50d]"
                         : "border border-white/15 bg-white/5 text-slate-300"
                     )}
                   >
@@ -380,7 +389,7 @@ export default function PricingPageClient({ dbPlans = [] }: { dbPlans?: Database
                     className={cn(
                       "flex h-9 w-9 items-center justify-center rounded-xl border",
                       plan.featured
-                        ? "border-[#fed104]/40 bg-[#fed104]/15 text-[#fed104]"
+                        ? "border-[#f6a50d]/40 bg-[#f6a50d]/15 text-[#f6a50d]"
                         : "border-white/10 bg-white/5 text-slate-300"
                     )}
                   >
@@ -432,7 +441,7 @@ export default function PricingPageClient({ dbPlans = [] }: { dbPlans?: Database
                           "h-4 w-4 shrink-0",
                           f.included
                             ? plan.featured
-                              ? "text-[#fed104]"
+                              ? "text-[#f6a50d]"
                               : "text-emerald-400"
                             : "text-white/15"
                         )}
@@ -450,11 +459,11 @@ export default function PricingPageClient({ dbPlans = [] }: { dbPlans?: Database
 
                 {/* CTA */}
                 <Link
-                  href={`/sign-in?next=/app/billing&plan=${plan.ctaPlan}`}
+                  href={`/sign-in?next=/dashboard/billing&plan=${plan.ctaPlan}`}
                   className={cn(
                     "mt-8 flex h-12 items-center justify-center gap-2 rounded-full text-sm font-bold uppercase tracking-[0.12em] transition-all",
                     plan.featured
-                      ? "bg-[#fed104] text-[#1c1100] hover:bg-[#fabe40] shadow-[0_0_28px_rgba(254,209,4,0.35)] hover:shadow-[0_0_40px_rgba(254,209,4,0.5)]"
+                      ? "bg-[#f6a50d] text-[#1c1100] hover:bg-[#ffb52e] shadow-[0_0_28px_rgba(246, 165, 13,0.35)] hover:shadow-[0_0_40px_rgba(246, 165, 13,0.5)]"
                       : "border border-white/15 bg-white/[0.06] text-white hover:bg-white/12 hover:border-white/25"
                   )}
                 >
@@ -478,7 +487,7 @@ export default function PricingPageClient({ dbPlans = [] }: { dbPlans?: Database
               key={g.text}
               className="flex items-center gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.02] px-5 py-4"
             >
-              <span className="text-[#fed104] shrink-0">{g.icon}</span>
+              <span className="text-[#f6a50d] shrink-0">{g.icon}</span>
               <p className="text-xs font-medium leading-snug text-[#bdaf9a]">{g.text}</p>
             </div>
           ))}
@@ -492,7 +501,7 @@ export default function PricingPageClient({ dbPlans = [] }: { dbPlans?: Database
           className="mt-20"
         >
           <div className="mb-8 text-center">
-            <p className="text-[11px] font-black uppercase tracking-[0.26em] text-[#fed104]/70">
+            <p className="text-[11px] font-black uppercase tracking-[0.26em] text-[#f6a50d]/70">
               Compare Plans
             </p>
             <h2 className="mt-3 font-display text-3xl font-bold text-white md:text-4xl">
@@ -500,8 +509,8 @@ export default function PricingPageClient({ dbPlans = [] }: { dbPlans?: Database
             </h2>
           </div>
 
-          <div className="overflow-hidden rounded-[1.5rem] border border-white/10">
-            <table className="w-full text-sm">
+          <div className="overflow-x-auto rounded-[1.5rem] border border-white/10">
+            <table className="w-full min-w-[640px] text-sm">
               <thead>
                 <tr className="border-b border-white/10 bg-white/[0.03]">
                   <th className="p-5 text-left text-xs font-black uppercase tracking-[0.2em] text-slate-500">
@@ -512,7 +521,7 @@ export default function PricingPageClient({ dbPlans = [] }: { dbPlans?: Database
                       key={p.id}
                       className={cn(
                         "p-5 text-center text-xs font-black uppercase tracking-[0.18em]",
-                        p.featured ? "text-[#fed104]" : "text-slate-400"
+                        p.featured ? "text-[#f6a50d]" : "text-slate-400"
                       )}
                     >
                       {p.name}
@@ -522,16 +531,17 @@ export default function PricingPageClient({ dbPlans = [] }: { dbPlans?: Database
               </thead>
               <tbody className="divide-y divide-white/[0.06]">
                 {[
-                  { label: "AI Credits / mo", values: ["100", "500", "Unlimited"] },
-                  { label: "Runtime minutes / mo", values: ["60 min", "300 min", "Unlimited"] },
-                  { label: "AI Model", values: ["Gemini Flash", "Pro + Flash", "Pro 1.5"] },
+                  { label: "Monthly price", values: ["$9.99", "$14.99", "$19.99"] },
+                  { label: "AI Credits / mo", values: ["600", "3,000", "7,000"] },
+                  { label: "Runtime minutes / mo", values: ["300 min", "900 min", "1,200 min"] },
+                  { label: "AI Model", values: ["Gemini Flash", "Pro + Flash", "Pro + Flash"] },
                   { label: "Languages", values: ["10", "15+", "15+"] },
-                  { label: "Regen cooldown", values: ["5s", "3s", "2s"] },
-                  { label: "Session archive", values: ["7 days", "30 days", "Unlimited"] },
+                  { label: "Resume parsing", values: ["✓", "✓", "✓"] },
+                  { label: "Job description matching", values: ["✓", "✓", "✓"] },
+                  { label: "Stealth mode overlay", values: ["✓", "✓", "✓"] },
+                  { label: "AI feedback & analytics", values: ["—", "✓", "✓"] },
                   { label: "Screen capture", values: ["—", "✓", "✓"] },
-                  { label: "Analytics", values: ["—", "✓", "Advanced"] },
-                  { label: "Team sharing", values: ["—", "—", "Up to 5"] },
-                  { label: "Support", values: ["Email", "Priority", "Dedicated"] },
+                  { label: "Support", values: ["Email", "Standard", "Priority"] },
                 ].map((row, i) => (
                   <tr
                     key={row.label}
@@ -549,7 +559,7 @@ export default function PricingPageClient({ dbPlans = [] }: { dbPlans?: Database
                           v === "—"
                             ? "text-white/20"
                             : mergedPlans[vi]?.featured
-                              ? "text-[#fed104]"
+                              ? "text-[#f6a50d]"
                               : "text-slate-300",
                           v === "✓" && "text-emerald-400"
                         )}
@@ -572,7 +582,7 @@ export default function PricingPageClient({ dbPlans = [] }: { dbPlans?: Database
           className="mt-20 max-w-3xl mx-auto"
         >
           <div className="mb-10 text-center">
-            <p className="text-[11px] font-black uppercase tracking-[0.26em] text-[#fed104]/70">FAQ</p>
+            <p className="text-[11px] font-black uppercase tracking-[0.26em] text-[#f6a50d]/70">FAQ</p>
             <h2 className="mt-3 font-display text-3xl font-bold text-white md:text-4xl">
               Straight answers before you commit
             </h2>
@@ -623,11 +633,11 @@ export default function PricingPageClient({ dbPlans = [] }: { dbPlans?: Database
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6, delay: 0.7 }}
-          className="relative mt-20 overflow-hidden rounded-[2rem] border border-[#fed104]/20 bg-[radial-gradient(ellipse_at_center,rgba(254,209,4,0.15),rgba(15,9,1,0.6))] p-12 text-center"
+          className="relative mt-20 overflow-hidden rounded-[2rem] border border-[#f6a50d]/20 bg-[radial-gradient(ellipse_at_center,rgba(246, 165, 13,0.15),rgba(15,9,1,0.6))] p-12 text-center"
         >
-          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(254,209,4,0.12),transparent_65%)]" />
+          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(246, 165, 13,0.12),transparent_65%)]" />
           <div className="relative">
-            <p className="text-[11px] font-black uppercase tracking-[0.26em] text-[#fed104]/80">
+            <p className="text-[11px] font-black uppercase tracking-[0.26em] text-[#f6a50d]/80">
               Ready to start?
             </p>
             <h2 className="mt-3 font-display text-3xl font-bold text-white md:text-5xl">
@@ -638,8 +648,8 @@ export default function PricingPageClient({ dbPlans = [] }: { dbPlans?: Database
             </p>
             <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
               <Link
-                href="/sign-in?next=/app/billing"
-                className="inline-flex h-14 items-center gap-2 rounded-full bg-gradient-to-r from-[#fed104] to-[#c69400] px-8 text-sm font-bold uppercase tracking-[0.14em] text-[#1c1100] shadow-[0_0_40px_rgba(254,209,4,0.3)] transition-all hover:scale-[1.02] hover:shadow-[0_0_60px_rgba(254,209,4,0.45)]"
+                href="/sign-in?next=/dashboard/billing"
+                className="inline-flex h-14 items-center gap-2 rounded-full bg-gradient-to-r from-[#f6a50d] to-[#c47f06] px-8 text-sm font-bold uppercase tracking-[0.14em] text-[#1c1100] shadow-[0_0_40px_rgba(246, 165, 13,0.3)] transition-all hover:scale-[1.02] hover:shadow-[0_0_60px_rgba(246, 165, 13,0.45)]"
               >
                 Get started free
                 <ArrowRight className="h-4 w-4" />

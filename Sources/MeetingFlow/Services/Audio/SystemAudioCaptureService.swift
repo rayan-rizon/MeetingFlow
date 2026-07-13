@@ -263,8 +263,7 @@ private final class SystemAudioStreamOutput: NSObject, SCStreamOutput, @unchecke
             AppLogger.audio.info("🔊 SCK format: \(format.bitsPerChannel)bit \(format.sampleRate)Hz \(format.channelCount)ch")
         }
 
-        guard let rawData = rawAudioData(from: sampleBuffer) else { return }
-        guard let samples = decodeMonoSamples(rawData, format: format) else { return }
+        guard let samples = decodeMonoSamples(from: sampleBuffer, format: format) else { return }
         emitNormalized(samples, sourceSampleRate: format.sampleRate)
     }
 
@@ -274,11 +273,6 @@ private final class SystemAudioStreamOutput: NSObject, SCStreamOutput, @unchecke
         let sampleRate: Double
         let channelCount: Int
         let bitsPerChannel: Int
-    }
-
-    private struct RawAudioData {
-        let pointer: UnsafeMutablePointer<Int8>
-        let byteCount: Int
     }
 
     private func audioFormat(from sampleBuffer: CMSampleBuffer) -> PCMFormat? {
@@ -297,67 +291,99 @@ private final class SystemAudioStreamOutput: NSObject, SCStreamOutput, @unchecke
         )
     }
 
-    private func rawAudioData(from sampleBuffer: CMSampleBuffer) -> RawAudioData? {
-        guard let blockBuffer = CMSampleBufferGetDataBuffer(sampleBuffer) else { return nil }
+    /// ScreenCaptureKit audio is not guaranteed to use one contiguous,
+    /// interleaved CMBlockBuffer. Copying through AVAudioPCMBuffer preserves both
+    /// interleaved and planar channel layouts and keeps the storage alive while it
+    /// is decoded.
+    private func decodeMonoSamples(from sampleBuffer: CMSampleBuffer, format: PCMFormat) -> [Float]? {
+        guard let description = sampleBuffer.formatDescription else { return nil }
+        let audioFormat = AVAudioFormat(cmAudioFormatDescription: description)
 
-        var lengthAtOffset = 0
-        var totalLength = 0
-        var dataPointer: UnsafeMutablePointer<Int8>?
-        let status = CMBlockBufferGetDataPointer(
-            blockBuffer,
-            atOffset: 0,
-            lengthAtOffsetOut: &lengthAtOffset,
-            totalLengthOut: &totalLength,
-            dataPointerOut: &dataPointer
+        let frameCount = CMSampleBufferGetNumSamples(sampleBuffer)
+        guard frameCount > 0,
+              let pcmBuffer = AVAudioPCMBuffer(
+                pcmFormat: audioFormat,
+                frameCapacity: AVAudioFrameCount(frameCount)
+              ) else {
+            return nil
+        }
+        // AVAudioPCMBuffer exposes zero writable bytes while frameLength is zero.
+        // Size the destination before CoreMedia copies into its AudioBufferList.
+        pcmBuffer.frameLength = AVAudioFrameCount(frameCount)
+
+        let status = CMSampleBufferCopyPCMDataIntoAudioBufferList(
+            sampleBuffer,
+            at: 0,
+            frameCount: Int32(frameCount),
+            into: pcmBuffer.mutableAudioBufferList
         )
-        guard status == noErr, let dataPointer, totalLength > 0 else { return nil }
-        return RawAudioData(pointer: dataPointer, byteCount: totalLength)
-    }
+        guard status == noErr else {
+            AppLogger.audio.warning("🔊 SCK: Could not copy PCM data (status=\(status))")
+            return nil
+        }
 
-    private func decodeMonoSamples(_ data: RawAudioData, format: PCMFormat) -> [Float]? {
+        let isInterleaved = format.formatFlags & kAudioFormatFlagIsNonInterleaved == 0
         switch format.bitsPerChannel {
         case 32 where format.formatFlags & kAudioFormatFlagIsFloat != 0:
-            return decodeFloat32(data, channelCount: format.channelCount)
-        case 16:
-            return decodeInt16(data, channelCount: format.channelCount)
+            return decodeFloat32(
+                pcmBuffer,
+                frameCount: frameCount,
+                channelCount: format.channelCount,
+                isInterleaved: isInterleaved
+            )
+        case 16 where format.formatFlags & kAudioFormatFlagIsFloat == 0:
+            return decodeInt16(
+                pcmBuffer,
+                frameCount: frameCount,
+                channelCount: format.channelCount,
+                isInterleaved: isInterleaved
+            )
         default:
             AppLogger.audio.warning("🔊 SCK: Unsupported PCM format: \(format.bitsPerChannel)bit flags=\(format.formatFlags)")
             return nil
         }
     }
 
-    private func decodeFloat32(_ data: RawAudioData, channelCount: Int) -> [Float] {
-        let frameCount = data.byteCount / (MemoryLayout<Float>.size * channelCount)
-        guard frameCount > 0 else { return [] }
-
-        return data.pointer.withMemoryRebound(to: Float.self, capacity: frameCount * channelCount) { pointer in
-            downmix(frameCount: frameCount, channelCount: channelCount) { pointer[$0] }
-        }
-    }
-
-    private func decodeInt16(_ data: RawAudioData, channelCount: Int) -> [Float] {
-        let frameCount = data.byteCount / (MemoryLayout<Int16>.size * channelCount)
-        guard frameCount > 0 else { return [] }
-
-        return data.pointer.withMemoryRebound(to: Int16.self, capacity: frameCount * channelCount) { pointer in
-            downmix(frameCount: frameCount, channelCount: channelCount) {
-                Float(pointer[$0]) / Float(Int16.max)
-            }
-        }
-    }
-
-    private func downmix(
+    private func decodeFloat32(
+        _ buffer: AVAudioPCMBuffer,
         frameCount: Int,
         channelCount: Int,
-        sampleAt: (Int) -> Float
-    ) -> [Float] {
-        (0..<frameCount).map { frame in
-            let start = frame * channelCount
-            let sum = (0..<channelCount).reduce(Float(0)) { partial, channel in
-                partial + sampleAt(start + channel)
-            }
-            return sum / Float(channelCount)
+        isInterleaved: Bool
+    ) -> [Float]? {
+        guard let channelData = buffer.floatChannelData else { return nil }
+        if isInterleaved {
+            let samples = Array(UnsafeBufferPointer(
+                start: channelData[0],
+                count: frameCount * channelCount
+            ))
+            return SystemAudioPCMDecoder.downmixInterleaved(samples, channelCount: channelCount)
         }
+
+        let channels = (0..<channelCount).map { channel in
+            Array(UnsafeBufferPointer(start: channelData[channel], count: frameCount))
+        }
+        return SystemAudioPCMDecoder.downmixPlanar(channels)
+    }
+
+    private func decodeInt16(
+        _ buffer: AVAudioPCMBuffer,
+        frameCount: Int,
+        channelCount: Int,
+        isInterleaved: Bool
+    ) -> [Float]? {
+        guard let channelData = buffer.int16ChannelData else { return nil }
+        if isInterleaved {
+            let samples = Array(UnsafeBufferPointer(
+                start: channelData[0],
+                count: frameCount * channelCount
+            ))
+            return SystemAudioPCMDecoder.downmixInterleaved(samples, channelCount: channelCount)
+        }
+
+        let channels = (0..<channelCount).map { channel in
+            Array(UnsafeBufferPointer(start: channelData[channel], count: frameCount))
+        }
+        return SystemAudioPCMDecoder.downmixPlanar(channels)
     }
 
     private func emitNormalized(_ monoSamples: [Float], sourceSampleRate: Double) {
@@ -367,6 +393,43 @@ private final class SystemAudioStreamOutput: NSObject, SCStreamOutput, @unchecke
         )
         guard !normalized.isEmpty else { return }
         onSamples(normalized)
+    }
+}
+
+enum SystemAudioPCMDecoder {
+    static func downmixInterleaved(_ samples: [Float], channelCount: Int) -> [Float] {
+        guard channelCount > 0, samples.count >= channelCount else { return [] }
+        let frameCount = samples.count / channelCount
+        return (0..<frameCount).map { frame in
+            let start = frame * channelCount
+            let sum = samples[start..<(start + channelCount)].reduce(Float(0), +)
+            return sum / Float(channelCount)
+        }
+    }
+
+    static func downmixPlanar(_ channels: [[Float]]) -> [Float] {
+        guard let frameCount = channels.map(\.count).min(), frameCount > 0 else { return [] }
+        return (0..<frameCount).map { frame in
+            channels.reduce(Float(0)) { $0 + $1[frame] } / Float(channels.count)
+        }
+    }
+
+    static func downmixInterleaved(_ samples: [Int16], channelCount: Int) -> [Float] {
+        guard channelCount > 0, samples.count >= channelCount else { return [] }
+        let frameCount = samples.count / channelCount
+        return (0..<frameCount).map { frame in
+            let start = frame * channelCount
+            let sum = samples[start..<(start + channelCount)]
+                .reduce(Float(0)) { $0 + Float($1) / 32_768.0 }
+            return sum / Float(channelCount)
+        }
+    }
+
+    static func downmixPlanar(_ channels: [[Int16]]) -> [Float] {
+        guard let frameCount = channels.map(\.count).min(), frameCount > 0 else { return [] }
+        return (0..<frameCount).map { frame in
+            channels.reduce(Float(0)) { $0 + Float($1[frame]) / 32_768.0 } / Float(channels.count)
+        }
     }
 }
 

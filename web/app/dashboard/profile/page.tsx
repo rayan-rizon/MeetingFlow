@@ -33,10 +33,10 @@ function getInitials(name: string | null | undefined, email: string | null | und
 
 function getAvatarGradient(initials: string) {
   const palette = [
-    "from-[#fff5b8] to-[#fed104]",
-    "from-[#fed104] to-[#c69400]",
-    "from-[#fff5b8] to-[#c69400]",
-    "from-[#fed104] to-[#997300]",
+    "from-[#ffd9a0] to-[#f6a50d]",
+    "from-[#f6a50d] to-[#c47f06]",
+    "from-[#ffd9a0] to-[#c47f06]",
+    "from-[#f6a50d] to-[#8a5c04]",
   ];
   const idx = (initials.charCodeAt(0) + (initials.charCodeAt(1) || 0)) % palette.length;
   return palette[idx];
@@ -170,7 +170,7 @@ function AccountTab({ user, supabase, router }: AccountTabProps) {
         <motion.div
           whileHover={{ scale: 1.04 }}
           transition={{ type: "spring", stiffness: 300, damping: 20 }}
-          className={`relative h-24 w-24 rounded-full bg-gradient-to-br ${avatarGradient} flex items-center justify-center shadow-[0_0_32px_rgba(254,209,4,0.25)] cursor-pointer select-none`}
+          className={`relative h-24 w-24 rounded-full bg-gradient-to-br ${avatarGradient} flex items-center justify-center shadow-[0_0_32px_rgba(246, 165, 13,0.25)] cursor-pointer select-none`}
         >
           <span className="font-display text-3xl font-black text-slate-950">{initials}</span>
           <div className="absolute inset-0 rounded-full ring-1 ring-white/10" />
@@ -227,7 +227,7 @@ function AccountTab({ user, supabase, router }: AccountTabProps) {
           className={`flex h-11 w-full items-center justify-center gap-2 rounded-[1rem] font-bold text-sm transition-all ${
             saveSuccess
               ? "bg-emerald-500/20 border border-emerald-500/30 text-emerald-400"
-              : "bg-gradient-to-r from-[#fed104] to-[#c69400] text-slate-950 hover:from-[#fff5b8] hover:to-[#fed104] shadow-[0_0_20px_rgba(254,209,4,0.2)]"
+              : "bg-gradient-to-r from-[#f6a50d] to-[#c47f06] text-slate-950 hover:from-[#ffd9a0] hover:to-[#f6a50d] shadow-[0_0_20px_rgba(246, 165, 13,0.2)]"
           }`}
         >
           {saving ? (

@@ -1207,8 +1207,9 @@ struct OverlayView: View {
 
     // Removed helper in favor of specialized component
 
-    private func setupTeleprompter(proxy: ScrollViewProxy?) {
+    private func setupTeleprompter() {
         teleprompterTimer?.invalidate()
+        teleprompterTimer = nil
         guard isTeleprompterMode else { return }
         
         // Start a timer that slowly scrolls the response to the bottom

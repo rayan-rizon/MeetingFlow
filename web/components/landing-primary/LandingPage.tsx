@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { Hero } from "./Hero";
 import { LogoBar } from "./LogoBar";
-import { SoftwareReel } from "./SoftwareReel";
+import { FeatureShowcase } from "./FeatureShowcase";
 
 // Dynamic imports for below-fold sections (ssr:false prevents server-rendering animation-heavy components)
 const HowItWorks = dynamic(() => import("./HowItWorks").then((m) => ({ default: m.HowItWorks })), {
@@ -77,8 +77,8 @@ export function LandingPage() {
       <main>
         <Hero />
         <LogoBar />
-        <SoftwareReel />
         <HowItWorks />
+        <FeatureShowcase />
         <Features />
         <LiveDemo />
         <UseCases />

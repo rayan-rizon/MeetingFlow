@@ -21,7 +21,7 @@ const steps = [
     description:
       "MeetingFlow continuously captures meeting audio using local voice activity detection, minimizing latency while prioritizing your privacy.",
     detail: "Local VAD processing • Noise reduction • Multi-language support",
-    color: "#fed104",
+    color: "#f6a50d",
   },
   {
     icon: FileAnim,
@@ -30,7 +30,7 @@ const steps = [
     description:
       "Powered by Whisper AI, speech is converted to text in real time. Cloud transcription adds precision for complex terminology.",
     detail: "OpenAI Whisper • 10+ languages • Real-time streaming",
-    color: "#fac842",
+    color: "#f8b93e",
   },
   {
     icon: CpuAnim,
@@ -39,7 +39,7 @@ const steps = [
     description:
       "Gemini models craft contextual responses tailored to your resume, target role, and the conversation history — arriving in 2–3 seconds.",
     detail: "Gemini Pro/Flash • Context-aware • Conversation memory",
-    color: "#fed104",
+    color: "#f6a50d",
   },
   {
     icon: EyeAnim,
@@ -48,7 +48,7 @@ const steps = [
     description:
       "Overlay suggestions appear instantly — discreet, on-screen prompts you can read during the conversation without breaking eye contact.",
     detail: "Floating overlay • One-click copy • Regenerate on demand",
-    color: "#fed104",
+    color: "#f6a50d",
   },
 ];
 
@@ -107,7 +107,7 @@ function StepCard({ step, index }: { step: typeof steps[0]; index: number }) {
           <div
             className="h-px w-full"
             style={{
-              background: `linear-gradient(to right, ${step.color}60, rgba(254,209,4,0.02))`,
+              background: `linear-gradient(to right, ${step.color}60, rgba(246, 165, 13,0.02))`,
             }}
           />
         </div>
@@ -238,14 +238,14 @@ export function HowItWorks() {
               letterSpacing: '-0.02em',
             }}
           >
-            Four steps to{" "}
+            Spoken question to confident answer{" "}
             <span style={{
-              background: "linear-gradient(135deg, #fff5b8 0%, #fed104 50%, #c69400 100%)",
+              background: "linear-gradient(135deg, #ffd9a0 0%, #f6a50d 50%, #c47f06 100%)",
               WebkitBackgroundClip: "text",
               WebkitTextFillColor: "transparent",
               backgroundClip: "text",
             }}>
-              perfect responses
+              in under 3 seconds
             </span>
           </h2>
           <p

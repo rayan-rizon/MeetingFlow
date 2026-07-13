@@ -19,7 +19,7 @@ export function LiveDemo() {
           {[...Array(8)].map((_, i) => (
             <motion.div
               key={i}
-              className="absolute w-1 h-1 bg-[#fed104] rounded-full"
+              className="absolute w-1 h-1 bg-[#f6a50d] rounded-full"
               style={{
                 left: `${Math.random() * 100}%`,
                 top: `${Math.random() * 100}%`,
@@ -47,7 +47,7 @@ export function LiveDemo() {
         >
           <div
             style={{
-              background: "radial-gradient(circle, #fed104 0%, transparent 70%)",
+              background: "radial-gradient(circle, #f6a50d 0%, transparent 70%)",
             }}
             className="w-full h-full"
           />
@@ -83,7 +83,7 @@ export function LiveDemo() {
             AI that{" "}
             <span
               style={{
-                background: "linear-gradient(135deg, #fff5b8 0%, #fed104 50%, #c69400 100%)",
+                background: "linear-gradient(135deg, #ffd9a0 0%, #f6a50d 50%, #c47f06 100%)",
                 WebkitBackgroundClip: "text",
                 WebkitTextFillColor: "transparent",
                 backgroundClip: "text",
@@ -122,8 +122,8 @@ export function LiveDemo() {
             transition={{ delay: 0.8, duration: 0.6 }}
             className="absolute -left-4 top-1/4 hidden lg:block"
           >
-            <div className="bg-[#0a0a0a] border border-[#fed104]/30 rounded-xl p-3 shadow-[0_0_30px_rgba(254,209,4,0.15)]">
-              <div className="text-[#fed104] mb-1" style={{ fontSize: 'var(--label-small)', fontWeight: 700 }}>
+            <div className="bg-[#0a0a0a] border border-[#f6a50d]/30 rounded-xl p-3 shadow-[0_0_30px_rgba(246, 165, 13,0.15)]">
+              <div className="text-[#f6a50d] mb-1" style={{ fontSize: 'var(--label-small)', fontWeight: 700 }}>
                 ⚡ 2.1s
               </div>
               <div className="text-[#6b7280]" style={{ fontSize: 'var(--label-small)' }}>
@@ -138,8 +138,8 @@ export function LiveDemo() {
             transition={{ delay: 1, duration: 0.6 }}
             className="absolute -right-4 top-2/3 hidden lg:block"
           >
-            <div className="bg-[#0a0a0a] border border-[#fed104]/30 rounded-xl p-3 shadow-[0_0_30px_rgba(254,209,4,0.15)]">
-              <div className="text-[#fed104] mb-1" style={{ fontSize: 'var(--label-small)', fontWeight: 700 }}>
+            <div className="bg-[#0a0a0a] border border-[#f6a50d]/30 rounded-xl p-3 shadow-[0_0_30px_rgba(246, 165, 13,0.15)]">
+              <div className="text-[#f6a50d] mb-1" style={{ fontSize: 'var(--label-small)', fontWeight: 700 }}>
                 🔒 100%
               </div>
               <div className="text-[#6b7280]" style={{ fontSize: 'var(--label-small)' }}>

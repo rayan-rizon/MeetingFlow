@@ -7,6 +7,7 @@ using CoreQuestionCategory = uniffi.meeting_flow_core.QuestionCategory;
 using CoreResponseLength = uniffi.meeting_flow_core.ResponseLength;
 using CoreResponseTone = uniffi.meeting_flow_core.ResponseTone;
 using CoreSpeakerLabel = uniffi.meeting_flow_core.SpeakerLabel;
+using CoreTranscriptionEnvelope = uniffi.meeting_flow_core.TranscriptionEnvelope;
 using CoreUserProfile = uniffi.meeting_flow_core.UserProfile;
 using CoreUtteranceIntent = uniffi.meeting_flow_core.UtteranceIntent;
 
@@ -226,5 +227,107 @@ internal static class CoreMappings
         "statement" => CoreUtteranceIntent.Statement,
         "filler" or "quick reply" => CoreUtteranceIntent.Filler,
         _ => CoreUtteranceIntent.Unknown,
+    };
+
+    public static CoreQuestionCategory ToCoreCategory(this QuestionCategory category) => category switch
+    {
+        QuestionCategory.Behavioral => CoreQuestionCategory.Behavioral,
+        QuestionCategory.Technical => CoreQuestionCategory.Technical,
+        QuestionCategory.Situational => CoreQuestionCategory.Situational,
+        QuestionCategory.Competency => CoreQuestionCategory.Competency,
+        QuestionCategory.RolePlay => CoreQuestionCategory.Roleplay,
+        QuestionCategory.SmallTalk => CoreQuestionCategory.SmallTalk,
+        QuestionCategory.SystemDesign => CoreQuestionCategory.SystemDesign,
+        QuestionCategory.CaseStudy => CoreQuestionCategory.CaseStudy,
+        QuestionCategory.CultureFit => CoreQuestionCategory.CultureFit,
+        _ => CoreQuestionCategory.Unknown,
+    };
+
+    public static QuestionCategory ToModelCategory(this CoreQuestionCategory category) => category switch
+    {
+        CoreQuestionCategory.Behavioral => QuestionCategory.Behavioral,
+        CoreQuestionCategory.Technical => QuestionCategory.Technical,
+        CoreQuestionCategory.Situational => QuestionCategory.Situational,
+        CoreQuestionCategory.Competency => QuestionCategory.Competency,
+        CoreQuestionCategory.Roleplay => QuestionCategory.RolePlay,
+        CoreQuestionCategory.SmallTalk => QuestionCategory.SmallTalk,
+        CoreQuestionCategory.SystemDesign => QuestionCategory.SystemDesign,
+        CoreQuestionCategory.CaseStudy => QuestionCategory.CaseStudy,
+        CoreQuestionCategory.CultureFit => QuestionCategory.CultureFit,
+        _ => QuestionCategory.Unknown,
+    };
+
+    public static CoreUtteranceIntent ToCoreIntent(this UtteranceIntent intent) => intent switch
+    {
+        UtteranceIntent.Question => CoreUtteranceIntent.Question,
+        UtteranceIntent.CheckIn => CoreUtteranceIntent.CheckIn,
+        UtteranceIntent.Acknowledgement => CoreUtteranceIntent.Acknowledgement,
+        UtteranceIntent.Instruction => CoreUtteranceIntent.Instruction,
+        UtteranceIntent.Scheduling => CoreUtteranceIntent.Scheduling,
+        UtteranceIntent.Statement => CoreUtteranceIntent.Statement,
+        UtteranceIntent.Filler => CoreUtteranceIntent.Filler,
+        _ => CoreUtteranceIntent.Unknown,
+    };
+
+    public static UtteranceIntent ToModelIntent(this CoreUtteranceIntent intent) => intent switch
+    {
+        CoreUtteranceIntent.Question => UtteranceIntent.Question,
+        CoreUtteranceIntent.CheckIn => UtteranceIntent.CheckIn,
+        CoreUtteranceIntent.Acknowledgement => UtteranceIntent.Acknowledgement,
+        CoreUtteranceIntent.Instruction => UtteranceIntent.Instruction,
+        CoreUtteranceIntent.Scheduling => UtteranceIntent.Scheduling,
+        CoreUtteranceIntent.Statement => UtteranceIntent.Statement,
+        CoreUtteranceIntent.Filler => UtteranceIntent.Filler,
+        _ => UtteranceIntent.Unknown,
+    };
+
+    /// <summary>
+    /// Convert the Windows envelope to the canonical core record. The core
+    /// record is the superset of both platforms' historical shapes; the
+    /// Windows-only turn metadata (speaker/duration/timestamp/category/intent)
+    /// maps 1:1, and <c>isFinal</c> is the inverse of <c>IsPartial</c>.
+    /// </summary>
+    public static CoreTranscriptionEnvelope ToCoreEnvelope(this TranscriptionEnvelope envelope)
+    {
+        return new CoreTranscriptionEnvelope(
+            text: envelope.Text,
+            confidence: (float)envelope.Confidence,
+            detectedLanguage: envelope.LanguageCode,
+            engine: envelope.TranscriptionEngine,
+            isFinal: !envelope.IsPartial,
+            failureReason: null,
+            speaker: envelope.Speaker.ToCoreSpeaker(),
+            durationMs: envelope.DurationMs,
+            timestampMs: new DateTimeOffset(envelope.Timestamp).ToUnixTimeMilliseconds(),
+            turnIndex: envelope.TurnIndex,
+            category: envelope.Category?.ToCoreCategory(),
+            intent: envelope.Intent?.ToCoreIntent());
+    }
+
+    public static TranscriptionEnvelope ToModelEnvelope(this CoreTranscriptionEnvelope envelope)
+    {
+        return new TranscriptionEnvelope
+        {
+            Text = envelope.text,
+            Confidence = envelope.confidence,
+            LanguageCode = envelope.detectedLanguage,
+            TranscriptionEngine = envelope.engine,
+            IsPartial = !envelope.isFinal,
+            Speaker = ToModelSpeaker(envelope.speaker),
+            DurationMs = envelope.durationMs,
+            TimestampUtcTicks = envelope.timestampMs > 0
+                ? DateTimeOffset.FromUnixTimeMilliseconds(envelope.timestampMs).UtcTicks
+                : DateTime.UtcNow.Ticks,
+            TurnIndex = envelope.turnIndex,
+            Category = envelope.category?.ToModelCategory(),
+            Intent = envelope.intent?.ToModelIntent(),
+        };
+    }
+
+    public static SpeakerLabel ToModelSpeaker(this CoreSpeakerLabel speaker) => speaker switch
+    {
+        CoreSpeakerLabel.Interviewer => SpeakerLabel.Interviewer,
+        CoreSpeakerLabel.Candidate => SpeakerLabel.Candidate,
+        _ => SpeakerLabel.Unknown,
     };
 }

@@ -44,7 +44,9 @@ function Ensure-CSharpBindgen {
 
 function Copy-GeneratedBinding($Destination) {
     Copy-Item $generatedCs $Destination -Force
-    $content = Get-Content -Raw $Destination
+    # -Encoding UTF8 is required: Windows PowerShell 5 otherwise reads the
+    # BOM-less generated file as ANSI and mangles non-ASCII doc comments.
+    $content = Get-Content -Raw -Encoding UTF8 $Destination
     $content = $content -replace "[ \t]+(\r?\n)", '$1'
     Set-Content -Path $Destination -Value $content -NoNewline -Encoding utf8
 }

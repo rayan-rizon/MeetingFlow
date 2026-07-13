@@ -28,6 +28,7 @@ pub mod rate_limiter;
 pub mod response_cache;
 pub mod response_quality;
 pub mod response_sanitizer;
+pub mod system_prompt_cache;
 pub mod template_library;
 pub mod vad;
 
@@ -39,6 +40,7 @@ pub use dead_letter_queue::{DeadLetterEntry, DeadLetterQueue};
 pub use gemini_client::{GeminiClient, GeminiParsedChunk, GeminiTokenUsage, StreamCallback};
 pub use models::*;
 pub use question_classifier::classify_question;
+pub use system_prompt_cache::{select_cached_content_header, CacheHeaderEntry, SystemPromptCache};
 
 // UniFFI scaffolding — generates the FFI glue code
 uniffi::setup_scaffolding!();

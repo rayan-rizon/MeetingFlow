@@ -4,7 +4,7 @@ import { ArrowRight, Laptop, Mic, Sparkles, Shield } from "lucide-react";
 import { AuthForm } from "@/components/auth/auth-form";
 import { Footer } from "@/components/landing-primary/Footer";
 
-const BRAND = "#fed104";
+const BRAND = "#f6a50d";
 
 export default function SignInPage() {
   const highlights = [
@@ -99,7 +99,7 @@ export default function SignInPage() {
                 <br />
                 <span
                   style={{
-                    background: "linear-gradient(135deg, #fff5b8 0%, #fed104 50%, #c69400 100%)",
+                    background: "linear-gradient(135deg, #ffd9a0 0%, #f6a50d 50%, #c47f06 100%)",
                     WebkitBackgroundClip: "text",
                     WebkitTextFillColor: "transparent",
                     backgroundClip: "text",

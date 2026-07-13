@@ -17,6 +17,7 @@ public final class StatusBarController {
     private var statusItem: NSStatusItem?
     private var statsMenuItem: NSMenuItem?
     private var authMenuItem: NSMenuItem?
+    private var meetingMenuItem: NSMenuItem?
 
     // MARK: - Setup
 
@@ -63,6 +64,37 @@ public final class StatusBarController {
         statsItem.view = hostingView
         self.statsMenuItem = statsItem
         menu.addItem(statsItem)
+
+        menu.addItem(.separator())
+
+        // Start/Stop Meeting (dynamically updated)
+        let meetingItem = NSMenuItem(
+            title: STTService.shared.isListening ? "Stop Meeting" : "Start Meeting",
+            action: #selector(toggleInterview),
+            keyEquivalent: ""
+        )
+        meetingItem.target = self
+        menu.addItem(meetingItem)
+        self.meetingMenuItem = meetingItem
+
+        // Show/Hide the floating overlay (mirrors the ⌥Space global hotkey)
+        let overlayItem = NSMenuItem(
+            title: "Show/Hide Overlay",
+            action: #selector(toggleOverlay),
+            keyEquivalent: " "
+        )
+        overlayItem.keyEquivalentModifierMask = [.option]
+        overlayItem.target = self
+        menu.addItem(overlayItem)
+
+        // New Session
+        let newSessionItem = NSMenuItem(
+            title: "New Session",
+            action: #selector(newSession),
+            keyEquivalent: ""
+        )
+        newSessionItem.target = self
+        menu.addItem(newSessionItem)
 
         menu.addItem(.separator())
 
@@ -154,7 +186,7 @@ public final class StatusBarController {
         // Auth check — don't allow starting interview without sign-in
         guard SupabaseService.shared.isAuthenticated else {
             if let appDelegate = NSApp.delegate as? AppDelegate {
-                appDelegate.showSettings()
+                appDelegate.showAuthGate()
             }
             return
         }
@@ -222,6 +254,7 @@ public final class StatusBarController {
         statusItem?.button?.image = NSImage(systemSymbolName: iconName,
                                             accessibilityDescription: "Meeting Flow")
         statusItem?.button?.image?.isTemplate = true
+        meetingMenuItem?.title = isListening ? "Stop Meeting" : "Start Meeting"
     }
 
     public func updateSessionStats() {
@@ -277,7 +310,7 @@ struct MenuUsageStatsView: View {
             .frame(height: 5)
             
             if ss.usagePercent > 0.85 && !ss.isPro {
-                Text("Near limit — tap Settings for Pro")
+                Text("Near limit — upgrade to Pro in Settings")
                     .font(.system(size: 9, weight: .medium))
                     .foregroundStyle(.brandOrange)
             }

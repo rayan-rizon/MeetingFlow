@@ -11,12 +11,12 @@ const config: Config = {
       colors: {
         graphite: "#0a0d12",
         ember: {
-          "100": "#fef0c7",
-          "200": "#fbd971",
-          "300": "#fed104",
+          "100": "#fdeed2",
+          "200": "#fac36a",
+          "300": "#f6a50d",
           "400": "#e08c0b",
           "500": "#c57309",
-          DEFAULT: "#fed104",
+          DEFAULT: "#f6a50d",
         },
         shell: "#f6efe6"
       },
@@ -30,7 +30,7 @@ const config: Config = {
       },
       backgroundImage: {
         "radial-grid":
-          "radial-gradient(circle at top, rgba(254, 209, 4, 0.12), transparent 30%), radial-gradient(circle at 70% 20%, rgba(102, 217, 232, 0.1), transparent 24%)"
+          "radial-gradient(circle at top, rgba(246, 165, 13, 0.12), transparent 30%), radial-gradient(circle at 70% 20%, rgba(102, 217, 232, 0.1), transparent 24%)"
       }
     }
   },

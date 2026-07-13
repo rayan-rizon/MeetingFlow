@@ -154,7 +154,7 @@ export function MarketingShell({
 
             <h1 className="font-display text-5xl font-bold leading-[0.93] tracking-tight text-[#fef6e5] md:text-7xl lg:text-8xl">
               Surgical clarity for
-              <span className="block bg-gradient-to-r from-[#fff5b8] via-[#fed104] to-[#c69400] bg-clip-text text-transparent">
+              <span className="block bg-gradient-to-r from-[#ffd9a0] via-[#f6a50d] to-[#c47f06] bg-clip-text text-transparent">
                 high-stakes meetings.
               </span>
             </h1>
@@ -167,7 +167,7 @@ export function MarketingShell({
             <div className="mt-10 flex flex-wrap items-center gap-4">
               <Link
                 href={ctaHref}
-                className="group inline-flex h-14 items-center gap-2 rounded-full bg-gradient-to-r from-[#fed104] to-[#c69400] px-7 text-sm font-bold uppercase tracking-[0.14em] text-[#221a06] transition-transform hover:scale-[1.02] active:scale-[0.98]"
+                className="group inline-flex h-14 items-center gap-2 rounded-full bg-gradient-to-r from-[#f6a50d] to-[#c47f06] px-7 text-sm font-bold uppercase tracking-[0.14em] text-[#221a06] transition-transform hover:scale-[1.02] active:scale-[0.98]"
               >
                 {ctaLabel}
                 <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
@@ -284,7 +284,7 @@ export function MarketingShell({
               <p className="text-[11px] font-semibold uppercase tracking-[0.26em] text-ember-200/80">Capabilities</p>
               <h2 className="mt-4 font-display text-4xl font-bold tracking-tight text-[#fbf5e8] md:text-6xl">
                 Executive control over
-                <span className="block text-[#fed104]">runtime, context, and billing.</span>
+                <span className="block text-[#f6a50d]">runtime, context, and billing.</span>
               </h2>
             </div>
             <p className="max-w-lg text-base leading-relaxed text-[#cabfa9] md:text-lg">
@@ -431,7 +431,7 @@ export function MarketingShell({
                     className={cn(
                       "mt-7 inline-flex h-12 items-center justify-center gap-2 rounded-full text-sm font-semibold uppercase tracking-[0.14em] transition-all",
                       plan.featured
-                        ? "bg-[#fed104] text-[#211904] hover:bg-[#fabe40]"
+                        ? "bg-[#f6a50d] text-[#211904] hover:bg-[#ffb52e]"
                         : "border border-white/15 bg-white/5 text-white hover:bg-white/10"
                     )}
                   >
@@ -549,7 +549,7 @@ export function MarketingShell({
           <div className="mt-9 flex flex-wrap items-center justify-center gap-4">
             <Link
               href={ctaHref}
-              className="inline-flex h-14 items-center gap-2 rounded-full bg-gradient-to-r from-[#fed104] to-[#c69400] px-8 text-sm font-bold uppercase tracking-[0.14em] text-[#241b06] transition-transform hover:scale-[1.02]"
+              className="inline-flex h-14 items-center gap-2 rounded-full bg-gradient-to-r from-[#f6a50d] to-[#c47f06] px-8 text-sm font-bold uppercase tracking-[0.14em] text-[#241b06] transition-transform hover:scale-[1.02]"
             >
               {ctaLabel}
               <ArrowRight className="h-4 w-4" />

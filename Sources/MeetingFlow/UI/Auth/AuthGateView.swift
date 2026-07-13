@@ -112,11 +112,8 @@ struct AuthGateView: View {
                         // ── Footer ───────────────────────────────────
                         VStack(spacing: 4) {
                             Text("By continuing, you agree to Meeting Flow's")
-                            HStack(spacing: 4) {
-                                Button("Terms of Service") {}.underline()
-                                Text("and")
-                                Button("Privacy Policy") {}.underline()
-                            }
+                            Text("Terms of Service and Privacy Policy")
+                                .fontWeight(.semibold)
                         }
                         .font(.system(size: 10))
                         .foregroundColor(footerTextColor)

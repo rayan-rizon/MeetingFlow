@@ -1,5 +1,9 @@
 import Foundation
+#if canImport(MeetingFlowCore)
+import MeetingFlowCore   // Shared Rust core (UniFFI) — hash + cache-state logic
+#else
 import CryptoKit
+#endif
 
 // MARK: - SystemPromptCache
 //
@@ -20,6 +24,53 @@ import CryptoKit
 // - When `getOrCreate` returns a non-nil cached content name the caller
 //   should include it in the API request headers.
 // - When the profile hash changes, `invalidate()` clears the stale entry.
+//
+// The hash/state machine lives in the shared Rust core; this actor is a thin
+// platform façade (same layout as CircuitBreaker).
+
+#if canImport(MeetingFlowCore)
+
+public actor SystemPromptCache {
+
+    // MARK: - Singleton
+
+    public static let shared = SystemPromptCache()
+
+    private let core = MeetingFlowCore.SystemPromptCache()
+
+    private init() {}
+
+    // MARK: - Public API
+
+    /// Returns the cached content name if the system prompt hasn't changed,
+    /// or nil if the cache is stale / not yet created.
+    ///
+    /// Callers should still send the full `system_instruction` on the first
+    /// request (or after invalidation) and store the resulting cached-content
+    /// name via `store(name:for:profileHash:)`.
+    public func getIfValid(for systemPrompt: String, profileHash: Int) -> String? {
+        core.getIfValid(systemPrompt: systemPrompt, profileHash: Int64(profileHash))
+    }
+
+    /// Store a cached content name returned by the Gemini caching API.
+    /// Blank names are ignored (core-side guard).
+    public func store(name: String, for systemPrompt: String, profileHash: Int) {
+        if core.store(name: name, systemPrompt: systemPrompt, profileHash: Int64(profileHash)) {
+            AppLogger.ai.info("SystemPromptCache: stored \(name, privacy: .public)")
+        }
+    }
+
+    /// Invalidate the cache (profile changed, explicit clear, etc.)
+    public func invalidate() {
+        core.invalidate()
+        AppLogger.ai.info("SystemPromptCache: invalidated")
+    }
+
+    /// True when a valid cached content name exists.
+    public var isCached: Bool { core.isCached() }
+}
+
+#else
 
 public actor SystemPromptCache {
 
@@ -44,10 +95,6 @@ public actor SystemPromptCache {
 
     /// Returns the cached content name if the system prompt hasn't changed,
     /// or nil if the cache is stale / not yet created.
-    ///
-    /// Callers should still send the full `system_instruction` on the first
-    /// request (or after invalidation) and store the resulting cached-content
-    /// name via `store(name:for:profileHash:)`.
     public func getIfValid(for systemPrompt: String, profileHash: Int) -> String? {
         let hash = Self.sha256(systemPrompt)
         guard hash == contentHash, profileHash == self.profileHash else {
@@ -82,3 +129,5 @@ public actor SystemPromptCache {
         return digest.map { String(format: "%02x", $0) }.joined()
     }
 }
+
+#endif

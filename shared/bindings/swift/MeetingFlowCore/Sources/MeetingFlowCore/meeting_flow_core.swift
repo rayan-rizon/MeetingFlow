@@ -2067,6 +2067,212 @@ public func FfiConverterTypeResponseMemoryCache_lower(_ value: ResponseMemoryCac
 
 
 /**
+ * Thread-safe system-prompt cache. Exported as a UniFFI object; each platform
+ * wraps its process-wide singleton around one instance.
+ */
+public protocol SystemPromptCacheProtocol : AnyObject {
+    
+    /**
+     * Returns the cached content name if the system prompt hash AND the
+     * profile hash both match the stored entry, or `None` if the cache is
+     * stale / not yet created.
+     *
+     * Platforms that don't track a profile hash pass `None` consistently to
+     * both `get_if_valid` and `store`.
+     */
+    func getIfValid(systemPrompt: String, profileHash: Int64?)  -> String?
+    
+    /**
+     * Invalidate the cache (profile changed, explicit clear, etc.).
+     */
+    func invalidate() 
+    
+    /**
+     * True when a valid cached content name exists.
+     */
+    func isCached()  -> Bool
+    
+    /**
+     * Store a cached content name returned by the Gemini caching API.
+     *
+     * The name is trimmed; blank names are rejected (returns `false` and the
+     * existing entry is left untouched). Returns `true` when stored.
+     */
+    func store(name: String, systemPrompt: String, profileHash: Int64?)  -> Bool
+    
+}
+
+/**
+ * Thread-safe system-prompt cache. Exported as a UniFFI object; each platform
+ * wraps its process-wide singleton around one instance.
+ */
+open class SystemPromptCache:
+    SystemPromptCacheProtocol {
+    fileprivate let pointer: UnsafeMutableRawPointer!
+
+    /// Used to instantiate a [FFIObject] without an actual pointer, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoPointer {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+    required public init(unsafeFromRawPointer pointer: UnsafeMutableRawPointer) {
+        self.pointer = pointer
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noPointer: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing [Pointer] the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noPointer: NoPointer) {
+        self.pointer = nil
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiClonePointer() -> UnsafeMutableRawPointer {
+        return try! rustCall { uniffi_meeting_flow_core_fn_clone_systempromptcache(self.pointer, $0) }
+    }
+public convenience init() {
+    let pointer =
+        try! rustCall() {
+    uniffi_meeting_flow_core_fn_constructor_systempromptcache_new($0
+    )
+}
+    self.init(unsafeFromRawPointer: pointer)
+}
+
+    deinit {
+        guard let pointer = pointer else {
+            return
+        }
+
+        try! rustCall { uniffi_meeting_flow_core_fn_free_systempromptcache(pointer, $0) }
+    }
+
+    
+
+    
+    /**
+     * Returns the cached content name if the system prompt hash AND the
+     * profile hash both match the stored entry, or `None` if the cache is
+     * stale / not yet created.
+     *
+     * Platforms that don't track a profile hash pass `None` consistently to
+     * both `get_if_valid` and `store`.
+     */
+open func getIfValid(systemPrompt: String, profileHash: Int64?) -> String? {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_systempromptcache_get_if_valid(self.uniffiClonePointer(),
+        FfiConverterString.lower(systemPrompt),
+        FfiConverterOptionInt64.lower(profileHash),$0
+    )
+})
+}
+    
+    /**
+     * Invalidate the cache (profile changed, explicit clear, etc.).
+     */
+open func invalidate() {try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_systempromptcache_invalidate(self.uniffiClonePointer(),$0
+    )
+}
+}
+    
+    /**
+     * True when a valid cached content name exists.
+     */
+open func isCached() -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_systempromptcache_is_cached(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+    /**
+     * Store a cached content name returned by the Gemini caching API.
+     *
+     * The name is trimmed; blank names are rejected (returns `false` and the
+     * existing entry is left untouched). Returns `true` when stored.
+     */
+open func store(name: String, systemPrompt: String, profileHash: Int64?) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_systempromptcache_store(self.uniffiClonePointer(),
+        FfiConverterString.lower(name),
+        FfiConverterString.lower(systemPrompt),
+        FfiConverterOptionInt64.lower(profileHash),$0
+    )
+})
+}
+    
+
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSystemPromptCache: FfiConverter {
+
+    typealias FfiType = UnsafeMutableRawPointer
+    typealias SwiftType = SystemPromptCache
+
+    public static func lift(_ pointer: UnsafeMutableRawPointer) throws -> SystemPromptCache {
+        return SystemPromptCache(unsafeFromRawPointer: pointer)
+    }
+
+    public static func lower(_ value: SystemPromptCache) -> UnsafeMutableRawPointer {
+        return value.uniffiClonePointer()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SystemPromptCache {
+        let v: UInt64 = try readInt(&buf)
+        // The Rust code won't compile if a pointer won't fit in a UInt64.
+        // We have to go via `UInt` because that's the thing that's the size of a pointer.
+        let ptr = UnsafeMutableRawPointer(bitPattern: UInt(truncatingIfNeeded: v))
+        if (ptr == nil) {
+            throw UniffiInternalError.unexpectedNullPointer
+        }
+        return try lift(ptr!)
+    }
+
+    public static func write(_ value: SystemPromptCache, into buf: inout [UInt8]) {
+        // This fiddling is because `Int` is the thing that's the same size as a pointer.
+        // The Rust code won't compile if a pointer won't fit in a `UInt64`.
+        writeInt(&buf, UInt64(bitPattern: Int64(Int(bitPattern: lower(value)))))
+    }
+}
+
+
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSystemPromptCache_lift(_ pointer: UnsafeMutableRawPointer) throws -> SystemPromptCache {
+    return try FfiConverterTypeSystemPromptCache.lift(pointer)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSystemPromptCache_lower(_ value: SystemPromptCache) -> UnsafeMutableRawPointer {
+    return FfiConverterTypeSystemPromptCache.lower(value)
+}
+
+
+
+
+/**
  * Pure keyword-indexed template matcher.
  *
  * Built once from a slice of templates; `find_best_match` runs in O(k) over the
@@ -2802,6 +3008,76 @@ public func FfiConverterTypeCacheEntryRecord_lower(_ value: CacheEntryRecord) ->
 
 
 /**
+ * One response header as `(name, value)`. Multi-valued headers are passed as
+ * repeated entries in request order.
+ */
+public struct CacheHeaderEntry {
+    public var name: String
+    public var value: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(name: String, value: String) {
+        self.name = name
+        self.value = value
+    }
+}
+
+
+
+extension CacheHeaderEntry: Equatable, Hashable {
+    public static func ==(lhs: CacheHeaderEntry, rhs: CacheHeaderEntry) -> Bool {
+        if lhs.name != rhs.name {
+            return false
+        }
+        if lhs.value != rhs.value {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(name)
+        hasher.combine(value)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCacheHeaderEntry: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CacheHeaderEntry {
+        return
+            try CacheHeaderEntry(
+                name: FfiConverterString.read(from: &buf), 
+                value: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CacheHeaderEntry, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterString.write(value.value, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCacheHeaderEntry_lift(_ buf: RustBuffer) throws -> CacheHeaderEntry {
+    return try FfiConverterTypeCacheHeaderEntry.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCacheHeaderEntry_lower(_ value: CacheHeaderEntry) -> RustBuffer {
+    return FfiConverterTypeCacheHeaderEntry.lower(value)
+}
+
+
+/**
  * A single speaker utterance in the interview conversation.
  */
 public struct ConversationTurn {
@@ -3381,6 +3657,183 @@ public func FfiConverterTypeTemplateRecord_lift(_ buf: RustBuffer) throws -> Tem
 #endif
 public func FfiConverterTypeTemplateRecord_lower(_ value: TemplateRecord) -> RustBuffer {
     return FfiConverterTypeTemplateRecord.lower(value)
+}
+
+
+/**
+ * Canonical transcription-routing payload shared by both platforms.
+ *
+ * The macOS `TranscriptionEnvelope` (routing adapter: engine / is_final /
+ * failure_reason) and the Windows one (turn metadata: speaker / duration /
+ * category / intent) drifted into different shapes; this record is the
+ * superset and the single source of truth going forward. Fields one platform
+ * doesn't populate default to neutral values.
+ */
+public struct TranscriptionEnvelope {
+    public var text: String
+    public var confidence: Float
+    public var detectedLanguage: String
+    /**
+     * STT engine identifier. Must match the Swift `TranscriptionEngine` raw
+     * values: "whisper", "apple_dictation", "gpt4o_mini_transcribe" (Windows
+     * additionally uses free-form engine ids, e.g. "unknown").
+     */
+    public var engine: String
+    public var isFinal: Bool
+    public var failureReason: String?
+    /**
+     * Speaker attribution; `Unknown` when the platform doesn't diarize.
+     */
+    public var speaker: SpeakerLabel
+    public var durationMs: Int32
+    /**
+     * Unix epoch milliseconds; 0 = unset.
+     */
+    public var timestampMs: Int64
+    public var turnIndex: Int32
+    public var category: QuestionCategory?
+    public var intent: UtteranceIntent?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(text: String, confidence: Float, detectedLanguage: String, 
+        /**
+         * STT engine identifier. Must match the Swift `TranscriptionEngine` raw
+         * values: "whisper", "apple_dictation", "gpt4o_mini_transcribe" (Windows
+         * additionally uses free-form engine ids, e.g. "unknown").
+         */engine: String, isFinal: Bool, failureReason: String? = nil, 
+        /**
+         * Speaker attribution; `Unknown` when the platform doesn't diarize.
+         */speaker: SpeakerLabel, durationMs: Int32 = 0, 
+        /**
+         * Unix epoch milliseconds; 0 = unset.
+         */timestampMs: Int64 = Int64(0), turnIndex: Int32 = 0, category: QuestionCategory? = nil, intent: UtteranceIntent? = nil) {
+        self.text = text
+        self.confidence = confidence
+        self.detectedLanguage = detectedLanguage
+        self.engine = engine
+        self.isFinal = isFinal
+        self.failureReason = failureReason
+        self.speaker = speaker
+        self.durationMs = durationMs
+        self.timestampMs = timestampMs
+        self.turnIndex = turnIndex
+        self.category = category
+        self.intent = intent
+    }
+}
+
+
+
+extension TranscriptionEnvelope: Equatable, Hashable {
+    public static func ==(lhs: TranscriptionEnvelope, rhs: TranscriptionEnvelope) -> Bool {
+        if lhs.text != rhs.text {
+            return false
+        }
+        if lhs.confidence != rhs.confidence {
+            return false
+        }
+        if lhs.detectedLanguage != rhs.detectedLanguage {
+            return false
+        }
+        if lhs.engine != rhs.engine {
+            return false
+        }
+        if lhs.isFinal != rhs.isFinal {
+            return false
+        }
+        if lhs.failureReason != rhs.failureReason {
+            return false
+        }
+        if lhs.speaker != rhs.speaker {
+            return false
+        }
+        if lhs.durationMs != rhs.durationMs {
+            return false
+        }
+        if lhs.timestampMs != rhs.timestampMs {
+            return false
+        }
+        if lhs.turnIndex != rhs.turnIndex {
+            return false
+        }
+        if lhs.category != rhs.category {
+            return false
+        }
+        if lhs.intent != rhs.intent {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(text)
+        hasher.combine(confidence)
+        hasher.combine(detectedLanguage)
+        hasher.combine(engine)
+        hasher.combine(isFinal)
+        hasher.combine(failureReason)
+        hasher.combine(speaker)
+        hasher.combine(durationMs)
+        hasher.combine(timestampMs)
+        hasher.combine(turnIndex)
+        hasher.combine(category)
+        hasher.combine(intent)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTranscriptionEnvelope: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TranscriptionEnvelope {
+        return
+            try TranscriptionEnvelope(
+                text: FfiConverterString.read(from: &buf), 
+                confidence: FfiConverterFloat.read(from: &buf), 
+                detectedLanguage: FfiConverterString.read(from: &buf), 
+                engine: FfiConverterString.read(from: &buf), 
+                isFinal: FfiConverterBool.read(from: &buf), 
+                failureReason: FfiConverterOptionString.read(from: &buf), 
+                speaker: FfiConverterTypeSpeakerLabel.read(from: &buf), 
+                durationMs: FfiConverterInt32.read(from: &buf), 
+                timestampMs: FfiConverterInt64.read(from: &buf), 
+                turnIndex: FfiConverterInt32.read(from: &buf), 
+                category: FfiConverterOptionTypeQuestionCategory.read(from: &buf), 
+                intent: FfiConverterOptionTypeUtteranceIntent.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: TranscriptionEnvelope, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.text, into: &buf)
+        FfiConverterFloat.write(value.confidence, into: &buf)
+        FfiConverterString.write(value.detectedLanguage, into: &buf)
+        FfiConverterString.write(value.engine, into: &buf)
+        FfiConverterBool.write(value.isFinal, into: &buf)
+        FfiConverterOptionString.write(value.failureReason, into: &buf)
+        FfiConverterTypeSpeakerLabel.write(value.speaker, into: &buf)
+        FfiConverterInt32.write(value.durationMs, into: &buf)
+        FfiConverterInt64.write(value.timestampMs, into: &buf)
+        FfiConverterInt32.write(value.turnIndex, into: &buf)
+        FfiConverterOptionTypeQuestionCategory.write(value.category, into: &buf)
+        FfiConverterOptionTypeUtteranceIntent.write(value.intent, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTranscriptionEnvelope_lift(_ buf: RustBuffer) throws -> TranscriptionEnvelope {
+    return try FfiConverterTypeTranscriptionEnvelope.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTranscriptionEnvelope_lower(_ value: TranscriptionEnvelope) -> RustBuffer {
+    return FfiConverterTypeTranscriptionEnvelope.lower(value)
 }
 
 
@@ -5101,6 +5554,30 @@ extension FfiConverterCallbackInterfaceStreamCallback : FfiConverter {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionInt64: FfiConverterRustBuffer {
+    typealias SwiftType = Int64?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterInt64.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterInt64.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionDouble: FfiConverterRustBuffer {
     typealias SwiftType = Double?
 
@@ -5245,6 +5722,54 @@ fileprivate struct FfiConverterOptionTypeTemplateRecord: FfiConverterRustBuffer 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeQuestionCategory: FfiConverterRustBuffer {
+    typealias SwiftType = QuestionCategory?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeQuestionCategory.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeQuestionCategory.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeUtteranceIntent: FfiConverterRustBuffer {
+    typealias SwiftType = UtteranceIntent?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeUtteranceIntent.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeUtteranceIntent.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeVadEvent: FfiConverterRustBuffer {
     typealias SwiftType = VadEvent?
 
@@ -5311,6 +5836,31 @@ fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterString.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCacheHeaderEntry: FfiConverterRustBuffer {
+    typealias SwiftType = [CacheHeaderEntry]
+
+    public static func write(_ value: [CacheHeaderEntry], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCacheHeaderEntry.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CacheHeaderEntry] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CacheHeaderEntry]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCacheHeaderEntry.read(from: &buf))
         }
         return seq
     }
@@ -5474,6 +6024,26 @@ public func compatibilityFallbackModel(model: GeminiModel) -> GeminiModel {
     return try!  FfiConverterTypeGeminiModel.lift(try! rustCall() {
     uniffi_meeting_flow_core_fn_func_compatibility_fallback_model(
         FfiConverterTypeGeminiModel.lower(model),$0
+    )
+})
+}
+/**
+ * FFI helper: true when the envelope carries usable (non-blank) text.
+ */
+public func envelopeIsUsable(envelope: TranscriptionEnvelope) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_envelope_is_usable(
+        FfiConverterTypeTranscriptionEnvelope.lower(envelope),$0
+    )
+})
+}
+/**
+ * FFI helper: whitespace-trimmed envelope text.
+ */
+public func envelopeNormalizedText(envelope: TranscriptionEnvelope) -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_envelope_normalized_text(
+        FfiConverterTypeTranscriptionEnvelope.lower(envelope),$0
     )
 })
 }
@@ -5663,6 +6233,21 @@ public func scopedKey(normalizedQuestion: String, categoryRaw: String, policyKey
 })
 }
 /**
+ * Pick the cached-content name out of a response's headers.
+ *
+ * Candidate header names are checked in priority order (matching the C#
+ * `StoreFromResponseHeaders`); names compare case-insensitively. For each
+ * candidate, the first entry with that name is consulted: a non-blank value
+ * wins, a blank one falls through to the next candidate.
+ */
+public func selectCachedContentHeader(headers: [CacheHeaderEntry]) -> String? {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_select_cached_content_header(
+        FfiConverterSequenceTypeCacheHeaderEntry.lower(headers),$0
+    )
+})
+}
+/**
  * Select the optimal model for the current network conditions.
  *
  * Pure port of `AdaptiveModelSelector.selectModel()`. The actor state is passed
@@ -5764,6 +6349,12 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_compatibility_fallback_model() != 46446) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_func_envelope_is_usable() != 16589) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_envelope_normalized_text() != 21503) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_func_first_token_timeout_seconds() != 61290) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -5813,6 +6404,9 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_scoped_key() != 32872) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_select_cached_content_header() != 58606) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_select_model() != 30766) {
@@ -5956,6 +6550,18 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_method_responsememorycache_trim_to_size() != 58977) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_method_systempromptcache_get_if_valid() != 20595) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_systempromptcache_invalidate() != 20590) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_systempromptcache_is_cached() != 56293) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_systempromptcache_store() != 64960) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_method_templatematcher_count() != 12489) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -5987,6 +6593,9 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_constructor_responsememorycache_new() != 6037) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_constructor_systempromptcache_new() != 44641) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_constructor_templatematcher_new() != 35877) {

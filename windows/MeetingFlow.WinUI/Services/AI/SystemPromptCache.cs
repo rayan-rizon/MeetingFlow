@@ -1,17 +1,26 @@
-using System;
+using System.Collections.Generic;
 using System.Linq;
-using System.Security.Cryptography;
-using System.Text;
+using CacheHeaderEntry = uniffi.meeting_flow_core.CacheHeaderEntry;
+using CoreMethods = uniffi.meeting_flow_core.MeetingFlowCoreMethods;
+using CorePromptCache = uniffi.meeting_flow_core.SystemPromptCache;
 
 namespace MeetingFlow.WinUI.Services;
 
+/// <summary>
+/// Caches the Gemini "cached content" resource name keyed by a SHA-256 hash of
+/// the system prompt, so unchanged system instructions can be referenced
+/// instead of resent.
+///
+/// The hash/state logic and the response-header selection live in the shared
+/// Rust core (<see cref="CorePromptCache"/>); this class is a thin platform
+/// façade. Windows does not track a profile hash yet, so <c>null</c> is passed
+/// consistently (macOS passes its profile hash — see the Swift façade).
+/// </summary>
 internal sealed class SystemPromptCache
 {
     public static readonly SystemPromptCache Shared = new();
 
-    private readonly object _lock = new();
-    private string? _cachedContentName;
-    private string? _contentHash;
+    private readonly CorePromptCache _core = new();
 
     private SystemPromptCache()
     {
@@ -19,66 +28,31 @@ internal sealed class SystemPromptCache
 
     public string? GetIfValid(string systemPrompt)
     {
-        var hash = Hash(systemPrompt);
-        lock (_lock)
-        {
-            return string.Equals(hash, _contentHash, StringComparison.Ordinal)
-                ? _cachedContentName
-                : null;
-        }
+        return _core.GetIfValid(systemPrompt, null);
     }
 
     public void Store(string name, string systemPrompt)
     {
-        if (string.IsNullOrWhiteSpace(name))
-        {
-            return;
-        }
-
-        lock (_lock)
-        {
-            _cachedContentName = name.Trim();
-            _contentHash = Hash(systemPrompt);
-        }
+        _core.Store(name, systemPrompt, null);
     }
 
     public void Invalidate()
     {
-        lock (_lock)
-        {
-            _cachedContentName = null;
-            _contentHash = null;
-        }
+        _core.Invalidate();
     }
 
     public void StoreFromResponseHeaders(System.Net.Http.Headers.HttpResponseHeaders headers, string systemPrompt)
     {
-        var headerNames = new[]
+        var entries = new List<CacheHeaderEntry>();
+        foreach (var header in headers)
         {
-            "x-cached-content",
-            "x-cached-content-name",
-            "x-system-prompt-cache"
-        };
-
-        foreach (var headerName in headerNames)
-        {
-            if (!headers.TryGetValues(headerName, out var values))
-            {
-                continue;
-            }
-
-            var value = values.FirstOrDefault()?.Trim();
-            if (!string.IsNullOrWhiteSpace(value))
-            {
-                Store(value, systemPrompt);
-                return;
-            }
+            entries.AddRange(header.Value.Select(value => new CacheHeaderEntry(header.Key, value)));
         }
-    }
 
-    private static string Hash(string input)
-    {
-        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(input));
-        return Convert.ToHexString(bytes);
+        var name = CoreMethods.SelectCachedContentHeader(entries);
+        if (name != null)
+        {
+            Store(name, systemPrompt);
+        }
     }
 }

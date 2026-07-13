@@ -151,7 +151,7 @@ export function TopNav({ isAuthenticated }: { isAuthenticated: boolean }) {
                   className={cn(
                     "group relative inline-flex h-10 items-center gap-2 overflow-hidden rounded-full px-3.5 text-sm font-bold tracking-normal transition-colors",
                     active
-                      ? "bg-[#fed104] text-[#160f00] shadow-[0_0_22px_rgba(254,209,4,0.22)]"
+                      ? "bg-[#f6a50d] text-[#160f00] shadow-[0_0_22px_rgba(246, 165, 13,0.22)]"
                       : "text-slate-300 hover:bg-white/[0.08] hover:text-white"
                   )}
                 >
@@ -167,7 +167,7 @@ export function TopNav({ isAuthenticated }: { isAuthenticated: boolean }) {
               href={primaryDownloadHref}
               target={isExternalDownload ? "_blank" : undefined}
               rel={isExternalDownload ? "noreferrer" : undefined}
-              className="hidden h-11 items-center gap-2 rounded-full bg-[#fed104] px-5 text-sm font-black text-[#160f00] shadow-[0_0_28px_rgba(254,209,4,0.26)] transition-transform hover:scale-[1.03] active:scale-[0.98] lg:inline-flex"
+              className="hidden h-11 items-center gap-2 rounded-full bg-[#f6a50d] px-5 text-sm font-black text-[#160f00] shadow-[0_0_28px_rgba(246, 165, 13,0.26)] transition-transform hover:scale-[1.03] active:scale-[0.98] lg:inline-flex"
             >
               <MonitorDown className="h-4 w-4" />
               Download
@@ -210,7 +210,7 @@ export function TopNav({ isAuthenticated }: { isAuthenticated: boolean }) {
                       className={cn(
                         "flex items-center gap-3 rounded-2xl px-4 py-3 text-sm font-bold transition-colors",
                         isActive(item.href)
-                          ? "bg-[#fed104] text-[#160f00]"
+                          ? "bg-[#f6a50d] text-[#160f00]"
                           : "text-slate-200 hover:bg-white/[0.08] hover:text-white"
                       )}
                     >
@@ -225,7 +225,7 @@ export function TopNav({ isAuthenticated }: { isAuthenticated: boolean }) {
                   href={primaryDownloadHref}
                   target={isExternalDownload ? "_blank" : undefined}
                   rel={isExternalDownload ? "noreferrer" : undefined}
-                  className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#fed104] px-4 text-sm font-black text-[#160f00]"
+                  className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#f6a50d] px-4 text-sm font-black text-[#160f00]"
                 >
                   <MonitorDown className="h-4 w-4" />
                   Download

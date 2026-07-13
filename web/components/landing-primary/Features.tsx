@@ -20,8 +20,8 @@ const features = [
     description:
       "AI suggestions arrive before the silence gets awkward. Local audio preprocessing and model streaming minimize latency dramatically.",
     large: true,
-    accent: "#fed104",
-    accentRgb: "254, 209, 4",
+    accent: "#f6a50d",
+    accentRgb: "246, 165, 13",
   },
   {
     icon: Globe,
@@ -208,7 +208,7 @@ export function Features() {
             <br />
             <span
               style={{
-                background: "linear-gradient(135deg, #fff5b8 0%, #fed104 50%, #c69400 100%)",
+                background: "linear-gradient(135deg, #ffd9a0 0%, #f6a50d 50%, #c47f06 100%)",
                 WebkitBackgroundClip: "text",
                 WebkitTextFillColor: "transparent",
                 backgroundClip: "text",

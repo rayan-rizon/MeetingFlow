@@ -53,11 +53,12 @@ struct ControlBarView: View {
                 Image(systemName: isHoveringMinimize ? "chevron.left" : "chevron.right")
                     .font(.system(size: 10, weight: .bold))
                     .foregroundStyle(.primary.opacity(isHoveringMinimize ? 1.0 : 0.6))
-                    .frame(width: 20, height: 20)
+                    .frame(width: 24, height: 24)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .onHover { isHoveringMinimize = $0 }
+            .help("Expand control bar")
             .accessibilityLabel("Expand control bar")
         }
         .padding(.horizontal, 10)
@@ -165,10 +166,14 @@ struct ControlBarView: View {
                 .opacity(0.2)
             
             // Clear Transcript
-            controlButton(title: "New Session", icon: "plus.circle.fill", hint1: "⌘", hint2: "N") {
-                // Route through OverlayView so the undo toast is shown before clearing
-                NotificationCenter.default.post(name: .newSessionRequested, object: nil)
+            controlButton(title: "New Session", icon: "plus.circle.fill") {
+                // Show the overlay first so OverlayView is mounted, then request the
+                // clear on the next runloop — its .newSessionRequested listener only
+                // exists while the overlay is visible (this also shows the undo toast).
                 NotificationCenter.default.post(name: .showTranscript, object: nil)
+                DispatchQueue.main.async {
+                    NotificationCenter.default.post(name: .newSessionRequested, object: nil)
+                }
             }
             
             // Show/Hide
@@ -223,6 +228,7 @@ struct ControlBarView: View {
         }
         .buttonStyle(.plain)
         .onHover { isHoveringMinimize = $0 }
+        .help("Minimize control bar")
         .accessibilityLabel("Minimize control bar")
         .accessibilityHint("Collapses the bar to a compact icon")
     }
@@ -283,7 +289,7 @@ struct ControlBarView: View {
         }
     }
     
-    private func controlButton(title: String, icon: String, hint1: String, hint2: String, action: @escaping () -> Void) -> some View {
+    private func controlButton(title: String, icon: String, hint1: String = "", hint2: String = "", action: @escaping () -> Void) -> some View {
         ControlActionButton(title: title, icon: icon, hint1: hint1, hint2: hint2, action: action)
     }
 
@@ -409,12 +415,14 @@ struct ControlActionButton: View {
                         .foregroundStyle(.primary.opacity(isHovered ? 1.0 : 0.9))
                 }
                 
-                // Keyboard Hints
-                HStack(spacing: 3) {
-                    keyboardHint(title: hint1)
-                    keyboardHint(title: hint2)
+                // Keyboard Hints (only shown for buttons with a real shortcut)
+                if !hint1.isEmpty || !hint2.isEmpty {
+                    HStack(spacing: 3) {
+                        if !hint1.isEmpty { keyboardHint(title: hint1) }
+                        if !hint2.isEmpty { keyboardHint(title: hint2) }
+                    }
+                    .foregroundStyle(isHovered ? Color.primary : Color.secondary)
                 }
-                .foregroundStyle(isHovered ? Color.primary : Color.secondary)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 6)

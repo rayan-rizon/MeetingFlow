@@ -15,9 +15,9 @@ type SubscriptionPlanRow = {
   name: string | null;
   description: string | null;
   sort_order: number | null;
-  price_monthly: number | string | null;
-  price_usd: number | string | null;
-  price: number | string | null;
+  price_usd_cents: number | string | null;
+  credit_limit: number | null;
+  usage_limit_minutes: number | null;
 };
 
 const fallbackDescriptions: Record<string, string> = {
@@ -87,14 +87,6 @@ function toNumber(value: unknown): number | null {
   return null;
 }
 
-function normalizeUsd(value: number): number {
-  // Some environments may persist cents in generic price fields.
-  if (value >= 100 && Number.isInteger(value)) {
-    return value / 100;
-  }
-  return value;
-}
-
 function formatUsd(value: number): string {
   return new Intl.NumberFormat("en-US", {
     style: "currency",
@@ -105,15 +97,11 @@ function formatUsd(value: number): string {
 }
 
 function pickMonthlyPrice(row: SubscriptionPlanRow): number | null {
-  const candidates = [row.price_monthly, row.price_usd, row.price];
-  for (const candidate of candidates) {
-    const numericValue = toNumber(candidate);
-    if (numericValue === null) {
-      continue;
-    }
-    return normalizeUsd(numericValue);
+  const cents = toNumber(row.price_usd_cents);
+  if (cents === null) {
+    return null;
   }
-  return null;
+  return cents / 100;
 }
 
 function normalizePlan(row: SubscriptionPlanRow): MarketingPlan {
@@ -129,7 +117,8 @@ function normalizePlan(row: SubscriptionPlanRow): MarketingPlan {
     billingLabel: priceValue !== null ? "per month" : "configured in billing",
     highlights: [
       tierHighlight[row.id] || "Plan allowances and limits are enforced in billing",
-      "Monthly and annual checkout options",
+      ...(row.credit_limit ? [`${row.credit_limit.toLocaleString()} AI credits per month`] : []),
+      ...(row.usage_limit_minutes ? [`${row.usage_limit_minutes.toLocaleString()} minutes of meeting runtime`] : []),
       "Manage plan in Stripe customer portal"
     ],
     featured: row.id === "pro"
@@ -141,7 +130,7 @@ export async function getMarketingPlans(): Promise<MarketingPlan[]> {
     const supabase = await createClient();
     const { data, error } = await supabase
       .from("subscription_plans")
-      .select("id,name,description,sort_order,price_monthly,price_usd,price")
+      .select("id,name,description,sort_order,price_usd_cents,credit_limit,usage_limit_minutes")
       .eq("is_active", true)
       .order("sort_order", { ascending: true });
 

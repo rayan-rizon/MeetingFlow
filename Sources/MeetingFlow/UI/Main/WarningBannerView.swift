@@ -5,7 +5,8 @@ struct WarningBannerView: View {
     let message: String
     let isError: Bool
     var settingsTab: String = "Audio & Models"
-    
+    var onDismiss: (() -> Void)? = nil
+
     var body: some View {
         HStack(spacing: 12) {
             // Icon with subtle glow
@@ -50,6 +51,20 @@ struct WarningBannerView: View {
             }
             .buttonStyle(.plain)
             .help("Open Settings to resolve this issue")
+
+            // Dismiss button
+            if let onDismiss {
+                Button(action: onDismiss) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 20, height: 20)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Dismiss")
+                .accessibilityLabel("Dismiss \(isError ? "error" : "warning")")
+            }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)

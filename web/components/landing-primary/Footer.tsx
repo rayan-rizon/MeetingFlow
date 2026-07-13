@@ -7,7 +7,7 @@ import { Github, Linkedin, Twitter } from "lucide-react";
 import { appConfig } from "@/lib/config";
 import { BrandLogo } from "@/components/brand-logo";
 
-const BRAND = "#fed104";
+const BRAND = "#f6a50d";
 
 type FooterLink = {
   label: string;
@@ -74,9 +74,9 @@ export function Footer() {
       className="relative bg-[#050505] border-t border-white/[0.03] pt-16 pb-8 px-6 overflow-hidden"
     >
       {/* Top glowing line overlay */}
-      <div className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-7xl h-px bg-gradient-to-r from-transparent via-[#fed104]/30 to-transparent" />
+      <div className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-7xl h-px bg-gradient-to-r from-transparent via-[#f6a50d]/30 to-transparent" />
       {/* Background radial glow */}
-      <div className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-5xl h-60 -z-10 opacity-30 bg-[radial-gradient(circle_at_top,rgba(254,209,4,0.06),transparent_70%)]" />
+      <div className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-5xl h-60 -z-10 opacity-30 bg-[radial-gradient(circle_at_top,rgba(246, 165, 13,0.06),transparent_70%)]" />
 
       <div className="max-w-7xl mx-auto relative z-10">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 mb-8">
@@ -105,7 +105,7 @@ export function Footer() {
                   target="_blank"
                   rel="noreferrer"
                   aria-label={label}
-                  className="w-9 h-9 rounded-xl border border-white/5 bg-white/[0.02] flex items-center justify-center text-[#6b7280] hover:text-black hover:bg-[#fed104] hover:border-[#fed104] transition-all duration-300 shadow-sm"
+                  className="w-9 h-9 rounded-xl border border-white/5 bg-white/[0.02] flex items-center justify-center text-[#6b7280] hover:text-black hover:bg-[#f6a50d] hover:border-[#f6a50d] transition-all duration-300 shadow-sm"
                 >
                   <Icon size={16} />
                 </a>
@@ -135,7 +135,7 @@ export function Footer() {
                           href={link.href}
                           target={isExternalDownload ? "_blank" : undefined}
                           rel={isExternalDownload ? "noreferrer" : undefined}
-                          className="group inline-flex items-center text-[#6b7280] hover:text-[#fed104] transition-all duration-300 hover:translate-x-1"
+                          className="group inline-flex items-center text-[#6b7280] hover:text-[#f6a50d] transition-all duration-300 hover:translate-x-1"
                           style={{ fontSize: '0.875rem' }}
                         >
                           {link.label}
@@ -143,7 +143,7 @@ export function Footer() {
                       ) : (
                         <Link
                           href={link.href}
-                          className="group inline-flex items-center text-[#6b7280] hover:text-[#fed104] transition-all duration-300 hover:translate-x-1"
+                          className="group inline-flex items-center text-[#6b7280] hover:text-[#f6a50d] transition-all duration-300 hover:translate-x-1"
                           style={{ fontSize: '0.875rem' }}
                         >
                           {link.label}
@@ -169,7 +169,7 @@ export function Footer() {
               <p className="text-[#6b7280] mb-4" style={{ fontSize: '0.875rem' }}>See the desktop app, create an account, and download when ready.</p>
               <a 
                 href={primaryDownloadHref}
-                className="inline-flex w-full items-center justify-center rounded-xl bg-[#fed104] text-black font-semibold px-4 py-2.5 hover:bg-[#fed104]/90 transition-colors shadow-[0_0_20px_rgba(254,209,4,0.2)]"
+                className="inline-flex w-full items-center justify-center rounded-xl bg-[#f6a50d] text-black font-semibold px-4 py-2.5 hover:bg-[#f6a50d]/90 transition-colors shadow-[0_0_20px_rgba(246, 165, 13,0.2)]"
                 style={{ fontSize: '0.875rem' }}
               >
                 Start for free

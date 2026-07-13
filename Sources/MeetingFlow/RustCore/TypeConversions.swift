@@ -362,4 +362,38 @@ extension MeetingFlowCore.ResponseQualityScore {
         )
     }
 }
+
+// MARK: - TranscriptionEnvelope: Swift ↔ Rust
+//
+// The core record is the canonical superset (it also carries the Windows-side
+// turn metadata: speaker / duration / timestamp / category / intent). The
+// macOS adapter populates only the routing fields and leaves the metadata at
+// its neutral defaults.
+
+extension TranscriptionEnvelope {
+    func toRust() -> MeetingFlowCore.TranscriptionEnvelope {
+        MeetingFlowCore.TranscriptionEnvelope(
+            text: text,
+            confidence: confidence,
+            detectedLanguage: detectedLanguage,
+            engine: engine.rawValue,
+            isFinal: isFinal,
+            failureReason: failureReason,
+            speaker: .unknown
+        )
+    }
+}
+
+extension MeetingFlowCore.TranscriptionEnvelope {
+    func toSwift() -> TranscriptionEnvelope {
+        TranscriptionEnvelope(
+            text: text,
+            confidence: confidence,
+            detectedLanguage: detectedLanguage,
+            engine: TranscriptionEngine(rawValue: engine) ?? .whisper,
+            isFinal: isFinal,
+            failureReason: failureReason
+        )
+    }
+}
 #endif

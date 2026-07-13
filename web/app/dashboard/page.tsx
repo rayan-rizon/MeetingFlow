@@ -201,7 +201,7 @@ export default function AppHomePage() {
             
             <div className="flex items-start justify-between">
                <div className="flex items-center gap-5">
-                  <div className="h-16 w-16 rounded-[1.25rem] bg-gradient-to-br from-[#fed104] to-[#c69400] flex items-center justify-center shadow-lg text-slate-950">
+                  <div className="h-16 w-16 rounded-[1.25rem] bg-gradient-to-br from-[#f6a50d] to-[#c47f06] flex items-center justify-center shadow-lg text-slate-950">
                     <User className="h-8 w-8" />
                   </div>
                   <div>
@@ -266,12 +266,12 @@ export default function AppHomePage() {
                 <div className="rounded-[1.5rem] border border-white/5 bg-white/[0.02] p-6 flex flex-col justify-between hover:bg-white/[0.04] transition-colors group">
                    <div>
                      <p className="text-[10px] uppercase font-black tracking-[0.2em] text-slate-500 mb-4 flex items-center gap-2">
-                        <Zap className="h-3 w-3 text-[#fed104]" />
+                        <Zap className="h-3 w-3 text-[#f6a50d]" />
                         Quick Start
                      </p>
                    </div>
                    <div className="space-y-3">
-                     <Link href="/dashboard/setup" className="flex items-center gap-3 rounded-xl bg-gradient-to-r from-[#fed104] to-[#c69400] hover:from-[#fff5b8] hover:to-[#fed104] p-4 transition-all group/action">
+                     <Link href="/dashboard/setup" className="flex items-center gap-3 rounded-xl bg-gradient-to-r from-[#f6a50d] to-[#c47f06] hover:from-[#ffd9a0] hover:to-[#f6a50d] p-4 transition-all group/action">
                         <div className="h-10 w-10 rounded-xl bg-slate-950/20 flex items-center justify-center">
                           <Zap className="h-5 w-5 text-slate-950" />
                         </div>
@@ -395,7 +395,7 @@ function OfferCard() {
         hidden: { y: 20, opacity: 0 },
         show: { y: 0, opacity: 1 }
       }}
-      className="rounded-3xl border border-[#fed104]/20 bg-gradient-to-br from-[#fed104]/10 to-[#c69400]/5 p-6 overflow-hidden relative"
+      className="rounded-3xl border border-[#f6a50d]/20 bg-gradient-to-br from-[#f6a50d]/10 to-[#c47f06]/5 p-6 overflow-hidden relative"
     >
       {/* Background glow */}
       <div className="absolute -top-10 -right-10 w-32 h-32 bg-ember-500/20 blur-3xl rounded-full" />
@@ -406,7 +406,7 @@ function OfferCard() {
         </p>
         
         <div className="flex items-center gap-3 mb-6">
-          <div className="h-12 w-12 rounded-2xl bg-gradient-to-br from-[#fed104] to-[#c69400] flex items-center justify-center shadow-lg">
+          <div className="h-12 w-12 rounded-2xl bg-gradient-to-br from-[#f6a50d] to-[#c47f06] flex items-center justify-center shadow-lg">
             <Zap className="h-6 w-6 text-slate-950" />
           </div>
           <div>
@@ -435,7 +435,7 @@ function OfferCard() {
 
         <Link 
           href="/dashboard/billing"
-          className="flex items-center justify-center gap-2 w-full rounded-2xl bg-gradient-to-r from-[#fed104] to-[#c69400] hover:from-[#fff5b8] hover:to-[#fed104] px-6 py-3.5 text-sm font-bold text-slate-950 transition-all shadow-[0_0_20px_rgba(254,209,4,0.3)] hover:shadow-[0_0_30px_rgba(254,209,4,0.5)]"
+          className="flex items-center justify-center gap-2 w-full rounded-2xl bg-gradient-to-r from-[#f6a50d] to-[#c47f06] hover:from-[#ffd9a0] hover:to-[#f6a50d] px-6 py-3.5 text-sm font-bold text-slate-950 transition-all shadow-[0_0_20px_rgba(246, 165, 13,0.3)] hover:shadow-[0_0_30px_rgba(246, 165, 13,0.5)]"
         >
           <Zap className="h-4 w-4" />
           Upgrade to Pro

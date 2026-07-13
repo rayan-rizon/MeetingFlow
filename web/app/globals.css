@@ -6,13 +6,13 @@
   color-scheme: dark;
   --font-display: "Avenir Next", "Segoe UI", "Inter", sans-serif;
   --font-body: "Avenir Next", "Segoe UI", "Inter", sans-serif;
-  --brand: #fed104;
-  --brand-dim: rgba(254, 209, 4, 0.12);
-  --brand-glow: rgba(254, 209, 4, 0.32);
+  --brand: #f6a50d;
+  --brand-dim: rgba(246, 165, 13, 0.12);
+  --brand-glow: rgba(246, 165, 13, 0.32);
   --obsidian-950: #050505;
   --obsidian-900: #080808;
   --obsidian-850: #111213;
-  --gilt-400: #fed104;
+  --gilt-400: #f6a50d;
   --gilt-500: #d97706;
   --display-large: 3.5rem;
   --display-medium: 2.75rem;
@@ -40,7 +40,7 @@ html {
 body {
   background:
     radial-gradient(circle at 16% 8%, rgba(242, 202, 80, 0.12), transparent 38%),
-    radial-gradient(circle at 82% 18%, rgba(254, 209, 4, 0.1), transparent 34%),
+    radial-gradient(circle at 82% 18%, rgba(246, 165, 13, 0.1), transparent 34%),
     linear-gradient(160deg, var(--obsidian-950), var(--obsidian-900) 46%, var(--obsidian-850));
 }
 

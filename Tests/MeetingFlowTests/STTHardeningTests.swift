@@ -156,6 +156,38 @@ final class STTHardeningTests: XCTestCase {
         )
     }
 
+    func testSystemAudioDecoderDownmixesInterleavedStereo() {
+        let samples: [Float] = [1.0, 0.0, 0.5, -0.5, -1.0, 1.0]
+
+        XCTAssertEqual(
+            SystemAudioPCMDecoder.downmixInterleaved(samples, channelCount: 2),
+            [0.5, 0.0, 0.0]
+        )
+    }
+
+    func testSystemAudioDecoderDownmixesPlanarStereo() {
+        let channels: [[Float]] = [
+            [1.0, 0.5, -1.0],
+            [0.0, -0.5, 1.0]
+        ]
+
+        XCTAssertEqual(SystemAudioPCMDecoder.downmixPlanar(channels), [0.5, 0.0, 0.0])
+    }
+
+    func testSystemAudioDecoderNormalizesInterleavedInt16() {
+        let samples: [Int16] = [.max, .max, .min, .min]
+        let decoded = SystemAudioPCMDecoder.downmixInterleaved(samples, channelCount: 2)
+
+        XCTAssertEqual(decoded[0], Float(Int16.max) / 32_768.0, accuracy: 0.0001)
+        XCTAssertEqual(decoded[1], -1.0, accuracy: 0.0001)
+    }
+
+    func testSystemAudioDecoderDownmixesPlanarInt16() {
+        let channels: [[Int16]] = [[16_384, -16_384], [0, 16_384]]
+
+        XCTAssertEqual(SystemAudioPCMDecoder.downmixPlanar(channels), [0.25, 0.0])
+    }
+
     func testSelectedWhisperModelPreferenceWins() {
         let defaults = UserDefaults(suiteName: #function)!
         defer { defaults.removePersistentDomain(forName: #function) }

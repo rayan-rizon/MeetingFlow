@@ -463,6 +463,101 @@ impl TranscriptionResult {
 }
 
 // ─────────────────────────────────────────────
+// MARK: - Transcription Envelope
+// ─────────────────────────────────────────────
+
+/// Canonical transcription-routing payload shared by both platforms.
+///
+/// The macOS `TranscriptionEnvelope` (routing adapter: engine / is_final /
+/// failure_reason) and the Windows one (turn metadata: speaker / duration /
+/// category / intent) drifted into different shapes; this record is the
+/// superset and the single source of truth going forward. Fields one platform
+/// doesn't populate default to neutral values.
+#[derive(Debug, Clone, Serialize, Deserialize, uniffi::Record)]
+pub struct TranscriptionEnvelope {
+    pub text: String,
+    pub confidence: f32,
+    pub detected_language: String,
+    /// STT engine identifier. Must match the Swift `TranscriptionEngine` raw
+    /// values: "whisper", "apple_dictation", "gpt4o_mini_transcribe" (Windows
+    /// additionally uses free-form engine ids, e.g. "unknown").
+    pub engine: String,
+    pub is_final: bool,
+    #[uniffi(default = None)]
+    pub failure_reason: Option<String>,
+    /// Speaker attribution; `Unknown` when the platform doesn't diarize.
+    pub speaker: SpeakerLabel,
+    #[uniffi(default = 0)]
+    pub duration_ms: i32,
+    /// Unix epoch milliseconds; 0 = unset.
+    #[uniffi(default = 0)]
+    pub timestamp_ms: i64,
+    #[uniffi(default = 0)]
+    pub turn_index: i32,
+    #[uniffi(default = None)]
+    pub category: Option<QuestionCategory>,
+    #[uniffi(default = None)]
+    pub intent: Option<UtteranceIntent>,
+}
+
+impl TranscriptionEnvelope {
+    /// Build from a `TranscriptionResult` (mirrors the Swift convenience init).
+    pub fn from_result(
+        result: &TranscriptionResult,
+        engine: String,
+        failure_reason: Option<String>,
+    ) -> Self {
+        Self {
+            text: result.text.clone(),
+            confidence: result.confidence,
+            detected_language: result.detected_language.clone(),
+            engine,
+            is_final: result.is_final,
+            failure_reason,
+            speaker: SpeakerLabel::Unknown,
+            duration_ms: 0,
+            timestamp_ms: 0,
+            turn_index: 0,
+            category: None,
+            intent: None,
+        }
+    }
+
+    /// Whitespace-trimmed text (mirrors Swift `normalizedText`).
+    pub fn normalized_text(&self) -> String {
+        self.text.trim().to_string()
+    }
+
+    /// True when the trimmed text is non-empty (mirrors Swift `isUsable`).
+    pub fn is_usable(&self) -> bool {
+        !self.text.trim().is_empty()
+    }
+
+    /// Project back down to a `TranscriptionResult` (mirrors Swift `asResult`).
+    pub fn as_result(&self) -> TranscriptionResult {
+        TranscriptionResult {
+            text: self.text.clone(),
+            confidence: self.confidence,
+            detected_language: self.detected_language.clone(),
+            is_final: self.is_final,
+            latency_ms: 0,
+        }
+    }
+}
+
+/// FFI helper: whitespace-trimmed envelope text.
+#[uniffi::export]
+pub fn envelope_normalized_text(envelope: TranscriptionEnvelope) -> String {
+    envelope.normalized_text()
+}
+
+/// FFI helper: true when the envelope carries usable (non-blank) text.
+#[uniffi::export]
+pub fn envelope_is_usable(envelope: TranscriptionEnvelope) -> bool {
+    envelope.is_usable()
+}
+
+// ─────────────────────────────────────────────
 // MARK: - Audio Chunk
 // ─────────────────────────────────────────────
 
@@ -550,5 +645,69 @@ impl Default for UserProfile {
             job_post_url: String::new(),
             interview_language: "en".to_string(),
         }
+    }
+}
+
+#[cfg(test)]
+mod transcription_envelope_tests {
+    use super::*;
+
+    fn result() -> TranscriptionResult {
+        TranscriptionResult {
+            text: "  hello world \n".to_string(),
+            confidence: 0.9,
+            detected_language: "en".to_string(),
+            is_final: true,
+            latency_ms: 42,
+        }
+    }
+
+    #[test]
+    fn from_result_copies_fields_and_defaults_metadata() {
+        let envelope = TranscriptionEnvelope::from_result(
+            &result(),
+            "whisper".to_string(),
+            Some("retry".to_string()),
+        );
+        assert_eq!(envelope.text, "  hello world \n");
+        assert_eq!(envelope.confidence, 0.9);
+        assert_eq!(envelope.detected_language, "en");
+        assert_eq!(envelope.engine, "whisper");
+        assert!(envelope.is_final);
+        assert_eq!(envelope.failure_reason.as_deref(), Some("retry"));
+        assert_eq!(envelope.speaker, SpeakerLabel::Unknown);
+        assert_eq!(envelope.turn_index, 0);
+        assert!(envelope.category.is_none());
+        assert!(envelope.intent.is_none());
+    }
+
+    #[test]
+    fn normalized_text_trims_whitespace_and_newlines() {
+        let envelope =
+            TranscriptionEnvelope::from_result(&result(), "whisper".to_string(), None);
+        assert_eq!(envelope.normalized_text(), "hello world");
+        assert!(envelope.is_usable());
+    }
+
+    #[test]
+    fn blank_text_is_not_usable() {
+        let mut envelope =
+            TranscriptionEnvelope::from_result(&result(), "whisper".to_string(), None);
+        envelope.text = " \n\t ".to_string();
+        assert!(!envelope.is_usable());
+        assert_eq!(envelope.normalized_text(), "");
+    }
+
+    #[test]
+    fn as_result_round_trips_core_fields() {
+        let envelope =
+            TranscriptionEnvelope::from_result(&result(), "apple_dictation".to_string(), None);
+        let back = envelope.as_result();
+        assert_eq!(back.text, "  hello world \n");
+        assert_eq!(back.confidence, 0.9);
+        assert_eq!(back.detected_language, "en");
+        assert!(back.is_final);
+        // latency is a transport measurement, not envelope state — reset on projection.
+        assert_eq!(back.latency_ms, 0);
     }
 }
