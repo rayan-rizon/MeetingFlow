@@ -146,10 +146,16 @@ impl RateLimiterState {
     /// Drop timestamps older than their window (minute<60s, hour<3600s).
     fn prune(&mut self) {
         let now = Instant::now();
-        let minute_cut = now - Duration::from_secs(60);
-        let hour_cut = now - Duration::from_secs(3600);
-        self.minute_timestamps.retain(|t| *t > minute_cut);
-        self.hour_timestamps.retain(|t| *t > hour_cut);
+        // `Instant` starts at an opaque platform epoch. On a recently booted
+        // Windows machine, subtracting a whole rolling window can underflow
+        // and panic. Comparing elapsed durations has the same window semantics
+        // without requiring an earlier representable instant.
+        self.minute_timestamps.retain(|t| {
+            now.saturating_duration_since(*t) < Duration::from_secs(60)
+        });
+        self.hour_timestamps.retain(|t| {
+            now.saturating_duration_since(*t) < Duration::from_secs(3600)
+        });
     }
 
     fn seconds_until_burst_clears(&self) -> f64 {
