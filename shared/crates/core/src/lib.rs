@@ -16,24 +16,44 @@
 //! - [`event_bus`] — Typed pub/sub event system
 
 pub mod adaptive_model_selector;
+pub mod adaptive_response_policy;
 pub mod circuit_breaker;
+pub mod code_analysis;
 pub mod config;
 pub mod context_manager;
 pub mod dead_letter_queue;
 pub mod event_bus;
+pub mod follow_up_context;
+pub mod follow_up_predictor;
 pub mod gemini_client;
+pub mod language_detection;
+pub mod meeting_type_normalizer;
 pub mod models;
+pub mod prefetch_prompts;
 pub mod question_classifier;
 pub mod rate_limiter;
+pub mod response_alternatives;
+pub mod response_analyzer;
 pub mod response_cache;
+pub mod response_fallback;
 pub mod response_quality;
+pub mod response_retry;
 pub mod response_sanitizer;
+pub mod response_streaming_budget;
+pub mod response_text_processor;
+pub mod resume_parsing;
+pub mod speech_confidence;
 pub mod system_prompt_cache;
+pub mod transcript_post_processing;
+pub mod turn_assembly;
 pub mod template_library;
 pub mod vad;
 
 // Re-export key types for convenience
 pub use adaptive_model_selector::NetworkQualityTier;
+pub use adaptive_response_policy::{
+    is_reflective_follow_up, resolve_adaptive_policy, AdaptiveResponsePolicy,
+};
 pub use config::AppConfig;
 pub use context_manager::ContextManager;
 pub use dead_letter_queue::{DeadLetterEntry, DeadLetterQueue};

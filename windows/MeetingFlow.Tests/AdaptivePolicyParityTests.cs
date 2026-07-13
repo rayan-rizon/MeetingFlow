@@ -19,8 +19,9 @@ public sealed class AdaptivePolicyParityTests
 
         Assert.Equal(AdaptiveResponseBand.Micro, policy.Band);
         Assert.Equal(1, policy.MinSentences);
-        // macOS micro budget is (1, 2, 4, 24) — MaxSentences is 2.
-        Assert.Equal(2, policy.MaxSentences);
+        // Shared-core micro budget is (1, 1, 4, 24) — the old C# copy's
+        // (1, 2, 4, 24) was drift from macOS.
+        Assert.Equal(1, policy.MaxSentences);
     }
 
     [Fact]

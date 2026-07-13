@@ -55,20 +55,10 @@ public sealed class ResumeParsingService
         return ParseJson(text);
     }
 
-    private static string BuildPrompt(string rawText)
-    {
-        return $@"You are an expert HR assistant. Extract professional profile information from the text below.
-Return ONLY valid JSON with these keys: industry, role, experienceLevel, extraContext.
-- industry: short industry label like Technology, Finance, Healthcare
-- role: the candidate's primary target or current role
-- experienceLevel: concise level like Entry-Level, Mid-Level, Senior, Staff, Manager, Director
-- extraContext: a compact 2-4 sentence professional summary that can be used as interview background context
-If a field is unknown, return an empty string.
-Do not wrap the JSON in markdown fences.
-
-SOURCE TEXT:
-{rawText}";
-    }
+    // Prompt construction and response parsing live in the shared Rust core
+    // (resume_parsing.rs) — identical to macOS, including companyName support.
+    private static string BuildPrompt(string rawText) =>
+        uniffi.meeting_flow_core.MeetingFlowCoreMethods.BuildResumeParsingPrompt(rawText);
 
     private static string ExtractText(string responseBody)
     {
@@ -91,17 +81,15 @@ SOURCE TEXT:
 
     private static ResumeParseResult ParseJson(string text)
     {
-        var cleaned = text.Trim();
-        if (cleaned.StartsWith("```") && cleaned.Contains("{"))
+        var parsed = uniffi.meeting_flow_core.MeetingFlowCoreMethods.ParseResumeProfile(text);
+        return new ResumeParseResult
         {
-            cleaned = cleaned[(cleaned.IndexOf('{'))..];
-            cleaned = cleaned[..(cleaned.LastIndexOf('}') + 1)];
-        }
-
-        return JsonSerializer.Deserialize<ResumeParseResult>(cleaned, new JsonSerializerOptions
-        {
-            PropertyNameCaseInsensitive = true
-        }) ?? new ResumeParseResult();
+            Industry = parsed.industry ?? string.Empty,
+            Role = parsed.role ?? string.Empty,
+            ExperienceLevel = parsed.experienceLevel ?? string.Empty,
+            CompanyName = parsed.companyName ?? string.Empty,
+            ExtraContext = parsed.extraContext ?? string.Empty
+        };
     }
 }
 
@@ -110,5 +98,6 @@ public sealed class ResumeParseResult
     public string Industry { get; set; } = string.Empty;
     public string Role { get; set; } = string.Empty;
     public string ExperienceLevel { get; set; } = string.Empty;
+    public string CompanyName { get; set; } = string.Empty;
     public string ExtraContext { get; set; } = string.Empty;
 }

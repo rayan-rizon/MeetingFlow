@@ -37,7 +37,9 @@ extension MeetingFlowCore.ConversationTurn {
             speaker: speaker.toSwift(),
             text: text,
             confidence: confidence,
-            detectedLanguage: detectedLanguage
+            detectedLanguage: detectedLanguage,
+            questionCategory: questionCategory.toSwift(),
+            utteranceIntent: utteranceIntent.toSwift()
         )
     }
 }
@@ -322,6 +324,145 @@ extension AdaptiveResponseBand {
         case .standard: return .standard
         case .expanded: return .expanded
         }
+    }
+}
+
+extension MeetingFlowCore.ResponseBand {
+    func toAdaptiveBand() -> AdaptiveResponseBand {
+        switch self {
+        case .micro:    return .micro
+        case .short:    return .short
+        case .standard: return .standard
+        case .expanded: return .expanded
+        }
+    }
+}
+
+extension AdaptiveResponsePolicy {
+    /// Rebuild the core policy record from the Swift struct. The derived
+    /// fields (topP, cacheVariantKey, …) are computed properties on both
+    /// sides, so the round-trip is lossless.
+    func toRust() -> MeetingFlowCore.AdaptiveResponsePolicy {
+        MeetingFlowCore.AdaptiveResponsePolicy(
+            utteranceIntent: utteranceIntent.toRust(),
+            band: band.toRust(),
+            minSentences: UInt32(minSentences),
+            maxSentences: UInt32(maxSentences),
+            minWords: UInt32(minWords),
+            maxWords: UInt32(maxWords),
+            maxOutputTokens: UInt32(maxOutputTokens),
+            prefersBullets: prefersBullets,
+            allowsMultipleParagraphs: allowsMultipleParagraphs,
+            shouldLeadWithDirectAnswer: shouldLeadWithDirectAnswer,
+            speakabilityHint: speakabilityHint,
+            isBrief: isBrief,
+            topP: topP,
+            topK: UInt32(topK),
+            alternativeMaxOutputTokens: UInt32(alternativeMaxOutputTokens),
+            cacheVariantKey: cacheVariantKey
+        )
+    }
+}
+
+// MARK: - FollowUpContextSnapshot: Swift ↔ Rust
+
+extension FollowUpContextSnapshot.Direction {
+    func toRust() -> MeetingFlowCore.ConversationDirection {
+        switch self {
+        case .interviewerLed: return .interviewerLed
+        case .candidateLed:   return .candidateLed
+        case .mixed:          return .mixed
+        case .unknown:        return .unknown
+        }
+    }
+}
+
+extension MeetingFlowCore.ConversationDirection {
+    func toSwift() -> FollowUpContextSnapshot.Direction {
+        switch self {
+        case .interviewerLed: return .interviewerLed
+        case .candidateLed:   return .candidateLed
+        case .mixed:          return .mixed
+        case .unknown:        return .unknown
+        }
+    }
+}
+
+extension FollowUpContextSnapshot.Intent {
+    func toRust() -> MeetingFlowCore.FollowUpIntent {
+        switch self {
+        case .timeline:  return .timeline
+        case .status:    return .status
+        case .response:  return .response
+        case .planning:  return .planning
+        case .priority:  return .priority
+        case .team:      return .team
+        case .technical: return .technical
+        case .growth:    return .growth
+        case .general:   return .general
+        }
+    }
+}
+
+extension MeetingFlowCore.FollowUpIntent {
+    func toSwift() -> FollowUpContextSnapshot.Intent {
+        switch self {
+        case .timeline:  return .timeline
+        case .status:    return .status
+        case .response:  return .response
+        case .planning:  return .planning
+        case .priority:  return .priority
+        case .team:      return .team
+        case .technical: return .technical
+        case .growth:    return .growth
+        case .general:   return .general
+        }
+    }
+}
+
+extension FollowUpContextSnapshot {
+    func toRust() -> MeetingFlowCore.FollowUpContextSnapshot {
+        MeetingFlowCore.FollowUpContextSnapshot(
+            recentTurns: recentTurns.map { $0.toRust() },
+            focusTurn: focusTurn?.toRust(),
+            previousTurn: previousTurn?.toRust(),
+            direction: direction.toRust(),
+            anchorTerms: anchorTerms,
+            intents: intents.map { $0.toRust() },
+            fingerprint: fingerprint
+        )
+    }
+}
+
+extension MeetingFlowCore.FollowUpContextSnapshot {
+    func toSwift() -> FollowUpContextSnapshot {
+        FollowUpContextSnapshot(
+            recentTurns: recentTurns.map { $0.toSwift() },
+            focusTurn: focusTurn?.toSwift(),
+            previousTurn: previousTurn?.toSwift(),
+            direction: direction.toSwift(),
+            anchorTerms: anchorTerms,
+            intents: Set(intents.map { $0.toSwift() }),
+            fingerprint: fingerprint
+        )
+    }
+}
+
+// MARK: - SilenceSuggestion: Rust → Swift
+
+extension MeetingFlowCore.SilenceSuggestionKind {
+    func toSwift() -> SilenceSuggestion.Kind {
+        switch self {
+        case .question:      return .question
+        case .reply:         return .reply
+        case .clarification: return .clarification
+        }
+    }
+}
+
+extension MeetingFlowCore.SilenceSuggestion {
+    func toSwift() -> SilenceSuggestion {
+        SilenceSuggestion(text: text, kind: kind.toSwift())
     }
 }
 

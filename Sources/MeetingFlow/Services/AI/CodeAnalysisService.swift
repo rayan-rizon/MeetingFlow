@@ -1,4 +1,5 @@
 import Foundation
+import MeetingFlowCore   // Shared Rust core — prompts + response parsing
 
 // MARK: - Code Problem Types
 
@@ -98,17 +99,7 @@ public final class CodeAnalysisService: ObservableObject {
 
         defer { isAnalyzing = false }
 
-        let prompt = """
-        Analyze this screenshot carefully. Respond in EXACTLY this format with no extra text:
-
-        CONTAINS_CODE: true/false
-        SCREEN_CONTEXT: (1-2 sentence description of what's visible on screen)
-        PROBLEM_STATEMENT: (if code/problem visible, describe the problem being asked. If none, write "none")
-        EXTRACTED_CODE: (if code visible, extract it exactly. If none, write "none")
-        LANGUAGE: (programming language detected, or "none")
-        PROBLEM_TYPE: (one of: algorithm, data_structure, system_design, sql, debugging, general)
-        CONSTRAINTS: (any constraints mentioned like time/space limits, input size, etc. If none, write "none")
-        """
+        let prompt = MeetingFlowCore.buildCodeAnalysisPrompt()
 
         do {
             let response = try await apiClient.generateVisionResponse(
@@ -152,35 +143,8 @@ public final class CodeAnalysisService: ObservableObject {
 
         let profile = ProfileManager.shared.activeProfile
 
-        let prompt = """
-        You are an expert programmer helping in a coding interview. Solve the following problem.
-
-        **Problem:** \(analysis.problemStatement)
-
-        \(analysis.extractedCode != "none" ? "**Existing Code:**\n```\(analysis.language)\n\(analysis.extractedCode)\n```" : "")
-
-        \(analysis.constraints != "none" ? "**Constraints:** \(analysis.constraints)" : "")
-
-        **Language:** \(analysis.language.isEmpty || analysis.language == "none" ? "Python" : analysis.language)
-
-        Respond in EXACTLY this format:
-
-        APPROACH: (1-2 sentence explanation. If no problem/code is found to solve, write exactly "none")
-        TIME_COMPLEXITY: O(...) (or "none")
-        SPACE_COMPLEXITY: O(...) (or "none")
-        EXPLANATION: (brief step-by-step explanation, 3-5 lines max. If no problem found, write exactly "none")
-        CODE:
-        ```
-        (complete, clean, optimized solution code. If no problem found, leave empty.)
-        ```
-        """
-
-        let systemInstruction = """
-        You are an expert competitive programmer and coding interview coach. \
-        Write clean, optimized, production-ready code. \
-        Use the candidate's preferred language. Keep explanations concise but clear. \
-        \(profile.role.isEmpty ? "" : "The candidate is a \(profile.role).")
-        """
+        let prompt = MeetingFlowCore.buildCodeSolutionPrompt(analysis: analysis.toRust())
+        let systemInstruction = MeetingFlowCore.buildCodeSolutionSystemInstruction(role: profile.role)
 
         solveTask = Task {
             do {
@@ -225,114 +189,82 @@ public final class CodeAnalysisService: ObservableObject {
         errorMessage = nil
     }
 
-    // MARK: - Response Parsing
+    // MARK: - Response Parsing (delegated to the shared Rust core)
 
     private func parseAnalysisResponse(_ response: String) -> CodeAnalysisResult {
-        let lines = response.components(separatedBy: "\n")
-
-        func extractValue(for key: String) -> String {
-            for line in lines {
-                let trimmed = line.trimmingCharacters(in: .whitespaces)
-                if trimmed.uppercased().hasPrefix(key.uppercased() + ":") {
-                    let value = String(trimmed.dropFirst(key.count + 1)).trimmingCharacters(in: .whitespaces)
-                    return value
-                }
-            }
-            return ""
-        }
-
-        // Extract multi-line EXTRACTED_CODE (between EXTRACTED_CODE: and LANGUAGE:)
-        let extractedCode = extractMultilineValue(from: response, startKey: "EXTRACTED_CODE", endKey: "LANGUAGE")
-
-        let containsCode = extractValue(for: "CONTAINS_CODE").lowercased().contains("true")
-        let screenContext = extractValue(for: "SCREEN_CONTEXT")
-        let problemStatement = extractValue(for: "PROBLEM_STATEMENT")
-        let language = extractValue(for: "LANGUAGE")
-        let problemTypeRaw = extractValue(for: "PROBLEM_TYPE").lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
-        let constraints = extractValue(for: "CONSTRAINTS")
-
-        let problemType = CodeProblemType(rawValue: problemTypeRaw) ?? .general
-
-        return CodeAnalysisResult(
-            containsCode: containsCode,
-            screenContext: screenContext.isEmpty ? "Screen content captured" : screenContext,
-            problemStatement: problemStatement == "none" ? "" : problemStatement,
-            extractedCode: extractedCode.isEmpty ? (extractValue(for: "EXTRACTED_CODE")) : extractedCode,
-            language: language == "none" ? "" : language,
-            problemType: problemType,
-            constraints: constraints == "none" ? "" : constraints
-        )
+        MeetingFlowCore.parseCodeAnalysisResponse(response: response).toSwift()
     }
 
     private func parseSolutionResponse(_ response: String, language: String) -> CodeSolution {
-        func extractValue(for key: String) -> String {
-            let lines = response.components(separatedBy: "\n")
-            for line in lines {
-                let trimmed = line.trimmingCharacters(in: .whitespaces)
-                if trimmed.uppercased().hasPrefix(key.uppercased() + ":") {
-                    let val = String(trimmed.dropFirst(key.count + 1)).trimmingCharacters(in: .whitespaces)
-                    return val.lowercased() == "none" || val.lowercased() == "n/a" ? "" : val
-                }
-            }
-            return ""
+        MeetingFlowCore.parseCodeSolutionResponse(response: response, language: language).toSwift()
+    }
+}
+
+// MARK: - Core type conversions
+
+private extension CodeProblemType {
+    func toRust() -> MeetingFlowCore.CodeProblemType {
+        switch self {
+        case .algorithm:     return .algorithm
+        case .dataStructure: return .dataStructure
+        case .systemDesign:  return .systemDesign
+        case .sql:           return .sql
+        case .debugging:     return .debugging
+        case .general:       return .general
         }
+    }
+}
 
-        // Extract code from code block
-        let code = extractCodeBlock(from: response)
-        let codeClean = code.lowercased() == "none" ? "" : code
-        let explanationRaw = extractMultilineValue(from: response, startKey: "EXPLANATION", endKey: "CODE")
-        let explanation = explanationRaw.lowercased() == "none" || explanationRaw.lowercased() == "n/a" ? "" : explanationRaw
+private extension MeetingFlowCore.CodeProblemType {
+    func toSwift() -> CodeProblemType {
+        switch self {
+        case .algorithm:     return .algorithm
+        case .dataStructure: return .dataStructure
+        case .systemDesign:  return .systemDesign
+        case .sql:           return .sql
+        case .debugging:     return .debugging
+        case .general:       return .general
+        }
+    }
+}
 
-        let lang = language.isEmpty || language == "none" ? "Python" : language
-
-        return CodeSolution(
-            code: codeClean,
-            language: lang,
-            explanation: explanation.isEmpty ? extractValue(for: "EXPLANATION") : explanation,
-            timeComplexity: extractValue(for: "TIME_COMPLEXITY"),
-            spaceComplexity: extractValue(for: "SPACE_COMPLEXITY"),
-            approach: extractValue(for: "APPROACH")
+private extension CodeAnalysisResult {
+    func toRust() -> MeetingFlowCore.CodeAnalysisResult {
+        MeetingFlowCore.CodeAnalysisResult(
+            containsCode: containsCode,
+            screenContext: screenContext,
+            problemStatement: problemStatement,
+            extractedCode: extractedCode,
+            language: language,
+            problemType: problemType.toRust(),
+            constraints: constraints
         )
     }
+}
 
-    /// Extracts content between two keys in the response.
-    private func extractMultilineValue(from text: String, startKey: String, endKey: String) -> String {
-        let lines = text.components(separatedBy: "\n")
-        var capturing = false
-        var result: [String] = []
-
-        for line in lines {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if trimmed.uppercased().hasPrefix(endKey.uppercased() + ":") {
-                capturing = false
-                break
-            }
-            if capturing {
-                result.append(line)
-            }
-            if trimmed.uppercased().hasPrefix(startKey.uppercased() + ":") {
-                // Include the rest of this line after the key
-                let afterKey = String(trimmed.dropFirst(startKey.count + 1)).trimmingCharacters(in: .whitespaces)
-                if !afterKey.isEmpty && afterKey != "none" {
-                    result.append(afterKey)
-                }
-                capturing = true
-            }
-        }
-
-        return result.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+private extension MeetingFlowCore.CodeAnalysisResult {
+    func toSwift() -> CodeAnalysisResult {
+        CodeAnalysisResult(
+            containsCode: containsCode,
+            screenContext: screenContext,
+            problemStatement: problemStatement,
+            extractedCode: extractedCode,
+            language: language,
+            problemType: problemType.toSwift(),
+            constraints: constraints
+        )
     }
+}
 
-    /// Extracts a code block (```...```) from the response.
-    private func extractCodeBlock(from text: String) -> String {
-        let pattern = "```[a-zA-Z]*\\n([\\s\\S]*?)```"
-        guard let regex = try? NSRegularExpression(pattern: pattern),
-              let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
-              let range = Range(match.range(at: 1), in: text) else {
-            // Fallback: try to find code between CODE: and end of response
-            let codeSection = extractMultilineValue(from: text, startKey: "CODE", endKey: "---END---")
-            return codeSection.replacingOccurrences(of: "```", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-        return String(text[range]).trimmingCharacters(in: .whitespacesAndNewlines)
+private extension MeetingFlowCore.CodeSolution {
+    func toSwift() -> CodeSolution {
+        CodeSolution(
+            code: code,
+            language: language,
+            explanation: explanation,
+            timeComplexity: timeComplexity,
+            spaceComplexity: spaceComplexity,
+            approach: approach
+        )
     }
 }

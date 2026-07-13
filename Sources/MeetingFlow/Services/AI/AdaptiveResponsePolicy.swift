@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(MeetingFlowCore)
+import MeetingFlowCore   // Shared Rust core (UniFFI) — canonical policy resolution
+#endif
 
 public enum AdaptiveResponseBand: Int, Sendable, Hashable, Comparable {
     case micro
@@ -72,6 +75,44 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
             allowsMultipleParagraphs ? "multi-paragraph" : "single-paragraph"
         ].joined(separator: "|")
     }
+
+    #if canImport(MeetingFlowCore)
+
+    // The band/budget/hint decision tree lives in the shared Rust core
+    // (adaptive_response_policy.rs); this branch only converts types. The
+    // struct's derived properties (topP, cacheVariantKey, …) match the
+    // core's derivations by construction.
+
+    public static func resolve(for turn: ConversationTurn, profile: UserProfile) -> AdaptiveResponsePolicy {
+        let core = MeetingFlowCore.resolveAdaptivePolicy(
+            turn: turn.toRust(),
+            profile: profile.toRust(),
+            speechLanguageCode: WhisperModelResolver.currentLanguageCode()
+        )
+        return AdaptiveResponsePolicy(
+            utteranceIntent: core.utteranceIntent.toSwift(),
+            band: core.band.toAdaptiveBand(),
+            minSentences: Int(core.minSentences),
+            maxSentences: Int(core.maxSentences),
+            minWords: Int(core.minWords),
+            maxWords: Int(core.maxWords),
+            maxOutputTokens: Int(core.maxOutputTokens),
+            prefersBullets: core.prefersBullets,
+            allowsMultipleParagraphs: core.allowsMultipleParagraphs,
+            shouldLeadWithDirectAnswer: core.shouldLeadWithDirectAnswer,
+            speakabilityHint: core.speakabilityHint
+        )
+    }
+
+    public static func isRolePlay(_ text: String) -> Bool {
+        MeetingFlowCore.isRolePlay(text: text)
+    }
+
+    public static func isReflectiveFollowUp(_ text: String) -> Bool {
+        MeetingFlowCore.isReflectiveFollowUp(text: text)
+    }
+
+    #else
 
     public static func resolve(for turn: ConversationTurn, profile: UserProfile) -> AdaptiveResponsePolicy {
         let context = AdaptiveResponsePolicyContext(turn: turn, profile: profile)
@@ -350,24 +391,40 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
             return true
         }
 
+        // Greetings match on word boundaries: substring matching would flag any
+        // text containing "hi" or "hey" inside a word ("this", "architecture").
+        let greetings = ["hello", "hi", "hey", "thanks", "thank you"]
+        if greetings.contains(where: { containsWordPhrase(text, $0) }) {
+            return true
+        }
+
         let phrases = [
             "can you hear me",
             "hear me properly",
             "are you there",
-            "hello",
-            "hi",
-            "hey",
             "good morning",
             "good afternoon",
             "good evening",
-            "thank you",
-            "thanks",
             "tea or coffee",
             "grab a tea",
             "grab a coffee"
         ]
 
         return phrases.contains { text.contains($0) }
+    }
+
+    private static func containsWordPhrase(_ text: String, _ phrase: String) -> Bool {
+        let words = text.split { !$0.isLetter && !$0.isNumber }.map(String.init)
+        let phraseWords = phrase.split(separator: " ").map(String.init)
+        guard !phraseWords.isEmpty, words.count >= phraseWords.count else {
+            return false
+        }
+        for start in 0...(words.count - phraseWords.count) {
+            if Array(words[start..<(start + phraseWords.count)]) == phraseWords {
+                return true
+            }
+        }
+        return false
     }
 
     private static func isShortPrompt(_ text: String, wordCount: Int, category: QuestionCategory) -> Bool {
@@ -410,7 +467,11 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
     private static func wordCount(in text: String) -> Int {
         text.split { $0.isWhitespace || $0.isNewline }.count
     }
+
+    #endif
 }
+
+#if !canImport(MeetingFlowCore)
 
 private struct AdaptiveResponsePolicyContext {
     let turn: ConversationTurn
@@ -533,3 +594,5 @@ private let tokenBudgets: [ResponseLength: [AdaptiveResponseBand: Int]] = [
         .expanded: 960
     ]
 ]
+
+#endif

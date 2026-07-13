@@ -1,22 +1,5 @@
 import Foundation
-
-private struct FollowUpGenerationEnvelope: Decodable {
-    let suggestions: [FollowUpGenerationItem]
-}
-
-private struct FollowUpGenerationItem: Decodable {
-    let question: String
-    let answer: String
-}
-
-private struct SilenceSuggestionEnvelope: Decodable {
-    let suggestions: [SilenceSuggestionItem]
-}
-
-private struct SilenceSuggestionItem: Decodable {
-    let text: String
-    let kind: SilenceSuggestion.Kind
-}
+import MeetingFlowCore   // Shared Rust core — prefetch prompts + response parsing
 
 private struct FollowUpSuggestionCacheEntry {
     let suggestions: [String]
@@ -277,15 +260,15 @@ public actor PrefetchManager {
         let snapshot = FollowUpContextAnalyzer.snapshot(from: history)
 
         do {
-            let prompt = buildGenerationPrompt(
-                snapshot: snapshot,
-                profile: profile,
-                maxResults: AppConfig.prefetchMaxConcurrent
+            let prompt = MeetingFlowCore.buildFollowUpGenerationPrompt(
+                snapshot: snapshot.toRust(),
+                profile: profile.toRust(),
+                maxResults: UInt32(AppConfig.prefetchMaxConcurrent)
             )
 
             let response = try await apiClient.generateResponse(
                 prompt: prompt,
-                systemInstruction: generationSystemInstruction(profile: profile),
+                systemInstruction: MeetingFlowCore.followUpGenerationSystemInstruction(profile: profile.toRust()),
                 model: AppConfig.followUpGenerationModel,
                 temperature: 0.2,
                 maxOutputTokens: AppConfig.followUpGenerationMaxOutputTokens
@@ -293,9 +276,9 @@ public actor PrefetchManager {
 
             try Task.checkCancellation()
 
-            let generated = parseGeneratedFollowUps(response)
+            let generated = MeetingFlowCore.parseGeneratedFollowUps(response: response)
             let effectiveItems = generated.isEmpty
-                ? fallbackSuggestions.map { FollowUpGenerationItem(question: $0, answer: "") }
+                ? fallbackSuggestions.map { MeetingFlowCore.FollowUpGenerationItem(question: $0, answer: "") }
                 : Array(generated.prefix(AppConfig.prefetchMaxConcurrent))
             latestSuggestions = effectiveItems.map(\.question)
 
@@ -350,21 +333,22 @@ public actor PrefetchManager {
         maxResults: Int
     ) async throws -> [SilenceSuggestion] {
         let start = Date()
-        let prompt = buildSilenceGenerationPrompt(
-            snapshot: snapshot,
-            profile: profile,
-            maxResults: maxResults
+        let prompt = MeetingFlowCore.buildSilenceGenerationPrompt(
+            snapshot: snapshot.toRust(),
+            profile: profile.toRust(),
+            maxResults: UInt32(maxResults)
         )
 
         let response = try await apiClient.generateResponse(
             prompt: prompt,
-            systemInstruction: generationSystemInstruction(profile: profile),
+            systemInstruction: MeetingFlowCore.followUpGenerationSystemInstruction(profile: profile.toRust()),
             model: AppConfig.followUpGenerationModel,
             temperature: 0.2,
             maxOutputTokens: AppConfig.followUpGenerationMaxOutputTokens
         )
 
-        let generated = parseGeneratedSilenceSuggestions(response)
+        let generated = MeetingFlowCore.parseGeneratedSilenceSuggestions(response: response)
+            .map { $0.toSwift() }
             .filter { !$0.text.isEmpty }
 
         let elapsed = Int(Date().timeIntervalSince(start) * 1000)
@@ -398,204 +382,6 @@ public actor PrefetchManager {
             }
             return first
         }
-    }
-
-    private func buildSilenceGenerationPrompt(
-        snapshot: FollowUpContextSnapshot,
-        profile: UserProfile,
-        maxResults: Int
-    ) -> String {
-        let recentHistory = snapshot.recentTurns
-            .map(\.promptRepresentation)
-            .joined(separator: "\n")
-
-        var profileLines = [
-            "Meeting Type: \(profile.meetingType.displayName)",
-            "Role: \(profile.role)",
-            "Industry: \(profile.industry)",
-            "Experience Level: \(profile.experienceLevel)",
-            "CandidateHasSpoken: \(snapshot.hasCandidateParticipation ? "yes" : "no")"
-        ]
-
-        if !profile.companyName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            profileLines.append("Company: \(profile.companyName)")
-        }
-        if !snapshot.anchorTerms.isEmpty {
-            profileLines.append("Current Topic Hints: \(snapshot.anchorTerms.prefix(4).joined(separator: ", "))")
-        }
-
-        let directive = profile.meetingType == .interview
-            ? "Generate exactly \(maxResults) short candidate questions the user could naturally ask next."
-            : "Generate up to \(maxResults) natural next utterances for the user. Each suggestion may be a reply, clarification, or question."
-
-        let kindRule = profile.meetingType == .interview
-            ? "- Every suggestion kind must be `question`."
-            : "- Pick the most natural kind for the moment: `reply`, `clarification`, or `question`."
-
-        return """
-        \(directive)
-
-        Requirements:
-        - Base every suggestion on the actual conversation context below.
-        - Use the latest meaningful turn as the main anchor.
-        - If the candidate has not spoken yet, return an empty array.
-        - If the context is too thin, return fewer suggestions or an empty array instead of generic filler.
-        - Only include details that are present in the conversation or profile.
-        - Keep each suggestion short, natural, and specific.
-        \(kindRule)
-
-        Return strict JSON only:
-        {"suggestions":[{"text":"...","kind":"reply|clarification|question"}]}
-
-        Active Profile:
-        \(profileLines.joined(separator: "\n"))
-
-        Focus Turn Speaker: \(snapshot.focusTurn?.speaker.rawValue ?? "unknown")
-        Focus Turn Category: \(snapshot.categoryHint.rawValue)
-        Focus Turn: \(snapshot.focusTurn?.text ?? "No focus turn.")
-
-        Recent Conversation:
-        \(recentHistory.isEmpty ? "No recent history." : recentHistory)
-        """
-    }
-
-    private func buildGenerationPrompt(
-        snapshot: FollowUpContextSnapshot,
-        profile: UserProfile,
-        maxResults: Int
-    ) -> String {
-        let recentHistory = snapshot.recentTurns
-            .map(\.promptRepresentation)
-            .joined(separator: "\n")
-
-        var profileLines = [
-            "Meeting Type: \(profile.meetingType.displayName)",
-            "Role: \(profile.role)",
-            "Industry: \(profile.industry)",
-            "Experience Level: \(profile.experienceLevel)",
-        ]
-
-        if !profile.companyName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            profileLines.append("Company: \(profile.companyName)")
-        }
-        if !profile.extraContext.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            profileLines.append("Extra Context: \(condensed(profile.extraContext, limit: 220))")
-        }
-        if !profile.jobDescription.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            profileLines.append("Job Context: \(condensed(profile.jobDescription, limit: 260))")
-        }
-        if !snapshot.anchorTerms.isEmpty {
-            profileLines.append("Current Topic Hints: \(snapshot.anchorTerms.prefix(4).joined(separator: ", "))")
-        }
-
-        return """
-        Generate exactly \(maxResults) follow-up questions the user could naturally ask next in this real conversation.
-
-        Requirements:
-        - Base every question on the actual conversation context below.
-        - Do not use random generic question-bank items unless the context is genuinely thin.
-        - Questions must be short, natural, and specific.
-        - Fit the active meeting type.
-        - Avoid repeating the same topic.
-        - Only include details that are present in the conversation or profile.
-        - Use the latest meaningful turn as the main anchor.
-        - If the context is too thin, return fewer questions instead of generic filler.
-
-        Return strict JSON only:
-        {"suggestions":[{"question":"...","answer":""}]}
-
-        Active Profile:
-        \(profileLines.joined(separator: "\n"))
-
-        Focus Turn Speaker: \(snapshot.focusTurn?.speaker.rawValue ?? "unknown")
-        Focus Turn Category: \(snapshot.categoryHint.rawValue)
-        Focus Turn: \(snapshot.focusTurn?.text ?? "No focus turn.")
-
-        Recent Conversation:
-        \(recentHistory.isEmpty ? "No recent history." : recentHistory)
-        """
-    }
-
-    private func generationSystemInstruction(profile: UserProfile) -> String {
-        let brevityHint: String
-        switch profile.length {
-        case .concise:
-            brevityHint = "Keep suggested answers compact and easy to say aloud. Default to 1-2 short sentences unless the prompt clearly needs more."
-        case .detailed:
-            brevityHint = "Keep suggested answers focused and natural. Give enough context to be useful, but avoid long paragraphs."
-        case .comprehensive:
-            brevityHint = "Stay complete when needed, but do not over-answer short or social prompts."
-        }
-
-        return """
-        You generate grounded follow-up questions for a live \(profile.meetingType.displayName.lowercased()) conversation.
-        Prefer the most recent discussion topic, constraints, decisions, tools, goals, blockers, and metrics.
-        Match a \(profile.tone.displayName.lowercased()) speaking style.
-        \(brevityHint)
-        Keep output compact and return valid JSON only.
-        """
-    }
-
-    private func parseGeneratedFollowUps(_ response: String) -> [FollowUpGenerationItem] {
-        guard let jsonData = extractJSONObject(from: response) else { return [] }
-
-        do {
-            let envelope = try JSONDecoder().decode(FollowUpGenerationEnvelope.self, from: jsonData)
-            return envelope.suggestions.compactMap { item in
-                let question = sanitize(item.question, maxLength: 140)
-                let answer = sanitize(item.answer, maxLength: 280)
-                guard !question.isEmpty else { return nil }
-                return FollowUpGenerationItem(question: question, answer: answer)
-            }
-        } catch {
-            AppLogger.logError(error, context: "PrefetchManager.parseGeneratedFollowUps", logger: AppLogger.cache)
-            return []
-        }
-    }
-
-    private func parseGeneratedSilenceSuggestions(_ response: String) -> [SilenceSuggestion] {
-        guard let jsonData = extractJSONObject(from: response) else { return [] }
-
-        do {
-            let envelope = try JSONDecoder().decode(SilenceSuggestionEnvelope.self, from: jsonData)
-            return envelope.suggestions.compactMap { item in
-                let text = sanitize(item.text, maxLength: 140)
-                guard !text.isEmpty else { return nil }
-                return SilenceSuggestion(text: text, kind: item.kind)
-            }
-        } catch {
-            AppLogger.logError(error, context: "PrefetchManager.parseGeneratedSilenceSuggestions", logger: AppLogger.cache)
-            return []
-        }
-    }
-
-    private func extractJSONObject(from text: String) -> Data? {
-        guard let start = text.firstIndex(of: "{"),
-              let end = text.lastIndex(of: "}")
-        else {
-            return nil
-        }
-
-        let jsonText = String(text[start...end])
-        return jsonText.data(using: .utf8)
-    }
-
-    private func sanitize(_ text: String, maxLength: Int) -> String {
-        let cleaned = text
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .replacingOccurrences(of: "\n", with: " ")
-        guard cleaned.count > maxLength else { return cleaned }
-        return String(cleaned.prefix(maxLength)).trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private func condensed(_ text: String, limit: Int) -> String {
-        let flattened = text
-            .components(separatedBy: .newlines)
-            .joined(separator: " ")
-            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard flattened.count > limit else { return flattened }
-        return String(flattened.prefix(limit)).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private func pruneSuggestionCache() {

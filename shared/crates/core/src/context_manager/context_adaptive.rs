@@ -295,24 +295,39 @@ fn is_micro_prompt(text: &str, word_count: usize, category: QuestionCategory) ->
     if word_count <= 3 {
         return true;
     }
+    // Greetings match on word boundaries: substring matching would flag any
+    // text containing "hi" or "hey" inside a word ("this", "architecture").
+    if ["hello", "hi", "hey", "thanks", "thank you"]
+        .iter()
+        .any(|g| contains_word_phrase(text, g))
+    {
+        return true;
+    }
     [
         "can you hear me",
         "hear me properly",
         "are you there",
-        "hello",
-        "hi",
-        "hey",
         "good morning",
         "good afternoon",
         "good evening",
-        "thank you",
-        "thanks",
         "tea or coffee",
         "grab a tea",
         "grab a coffee",
     ]
     .iter()
     .any(|p| text.contains(p))
+}
+
+fn contains_word_phrase(text: &str, phrase: &str) -> bool {
+    let words: Vec<&str> = text
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    let phrase_words: Vec<&str> = phrase.split_whitespace().collect();
+    !phrase_words.is_empty()
+        && words
+            .windows(phrase_words.len())
+            .any(|w| w == phrase_words.as_slice())
 }
 
 fn is_short_prompt(text: &str, word_count: usize, category: QuestionCategory) -> bool {

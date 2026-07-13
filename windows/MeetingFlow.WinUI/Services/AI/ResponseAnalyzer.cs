@@ -114,73 +114,26 @@ public sealed class ResponseAnalyzer
         }
     }
 
-    private bool DetermineFollowUpPotential(TranscriptionEnvelope envelope)
-    {
-        // Categories that naturally invite follow-ups
-        return envelope.Category switch
-        {
-            QuestionCategory.Behavioral => true,
-            QuestionCategory.Technical => true,
-            QuestionCategory.Situational => true,
-            QuestionCategory.CaseStudy => true,
-            QuestionCategory.SystemDesign => true,
-            QuestionCategory.SmallTalk => false,
-            _ => false
-        };
-    }
+    // The strategic-signal decisions live in the shared Rust core
+    // (response_analyzer.rs) — identical on macOS.
 
-    private bool ShouldUseLiveAI(TranscriptionEnvelope envelope)
-    {
-        // Determine if caching is suitable or if we need live AI response
-        return envelope.Intent switch
-        {
-            UtteranceIntent.Question => true,
-            UtteranceIntent.Statement => false,
-            UtteranceIntent.Filler => false,
-            UtteranceIntent.Acknowledgement => false,
-            _ => true
-        };
-    }
+    private bool DetermineFollowUpPotential(TranscriptionEnvelope envelope) =>
+        uniffi.meeting_flow_core.MeetingFlowCoreMethods.HasFollowUpPotential(
+            (envelope.Category ?? QuestionCategory.Unknown).ToCoreCategory());
 
-    private double SelectTemperatureForAnalysis(TranscriptionEnvelope envelope)
-    {
-        // Adjust temperature based on question type
-        return envelope.Category switch
-        {
-            QuestionCategory.Technical => 0.3, // Lower for technical precision
-            QuestionCategory.SystemDesign => 0.35,
-            QuestionCategory.CaseStudy => 0.4,
-            QuestionCategory.Behavioral => 0.45,
-            QuestionCategory.RolePlay => 0.6, // Higher for creative role plays
-            QuestionCategory.SmallTalk => 0.5,
-            _ => AppConfig.GenerationTemperature
-        };
-    }
+    private bool ShouldUseLiveAI(TranscriptionEnvelope envelope) =>
+        uniffi.meeting_flow_core.MeetingFlowCoreMethods.RequiresLiveAi(
+            (envelope.Intent ?? UtteranceIntent.Unknown).ToCoreIntent());
 
-    private int EstimateTokenCount(string text)
-    {
-        // Rough estimate: ~4 characters per token
-        return (text.Length / 4) + 1;
-    }
+    private double SelectTemperatureForAnalysis(TranscriptionEnvelope envelope) =>
+        uniffi.meeting_flow_core.MeetingFlowCoreMethods.SuggestedTemperature(
+            (envelope.Category ?? QuestionCategory.Unknown).ToCoreCategory());
 
-    private double CalculateContextRelevance(string question, string? context)
-    {
-        if (string.IsNullOrWhiteSpace(context))
-            return 0.0;
+    private int EstimateTokenCount(string text) =>
+        uniffi.meeting_flow_core.MeetingFlowCoreMethods.EstimateTokenCount(text);
 
-        // Simple keyword overlap scoring
-        var questionWords = question.ToLowerInvariant().Split(new[] { ' ', '.', ',', '?', '!' }, StringSplitOptions.RemoveEmptyEntries);
-        var contextWords = context.ToLowerInvariant().Split(new[] { ' ', '.', ',', '?', '!' }, StringSplitOptions.RemoveEmptyEntries);
-
-        int matches = 0;
-        foreach (var qWord in questionWords)
-        {
-            if (Array.Exists(contextWords, w => w == qWord))
-                matches++;
-        }
-
-        return (double)matches / questionWords.Length;
-    }
+    private double CalculateContextRelevance(string question, string? context) =>
+        uniffi.meeting_flow_core.MeetingFlowCoreMethods.ContextRelevance(question, context);
 
     private bool DetectLanguageShift(TranscriptionEnvelope envelope)
     {

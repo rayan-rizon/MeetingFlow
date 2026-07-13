@@ -1,4 +1,5 @@
 import Foundation
+import MeetingFlowCore   // Shared Rust core — transcript post-processing
 
 extension STTService {
     func processedTranscriptionText(from envelope: TranscriptionEnvelope) -> String? {
@@ -12,45 +13,26 @@ extension STTService {
         return processedText
     }
 
+    // Hallucination filtering, lexicon casing, and technical-term detection
+    // live in the shared Rust core (transcript_post_processing.rs).
+
     private func isBlockedWhisperHallucination(_ text: String, userLangCode: String) -> Bool {
-        guard userLangCode == "en" else { return false }
-
-        let hallucinationBlocklist: Set<String> = [
-            "thanks for watching", "thanks for listening",
-            "please subscribe", "subtitles by", "subscribe",
-            "the end", "silence",
-            "thank you for watching", "see you next time",
-            "like and subscribe", "music", "applause",
-            "subtitles by the amara.org community"
-        ]
-        let stripped = text
-            .lowercased()
-            .replacingOccurrences(of: ".", with: "")
-            .replacingOccurrences(of: ",", with: "")
-            .trimmingCharacters(in: .whitespaces)
-
-        if hallucinationBlocklist.contains(stripped) {
+        let blocked = MeetingFlowCore.isBlockedWhisperHallucination(
+            text: text,
+            userLangCode: userLangCode
+        )
+        if blocked {
             AppLogger.stt.info("🚫 Filtered Whisper hallucination (\(text.count, privacy: .public) chars)")
-            return true
         }
-
-        return false
+        return blocked
     }
 
     func likelyTechnicalTranscript(_ text: String) -> Bool {
         let analysis = QuestionClassifier.shared.analyze(text)
-        let category = analysis.category
-        if isTechnicalQuestionCategory(category) {
+        if isTechnicalQuestionCategory(analysis.category) {
             return true
         }
-
-        let lower = text.lowercased()
-        let keywords = [
-            "api", "sdk", "algorithm", "latency", "database", "swiftui",
-            "whisper", "openai", "gemini", "screencapturekit", "xcode",
-            "architecture", "microservice", "cache", "protocol"
-        ]
-        return keywords.contains(where: lower.contains)
+        return MeetingFlowCore.transcriptMentionsTechnicalTerms(text: text)
     }
 
     private func isTechnicalQuestionCategory(_ category: QuestionCategory) -> Bool {
@@ -58,86 +40,10 @@ extension STTService {
     }
 
     func postProcessTranscript(_ text: String) -> String {
-        var output = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !output.isEmpty else { return output }
-
-        for (needle, replacement) in transcriptionLexicon().sorted(by: { $0.key.count > $1.key.count }) {
-            let escaped = NSRegularExpression.escapedPattern(for: needle)
-            let pattern = "(?i)\\b\(escaped)\\b"
-            guard let regex = try? NSRegularExpression(pattern: pattern) else { continue }
-
-            let range = NSRange(output.startIndex..<output.endIndex, in: output)
-            output = regex.stringByReplacingMatches(in: output, range: range, withTemplate: replacement)
-        }
-
-        return output
-    }
-
-    private func transcriptionLexicon() -> [String: String] {
-        var lexicon: [String: String] = [
-            "api": "API",
-            "sdk": "SDK",
-            "ui": "UI",
-            "ux": "UX",
-            "ios": "iOS",
-            "ipados": "iPadOS",
-            "macos": "macOS",
-            "swift": "Swift",
-            "swift ui": "SwiftUI",
-            "swiftui": "SwiftUI",
-            "uikit": "UIKit",
-            "appkit": "AppKit",
-            "open ai": "OpenAI",
-            "openai": "OpenAI",
-            "gpt": "GPT",
-            "gemini": "Gemini",
-            "whisper": "Whisper",
-            "whisper kit": "WhisperKit",
-            "whisperkit": "WhisperKit",
-            "screen capture kit": "ScreenCaptureKit",
-            "screencapturekit": "ScreenCaptureKit",
-            "xcode": "Xcode",
-            "json": "JSON",
-            "http": "HTTP",
-            "https": "HTTPS",
-            "tcp": "TCP",
-            "udp": "UDP",
-            "grpc": "gRPC",
-            "sql": "SQL",
-            "aws": "AWS",
-            "gcp": "GCP",
-        ]
-
-        let profile = ProfileManager.shared.activeProfile
-        let profileTerms = [
-            profile.companyName,
-            profile.role,
-            profile.industry,
-            profile.profileName,
-        ]
-
-        for term in profileTerms where !term.isEmpty {
-            lexicon[term.lowercased()] = term
-        }
-
-        for token in extractSpecialTerms(from: profile.extraContext + " " + profile.jobDescription + " " + profile.jobPostURL) {
-            lexicon[token.lowercased()] = token
-        }
-
-        return lexicon
-    }
-
-    private func extractSpecialTerms(from text: String) -> Set<String> {
-        let separators = CharacterSet.alphanumerics.inverted.subtracting(CharacterSet(charactersIn: "+#.-_/"))
-        let tokens = text.components(separatedBy: separators)
-
-        return Set(tokens.filter { token in
-            guard token.count >= 2 else { return false }
-            return token.contains(where: \.isUppercase) ||
-                token.contains(where: \.isNumber) ||
-                token.contains("+") ||
-                token.contains("#")
-        })
+        MeetingFlowCore.postProcessTranscript(
+            text: text,
+            profile: ProfileManager.shared.activeProfile.toRust()
+        )
     }
 
     func currentTranscriptionEngine() -> TranscriptionEngine {

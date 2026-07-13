@@ -68,17 +68,9 @@ public sealed class CodeAnalysisService
     /// </summary>
     public async Task<CodeAnalysisResult> AnalyzeScreenshotAsync(string imageBase64, CancellationToken ct = default)
     {
-        const string prompt = """
-            Analyze this screenshot and respond in exactly this format (no other text):
-
-            CONTAINS_CODE: yes/no
-            LANGUAGE: <language or "none">
-            PROBLEM_TYPE: algorithm/data_structure/system_design/database/frontend/general/none
-            PROBLEM_STATEMENT: <concise statement or "none">
-            EXTRACTED_CODE: <code block or "none">
-            CONSTRAINTS: <constraints or "none">
-            SCREEN_CONTEXT: <1-2 sentence summary of what is visible on screen>
-            """;
+        // Prompt and parsing live in the shared Rust core (code_analysis.rs) —
+        // identical to macOS (true/false + sql/debugging taxonomy).
+        var prompt = uniffi.meeting_flow_core.MeetingFlowCoreMethods.BuildCodeAnalysisPrompt();
 
         try
         {
@@ -102,24 +94,9 @@ public sealed class CodeAnalysisService
             return null;
         }
 
-        var prompt = $"""
-            You are an expert competitive programmer. Solve this coding problem optimally.
-
-            Problem: {analysis.ProblemStatement}
-            Language: {(string.IsNullOrEmpty(analysis.Language) ? "Python" : analysis.Language)}
-            {(string.IsNullOrEmpty(analysis.ExtractedCode) || analysis.ExtractedCode == "none" ? "" : $"Existing code:\n{analysis.ExtractedCode}")}
-            {(string.IsNullOrEmpty(analysis.Constraints) || analysis.Constraints == "none" ? "" : $"Constraints: {analysis.Constraints}")}
-
-            Respond in exactly this format:
-            APPROACH: <brief strategy description>
-            TIME_COMPLEXITY: <e.g. O(n log n)>
-            SPACE_COMPLEXITY: <e.g. O(n)>
-            CODE:
-            <solution code here>
-            EXPLANATION: <1-2 sentence explanation of the key insight>
-            """;
-
-        const string system = "You are an expert software engineer and competitive programmer. Provide clean, optimal, production-ready code with clear complexity analysis.";
+        var prompt = uniffi.meeting_flow_core.MeetingFlowCoreMethods.BuildCodeSolutionPrompt(ToCoreResult(analysis));
+        var system = uniffi.meeting_flow_core.MeetingFlowCoreMethods.BuildCodeSolutionSystemInstruction(
+            ProfileManager.Shared.ActiveProfile.Role ?? string.Empty);
 
         try
         {
@@ -135,15 +112,8 @@ public sealed class CodeAnalysisService
 
     // ── HTTP Helpers ──────────────────────────────────────────
 
-    private static async Task<string> CallVisionAsync(string prompt, string imageBase64, string model, double temperature, int maxTokens, CancellationToken ct)
+    private static Task<string> CallVisionAsync(string prompt, string imageBase64, string model, double temperature, int maxTokens, CancellationToken ct)
     {
-        var token = await SupabaseService.Shared.GetAccessTokenAsync(forceRefresh: false);
-        var request = new HttpRequestMessage(HttpMethod.Post, ProxyUrl);
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        request.Headers.Add("apikey", SupabaseService.GetAnonKeyValue());
-        request.Headers.Add("x-request-type", "gemini_vision");
-        request.Headers.Add("x-model", model);
-
         var body = new
         {
             prompt,
@@ -152,24 +122,11 @@ public sealed class CodeAnalysisService
             temperature,
             max_output_tokens = maxTokens
         };
-        request.Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
-
-        using var response = await Http.SendAsync(request, ct);
-        response.EnsureSuccessStatusCode();
-
-        var json = JsonSerializer.Deserialize<JsonElement>(await response.Content.ReadAsStringAsync(ct));
-        return ExtractText(json);
+        return SendProxyRequestAsync("gemini_vision", model, JsonSerializer.Serialize(body), ct);
     }
 
-    private static async Task<string> CallGenerateAsync(string prompt, string system, string model, double temperature, int maxTokens, CancellationToken ct)
+    private static Task<string> CallGenerateAsync(string prompt, string system, string model, double temperature, int maxTokens, CancellationToken ct)
     {
-        var token = await SupabaseService.Shared.GetAccessTokenAsync(forceRefresh: false);
-        var request = new HttpRequestMessage(HttpMethod.Post, ProxyUrl);
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        request.Headers.Add("apikey", SupabaseService.GetAnonKeyValue());
-        request.Headers.Add("x-request-type", "gemini_generate");
-        request.Headers.Add("x-model", model);
-
         var body = new
         {
             prompt,
@@ -177,7 +134,18 @@ public sealed class CodeAnalysisService
             temperature,
             max_output_tokens = maxTokens
         };
-        request.Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
+        return SendProxyRequestAsync("gemini_generate", model, JsonSerializer.Serialize(body), ct);
+    }
+
+    private static async Task<string> SendProxyRequestAsync(string requestType, string model, string bodyJson, CancellationToken ct)
+    {
+        var token = await SupabaseService.Shared.GetAccessTokenAsync(forceRefresh: false);
+        var request = new HttpRequestMessage(HttpMethod.Post, ProxyUrl);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        request.Headers.Add("apikey", SupabaseService.GetAnonKeyValue());
+        request.Headers.Add("x-request-type", requestType);
+        request.Headers.Add("x-model", model);
+        request.Content = new StringContent(bodyJson, Encoding.UTF8, "application/json");
 
         using var response = await Http.SendAsync(request, ct);
         response.EnsureSuccessStatusCode();
@@ -205,85 +173,60 @@ public sealed class CodeAnalysisService
 
     private static CodeAnalysisResult ParseAnalysisResponse(string raw)
     {
-        string Get(string key)
-        {
-            var pattern = $@"^{Regex.Escape(key)}:\s*(.+)$";
-            var match = Regex.Match(raw, pattern, RegexOptions.Multiline | RegexOptions.IgnoreCase);
-            return match.Success ? match.Groups[1].Value.Trim() : string.Empty;
-        }
-
-        var containsCode = Get("CONTAINS_CODE").StartsWith("yes", StringComparison.OrdinalIgnoreCase);
-        var language = Get("LANGUAGE");
-        var problemTypeStr = Get("PROBLEM_TYPE");
-        var problemStatement = Get("PROBLEM_STATEMENT");
-        var extractedCode = Get("EXTRACTED_CODE");
-        var constraints = Get("CONSTRAINTS");
-        var screenContext = Get("SCREEN_CONTEXT");
-
-        // Multi-line EXTRACTED_CODE: everything after "EXTRACTED_CODE: " until next ALL_CAPS field
-        var codeMatch = Regex.Match(raw, @"EXTRACTED_CODE:\s*\n?([\s\S]*?)(?=\n[A-Z_]+:|$)", RegexOptions.IgnoreCase);
-        if (codeMatch.Success)
-        {
-            var candidate = codeMatch.Groups[1].Value.Trim();
-            if (candidate.Length > extractedCode.Length)
-            {
-                extractedCode = candidate;
-            }
-        }
-
+        var core = uniffi.meeting_flow_core.MeetingFlowCoreMethods.ParseCodeAnalysisResponse(raw);
         return new CodeAnalysisResult
         {
-            ContainsCode = containsCode,
-            Language = language == "none" ? string.Empty : language,
-            ProblemType = ParseProblemType(problemTypeStr),
-            ProblemStatement = problemStatement == "none" ? string.Empty : problemStatement,
-            ExtractedCode = extractedCode == "none" ? string.Empty : extractedCode,
-            Constraints = constraints == "none" ? string.Empty : constraints,
-            ScreenContext = screenContext
+            ContainsCode = core.containsCode,
+            Language = core.language,
+            ProblemType = ToAppProblemType(core.problemType),
+            ProblemStatement = core.problemStatement,
+            ExtractedCode = core.extractedCode,
+            Constraints = core.constraints,
+            ScreenContext = core.screenContext
         };
     }
 
     private static CodeSolution ParseSolutionResponse(string raw, string language)
     {
-        string Get(string key)
-        {
-            var pattern = $@"^{Regex.Escape(key)}:\s*(.+)$";
-            var match = Regex.Match(raw, pattern, RegexOptions.Multiline | RegexOptions.IgnoreCase);
-            return match.Success ? match.Groups[1].Value.Trim() : string.Empty;
-        }
-
-        var approach = Get("APPROACH");
-        var timeComplexity = Get("TIME_COMPLEXITY");
-        var spaceComplexity = Get("SPACE_COMPLEXITY");
-        var explanation = Get("EXPLANATION");
-
-        // Extract code block between CODE: and EXPLANATION:
-        var codeMatch = Regex.Match(raw, @"CODE:\s*\n([\s\S]*?)(?=\n?EXPLANATION:|$)", RegexOptions.IgnoreCase);
-        var code = codeMatch.Success ? codeMatch.Groups[1].Value.Trim() : string.Empty;
-
-        // Strip markdown fences if present
-        code = Regex.Replace(code, @"^```\w*\n?", string.Empty, RegexOptions.Multiline).TrimStart('`').Trim();
-
+        var core = uniffi.meeting_flow_core.MeetingFlowCoreMethods.ParseCodeSolutionResponse(raw, language);
         return new CodeSolution
         {
-            Code = code,
-            Language = language,
-            Approach = approach,
-            TimeComplexity = timeComplexity,
-            SpaceComplexity = spaceComplexity,
-            Explanation = explanation
+            Code = core.code,
+            Language = core.language,
+            Approach = core.approach,
+            TimeComplexity = core.timeComplexity,
+            SpaceComplexity = core.spaceComplexity,
+            Explanation = core.explanation
         };
     }
 
-    private static CodeProblemType ParseProblemType(string raw)
-        => raw.ToLowerInvariant() switch
-        {
-            "algorithm"       => CodeProblemType.Algorithm,
-            "data_structure"  => CodeProblemType.DataStructure,
-            "system_design"   => CodeProblemType.SystemDesign,
-            "database"        => CodeProblemType.Database,
-            "frontend"        => CodeProblemType.Frontend,
-            "general"         => CodeProblemType.General,
-            _                 => CodeProblemType.Unknown
-        };
+    private static uniffi.meeting_flow_core.CodeAnalysisResult ToCoreResult(CodeAnalysisResult analysis) =>
+        new(
+            containsCode: analysis.ContainsCode,
+            screenContext: analysis.ScreenContext,
+            problemStatement: analysis.ProblemStatement,
+            extractedCode: analysis.ExtractedCode,
+            language: analysis.Language,
+            problemType: ToCoreProblemType(analysis.ProblemType),
+            constraints: analysis.Constraints);
+
+    // The core uses the macOS taxonomy (sql/debugging); the legacy WinUI enum
+    // keeps Database/Frontend/Unknown for UI compatibility.
+    private static CodeProblemType ToAppProblemType(uniffi.meeting_flow_core.CodeProblemType type) => type switch
+    {
+        uniffi.meeting_flow_core.CodeProblemType.Algorithm => CodeProblemType.Algorithm,
+        uniffi.meeting_flow_core.CodeProblemType.DataStructure => CodeProblemType.DataStructure,
+        uniffi.meeting_flow_core.CodeProblemType.SystemDesign => CodeProblemType.SystemDesign,
+        uniffi.meeting_flow_core.CodeProblemType.Sql => CodeProblemType.Database,
+        _ => CodeProblemType.General
+    };
+
+    private static uniffi.meeting_flow_core.CodeProblemType ToCoreProblemType(CodeProblemType type) => type switch
+    {
+        CodeProblemType.Algorithm => uniffi.meeting_flow_core.CodeProblemType.Algorithm,
+        CodeProblemType.DataStructure => uniffi.meeting_flow_core.CodeProblemType.DataStructure,
+        CodeProblemType.SystemDesign => uniffi.meeting_flow_core.CodeProblemType.SystemDesign,
+        CodeProblemType.Database => uniffi.meeting_flow_core.CodeProblemType.Sql,
+        _ => uniffi.meeting_flow_core.CodeProblemType.General
+    };
 }

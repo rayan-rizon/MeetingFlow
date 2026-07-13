@@ -1,5 +1,8 @@
 import Foundation
 import Combine
+#if canImport(MeetingFlowCore)
+import MeetingFlowCore   // Shared Rust core — scoring math and rolling window
+#endif
 
 // MARK: - SpeechConfidenceAnalyzer
 //
@@ -70,6 +73,54 @@ public final class SpeechConfidenceAnalyzer: ObservableObject {
             }
         }
     }
+
+    #if canImport(MeetingFlowCore)
+
+    // The lexicons, rolling window, and scoring live in the shared Rust core
+    // (speech_confidence.rs); this class only publishes the returned snapshot.
+
+    private let coach = MeetingFlowCore.SpeechConfidenceCoach()
+
+    /// Feed a completed candidate transcript segment and update scores.
+    public func analyze(segment: String, speakingDuration durationSeconds: Double? = nil) {
+        guard !segment.isEmpty else { return }
+
+        let snapshot = coach.analyze(segment: segment, durationSeconds: durationSeconds ?? 0)
+        apply(snapshot)
+
+        AppLogger.app.debug("""
+            ConfidenceAnalyzer: level=\(String(format: "%.2f", snapshot.confidenceLevel)) score=\(self.confidenceScore.rawValue) \
+            tip=\(self.actionableTip?.rawValue ?? "none")
+            """)
+    }
+
+    /// Reset state at the start of a new session.
+    public func reset() {
+        apply(coach.reset())
+    }
+
+    private func apply(_ snapshot: MeetingFlowCore.ConfidenceSnapshot) {
+        confidenceLevel = snapshot.confidenceLevel
+        fillerWordsPerMinute = snapshot.fillerWordsPerMinute
+        hedgingPhraseCount = Int(snapshot.hedgingPhraseCount)
+        hasEnoughData = snapshot.hasEnoughData
+
+        switch snapshot.score {
+        case .excellent:        confidenceScore = .excellent
+        case .confident:        confidenceScore = .confident
+        case .needsImprovement: confidenceScore = .needsImprovement
+        }
+
+        switch snapshot.actionableTip {
+        case .fillerWords: actionableTip = .fillerWords
+        case .hedging:     actionableTip = .hedging
+        case .tooFast:     actionableTip = .tooFast
+        case .tooSlow:     actionableTip = .tooSlow
+        case nil:          actionableTip = nil
+        }
+    }
+
+    #else
 
     // MARK: - Rolling Window
 
@@ -215,5 +266,5 @@ public final class SpeechConfidenceAnalyzer: ObservableObject {
         actionableTip      = nil
     }
 
-
+    #endif
 }

@@ -1,4 +1,5 @@
 import Foundation
+import MeetingFlowCore   // Shared Rust core — retry decisions
 
 struct ResponseQualityRetryRequest {
     let prompt: String
@@ -29,7 +30,7 @@ struct ResponseQualityRetryCoordinator {
                 prompt: retryPrompt(for: request),
                 systemInstruction: request.systemInstruction,
                 model: retryModel(for: request.primaryModel),
-                temperature: min(request.temperature + 0.05, 1.0),
+                temperature: MeetingFlowCore.qualityRetryTemperature(baseTemperature: request.temperature),
                 maxOutputTokens: retryTokenBudget(for: request)
             )
 
@@ -55,56 +56,31 @@ struct ResponseQualityRetryCoordinator {
         }
     }
 
+    // Model/budget/prompt decisions live in the shared Rust core (response_retry.rs).
+
     private func retryModel(for primaryModel: GeminiModel) -> GeminiModel {
-        switch primaryModel {
-        case .gemini25FlashLite, .gemini25Pro, .gemini3Pro:
-            return .gemini25Flash
-        default:
-            return AppConfig.fallbackGeminiModel
-        }
+        MeetingFlowCore.qualityRetryModel(primaryModel: primaryModel.toRust()).toSwift()
     }
 
     private func retryTokenBudget(for request: ResponseQualityRetryRequest) -> Int {
-        let liveBudget = ResponseStreamingBudget.liveTokenBudget(
-            for: request.primaryModel,
-            policy: request.policy,
-            category: request.turn.questionCategory
-        )
-        return max(96, Int(Double(liveBudget) * 0.7))
+        Int(MeetingFlowCore.qualityRetryTokenBudget(
+            primaryModel: request.primaryModel.toRust(),
+            policy: request.policy.toRust(),
+            category: request.turn.questionCategory.toRust()
+        ))
     }
 
     private func retryPrompt(for request: ResponseQualityRetryRequest) -> String {
-        request.prompt + "\n\n(Directly answer the question with a complete response and finish your final sentence. Avoid truncation or dangling endings.\(languageHint(for: request))\(relevanceHint(for: request))\(plainLanguageHint(for: request))\(textCleanupHint(for: request))\(continuationHint(for: request)))"
-    }
-
-    private func languageHint(for request: ResponseQualityRetryRequest) -> String {
-        request.turn.detectedLanguage == "en"
-            ? ""
-            : " Respond in the language with code: \(request.turn.detectedLanguage)."
-    }
-
-    private func relevanceHint(for request: ResponseQualityRetryRequest) -> String {
-        request.forceRelevance
-            ? " Include at least two concrete details from the question. Do not give generic encouragement or meta-commentary."
-            : ""
-    }
-
-    private func plainLanguageHint(for request: ResponseQualityRetryRequest) -> String {
-        request.forcePlainLanguage
-            ? " For this client-facing answer, use plain everyday language, keep the opening client-oriented, and avoid named infrastructure or unexplained technical jargon unless the client asked for it. Do not mention Kafka, Kubernetes, Redis, Cassandra, GraphQL, microservices, event-driven, latency, throughput, sharding, CQRS, saga, distributed tracing, gRPC, Terraform, Helm, or Istio unless the client used that exact word."
-            : ""
-    }
-
-    private func textCleanupHint(for request: ResponseQualityRetryRequest) -> String {
-        request.forceTextCleanup
-            ? " Ensure every sentence has clean readable spacing. Do not merge words together, and keep bullets or short lines properly spaced."
-            : ""
-    }
-
-    private func continuationHint(for request: ResponseQualityRetryRequest) -> String {
-        request.forceContinuation
-            ? " This is a short follow-up. Continue from the immediately prior answer and add one concrete missing detail rather than asking for clarification."
-            : ""
+        MeetingFlowCore.buildQualityRetryPrompt(
+            prompt: request.prompt,
+            turn: request.turn.toRust(),
+            flags: MeetingFlowCore.QualityRetryFlags(
+                forceRelevance: request.forceRelevance,
+                forcePlainLanguage: request.forcePlainLanguage,
+                forceTextCleanup: request.forceTextCleanup,
+                forceContinuation: request.forceContinuation
+            )
+        )
     }
 
     private func acceptsRetry(

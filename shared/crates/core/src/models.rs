@@ -29,6 +29,17 @@ impl SpeakerLabel {
             SpeakerLabel::Unknown => "Unknown",
         }
     }
+
+    /// Must match the Swift `SpeakerLabel` raw values (AppModels.swift) —
+    /// embedded in context fingerprints and prompts.
+    pub fn serialized_value(&self) -> &'static str {
+        match self {
+            SpeakerLabel::Interviewer => "interviewer",
+            SpeakerLabel::Candidate => "candidate",
+            SpeakerLabel::Ai => "ai",
+            SpeakerLabel::Unknown => "unknown",
+        }
+    }
 }
 
 // ─────────────────────────────────────────────
