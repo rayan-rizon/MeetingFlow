@@ -7,16 +7,16 @@
     xmlns:models="using:MeetingFlow.WinUI.Models">
 
     <UserControl.Resources>
-        <!-- Glass card base matching macOS GlassCard -->
         <SolidColorBrush x:Key="ReportCardBg" Color="#40000000"/>
         <SolidColorBrush x:Key="ReportBorder" Color="#1FFFFFFF"/>
         <SolidColorBrush x:Key="TextPrimary" Color="#F0F0F0"/>
-        <SolidColorBrush x:Key="TextSecondary" Color="#99FFFFFF"/>
-        <SolidColorBrush x:Key="TextDimmed" Color="#66FFFFFF"/>
+        <SolidColorBrush x:Key="TextSecondary" Color="#B3FFFFFF"/>
+        <SolidColorBrush x:Key="TextDimmed" Color="#80FFFFFF"/>
         <SolidColorBrush x:Key="AccentBlue" Color="#5B9BFF"/>
         <SolidColorBrush x:Key="AccentPurple" Color="#7C3AED"/>
         <SolidColorBrush x:Key="AccentOrange" Color="#F6A50D"/>
         <SolidColorBrush x:Key="AccentGreen" Color="#10B981"/>
+        <SolidColorBrush x:Key="AccentTeal" Color="#14B8A6"/>
         <CornerRadius x:Key="CardRadius">14</CornerRadius>
         <CornerRadius x:Key="SmallRadius">8</CornerRadius>
         <CornerRadius x:Key="PillRadius">20</CornerRadius>
@@ -44,7 +44,7 @@
                 </Grid.ColumnDefinitions>
 
                 <!-- Icon + Label -->
-                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                     <FontIcon FontFamily="Segoe Fluent Icons"
                               Glyph="&#xE9D2;"
                               FontSize="11" FontWeight="Bold">
@@ -55,12 +55,19 @@
                             </LinearGradientBrush>
                         </FontIcon.Foreground>
                     </FontIcon>
-                    <TextBlock Text="SESSION REPORT"
-                               FontSize="10" FontWeight="Bold"
-                               FontFamily="Segoe UI Variable Small"
-                               Foreground="{StaticResource TextSecondary}"
-                               CharacterSpacing="50"
-                               VerticalAlignment="Center"/>
+                    <StackPanel Spacing="1">
+                        <TextBlock Text="Session report"
+                                   FontSize="12" FontWeight="Bold"
+                                   FontFamily="Segoe UI Variable Small"
+                                   Foreground="{StaticResource TextPrimary}"/>
+                        <TextBlock x:Name="ReportMetaText"
+                                   Text="Session details"
+                                   FontSize="9" FontWeight="Medium"
+                                   FontFamily="Segoe UI Variable Small"
+                                   Foreground="{StaticResource TextSecondary}"
+                                   TextTrimming="CharacterEllipsis"
+                                   MaxWidth="360"/>
+                    </StackPanel>
                 </StackPanel>
 
                 <!-- Action buttons: Copy, Export PDF, Dismiss -->
@@ -108,15 +115,25 @@
 
             <!-- ═══ BODY (scrollable) ═══ -->
             <ScrollViewer Grid.Row="1"
-                          VerticalScrollBarVisibility="Auto"
+                          VerticalScrollBarVisibility="Visible"
                           HorizontalScrollBarVisibility="Disabled">
                 <StackPanel x:Name="BodyPanel"
                             Spacing="20"
                             Margin="20,0,20,24">
 
+                    <InfoBar x:Name="ExportStatus"
+                             IsOpen="False"
+                             IsClosable="True"
+                             Severity="Informational"
+                             Title="Report export"/>
+
                     <!-- ── STATS GRID ── -->
                     <!-- macOS: HStack of 4 StatCards (Duration/Questions/Answers/Confidence) -->
-                    <Grid x:Name="StatsGrid" ColumnSpacing="10">
+                    <Grid x:Name="StatsGrid" ColumnSpacing="10" RowSpacing="10">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="*"/>
@@ -268,7 +285,7 @@
                         <!-- Split bar: speaker (blue) | candidate (green) -->
                         <Grid x:Name="BalanceBarContainer" Height="8" CornerRadius="4">
                             <Grid.Background>
-                                <SolidColorBrush Color="#1AFFFFFF"/>
+                                <StaticResource ResourceKey="ReportBorder"/>
                             </Grid.Background>
                             <Grid HorizontalAlignment="Left" Height="8"
                                   x:Name="BalanceSpeakerFill" CornerRadius="4,0,0,4">
@@ -405,22 +422,22 @@
                             <StackPanel Spacing="6">
                                 <Border Height="10" CornerRadius="4">
                                     <Border.Background>
-                                        <SolidColorBrush Color="#FFFFFF" Opacity="0.08"/>
+                                        <StaticResource ResourceKey="TextDimmed"/>
                                     </Border.Background>
                                 </Border>
                                 <Border Height="10" CornerRadius="4" Width="220" HorizontalAlignment="Left">
                                     <Border.Background>
-                                        <SolidColorBrush Color="#FFFFFF" Opacity="0.08"/>
+                                        <StaticResource ResourceKey="TextDimmed"/>
                                     </Border.Background>
                                 </Border>
                                 <Border Height="10" CornerRadius="4">
                                     <Border.Background>
-                                        <SolidColorBrush Color="#FFFFFF" Opacity="0.08"/>
+                                        <StaticResource ResourceKey="TextDimmed"/>
                                     </Border.Background>
                                 </Border>
                                 <Border Height="10" CornerRadius="4" Width="180" HorizontalAlignment="Left">
                                     <Border.Background>
-                                        <SolidColorBrush Color="#FFFFFF" Opacity="0.08"/>
+                                        <StaticResource ResourceKey="TextDimmed"/>
                                     </Border.Background>
                                 </Border>
                             </StackPanel>
@@ -482,7 +499,11 @@
                         </StackPanel>
 
                         <!-- Mini-stats row -->
-                        <Grid ColumnSpacing="24">
+                        <Grid x:Name="PerformanceGrid" ColumnSpacing="24" RowSpacing="10">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="*"/>
@@ -490,7 +511,7 @@
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
                             <!-- Avg Response + color-coded badge -->
-                            <StackPanel Grid.Column="1" Spacing="4">
+                            <StackPanel x:Name="PerfCard0" Grid.Column="0" Spacing="4">
                                 <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                     <TextBlock x:Name="PerfLatency"
                                                Text="—"
@@ -510,7 +531,7 @@
                                            FontFamily="Segoe UI Variable Small"
                                            Foreground="{StaticResource TextSecondary}"/>
                             </StackPanel>
-                            <StackPanel Grid.Column="2" Spacing="4">
+                            <StackPanel x:Name="PerfCard1" Grid.Column="1" Spacing="4">
                                 <TextBlock x:Name="PerfAiResponses"
                                            Text="—"
                                            FontSize="13" FontWeight="SemiBold"
@@ -521,7 +542,7 @@
                                            FontFamily="Segoe UI Variable Small"
                                            Foreground="{StaticResource TextSecondary}"/>
                             </StackPanel>
-                            <StackPanel Grid.Column="3" Spacing="4">
+                            <StackPanel x:Name="PerfCard2" Grid.Column="2" Spacing="4">
                                 <TextBlock x:Name="PerfTokens"
                                            Text="—"
                                            FontSize="13" FontWeight="SemiBold"
@@ -532,7 +553,7 @@
                                            FontFamily="Segoe UI Variable Small"
                                            Foreground="{StaticResource TextSecondary}"/>
                             </StackPanel>
-                            <StackPanel Spacing="4">
+                            <StackPanel x:Name="PerfCard3" Grid.Column="3" Spacing="4">
                                 <TextBlock x:Name="PerfCost"
                                            Text="—"
                                            FontSize="13" FontWeight="SemiBold"

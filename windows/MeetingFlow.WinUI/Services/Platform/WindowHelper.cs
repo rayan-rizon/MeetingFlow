@@ -100,13 +100,16 @@ public static class WindowHelper
     /// and uses DWM rounded corners (Win11) instead of DONOTROUND.
     /// </summary>
     public static void ApplyDarkWindowChrome(Window window)
+        => ApplyWindowChrome(window, ThemeManager.IsDark);
+
+    public static void ApplyWindowChrome(Window window, bool isDark)
     {
         var hwnd = WindowNative.GetWindowHandle(window);
         if (hwnd == IntPtr.Zero) return;
 
         // Enable immersive dark mode for caption buttons
-        int trueValue = 1;
-        DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref trueValue, sizeof(int));
+        int darkMode = isDark ? 1 : 0;
+        DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref darkMode, sizeof(int));
 
         // Use DWM rounded corners (standard Win11 behavior for overlapped windows)
         int cornerPref = DWMWCP_ROUND;
@@ -114,8 +117,8 @@ public static class WindowHelper
 
         // Set border color to match the dark background — eliminates the white border.
         // COLORREF format: 0x00BBGGRR (BGR, not RGB). #0D0F14 → R=0x0D, G=0x0F, B=0x14 → 0x00140F0D
-        int darkBorderColor = 0x00140F0D;
-        DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, ref darkBorderColor, sizeof(int));
+        int borderColor = isDark ? 0x00140F0D : 0x00FAF7F5;
+        DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, ref borderColor, sizeof(int));
     }
 
     // ── Acrylic Backdrop (macOS .thinMaterial parity) ─────────

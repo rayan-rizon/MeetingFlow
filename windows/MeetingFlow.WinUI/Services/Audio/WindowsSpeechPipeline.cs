@@ -23,14 +23,24 @@ internal sealed class WindowsSpeechPipeline : IDisposable
         energyThreshold: AppConfig.SystemAudioVadThreshold,
         silenceHangoverMs: AppConfig.SystemAudioVadHangoverMs);
     private readonly object _bufferLock = new();
+    private readonly object _commitTimerGate = new();
     private readonly PartialTranscriptionState _candidatePartialState = new();
     private readonly PartialTranscriptionState _speakerPartialState = new();
+    private readonly TranscriptTurnCoordinator _candidateTurn = new();
+    private readonly TranscriptTurnCoordinator _speakerTurn = new();
+    private readonly object _finalTasksGate = new();
+    private readonly HashSet<Task> _finalTasks = [];
 
     private readonly List<float> _micBuffer = [];
     private readonly List<float> _systemBuffer = [];
 
     private CancellationTokenSource? _micCommitCts;
     private CancellationTokenSource? _systemCommitCts;
+    private SerialAudioChunkQueue? _microphoneChunks;
+    private SerialAudioChunkQueue? _systemAudioChunks;
+    private Task? _microphoneProcessor;
+    private Task? _systemAudioProcessor;
+    private int _sessionGeneration;
 
     private string _lastCandidatePartial = string.Empty;
     private string _lastSpeakerPartial = string.Empty;
@@ -63,8 +73,10 @@ internal sealed class WindowsSpeechPipeline : IDisposable
 
         _systemAudioEnabled = enableSystemAudio;
 
-        _microphone.OnAudioChunk += HandleMicrophoneChunk;
-        _systemAudio.OnAudioChunk += HandleSystemAudioChunk;
+        StartSourceProcessors();
+
+        _microphone.OnAudioChunk += EnqueueMicrophoneChunk;
+        _systemAudio.OnAudioChunk += EnqueueSystemAudioChunk;
 
         try
         {
@@ -154,10 +166,11 @@ internal sealed class WindowsSpeechPipeline : IDisposable
 
     private void CleanupFailedStart()
     {
-        _microphone.OnAudioChunk -= HandleMicrophoneChunk;
-        _systemAudio.OnAudioChunk -= HandleSystemAudioChunk;
+        _microphone.OnAudioChunk -= EnqueueMicrophoneChunk;
+        _systemAudio.OnAudioChunk -= EnqueueSystemAudioChunk;
         _microphone.Stop();
         _systemAudio.Stop();
+        StopSourceProcessorsWithoutDrain();
         _systemAudioEnabled = false;
     }
 
@@ -183,19 +196,27 @@ internal sealed class WindowsSpeechPipeline : IDisposable
         }
     }
 
-    public void Stop()
+    public async Task StopAsync()
     {
         if (!IsListening)
         {
             return;
         }
 
-        _microphone.OnAudioChunk -= HandleMicrophoneChunk;
-        _systemAudio.OnAudioChunk -= HandleSystemAudioChunk;
+        _microphone.OnAudioChunk -= EnqueueMicrophoneChunk;
+        _systemAudio.OnAudioChunk -= EnqueueSystemAudioChunk;
 
         _microphone.Stop();
         _systemAudio.Stop();
         CancelCommitTimers();
+
+        await DrainSourceProcessorsAsync().ConfigureAwait(false);
+        QueueBufferedFinalIfNeeded(SpeakerLabel.Candidate);
+        QueueBufferedFinalIfNeeded(SpeakerLabel.Interviewer);
+        await DrainFinalTasksAsync().ConfigureAwait(false);
+
+        CommitPendingTurn(SpeakerLabel.Candidate, force: true);
+        CommitPendingTurn(SpeakerLabel.Interviewer, force: true);
 
         lock (_bufferLock)
         {
@@ -211,11 +232,16 @@ internal sealed class WindowsSpeechPipeline : IDisposable
         _systemAudioLevel = 0f;
         _candidatePartialState.Reset();
         _speakerPartialState.Reset();
+        _candidateTurn.Reset();
+        _speakerTurn.Reset();
         IsListening = false;
     }
 
+    public void Stop() => StopAsync().GetAwaiter().GetResult();
+
     public void Reset()
     {
+        Interlocked.Increment(ref _sessionGeneration);
         CancelCommitTimers();
 
         lock (_bufferLock)
@@ -234,13 +260,92 @@ internal sealed class WindowsSpeechPipeline : IDisposable
         _systemAudioLevel = 0f;
         _candidatePartialState.Reset();
         _speakerPartialState.Reset();
+        _candidateTurn.Reset();
+        _speakerTurn.Reset();
         SpeechConfidenceAnalyzer.Shared.Reset();
     }
 
-    private void HandleMicrophoneChunk(AudioChunk chunk)
+    private void StartSourceProcessors()
+    {
+        _microphoneChunks = new SerialAudioChunkQueue();
+        _systemAudioChunks = new SerialAudioChunkQueue();
+        _microphoneProcessor = ProcessSourceChunksAsync(
+            _microphoneChunks,
+            ProcessMicrophoneChunk,
+            "microphone");
+        _systemAudioProcessor = ProcessSourceChunksAsync(
+            _systemAudioChunks,
+            ProcessSystemAudioChunk,
+            "system audio");
+    }
+
+    private void EnqueueMicrophoneChunk(AudioChunk chunk)
+    {
+        if (_microphoneChunks?.TryWrite(chunk) != true && IsListening)
+        {
+            AppLogger.STT.Warning("Microphone audio queue rejected a chunk");
+        }
+    }
+
+    private void EnqueueSystemAudioChunk(AudioChunk chunk)
+    {
+        if (_systemAudioChunks?.TryWrite(chunk) != true && IsListening)
+        {
+            AppLogger.STT.Warning("System-audio queue rejected a chunk");
+        }
+    }
+
+    private static async Task ProcessSourceChunksAsync(
+        SerialAudioChunkQueue queue,
+        Action<AudioChunk> process,
+        string sourceName)
+    {
+        try
+        {
+            await queue.ProcessAsync(process).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.STT.Error($"{sourceName} audio processing stopped unexpectedly", ex);
+            EventBus.Shared.PublishError(new ErrorEvent("STT", $"{sourceName} audio processing failed", ex));
+        }
+    }
+
+    private async Task DrainSourceProcessorsAsync()
+    {
+        _microphoneChunks?.Complete();
+        _systemAudioChunks?.Complete();
+
+        var processors = new[] { _microphoneProcessor, _systemAudioProcessor }
+            .Where(task => task is not null)
+            .Cast<Task>()
+            .ToArray();
+        if (processors.Length > 0)
+        {
+            await Task.WhenAll(processors).ConfigureAwait(false);
+        }
+
+        _microphoneChunks = null;
+        _systemAudioChunks = null;
+        _microphoneProcessor = null;
+        _systemAudioProcessor = null;
+    }
+
+    private void StopSourceProcessorsWithoutDrain()
+    {
+        _microphoneChunks?.Complete();
+        _systemAudioChunks?.Complete();
+        _microphoneChunks = null;
+        _systemAudioChunks = null;
+        _microphoneProcessor = null;
+        _systemAudioProcessor = null;
+    }
+
+    private void ProcessMicrophoneChunk(AudioChunk chunk)
     {
         var vad = _micVad.Process(chunk.Samples);
         EventBus.Shared.PublishSpeechDetection(new SpeechDetectionEvent(vad.IsSpeech, SpeakerLabel.Candidate, vad.Energy));
+        UpdateSpeechState(SpeakerLabel.Candidate, vad);
 
         // Drop only fresh bleed-through chunks. Never flush an in-progress mic turn:
         // that permanently loses candidate speech and made live transcripts vanish.
@@ -252,6 +357,10 @@ internal sealed class WindowsSpeechPipeline : IDisposable
 
         if (!vad.IsSpeech)
         {
+            if (vad.Event == VADEvent.SpeechEnded)
+            {
+                FinishSpeechSegment(SpeakerLabel.Candidate);
+            }
             return;
         }
 
@@ -262,10 +371,9 @@ internal sealed class WindowsSpeechPipeline : IDisposable
         }
 
         SchedulePartial(SpeakerLabel.Candidate);
-        ScheduleCommit(SpeakerLabel.Candidate);
     }
 
-    private void HandleSystemAudioChunk(AudioChunk chunk)
+    private void ProcessSystemAudioChunk(AudioChunk chunk)
     {
         if (!_systemAudioEnabled)
         {
@@ -274,12 +382,17 @@ internal sealed class WindowsSpeechPipeline : IDisposable
 
         var vad = _systemVad.Process(chunk.Samples);
         EventBus.Shared.PublishSpeechDetection(new SpeechDetectionEvent(vad.IsSpeech, SpeakerLabel.Interviewer, vad.Energy));
+        UpdateSpeechState(SpeakerLabel.Interviewer, vad);
 
         if (!vad.IsSpeech)
         {
             // Clear speaker-active flag when system audio is silent
             if (_isSpeakerSpeechActive)
                 _isSpeakerSpeechActive = false;
+            if (vad.Event == VADEvent.SpeechEnded)
+            {
+                FinishSpeechSegment(SpeakerLabel.Interviewer);
+            }
             return;
         }
 
@@ -300,7 +413,6 @@ internal sealed class WindowsSpeechPipeline : IDisposable
         }
 
         SchedulePartial(SpeakerLabel.Interviewer);
-        ScheduleCommit(SpeakerLabel.Interviewer);
     }
 
     // ── IsSpeakerSpeechActive ─────────────────────────────────────────────
@@ -324,22 +436,62 @@ internal sealed class WindowsSpeechPipeline : IDisposable
             HasBufferedAudio(SpeakerLabel.Candidate)));
     }
 
-    private void ScheduleCommit(SpeakerLabel speaker)
+    private void UpdateSpeechState(SpeakerLabel speaker, VADResult vad)
+    {
+        var turn = TurnFor(speaker);
+        turn.SetSpeechActive(vad.IsSpeech);
+
+        if (vad.Event == VADEvent.SpeechStarted)
+        {
+            CancelCommitTimer(speaker);
+            CommitPendingTurn(speaker);
+            AppLogger.STT.Debug($"{speaker}: speech started; pending turn commit cancelled");
+        }
+    }
+
+    private void FinishSpeechSegment(SpeakerLabel speaker)
+    {
+        float[] audio = TakeBuffer(speaker);
+        if (audio.Length == 0)
+        {
+            CommitDeferredTurnIfReady(speaker);
+            return;
+        }
+
+        QueueFinalTranscription(speaker, audio);
+        ScheduleCommit(speaker);
+    }
+
+    private void QueueBufferedFinalIfNeeded(SpeakerLabel speaker)
+    {
+        TurnFor(speaker).SetSpeechActive(false);
+        float[] audio = TakeBuffer(speaker);
+        if (audio.Length > 0)
+        {
+            QueueFinalTranscription(speaker, audio);
+        }
+    }
+
+    private void ScheduleCommit(SpeakerLabel speaker, TimeSpan? delayOverride = null)
     {
         var cts = new CancellationTokenSource();
-        var delay = TimeSpan.FromSeconds(UsesCloudTranscription ? AppConfig.CloudTurnCommitDelay : AppConfig.TurnCommitDelay);
+        var delay = delayOverride ?? TimeSpan.FromSeconds(
+            UsesCloudTranscription ? AppConfig.CloudTurnCommitDelay : AppConfig.TurnCommitDelay);
 
-        if (speaker == SpeakerLabel.Candidate)
+        lock (_commitTimerGate)
         {
-            _micCommitCts?.Cancel();
-            _micCommitCts?.Dispose();
-            _micCommitCts = cts;
-        }
-        else
-        {
-            _systemCommitCts?.Cancel();
-            _systemCommitCts?.Dispose();
-            _systemCommitCts = cts;
+            if (speaker == SpeakerLabel.Candidate)
+            {
+                _micCommitCts?.Cancel();
+                _micCommitCts?.Dispose();
+                _micCommitCts = cts;
+            }
+            else
+            {
+                _systemCommitCts?.Cancel();
+                _systemCommitCts?.Dispose();
+                _systemCommitCts = cts;
+            }
         }
 
         _ = Task.Run(async () =>
@@ -347,12 +499,31 @@ internal sealed class WindowsSpeechPipeline : IDisposable
             try
             {
                 await Task.Delay(delay, cts.Token);
-                await CommitTurnAsync(speaker);
+                CommitPendingTurn(speaker);
             }
             catch (OperationCanceledException)
             {
             }
         }, cts.Token);
+    }
+
+    private void CancelCommitTimer(SpeakerLabel speaker)
+    {
+        lock (_commitTimerGate)
+        {
+            if (speaker == SpeakerLabel.Candidate)
+            {
+                _micCommitCts?.Cancel();
+                _micCommitCts?.Dispose();
+                _micCommitCts = null;
+            }
+            else
+            {
+                _systemCommitCts?.Cancel();
+                _systemCommitCts?.Dispose();
+                _systemCommitCts = null;
+            }
+        }
     }
 
     private void SchedulePartial(SpeakerLabel speaker)
@@ -441,9 +612,13 @@ internal sealed class WindowsSpeechPipeline : IDisposable
                 return;
             }
 
-            if (!AcceptPartial(text, speaker)) return;
+            string confirmed = TurnFor(speaker).ConfirmedText;
+            string displayText = string.IsNullOrWhiteSpace(confirmed)
+                ? text.Trim()
+                : $"{confirmed} {text.Trim()}";
+            if (!AcceptPartial(displayText, speaker)) return;
 
-            EventBus.Shared.PublishPartialTranscription(new PartialTranscriptionEvent(text, speaker, true));
+            EventBus.Shared.PublishPartialTranscription(new PartialTranscriptionEvent(displayText, speaker, true));
         }
         catch (Exception ex)
         {
@@ -495,54 +670,60 @@ internal sealed class WindowsSpeechPipeline : IDisposable
 
     private static readonly char[] HallucinationSeparators = [' ', '\t', '\r', '\n', '.', ',', '?', '!', ':', ';', '-', '"', '\'', '(', ')'];
 
-    private async Task CommitTurnAsync(SpeakerLabel speaker)
+    private void QueueFinalTranscription(SpeakerLabel speaker, float[] audio)
     {
-        float[] audio = TakeBuffer(speaker);
-        if (audio.Length == 0)
+        var turn = TurnFor(speaker);
+        long sequence = turn.BeginFinal();
+        int generation = Volatile.Read(ref _sessionGeneration);
+
+        if (turn.PendingFinalCount == 1)
         {
-            return;
+            EventBus.Shared.PublishTranscriptionState(
+                new TranscriptionStateEvent(speaker, true, UsesCloudTranscription));
         }
+
+        var task = RunFinalTranscriptionAsync(speaker, audio, sequence, generation);
+        lock (_finalTasksGate)
+        {
+            _finalTasks.Add(task);
+        }
+
+        _ = task.ContinueWith(
+            completed =>
+            {
+                lock (_finalTasksGate)
+                {
+                    _finalTasks.Remove(completed);
+                }
+            },
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+    }
+
+    private async Task RunFinalTranscriptionAsync(
+        SpeakerLabel speaker,
+        float[] audio,
+        long sequence,
+        int generation)
+    {
+        var result = new FinalTranscriptResult(
+            string.Empty,
+            0,
+            WhisperService.GetCurrentLanguageCode(),
+            audio.Length / (double)AppConfig.AudioSampleRate);
 
         try
         {
-            EventBus.Shared.PublishTranscriptionState(new TranscriptionStateEvent(speaker, true, UsesCloudTranscription));
             var (text, confidence, language) = await TranscribeFinalAsync(speaker, audio);
-            if (string.IsNullOrWhiteSpace(text))
+            if (!string.IsNullOrWhiteSpace(text) && !IsHallucination(text, language))
             {
-                return;
+                result = new FinalTranscriptResult(
+                    text.Trim(),
+                    confidence,
+                    language,
+                    audio.Length / (double)AppConfig.AudioSampleRate);
             }
-
-            // Hallucination filter — only for English (these phrases don't appear in other languages)
-            if (WhisperService.GetCurrentLanguageCode() == "en")
-            {
-                string normalized = NormalizeForHallucinationFilter(text);
-                if (IsBlockedHallucination(normalized))
-                {
-                    AppLogger.STT.Info($"Filtered Whisper hallucination ({text.Length} chars)");
-                    return;
-                }
-            }
-
-            if (IsDuplicateOfRecent(text, speaker))
-            {
-                AppLogger.STT.Info($"Dropped duplicate {speaker} turn ({text.Length} chars)");
-                return;
-            }
-
-            if (speaker == SpeakerLabel.Candidate)
-            {
-                _lastCandidatePartial = string.Empty;
-                double durationSeconds = audio.Length / 16000.0;
-                SpeechConfidenceAnalyzer.Shared.Analyze(text, durationSeconds);
-            }
-            else
-            {
-                _lastSpeakerPartial = string.Empty;
-            }
-
-            var evt = new TranscriptionEvent(text, speaker, confidence, language);
-            _lastCommittedTurn = (text, speaker, DateTime.UtcNow);
-            EventBus.Shared.PublishTranscription(evt);
         }
         catch (Exception ex)
         {
@@ -550,7 +731,148 @@ internal sealed class WindowsSpeechPipeline : IDisposable
         }
         finally
         {
-            EventBus.Shared.PublishTranscriptionState(new TranscriptionStateEvent(speaker, false, UsesCloudTranscription));
+            CompleteFinalTranscription(speaker, sequence, generation, result);
+        }
+    }
+
+    private void CompleteFinalTranscription(
+        SpeakerLabel speaker,
+        long sequence,
+        int generation,
+        FinalTranscriptResult result)
+    {
+        if (generation != Volatile.Read(ref _sessionGeneration))
+        {
+            // Reset establishes a new sequence space. Never feed an old final
+            // into the new coordinator: a stale sequence zero could otherwise
+            // advance its cursor and cause the first new sentence to be missed.
+            AppLogger.STT.Debug($"{speaker}: discarded stale final segment #{sequence}");
+            return;
+        }
+
+        var turn = TurnFor(speaker);
+        var completion = turn.CompleteFinal(sequence, result);
+        if (!string.IsNullOrWhiteSpace(completion.NewlyConfirmedText))
+        {
+            EventBus.Shared.PublishPartialTranscription(
+                new PartialTranscriptionEvent(turn.ConfirmedText, speaker, true));
+            AppLogger.STT.Debug($"{speaker}: final segment #{sequence} applied in capture order");
+        }
+
+        if (completion.PendingFinalCount == 0)
+        {
+            EventBus.Shared.PublishTranscriptionState(
+                new TranscriptionStateEvent(speaker, false, UsesCloudTranscription));
+        }
+
+        if (completion.ShouldCommitDeferred)
+        {
+            CommitDeferredTurnIfReady(speaker);
+        }
+        else if (!string.IsNullOrWhiteSpace(completion.NewlyConfirmedText))
+        {
+            ScheduleCommit(
+                speaker,
+                TimeSpan.FromSeconds(AppConfig.PostTranscriptionCommitDelay));
+        }
+    }
+
+    private static bool IsHallucination(string text, string language)
+    {
+        if (!string.Equals(language, "en", StringComparison.OrdinalIgnoreCase) &&
+            WhisperService.GetCurrentLanguageCode() != "en")
+        {
+            return false;
+        }
+
+        string normalized = NormalizeForHallucinationFilter(text);
+        if (!IsBlockedHallucination(normalized))
+        {
+            return false;
+        }
+
+        AppLogger.STT.Info($"Filtered Whisper hallucination ({text.Length} chars)");
+        return true;
+    }
+
+    private void CommitPendingTurn(SpeakerLabel speaker, bool force = false)
+    {
+        var turn = TurnFor(speaker);
+        if (force)
+        {
+            turn.SetSpeechActive(false);
+        }
+
+        var attempt = turn.RequestCommit();
+        if (!attempt.HasText)
+        {
+            if (attempt.WasDeferred)
+            {
+                AppLogger.STT.Info($"{speaker}: commit deferred while speech or final transcription is active");
+            }
+            return;
+        }
+
+        PublishCommittedTurn(speaker, attempt);
+    }
+
+    private void CommitDeferredTurnIfReady(SpeakerLabel speaker)
+    {
+        var attempt = TurnFor(speaker).CommitDeferredIfReady();
+        if (attempt.HasText)
+        {
+            AppLogger.STT.Info($"{speaker}: queued final segments completed; committing deferred turn");
+            PublishCommittedTurn(speaker, attempt);
+        }
+    }
+
+    private void PublishCommittedTurn(SpeakerLabel speaker, CommitAttempt attempt)
+    {
+        CancelCommitTimer(speaker);
+        if (IsDuplicateOfRecent(attempt.Text, speaker))
+        {
+            AppLogger.STT.Info($"Dropped duplicate {speaker} turn ({attempt.Text.Length} chars)");
+            return;
+        }
+
+        if (speaker == SpeakerLabel.Candidate)
+        {
+            _lastCandidatePartial = string.Empty;
+            SpeechConfidenceAnalyzer.Shared.Analyze(attempt.Text, attempt.DurationSeconds);
+        }
+        else
+        {
+            _lastSpeakerPartial = string.Empty;
+        }
+
+        var evt = new TranscriptionEvent(
+            attempt.Text,
+            speaker,
+            attempt.Confidence,
+            attempt.Language);
+        _lastCommittedTurn = (attempt.Text, speaker, DateTime.UtcNow);
+        EventBus.Shared.PublishTranscription(evt);
+    }
+
+    private TranscriptTurnCoordinator TurnFor(SpeakerLabel speaker) =>
+        speaker == SpeakerLabel.Candidate ? _candidateTurn : _speakerTurn;
+
+    private async Task DrainFinalTasksAsync()
+    {
+        while (true)
+        {
+            Task[] pending;
+            lock (_finalTasksGate)
+            {
+                pending = _finalTasks.ToArray();
+            }
+
+            if (pending.Length == 0)
+            {
+                return;
+            }
+
+            await Task.WhenAll(pending).ConfigureAwait(false);
         }
     }
 
@@ -857,13 +1179,8 @@ internal sealed class WindowsSpeechPipeline : IDisposable
 
     private void CancelCommitTimers()
     {
-        _micCommitCts?.Cancel();
-        _micCommitCts?.Dispose();
-        _micCommitCts = null;
-
-        _systemCommitCts?.Cancel();
-        _systemCommitCts?.Dispose();
-        _systemCommitCts = null;
+        CancelCommitTimer(SpeakerLabel.Candidate);
+        CancelCommitTimer(SpeakerLabel.Interviewer);
     }
 
     private static void TrimBuffer(List<float> buffer)
@@ -963,6 +1280,72 @@ internal sealed class WindowsSpeechPipeline : IDisposable
                 Generation += 1;
                 HasQueuedRefresh = false;
                 LastSubmittedSampleCount = 0;
+            }
+        }
+    }
+
+    private sealed class SerialAudioChunkQueue
+    {
+        private readonly object _gate = new();
+        private readonly Queue<AudioChunk> _chunks = new();
+        private readonly SemaphoreSlim _available = new(0);
+        private bool _isCompleted;
+
+        public bool TryWrite(AudioChunk chunk)
+        {
+            lock (_gate)
+            {
+                if (_isCompleted)
+                {
+                    return false;
+                }
+
+                bool shouldSignal = _chunks.Count == 0;
+                _chunks.Enqueue(chunk);
+                if (shouldSignal)
+                {
+                    _available.Release();
+                }
+                return true;
+            }
+        }
+
+        public void Complete()
+        {
+            lock (_gate)
+            {
+                if (_isCompleted)
+                {
+                    return;
+                }
+
+                _isCompleted = true;
+                _available.Release();
+            }
+        }
+
+        public async Task ProcessAsync(Action<AudioChunk> process)
+        {
+            while (true)
+            {
+                await _available.WaitAsync().ConfigureAwait(false);
+                while (true)
+                {
+                    AudioChunk chunk;
+                    lock (_gate)
+                    {
+                        if (_chunks.Count == 0)
+                        {
+                            if (_isCompleted)
+                            {
+                                return;
+                            }
+                            break;
+                        }
+                        chunk = _chunks.Dequeue();
+                    }
+                    process(chunk);
+                }
             }
         }
     }

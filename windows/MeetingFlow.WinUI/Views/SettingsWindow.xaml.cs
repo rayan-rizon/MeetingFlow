@@ -31,6 +31,7 @@ public sealed partial class SettingsWindow : Window
         ExtendsContentIntoTitleBar = true;
         WindowHelper.ApplyDarkWindowChrome(this);
         ThemeManager.Initialize(this);
+        RootGrid.ActualThemeChanged += (_, _) => ApplyAdaptiveSettingsTheme();
 
         // macOS: 800×650 ideal, no minimize/maximize
         var appWindow = Microsoft.UI.Windowing.AppWindow.GetFromWindowId(
@@ -49,6 +50,7 @@ public sealed partial class SettingsWindow : Window
         appWindow.TitleBar.ButtonInactiveForegroundColor = Color.FromArgb(102, 255, 255, 255);
 
         WindowHelper.ApplyAcrylicBackdrop(this, ThemeManager.IsDark);
+        ApplyAdaptiveSettingsTheme();
 
         // Size to macOS ideal: 800×650
         appWindow.Resize(new Windows.Graphics.SizeInt32(800, 650));
@@ -475,7 +477,7 @@ public sealed partial class SettingsWindow : Window
                 {
                     Text = displayText,
                     FontSize = 12,
-                    Foreground = new SolidColorBrush(Color.FromArgb(242, 255, 255, 255)),
+                    Foreground = SettingsBrush("TextPrimary"),
                     TextWrapping = TextWrapping.Wrap
                 }
             };
@@ -540,7 +542,7 @@ public sealed partial class SettingsWindow : Window
             PrimaryButtonText = confirmLabel,
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Close,
-            RequestedTheme = ElementTheme.Dark,
+            RequestedTheme = RootGrid.ActualTheme,
             XamlRoot = Content.XamlRoot,
         };
         return await dialog.ShowAsync() == ContentDialogResult.Primary;
@@ -558,7 +560,7 @@ public sealed partial class SettingsWindow : Window
             {
                 Text = label,
                 FontSize = 11,
-                Foreground = new SolidColorBrush(Color.FromArgb(153, 255, 255, 255)),
+                Foreground = SettingsBrush("TextSecondary"),
                 Width = 140
             });
             row.Children.Add(new TextBlock
@@ -566,7 +568,7 @@ public sealed partial class SettingsWindow : Window
                 Text = value,
                 FontSize = 11,
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                Foreground = new SolidColorBrush(Color.FromArgb(230, 255, 255, 255))
+                Foreground = SettingsBrush("TextPrimary")
             });
             DetailContentPanel.Children.Add(row);
         }
@@ -577,7 +579,7 @@ public sealed partial class SettingsWindow : Window
             FontSize = 10,
             FontWeight = Microsoft.UI.Text.FontWeights.Bold,
             CharacterSpacing = 40,
-            Foreground = new SolidColorBrush(Color.FromArgb(153, 255, 255, 255)),
+            Foreground = SettingsBrush("TextSecondary"),
             Margin = new Thickness(0, 0, 0, 6)
         });
 
@@ -601,7 +603,7 @@ public sealed partial class SettingsWindow : Window
                 FontSize = 10,
                 FontWeight = Microsoft.UI.Text.FontWeights.Bold,
                 CharacterSpacing = 40,
-                Foreground = new SolidColorBrush(Color.FromArgb(153, 255, 255, 255)),
+                Foreground = SettingsBrush("TextSecondary"),
                 Margin = new Thickness(0, 12, 0, 6)
             });
             foreach (var (displayName, _, count) in report.SortedCategories)
@@ -616,7 +618,7 @@ public sealed partial class SettingsWindow : Window
                 FontSize = 10,
                 FontWeight = Microsoft.UI.Text.FontWeights.Bold,
                 CharacterSpacing = 40,
-                Foreground = new SolidColorBrush(Color.FromArgb(153, 255, 255, 255)),
+                Foreground = SettingsBrush("TextSecondary"),
                 Margin = new Thickness(0, 12, 0, 6)
             });
             foreach (var line in report.AiInsights.Split('\n', System.StringSplitOptions.RemoveEmptyEntries | System.StringSplitOptions.TrimEntries))
@@ -628,10 +630,67 @@ public sealed partial class SettingsWindow : Window
                     Text = $"• {text}",
                     FontSize = 11,
                     TextWrapping = TextWrapping.Wrap,
-                    Foreground = new SolidColorBrush(Color.FromArgb(200, 255, 255, 255)),
+                    Foreground = SettingsBrush("TextPrimary"),
                     Margin = new Thickness(0, 2, 0, 2)
                 });
             }
+        }
+    }
+
+    private SolidColorBrush SettingsBrush(string key) =>
+        RootGrid.Resources[key] as SolidColorBrush ?? new SolidColorBrush(Microsoft.UI.Colors.Gray);
+
+    private void ApplyAdaptiveSettingsTheme()
+    {
+        bool isLight = RootGrid.ActualTheme == ElementTheme.Light;
+        SetSettingsBrush("Bg", isLight ? Color.FromArgb(255, 240, 244, 250) : Color.FromArgb(255, 16, 17, 20));
+        SetSettingsBrush("SidebarBg", isLight ? Color.FromArgb(235, 232, 237, 245) : Color.FromArgb(166, 26, 27, 32));
+        SetSettingsBrush("CardBg", isLight ? Color.FromArgb(225, 255, 255, 255) : Color.FromArgb(115, 37, 41, 48));
+        SetSettingsBrush("CardBorder", isLight ? Color.FromArgb(20, 17, 24, 39) : Color.FromArgb(31, 255, 255, 255));
+        SetSettingsBrush("TextPrimary", isLight ? Color.FromArgb(255, 17, 24, 39) : Color.FromArgb(255, 241, 245, 249));
+        SetSettingsBrush("TextSecondary", isLight ? Color.FromArgb(255, 75, 85, 99) : Color.FromArgb(179, 255, 255, 255));
+        SetSettingsBrush("TextMuted", isLight ? Color.FromArgb(255, 107, 114, 128) : Color.FromArgb(102, 255, 255, 255));
+        SetSettingsBrush("TextDimmed", isLight ? Color.FromArgb(255, 107, 114, 128) : Color.FromArgb(102, 255, 255, 255));
+        SetSettingsBrush("Divider", isLight ? Color.FromArgb(18, 17, 24, 39) : Color.FromArgb(31, 255, 255, 255));
+        SetSettingsBrush("SidebarSelected", isLight ? Color.FromArgb(24, 17, 24, 39) : Color.FromArgb(45, 255, 255, 255));
+
+        if (SideNav is not null)
+        {
+            SetSideNavBrush("ListBoxItemBackgroundSelected", isLight ? Color.FromArgb(32, 17, 24, 39) : Color.FromArgb(61, 255, 255, 255));
+            SetSideNavBrush("ListBoxItemBackgroundPointerOver", isLight ? Color.FromArgb(16, 17, 24, 39) : Color.FromArgb(26, 255, 255, 255));
+            SetSideNavBrush("ListBoxItemBackgroundSelectedPointerOver", isLight ? Color.FromArgb(42, 17, 24, 39) : Color.FromArgb(77, 255, 255, 255));
+        }
+
+        var appWindow = AppWindow;
+        if (appWindow is not null)
+        {
+            Color foreground = isLight ? Color.FromArgb(230, 17, 24, 39) : Color.FromArgb(230, 255, 255, 255);
+            Color hoverBackground = isLight ? Color.FromArgb(18, 17, 24, 39) : Color.FromArgb(31, 255, 255, 255);
+            appWindow.TitleBar.ButtonForegroundColor = foreground;
+            appWindow.TitleBar.ButtonHoverBackgroundColor = hoverBackground;
+            appWindow.TitleBar.ButtonHoverForegroundColor = isLight ? Color.FromArgb(255, 17, 24, 39) : Microsoft.UI.Colors.White;
+            appWindow.TitleBar.ButtonPressedBackgroundColor = isLight ? Color.FromArgb(28, 17, 24, 39) : Color.FromArgb(46, 255, 255, 255);
+            appWindow.TitleBar.ButtonPressedForegroundColor = appWindow.TitleBar.ButtonHoverForegroundColor;
+            appWindow.TitleBar.ButtonInactiveForegroundColor = isLight ? Color.FromArgb(128, 17, 24, 39) : Color.FromArgb(102, 255, 255, 255);
+        }
+
+        WindowHelper.ApplyWindowChrome(this, !isLight);
+        WindowHelper.UpdateBackdropTheme(!isLight);
+    }
+
+    private void SetSettingsBrush(string key, Color color)
+    {
+        if (RootGrid.Resources[key] is SolidColorBrush brush)
+        {
+            brush.Color = color;
+        }
+    }
+
+    private void SetSideNavBrush(string key, Color color)
+    {
+        if (SideNav.Resources[key] is SolidColorBrush brush)
+        {
+            brush.Color = color;
         }
     }
 
@@ -655,7 +714,9 @@ public sealed partial class SettingsWindow : Window
     public Microsoft.UI.Xaml.Media.Brush DeviceDotBrush(bool connected)
         => new Microsoft.UI.Xaml.Media.SolidColorBrush(connected
             ? Color.FromArgb(0xFF, 0x22, 0xC5, 0x5E)
-            : Color.FromArgb(0x66, 0xFF, 0xFF, 0xFF));
+            : ThemeManager.IsDark
+                ? Color.FromArgb(0x66, 0xFF, 0xFF, 0xFF)
+                : Color.FromArgb(0x66, 0x11, 0x18, 0x27));
 
     private void Window_Closed(object sender, WindowEventArgs args)
     {

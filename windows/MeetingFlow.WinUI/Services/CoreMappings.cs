@@ -229,20 +229,6 @@ internal static class CoreMappings
         _ => CoreUtteranceIntent.Unknown,
     };
 
-    public static CoreQuestionCategory ToCoreCategory(this QuestionCategory category) => category switch
-    {
-        QuestionCategory.Behavioral => CoreQuestionCategory.Behavioral,
-        QuestionCategory.Technical => CoreQuestionCategory.Technical,
-        QuestionCategory.Situational => CoreQuestionCategory.Situational,
-        QuestionCategory.Competency => CoreQuestionCategory.Competency,
-        QuestionCategory.RolePlay => CoreQuestionCategory.Roleplay,
-        QuestionCategory.SmallTalk => CoreQuestionCategory.SmallTalk,
-        QuestionCategory.SystemDesign => CoreQuestionCategory.SystemDesign,
-        QuestionCategory.CaseStudy => CoreQuestionCategory.CaseStudy,
-        QuestionCategory.CultureFit => CoreQuestionCategory.CultureFit,
-        _ => CoreQuestionCategory.Unknown,
-    };
-
     public static QuestionCategory ToModelCategory(this CoreQuestionCategory category) => category switch
     {
         CoreQuestionCategory.Behavioral => QuestionCategory.Behavioral,
@@ -255,18 +241,6 @@ internal static class CoreMappings
         CoreQuestionCategory.CaseStudy => QuestionCategory.CaseStudy,
         CoreQuestionCategory.CultureFit => QuestionCategory.CultureFit,
         _ => QuestionCategory.Unknown,
-    };
-
-    public static CoreUtteranceIntent ToCoreIntent(this UtteranceIntent intent) => intent switch
-    {
-        UtteranceIntent.Question => CoreUtteranceIntent.Question,
-        UtteranceIntent.CheckIn => CoreUtteranceIntent.CheckIn,
-        UtteranceIntent.Acknowledgement => CoreUtteranceIntent.Acknowledgement,
-        UtteranceIntent.Instruction => CoreUtteranceIntent.Instruction,
-        UtteranceIntent.Scheduling => CoreUtteranceIntent.Scheduling,
-        UtteranceIntent.Statement => CoreUtteranceIntent.Statement,
-        UtteranceIntent.Filler => CoreUtteranceIntent.Filler,
-        _ => CoreUtteranceIntent.Unknown,
     };
 
     public static UtteranceIntent ToModelIntent(this CoreUtteranceIntent intent) => intent switch

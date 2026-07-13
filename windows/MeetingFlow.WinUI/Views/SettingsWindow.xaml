@@ -10,7 +10,7 @@
     xmlns:controls="using:MeetingFlow.WinUI.Controls"
     Title="Settings — Meeting Flow">
 
-    <Grid>
+    <Grid x:Name="RootGrid">
         <Grid.Resources>
             <!-- Dark acrylic palette -->
             <SolidColorBrush x:Key="Bg" Color="#FF101114"/>
@@ -108,15 +108,7 @@
         <controls:TranscriptSearchBar Width="0" Height="0" Visibility="Collapsed" IsHitTestVisible="False"/>
 
         <!-- Background -->
-        <Border Grid.ColumnSpan="2">
-            <Border.Background>
-                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                    <GradientStop Color="#FF15161A" Offset="0"/>
-                    <GradientStop Color="#FF101114" Offset="0.5"/>
-                    <GradientStop Color="#FF191B20" Offset="1"/>
-                </LinearGradientBrush>
-            </Border.Background>
-        </Border>
+        <Border Grid.ColumnSpan="2" Background="{StaticResource Bg}"/>
 
         <!-- ═══ Sidebar ═══ -->
         <Border Grid.Column="0"

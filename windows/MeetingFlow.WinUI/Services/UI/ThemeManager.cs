@@ -23,7 +23,9 @@ internal static class ThemeManager
     /// <summary>Apply theme based on user preference or system setting.</summary>
     public static void ApplyCurrentTheme()
     {
-        var theme = ShouldUseLightTheme() ? ElementTheme.Light : ElementTheme.Dark;
+        bool useLightTheme = ShouldUseLightTheme();
+        SwapPaletteDictionary(useLightTheme);
+        var theme = useLightTheme ? ElementTheme.Light : ElementTheme.Dark;
         foreach (var wr in _windows.ToList())
         {
             try
@@ -43,6 +45,33 @@ internal static class ThemeManager
         }
     }
 
+    private static void SwapPaletteDictionary(bool useLightTheme)
+    {
+        var dictionaries = Application.Current?.Resources.MergedDictionaries;
+        if (dictionaries is null)
+        {
+            return;
+        }
+
+        for (int index = dictionaries.Count - 1; index >= 0; index--)
+        {
+            string source = dictionaries[index].Source?.OriginalString ?? string.Empty;
+            if (source.EndsWith("/Themes/Dark.xaml", StringComparison.OrdinalIgnoreCase) ||
+                source.EndsWith("/Themes/Light.xaml", StringComparison.OrdinalIgnoreCase))
+            {
+                dictionaries.RemoveAt(index);
+            }
+        }
+
+        dictionaries.Add(new ResourceDictionary
+        {
+            Source = new Uri(
+                useLightTheme
+                    ? "ms-appx:///Themes/Light.xaml"
+                    : "ms-appx:///Themes/Dark.xaml")
+        });
+    }
+
     /// <summary>Stop tracking a window (call when it closes) so its closed COM object is
     /// never touched again by a later ApplyCurrentTheme().</summary>
     public static void Unregister(Window window)
@@ -54,12 +83,11 @@ internal static class ThemeManager
     public static void ToggleTheme()
     {
         var current = AppPreferences.Shared.Theme;
-        var newTheme = current switch
-        {
-            "light" => "dark",
-            "dark" => "light",
-            _ => IsWindowsLightTheme() ? "dark" : "light"
-        };
+        var newTheme = current.Equals("light", StringComparison.OrdinalIgnoreCase)
+            ? "Dark"
+            : current.Equals("dark", StringComparison.OrdinalIgnoreCase)
+                ? "Light"
+                : IsWindowsLightTheme() ? "Dark" : "Light";
 
         AppPreferences.Shared.Theme = newTheme;
         ApplyCurrentTheme();
@@ -80,12 +108,15 @@ internal static class ThemeManager
     private static bool ShouldUseLightTheme()
     {
         var pref = AppPreferences.Shared.Theme;
-        return pref switch
+        if (pref.Equals("light", StringComparison.OrdinalIgnoreCase))
         {
-            "light" => true,
-            "dark" => false,
-            _ => IsWindowsLightTheme()
-        };
+            return true;
+        }
+        if (pref.Equals("dark", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+        return IsWindowsLightTheme();
     }
 
     private static bool IsWindowsLightTheme()

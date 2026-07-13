@@ -116,14 +116,14 @@ public sealed class MeetingSessionService : IDisposable
         }
     }
 
-    public void StopSession()
+    public async Task StopSessionAsync()
     {
         if (!IsRunning)
         {
             return;
         }
 
-        _speechPipeline.Stop();
+        await _speechPipeline.StopAsync().ConfigureAwait(false);
         EventBus.Shared.PublishSessionEvent(new SessionEvent(SessionEventType.Stopped));
 
         // macOS parity: stopping the meeting generates the post-meeting report and
@@ -131,6 +131,8 @@ public sealed class MeetingSessionService : IDisposable
         var profile = ProfileManager.Shared.ActiveProfile;
         _responseManager.SaveAndReset(profile.ProfileName, profile.Role, profile.Industry);
     }
+
+    public void StopSession() => StopSessionAsync().GetAwaiter().GetResult();
 
     public void ClearHistory()
     {

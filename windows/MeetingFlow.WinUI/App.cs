@@ -230,11 +230,19 @@ public sealed partial class App : Application
         }
     }
 
-    private void StopMeeting()
+    private async Task StopMeetingAsync()
     {
-        try { _session?.StopSession(); }
+        try
+        {
+            if (_session is not null)
+            {
+                await _session.StopSessionAsync().ConfigureAwait(false);
+            }
+        }
         catch (Exception ex) { AppLogger.Core.Error("Failed to stop meeting session", ex); }
     }
+
+    private void StopMeeting() => StopMeetingAsync().GetAwaiter().GetResult();
 
     // ── Composition ───────────────────────────────────────────
     private void ComposeRuntime()
@@ -272,7 +280,7 @@ public sealed partial class App : Application
             _dispatcherQueue?.TryEnqueue(() =>
             {
                 if (start) _ = StartMeetingAsync();
-                else StopMeeting();
+                else _ = StopMeetingAsync();
             });
 
         // Wire manual screen capture (hotkey / overlay button) to the capture pipeline.
@@ -485,7 +493,7 @@ public sealed partial class App : Application
 
     private async Task SignOutAsync()
     {
-        StopMeeting();
+        await StopMeetingAsync();
         await SupabaseService.Shared.SignOutAsync();
         _overlayWindow?.ViewModel.ClearHistoryCommand.Execute(null);
         ProfileManager.Shared.ReloadForUser(null);
@@ -660,7 +668,7 @@ public sealed partial class App : Application
         }
         else
         {
-            StopMeeting();
+            await StopMeetingAsync();
             _overlayWindow?.ViewModel.ClearHistoryCommand.Execute(null);
             ProfileManager.Shared.ReloadForUser(null);
             SessionStore.Shared.ReloadForUser(null);

@@ -650,7 +650,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public void DismissReport()
     {
         ShowMeetingReport = false;
-        _currentMeetingReport = null;
+        CurrentMeetingReport = null;
     }
 
     // ── Session Status ───────────────────────────────────────
@@ -705,7 +705,9 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             if (IsGenerating) return Brush(0xFF, 0x5B, 0x9B, 0xFF);
             if (IsListening) return Brush(0xFF, 0x62, 0xCF, 0x91);
             if (!IsOnline) return Brush(0xFF, 0xFF, 0x5F, 0x56);
-            return Brush(0x99, 0xFF, 0xFF, 0xFF);
+            return ThemeManager.IsDark
+                ? Brush(0x99, 0xFF, 0xFF, 0xFF)
+                : Brush(0xFF, 0x6B, 0x72, 0x80);
         }
     }
 
@@ -713,6 +715,8 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     {
         get
         {
+            if (!ThemeManager.IsDark)
+                return Brush(0xFF, 0x4B, 0x55, 0x63);
             if (IsGenerating || IsListening || !IsOnline)
                 return Brush(0xF0, 0xFF, 0xFF, 0xFF);
             return Brush(0x99, 0xFF, 0xFF, 0xFF);
@@ -1308,6 +1312,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         switch (evt.Type)
         {
             case SessionEventType.Started:
+                DismissReport();
                 IsListening = true;
                 IsExpanded = true;
                 StatusText = "Listening...";
@@ -1387,6 +1392,8 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(StatusAccentBrush));
         OnPropertyChanged(nameof(StatusTextBrush));
     }
+
+    public void RefreshThemePresentation() => NotifyStatusPresentationChanged();
 
     private static SolidColorBrush Brush(byte a, byte r, byte g, byte b) =>
         new(Color.FromArgb(a, r, g, b));

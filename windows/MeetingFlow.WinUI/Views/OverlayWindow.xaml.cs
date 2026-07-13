@@ -25,11 +25,14 @@ namespace MeetingFlow.WinUI.Views;
 public sealed partial class OverlayWindow : Window
 {
     private const int CompactBarWidth = 890;
+    // The full control bar deliberately has a wider fixed layout, while the
+    // expanded transcript/report surface follows macOS's 540 pt minimum.
+    private const int MinExpandedWidth = 540;
     private const int MinimizedBarWidth = 74;
     private const int CompactBarHeight = 44;
     private const int MinimizedBarHeight = 32;
     private const int MinExpandedHeight = 250;
-    private const int MinReportHeight = 420;
+    private const int MinReportHeight = (int)ReportWindowLayout.PreferredHeight;
 
     // ── Canonical corner radii (single source of truth) ──
     // These MUST stay ≤ half the corresponding bar height, otherwise the GDI
@@ -81,6 +84,10 @@ public sealed partial class OverlayWindow : Window
     private Action? _heightAnimCompleted;
     private bool _isAnimatingHeight;
     private bool _isMeetingButtonHovered;
+    private WindowGeometry? _frameBeforeReport;
+    private WindowGeometry? _reportTargetFrame;
+    private bool _wasExpandedBeforeReport;
+    private bool _isReportPresentationActive;
 
     // Orb colors per state
     private static readonly Color OrbIdle = Color.FromArgb(255, 160, 160, 160);
@@ -168,6 +175,7 @@ public sealed partial class OverlayWindow : Window
 
         // ── Theme ──
         ThemeManager.Initialize(this);
+        ApplyAdaptiveThemeResources();
 
         // ── Persist size changes; enforce minimum window size ──
         this.SizeChanged += OnSizeChanged;
@@ -365,7 +373,9 @@ public sealed partial class OverlayWindow : Window
         // While the expand/collapse height animation is running we deliberately drive the
         // window between the bar height (56) and the expanded height — the floor must
         // follow the same logic or we'd clamp the animation back up to MinExpandedHeight.
-        int minW = ViewModel.IsBarMinimized ? MinimizedBarWidth : CompactBarWidth;
+        int minW = ViewModel.IsBarMinimized
+            ? MinimizedBarWidth
+            : ViewModel.IsExpanded ? MinExpandedWidth : CompactBarWidth;
         int minH;
         if (ViewModel.IsBarMinimized)
             minH = MinimizedBarHeight;
@@ -390,7 +400,7 @@ public sealed partial class OverlayWindow : Window
         //   • the expand/collapse animation is driving the height, or
         //   • the bar is in compact mode (height=56 must NOT overwrite the user's
         //     last expanded height — that's the macOS @AppStorage("overlayHeight") rule).
-        if (!_isResizing && !_isAnimatingHeight)
+        if (!_isResizing && !_isAnimatingHeight && !_isReportPresentationActive)
         {
             // Only persist width when expanded — compact bar is always CompactBarWidth
             if (ViewModel.IsExpanded && !ViewModel.IsBarMinimized)
@@ -467,7 +477,9 @@ public sealed partial class OverlayWindow : Window
         if (expanded)
         {
             // Expanding: grow to saved overlay width (user may have resized previously)
-            var expandW = Math.Max(CompactBarWidth, Math.Min(1200, (int)AppPreferences.Shared.OverlayWidth));
+            var expandW = ViewModel.ShowMeetingReport && _reportTargetFrame is { } reportFrame
+                ? (int)Math.Round(reportFrame.Width)
+                : Math.Max(CompactBarWidth, Math.Min(1200, (int)AppPreferences.Shared.OverlayWidth));
             var currentW = (int)Math.Round(AppWindow.Size.Width / RasterizationScale);
             if (currentW != expandW)
             {
@@ -477,7 +489,7 @@ public sealed partial class OverlayWindow : Window
             UpdateContentMode(animate: true);
             var savedHeight = Math.Max(MinExpandedHeight, Math.Min(1000, (int)AppPreferences.Shared.OverlayHeight));
             var targetH = ViewModel.ShowMeetingReport
-                ? Math.Max(MinReportHeight, savedHeight)
+                ? CurrentReportTargetHeight(savedHeight)
                 : savedHeight;
             if (!ViewModel.ShowMeetingReport)
                 AnimateContentTransition(true);
@@ -751,14 +763,7 @@ public sealed partial class OverlayWindow : Window
                 break;
             case nameof(OverlayViewModel.ShowMeetingReport):
                 UpdateContentMode(animate: true);
-                if (ViewModel.IsExpanded)
-                {
-                    var savedHeight = Math.Max(MinExpandedHeight, Math.Min(1000, (int)AppPreferences.Shared.OverlayHeight));
-                    var targetHeight = ViewModel.ShowMeetingReport
-                        ? Math.Max(MinReportHeight, savedHeight)
-                        : savedHeight;
-                    AnimateWindowHeight(targetHeight, TimeSpan.FromMilliseconds(280));
-                }
+                SetReportPresented(ViewModel.ShowMeetingReport);
                 break;
         }
     }
@@ -782,6 +787,111 @@ public sealed partial class OverlayWindow : Window
         if (animate && showReport)
             AnimationHelper.FadeIn(ReportPanel, TimeSpan.FromMilliseconds(220));
     }
+
+    private int CurrentReportTargetHeight(int fallbackHeight) =>
+        _reportTargetFrame is { } target
+            ? (int)Math.Round(target.Height)
+            : Math.Max(MinReportHeight, fallbackHeight);
+
+    private void SetReportPresented(bool isPresented)
+    {
+        var appWindow = GetAppWindow();
+        if (appWindow is null)
+        {
+            return;
+        }
+
+        if (isPresented)
+        {
+            if (_frameBeforeReport is not null)
+            {
+                return;
+            }
+
+            _wasExpandedBeforeReport = ViewModel.IsExpanded;
+            _frameBeforeReport = GetLogicalFrame(appWindow);
+            var workArea = GetLogicalWorkArea(appWindow);
+            _reportTargetFrame = ReportWindowLayout.ExpandedFrame(
+                _frameBeforeReport.Value,
+                workArea);
+            _isReportPresentationActive = true;
+
+            MoveLogicalWindow(appWindow, _reportTargetFrame.Value);
+            SetLogicalWindowSize(
+                (int)Math.Round(_reportTargetFrame.Value.Width),
+                (int)Math.Round(appWindow.Size.Height / RasterizationScale));
+            if (!ViewModel.IsExpanded)
+            {
+                ViewModel.IsExpanded = true;
+            }
+            else
+            {
+                AnimateWindowHeight(
+                    (int)Math.Round(_reportTargetFrame.Value.Height),
+                    TimeSpan.FromMilliseconds(280));
+            }
+            return;
+        }
+
+        if (_frameBeforeReport is not { } savedFrame)
+        {
+            return;
+        }
+
+        var restored = ReportWindowLayout.Constrain(savedFrame, GetLogicalWorkArea(appWindow));
+        _frameBeforeReport = null;
+        _reportTargetFrame = null;
+        MoveLogicalWindow(appWindow, restored);
+
+        if (!_wasExpandedBeforeReport)
+        {
+            ViewModel.IsExpanded = false;
+            _isReportPresentationActive = false;
+            return;
+        }
+
+        SetLogicalWindowSize(
+            (int)Math.Round(restored.Width),
+            (int)Math.Round(AppWindow.Size.Height / RasterizationScale));
+        AnimateWindowHeight(
+            (int)Math.Round(restored.Height),
+            TimeSpan.FromMilliseconds(280),
+            onCompleted: () => _isReportPresentationActive = false);
+    }
+
+    private WindowGeometry GetLogicalFrame(AppWindow appWindow)
+    {
+        double scale = RasterizationScale;
+        return new WindowGeometry(
+            appWindow.Position.X / scale,
+            appWindow.Position.Y / scale,
+            appWindow.Size.Width / scale,
+            appWindow.Size.Height / scale);
+    }
+
+    private WindowGeometry GetLogicalWorkArea(AppWindow appWindow)
+    {
+        double scale = RasterizationScale;
+        var displayArea = DisplayArea.GetFromWindowId(
+            appWindow.Id,
+            DisplayAreaFallback.Nearest);
+        var workArea = displayArea.WorkArea;
+        return new WindowGeometry(
+            workArea.X / scale,
+            workArea.Y / scale,
+            workArea.Width / scale,
+            workArea.Height / scale);
+    }
+
+    private void MoveLogicalWindow(AppWindow appWindow, WindowGeometry frame)
+    {
+        appWindow.Move(new PointInt32(
+            ToPhysicalPosition(frame.X),
+            ToPhysicalPosition(frame.Y)));
+    }
+
+    private int ToPhysicalPosition(double logicalPosition) =>
+        (int)Math.Round(logicalPosition * RasterizationScale);
 
     // ── Screen-capture results → CodePanelView (macOS parity) ──
     private void OnScreenCapturePropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -923,7 +1033,7 @@ public sealed partial class OverlayWindow : Window
         var deltaY = currentPos.Y - _resizeStartPointer.Y;
 
         // macOS constraints: min 540×250, max 1200×1000
-        var newWidth = Math.Max(CompactBarWidth, Math.Min(1200, _resizeStartSize.Width + (int)deltaX));
+        var newWidth = Math.Max(MinExpandedWidth, Math.Min(1200, _resizeStartSize.Width + (int)deltaX));
         var newHeight = Math.Max(MinExpandedHeight, Math.Min(1000, _resizeStartSize.Height + (int)deltaY));
 
         SetLogicalWindowSize((int)newWidth, (int)newHeight);
@@ -1039,6 +1149,9 @@ public sealed partial class OverlayWindow : Window
             case nameof(AppPreferences.OverlayOpacity):
                 ApplyOverlayOpacity(AppPreferences.Shared.OverlayOpacity);
                 break;
+            case nameof(AppPreferences.Theme):
+                ApplyAdaptiveThemeResources();
+                break;
             case nameof(AppPreferences.StealthMode):
                 // Apply stealth (hide from screen capture) live as the user toggles in Settings.
                 WindowStealthManager.Apply(this, AppPreferences.Shared.StealthMode);
@@ -1053,11 +1166,39 @@ public sealed partial class OverlayWindow : Window
             var clamped = Math.Clamp(opacity, 0.5, 1.0);
             var normalized = (clamped - 0.5) / 0.5;
             byte tintAlpha = (byte)Math.Round((0.72 + (normalized * 0.24)) * 255.0);
-            var tint = Color.FromArgb(tintAlpha, 0x18, 0x18, 0x1C);
+            var tint = ThemeManager.IsDark
+                ? Color.FromArgb(tintAlpha, 0x18, 0x18, 0x1C)
+                : Color.FromArgb((byte)Math.Max((int)tintAlpha, 220), 0xF5, 0xF7, 0xFB);
             OverlayTintBrush.Color = tint;
             RootGrid.Background = new SolidColorBrush(tint);
             MainContainer.Opacity = 1.0;
         }
         catch { /* non-critical */ }
+    }
+
+    private void ApplyAdaptiveThemeResources()
+    {
+        bool isDark = ThemeManager.IsDark;
+        SetLocalBrush("CardBg", isDark ? Color.FromArgb(64, 0, 0, 0) : Color.FromArgb(210, 255, 255, 255));
+        SetLocalBrush("CardBgElevated", isDark ? Color.FromArgb(89, 0, 0, 0) : Color.FromArgb(235, 255, 255, 255));
+        SetLocalBrush("CardBorder", isDark ? Color.FromArgb(31, 255, 255, 255) : Color.FromArgb(24, 17, 24, 39));
+        SetLocalBrush("CardBorderSubtle", isDark ? Color.FromArgb(20, 255, 255, 255) : Color.FromArgb(12, 17, 24, 39));
+        SetLocalBrush("TextPrimary", isDark ? Color.FromArgb(240, 240, 240, 240) : Color.FromArgb(255, 17, 24, 39));
+        SetLocalBrush("TextSecondary", isDark ? Color.FromArgb(179, 255, 255, 255) : Color.FromArgb(255, 75, 85, 99));
+        SetLocalBrush("TextDimmed", isDark ? Color.FromArgb(128, 255, 255, 255) : Color.FromArgb(255, 107, 114, 128));
+        SetLocalBrush("GlassCapsuleFill", isDark ? Color.FromArgb(92, 0, 0, 0) : Color.FromArgb(210, 255, 255, 255));
+        SetLocalBrush("GlassCapsuleFillHover", isDark ? Color.FromArgb(115, 0, 0, 0) : Color.FromArgb(235, 255, 255, 255));
+        SetLocalBrush("BrandIconRim", isDark ? Color.FromArgb(61, 255, 255, 255) : Color.FromArgb(128, 184, 92, 0));
+        ViewModel.RefreshThemePresentation();
+        WindowHelper.UpdateBackdropTheme(isDark);
+        ApplyOverlayOpacity(AppPreferences.Shared.OverlayOpacity);
+    }
+
+    private void SetLocalBrush(string key, Color color)
+    {
+        if (RootGrid.Resources[key] is SolidColorBrush brush)
+        {
+            brush.Color = color;
+        }
     }
 }

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
@@ -22,6 +23,10 @@ namespace MeetingFlow.WinUI.Controls;
 public sealed partial class MeetingReportPanel : UserControl
 {
     private MeetingReportModel? _report;
+    private double _balanceSpeakerFraction;
+    private bool _isFreePlan;
+    private bool _isLoadingInsights;
+    private string? _insightsError;
 
     /// <summary>Window handle required for FileSavePicker. Set by the parent window.</summary>
     public IntPtr WindowHandle { get; set; }
@@ -44,18 +49,95 @@ public sealed partial class MeetingReportPanel : UserControl
     public MeetingReportPanel()
     {
         this.InitializeComponent();
+        SizeChanged += (_, args) => ApplyResponsiveMetricLayout(args.NewSize.Width);
+        BalanceBarContainer.SizeChanged += (_, args) =>
+        {
+            BalanceSpeakerFill.Width = Math.Max(4, args.NewSize.Width * _balanceSpeakerFraction);
+        };
+        ActualThemeChanged += (_, _) =>
+        {
+            ApplyAdaptiveReportTheme();
+            if (_report is { } report)
+            {
+                SetReport(report, _isFreePlan, _isLoadingInsights, _insightsError);
+            }
+        };
+        ApplyAdaptiveReportTheme();
     }
 
     /// <summary>Populate the panel with a completed session report.</summary>
     public void SetReport(MeetingReportModel report, bool isFreePlan = false, bool isLoadingInsights = false, string? insightsError = null)
     {
         _report = report;
+        _isFreePlan = isFreePlan;
+        _isLoadingInsights = isLoadingInsights;
+        _insightsError = insightsError;
+        ReportMetaText.Text = $"{report.Date:g}  \u00B7  {report.ProfileName}";
         PopulateStats(report);
         PopulateConversationBalance(report);
         PopulateCategoryBreakdown(report);
         PopulateInsights(report, isFreePlan, isLoadingInsights, insightsError);
         PopulatePerformance(report);
+        ApplyResponsiveMetricLayout(ActualWidth);
     }
+
+    internal static int ResolveMetricColumnCount(double availableWidth) =>
+        availableWidth >= 620 ? 4 : 2;
+
+    private void ApplyResponsiveMetricLayout(double availableWidth)
+    {
+        int columnCount = ResolveMetricColumnCount(availableWidth);
+        ConfigureMetricGrid(
+            StatsGrid,
+            [StatCard0, StatCard1, StatCard2, StatCard3],
+            columnCount);
+        ConfigureMetricGrid(
+            PerformanceGrid,
+            [PerfCard0, PerfCard1, PerfCard2, PerfCard3],
+            columnCount);
+    }
+
+    private static void ConfigureMetricGrid(
+        Grid grid,
+        IReadOnlyList<FrameworkElement> cards,
+        int columnCount)
+    {
+        grid.ColumnDefinitions.Clear();
+        for (int index = 0; index < columnCount; index++)
+        {
+            grid.ColumnDefinitions.Add(new ColumnDefinition
+            {
+                Width = new GridLength(1, GridUnitType.Star)
+            });
+        }
+
+        for (int index = 0; index < cards.Count; index++)
+        {
+            Grid.SetColumn(cards[index], index % columnCount);
+            Grid.SetRow(cards[index], index / columnCount);
+        }
+    }
+
+    private void ApplyAdaptiveReportTheme()
+    {
+        bool isLight = ActualTheme == ElementTheme.Light;
+        SetResourceBrush("ReportCardBg", isLight ? Color.FromArgb(217, 255, 255, 255) : Color.FromArgb(64, 0, 0, 0));
+        SetResourceBrush("ReportBorder", isLight ? Color.FromArgb(31, 17, 24, 39) : Color.FromArgb(31, 255, 255, 255));
+        SetResourceBrush("TextPrimary", isLight ? Color.FromArgb(255, 17, 24, 39) : Color.FromArgb(240, 240, 240, 240));
+        SetResourceBrush("TextSecondary", isLight ? Color.FromArgb(255, 75, 85, 99) : Color.FromArgb(179, 255, 255, 255));
+        SetResourceBrush("TextDimmed", isLight ? Color.FromArgb(255, 107, 114, 128) : Color.FromArgb(128, 255, 255, 255));
+    }
+
+    private void SetResourceBrush(string key, Color color)
+    {
+        if (Resources[key] is SolidColorBrush brush)
+        {
+            brush.Color = color;
+        }
+    }
+
+    private SolidColorBrush ReportBrush(string key) =>
+        Resources[key] as SolidColorBrush ?? new SolidColorBrush(Microsoft.UI.Colors.Gray);
 
     // ── Stats Grid ───────────────────────────────────────────
 
@@ -100,13 +182,8 @@ public sealed partial class MeetingReportPanel : UserControl
         }
 
         BalanceSection.Visibility = Visibility.Visible;
-        double speakerFraction = (double)report.InterviewerQuestions / total;
-
-        // Wire SizeChanged to compute pixel width from fraction
-        BalanceBarContainer.SizeChanged += (s, e) =>
-        {
-            BalanceSpeakerFill.Width = Math.Max(4, e.NewSize.Width * speakerFraction);
-        };
+        _balanceSpeakerFraction = (double)report.InterviewerQuestions / total;
+        BalanceSpeakerFill.Width = Math.Max(4, BalanceBarContainer.ActualWidth * _balanceSpeakerFraction);
 
         BalanceSpeakerLabel.Text = $"Interviewer ({report.InterviewerQuestions})";
         BalanceCandidateLabel.Text = $"You ({report.CandidateResponses})";
@@ -141,7 +218,7 @@ public sealed partial class MeetingReportPanel : UserControl
     }
 
     /// <summary>Builds one bar row: [track+fill] [name (count)]</summary>
-    private static Grid BuildCategoryBar(string name, int count, double fraction, Color color)
+    private Grid BuildCategoryBar(string name, int count, double fraction, Color color)
     {
         var grid = new Grid { ColumnSpacing = 10 };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -152,7 +229,7 @@ public sealed partial class MeetingReportPanel : UserControl
         {
             Height = 8,
             CornerRadius = new CornerRadius(4),
-            Background = new SolidColorBrush(Color.FromArgb(13, 255, 255, 255)),
+            Background = ReportBrush("ReportBorder"),
             VerticalAlignment = VerticalAlignment.Center
         };
 
@@ -197,7 +274,7 @@ public sealed partial class MeetingReportPanel : UserControl
             FontSize = 11,
             FontWeight = Microsoft.UI.Text.FontWeights.Medium,
             FontFamily = new FontFamily("Segoe UI Variable Small"),
-            Foreground = new SolidColorBrush(Color.FromArgb(191, 255, 255, 255)),
+            Foreground = ReportBrush("TextSecondary"),
             VerticalAlignment = VerticalAlignment.Center
         });
         labelPanel.Children.Add(new TextBlock
@@ -206,7 +283,7 @@ public sealed partial class MeetingReportPanel : UserControl
             FontSize = 10,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             FontFamily = new FontFamily("Cascadia Mono"),
-            Foreground = new SolidColorBrush(Color.FromArgb(102, 255, 255, 255)),
+            Foreground = ReportBrush("TextDimmed"),
             VerticalAlignment = VerticalAlignment.Center
         });
         Grid.SetColumn(labelPanel, 1);
@@ -279,7 +356,7 @@ public sealed partial class MeetingReportPanel : UserControl
                 Text = text,
                 FontSize = 12,
                 FontFamily = new FontFamily("Segoe UI Variable Small"),
-                Foreground = new SolidColorBrush(Color.FromArgb(217, 255, 255, 255)),
+                Foreground = ReportBrush("TextPrimary"),
                 TextWrapping = TextWrapping.Wrap,
                 LineHeight = 18
             };
@@ -361,7 +438,7 @@ public sealed partial class MeetingReportPanel : UserControl
         {
             timer.Stop();
             CopyIcon.Glyph = "\uE8C8"; // doc on doc
-            CopyIcon.Foreground = new SolidColorBrush(Color.FromArgb(153, 255, 255, 255));
+            CopyIcon.Foreground = ReportBrush("TextSecondary");
         };
         timer.Start();
     }
@@ -375,21 +452,28 @@ public sealed partial class MeetingReportPanel : UserControl
     {
         if (_report is null) return;
 
-        var savePicker = new FileSavePicker();
-        WinRT.Interop.InitializeWithWindow.Initialize(savePicker, WindowHandle);
-        savePicker.SuggestedStartLocation = PickerLocationId.DocumentsLibrary;
-        savePicker.FileTypeChoices.Add("PDF Document", [".pdf"]);
-        var safeProfile = _report.ProfileName.Replace(" ", "-");
-        var dateStr = _report.Date.ToString("yyyy-MM-dd");
-        savePicker.SuggestedFileName = $"MeetingFlow-Report-{safeProfile}-{dateStr}";
-
-        StorageFile? file = await savePicker.PickSaveFileAsync();
-        if (file is null) return;
-
+        ExportStatus.IsOpen = false;
+        ExportPdfButton.IsEnabled = false;
+        ExportPdfIcon.Glyph = "\uE895";
         try
         {
+            var savePicker = new FileSavePicker();
+            WinRT.Interop.InitializeWithWindow.Initialize(savePicker, WindowHandle);
+            savePicker.SuggestedStartLocation = PickerLocationId.DocumentsLibrary;
+            savePicker.FileTypeChoices.Add("PDF Document", [".pdf"]);
+            var safeProfile = _report.ProfileName.Replace(" ", "-");
+            var dateStr = _report.Date.ToString("yyyy-MM-dd");
+            savePicker.SuggestedFileName = $"MeetingFlow-Report-{safeProfile}-{dateStr}";
+
+            StorageFile? file = await savePicker.PickSaveFileAsync();
+            if (file is null) return;
+
             var pdfBytes = ReportPdfBuilder.Build(_report);
             await FileIO.WriteBytesAsync(file, pdfBytes);
+
+            ExportStatus.Severity = InfoBarSeverity.Success;
+            ExportStatus.Message = $"Saved {file.Name}";
+            ExportStatus.IsOpen = true;
 
             // Brief visual feedback: checkmark
             ExportPdfIcon.Glyph = "\uE73E";
@@ -399,13 +483,22 @@ public sealed partial class MeetingReportPanel : UserControl
             {
                 timer.Stop();
                 ExportPdfIcon.Glyph = "\uEDE1";
-                ExportPdfIcon.Foreground = new SolidColorBrush(Color.FromArgb(153, 255, 255, 255));
+                ExportPdfIcon.Foreground = ReportBrush("TextSecondary");
             };
             timer.Start();
         }
         catch (Exception ex)
         {
             AppLogger.App.Error("PDF export failed", ex);
+            ExportStatus.Severity = InfoBarSeverity.Error;
+            ExportStatus.Message = "The PDF could not be exported. Please choose another location and try again.";
+            ExportStatus.IsOpen = true;
+            ExportPdfIcon.Glyph = "\uE7BA";
+            ExportPdfIcon.Foreground = new SolidColorBrush(Color.FromArgb(255, 246, 165, 13));
+        }
+        finally
+        {
+            ExportPdfButton.IsEnabled = true;
         }
     }
 

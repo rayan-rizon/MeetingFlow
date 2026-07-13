@@ -8,11 +8,12 @@
     xmlns:controls="using:MeetingFlow.WinUI.Controls"
     Title="Meeting Flow">
 
-    <Grid x:Name="RootGrid" RequestedTheme="Dark">
+    <Grid x:Name="RootGrid" Background="#FF080A14">
         <Grid.Resources>
             <SolidColorBrush x:Key="AccentOrange"     Color="#F6A50D"/>
             <SolidColorBrush x:Key="ErrorRed"         Color="#EF4444"/>
             <SolidColorBrush x:Key="SuccessGreen"     Color="#22C55E"/>
+            <SolidColorBrush x:Key="AuthTextPrimary"  Color="#FFFFFFFF"/>
             <SolidColorBrush x:Key="TextDim"          Color="#99FFFFFF"/>
             <SolidColorBrush x:Key="TextMuted"        Color="#80FFFFFF"/>
             <SolidColorBrush x:Key="CardBg"           Color="#1AFFFFFF"/>
@@ -40,7 +41,7 @@
                 <GradientStop Color="#1AFFFFFF" Offset="0.45"/>
                 <GradientStop Color="#00FFFFFF" Offset="0.78"/>
             </LinearGradientBrush>
-            <SolidColorBrush x:Key="BrandIconRim" Color="#40FFFFFF"/>
+            <SolidColorBrush x:Key="BrandIconRim" Color="#80B85C00"/>
             <LinearGradientBrush x:Key="CardSpecularStroke" StartPoint="0,0" EndPoint="0,1">
                 <GradientStop Color="#2EFFFFFF" Offset="0"/>
                 <GradientStop Color="#12FFFFFF" Offset="0.5"/>
@@ -53,7 +54,7 @@
                 <Setter Property="BorderBrush"          Value="{StaticResource InputBorder}"/>
                 <Setter Property="BorderThickness"      Value="1"/>
                 <Setter Property="CornerRadius"         Value="{StaticResource InputRadius}"/>
-                <Setter Property="Foreground"           Value="White"/>
+                <Setter Property="Foreground"           Value="{StaticResource AuthTextPrimary}"/>
                 <Setter Property="Padding"              Value="14,11"/>
                 <Setter Property="FontSize"             Value="14"/>
                 <Setter Property="FontFamily"           Value="Segoe UI Variable Small"/>
@@ -64,7 +65,7 @@
                 <Setter Property="BorderBrush"     Value="{StaticResource InputBorder}"/>
                 <Setter Property="BorderThickness" Value="1"/>
                 <Setter Property="CornerRadius"    Value="{StaticResource InputRadius}"/>
-                <Setter Property="Foreground"      Value="White"/>
+                <Setter Property="Foreground"      Value="{StaticResource AuthTextPrimary}"/>
                 <Setter Property="Padding"         Value="14,11"/>
                 <Setter Property="FontSize"        Value="14"/>
                 <Setter Property="FontFamily"      Value="Segoe UI Variable Small"/>
@@ -83,15 +84,6 @@
                 </DoubleAnimation>
             </Storyboard>
         </Grid.Resources>
-
-        <!-- Background -->
-        <Grid.Background>
-            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                <GradientStop Color="#0D0F1A" Offset="0.0"/>
-                <GradientStop Color="#080A14" Offset="0.5"/>
-                <GradientStop Color="#030306" Offset="1.0"/>
-            </LinearGradientBrush>
-        </Grid.Background>
 
         <controls:TranscriptSearchBar Width="0" Height="0" Visibility="Collapsed" IsHitTestVisible="False"/>
 
@@ -152,7 +144,7 @@
                 <TextBlock Text="Meeting Flow"
                            FontSize="24" FontWeight="Bold"
                            FontFamily="Segoe UI Variable Display"
-                           Foreground="White"
+                           Foreground="{StaticResource AuthTextPrimary}"
                            HorizontalAlignment="Center"/>
                 <StackPanel Orientation="Horizontal" Spacing="5" HorizontalAlignment="Center">
                     <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE9D9;"
@@ -191,7 +183,7 @@
                                 Content="Sign In"
                                 Click="SignInTab_Click"
                                 HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
-                                FontSize="13" FontWeight="SemiBold" Foreground="White"
+                                FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource AuthTextPrimary}"
                                 Background="{StaticResource TabSelectedBg}"
                                 CornerRadius="8" BorderThickness="0"/>
                         <Button x:Name="SignUpTab"
@@ -321,7 +313,7 @@
                                 </TextBlock.Foreground>
                             </TextBlock>
                             <TextBlock Text="Continue with Google"
-                                       FontSize="14" Foreground="White"
+                                       FontSize="14" Foreground="{StaticResource AuthTextPrimary}"
                                        FontFamily="Segoe UI Variable Small"
                                        VerticalAlignment="Center"/>
                         </StackPanel>
