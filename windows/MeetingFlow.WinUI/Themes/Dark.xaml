@@ -25,7 +25,7 @@
     <SolidColorBrush x:Key="TextOnAccent" Color="#FFFFFF"/>
 
     <!-- ═══ Accent Colors ═══ -->
-    <SolidColorBrush x:Key="AccentOrange" Color="#FF9E0A"/>
+    <SolidColorBrush x:Key="AccentOrange" Color="#F6A50D"/>
     <SolidColorBrush x:Key="AccentGreen" Color="#62CF91"/>
     <SolidColorBrush x:Key="AccentBlue" Color="#5B9BFF"/>
     <SolidColorBrush x:Key="AccentRed" Color="#FF5F56"/>
