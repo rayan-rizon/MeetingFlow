@@ -134,73 +134,82 @@ impl VadInner {
     }
 
     fn process(&mut self, samples: &[f32]) -> VadDecision {
+        let is_speech_frame = self.classify_frame(samples);
+        match self.state {
+            VadState::Silence => self.process_silence_frame(is_speech_frame),
+            VadState::Speech => self.process_speech_frame(is_speech_frame),
+        }
+    }
+
+    /// P1: multi-feature speech decision over an adaptively estimated noise floor.
+    fn classify_frame(&mut self, samples: &[f32]) -> bool {
         let energy = short_term_energy(samples);
         let zcr = zero_crossing_rate(samples);
         let flux = self.spectral_flux(samples);
 
-        // P1: adaptive noise floor estimation
         self.update_noise_floor(energy);
 
-        // P1: multi-feature speech decision
         let dynamic_threshold = self.energy_threshold.max(self.adaptive_noise_floor * 3.5);
         let energy_pass = energy > dynamic_threshold;
         let zcr_speech_range = zcr > 0.02 && zcr < 0.45;
         let spectral_activity = flux > 0.01;
-        let is_speech_frame = energy_pass && (zcr_speech_range || spectral_activity);
+        energy_pass && (zcr_speech_range || spectral_activity)
+    }
 
-        match self.state {
-            VadState::Silence => {
-                if is_speech_frame {
-                    self.speech_frame_count += 1;
-                    self.silent_frame_count = 0;
-                    if self.speech_frame_count >= self.speech_onset_frames {
-                        self.state = VadState::Speech;
-                        self.speech_frame_count = 0;
-                        self.total_speech_frames_in_segment = 0;
-                        return VadDecision {
-                            is_speech: true,
-                            event: Some(VadEvent::SpeechStarted),
-                        };
-                    }
-                } else {
-                    self.speech_frame_count = 0;
-                }
-                VadDecision {
-                    is_speech: false,
-                    event: None,
-                }
+    /// Silence state: enough consecutive speech frames trigger `SpeechStarted`.
+    fn process_silence_frame(&mut self, is_speech_frame: bool) -> VadDecision {
+        if is_speech_frame {
+            self.speech_frame_count += 1;
+            self.silent_frame_count = 0;
+            if self.speech_frame_count >= self.speech_onset_frames {
+                self.state = VadState::Speech;
+                self.speech_frame_count = 0;
+                self.total_speech_frames_in_segment = 0;
+                return VadDecision {
+                    is_speech: true,
+                    event: Some(VadEvent::SpeechStarted),
+                };
             }
-            VadState::Speech => {
-                if is_speech_frame {
-                    self.silent_frame_count = 0;
-                    self.total_speech_frames_in_segment += 1;
-                    VadDecision {
-                        is_speech: true,
-                        event: None,
-                    }
-                } else {
-                    self.silent_frame_count += 1;
-                    let hangover = self.effective_hangover_frames();
-                    if self.silent_frame_count >= hangover {
-                        self.state = VadState::Silence;
-                        self.silent_frame_count = 0;
-                        self.speech_frame_count = 0;
-                        // Matches Swift: duration = hangover frames * chunk duration.
-                        let duration = hangover as f64 * AppConfig::AUDIO_CHUNK_DURATION;
-                        self.total_speech_frames_in_segment = 0;
-                        VadDecision {
-                            is_speech: false,
-                            event: Some(VadEvent::SpeechEnded {
-                                duration_seconds: duration,
-                            }),
-                        }
-                    } else {
-                        VadDecision {
-                            is_speech: true,
-                            event: None,
-                        }
-                    }
-                }
+        } else {
+            self.speech_frame_count = 0;
+        }
+        VadDecision {
+            is_speech: false,
+            event: None,
+        }
+    }
+
+    /// Speech state: enough consecutive silent frames (the hangover) trigger
+    /// `SpeechEnded`; brief pauses within the hangover still count as speech.
+    fn process_speech_frame(&mut self, is_speech_frame: bool) -> VadDecision {
+        if is_speech_frame {
+            self.silent_frame_count = 0;
+            self.total_speech_frames_in_segment += 1;
+            return VadDecision {
+                is_speech: true,
+                event: None,
+            };
+        }
+
+        self.silent_frame_count += 1;
+        let hangover = self.effective_hangover_frames();
+        if self.silent_frame_count >= hangover {
+            self.state = VadState::Silence;
+            self.silent_frame_count = 0;
+            self.speech_frame_count = 0;
+            // Matches Swift: duration = hangover frames * chunk duration.
+            let duration = hangover as f64 * AppConfig::AUDIO_CHUNK_DURATION;
+            self.total_speech_frames_in_segment = 0;
+            VadDecision {
+                is_speech: false,
+                event: Some(VadEvent::SpeechEnded {
+                    duration_seconds: duration,
+                }),
+            }
+        } else {
+            VadDecision {
+                is_speech: true,
+                event: None,
             }
         }
     }

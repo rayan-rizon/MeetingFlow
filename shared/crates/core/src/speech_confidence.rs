@@ -166,37 +166,9 @@ impl SpeechConfidenceCoach {
             return self.snapshot_from_window();
         }
 
-        // Single-token fillers (punctuation-trimmed).
-        let mut filler_count = 0u32;
-        for token in &tokens {
-            let cleaned: String = token
-                .trim_matches(|c: char| c.is_ascii_punctuation())
-                .to_string();
-            if FILLER_WORDS.contains(&cleaned.as_str()) {
-                filler_count += 1;
-            }
-        }
-        // Multi-word fillers — non-overlapping occurrences.
-        for phrase in MULTI_WORD_FILLERS {
-            let mut start = 0;
-            while let Some(pos) = lower[start..].find(phrase) {
-                filler_count += 1;
-                start += pos + phrase.len();
-            }
-        }
-
-        // Hedging phrases — presence per phrase.
-        let hedging_count = HEDGING_PHRASES
-            .iter()
-            .filter(|phrase| lower.contains(**phrase))
-            .count() as u32;
-
-        // Pace.
-        let est_duration = if duration_seconds > 0.0 {
-            duration_seconds
-        } else {
-            (word_count as f64 / 2.5).max(1.0) // fallback: ~150 WPM
-        };
+        let filler_count = count_fillers(&lower, &tokens);
+        let hedging_count = count_hedging_phrases(&lower);
+        let est_duration = estimate_duration(word_count, duration_seconds);
         let wpm = word_count as f64 / est_duration * 60.0;
 
         let mut rolling = self.rolling.lock().expect("coach mutex poisoned");
@@ -212,33 +184,14 @@ impl SpeechConfidenceCoach {
         let filler_words_per_minute = rolling.filler_count / estimated_minutes.max(0.1);
         let hedging_phrase_count = rolling.hedging_count as i32;
 
-        let mut score = 1.0;
-        score -= (filler_ratio * 4.0).min(0.40);
-        score -= (hedging_ratio * 3.0).min(0.25);
-        if total_words >= 20.0 {
-            if wpm > TOO_FAST_WPM {
-                score -= ((wpm - TOO_FAST_WPM) / 100.0).min(0.20);
-            }
-            if wpm < TOO_SLOW_WPM {
-                score -= ((TOO_SLOW_WPM - wpm) / 100.0).min(0.20);
-            }
-        }
-        score = score.max(0.0);
-
-        let confidence_score = if score >= 0.85 {
-            ConfidenceScore::Excellent
-        } else if score >= 0.65 {
-            ConfidenceScore::Confident
-        } else {
-            ConfidenceScore::NeedsImprovement
-        };
+        let score = confidence_level(filler_ratio, hedging_ratio, wpm, total_words);
 
         ConfidenceSnapshot {
             confidence_level: score,
             filler_words_per_minute,
             hedging_phrase_count,
             has_enough_data: total_words >= 15.0,
-            score: confidence_score,
+            score: score_band(score),
             actionable_tip: actionable_tip(filler_ratio, hedging_ratio, wpm, total_words),
         }
     }
@@ -265,6 +218,76 @@ impl SpeechConfidenceCoach {
         // Empty segment: state unchanged; recompute nothing, return neutral
         // initial values matching the platforms' early-return behaviour.
         ConfidenceSnapshot::initial()
+    }
+}
+
+/// Single-token fillers (punctuation-trimmed) plus non-overlapping
+/// multi-word filler occurrences.
+fn count_fillers(lower: &str, tokens: &[&str]) -> u32 {
+    let single: u32 = tokens
+        .iter()
+        .filter(|token| {
+            let cleaned = token.trim_matches(|c: char| c.is_ascii_punctuation());
+            FILLER_WORDS.contains(&cleaned)
+        })
+        .count() as u32;
+
+    let mut multi = 0u32;
+    for phrase in MULTI_WORD_FILLERS {
+        let mut start = 0;
+        while let Some(pos) = lower[start..].find(phrase) {
+            multi += 1;
+            start += pos + phrase.len();
+        }
+    }
+    single + multi
+}
+
+/// Hedging phrases — presence per phrase.
+fn count_hedging_phrases(lower: &str) -> u32 {
+    HEDGING_PHRASES
+        .iter()
+        .filter(|phrase| lower.contains(**phrase))
+        .count() as u32
+}
+
+/// `duration_seconds <= 0` means unknown; fall back to ~150 WPM.
+fn estimate_duration(word_count: usize, duration_seconds: f64) -> f64 {
+    if duration_seconds > 0.0 {
+        duration_seconds
+    } else {
+        (word_count as f64 / 2.5).max(1.0)
+    }
+}
+
+/// 0.0–1.0 confidence after filler, hedging, and pace penalties.
+fn confidence_level(filler_ratio: f64, hedging_ratio: f64, wpm: f64, total_words: f64) -> f64 {
+    let mut score = 1.0;
+    score -= (filler_ratio * 4.0).min(0.40);
+    score -= (hedging_ratio * 3.0).min(0.25);
+    if total_words >= 20.0 {
+        score -= pace_penalty(wpm);
+    }
+    score.max(0.0)
+}
+
+fn pace_penalty(wpm: f64) -> f64 {
+    if wpm > TOO_FAST_WPM {
+        ((wpm - TOO_FAST_WPM) / 100.0).min(0.20)
+    } else if wpm < TOO_SLOW_WPM {
+        ((TOO_SLOW_WPM - wpm) / 100.0).min(0.20)
+    } else {
+        0.0
+    }
+}
+
+fn score_band(score: f64) -> ConfidenceScore {
+    if score >= 0.85 {
+        ConfidenceScore::Excellent
+    } else if score >= 0.65 {
+        ConfidenceScore::Confident
+    } else {
+        ConfidenceScore::NeedsImprovement
     }
 }
 

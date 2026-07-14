@@ -206,36 +206,24 @@ static QUESTION_LEAD_PATTERNS: Lazy<RegexSet> = Lazy::new(|| {
 pub fn classify_question(text: &str) -> QuestionCategory {
     let normalized = text.to_lowercase();
 
-    // Order MUST match QuestionClassifier.swift `patterns` array.
-    if BEHAVIORAL_PATTERNS.is_match(&normalized) {
-        return QuestionCategory::Behavioral;
-    }
-    if TECHNICAL_PATTERNS.is_match(&normalized) {
-        return QuestionCategory::Technical;
-    }
-    if SYSTEM_DESIGN_PATTERNS.is_match(&normalized) {
-        return QuestionCategory::SystemDesign;
-    }
-    if SITUATIONAL_PATTERNS.is_match(&normalized) {
-        return QuestionCategory::Situational;
-    }
-    if CASE_STUDY_PATTERNS.is_match(&normalized) {
-        return QuestionCategory::CaseStudy;
-    }
-    if COMPETENCY_PATTERNS.is_match(&normalized) {
-        return QuestionCategory::Competency;
-    }
-    if CULTURE_FIT_PATTERNS.is_match(&normalized) {
-        return QuestionCategory::CultureFit;
-    }
-    if SMALL_TALK_PATTERNS.is_match(&normalized) {
-        return QuestionCategory::SmallTalk;
-    }
-    if ROLEPLAY_PATTERNS.is_match(&normalized) {
-        return QuestionCategory::Roleplay;
-    }
+    // Order MUST match QuestionClassifier.swift `patterns` array (first match wins).
+    let ordered_patterns: [(&RegexSet, QuestionCategory); 9] = [
+        (&BEHAVIORAL_PATTERNS, QuestionCategory::Behavioral),
+        (&TECHNICAL_PATTERNS, QuestionCategory::Technical),
+        (&SYSTEM_DESIGN_PATTERNS, QuestionCategory::SystemDesign),
+        (&SITUATIONAL_PATTERNS, QuestionCategory::Situational),
+        (&CASE_STUDY_PATTERNS, QuestionCategory::CaseStudy),
+        (&COMPETENCY_PATTERNS, QuestionCategory::Competency),
+        (&CULTURE_FIT_PATTERNS, QuestionCategory::CultureFit),
+        (&SMALL_TALK_PATTERNS, QuestionCategory::SmallTalk),
+        (&ROLEPLAY_PATTERNS, QuestionCategory::Roleplay),
+    ];
 
-    QuestionCategory::Unknown
+    ordered_patterns
+        .iter()
+        .find(|(patterns, _)| patterns.is_match(&normalized))
+        .map(|(_, category)| *category)
+        .unwrap_or(QuestionCategory::Unknown)
 }
 
 /// Classify the conversational intent of a turn.
@@ -250,14 +238,8 @@ pub fn classify_intent(text: &str, category: QuestionCategory) -> UtteranceInten
     if normalized.is_empty() {
         return UtteranceIntent::Filler;
     }
-    if CHECK_IN_PATTERNS.is_match(&normalized) {
-        return UtteranceIntent::CheckIn;
-    }
-    if SCHEDULING_PATTERNS.is_match(&normalized) {
-        return UtteranceIntent::Scheduling;
-    }
-    if INSTRUCTION_PATTERNS.is_match(&normalized) {
-        return UtteranceIntent::Instruction;
+    if let Some(intent) = pattern_intent(&normalized) {
+        return intent;
     }
     if ACKNOWLEDGEMENT_PATTERNS.is_match(&normalized) && !looks_like_full_question(&normalized) {
         return UtteranceIntent::Acknowledgement;
@@ -269,6 +251,20 @@ pub fn classify_intent(text: &str, category: QuestionCategory) -> UtteranceInten
         return UtteranceIntent::Acknowledgement;
     }
     UtteranceIntent::Statement
+}
+
+/// The intents resolved purely by a pattern match, in Swift-parity order.
+fn pattern_intent(normalized: &str) -> Option<UtteranceIntent> {
+    if CHECK_IN_PATTERNS.is_match(normalized) {
+        return Some(UtteranceIntent::CheckIn);
+    }
+    if SCHEDULING_PATTERNS.is_match(normalized) {
+        return Some(UtteranceIntent::Scheduling);
+    }
+    if INSTRUCTION_PATTERNS.is_match(normalized) {
+        return Some(UtteranceIntent::Instruction);
+    }
+    None
 }
 
 // ─────────────────────────────────────────────
@@ -292,97 +288,88 @@ fn normalize(text: &str) -> String {
 mod tests {
     use super::*;
 
+    /// Assert every text classifies to the expected category.
+    fn assert_all_classify(texts: &[&str], expected: QuestionCategory) {
+        for text in texts {
+            assert_eq!(classify_question(text), expected, "{text}");
+        }
+    }
+
     #[test]
     fn test_behavioral_classification() {
-        assert_eq!(
-            classify_question("Tell me about a time you led a team"),
-            QuestionCategory::Behavioral
-        );
-        assert_eq!(
-            classify_question("Can you give me an example of conflict resolution?"),
-            QuestionCategory::Behavioral
+        assert_all_classify(
+            &[
+                "Tell me about a time you led a team",
+                "Can you give me an example of conflict resolution?",
+            ],
+            QuestionCategory::Behavioral,
         );
     }
 
     #[test]
     fn test_technical_classification() {
-        assert_eq!(
-            classify_question("How does a hash map work?"),
-            QuestionCategory::Technical
-        );
-        assert_eq!(
-            classify_question("What is the time complexity of quicksort?"),
-            QuestionCategory::Technical
-        );
-        assert_eq!(
-            classify_question("Walk me through the coding challenge"),
-            QuestionCategory::Technical
+        assert_all_classify(
+            &[
+                "How does a hash map work?",
+                "What is the time complexity of quicksort?",
+                "Walk me through the coding challenge",
+            ],
+            QuestionCategory::Technical,
         );
     }
 
     #[test]
     fn test_system_design_classification() {
-        assert_eq!(
-            classify_question("Design a system that handles 1M users"),
-            QuestionCategory::SystemDesign
-        );
-        assert_eq!(
-            classify_question("How would you architect a chat service?"),
-            QuestionCategory::SystemDesign
+        assert_all_classify(
+            &[
+                "Design a system that handles 1M users",
+                "How would you architect a chat service?",
+            ],
+            QuestionCategory::SystemDesign,
         );
     }
 
     #[test]
     fn test_case_study_classification() {
-        assert_eq!(
-            classify_question("Let's work through a scenario together"),
-            QuestionCategory::CaseStudy
-        );
-        assert_eq!(
-            classify_question("Estimate how many gas stations are in the city"),
-            QuestionCategory::CaseStudy
+        assert_all_classify(
+            &[
+                "Let's work through a scenario together",
+                "Estimate how many gas stations are in the city",
+            ],
+            QuestionCategory::CaseStudy,
         );
     }
 
     #[test]
     fn test_culture_fit_classification() {
-        assert_eq!(
-            classify_question("How would your coworkers describe you?"),
-            QuestionCategory::CultureFit
-        );
-        assert_eq!(
-            classify_question("What is your work style?"),
-            QuestionCategory::CultureFit
+        assert_all_classify(
+            &[
+                "How would your coworkers describe you?",
+                "What is your work style?",
+            ],
+            QuestionCategory::CultureFit,
         );
     }
 
     #[test]
     fn test_competency_classification() {
-        assert_eq!(
-            classify_question("Tell me about yourself"),
-            QuestionCategory::Competency
-        );
-        assert_eq!(
-            classify_question("Why should we hire you?"),
-            QuestionCategory::Competency
+        assert_all_classify(
+            &["Tell me about yourself", "Why should we hire you?"],
+            QuestionCategory::Competency,
         );
     }
 
     #[test]
     fn test_small_talk_classification() {
-        assert_eq!(
-            classify_question("How are you doing today?"),
-            QuestionCategory::SmallTalk
-        );
+        assert_all_classify(&["How are you doing today?"], QuestionCategory::SmallTalk);
     }
 
     #[test]
     fn test_unknown_when_no_regex_match() {
         // Regex pass returns Unknown; native NLTagger fallback handles these.
-        assert_eq!(classify_question("Let's begin"), QuestionCategory::Unknown);
-        assert_eq!(
-            classify_question("Tell me about the database you built"),
-            QuestionCategory::Unknown
+        assert_all_classify(
+            &["Let's begin", "Tell me about the database you built"],
+            QuestionCategory::Unknown,
         );
     }
 

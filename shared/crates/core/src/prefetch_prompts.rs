@@ -127,33 +127,7 @@ pub fn build_silence_generation_prompt(
     max_results: u32,
 ) -> String {
     let recent_history = recent_history_block(&snapshot);
-    let mut profile_lines = vec![
-        format!("Meeting Type: {}", profile.meeting_type.display_name()),
-        format!("Role: {}", profile.role),
-        format!("Industry: {}", profile.industry),
-        format!("Experience Level: {}", profile.experience_level),
-        format!(
-            "CandidateHasSpoken: {}",
-            if snapshot.has_candidate_participation() { "yes" } else { "no" }
-        ),
-    ];
-
-    if !profile.company_name.trim().is_empty() {
-        profile_lines.push(format!("Company: {}", profile.company_name));
-    }
-    if !snapshot.anchor_terms.is_empty() {
-        profile_lines.push(format!(
-            "Current Topic Hints: {}",
-            snapshot
-                .anchor_terms
-                .iter()
-                .take(4)
-                .cloned()
-                .collect::<Vec<_>>()
-                .join(", ")
-        ));
-    }
-
+    let profile_lines = silence_profile_lines(&snapshot, &profile);
     let is_interview = profile.meeting_type == MeetingType::Interview;
     let directive = if is_interview {
         format!("Generate exactly {max_results} short candidate questions the user could naturally ask next.")
@@ -200,6 +174,37 @@ Recent Conversation:
     )
 }
 
+/// "Active Profile" block for the silence-suggestion prompt.
+fn silence_profile_lines(snapshot: &FollowUpContextSnapshot, profile: &UserProfile) -> Vec<String> {
+    let mut lines = vec![
+        format!("Meeting Type: {}", profile.meeting_type.display_name()),
+        format!("Role: {}", profile.role),
+        format!("Industry: {}", profile.industry),
+        format!("Experience Level: {}", profile.experience_level),
+        format!(
+            "CandidateHasSpoken: {}",
+            if snapshot.has_candidate_participation() { "yes" } else { "no" }
+        ),
+    ];
+
+    if !profile.company_name.trim().is_empty() {
+        lines.push(format!("Company: {}", profile.company_name));
+    }
+    if !snapshot.anchor_terms.is_empty() {
+        lines.push(format!(
+            "Current Topic Hints: {}",
+            snapshot
+                .anchor_terms
+                .iter()
+                .take(4)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+    }
+    lines
+}
+
 /// System instruction for both generation prompts.
 #[uniffi::export]
 pub fn follow_up_generation_system_instruction(profile: UserProfile) -> String {
@@ -234,51 +239,48 @@ Keep output compact and return valid JSON only."#,
 /// Parse the batch follow-up generation response. Invalid JSON → empty.
 #[uniffi::export]
 pub fn parse_generated_follow_ups(response: String) -> Vec<FollowUpGenerationItem> {
-    let Some(json) = extract_json_object(&response) else {
-        return Vec::new();
-    };
-    let Ok(envelope) = serde_json::from_str::<FollowUpEnvelope>(&json) else {
-        return Vec::new();
-    };
-
-    envelope
-        .suggestions
-        .into_iter()
-        .filter_map(|item| {
-            let question = sanitize(&item.question, 140);
-            let answer = sanitize(&item.answer, 280);
-            if question.is_empty() {
-                None
-            } else {
-                Some(FollowUpGenerationItem { question, answer })
-            }
-        })
-        .collect()
+    parse_suggestion_envelope(&response, |envelope: FollowUpEnvelope| envelope.suggestions, |item| {
+        let question = sanitize(&item.question, 140);
+        let answer = sanitize(&item.answer, 280);
+        if question.is_empty() {
+            None
+        } else {
+            Some(FollowUpGenerationItem { question, answer })
+        }
+    })
 }
 
 /// Parse the silence-suggestion generation response. Invalid JSON → empty.
 #[uniffi::export]
 pub fn parse_generated_silence_suggestions(response: String) -> Vec<SilenceSuggestion> {
-    let Some(json) = extract_json_object(&response) else {
-        return Vec::new();
-    };
-    let Ok(envelope) = serde_json::from_str::<SilenceEnvelope>(&json) else {
-        return Vec::new();
-    };
+    parse_suggestion_envelope(&response, |envelope: SilenceEnvelope| envelope.suggestions, |item| {
+        let text = sanitize(&item.text, 140);
+        let kind = SilenceSuggestionKind::from_raw(&item.kind)?;
+        if text.is_empty() {
+            None
+        } else {
+            Some(SilenceSuggestion { text, kind })
+        }
+    })
+}
 
-    envelope
-        .suggestions
-        .into_iter()
-        .filter_map(|item| {
-            let text = sanitize(&item.text, 140);
-            let kind = SilenceSuggestionKind::from_raw(&item.kind)?;
-            if text.is_empty() {
-                None
-            } else {
-                Some(SilenceSuggestion { text, kind })
-            }
-        })
-        .collect()
+/// Shared parse skeleton: extract the JSON object, deserialize the envelope,
+/// then keep the items the mapper accepts. Any failure → empty.
+fn parse_suggestion_envelope<Envelope, Item, Out>(
+    response: &str,
+    suggestions: impl FnOnce(Envelope) -> Vec<Item>,
+    map: impl FnMut(Item) -> Option<Out>,
+) -> Vec<Out>
+where
+    Envelope: serde::de::DeserializeOwned,
+{
+    let Some(json) = extract_json_object(response) else {
+        return Vec::new();
+    };
+    let Ok(envelope) = serde_json::from_str::<Envelope>(&json) else {
+        return Vec::new();
+    };
+    suggestions(envelope).into_iter().filter_map(map).collect()
 }
 
 // ─────────────────────────────────────────────

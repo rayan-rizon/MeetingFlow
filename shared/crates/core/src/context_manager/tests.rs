@@ -90,7 +90,18 @@ fn ht(
     }
 }
 
+/// All harness cases, in golden-file order. The groups below must stay
+/// contiguous and in this sequence — the golden file is order-sensitive.
 fn cases() -> Vec<Case> {
+    let mut all = interview_profile_cases();
+    all.extend(meeting_type_cases());
+    all.extend(history_and_intent_cases());
+    all.extend(pinned_and_screen_cases());
+    all
+}
+
+/// Cases 1–3: interview tone/length/experience variants.
+fn interview_profile_cases() -> Vec<Case> {
     vec![
         Case {
             name: "interview_balanced_detailed_mid_empty",
@@ -133,6 +144,12 @@ fn cases() -> Vec<Case> {
             question_category: QuestionCategory::Competency,
             question_intent: UtteranceIntent::Question,
         },
+    ]
+}
+
+/// Cases 4–9: one case per meeting-type prompt bucket.
+fn meeting_type_cases() -> Vec<Case> {
+    vec![
         Case {
             name: "business_meeting_executive_detailed",
             configure: |p| {
@@ -181,9 +198,7 @@ fn cases() -> Vec<Case> {
         },
         Case {
             name: "brainstorming_balanced_detailed",
-            configure: |p| {
-                p.meeting_type = SwiftMeeting::Brainstorming.to_meeting_type();
-            },
+            configure: |p| p.meeting_type = SwiftMeeting::Brainstorming.to_meeting_type(),
             history: vec![],
             question_text: "What would you do if the budget were cut in half?",
             question_category: QuestionCategory::Situational,
@@ -191,14 +206,18 @@ fn cases() -> Vec<Case> {
         },
         Case {
             name: "unknown_meetingtype",
-            configure: |p| {
-                p.meeting_type = SwiftMeeting::Unknown.to_meeting_type();
-            },
+            configure: |p| p.meeting_type = SwiftMeeting::Unknown.to_meeting_type(),
             history: vec![],
             question_text: "Let's begin.",
             question_category: QuestionCategory::Unknown,
             question_intent: UtteranceIntent::Statement,
         },
+    ]
+}
+
+/// Cases 10–14: language options, history handling, and intent variants.
+fn history_and_intent_cases() -> Vec<Case> {
+    vec![
         Case {
             name: "interview_simple_language_no_bullets",
             configure: |p| {
@@ -217,30 +236,10 @@ fn cases() -> Vec<Case> {
                 p.experience_level = "Senior".to_string();
             },
             history: vec![
-                ht(
-                    SpeakerLabel::Interviewer,
-                    "Tell me about yourself.",
-                    QuestionCategory::Competency,
-                    UtteranceIntent::Question,
-                ),
-                ht(
-                    SpeakerLabel::Candidate,
-                    "I am a backend engineer with eight years of experience building reliable services.",
-                    QuestionCategory::Unknown,
-                    UtteranceIntent::Statement,
-                ),
-                ht(
-                    SpeakerLabel::Interviewer,
-                    "What was your most challenging project?",
-                    QuestionCategory::Behavioral,
-                    UtteranceIntent::Question,
-                ),
-                ht(
-                    SpeakerLabel::Candidate,
-                    "Migrating a monolith to microservices under a tight deadline while keeping uptime.",
-                    QuestionCategory::Unknown,
-                    UtteranceIntent::Statement,
-                ),
+                ht(SpeakerLabel::Interviewer, "Tell me about yourself.", QuestionCategory::Competency, UtteranceIntent::Question),
+                ht(SpeakerLabel::Candidate, "I am a backend engineer with eight years of experience building reliable services.", QuestionCategory::Unknown, UtteranceIntent::Statement),
+                ht(SpeakerLabel::Interviewer, "What was your most challenging project?", QuestionCategory::Behavioral, UtteranceIntent::Question),
+                ht(SpeakerLabel::Candidate, "Migrating a monolith to microservices under a tight deadline while keeping uptime.", QuestionCategory::Unknown, UtteranceIntent::Statement),
             ],
             question_text: "How did you ensure reliability during that migration?",
             question_category: QuestionCategory::Technical,
@@ -272,6 +271,12 @@ fn cases() -> Vec<Case> {
             question_category: QuestionCategory::Unknown,
             question_intent: UtteranceIntent::CheckIn,
         },
+    ]
+}
+
+/// Cases 15–17: pinned turns and screen context injection.
+fn pinned_and_screen_cases() -> Vec<Case> {
+    vec![
         Case {
             name: "pinned_turns_present",
             configure: |p| {
@@ -332,6 +337,66 @@ fn make_turn(
     }
 }
 
+/// Feed the case's conversation history into the manager. The overflow case
+/// generates its 12 Q/A pairs here instead of carrying them in the table.
+fn seed_history(cm: &ContextManager, c: &Case) {
+    if c.name == "interview_with_overflow_history_summary" {
+        // (1...12): interviewer Q_i then candidate A_i.
+        for i in 1..=12 {
+            cm.add_turn(make_turn(
+                SpeakerLabel::Interviewer,
+                format!(
+                    "Interview question number {} about distributed systems and reliability.",
+                    i
+                ),
+                QuestionCategory::Technical,
+                UtteranceIntent::Question,
+            ));
+            cm.add_turn(make_turn(
+                SpeakerLabel::Candidate,
+                format!(
+                    "Answer number {}: I approached it by measuring, isolating the bottleneck, and validating the fix under load.",
+                    i
+                ),
+                QuestionCategory::Unknown,
+                UtteranceIntent::Statement,
+            ));
+        }
+    } else {
+        for h in &c.history {
+            cm.add_turn(make_turn(
+                h.speaker,
+                h.text.to_string(),
+                h.category,
+                h.intent,
+            ));
+        }
+    }
+}
+
+/// Pinned turns + screen context for the cases that exercise them
+/// (texts byte-identical to the Swift harness).
+fn pinned_and_screen(cm: &ContextManager, name: &str) -> (Vec<ConversationTurn>, String) {
+    match name {
+        "pinned_turns_present" => {
+            let all = cm.recent_turns(1000);
+            (vec![all[0].clone(), all[2].clone()], String::new())
+        }
+        "screen_context_present" => (
+            vec![],
+            "def two_sum(nums, target):\n    seen = {}\n    for i, n in enumerate(nums):\n        if target - n in seen:\n            return [seen[target - n], i]\n        seen[n] = i".to_string(),
+        ),
+        "pinned_and_screen_present" => {
+            let all = cm.recent_turns(1000);
+            (
+                vec![all[0].clone()],
+                "p95 latency: 820ms (was 140ms)\nslow query: SELECT * FROM orders WHERE user_id = ?".to_string(),
+            )
+        }
+        _ => (vec![], String::new()),
+    }
+}
+
 fn build_snapshot() -> String {
     let mut snapshot = String::new();
 
@@ -340,39 +405,7 @@ fn build_snapshot() -> String {
         (c.configure)(&mut p);
 
         let cm = ContextManager::new();
-
-        if c.name == "interview_with_overflow_history_summary" {
-            // (1...12): interviewer Q_i then candidate A_i.
-            for i in 1..=12 {
-                cm.add_turn(make_turn(
-                    SpeakerLabel::Interviewer,
-                    format!(
-                        "Interview question number {} about distributed systems and reliability.",
-                        i
-                    ),
-                    QuestionCategory::Technical,
-                    UtteranceIntent::Question,
-                ));
-                cm.add_turn(make_turn(
-                    SpeakerLabel::Candidate,
-                    format!(
-                        "Answer number {}: I approached it by measuring, isolating the bottleneck, and validating the fix under load.",
-                        i
-                    ),
-                    QuestionCategory::Unknown,
-                    UtteranceIntent::Statement,
-                ));
-            }
-        } else {
-            for h in &c.history {
-                cm.add_turn(make_turn(
-                    h.speaker,
-                    h.text.to_string(),
-                    h.category,
-                    h.intent,
-                ));
-            }
-        }
+        seed_history(&cm, &c);
 
         let turn = make_turn(
             SpeakerLabel::Interviewer,
@@ -380,27 +413,7 @@ fn build_snapshot() -> String {
             c.question_category,
             c.question_intent,
         );
-
-        // Pinned turns + screen context for the cases that exercise them
-        // (texts byte-identical to the Swift harness).
-        let (pinned_turns, screen_context): (Vec<ConversationTurn>, String) = match c.name {
-            "pinned_turns_present" => {
-                let all = cm.recent_turns(1000);
-                (vec![all[0].clone(), all[2].clone()], String::new())
-            }
-            "screen_context_present" => (
-                vec![],
-                "def two_sum(nums, target):\n    seen = {}\n    for i, n in enumerate(nums):\n        if target - n in seen:\n            return [seen[target - n], i]\n        seen[n] = i".to_string(),
-            ),
-            "pinned_and_screen_present" => {
-                let all = cm.recent_turns(1000);
-                (
-                    vec![all[0].clone()],
-                    "p95 latency: 820ms (was 140ms)\nslow query: SELECT * FROM orders WHERE user_id = ?".to_string(),
-                )
-            }
-            _ => (vec![], String::new()),
-        };
+        let (pinned_turns, screen_context) = pinned_and_screen(&cm, c.name);
 
         let system = cm.build_system_instruction(&p);
         let user = cm.build_prompt_for_turn(turn, &p, pinned_turns, screen_context);

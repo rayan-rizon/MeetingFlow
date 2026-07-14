@@ -4,7 +4,7 @@
 
 use crate::adaptive_response_policy::{meeting_group, MeetingGroup};
 use crate::models::{
-    ConversationTurn, MeetingType, QuestionCategory, ResponseLength, ResponseTone, UserProfile,
+    ConversationTurn, QuestionCategory, ResponseLength, ResponseTone, UserProfile,
     UtteranceIntent,
 };
 
@@ -342,16 +342,17 @@ mod tests {
         t
     }
 
+    /// Fallback for a plain question turn with no prior response.
+    fn question_fallback(text: &str, category: QuestionCategory, profile: UserProfile) -> String {
+        build_fallback_answer(turn(text, UtteranceIntent::Question, category), profile, None)
+    }
+
     #[test]
     fn substantive_answer_mentions_topic_and_structure() {
-        let answer = build_fallback_answer(
-            turn(
-                "Tell me about your migration strategy for legacy databases",
-                UtteranceIntent::Question,
-                QuestionCategory::Technical,
-            ),
+        let answer = question_fallback(
+            "Tell me about your migration strategy for legacy databases",
+            QuestionCategory::Technical,
             UserProfile::default(),
-            None,
         );
         assert!(answer.contains("migration"));
         assert!(answer.contains("trade-offs"));
@@ -360,14 +361,10 @@ mod tests {
 
     #[test]
     fn small_talk_weather_variant() {
-        let answer = build_fallback_answer(
-            turn(
-                "How is the weather over there today?",
-                UtteranceIntent::Question,
-                QuestionCategory::SmallTalk,
-            ),
+        let answer = question_fallback(
+            "How is the weather over there today?",
+            QuestionCategory::SmallTalk,
             UserProfile::default(),
-            None,
         );
         assert!(answer.contains("weather has been nice"));
     }
@@ -398,62 +395,50 @@ mod tests {
 
     #[test]
     fn closing_question_variant() {
-        let answer = build_fallback_answer(
-            turn(
-                "Do you have any questions for us before we wrap?",
-                UtteranceIntent::Question,
-                QuestionCategory::Unknown,
-            ),
+        let answer = question_fallback(
+            "Do you have any questions for us before we wrap?",
+            QuestionCategory::Unknown,
             UserProfile::default(),
-            None,
         );
         assert!(answer.contains("defines success"));
     }
 
     #[test]
     fn roleplay_detection_by_phrase() {
-        let answer = build_fallback_answer(
-            turn(
-                "Pretend I am an unhappy customer complaining about billing",
-                UtteranceIntent::Question,
-                QuestionCategory::Unknown,
-            ),
+        let answer = question_fallback(
+            "Pretend I am an unhappy customer complaining about billing",
+            QuestionCategory::Unknown,
             UserProfile::default(),
-            None,
         );
         assert!(answer.contains("feel heard"));
     }
 
     #[test]
     fn senior_comprehensive_gets_strategic_depth() {
-        let mut profile = UserProfile::default();
-        profile.experience_level = "Senior".to_string();
-        profile.length = ResponseLength::Comprehensive;
-        let answer = build_fallback_answer(
-            turn(
-                "How would you scale the ingestion pipeline for peak traffic?",
-                UtteranceIntent::Question,
-                QuestionCategory::SystemDesign,
-            ),
+        let profile = UserProfile {
+            experience_level: "Senior".to_string(),
+            length: ResponseLength::Comprehensive,
+            ..UserProfile::default()
+        };
+        let answer = question_fallback(
+            "How would you scale the ingestion pipeline for peak traffic?",
+            QuestionCategory::SystemDesign,
             profile,
-            None,
         );
         assert!(answer.contains("second-order effects"));
     }
 
     #[test]
     fn junior_concise_skips_execution_depth() {
-        let mut profile = UserProfile::default();
-        profile.experience_level = "Junior".to_string();
-        profile.length = ResponseLength::Concise;
-        let answer = build_fallback_answer(
-            turn(
-                "How would you scale the ingestion pipeline for peak traffic?",
-                UtteranceIntent::Question,
-                QuestionCategory::SystemDesign,
-            ),
+        let profile = UserProfile {
+            experience_level: "Junior".to_string(),
+            length: ResponseLength::Concise,
+            ..UserProfile::default()
+        };
+        let answer = question_fallback(
+            "How would you scale the ingestion pipeline for peak traffic?",
+            QuestionCategory::SystemDesign,
             profile,
-            None,
         );
         assert!(!answer.contains("At the execution level"));
         assert!(!answer.contains("second-order effects"));

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using MeetingFlow.WinUI.Models;
 using CoreMethods = uniffi.meeting_flow_core.MeetingFlowCoreMethods;
 using CoreSilenceKind = uniffi.meeting_flow_core.SilenceSuggestionKind;
 using CoreTurn = uniffi.meeting_flow_core.ConversationTurn;

@@ -98,3 +98,6 @@ Exports/
 # Override the generic [Bb]in/ rule above so it stays tracked.
 !shared/crates/core/src/bin/
 !shared/crates/core/src/bin/*.rs
+
+# Local MCP server config (contains access tokens)
+.mcp.json

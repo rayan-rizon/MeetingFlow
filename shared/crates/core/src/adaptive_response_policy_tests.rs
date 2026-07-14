@@ -21,6 +21,86 @@ fn resolve(
     resolve_adaptive_policy(turn(text, intent, category), profile, "en".to_string())
 }
 
+/// One labelled scenario for the band-resolution matrix test.
+struct BandCase {
+    label: &'static str,
+    text: &'static str,
+    intent: UtteranceIntent,
+    category: QuestionCategory,
+    mutate: fn(&mut UserProfile),
+    expected: ResponseBand,
+}
+
+/// Profile-variant band expectations, table-driven to keep each scenario
+/// a single labelled row instead of a near-identical test function.
+#[test]
+fn band_resolution_matrix() {
+    let cases = [
+        BandCase {
+            label: "system design + concise gets the standard floor",
+            text: "how would you design a globally distributed rate limiter for our public api platform",
+            intent: UtteranceIntent::Question,
+            category: QuestionCategory::SystemDesign,
+            mutate: |p| p.length = ResponseLength::Concise,
+            expected: ResponseBand::Standard,
+        },
+        // band_for_statement allows Standard for long meeting statements, but
+        // the meeting-type clamp (meeting → Short) applies afterwards — Swift parity.
+        BandCase {
+            label: "long statement in business meeting clamps to short",
+            text: "the quarterly numbers show a clear regression in activation and I think the onboarding flow changes we shipped in march are the most likely cause of the drop",
+            intent: UtteranceIntent::Statement,
+            category: QuestionCategory::Unknown,
+            mutate: |p| p.meeting_type = MeetingType::BusinessMeeting,
+            expected: ResponseBand::Short,
+        },
+        // Brainstorming has no Short clamp, so the statement path's Standard
+        // allowance for long discussion statements survives.
+        BandCase {
+            label: "long statement in brainstorming reaches standard",
+            text: "the quarterly numbers show a clear regression in activation and I think the onboarding flow changes we shipped in march are the most likely cause of the drop",
+            intent: UtteranceIntent::Statement,
+            category: QuestionCategory::Unknown,
+            mutate: |p| p.meeting_type = MeetingType::Brainstorming,
+            expected: ResponseBand::Standard,
+        },
+        BandCase {
+            label: "senior level raises to expanded",
+            text: "how do you approach mentoring engineers who are struggling with code review feedback cycles",
+            intent: UtteranceIntent::Question,
+            category: QuestionCategory::Behavioral,
+            mutate: |p| p.experience_level = "Senior".to_string(),
+            expected: ResponseBand::Expanded,
+        },
+        BandCase {
+            label: "senior + concise raises only to standard",
+            text: "how do you approach mentoring engineers who are struggling with code review feedback cycles",
+            intent: UtteranceIntent::Question,
+            category: QuestionCategory::Behavioral,
+            mutate: |p| {
+                p.experience_level = "Staff Engineer".to_string();
+                p.length = ResponseLength::Concise;
+            },
+            expected: ResponseBand::Standard,
+        },
+        BandCase {
+            label: "junior level caps at standard",
+            text: "how would you design a globally distributed rate limiter for our public api platform",
+            intent: UtteranceIntent::Question,
+            category: QuestionCategory::SystemDesign,
+            mutate: |p| p.experience_level = "Junior Developer".to_string(),
+            expected: ResponseBand::Standard,
+        },
+    ];
+
+    for case in cases {
+        let mut p = profile();
+        (case.mutate)(&mut p);
+        let policy = resolve(case.text, case.intent, case.category, p);
+        assert_eq!(policy.band, case.expected, "{}", case.label);
+    }
+}
+
 // ── Band resolution ─────────────────────────────────────────────
 
 #[test]
@@ -79,19 +159,6 @@ fn system_design_detailed_expands() {
 }
 
 #[test]
-fn system_design_concise_gets_standard_floor() {
-    let mut p = profile();
-    p.length = ResponseLength::Concise;
-    let policy = resolve(
-        "how would you design a globally distributed rate limiter for our public api platform",
-        UtteranceIntent::Question,
-        QuestionCategory::SystemDesign,
-        p,
-    );
-    assert_eq!(policy.band, ResponseBand::Standard);
-}
-
-#[test]
 fn behavioral_concise_gets_short_floor_not_standard() {
     let mut p = profile();
     p.length = ResponseLength::Concise;
@@ -133,36 +200,6 @@ fn statement_intent_stays_brief_in_interview() {
         policy.speakability_hint,
         "Respond to the point they made with a short, relevant conversational reply."
     );
-}
-
-#[test]
-fn long_statement_in_business_meeting_clamps_to_short() {
-    // band_for_statement allows Standard for long meeting statements, but the
-    // meeting-type clamp (meeting → Short) applies afterwards — Swift parity.
-    let mut p = profile();
-    p.meeting_type = MeetingType::BusinessMeeting;
-    let policy = resolve(
-        "the quarterly numbers show a clear regression in activation and I think the onboarding flow changes we shipped in march are the most likely cause of the drop",
-        UtteranceIntent::Statement,
-        QuestionCategory::Unknown,
-        p,
-    );
-    assert_eq!(policy.band, ResponseBand::Short);
-}
-
-#[test]
-fn long_statement_in_brainstorming_reaches_standard() {
-    // Brainstorming has no Short clamp, so the statement path's Standard
-    // allowance for long discussion statements survives.
-    let mut p = profile();
-    p.meeting_type = MeetingType::Brainstorming;
-    let policy = resolve(
-        "the quarterly numbers show a clear regression in activation and I think the onboarding flow changes we shipped in march are the most likely cause of the drop",
-        UtteranceIntent::Statement,
-        QuestionCategory::Unknown,
-        p,
-    );
-    assert_eq!(policy.band, ResponseBand::Standard);
 }
 
 #[test]
@@ -278,46 +315,6 @@ fn brainstorming_lifts_micro_to_short() {
 }
 
 // ── Experience level ─────────────────────────────────────────────
-
-#[test]
-fn senior_level_raises_to_expanded() {
-    let mut p = profile();
-    p.experience_level = "Senior".to_string();
-    let policy = resolve(
-        "how do you approach mentoring engineers who are struggling with code review feedback cycles",
-        UtteranceIntent::Question,
-        QuestionCategory::Behavioral,
-        p,
-    );
-    assert_eq!(policy.band, ResponseBand::Expanded);
-}
-
-#[test]
-fn senior_concise_raises_only_to_standard() {
-    let mut p = profile();
-    p.experience_level = "Staff Engineer".to_string();
-    p.length = ResponseLength::Concise;
-    let policy = resolve(
-        "how do you approach mentoring engineers who are struggling with code review feedback cycles",
-        UtteranceIntent::Question,
-        QuestionCategory::Behavioral,
-        p,
-    );
-    assert_eq!(policy.band, ResponseBand::Standard);
-}
-
-#[test]
-fn junior_level_caps_at_standard() {
-    let mut p = profile();
-    p.experience_level = "Junior Developer".to_string();
-    let policy = resolve(
-        "how would you design a globally distributed rate limiter for our public api platform",
-        UtteranceIntent::Question,
-        QuestionCategory::SystemDesign,
-        p,
-    );
-    assert_eq!(policy.band, ResponseBand::Standard);
-}
 
 #[test]
 fn experience_adjustment_skips_non_questions() {

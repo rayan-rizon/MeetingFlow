@@ -331,11 +331,12 @@ CONSTRAINTS: 2 <= nums.length <= 10^4"#;
     fn parses_analysis_response() {
         let result = parse_code_analysis_response(ANALYSIS_RESPONSE.to_string());
         assert!(result.contains_code);
-        assert_eq!(result.problem_type, CodeProblemType::Algorithm);
-        assert_eq!(result.language, "Python");
-        assert!(result.extracted_code.contains("def two_sum"));
-        assert!(result.extracted_code.contains("pass")); // multi-line capture
-        assert_eq!(result.constraints, "2 <= nums.length <= 10^4");
+        assert_eq!(
+            (result.problem_type, result.language.as_str(), result.constraints.as_str()),
+            (CodeProblemType::Algorithm, "Python", "2 <= nums.length <= 10^4")
+        );
+        // Multi-line capture keeps both the signature and the body.
+        assert!(result.extracted_code.contains("def two_sum") && result.extracted_code.contains("pass"));
     }
 
     #[test]
@@ -343,10 +344,16 @@ CONSTRAINTS: 2 <= nums.length <= 10^4"#;
         let response = "CONTAINS_CODE: false\nSCREEN_CONTEXT: A slide deck.\nPROBLEM_STATEMENT: none\nEXTRACTED_CODE: none\nLANGUAGE: none\nPROBLEM_TYPE: general\nCONSTRAINTS: none";
         let result = parse_code_analysis_response(response.to_string());
         assert!(!result.contains_code);
-        assert_eq!(result.problem_statement, "");
-        assert_eq!(result.extracted_code, "");
-        assert_eq!(result.language, "");
-        assert_eq!(result.constraints, "");
+        // Every `none` field maps to an empty string.
+        assert_eq!(
+            (
+                result.problem_statement.as_str(),
+                result.extracted_code.as_str(),
+                result.language.as_str(),
+                result.constraints.as_str(),
+            ),
+            ("", "", "", "")
+        );
     }
 
     #[test]
@@ -382,13 +389,21 @@ def two_sum(nums, target):
     #[test]
     fn parses_solution_response() {
         let solution = parse_code_solution_response(SOLUTION_RESPONSE.to_string(), "Python".to_string());
-        assert_eq!(solution.approach, "Use a hash map for one-pass lookup.");
-        assert_eq!(solution.time_complexity, "O(n)");
-        assert_eq!(solution.space_complexity, "O(n)");
-        assert!(solution.code.contains("def two_sum"));
-        assert!(!solution.code.contains("```"));
-        assert!(solution.explanation.contains("storing complements"));
-        assert!(solution.explanation.contains("against the map")); // multi-line
+        assert_eq!(
+            (
+                solution.approach.as_str(),
+                solution.time_complexity.as_str(),
+                solution.space_complexity.as_str(),
+            ),
+            ("Use a hash map for one-pass lookup.", "O(n)", "O(n)")
+        );
+        // Code is captured without the markdown fences.
+        assert!(solution.code.contains("def two_sum") && !solution.code.contains("```"));
+        // Explanation keeps both of its lines.
+        assert!(
+            solution.explanation.contains("storing complements")
+                && solution.explanation.contains("against the map")
+        );
     }
 
     #[test]
@@ -401,10 +416,16 @@ def two_sum(nums, target):
     fn solution_none_values_become_empty() {
         let response = "APPROACH: none\nTIME_COMPLEXITY: n/a\nSPACE_COMPLEXITY: none\nEXPLANATION: none\nCODE:\n```\n```";
         let solution = parse_code_solution_response(response.to_string(), "Go".to_string());
-        assert_eq!(solution.approach, "");
-        assert_eq!(solution.time_complexity, "");
-        assert_eq!(solution.explanation, "");
-        assert_eq!(solution.code, "");
+        // `none` / `n/a` values all map to empty strings.
+        assert_eq!(
+            (
+                solution.approach.as_str(),
+                solution.time_complexity.as_str(),
+                solution.explanation.as_str(),
+                solution.code.as_str(),
+            ),
+            ("", "", "", "")
+        );
     }
 
     #[test]
@@ -426,10 +447,14 @@ def two_sum(nums, target):
             constraints: "O(1) space".to_string(),
         };
         let prompt = build_code_solution_prompt(analysis);
-        assert!(prompt.contains("Reverse a linked list"));
-        assert!(prompt.contains("struct Node;"));
-        assert!(prompt.contains("**Constraints:** O(1) space"));
-        assert!(prompt.contains("**Language:** C++"));
+        for expected in [
+            "Reverse a linked list",
+            "struct Node;",
+            "**Constraints:** O(1) space",
+            "**Language:** C++",
+        ] {
+            assert!(prompt.contains(expected), "prompt missing: {expected}");
+        }
     }
 
     #[test]

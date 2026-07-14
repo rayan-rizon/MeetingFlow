@@ -102,8 +102,8 @@ mod tests {
         let budget = live_token_budget(GeminiModel::Gemini25Flash, policy.clone(), QuestionCategory::SystemDesign);
         assert!(budget >= 96);
         assert!(budget <= policy.max_output_tokens);
-        // 240 base + 80 category + 180/280 band boost, capped by policy (520)
-        assert_eq!(budget, 520.min(240 + 80 + 180));
+        // 240 base + 80 category + 180 band boost, under the 520 policy cap
+        assert_eq!(budget, 240 + 80 + 180);
     }
 
     #[test]
