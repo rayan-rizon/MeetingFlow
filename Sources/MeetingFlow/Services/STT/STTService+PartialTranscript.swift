@@ -23,16 +23,21 @@ extension STTService {
 
     private func shouldSuppressMicrophonePartialTranscript(_ text: String) -> Bool {
         guard !text.isEmpty else { return false }
-        return speakerSpeechConfirmedForMicSuppression() || micPartialOverlapsSpeakerText(text)
+        return isCandidateAttributionPending ||
+            speakerHasLiveAttributionPriority() ||
+            micPartialOverlapsSpeakerText(text)
     }
 
-    private func speakerSpeechConfirmedForMicSuppression() -> Bool {
-        isSystemAudioServiceRunning &&
-            systemPipeline.isSpeechDetected &&
-            !Self.isMicDominantForSpeakerPriority(.init(
-                micLevel: micLevel,
-                systemAudioLevel: systemAudioLevel
-            ))
+    private func speakerHasLiveAttributionPriority() -> Bool {
+        guard isSystemAudioServiceRunning else { return false }
+        // Direct system capture owns overlapping speech. Loudspeaker bleed can
+        // be louder on the mic than the system channel, so mic RMS is not a safe
+        // bypass while the speaker source is actively producing/transcribing.
+        return systemPipeline.isSpeechDetected ||
+            isSystemAudioPlayingNow ||
+            isSystemTranscribing ||
+            isSystemCloudTranscribing ||
+            !speakerPartialTranscript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private func micPartialOverlapsSpeakerText(_ text: String) -> Bool {

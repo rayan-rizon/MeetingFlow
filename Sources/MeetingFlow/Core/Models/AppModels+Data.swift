@@ -2,6 +2,16 @@ import Foundation
 
 // MARK: - Conversation Turn
 
+/// Where an utterance was captured. A microphone-only turn must never be
+/// presented as proof of who spoke: remote call audio can leak into a mic when
+/// direct system-audio capture is disabled.
+public enum TranscriptSource: String, Codable, Sendable, Hashable {
+    case microphone
+    case systemAudio
+    case microphoneOnly
+    case generated
+}
+
 /// A single speaker utterance in the interview conversation.
 public struct ConversationTurn: Codable, Identifiable, Sendable, Hashable {
     public let id: UUID
@@ -12,6 +22,7 @@ public struct ConversationTurn: Codable, Identifiable, Sendable, Hashable {
     public let detectedLanguage: String
     public let questionCategory: QuestionCategory
     public let utteranceIntent: UtteranceIntent
+    public let transcriptSource: TranscriptSource
 
     public init(
         id: UUID = UUID(),
@@ -21,7 +32,8 @@ public struct ConversationTurn: Codable, Identifiable, Sendable, Hashable {
         confidence: Float,
         detectedLanguage: String = "en",
         questionCategory: QuestionCategory = .unknown,
-        utteranceIntent: UtteranceIntent = .unknown
+        utteranceIntent: UtteranceIntent = .unknown,
+        transcriptSource: TranscriptSource = .microphone
     ) {
         self.id = id
         self.speaker = speaker
@@ -31,6 +43,26 @@ public struct ConversationTurn: Codable, Identifiable, Sendable, Hashable {
         self.detectedLanguage = detectedLanguage
         self.questionCategory = questionCategory
         self.utteranceIntent = utteranceIntent
+        self.transcriptSource = transcriptSource
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, speaker, text, timestamp, confidence, detectedLanguage
+        case questionCategory, utteranceIntent, transcriptSource
+    }
+
+    /// Preserve previously saved sessions, which predate source provenance.
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(UUID.self, forKey: .id)
+        speaker = try values.decode(SpeakerLabel.self, forKey: .speaker)
+        text = try values.decode(String.self, forKey: .text)
+        timestamp = try values.decode(Date.self, forKey: .timestamp)
+        confidence = try values.decode(Float.self, forKey: .confidence)
+        detectedLanguage = try values.decode(String.self, forKey: .detectedLanguage)
+        questionCategory = try values.decode(QuestionCategory.self, forKey: .questionCategory)
+        utteranceIntent = try values.decode(UtteranceIntent.self, forKey: .utteranceIntent)
+        transcriptSource = try values.decodeIfPresent(TranscriptSource.self, forKey: .transcriptSource) ?? .microphone
     }
 
     /// Formatted representation for inclusion in a Gemini prompt.
@@ -38,7 +70,8 @@ public struct ConversationTurn: Codable, Identifiable, Sendable, Hashable {
         let role: String
         switch speaker {
         case .interviewer: role = "Interviewer"
-        case .candidate:   role = "You"
+        case .candidate:
+            role = transcriptSource == .microphoneOnly ? "Unattributed microphone audio" : "You"
         case .ai:          role = "AI Assistant"
         case .unknown:     role = "Unknown"
         }

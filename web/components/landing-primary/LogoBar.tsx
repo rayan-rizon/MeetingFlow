@@ -2,7 +2,7 @@ import { motion } from "framer-motion";
 import { SectionBadge } from "./SectionBadge";
 
 const companies = [
-  "Google", "McKinsey", "Goldman Sachs", "Apple", "Microsoft", "OpenAI", "Meta", "Deloitte"
+  "Zoom", "Google Meet", "Microsoft Teams", "Webex", "Slack Huddles"
 ];
 
 export function LogoBar() {
@@ -10,7 +10,7 @@ export function LogoBar() {
     <section className="bg-[#0d0d0d] border-y border-[#1a1a1a] py-8 overflow-hidden">
       <div className="max-w-7xl mx-auto px-6 mb-6 text-center">
         <div className="flex justify-center">
-          <SectionBadge>Used by professionals at</SectionBadge>
+          <SectionBadge>Works alongside</SectionBadge>
         </div>
       </div>
       <div className="relative">

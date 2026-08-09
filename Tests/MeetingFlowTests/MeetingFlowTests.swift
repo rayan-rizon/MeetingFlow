@@ -339,7 +339,7 @@ final class ConversationContextDeduplicationTests: XCTestCase {
 
 final class KeychainServiceTests: XCTestCase {
 
-    private let testKey = "__test_meeting_flow_key__"
+    private var testKey: String { "__test_meeting_flow_key_\(name)__" }
     private let testValue = "test_secret_value_12345"
 
     override func tearDown() {
@@ -765,6 +765,54 @@ final class ConversationContextManagerTests: XCTestCase {
         XCTAssertEqual(manager.history.count, 1)
         XCTAssertEqual(manager.history.first?.speaker, .interviewer)
         XCTAssertEqual(manager.history.first?.questionCategory, .technical)
+    }
+
+    func testLateRecognitionResultIsInsertedByAudioTimestamp() {
+        let manager = ConversationContextManager.shared
+        manager.clear()
+        let base = Date()
+
+        manager.addTurn(ConversationTurn(
+            speaker: .interviewer,
+            text: "Now let us discuss the monitoring dashboard",
+            timestamp: base.addingTimeInterval(2),
+            confidence: 0.9
+        ))
+        manager.addTurn(ConversationTurn(
+            speaker: .candidate,
+            text: "I answered the deployment question before the interviewer continued",
+            timestamp: base,
+            confidence: 0.9
+        ))
+
+        XCTAssertEqual(manager.history.map(\.speaker), [.candidate, .interviewer])
+        XCTAssertEqual(manager.history.map(\.text), [
+            "I answered the deployment question before the interviewer continued",
+            "Now let us discuss the monitoring dashboard",
+        ])
+    }
+
+    func testLateSpeakerCorrectionPreservesEarliestAudioTimestamp() {
+        let manager = ConversationContextManager.shared
+        manager.clear()
+        let base = Date()
+
+        manager.addTurn(ConversationTurn(
+            speaker: .candidate,
+            text: "How should we handle the retry budget?",
+            timestamp: base,
+            confidence: 0.55
+        ))
+        manager.addTurn(ConversationTurn(
+            speaker: .interviewer,
+            text: "How should we handle the retry budget?",
+            timestamp: base.addingTimeInterval(3),
+            confidence: 0.95
+        ))
+
+        XCTAssertEqual(manager.history.count, 1)
+        XCTAssertEqual(manager.history.first?.speaker, .interviewer)
+        XCTAssertEqual(manager.history.first?.timestamp, base)
     }
 }
 

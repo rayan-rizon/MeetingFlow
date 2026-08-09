@@ -3,7 +3,7 @@ import Foundation
 extension ResponseManager {
     nonisolated static func streamIdleTimeout(for model: GeminiModel) -> TimeInterval {
         switch model {
-        case .gemini25FlashLite, .gemini25Flash, .gemini2Flash, .gemini3Flash:
+        case .deepSeekV4Flash, .gemini25FlashLite, .gemini25Flash, .gemini2Flash, .gemini3Flash:
             return min(AppConfig.streamIdleTimeoutSeconds, 2.2)
         case .gemini25Pro, .gemini3Pro:
             return min(max(AppConfig.streamIdleTimeoutSeconds, 3.2), 4.2)
@@ -12,7 +12,7 @@ extension ResponseManager {
 
     nonisolated static func streamAbortTimeout(for model: GeminiModel) -> TimeInterval {
         switch model {
-        case .gemini25FlashLite, .gemini25Flash, .gemini2Flash, .gemini3Flash:
+        case .deepSeekV4Flash, .gemini25FlashLite, .gemini25Flash, .gemini2Flash, .gemini3Flash:
             return min(AppConfig.streamAbortTimeoutSeconds, 10.0)
         case .gemini25Pro, .gemini3Pro:
             return min(max(AppConfig.streamAbortTimeoutSeconds, 12.0), 14.0)
@@ -60,7 +60,10 @@ extension ResponseManager {
     }
 
     nonisolated static func shouldUseTemplateFallback(for error: AppError, isOnline: Bool) -> Bool {
-        error.requiresOfflineFallback || !isOnline
+        // A local template can look like a real answer during a live meeting.
+        // Surface a retryable failure instead of generating prose without a
+        // verified model result.
+        false
     }
 
     nonisolated static func temperatureForMeetingType(_ meetingType: MeetingType) -> Double {
@@ -112,7 +115,7 @@ extension ResponseManager {
 
     private nonisolated static func streamTimingProfile(for model: GeminiModel) -> StreamTimingProfile {
         switch model {
-        case .gemini25FlashLite:
+        case .deepSeekV4Flash, .gemini25FlashLite:
             return StreamTimingProfile(timeoutMinCharacters: 16, visiblePreviewMinimum: 4)
         case .gemini25Flash, .gemini2Flash, .gemini3Flash:
             return StreamTimingProfile(timeoutMinCharacters: 24, visiblePreviewMinimum: 6)

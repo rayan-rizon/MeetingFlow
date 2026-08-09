@@ -5,6 +5,7 @@ import XCTest
 @testable import MeetingFlow
 
 /// Tests to verify that AI responses properly use conversation context and history.
+@MainActor
 final class ContextRelevanceTests: XCTestCase {
     
     var testHarness: ResponseTestHarness!

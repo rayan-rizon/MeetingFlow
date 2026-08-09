@@ -25,7 +25,7 @@ struct UnifiedView: View {
             }
 
             // ── Top Control Bar ──────────────────────────────────
-            ControlBarView()
+            ControlBarView(isTranscriptVisible: showTranscript)
                 .zIndex(1) // Keep bar on top
             
             // ── Transcript Overlay (Collapsible) ─────────────────
@@ -343,7 +343,7 @@ class ResizeHandleNSView: NSView {
                 let dy = currentLocation.y - initialLocation.y
                 
                 var newFrame = initialFrame
-                newFrame.size.width = max(540, min(1200, initialFrame.width + dx))
+                newFrame.size.width = max(680, min(1200, initialFrame.width + dx))
                 let computedHeight = initialFrame.height - dy
                 newFrame.size.height = max(250, min(1000, computedHeight))
                 newFrame.origin.y = initialFrame.maxY - newFrame.size.height

@@ -1,43 +1,39 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+
+function subscribeToReducedMotion(onStoreChange: () => void) {
+  const mediaQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+  mediaQuery.addEventListener("change", onStoreChange);
+  return () => mediaQuery.removeEventListener("change", onStoreChange);
+}
+
+function getReducedMotionSnapshot() {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+function getTouchSnapshot() {
+  return "ontouchstart" in window || navigator.maxTouchPoints > 0;
+}
+
+const subscribeToStaticBrowserState = () => () => {};
+const getServerSnapshot = () => false;
 
 export const useReducedMotion = (): boolean => {
-  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-
-    const mediaQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-    setPrefersReducedMotion(mediaQuery.matches);
-
-    const handleChange = (event: MediaQueryListEvent) => {
-      setPrefersReducedMotion(event.matches);
-    };
-
-    mediaQuery.addEventListener("change", handleChange);
-
-    return () => {
-      mediaQuery.removeEventListener("change", handleChange);
-    };
-  }, []);
-
-  return prefersReducedMotion;
+  return useSyncExternalStore(
+    subscribeToReducedMotion,
+    getReducedMotionSnapshot,
+    getServerSnapshot
+  );
 };
 
 // Hook to check if device is touch-based (disable some hover effects)
 export const useTouchDevice = (): boolean => {
-  const [isTouch, setIsTouch] = useState(false);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    
-    setIsTouch(
-      "ontouchstart" in window || navigator.maxTouchPoints > 0
-    );
-  }, []);
-
-  return isTouch;
+  return useSyncExternalStore(
+    subscribeToStaticBrowserState,
+    getTouchSnapshot,
+    getServerSnapshot
+  );
 };
 
 // Hook to check if user is on low-power mode (iOS)

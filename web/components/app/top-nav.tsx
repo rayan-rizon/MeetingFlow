@@ -80,10 +80,6 @@ export function TopNav({ isAuthenticated }: { isAuthenticated: boolean }) {
     };
   }, [pathname]);
 
-  useEffect(() => {
-    setMobileOpen(false);
-  }, [pathname]);
-
   if (pathname === "/auth" || pathname === "/reset-password") {
     return null;
   }
@@ -99,10 +95,9 @@ export function TopNav({ isAuthenticated }: { isAuthenticated: boolean }) {
   }
 
   function handleNavClick(event: React.MouseEvent<HTMLAnchorElement>, item: NavItem) {
+    setMobileOpen(false);
     const hash = getHash(item.href);
     if (!hash) return;
-
-    setMobileOpen(false);
     const target = document.getElementById(hash);
     if (pathname !== "/" || !target) return;
 

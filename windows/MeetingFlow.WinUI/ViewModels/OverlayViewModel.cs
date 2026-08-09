@@ -1159,12 +1159,19 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     private void HandleTranscription(TranscriptionEvent evt)
     {
-        TranscriptItems.Add(new TranscriptItem
+        var item = new TranscriptItem
         {
             Text = evt.Text,
             Speaker = evt.Speaker,
-            Timestamp = DateTime.Now
-        });
+            Timestamp = (evt.AudioStartedAt ?? DateTime.UtcNow).ToLocalTime()
+        };
+        var insertionIndex = 0;
+        while (insertionIndex < TranscriptItems.Count &&
+               TranscriptItems[insertionIndex].Timestamp <= item.Timestamp)
+        {
+            insertionIndex++;
+        }
+        TranscriptItems.Insert(insertionIndex, item);
 
         if (evt.Speaker == SpeakerLabel.Candidate)
             CandidatePartialTranscript = string.Empty;

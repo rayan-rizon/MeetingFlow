@@ -19,7 +19,7 @@ const plans = [
     features: [
       "600 AI credits per month",
       "300 minutes of meeting runtime",
-      "Gemini Flash model",
+      "Fast streaming AI model",
       "Resume parsing & context profiles",
       "Job description matching",
       "Email support",
@@ -36,7 +36,7 @@ const plans = [
     features: [
       "3,000 AI credits per month",
       "900 minutes of meeting runtime",
-      "Gemini Pro + Flash models",
+      "Fast + advanced AI models",
       "Resume parsing & context profiles",
       "AI feedback & analytics",
       "Screen capture support",
@@ -53,7 +53,7 @@ const plans = [
     features: [
       "7,000 AI credits per month",
       "1,200 minutes of meeting runtime",
-      "Gemini Pro + Flash models",
+      "Fast + advanced AI models",
       "AI feedback & analytics",
       "Screen capture support",
       "Priority support",

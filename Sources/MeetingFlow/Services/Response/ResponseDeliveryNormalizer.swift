@@ -28,34 +28,14 @@ enum ResponseDeliveryNormalizer {
         ))
 
         if shouldUseFallback(text: text, request: request, policy: policy) {
-            text = fallbackText(request: request, context: context, policy: policy)
+            // The delivery layer cannot verify a replacement answer. Preserve the
+            // provider result for the caller's explicit validation/error path
+            // rather than silently swapping in invented prose.
+            return context.response
         }
 
         guard text != context.response.text else { return context.response }
         return context.response.replacingText(text, minimumConfidence: 0.62)
-    }
-
-    private static func fallbackText(
-        request: ResponseDeliveryRequest,
-        context: ResponseDeliveryNormalizationContext,
-        policy: AdaptiveResponsePolicy
-    ) -> String {
-        let postProcessContext = ResponsePostProcessContext(
-            generatedText: context.response.text,
-            turn: request.turn,
-            profile: context.profile,
-            priorResponse: context.priorResponse
-        )
-        let fallback = ResponseTextProcessor.fallbackTextForInvalidOutput(
-            turn: request.turn,
-            profile: context.profile,
-            priorResponse: context.priorResponse
-        )
-        return ResponseTextProcessor.fitToPolicy(ResponsePolicyFitRequest(
-            text: fallback,
-            context: postProcessContext,
-            policy: policy
-        ))
     }
 
     private static func shouldUseFallback(

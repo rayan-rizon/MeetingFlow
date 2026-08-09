@@ -4,6 +4,16 @@ import SwiftUI
 /// Utility to reset all application settings to their default values.
 /// This is typically called when the user signs out.
 public enum SettingsResetUtility {
+    private static let legacyDeepSeekModel = "deepseek/deepseek-v4-flash-0731"
+
+    /// Keeps existing installations on the current provider model after a model slug changes.
+    @MainActor
+    public static func migrateLegacySettings() {
+        let defaults = UserDefaults.standard
+        guard defaults.string(forKey: "selectedModel") == legacyDeepSeekModel else { return }
+        defaults.set(GeminiModel.deepSeekV4Flash.rawValue, forKey: "selectedModel")
+        AppLogger.app.info("Migrated legacy DeepSeek model preference")
+    }
     
     /// Resets all @AppStorage keys to their documented default values.
     @MainActor
@@ -18,7 +28,7 @@ public enum SettingsResetUtility {
         defaults.set(false, forKey: "isTeleprompterMode")
         defaults.set(true, forKey: "isMetronomeEnabled")
         defaults.set(false, forKey: "enableProcessDisguise")
-        defaults.set(540.0, forKey: "overlayWidth")
+        defaults.set(820.0, forKey: "overlayWidth")
         defaults.set(280.0, forKey: "overlayHeight")
         defaults.set(false, forKey: "isFocusMode")
         defaults.set(420.0, forKey: "codePanelHeight")
@@ -27,13 +37,13 @@ public enum SettingsResetUtility {
         defaults.set("whisper", forKey: "transcriptionEngine")
         defaults.set("base.en", forKey: "selectedWhisper")
         defaults.set(true, forKey: "enableSystemAudio")
-        defaults.set("models/gemini-1.5-flash", forKey: "selectedModel")
+        defaults.set(GeminiModel.deepSeekV4Flash.rawValue, forKey: "selectedModel")
         defaults.set(false, forKey: "adaptiveModelSelection")
         
         // --- Onboarding & Profile Settings ---
         defaults.set(false, forKey: "onboardingComplete")
         defaults.set("English", forKey: "onboardingOutputLanguage")
-        defaults.set("English (recommended)", forKey: "onboardingMeetingAudioLanguage")
+        defaults.set("English", forKey: "onboardingMeetingAudioLanguage")
         defaults.set("", forKey: "onboardingTargetRole")
         defaults.set("", forKey: "onboardingYearsOfExperience")
         defaults.set("", forKey: "onboardingCustomRole")

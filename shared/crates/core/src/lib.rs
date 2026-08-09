@@ -35,7 +35,6 @@ pub mod rate_limiter;
 pub mod response_alternatives;
 pub mod response_analyzer;
 pub mod response_cache;
-pub mod response_fallback;
 pub mod response_quality;
 pub mod response_retry;
 pub mod response_sanitizer;
@@ -46,7 +45,6 @@ pub mod speech_confidence;
 pub mod system_prompt_cache;
 pub mod transcript_post_processing;
 pub mod turn_assembly;
-pub mod template_library;
 pub mod vad;
 
 // Re-export key types for convenience

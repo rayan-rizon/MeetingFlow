@@ -37,8 +37,8 @@ const steps = [
     number: "03",
     title: "Generate",
     description:
-      "Gemini models craft contextual responses tailored to your resume, target role, and the conversation history — arriving in 2–3 seconds.",
-    detail: "Gemini Pro/Flash • Context-aware • Conversation memory",
+      "Low-latency AI models craft contextual responses tailored to your resume, target role, and the conversation history, streamed as they arrive.",
+    detail: "DeepSeek Flash • Gemini fallback • Conversation memory",
     color: "#f6a50d",
   },
   {

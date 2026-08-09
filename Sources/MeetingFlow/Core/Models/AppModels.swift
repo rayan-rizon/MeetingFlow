@@ -238,6 +238,7 @@ public enum WhisperModelSize: String, CaseIterable, Sendable {
 
 /// Gemini model variants for response generation.
 public enum GeminiModel: String, CaseIterable, Sendable {
+    case deepSeekV4Flash = "deepseek/deepseek-v4-flash"
     case gemini25Flash = "gemini-2.5-flash"
     case gemini25Pro = "gemini-2.5-pro"
     case gemini2Flash = "gemini-2.0-flash"
@@ -247,6 +248,7 @@ public enum GeminiModel: String, CaseIterable, Sendable {
 
     public var displayName: String {
         switch self {
+        case .deepSeekV4Flash: return "DeepSeek V4 Flash"
         case .gemini25Flash: return "Gemini 2.5 Flash"
         case .gemini25Pro:   return "Gemini 2.5 Pro"
         case .gemini2Flash:  return "Gemini 2.0 Flash"
@@ -259,6 +261,8 @@ public enum GeminiModel: String, CaseIterable, Sendable {
     /// One-line guidance shown in Settings to help users choose quickly.
     public var useCaseHint: String {
         switch self {
+        case .deepSeekV4Flash:
+            return "Recommended. Fast, accurate live coaching through OpenRouter."
         case .gemini25FlashLite:
             return "Fastest and cheapest. Best for quick, short replies."
         case .gemini2Flash:
@@ -277,6 +281,7 @@ public enum GeminiModel: String, CaseIterable, Sendable {
     /// Approximate cost per 1M input tokens in USD.
     public var inputCostPerMillionTokens: Double {
         switch self {
+        case .deepSeekV4Flash: return 0.09
         case .gemini25Flash: return 0.075
         case .gemini25Pro:   return 1.25
         case .gemini2Flash:  return 0.10
@@ -289,6 +294,7 @@ public enum GeminiModel: String, CaseIterable, Sendable {
     /// Approximate cost per 1M output tokens in USD.
     public var outputCostPerMillionTokens: Double {
         switch self {
+        case .deepSeekV4Flash: return 0.18
         case .gemini25Flash: return 0.30
         case .gemini25Pro:   return 5.00
         case .gemini2Flash:  return 0.40
@@ -335,11 +341,11 @@ public enum AppError: Error, LocalizedError, Sendable {
         switch self {
         case .rateLimitExceeded(let t, let message): return message ?? "Rate limit exceeded. Retry in \(Int(t))s."
         case .invalidAPIKey:                 return "Authentication failed. Please re-login or check your subscription."
-        case .modelOverloaded:               return "AI model is busy. Falling back to template."
+        case .modelOverloaded:               return "AI model is busy. No answer was generated."
         case .contextWindowExceeded:         return "Conversation too long. Summarizing history."
         case .safetyFiltered(let r):         return "Response filtered: \(r)"
         case .apiResponseMalformed:          return "Selected model returned an incompatible response."
-        case .networkUnavailable:            return "No internet connection. Using offline mode."
+        case .networkUnavailable:            return "No internet connection. No answer was generated."
         case .timeout(let t):               return "Request timed out after \(Int(t))s."
         case .requestFailed(let c, _):       return "API request failed (HTTP \(c))."
         case .audioInputUnavailable:         return "Microphone unavailable."
@@ -379,7 +385,7 @@ public enum AppError: Error, LocalizedError, Sendable {
         case .rateLimitExceeded(_, let msg):
             return msg ?? "Monthly AI credits exhausted. Upgrade your plan to continue."
         case .modelOverloaded:
-            return "AI model is busy — retrying shortly."
+            return "AI model is busy. Try again in a few seconds."
         case .networkUnavailable:
             return "No internet connection. Check your network and try again."
         case .timeout:

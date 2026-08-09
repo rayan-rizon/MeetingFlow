@@ -2,6 +2,7 @@ import XCTest
 @testable import MeetingFlow
 
 /// Release-gate quality checks for the primary non-pro Gemini models.
+@MainActor
 final class AllModelsQualityTests: XCTestCase {
 
     private struct GateStep {

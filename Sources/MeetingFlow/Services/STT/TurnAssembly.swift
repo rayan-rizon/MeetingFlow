@@ -23,6 +23,7 @@ final class TurnAssembly {
     var segmentID: Int = 0
     var commitDeferredUntilFinalsComplete = false
     var startedAt: Date?
+    var startedDuringSystemAudioActivity = false
     var finalState: TurnFinalState = .idle
     var cloudInFlightCount: Int = 0
     var lastSegmentRMS: Float = 0
@@ -43,6 +44,7 @@ final class TurnAssembly {
         segmentID = 0
         commitDeferredUntilFinalsComplete = false
         startedAt = nil
+        startedDuringSystemAudioActivity = false
         finalState = .idle
         cloudInFlightCount = 0
         lastSegmentRMS = 0

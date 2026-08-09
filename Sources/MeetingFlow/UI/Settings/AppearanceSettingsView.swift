@@ -21,7 +21,7 @@ public struct AppearanceSettingsView: View {
         VStack(alignment: .leading, spacing: 32) {
             
             // --- SECTION 1: OVERLAY APPEARANCE ---
-            ModernSettingsSection("Overlay Appearance", icon: "macwindow") {
+            ModernSettingsSection("Transcript Panel", icon: "macwindow") {
                 VStack(alignment: .leading, spacing: 20) {
                     // Opacity
                     VStack(alignment: .leading, spacing: 8) {
@@ -29,7 +29,7 @@ public struct AppearanceSettingsView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Window Opacity")
                                     .font(.system(size: 13, weight: .medium))
-                                Text("Adjust how transparent the overlay appears.")
+                                Text("Adjust how transparent the transcript panel appears.")
                                     .font(.system(size: 11))
                                     .foregroundStyle(.secondary)
                             }
@@ -68,7 +68,7 @@ public struct AppearanceSettingsView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Pop-up on New Hints")
                                 .font(.system(size: 13, weight: .medium))
-                            Text("Automatically bring overlay to front when ready.")
+                            Text("Automatically bring the transcript panel to front when ready.")
                                 .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
                         }
@@ -85,7 +85,7 @@ public struct AppearanceSettingsView: View {
             ModernSettingsSection("Interaction & Discretion", icon: "eye.slash.fill") {
                 VStack(alignment: .leading, spacing: 20) {
                     ToggleRow(title: "Stealth Mode (Shielded)", 
-                              description: "Hides overlay from screen sharing and recordings.", 
+                              description: "Hides the transcript panel from screen sharing and recordings.",
                               isOn: $isStealthMode)
                     
                     ToggleRow(title: "Teleprompter Mode", 
@@ -105,11 +105,11 @@ public struct AppearanceSettingsView: View {
             // --- SECTION 3: HOTKEYS ---
             ModernSettingsSection("Hotkeys", icon: "keyboard") {
                 VStack(alignment: .leading, spacing: 14) {
-                    hotkeyRow(label: "Toggle overlay", keys: ["⌥", "Space"])
+                    hotkeyRow(label: "Show/hide transcript", keys: ["⌥", "Space"])
                     
                     VStack(alignment: .leading, spacing: 6) {
-                        hotkeyRow(label: "Reposition overlay", keys: ["⌥", "⌘", "Arrows"])
-                        Text("You can also freely click and drag the overlay itself.")
+                        hotkeyRow(label: "Move transcript panel", keys: ["⌥", "⌘", "Arrows"])
+                        Text("You can also click and drag the transcript panel itself.")
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                     }

@@ -6,6 +6,7 @@ import XCTest
 /// Exports a single consolidated report for external LLM evaluation.
 ///
 /// Run with: `make test-comprehensive`
+@MainActor
 final class ComprehensiveAIEvaluationTests: XCTestCase {
 
     var testHarness: ResponseTestHarness!

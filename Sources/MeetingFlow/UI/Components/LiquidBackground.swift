@@ -17,6 +17,8 @@ struct LiquidBackground: View {
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 24.0)) { timeline in
             Canvas { context, size in
+                guard size.width.isFinite, size.height.isFinite,
+                      size.width > 1, size.height > 1 else { return }
                 let t = timeline.date.timeIntervalSinceReferenceDate
                 for blob in blobs(for: style, size: size, time: t) {
                     // Each blob gets its own isolated layer with its own filter
@@ -78,6 +80,9 @@ struct DotGridOverlay: View {
 
     var body: some View {
         Canvas { context, size in
+            guard spacing > 0,
+                  size.width.isFinite, size.height.isFinite,
+                  size.width >= 0, size.height >= 0 else { return }
             let cols = Int(size.width  / spacing) + 1
             let rows = Int(size.height / spacing) + 1
             for row in 0...rows {

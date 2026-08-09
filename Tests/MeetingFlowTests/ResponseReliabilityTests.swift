@@ -305,9 +305,9 @@ final class ResponseManagerReliabilityTests: XCTestCase {
         )
     }
 
-    func testRegenerateFallbackPolicyUsesTemplateForTransportFailures() {
-        XCTAssertTrue(ResponseManager.shouldUseTemplateFallback(for: .requestFailed(statusCode: 0, body: "socket closed"), isOnline: true))
-        XCTAssertTrue(ResponseManager.shouldUseTemplateFallback(for: .timeout(after: 12), isOnline: true))
+    func testRegenerateFallbackPolicyNeverInventsAnswersAfterTransportFailures() {
+        XCTAssertFalse(ResponseManager.shouldUseTemplateFallback(for: .requestFailed(statusCode: 0, body: "socket closed"), isOnline: true))
+        XCTAssertFalse(ResponseManager.shouldUseTemplateFallback(for: .timeout(after: 12), isOnline: true))
         XCTAssertFalse(ResponseManager.shouldUseTemplateFallback(for: .invalidAPIKey, isOnline: true))
     }
 
@@ -338,7 +338,7 @@ final class ResponseManagerReliabilityTests: XCTestCase {
         XCTAssertTrue(cleaned.localizedCaseInsensitiveContains("latency"))
     }
 
-    func testFinalDeliveryNeverStartsWithRawErrorText() {
+    func testFinalDeliveryWithholdsRawErrorText() {
         let turn = ConversationTurn(
             speaker: .interviewer,
             text: "What metrics did you use to measure success?",
@@ -354,11 +354,10 @@ final class ResponseManagerReliabilityTests: XCTestCase {
             priorResponse: nil
         ))
 
-        XCTAssertFalse(cleaned.hasPrefix("ERROR:"))
-        XCTAssertFalse(cleaned.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        XCTAssertTrue(cleaned.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
 
-    func testFinalDeliveryReplacesBracketedGenerationFailureForRolePlay() {
+    func testFinalDeliveryWithholdsBracketedGenerationFailureForRolePlay() {
         let turn = ConversationTurn(
             speaker: .interviewer,
             text: "Pretend I'm a customer who's unhappy with the product. How would you handle this conversation?",
@@ -374,10 +373,7 @@ final class ResponseManagerReliabilityTests: XCTestCase {
             priorResponse: nil
         ))
 
-        XCTAssertFalse(cleaned.contains("GENERATION_FAILED"))
-        XCTAssertTrue(cleaned.localizedCaseInsensitiveContains("customer"))
-        XCTAssertTrue(cleaned.localizedCaseInsensitiveContains("acknowledging"))
-        XCTAssertGreaterThan(cleaned.split(whereSeparator: { $0.isWhitespace }).count, 55)
+        XCTAssertTrue(cleaned.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
 
     func testAlternativesChangeDisplayedResponse() {

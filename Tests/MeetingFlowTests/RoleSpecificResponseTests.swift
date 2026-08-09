@@ -6,6 +6,7 @@ import XCTest
 
 /// E2E tests for AI response quality across role × meeting type combinations.
 /// Tests real Gemini API responses for tone, format, and role-specific accuracy.
+@MainActor
 final class RoleSpecificResponseTests: XCTestCase {
     
     var testHarness: ResponseTestHarness!

@@ -16,6 +16,9 @@ public static class AppConfig
     public const double TurnCommitDelay = 2.0;                // macOS parity: 2.0s
     public const double CloudTurnCommitDelay = 5.0;           // macOS parity: 5.0s
     public const double PostTranscriptionCommitDelay = 1.2; // macOS parity: 1.2s
+    public const double SpeakerAttributionResolutionWindow = 1.5;
+    public const double SpeakerAttributionPendingFinalWindow = 4.0;
+    public const double SpeakerAttributionPollInterval = 0.15;
     public const double MaxPartialAudioSeconds = 15.0;
     public const double MinPartialAudioSeconds = 0.3;
 
@@ -29,7 +32,7 @@ public static class AppConfig
     public const float CloudMinRmsThreshold = 0.005f;
 
     // AI / generation
-    public const string PrimaryGeminiModel = "gemini-2.5-flash";
+    public const string PrimaryGeminiModel = "deepseek/deepseek-v4-flash";
     public const string FallbackGeminiModel = "gemini-2.5-flash-lite";
     public const bool EnableModelFallback = true;
     public const int MaxOutputTokens = 2048;

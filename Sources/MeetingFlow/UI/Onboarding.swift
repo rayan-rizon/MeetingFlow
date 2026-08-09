@@ -22,7 +22,7 @@ struct OnboardingView: View {
 
     // AppStorage bindings for tailored settings
     @AppStorage("onboardingOutputLanguage") private var outputLanguage: String = "English"
-    @AppStorage("onboardingMeetingAudioLanguage") private var meetingAudioLanguage: String = "English (recommended)"
+    @AppStorage("onboardingMeetingAudioLanguage") private var meetingAudioLanguage: String = "English"
     @AppStorage("onboardingTargetRole") private var targetRole: String = ""
     @AppStorage("onboardingYearsOfExperience") private var yearsOfExperience: String = ""
     @AppStorage("onboardingCustomRole") private var customRole: String = ""
@@ -481,7 +481,7 @@ private struct PersonalizeStep: View {
     @Environment(\.accessibilityReduceMotion) var reduceMotion
 
     let outputLangs = ["English", "Spanish", "French", "German", "Japanese", "Chinese", "Hindi", "Portuguese"]
-    let meetingLangs = ["English (recommended)", "Spanish", "French", "German", "Japanese", "Chinese"]
+    let meetingLangs = ["English", "Spanish", "French", "German", "Japanese", "Chinese"]
 
     let roles = [
         "Software Engineer", "Product Manager",

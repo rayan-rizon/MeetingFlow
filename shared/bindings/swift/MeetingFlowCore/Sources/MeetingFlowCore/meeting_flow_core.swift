@@ -2431,203 +2431,6 @@ public func FfiConverterTypeSystemPromptCache_lower(_ value: SystemPromptCache) 
 
 
 /**
- * Pure keyword-indexed template matcher.
- *
- * Built once from a slice of templates; `find_best_match` runs in O(k) over the
- * query's qualifying words. Exported as a UniFFI object so the native layer can
- * build it from decoded JSON and query it.
- */
-public protocol TemplateMatcherProtocol : AnyObject {
-    
-    /**
-     * Total number of loaded templates.
-     */
-    func count()  -> UInt32
-    
-    /**
-     * Find the best matching template for a given question.
-     * Returns `None` if no template has at least 2 keyword matches.
-     *
-     * Byte-exact port of Swift `findBestMatch(for:)`:
-     * - lowercase the question, split on whitespace/newlines, keep words with
-     * length > 3 (Unicode scalar / character count, matching Swift `count`);
-     * - for each word, increment the score of every template indexed under it;
-     * - filter to score >= 2, then pick the max by score.
-     */
-    func findBestMatch(question: String)  -> TemplateRecord?
-    
-    /**
-     * Return all templates for a given category (matches `category` raw string).
-     */
-    func templatesFor(category: String)  -> [TemplateRecord]
-    
-}
-
-/**
- * Pure keyword-indexed template matcher.
- *
- * Built once from a slice of templates; `find_best_match` runs in O(k) over the
- * query's qualifying words. Exported as a UniFFI object so the native layer can
- * build it from decoded JSON and query it.
- */
-open class TemplateMatcher:
-    TemplateMatcherProtocol {
-    fileprivate let pointer: UnsafeMutableRawPointer!
-
-    /// Used to instantiate a [FFIObject] without an actual pointer, for fakes in tests, mostly.
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public struct NoPointer {
-        public init() {}
-    }
-
-    // TODO: We'd like this to be `private` but for Swifty reasons,
-    // we can't implement `FfiConverter` without making this `required` and we can't
-    // make it `required` without making it `public`.
-    required public init(unsafeFromRawPointer pointer: UnsafeMutableRawPointer) {
-        self.pointer = pointer
-    }
-
-    // This constructor can be used to instantiate a fake object.
-    // - Parameter noPointer: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
-    //
-    // - Warning:
-    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing [Pointer] the FFI lower functions will crash.
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public init(noPointer: NoPointer) {
-        self.pointer = nil
-    }
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public func uniffiClonePointer() -> UnsafeMutableRawPointer {
-        return try! rustCall { uniffi_meeting_flow_core_fn_clone_templatematcher(self.pointer, $0) }
-    }
-    /**
-     * Build the matcher from decoded templates. Mirrors Swift `init`.
-     */
-public convenience init(templates: [TemplateRecord]) {
-    let pointer =
-        try! rustCall() {
-    uniffi_meeting_flow_core_fn_constructor_templatematcher_new(
-        FfiConverterSequenceTypeTemplateRecord.lower(templates),$0
-    )
-}
-    self.init(unsafeFromRawPointer: pointer)
-}
-
-    deinit {
-        guard let pointer = pointer else {
-            return
-        }
-
-        try! rustCall { uniffi_meeting_flow_core_fn_free_templatematcher(pointer, $0) }
-    }
-
-    
-
-    
-    /**
-     * Total number of loaded templates.
-     */
-open func count() -> UInt32 {
-    return try!  FfiConverterUInt32.lift(try! rustCall() {
-    uniffi_meeting_flow_core_fn_method_templatematcher_count(self.uniffiClonePointer(),$0
-    )
-})
-}
-    
-    /**
-     * Find the best matching template for a given question.
-     * Returns `None` if no template has at least 2 keyword matches.
-     *
-     * Byte-exact port of Swift `findBestMatch(for:)`:
-     * - lowercase the question, split on whitespace/newlines, keep words with
-     * length > 3 (Unicode scalar / character count, matching Swift `count`);
-     * - for each word, increment the score of every template indexed under it;
-     * - filter to score >= 2, then pick the max by score.
-     */
-open func findBestMatch(question: String) -> TemplateRecord? {
-    return try!  FfiConverterOptionTypeTemplateRecord.lift(try! rustCall() {
-    uniffi_meeting_flow_core_fn_method_templatematcher_find_best_match(self.uniffiClonePointer(),
-        FfiConverterString.lower(question),$0
-    )
-})
-}
-    
-    /**
-     * Return all templates for a given category (matches `category` raw string).
-     */
-open func templatesFor(category: String) -> [TemplateRecord] {
-    return try!  FfiConverterSequenceTypeTemplateRecord.lift(try! rustCall() {
-    uniffi_meeting_flow_core_fn_method_templatematcher_templates_for(self.uniffiClonePointer(),
-        FfiConverterString.lower(category),$0
-    )
-})
-}
-    
-
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeTemplateMatcher: FfiConverter {
-
-    typealias FfiType = UnsafeMutableRawPointer
-    typealias SwiftType = TemplateMatcher
-
-    public static func lift(_ pointer: UnsafeMutableRawPointer) throws -> TemplateMatcher {
-        return TemplateMatcher(unsafeFromRawPointer: pointer)
-    }
-
-    public static func lower(_ value: TemplateMatcher) -> UnsafeMutableRawPointer {
-        return value.uniffiClonePointer()
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TemplateMatcher {
-        let v: UInt64 = try readInt(&buf)
-        // The Rust code won't compile if a pointer won't fit in a UInt64.
-        // We have to go via `UInt` because that's the thing that's the size of a pointer.
-        let ptr = UnsafeMutableRawPointer(bitPattern: UInt(truncatingIfNeeded: v))
-        if (ptr == nil) {
-            throw UniffiInternalError.unexpectedNullPointer
-        }
-        return try lift(ptr!)
-    }
-
-    public static func write(_ value: TemplateMatcher, into buf: inout [UInt8]) {
-        // This fiddling is because `Int` is the thing that's the same size as a pointer.
-        // The Rust code won't compile if a pointer won't fit in a `UInt64`.
-        writeInt(&buf, UInt64(bitPattern: Int64(Int(bitPattern: lower(value)))))
-    }
-}
-
-
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeTemplateMatcher_lift(_ pointer: UnsafeMutableRawPointer) throws -> TemplateMatcher {
-    return try FfiConverterTypeTemplateMatcher.lift(pointer)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeTemplateMatcher_lower(_ value: TemplateMatcher) -> UnsafeMutableRawPointer {
-    return FfiConverterTypeTemplateMatcher.lower(value)
-}
-
-
-
-
-/**
  * Per-source turn assembly. One instance per audio source (mic / system).
  */
 public protocol TurnAssemblyProtocol : AnyObject {
@@ -4893,107 +4696,6 @@ public func FfiConverterTypeSilenceSuggestion_lift(_ buf: RustBuffer) throws -> 
 #endif
 public func FfiConverterTypeSilenceSuggestion_lower(_ value: SilenceSuggestion) -> RustBuffer {
     return FfiConverterTypeSilenceSuggestion.lower(value)
-}
-
-
-/**
- * A single decoded template entry (mirrors Swift `TemplateLibrary.Template`).
- */
-public struct TemplateRecord {
-    public var id: String
-    public var question: String
-    public var category: String
-    public var answer: String
-    public var keywords: [String]
-    public var confidence: Float
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(id: String, question: String, category: String, answer: String, keywords: [String], confidence: Float) {
-        self.id = id
-        self.question = question
-        self.category = category
-        self.answer = answer
-        self.keywords = keywords
-        self.confidence = confidence
-    }
-}
-
-
-
-extension TemplateRecord: Equatable, Hashable {
-    public static func ==(lhs: TemplateRecord, rhs: TemplateRecord) -> Bool {
-        if lhs.id != rhs.id {
-            return false
-        }
-        if lhs.question != rhs.question {
-            return false
-        }
-        if lhs.category != rhs.category {
-            return false
-        }
-        if lhs.answer != rhs.answer {
-            return false
-        }
-        if lhs.keywords != rhs.keywords {
-            return false
-        }
-        if lhs.confidence != rhs.confidence {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(id)
-        hasher.combine(question)
-        hasher.combine(category)
-        hasher.combine(answer)
-        hasher.combine(keywords)
-        hasher.combine(confidence)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeTemplateRecord: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TemplateRecord {
-        return
-            try TemplateRecord(
-                id: FfiConverterString.read(from: &buf), 
-                question: FfiConverterString.read(from: &buf), 
-                category: FfiConverterString.read(from: &buf), 
-                answer: FfiConverterString.read(from: &buf), 
-                keywords: FfiConverterSequenceString.read(from: &buf), 
-                confidence: FfiConverterFloat.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: TemplateRecord, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.id, into: &buf)
-        FfiConverterString.write(value.question, into: &buf)
-        FfiConverterString.write(value.category, into: &buf)
-        FfiConverterString.write(value.answer, into: &buf)
-        FfiConverterSequenceString.write(value.keywords, into: &buf)
-        FfiConverterFloat.write(value.confidence, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeTemplateRecord_lift(_ buf: RustBuffer) throws -> TemplateRecord {
-    return try FfiConverterTypeTemplateRecord.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeTemplateRecord_lower(_ value: TemplateRecord) -> RustBuffer {
-    return FfiConverterTypeTemplateRecord.lower(value)
 }
 
 
@@ -7833,30 +7535,6 @@ fileprivate struct FfiConverterOptionTypeGeminiTokenUsage: FfiConverterRustBuffe
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-fileprivate struct FfiConverterOptionTypeTemplateRecord: FfiConverterRustBuffer {
-    typealias SwiftType = TemplateRecord?
-
-    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
-        guard let value = value else {
-            writeInt(&buf, Int8(0))
-            return
-        }
-        writeInt(&buf, Int8(1))
-        FfiConverterTypeTemplateRecord.write(value, into: &buf)
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
-        switch try readInt(&buf) as Int8 {
-        case 0: return nil
-        case 1: return try FfiConverterTypeTemplateRecord.read(from: &buf)
-        default: throw UniffiInternalError.unexpectedOptionalTag
-        }
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
 fileprivate struct FfiConverterOptionTypeCoachTip: FfiConverterRustBuffer {
     typealias SwiftType = CoachTip?
 
@@ -8128,31 +7806,6 @@ fileprivate struct FfiConverterSequenceTypeSilenceSuggestion: FfiConverterRustBu
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-fileprivate struct FfiConverterSequenceTypeTemplateRecord: FfiConverterRustBuffer {
-    typealias SwiftType = [TemplateRecord]
-
-    public static func write(_ value: [TemplateRecord], into buf: inout [UInt8]) {
-        let len = Int32(value.count)
-        writeInt(&buf, len)
-        for item in value {
-            FfiConverterTypeTemplateRecord.write(item, into: &buf)
-        }
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [TemplateRecord] {
-        let len: Int32 = try readInt(&buf)
-        var seq = [TemplateRecord]()
-        seq.reserveCapacity(Int(len))
-        for _ in 0 ..< len {
-            seq.append(try FfiConverterTypeTemplateRecord.read(from: &buf))
-        }
-        return seq
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
 fileprivate struct FfiConverterSequenceTypeFollowUpIntent: FfiConverterRustBuffer {
     typealias SwiftType = [FollowUpIntent]
 
@@ -8246,18 +7899,6 @@ public func buildCodeSolutionSystemInstruction(role: String) -> String {
     return try!  FfiConverterString.lift(try! rustCall() {
     uniffi_meeting_flow_core_fn_func_build_code_solution_system_instruction(
         FfiConverterString.lower(role),$0
-    )
-})
-}
-/**
- * Build the deterministic fallback answer for a turn.
- */
-public func buildFallbackAnswer(turn: ConversationTurn, profile: UserProfile, priorResponse: String?) -> String {
-    return try!  FfiConverterString.lift(try! rustCall() {
-    uniffi_meeting_flow_core_fn_func_build_fallback_answer(
-        FfiConverterTypeConversationTurn.lower(turn),
-        FfiConverterTypeUserProfile.lower(profile),
-        FfiConverterOptionString.lower(priorResponse),$0
     )
 })
 }
@@ -8455,18 +8096,6 @@ public func estimateTokenCount(text: String) -> Int32 {
     return try!  FfiConverterInt32.lift(try! rustCall() {
     uniffi_meeting_flow_core_fn_func_estimate_token_count(
         FfiConverterString.lower(text),$0
-    )
-})
-}
-/**
- * Deterministic fallback answer for invalid/unusable generated output.
- */
-public func fallbackTextForInvalidOutput(turn: ConversationTurn, profile: UserProfile, priorResponse: String?) -> String {
-    return try!  FfiConverterString.lift(try! rustCall() {
-    uniffi_meeting_flow_core_fn_func_fallback_text_for_invalid_output(
-        FfiConverterTypeConversationTurn.lower(turn),
-        FfiConverterTypeUserProfile.lower(profile),
-        FfiConverterOptionString.lower(priorResponse),$0
     )
 })
 }
@@ -9174,9 +8803,6 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_build_code_solution_system_instruction() != 2781) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_meeting_flow_core_checksum_func_build_fallback_answer() != 31341) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_meeting_flow_core_checksum_func_build_follow_up_generation_prompt() != 62596) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -9229,9 +8855,6 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_estimate_token_count() != 45208) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_meeting_flow_core_checksum_func_fallback_text_for_invalid_output() != 38964) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_finalize_response_text() != 56281) {
@@ -9558,15 +9181,6 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_method_systempromptcache_store() != 64960) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_meeting_flow_core_checksum_method_templatematcher_count() != 12489) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_meeting_flow_core_checksum_method_templatematcher_find_best_match() != 22066) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_meeting_flow_core_checksum_method_templatematcher_templates_for() != 43314) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_meeting_flow_core_checksum_method_turnassembly_append_confirmed_text() != 47974) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -9628,9 +9242,6 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_constructor_systempromptcache_new() != 44641) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_meeting_flow_core_checksum_constructor_templatematcher_new() != 35877) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_constructor_turnassembly_new() != 15132) {

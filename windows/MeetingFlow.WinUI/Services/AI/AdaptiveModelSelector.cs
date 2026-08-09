@@ -18,6 +18,13 @@ public sealed class AdaptiveModelSelector
 
     public string SelectModel(string preferredModel, NetworkMonitor networkMonitor, bool adaptiveEnabled)
     {
+        // OpenRouter already sorts DeepSeek providers by live latency. Preserve
+        // that explicit model instead of sending it through the Gemini-only
+        // shared tier table.
+        if (preferredModel.StartsWith("deepseek/", StringComparison.OrdinalIgnoreCase))
+        {
+            return preferredModel;
+        }
         // Platform connectivity / preference gating stays native.
         if (!adaptiveEnabled || !networkMonitor.IsConnected)
         {

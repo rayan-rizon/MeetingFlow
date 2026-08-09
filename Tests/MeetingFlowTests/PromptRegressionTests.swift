@@ -70,15 +70,6 @@ final class ConversationContextSummaryRegressionTests: XCTestCase {
         testProfile.extraContext = "Prefer concise answers and practical examples."
         profileManager.saveProfile(testProfile)
 
-        let turn = ConversationTurn(
-            speaker: .interviewer,
-            text: "How should we approach this?",
-            confidence: 0.95,
-            questionCategory: .unknown,
-            utteranceIntent: .statement
-        )
-        let policy = AdaptiveResponsePolicy.resolve(for: turn, profile: profileManager.activeProfile)
-
         let prompt = ConversationContextManager.shared.buildSystemInstruction()
 
         XCTAssertFalse(prompt.contains("ROLE CONTEXT"))

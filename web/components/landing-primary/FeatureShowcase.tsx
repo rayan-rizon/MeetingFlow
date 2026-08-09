@@ -173,15 +173,15 @@ export function FeatureShowcase() {
                   Choose your speech &amp; AI engines
                 </h3>
                 <p className="text-sm leading-relaxed text-[#9ca3af]">
-                  Run Whisper transcription fully on-device for privacy and ~110ms latency, or switch to
-                  cloud precision. Pick Gemini Flash for speed or Pro for depth — per meeting, per mood.
+                  Run Whisper transcription on-device for privacy, or deliberately switch to a cloud
+                  speech provider. DeepSeek Flash handles low-latency coaching, with Gemini as fallback.
                 </p>
               </div>
               {/* Settings replica — mirrors the real app's Audio & Models pane */}
               <div className="w-full space-y-2 md:w-[46%]">
                 <SettingRow icon={Ear} label="Speech Engine" sub="Runs entirely on your device" value="Local Whisper" accent />
-                <SettingRow icon={Gauge} label="Whisper Model" sub="Accuracy 92% · ~110ms" value="base.en" />
-                <SettingRow icon={Cpu} label="Inference Model" sub="Speed: Fast · Quality: Strong" value="Gemini 2.5 Flash" accent />
+                <SettingRow icon={Gauge} label="Whisper Model" sub="Local speech recognition" value="base.en" />
+                <SettingRow icon={Cpu} label="Inference Model" sub="Streaming · compatibility fallback" value="DeepSeek V4 Flash" accent />
                 <SettingRow icon={AudioLines} label="System Audio" sub="Zoom / Meet / Teams" value="On" />
               </div>
             </div>
@@ -222,8 +222,8 @@ export function FeatureShowcase() {
               Invisible in screen shares
             </h3>
             <p className="mb-5 text-sm leading-relaxed text-[#9ca3af]">
-              Stealth mode keeps the overlay out of Zoom, Meet, and Teams captures. Your audio is
-              processed locally and transcripts stay encrypted — only you see the assist.
+              Stealth mode keeps the overlay out of supported screen captures. Local transcription keeps
+              audio on-device; cloud modes clearly disclose provider processing before you enable them.
             </p>
             <div className="flex items-center gap-3 rounded-xl border border-emerald-500/20 bg-emerald-500/[0.05] px-4 py-3">
               <ShieldCheck size={16} className="shrink-0 text-emerald-400" />

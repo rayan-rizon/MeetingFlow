@@ -10,7 +10,7 @@ public struct InterviewSetupView: View {
     @State private var isFileImporterPresented = false
     
     // Language Settings (from AppStorage)
-    @AppStorage("onboardingMeetingAudioLanguage") private var meetingAudioLanguage: String = "English (recommended)"
+    @AppStorage("onboardingMeetingAudioLanguage") private var meetingAudioLanguage: String = "English"
 
     public init() {}
     
@@ -249,7 +249,7 @@ public struct InterviewSetupView: View {
                                     .foregroundStyle(.secondary)
                             }
                             Spacer()
-                            Picker("", selection: $meetingAudioLanguage) {
+                            Picker("", selection: meetingAudioLanguageBinding) {
                                 ForEach(SupportedLanguage.all) { lang in
                                     Text(lang.displayName).tag(lang.displayName)
                                 }
@@ -265,6 +265,13 @@ public struct InterviewSetupView: View {
         .onDisappear {
             profileManager.flushPendingSave()
         }
+        .onAppear {
+            // Canonicalize the legacy onboarding value. The old display-only
+            // suffix was persisted as data and did not match any Picker tag.
+            if meetingAudioLanguage == "English (recommended)" {
+                meetingAudioLanguage = "English"
+            }
+        }
         .fileImporter(
             isPresented: $isFileImporterPresented,
             allowedContentTypes: [.pdf, .plainText],
@@ -272,6 +279,17 @@ public struct InterviewSetupView: View {
         ) { result in
             handleFileImport(result: result)
         }
+    }
+
+    private var meetingAudioLanguageBinding: Binding<String> {
+        Binding(
+            get: {
+                meetingAudioLanguage == "English (recommended)"
+                    ? "English"
+                    : meetingAudioLanguage
+            },
+            set: { meetingAudioLanguage = $0 }
+        )
     }
 
     private func label(_ text: String) -> some View {

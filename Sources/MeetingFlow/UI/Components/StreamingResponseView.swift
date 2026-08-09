@@ -48,9 +48,9 @@ struct StreamingResponseView: View {
                     .padding(.vertical, 12)
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
                 } else if !streamingText.isEmpty {
-                    // Class-controller-based word-by-word reveal — see WordRevealController
-                    // for why this must be class-based (struct self-capture is stale in Tasks)
-                    StreamingWordRevealText(
+                    // Render each provider chunk immediately. Artificial client-side
+                    // word reveal made completed answers lag behind a live meeting.
+                    StreamingTextView(
                         text: streamingText,
                         isStreaming: responseManager.isGenerating,
                         fontSize: fontSize

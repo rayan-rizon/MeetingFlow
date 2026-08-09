@@ -14,7 +14,7 @@ public enum AppEvent: Sendable {
     case audioLevel(rms: Float)
 
     // STT
-    case transcriptionPartial(String, confidence: Float)
+    case transcriptionPartial(String, confidence: Float, speaker: SpeakerLabel)
     case transcriptionFinal(ConversationTurn)
 
     // AI

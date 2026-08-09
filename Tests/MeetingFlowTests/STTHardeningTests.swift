@@ -83,6 +83,151 @@ final class STTHardeningTests: XCTestCase {
         }
     }
 
+    func testCandidateAttributionWaitsForUnresolvedSystemFinal() {
+        XCTAssertTrue(STTService.shouldDeferCandidateAttribution(.init(
+            systemAudioEnabled: true,
+            hasSpeakerOverride: false,
+            micClearlyDominant: false,
+            systemSpeechActive: false,
+            systemFinalPending: true,
+            systemTranscribing: true,
+            recentSystemActivity: true,
+            elapsed: 0.4
+        )))
+    }
+
+    func testCandidateAttributionWaitsPastShortWindowWhileSystemFinalIsPending() {
+        XCTAssertTrue(STTService.shouldDeferCandidateAttribution(.init(
+            systemAudioEnabled: true,
+            hasSpeakerOverride: false,
+            micClearlyDominant: false,
+            systemSpeechActive: true,
+            systemFinalPending: true,
+            systemTranscribing: true,
+            recentSystemActivity: true,
+            elapsed: AppConfig.speakerAttributionResolutionWindow
+        )))
+    }
+
+    func testCandidateAttributionPendingFinalHoldIsBounded() {
+        XCTAssertFalse(STTService.shouldDeferCandidateAttribution(.init(
+            systemAudioEnabled: true,
+            hasSpeakerOverride: false,
+            micClearlyDominant: false,
+            systemSpeechActive: true,
+            systemFinalPending: true,
+            systemTranscribing: true,
+            recentSystemActivity: true,
+            elapsed: AppConfig.speakerAttributionPendingFinalWindow
+        )))
+    }
+
+    func testBoundedAttributionTimeoutResolvesUnresolvedSystemSpeechAsInterviewer() {
+        XCTAssertTrue(STTService.shouldResolveCandidateAsInterviewerAfterDeferral(.init(
+            systemAudioEnabled: true,
+            hasSpeakerOverride: false,
+            micClearlyDominant: false,
+            systemSpeechActive: true,
+            systemFinalPending: true,
+            systemTranscribing: true,
+            recentSystemActivity: true,
+            elapsed: AppConfig.speakerAttributionPendingFinalWindow
+        )))
+    }
+
+    func testBoundedAttributionTimeoutKeepsActiveSystemSpeechAsInterviewerEvenWhenMicIsLouder() {
+        XCTAssertTrue(STTService.shouldResolveCandidateAsInterviewerAfterDeferral(.init(
+            systemAudioEnabled: true,
+            hasSpeakerOverride: false,
+            micClearlyDominant: true,
+            systemSpeechActive: true,
+            systemFinalPending: true,
+            systemTranscribing: true,
+            recentSystemActivity: true,
+            elapsed: AppConfig.speakerAttributionPendingFinalWindow
+        )))
+    }
+
+    func testBoundedRecentOnlyActivityKeepsClearlyDominantMicAsCandidate() {
+        XCTAssertFalse(STTService.shouldResolveCandidateAsInterviewerAfterDeferral(.init(
+            systemAudioEnabled: true,
+            hasSpeakerOverride: false,
+            micClearlyDominant: true,
+            systemSpeechActive: false,
+            systemFinalPending: false,
+            systemTranscribing: false,
+            recentSystemActivity: true,
+            elapsed: AppConfig.speakerAttributionResolutionWindow
+        )))
+    }
+
+    func testMicTurnThatStartedDuringSystemAudioAlwaysResolvesAsInterviewer() {
+        XCTAssertTrue(STTService.shouldResolveCandidateAsInterviewerAfterDeferral(.init(
+            systemAudioEnabled: true,
+            hasSpeakerOverride: false,
+            micClearlyDominant: true,
+            systemSpeechActive: false,
+            systemFinalPending: false,
+            systemTranscribing: false,
+            recentSystemActivity: false,
+            elapsed: AppConfig.speakerAttributionResolutionWindow,
+            startedDuringSystemAudioActivity: true
+        )))
+    }
+
+    func testClearlyDominantMicDoesNotBypassActiveSystemAttributionHold() {
+        XCTAssertTrue(STTService.isMicClearlyDominantForAttribution(.init(
+            micLevel: 0.08,
+            systemAudioLevel: 0.02
+        )))
+        XCTAssertTrue(STTService.shouldDeferCandidateAttribution(.init(
+            systemAudioEnabled: true,
+            hasSpeakerOverride: false,
+            micClearlyDominant: true,
+            systemSpeechActive: true,
+            systemFinalPending: true,
+            systemTranscribing: true,
+            recentSystemActivity: true,
+            elapsed: 0.2
+        )))
+    }
+
+    func testClearlyDominantMicBypassesRecentOnlyAttributionHold() {
+        XCTAssertFalse(STTService.shouldDeferCandidateAttribution(.init(
+            systemAudioEnabled: true,
+            hasSpeakerOverride: false,
+            micClearlyDominant: true,
+            systemSpeechActive: false,
+            systemFinalPending: false,
+            systemTranscribing: false,
+            recentSystemActivity: true,
+            elapsed: 0.2
+        )))
+    }
+
+    @MainActor
+    func testLateSystemFinalRepairsPreviouslyCommittedMicBleed() {
+        let context = ConversationContextManager.shared
+        context.clear()
+        defer { context.clear() }
+        let timestamp = Date()
+        context.addTurn(ConversationTurn(
+            speaker: .candidate,
+            text: "Explain the retry strategy for the background worker",
+            timestamp: timestamp,
+            confidence: 0.55
+        ))
+        context.addTurn(ConversationTurn(
+            speaker: .interviewer,
+            text: "Can you explain the retry strategy for the background worker?",
+            timestamp: timestamp.addingTimeInterval(4.5),
+            confidence: 0.92
+        ))
+
+        XCTAssertEqual(context.history.count, 1)
+        XCTAssertEqual(context.history[0].speaker, .interviewer)
+    }
+
     func testTranscriptionDurationGateAcceptsOneLiveChunk() {
         XCTAssertTrue(STTService.shouldAttemptTranscription(.init(seconds: AppConfig.audioChunkDuration)))
         XCTAssertFalse(STTService.shouldAttemptTranscription(.init(seconds: 0.1)))
@@ -309,27 +454,9 @@ final class STTHardeningTests: XCTestCase {
             CandidateLiveTranscriptPresentation.shouldShowBubble(
                 isListening: true,
                 suppressionActive: true,
-                hasCandidateText: true,
-                isMicTranscribing: false,
-                isMicCloudTranscribing: false,
-                isSpeechDetected: true,
-                speakerActive: true,
-                micDominantOverSpeaker: false
-            )
-        )
-    }
-
-    func testCandidateGraceTextClearsOnSuppressionButPersistsForNaturalPause() {
-        XCTAssertFalse(
-            CandidateLiveTranscriptPresentation.shouldRetainGraceText(
-                isSpeechDetected: true,
-                suppressionActive: true
-            )
-        )
-        XCTAssertTrue(
-            CandidateLiveTranscriptPresentation.shouldRetainGraceText(
-                isSpeechDetected: true,
-                suppressionActive: false
+                liveText: "This belongs to the speaker",
+                latestCommittedText: "",
+                justCommitted: false
             )
         )
     }
@@ -339,79 +466,53 @@ final class STTHardeningTests: XCTestCase {
             CandidateLiveTranscriptPresentation.shouldShowBubble(
                 isListening: true,
                 suppressionActive: false,
-                hasCandidateText: false,
-                isMicTranscribing: false,
-                isMicCloudTranscribing: false,
-                isSpeechDetected: false,
-                speakerActive: false,
-                micDominantOverSpeaker: false
+                liveText: "",
+                latestCommittedText: "A completed answer",
+                justCommitted: true
             )
         )
     }
 
-    func testCandidateBubbleDoesNotRenderForTranscribingOnlyState() {
-        XCTAssertFalse(
-            CandidateLiveTranscriptPresentation.shouldShowBubble(
-                isListening: true,
-                suppressionActive: false,
-                hasCandidateText: false,
-                isMicTranscribing: true,
-                isMicCloudTranscribing: true,
-                isSpeechDetected: false,
-                speakerActive: false,
-                micDominantOverSpeaker: false
-            )
-        )
-    }
-
-    func testSpeakerActivityHidesCandidateListeningBubbleWhenMicIsNotDominant() {
-        XCTAssertFalse(
-            CandidateLiveTranscriptPresentation.shouldShowBubble(
-                isListening: true,
-                suppressionActive: false,
-                hasCandidateText: false,
-                isMicTranscribing: false,
-                isMicCloudTranscribing: false,
-                isSpeechDetected: true,
-                speakerActive: true,
-                micDominantOverSpeaker: false
-            )
-        )
-    }
-
-    func testDominantMicWithoutTextHidesBubbleDuringSpeakerOverlap() {
-        // Even when mic energy appears dominant, don't show the bubble during
-        // speaker speech unless there is actual candidate text. Loud bleed-through
-        // from the speakers can fool the energy check into thinking the candidate
-        // is speaking. Wait for text (which goes through text-similarity filtering).
-        XCTAssertFalse(
-            CandidateLiveTranscriptPresentation.shouldShowBubble(
-                isListening: true,
-                suppressionActive: false,
-                hasCandidateText: false,
-                isMicTranscribing: false,
-                isMicCloudTranscribing: false,
-                isSpeechDetected: true,
-                speakerActive: true,
-                micDominantOverSpeaker: true
-            )
-        )
-    }
-
-    func testDominantCandidateWithTextShowsBubbleDuringSpeakerOverlap() {
-        // When candidate has actual transcribed text during speaker speech, show bubble.
+    func testCandidateBubbleStaysMountedUntilHistoryAcceptsCommit() {
         XCTAssertTrue(
             CandidateLiveTranscriptPresentation.shouldShowBubble(
                 isListening: true,
                 suppressionActive: false,
-                hasCandidateText: true,
-                isMicTranscribing: false,
-                isMicCloudTranscribing: false,
-                isSpeechDetected: true,
-                speakerActive: true,
-                micDominantOverSpeaker: true
+                liveText: "A stable candidate answer",
+                latestCommittedText: "",
+                justCommitted: true
             )
         )
+    }
+
+    func testCandidateBubbleHandsOffWithoutDuplicateAfterHistoryCommit() {
+        XCTAssertFalse(
+            CandidateLiveTranscriptPresentation.shouldShowBubble(
+                isListening: true,
+                suppressionActive: false,
+                liveText: "A stable candidate answer",
+                latestCommittedText: "A stable candidate answer",
+                justCommitted: true
+            )
+        )
+    }
+
+    func testLiveAndCommittedTranscriptItemsFollowAudioStartTime() {
+        let candidateStartedAt = Date(timeIntervalSince1970: 100)
+        let speakerCommittedAt = candidateStartedAt.addingTimeInterval(2)
+        let speakerTurn = ConversationTurn(
+            speaker: .interviewer,
+            text: "A later speaker question",
+            timestamp: speakerCommittedAt,
+            confidence: 0.9
+        )
+
+        let ordered = TranscriptTimelineItem.chronological([
+            .committed(speakerTurn),
+            .liveCandidate(startedAt: candidateStartedAt)
+        ])
+
+        XCTAssertEqual(ordered.map { $0.id }, ["live-candidate", "committed-\(speakerTurn.id)"])
     }
 
     func testSpeakerLiveBubbleHidesRetainedCommitDuplicate() {
@@ -435,6 +536,48 @@ final class STTHardeningTests: XCTestCase {
                 liveText: "",
                 latestCommittedText: "Thank you for giving me the opportunity to be interviewed today.",
                 isCloudProcessing: true,
+                isSpeechDetected: false,
+                hasRecentEnergy: false,
+                justCommitted: true
+            )
+        )
+    }
+
+    func testSpeakerLiveBubbleNeverRendersAnEmptyProcessingPlaceholder() {
+        XCTAssertFalse(
+            SpeakerLiveTranscriptPresentation.shouldShowBubble(
+                isListening: true,
+                liveText: "",
+                latestCommittedText: "",
+                isCloudProcessing: true,
+                isSpeechDetected: true,
+                hasRecentEnergy: true,
+                justCommitted: false
+            )
+        )
+    }
+
+    func testMicrophoneOnlyTurnIsExplicitlyUnattributedInPromptHistory() {
+        let turn = ConversationTurn(
+            speaker: .candidate,
+            text: "This may be call audio from the room speaker.",
+            confidence: 0.7,
+            transcriptSource: .microphoneOnly
+        )
+
+        XCTAssertEqual(
+            turn.promptRepresentation,
+            "Unattributed microphone audio: This may be call audio from the room speaker."
+        )
+    }
+
+    func testSpeakerLiveBubbleStaysMountedUntilHistoryAcceptsCommit() {
+        XCTAssertTrue(
+            SpeakerLiveTranscriptPresentation.shouldShowBubble(
+                isListening: true,
+                liveText: "A stable speaker question",
+                latestCommittedText: "",
+                isCloudProcessing: false,
                 isSpeechDetected: false,
                 hasRecentEnergy: false,
                 justCommitted: true

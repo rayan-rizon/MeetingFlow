@@ -3,6 +3,7 @@ import XCTest
 
 /// Pre-commit smoke test: quick validation of core infrastructure before full test suite.
 /// Runs 3 representative profiles to catch config/API issues early.
+@MainActor
 final class SmokeTest: XCTestCase {
     
     var testHarness: ResponseTestHarness!

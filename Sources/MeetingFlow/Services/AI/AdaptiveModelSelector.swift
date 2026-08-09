@@ -87,6 +87,12 @@ public actor AdaptiveModelSelector {
     /// Select the optimal model for the current network conditions.
     /// Returns the user's preferred model when network is good, downgrades otherwise.
     public func selectModel() async -> GeminiModel {
+        // OpenRouter performs provider-level latency routing for DeepSeek. Keep
+        // the explicit user choice intact instead of passing it through the
+        // legacy Gemini-only Rust tier table.
+        if userPreferredModel == .deepSeekV4Flash {
+            return userPreferredModel
+        }
         #if canImport(MeetingFlowCore)
         // Tier table + latency-fallback decision live in the shared Rust core.
         // The network-quality measurement (currentTier / overrideActive) and the
@@ -157,6 +163,8 @@ public actor AdaptiveModelSelector {
     #if !canImport(MeetingFlowCore)
     private func latencyFallback(for model: GeminiModel) -> GeminiModel {
         switch model {
+        case .deepSeekV4Flash:
+            return .deepSeekV4Flash
         case .gemini3Pro, .gemini25Pro:
             return .gemini25Flash
         case .gemini3Flash, .gemini25Flash, .gemini2Flash:

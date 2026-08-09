@@ -94,12 +94,6 @@ enum ResponseOutputSanitizer {
         result = repairKnownSpacingArtifacts(result)
         result = repairSplitProperNouns(result)
 
-        // 8. If the text was only an error payload, return a neutral conversational fallback.
-        if result.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-           text.range(of: #"\b(error|failed|timeout|exception|api)\b"#, options: [.regularExpression, .caseInsensitive]) != nil {
-            return "I'm with you — could you repeat that?"
-        }
-
         return result
     }
 

@@ -11,7 +11,7 @@ export const metadata: Metadata = {
     template: "%s | Meeting Flow",
   },
   description:
-    "Meeting Flow is a real-time AI meeting assistant for macOS and Windows. Get live meeting transcription and instant, context-aware answer suggestions for job interviews, sales calls, investor pitches, and board meetings — powered by Whisper and Gemini.",
+    "Meeting Flow is a real-time AI meeting assistant for macOS and Windows. Get live meeting transcription and streaming, context-aware answer suggestions for job interviews, sales calls, investor pitches, and board meetings.",
   keywords: [
     "AI meeting assistant",
     "real-time interview assistant",

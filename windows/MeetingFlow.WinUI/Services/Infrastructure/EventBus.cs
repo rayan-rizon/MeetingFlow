@@ -278,7 +278,8 @@ public record TranscriptionEvent(
     string Text,
     SpeakerLabel Speaker,
     float Confidence,
-    string DetectedLanguage = "en");
+    string DetectedLanguage = "en",
+    DateTime? AudioStartedAt = null);
 
 /// <summary>Live partial transcription update.</summary>
 public record PartialTranscriptionEvent(

@@ -197,10 +197,6 @@ static SPLIT_PROPER_NOUN_PATTERNS: Lazy<Vec<Regex>> = Lazy::new(|| {
 // Step 7.3b: percentage fix
 static PERCENTAGE_PATTERN: Lazy<Regex> = Lazy::new(|| Regex::new(r"\b(\d)\s(\d+%)\b").unwrap());
 
-// Step 8: empty-fallback trigger
-static ERROR_WORD_PATTERN: Lazy<Regex> =
-    Lazy::new(|| Regex::new(r"(?i)\b(error|failed|timeout|exception|api)\b").unwrap());
-
 // ─────────────────────────────────────────────
 // Helpers replicating Swift Foundation semantics
 // ─────────────────────────────────────────────
@@ -267,11 +263,6 @@ pub fn sanitize_response_output(text: String) -> String {
     // 7. Repair recurring spacing artifacts
     result = repair_known_spacing_artifacts(&result);
     result = repair_split_proper_nouns(&result);
-
-    // 8. Empty error payload → neutral fallback.
-    if trim_whitespaces_and_newlines(&result).is_empty() && ERROR_WORD_PATTERN.is_match(&text) {
-        return "I'm with you — could you repeat that?".to_string();
-    }
 
     result
 }
@@ -388,17 +379,17 @@ mod tests {
     }
 
     #[test]
-    fn empty_after_strip_with_error_word_returns_fallback() {
+    fn empty_after_strip_with_error_word_is_withheld() {
         let input = "ERROR: total failure".to_string();
         let out = sanitize_response_output(input);
-        assert_eq!(out, "I'm with you — could you repeat that?");
+        assert_eq!(out, "");
     }
 
     #[test]
-    fn bracketed_generation_failure_returns_fallback() {
+    fn bracketed_generation_failure_is_withheld() {
         let input = "[GENERATION_FAILED]: No response from Gemini API within 90s".to_string();
         let out = sanitize_response_output(input);
-        assert_eq!(out, "I'm with you — could you repeat that?");
+        assert_eq!(out, "");
     }
 
     #[test]

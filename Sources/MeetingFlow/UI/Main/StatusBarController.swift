@@ -26,7 +26,7 @@ public final class StatusBarController {
         item.button?.image = NSImage(systemSymbolName: "waveform.circle",
                                      accessibilityDescription: "Meeting Flow")
         item.button?.image?.isTemplate = true
-        item.button?.toolTip = "Meeting Flow — ⌥Space to toggle overlay"
+        item.button?.toolTip = "Meeting Flow — ⌥Space to show or hide transcript"
 
         let menu = buildMenu()
         item.menu = menu
@@ -79,7 +79,7 @@ public final class StatusBarController {
 
         // Show/Hide the floating overlay (mirrors the ⌥Space global hotkey)
         let overlayItem = NSMenuItem(
-            title: "Show/Hide Overlay",
+            title: "Show/Hide Transcript",
             action: #selector(toggleOverlay),
             keyEquivalent: " "
         )
@@ -218,7 +218,7 @@ public final class StatusBarController {
         // Brief visual confirmation via status bar tooltip
         statusItem?.button?.toolTip = "New session started!"
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
-            self?.statusItem?.button?.toolTip = "Meeting Flow — ⌥Space to toggle overlay"
+            self?.statusItem?.button?.toolTip = "Meeting Flow — ⌥Space to show or hide transcript"
         }
     }
 
@@ -303,7 +303,7 @@ struct MenuUsageStatsView: View {
                     
                     Capsule()
                         .fill(usageColor.gradient)
-                        .frame(width: max(2, geo.size.width * ss.usagePercent), height: 5)
+                        .frame(width: max(2, geo.size.width * min(max(ss.usagePercent, 0), 1)), height: 5)
                         .animation(.spring(response: 0.6, dampingFraction: 0.8), value: ss.usagePercent)
                 }
             }

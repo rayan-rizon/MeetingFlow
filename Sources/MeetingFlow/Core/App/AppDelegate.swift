@@ -27,6 +27,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     private var authWindow: NSWindow?
     private var cancellables = Set<AnyCancellable>()
     private var hasLaunchedMainApp = false
+    private var lastObservedAuthenticationState: Bool?
 
     // MARK: - applicationDidFinishLaunching
 
@@ -40,6 +41,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             "isStealthMode": true,
             "enableSystemAudio": true
         ])
+        SettingsResetUtility.migrateLegacySettings()
 
         // Setup core services first (menu, status bar, events)
         setupMainMenu()
@@ -194,6 +196,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] isAuth in
                 guard let self else { return }
+                let previousAuthState = self.lastObservedAuthenticationState
+                self.lastObservedAuthenticationState = isAuth
                 // Keep menu bar in sync
                 StatusBarController.shared.updateAuthMenuItem()
 
@@ -221,12 +225,18 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                         ResponseManager.shared.startNewSession()
                         NotificationCenter.default.post(name: .hideTranscript, object: nil)
                         
-                        // Reset all application settings to defaults
-                        SettingsResetUtility.resetAllSettings()
-                        
-                        // Close any open persistent windows
-                        self.settingsWindow?.close()
-                        self.onboardingWindow?.close()
+                        // The publisher starts at `false` while an existing session
+                        // is restored. Resetting here erased overlay/model preferences
+                        // on every launch. Only a real authenticated -> signed-out
+                        // transition should clear persistent settings.
+                        if Self.shouldResetSettings(
+                            previousAuthenticationState: previousAuthState,
+                            currentAuthenticationState: isAuth
+                        ) {
+                            SettingsResetUtility.resetAllSettings()
+                            self.settingsWindow?.close()
+                            self.onboardingWindow?.close()
+                        }
                         
                         // Force back to authentication gate
                         self.showAuthGate()
@@ -244,6 +254,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
             .store(in: &cancellables)
+    }
+
+    nonisolated static func shouldResetSettings(
+        previousAuthenticationState: Bool?,
+        currentAuthenticationState: Bool
+    ) -> Bool {
+        previousAuthenticationState == true && !currentAuthenticationState
     }
 
     private func subscribeToGlobalEvents() {
@@ -490,7 +507,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         if UserDefaults.standard.bool(forKey: "enableSystemAudio") {
             await startSystemAudioCapture()
         } else {
-            STTService.shared.warningMessage = "⚠️ No System Audio — enable in Settings to capture Speaker."
+            STTService.shared.warningMessage = "Speaker capture is off. Microphone text is not attributed to you or the speaker; turn on System Audio for speaker transcripts and AI answers."
         }
     }
 

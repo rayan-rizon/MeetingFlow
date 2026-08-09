@@ -5,10 +5,9 @@ import Foundation
 
 /// Orchestrates the full response pipeline:
 /// 1. Check `ResponseCache` for an instant cached response
-/// 2. Check `TemplateLibrary` for an offline fallback
-/// 3. Request live streaming from `GeminiAPIClient`
-/// 4. Cache the result for future sessions
-/// 5. Generate 1–2 alternative responses on demand or for high-value questions
+/// 2. Request live streaming from `GeminiAPIClient`
+/// 3. Cache validated model output for future sessions
+/// 4. Generate 1–2 alternative responses on demand or for high-value questions
 @MainActor
 public final class ResponseManager: ObservableObject {
 
@@ -29,6 +28,9 @@ public final class ResponseManager: ObservableObject {
     @Published public private(set) var alternativeErrorMessage: String?
     /// User-facing error message for display in the overlay error banner (non-fatal errors).
     @Published public private(set) var lastErrorMessage: String?
+    /// A failed request has no safe substitute answer. Keep an explicit retry path
+    /// instead of presenting locally invented text as an AI result.
+    @Published public private(set) var canRetryLastResponse = false
     /// P2: Tracks which alternative the user is currently viewing (0 = primary).
     @Published public var selectedAlternativeIndex: Int = 0
     /// Tracks whether an intent-based interaction bubble response is being generated.
@@ -95,7 +97,6 @@ public final class ResponseManager: ObservableObject {
     // All singletons are lazy so no heavy init happens before they're needed.
     private lazy var context   = ConversationContextManager.shared
     private lazy var cache     = ResponseCache.shared
-    private lazy var templates = TemplateLibrary.shared
     private lazy var apiClient = GeminiAPIClient.shared
     private var cancellables   = Set<AnyCancellable>()
     private var generationTask: Task<Void, Never>?
@@ -109,6 +110,7 @@ public final class ResponseManager: ObservableObject {
     public private(set) var inputTokensThisSession  = 0
     public private(set) var outputTokensThisSession = 0
     private var latestInterviewerTurn: ConversationTurn?
+    private var lastFailedTurn: ConversationTurn?
 
     private struct StreamingGenerationRequest {
         let turn: ConversationTurn
@@ -194,7 +196,8 @@ public final class ResponseManager: ObservableObject {
             return false
         }) { [weak self] event in
             guard let self else { return }
-            if case .transcriptionPartial(let text, _) = event {
+            if case .transcriptionPartial(let text, _, let speaker) = event,
+               speaker == .interviewer {
                 Task { @MainActor in
                     self.handlePartialTranscription(text)
                 }
@@ -429,7 +432,9 @@ public final class ResponseManager: ObservableObject {
     public func generateResponse(for turn: ConversationTurn) async {
         // Only respond to usable interviewer turns. The prompt/policy decides whether
         // the reply should be a full answer or a brief conversational response.
-        guard turn.speaker == .interviewer, turn.isUsable else {
+        guard turn.speaker == .interviewer,
+              turn.transcriptSource != .microphoneOnly,
+              turn.isUsable else {
             return
         }
 
@@ -438,6 +443,9 @@ public final class ResponseManager: ObservableObject {
         clearStreamingTask = nil
         // Do NOT cancel speculativeTask here! Let consumeSpeculativeResponse() check it.
         latestInterviewerTurn = turn
+        lastFailedTurn = nil
+        canRetryLastResponse = false
+        lastErrorMessage = nil
 
         isGenerating = true
         streamingText = ""
@@ -515,9 +523,12 @@ public final class ResponseManager: ObservableObject {
             return true
         }
 
-        // 3. Offline template fallback
+        // 3. Do not present template prose as an AI answer while offline.
         if !isOnline {
-            await deliverTemplateResponse(for: turn, responseId: responseId, start: start)
+            presentGenerationFailure(
+                for: turn,
+                message: "No internet connection. Check your network, then try again."
+            )
             return true
         }
 
@@ -541,11 +552,16 @@ public final class ResponseManager: ObservableObject {
         }
 
         await PerformanceProfiler.shared.recordCacheAccess(hit: true)
-        let cachedText = finalizedResponseText(
+        let rawCachedText = cached.answer
+        guard !ResponseTextProcessor.isInvalidGeneratedOutput(ResponseText(rawCachedText)),
+              let cachedText = finalizedResponseText(
             for: turn,
             profile: profile,
-            text: ResponseOutputSanitizer.sanitize(cached.answer)
-        )
+            text: ResponseOutputSanitizer.sanitize(rawCachedText)
+        ) else {
+            AppLogger.ai.warning("Cache entry withheld because it was not valid model output.")
+            return false
+        }
         let response = AIResponse(
             id: responseId,
             text: cachedText,
@@ -570,11 +586,15 @@ public final class ResponseManager: ObservableObject {
             return false
         }
 
-        let speculativeText = finalizedResponseText(
+        guard !ResponseTextProcessor.isInvalidGeneratedOutput(ResponseText(speculative)),
+              let speculativeText = finalizedResponseText(
             for: turn,
             profile: profile,
             text: ResponseOutputSanitizer.sanitize(speculative)
-        )
+        ) else {
+            AppLogger.ai.warning("Speculative output withheld because it was not valid model output.")
+            return false
+        }
         let response = AIResponse(
             id: responseId,
             text: speculativeText,
@@ -649,7 +669,10 @@ public final class ResponseManager: ObservableObject {
 
         let success = try await tryProcessLiveStream(request: request, turn: turn, responseId: responseId, start: start)
         if !success {
-            await deliverLocalRecoveryResponse(request: request)
+            presentGenerationFailure(
+                for: request.turn,
+                message: "The AI response ended before a reliable answer was available."
+            )
         }
     }
 
@@ -805,11 +828,17 @@ public final class ResponseManager: ObservableObject {
         metrics: StreamUsageMetrics,
         request: StreamingGenerationRequest
     ) async {
-        let sanitizedText = finalizedResponseText(
+        guard let sanitizedText = finalizedResponseText(
             for: request.turn,
             profile: request.profile,
             text: processed.text
-        )
+        ) else {
+            presentGenerationFailure(
+                for: request.turn,
+                message: "The AI returned unusable text. Try again."
+            )
+            return
+        }
                 let normalizedResponseText = ResponseStreamingPreviewPolicy.normalizedResponseText(
                     ResponsePreviewText(rawValue: sanitizedText)
                 )
@@ -843,46 +872,6 @@ public final class ResponseManager: ObservableObject {
         await PerformanceProfiler.shared.record(.apiLatency, valueMs: Double(metrics.latencyMs))
         await PerformanceProfiler.shared.record(.responseQuality, valueMs: Double(processed.confidence) * 100)
         await PerformanceProfiler.shared.recordStreamCompletion(clean: !streamState.streamTimedOut)
-    }
-
-    private func deliverLocalRecoveryResponse(request: StreamingGenerationRequest) async {
-        let fallback = ResponseTextProcessor.fallbackTextForInvalidOutput(
-            turn: request.turn,
-            profile: request.profile,
-            priorResponse: responseHistory.last?.text
-        )
-        let finalizedText = finalizedResponseText(
-            for: request.turn,
-            profile: request.profile,
-            text: fallback
-        )
-        let postProcessContext = ResponsePostProcessContext(
-            generatedText: finalizedText,
-            turn: request.turn,
-            profile: request.profile,
-            priorResponse: responseHistory.last?.text
-        )
-        let sanitizedText = ResponseTextProcessor.fitToPolicy(ResponsePolicyFitRequest(
-            text: finalizedText,
-            context: postProcessContext,
-            policy: request.policy
-        ))
-        let latencyMs = Int(Date().timeIntervalSince(request.start) * 1000)
-        let response = AIResponse(
-            id: request.responseId,
-            text: sanitizedText,
-            questionText: request.turn.text,
-            model: request.model,
-            confidence: 0.62,
-            questionCategory: request.turn.questionCategory,
-            isTemplate: false,
-            inputTokens: Self.estimateTokens(in: request.prompt, languageCode: request.turn.detectedLanguage),
-            outputTokens: Self.estimateTokens(in: sanitizedText, languageCode: request.turn.detectedLanguage),
-            latencyMs: latencyMs
-        )
-
-        await deliver(response: response, streaming: false)
-        await PerformanceProfiler.shared.recordStreamCompletion(clean: false)
     }
 
     private func recoverStreamTextIfNeeded(
@@ -1096,7 +1085,10 @@ public final class ResponseManager: ObservableObject {
         fullText = await retryClientCallResponseIfNeeded(fullText, request: request)
         fullText = applyDeterministicFinalGuards(fullText, request: request)
         fullText = await retryTextIntegrityIfNeeded(fullText, request: request)
-        fullText = finalRescuedTextIfNeeded(fullText, request: request)
+        guard let rescuedText = finalRescuedTextIfNeeded(fullText, request: request) else {
+            return nil
+        }
+        fullText = rescuedText
 
         let confidence = quality.requiresReplacement ? Float(0.65) : quality.adjustedConfidence
         return ResponsePostProcessingResult(text: fullText, confidence: confidence)
@@ -1105,7 +1097,7 @@ public final class ResponseManager: ObservableObject {
     private func finalRescuedTextIfNeeded(
         _ currentText: String,
         request: StreamingGenerationRequest
-    ) -> String {
+    ) -> String? {
         let trimmed = currentText.trimmingCharacters(in: .whitespacesAndNewlines)
         let quality = ResponseQualityValidator.validate(
             trimmed,
@@ -1124,12 +1116,8 @@ public final class ResponseManager: ObservableObject {
             )
 
         guard mustRescue else { return trimmed }
-        AppLogger.ai.warning("Final AI text failed validation after retries; using local profile-aware fallback.")
-        return ResponseTextProcessor.fallbackTextForInvalidOutput(
-            turn: request.turn,
-            profile: request.profile,
-            priorResponse: responseHistory.last?.text
-        )
+        AppLogger.ai.warning("Final AI text failed validation after retries; withholding unsafe fallback.")
+        return nil
     }
 
     private func autoFixedStreamResponse(
@@ -1388,84 +1376,46 @@ public final class ResponseManager: ObservableObject {
     ) async {
         AppLogger.logError(error, context: String(describing: context), logger: AppLogger.ai)
 
-        // Show user-facing error banner
-        lastErrorMessage = error.userFacingMessage
+        presentGenerationFailure(for: turn, message: error.userFacingMessage)
+    }
 
-        // Show explicit system error in the AI response bubble instead of generic fallback
-        await deliverErrorResponse(for: turn, responseId: responseId, start: start, error: error)
+    // MARK: - Transparent Generation Failure
 
-        // Auto-dismiss error banner after 8 seconds
-        Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(8))
-            if self?.lastErrorMessage == error.userFacingMessage {
-                self?.lastErrorMessage = nil
-            }
+    private func presentGenerationFailure(for turn: ConversationTurn, message: String) {
+        generationTask = nil
+        streamingText = ""
+        streamingQuestionText = nil
+        isGenerating = false
+        currentResponse = nil
+        lastFailedTurn = turn
+        canRetryLastResponse = true
+        lastErrorMessage = "No answer was generated. \(message)"
+    }
+
+    public func retryLastFailedResponse() {
+        guard let turn = lastFailedTurn, !isGenerating else { return }
+        Task { [weak self] in
+            await self?.generateResponse(for: turn)
         }
-    }
-
-    // MARK: - Error Fallback
-
-    private func deliverErrorResponse(
-        for turn: ConversationTurn,
-        responseId: UUID,
-        start: Date,
-        error: AppError
-    ) async {
-        let profile = ProfileManager.shared.activeProfile
-        let fallback = ResponseTextProcessor.fallbackTextForInvalidOutput(
-            turn: turn,
-            profile: profile,
-            priorResponse: responseHistory.last?.text
-        )
-        let msg = finalizedResponseText(for: turn, profile: profile, text: fallback)
-        let response = AIResponse(
-            id: responseId,
-            text: msg,
-            questionText: turn.text,
-            model: .gemini25Flash,
-            confidence: 0.0,
-            questionCategory: turn.questionCategory,
-            isTemplate: false,
-            latencyMs: Int(Date().timeIntervalSince(start) * 1000)
-        )
-        await deliver(response: response, streaming: false)
-    }
-
-    // MARK: - Template Fallback
-
-    private func deliverTemplateResponse(
-        for turn: ConversationTurn,
-        responseId: UUID,
-        start: Date
-    ) async {
-        let template = templates.findBestMatch(for: turn.text)
-        let answerText = template?.answer ?? "I'd be happy to discuss that. Could you give me just a moment to gather my thoughts?"
-        let profile = ProfileManager.shared.activeProfile
-        let finalizedText = finalizedResponseText(for: turn, profile: profile, text: answerText)
-
-        let response = AIResponse(
-            id: responseId,
-            text: finalizedText,
-            questionText: turn.text,
-            model: .gemini25Flash,
-            confidence: template != nil ? Float(template!.confidence) : 0.3,
-            questionCategory: turn.questionCategory,
-            isTemplate: true,
-            latencyMs: Int(Date().timeIntervalSince(start) * 1000)
-        )
-        await deliver(response: response, streaming: false)
     }
 
     // MARK: - Response Delivery
 
-    private func finalizedResponseText(for turn: ConversationTurn, profile: UserProfile, text: String) -> String {
+    private func finalizedResponseText(for turn: ConversationTurn, profile: UserProfile, text: String) -> String? {
+        guard !ResponseTextProcessor.isInvalidGeneratedOutput(ResponseText(text)) else {
+            return nil
+        }
         let context = ResponsePostProcessContext(
             generatedText: text,
             turn: turn,
             profile: profile,
             priorResponse: responseHistory.last?.text
         )
-        return ResponseTextProcessor.finalizeText(context: context)
+        let finalized = ResponseTextProcessor.finalizeText(context: context)
+        guard !ResponseTextProcessor.isInvalidGeneratedOutput(ResponseText(finalized)) else {
+            return nil
+        }
+        return finalized
     }
 
 
@@ -1473,9 +1423,7 @@ public final class ResponseManager: ObservableObject {
     private func deliver(response: AIResponse, streaming: Bool) async {
         let response = normalizedResponseForDelivery(response)
 
-        // Force the UI to have the definitive final text so that cache hits,
-        // speculative hits, and recovered responses (which didn't stream)
-        // are correctly driven through the word-reveal animation.
+        // Keep the final preview normalized for the handoff from the live stream.
         let deliveredPreviewText = ResponseStreamingPreviewPolicy.normalizedStreamingPreviewText(
             ResponsePreviewText(rawValue: response.text)
         )
@@ -1486,30 +1434,12 @@ public final class ResponseManager: ObservableObject {
         isGenerating = false
         streamingQuestionText = nil
 
-        // Calculate dynamic delay based on word count (8ms per word + buffer)
-        let wordCount = deliveredPreviewText.split(whereSeparator: { $0.isWhitespace }).count
-        let revealMs = wordCount * 6
-        let totalDelay = min(max(revealMs + 400, 1000), 10000)
-
-        // Clear streamingText AFTER the word-reveal animation completes.
-        // We track this task to ensure we don't accidentally wipe a new incoming stream.
-        let deliveredText = deliveredPreviewText
+        // The completed response is already available through currentResponse.
+        // Clear the streaming buffer immediately so there is no client-side
+        // post-generation delay; SwiftUI batches this into a seamless handoff.
         clearStreamingTask?.cancel()
-        clearStreamingTask = Task { @MainActor [weak self] in
-            guard let self else { return }
-            do {
-                try await Task.sleep(for: .milliseconds(totalDelay))
-                guard !Task.isCancelled else { return }
-                // Only clear if this task still corresponds to the latest delivered text
-                // and no newer generation has started.
-                guard !self.isGenerating,
-                      self.streamingQuestionText == nil,
-                      self.streamingText == deliveredText else {
-                    return
-                }
-                self.streamingText = ""
-            } catch {}
-        }
+        clearStreamingTask = nil
+        streamingText = ""
         selectedAlternativeIndex = 0
         questionsAnswered += 1
         updateCostEstimate()
@@ -1816,6 +1746,9 @@ public final class ResponseManager: ObservableObject {
         self.latestInterviewerTurn = latestInterviewerTurn
         self.isOnline = isOnline
         self.streamingText = ""
+        self.lastFailedTurn = nil
+        self.canRetryLastResponse = false
+        self.lastErrorMessage = nil
     }
 
     // MARK: - Cost Tracking
@@ -1867,6 +1800,9 @@ public final class ResponseManager: ObservableObject {
 
         context.clear()
         latestInterviewerTurn = nil
+        lastFailedTurn = nil
+        canRetryLastResponse = false
+        lastErrorMessage = nil
         currentResponse = nil
         responseHistory.removeAll()
         streamingText = ""

@@ -5,6 +5,7 @@ const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const geminiApiKey = Deno.env.get("GEMINI_API_KEY")!;
 const openaiApiKey = Deno.env.get("OPENAI_API_KEY") || "";
+const openRouterApiKey = Deno.env.get("OPENROUTER_API_KEY") || "";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -13,6 +14,7 @@ const corsHeaders = {
 
 const MAX_STT_AUDIO_BYTES = 25 * 1024 * 1024;
 const MAX_VISION_IMAGE_BYTES = 8 * 1024 * 1024;
+const MAX_PROMPT_CHARACTERS = 120_000;
 
 interface TokenCounts {
   tokensIn: number;
@@ -60,9 +62,26 @@ function jsonResponse(body: Record<string, unknown>, status: number): Response {
   });
 }
 
-function isAllowedGeminiModel(model: string, allowedModels: string[]): boolean {
+function isAllowedModel(model: string, allowedModels: string[]): boolean {
   const normalized = model.trim().toLowerCase();
   return allowedModels.some((allowed) => allowed.trim().toLowerCase() === normalized);
+}
+
+function toGeminiCompatibleOpenRouterPayload(data: any): Record<string, unknown> {
+  const text = data?.choices?.[0]?.delta?.content ?? data?.choices?.[0]?.message?.content ?? "";
+  const usage = data?.usage;
+  const result: Record<string, unknown> = {
+    candidates: text ? [{ content: { parts: [{ text }] } }] : [],
+  };
+  if (usage) {
+    result.usageMetadata = {
+      promptTokenCount: usage.prompt_tokens ?? 0,
+      candidatesTokenCount: usage.completion_tokens ?? 0,
+      totalTokenCount: usage.total_tokens ?? 0,
+    };
+  }
+  if (data?.error) result.error = data.error;
+  return result;
 }
 
 function estimateBase64DecodedBytes(value: string): number {
@@ -70,6 +89,16 @@ function estimateBase64DecodedBytes(value: string): number {
   if (normalized.length === 0) return 0;
   const padding = normalized.endsWith("==") ? 2 : normalized.endsWith("=") ? 1 : 0;
   return Math.floor((normalized.length * 3) / 4) - padding;
+}
+
+function validatePrompt(body: any): Response | null {
+  if (typeof body?.prompt !== "string" || body.prompt.trim().length === 0) {
+    return jsonResponse({ error: "Prompt is required" }, 400);
+  }
+  if (body.prompt.length > MAX_PROMPT_CHARACTERS) {
+    return jsonResponse({ error: "Prompt payload too large" }, 413);
+  }
+  return null;
 }
 
 function decodeASCII(data: Uint8Array, start: number, length: number): string {
@@ -406,6 +435,110 @@ async function proxyGeminiGenerate(
   return fetchGeminiJSON(model, body);
 }
 
+function openRouterRequestBody(model: string, options: GeminiRequestOptions, stream: boolean): Record<string, unknown> {
+  const messages: Record<string, string>[] = [];
+  if (options.systemInstruction) messages.push({ role: "system", content: options.systemInstruction });
+  messages.push({ role: "user", content: options.prompt });
+  const body: Record<string, unknown> = {
+    model,
+    messages,
+    stream,
+    // This model defaults to high reasoning. Live coaching needs a visible
+    // first answer, not a short output budget consumed entirely by thinking.
+    reasoning: { enabled: false, exclude: true },
+    temperature: options.temperature,
+    top_p: options.topP,
+    provider: {
+      sort: "latency",
+      // Prefer endpoints whose recent p90 TTFT stays inside the live-coaching budget.
+      // This is a preference, not a hard filter, so fallbacks still preserve availability.
+      preferred_max_latency: { p90: 2.0 },
+      data_collection: "deny",
+      allow_fallbacks: true,
+    },
+  };
+  if (stream) body.usage = { include: true };
+  if (typeof options.maxOutputTokens === "number") body.max_tokens = options.maxOutputTokens;
+  return body;
+}
+
+async function fetchOpenRouter(model: string, options: GeminiRequestOptions): Promise<{
+  response: Response;
+  tokenCounts: TokenCounts;
+}> {
+  if (!openRouterApiKey) {
+    return { response: jsonResponse({ error: "OpenRouter not configured" }, 503), tokenCounts: { tokensIn: 0, tokensOut: 0 } };
+  }
+  const upstream = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    method: "POST",
+    headers: { "Authorization": `Bearer ${openRouterApiKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify(openRouterRequestBody(model, options, false)),
+  });
+  const data = await upstream.json();
+  const compatible = toGeminiCompatibleOpenRouterPayload(data);
+  return {
+    response: new Response(JSON.stringify(compatible), {
+      status: upstream.status,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    }),
+    tokenCounts: tokenCountsFromUsage(compatible),
+  };
+}
+
+async function proxyOpenRouterStream(model: string, options: GeminiRequestOptions): Promise<{
+  response: Response;
+  tokenCounts: Promise<TokenCounts>;
+}> {
+  if (!openRouterApiKey) {
+    return { response: jsonResponse({ error: "OpenRouter not configured" }, 503), tokenCounts: Promise.resolve({ tokensIn: 0, tokensOut: 0 }) };
+  }
+  const upstream = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    method: "POST",
+    headers: { "Authorization": `Bearer ${openRouterApiKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify(openRouterRequestBody(model, options, true)),
+  });
+  if (!upstream.body) throw new Error("OpenRouter returned empty response body");
+
+  let buffer = "";
+  const compatibleStream = upstream.body
+    .pipeThrough(new TextDecoderStream())
+    .pipeThrough(new TransformStream<string, string>({
+      transform(chunk, controller) {
+        buffer += chunk;
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? "";
+        for (const line of lines) {
+          if (!line.startsWith("data: ")) continue;
+          const raw = line.slice(6).trim();
+          if (raw === "[DONE]") {
+            controller.enqueue("data: [DONE]\n\n");
+            continue;
+          }
+          try {
+            const parsed = JSON.parse(raw);
+            if (parsed?.error) {
+              controller.error(new Error(parsed.error.message ?? "OpenRouter stream error"));
+              return;
+            }
+            controller.enqueue(`data: ${JSON.stringify(toGeminiCompatibleOpenRouterPayload(parsed))}\n\n`);
+          } catch {
+            // Ignore malformed provider keepalive chunks.
+          }
+        }
+      },
+    }))
+    .pipeThrough(new TextEncoderStream());
+
+  const { stream, tokenCounts } = await extractTokensFromSSEStream(compatibleStream);
+  return {
+    response: new Response(stream, {
+      status: upstream.status,
+      headers: { ...corsHeaders, "Content-Type": "text/event-stream", "Cache-Control": "no-cache" },
+    }),
+    tokenCounts,
+  };
+}
+
 // Vision (multimodal) proxy — handles image + text input for screen capture analysis
 async function proxyGeminiVision(
   model: string,
@@ -470,7 +603,8 @@ Deno.serve(async (req: Request) => {
     }, 429);
   }
 
-  if (requestType.startsWith("gemini_") && !isAllowedGeminiModel(requestedModel, plan.allowedModels)) {
+  if ((requestType.startsWith("gemini_") || requestType.startsWith("openrouter_")) &&
+      !isAllowedModel(requestedModel, plan.allowedModels)) {
     return jsonResponse({
       error: "Model not allowed for current plan",
       model: requestedModel,
@@ -516,6 +650,8 @@ Deno.serve(async (req: Request) => {
     } else if (requestType === "gemini_vision") {
       // Vision (multimodal) — screen capture analysis
       const body = await req.json();
+      const promptError = validatePrompt(body);
+      if (promptError) return promptError;
       if (!body.image_base64 || estimateBase64DecodedBytes(String(body.image_base64)) > MAX_VISION_IMAGE_BYTES) {
         return jsonResponse({ error: "Image payload too large" }, 413);
       }
@@ -538,8 +674,10 @@ Deno.serve(async (req: Request) => {
       });
       response = result.response;
       finalTokenCounts = result.tokenCounts;
-    } else if (requestType === "gemini_generate") {
+    } else if (requestType === "gemini_generate" || requestType === "openrouter_generate") {
       const body = await req.json();
+      const promptError = validatePrompt(body);
+      if (promptError) return promptError;
       reservedCreditsCost = calculateCreditsCost(requestType, requestedModel);
       const reserveResult = await reserveUsageCredits(supabase, user.id, reservedCreditsCost);
       if (reserveResult instanceof Response) return reserveResult;
@@ -549,7 +687,7 @@ Deno.serve(async (req: Request) => {
       const topP = body.topP ?? 0.95;
       const topK = body.topK ?? 40;
       const maxOutputTokens = body.maxOutputTokens ?? body.max_output_tokens ?? null;
-      const result = await proxyGeminiGenerate(requestedModel, {
+      const options = {
         prompt: body.prompt,
         systemInstruction,
         cachedContent,
@@ -557,12 +695,17 @@ Deno.serve(async (req: Request) => {
         topP,
         topK,
         maxOutputTokens,
-      });
+      };
+      const result = requestType === "openrouter_generate"
+        ? await fetchOpenRouter(requestedModel, options)
+        : await proxyGeminiGenerate(requestedModel, options);
       response = result.response;
       finalTokenCounts = result.tokenCounts;
     } else {
       // Default: gemini_stream
       const body = await req.json();
+      const promptError = validatePrompt(body);
+      if (promptError) return promptError;
       reservedCreditsCost = calculateCreditsCost(requestType, requestedModel);
       const reserveResult = await reserveUsageCredits(supabase, user.id, reservedCreditsCost);
       if (reserveResult instanceof Response) return reserveResult;
@@ -572,7 +715,7 @@ Deno.serve(async (req: Request) => {
       const topP = body.topP ?? 0.95;
       const topK = body.topK ?? 40;
       const maxOutputTokens = body.maxOutputTokens ?? body.max_output_tokens ?? null;
-      const result = await proxyGeminiStream(requestedModel, {
+      const options = {
         prompt: body.prompt,
         systemInstruction,
         cachedContent,
@@ -580,7 +723,10 @@ Deno.serve(async (req: Request) => {
         topP,
         topK,
         maxOutputTokens,
-      });
+      };
+      const result = requestType === "openrouter_stream"
+        ? await proxyOpenRouterStream(requestedModel, options)
+        : await proxyGeminiStream(requestedModel, options);
       response = result.response;
       tokenCountsPromise = result.tokenCounts;
     }

@@ -47,7 +47,7 @@ export function BillingActions({ plans, currentPlanId }: { plans: Plan[], curren
       if (!response.ok || !payload.url) {
         throw new Error(payload.error ?? "Could not create checkout session.");
       }
-      window.location.href = payload.url;
+      window.location.assign(payload.url);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Checkout failed.");
       setLoading(null);
@@ -66,7 +66,7 @@ export function BillingActions({ plans, currentPlanId }: { plans: Plan[], curren
       if (!response.ok || !payload.url) {
         throw new Error(payload.error ?? "Could not open customer portal.");
       }
-      window.location.href = payload.url;
+      window.location.assign(payload.url);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Portal launch failed.");
       setLoading(null);

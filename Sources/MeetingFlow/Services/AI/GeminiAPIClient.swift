@@ -193,7 +193,7 @@ public actor GeminiAPIClient {
                         topP: topP,
                         topK: topK,
                         maxOutputTokens: maxOutputTokens,
-                        requestType: "gemini_stream"
+                        requestType: Self.proxyRequestType(for: resolvedModel, streaming: true)
                     )
                     let primaryFirstTokenTimeout = Self.firstTokenTimeoutSeconds(for: resolvedModel)
                     request.timeoutInterval = min(
@@ -253,7 +253,8 @@ public actor GeminiAPIClient {
                                 prompt: prompt, systemInstruction: systemInstruction,
                                 model: fallback, temperature: temperature,
                                 topP: topP, topK: topK,
-                                maxOutputTokens: maxOutputTokens, requestType: "gemini_stream"
+                                maxOutputTokens: maxOutputTokens,
+                                requestType: Self.proxyRequestType(for: fallback, streaming: true)
                             )
                             var mutableFallbackRequest = fallbackRequest
                             let fallbackFirstTokenTimeout = Self.firstTokenTimeoutSeconds(for: fallback)
@@ -314,7 +315,7 @@ public actor GeminiAPIClient {
                                     topP: topP,
                                     topK: topK,
                                     maxOutputTokens: maxOutputTokens,
-                                    requestType: "gemini_stream"
+                                    requestType: Self.proxyRequestType(for: fallback, streaming: true)
                                 )
                                 let fallbackFirstTokenTimeout = Self.firstTokenTimeoutSeconds(for: fallback)
                                 timeoutFallbackRequest.timeoutInterval = min(
@@ -379,7 +380,7 @@ public actor GeminiAPIClient {
                 model: model,
                 temperature: temperature,
                 maxOutputTokens: maxOutputTokens,
-                requestType: "gemini_generate"
+                requestType: Self.proxyRequestType(for: model, streaming: false)
             )
 
             await rateLimiter.recordRequest()
@@ -412,7 +413,7 @@ public actor GeminiAPIClient {
                     model: fallback,
                     temperature: temperature,
                     maxOutputTokens: maxOutputTokens,
-                    requestType: "gemini_generate"
+                    requestType: Self.proxyRequestType(for: fallback, streaming: false)
                 )
 
                 await rateLimiter.recordRequest()
@@ -541,7 +542,7 @@ public actor GeminiAPIClient {
         request.setValue(requestModel.rawValue, forHTTPHeaderField: "x-model")
         request.setValue(model.rawValue, forHTTPHeaderField: "x-requested-model")
 
-        if requestType == "gemini_stream" {
+        if requestType.hasSuffix("_stream") {
             request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
             request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
         }
@@ -554,7 +555,7 @@ public actor GeminiAPIClient {
 
         // System Prompt Caching: if the system instruction hasn't changed since last call,
         // send a cached_content reference instead of the full text (75% token savings).
-        if let sys = systemInstruction {
+        if let sys = systemInstruction, model != .deepSeekV4Flash {
             let profileHash = await ProfileManager.shared.activeProfile.hashValue
             if let cachedName = await SystemPromptCache.shared.getIfValid(for: sys, profileHash: profileHash) {
                 body["cached_content"] = cachedName
@@ -562,6 +563,10 @@ public actor GeminiAPIClient {
             } else {
                 body["system_instruction"] = sys
             }
+        } else if let sys = systemInstruction {
+            // Gemini cached-content names are provider-specific and cannot be
+            // reused by OpenRouter.
+            body["system_instruction"] = sys
         }
         if let topP { body["topP"] = topP }
         if let topK { body["topK"] = topK }
@@ -684,6 +689,8 @@ public actor GeminiAPIClient {
     // that must be fixed in the crate before these two can be delegated safely.
     private nonisolated static func compatibilityFallbackModel(for model: GeminiModel) -> GeminiModel {
         switch model {
+        case .deepSeekV4Flash:
+            return .gemini25Flash
         case .gemini3Pro:
             return .gemini25Pro
         case .gemini25Pro:
@@ -696,6 +703,7 @@ public actor GeminiAPIClient {
     }
 
     private nonisolated static func requestCompatibleModel(for model: GeminiModel) -> GeminiModel {
+        if model == .deepSeekV4Flash { return model }
         #if canImport(MeetingFlowCore)
         return MeetingFlowCore.requestCompatibleModel(model: model.toRust()).toSwift()
         #else
@@ -711,6 +719,7 @@ public actor GeminiAPIClient {
     }
 
     private nonisolated static func shouldFallbackAfterMalformed(for model: GeminiModel) -> Bool {
+        if model == .deepSeekV4Flash { return true }
         #if canImport(MeetingFlowCore)
         return MeetingFlowCore.shouldFallbackAfterMalformed(model: model.toRust())
         #else
@@ -735,7 +744,7 @@ public actor GeminiAPIClient {
         // statusCode=0 stream timeout before a real HTTP status is surfaced.
         if statusCode == 0 {
             switch model {
-            case .gemini25Flash, .gemini2Flash, .gemini25Pro, .gemini3Flash, .gemini3Pro:
+            case .deepSeekV4Flash, .gemini25Flash, .gemini2Flash, .gemini25Pro, .gemini3Flash, .gemini3Pro:
                 return true
             default:
                 return false
@@ -750,7 +759,7 @@ public actor GeminiAPIClient {
         return MeetingFlowCore.firstTokenTimeoutSeconds(model: model.toRust())
         #else
         switch model {
-        case .gemini25FlashLite, .gemini25Flash, .gemini2Flash, .gemini3Flash:
+        case .deepSeekV4Flash, .gemini25FlashLite, .gemini25Flash, .gemini2Flash, .gemini3Flash:
             return min(AppConfig.sseFirstTokenTimeoutSeconds, 3.5)
         case .gemini25Pro, .gemini3Pro:
             return min(max(AppConfig.sseFirstTokenTimeoutSeconds, 5.5), 7.0)
@@ -813,6 +822,13 @@ public actor GeminiAPIClient {
         default:
             return nil
         }
+    }
+
+    private nonisolated static func proxyRequestType(for model: GeminiModel, streaming: Bool) -> String {
+        if model == .deepSeekV4Flash {
+            return streaming ? "openrouter_stream" : "openrouter_generate"
+        }
+        return streaming ? "gemini_stream" : "gemini_generate"
     }
 
     private func validateHTTPResponse(_ response: HTTPURLResponse) throws {

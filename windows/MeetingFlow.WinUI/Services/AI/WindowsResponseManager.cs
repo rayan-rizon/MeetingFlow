@@ -318,6 +318,7 @@ internal sealed class WindowsResponseManager : IDisposable
 
     public async Task HandleTurnAsync(TranscriptionEvent evt)
     {
+        var audioTimestamp = evt.AudioStartedAt ?? DateTime.UtcNow;
         TurnAnalysis? analysis = null;
         var category = "General";
 
@@ -338,7 +339,7 @@ internal sealed class WindowsResponseManager : IDisposable
 
         _sessionTurns.Add(new ConversationTurn
         {
-            Timestamp = DateTime.UtcNow,
+            Timestamp = audioTimestamp,
             Speaker = evt.Speaker.ToSessionSpeaker(),
             Text = evt.Text,
             Category = category
@@ -354,7 +355,7 @@ internal sealed class WindowsResponseManager : IDisposable
             DetectedLanguage = evt.DetectedLanguage,
             Category = category,
             UtteranceIntent = IntentToString(analysis?.Intent ?? UtteranceIntent.Unknown),
-            Timestamp = DateTime.UtcNow
+            Timestamp = audioTimestamp
         });
 
         if (evt.Speaker != SpeakerLabel.Interviewer)
@@ -569,7 +570,7 @@ internal sealed class WindowsResponseManager : IDisposable
             DeadLetterQueue.Shared.Enqueue(
                 $"AI-retry-{liveGeneration.SelectedModelRaw}",
                 () => GenerateViaProxyAsync(new ProxyRequestOptions(
-                    "gemini_generate",
+                    RequestTypeForModel(liveGeneration.SelectedModelRaw, streaming: false),
                     liveGeneration.Prompt,
                     liveGeneration.SystemPrompt,
                     liveGeneration.SelectedModelRaw,
@@ -762,7 +763,7 @@ internal sealed class WindowsResponseManager : IDisposable
         CancellationToken cancellationToken)
     {
         var request = new ProxyRequestOptions(
-            "gemini_stream",
+            RequestTypeForModel(plan.SelectedModelRaw, streaming: true),
             plan.Prompt,
             plan.SystemPrompt,
             plan.SelectedModelRaw,
@@ -778,7 +779,10 @@ internal sealed class WindowsResponseManager : IDisposable
         catch (HttpRequestException ex) when (ShouldFallbackToConfiguredModel(ex, plan.SelectedModelRaw))
         {
             AppLogger.AI.Warning($"Primary model {plan.SelectedModelRaw} unavailable, falling back to {AppConfig.FallbackGeminiModel}");
-            return await StreamViaProxyAsync(request with { Model = AppConfig.FallbackGeminiModel });
+            return await StreamViaProxyAsync(request with {
+                Model = AppConfig.FallbackGeminiModel,
+                RequestType = RequestTypeForModel(AppConfig.FallbackGeminiModel, streaming: true)
+            });
         }
     }
 
@@ -903,7 +907,7 @@ internal sealed class WindowsResponseManager : IDisposable
             AlternativeRequestsThisSession += 1;
             var altPrompt = prompt + "\n\nWrite two different responses to the above — each taking a slightly different angle, emphasis, or approach, but both equally genuine and strong. Separate them with exactly three dashes on their own line: ---\nDo not number them, label them, or add any preamble. Just the two responses separated by ---.";
             var alternateResult = await GenerateViaProxyAsync(new ProxyRequestOptions(
-                "gemini_generate",
+                RequestTypeForModel(model, streaming: false),
                 altPrompt,
                 systemPrompt,
                 model,
@@ -2037,7 +2041,7 @@ Recent Conversation:
         request.Headers.Add("x-model", model);
         request.Headers.Add("x-device-id", DeviceFingerprint);
 
-        if (requestOptions.RequestType == "gemini_stream")
+        if (requestOptions.RequestType.EndsWith("_stream", StringComparison.Ordinal))
         {
             request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
         }
@@ -2063,6 +2067,11 @@ Recent Conversation:
         request.Content = new StringContent(JsonSerializer.Serialize(requestBody), Encoding.UTF8, "application/json");
         return request;
     }
+
+    private static string RequestTypeForModel(string model, bool streaming) =>
+        model.StartsWith("deepseek/", StringComparison.OrdinalIgnoreCase)
+            ? (streaming ? "openrouter_stream" : "openrouter_generate")
+            : (streaming ? "gemini_stream" : "gemini_generate");
 
     /// <summary>
     /// Creates an HttpClient optimized for HTTP/2 with connection pooling,

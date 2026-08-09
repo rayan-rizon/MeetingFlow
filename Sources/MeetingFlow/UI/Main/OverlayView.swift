@@ -45,7 +45,6 @@ struct OverlayView: View {
     @AppStorage("isFocusMode")              private var isFocusMode: Bool = false
     @Environment(\.colorScheme) var colorScheme
     
-    @State private var teleprompterOffset: CGFloat = 0
     @State private var teleprompterTimer: Timer?
     @State private var responseAutoScrollTask: Task<Void, Never>?
 
@@ -144,6 +143,18 @@ struct OverlayView: View {
                             .foregroundStyle(.primary)
                             .lineLimit(2)
                         Spacer(minLength: 0)
+                        if responseManager.canRetryLastResponse {
+                            Button("Retry") {
+                                responseManager.retryLastFailedResponse()
+                            }
+                            .buttonStyle(.plain)
+                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                            .foregroundStyle(.blue)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 4)
+                            .background(Color.blue.opacity(0.12), in: Capsule())
+                            .accessibilityLabel("Retry AI response")
+                        }
                         Button {
                             withAnimation(.easeOut(duration: 0.2)) {
                                 responseManager.dismissError()
@@ -186,34 +197,38 @@ struct OverlayView: View {
                         .animation(.spring(response: 0.5, dampingFraction: 0.8), value: reportService.currentReport != nil)
                 } else {
                     // ── Main Content Area (Side-by-Side) ──────────────
-                    HStack(alignment: .top, spacing: 0) {
-                        // ── Live Transcript Panel ─────────────────────────
-                        if hasPersistentHistory || hasTranscript || hasInterviewerTranscript || sttService.isListening {
-                            TranscriptPanelView(
-                                sttService: sttService,
-                                contextManager: contextManager,
-                                searchQuery: $searchQuery,
-                                isSearching: $isSearching
-                            )
+                    if hasPersistentHistory || hasTranscript || hasInterviewerTranscript || sttService.isListening || hasResponse {
+                        HStack(alignment: .top, spacing: 0) {
+                            // ── Live Transcript Panel ─────────────────────────
+                            if hasPersistentHistory || hasTranscript || hasInterviewerTranscript || sttService.isListening {
+                                TranscriptPanelView(
+                                    sttService: sttService,
+                                    contextManager: contextManager,
+                                    searchQuery: $searchQuery,
+                                    isSearching: $isSearching
+                                )
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                                 .transition(.move(edge: .leading).combined(with: .opacity))
-                        }
+                            }
 
-                        // ── Divider ───────────────────────────────────────
-                        if (hasPersistentHistory || hasTranscript || hasInterviewerTranscript || sttService.isListening) && hasResponse {
-                            Divider()
-                                .opacity(0.12)
-                                .padding(.vertical, 12)
-                        }
+                            // ── Divider ───────────────────────────────────────
+                            if (hasPersistentHistory || hasTranscript || hasInterviewerTranscript || sttService.isListening) && hasResponse {
+                                Divider()
+                                    .opacity(0.12)
+                                    .padding(.vertical, 12)
+                            }
 
-                        // ── AI Response Panel ─────────────────────────────
-                        if hasResponse {
-                            responsePanel
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                .transition(.move(edge: .trailing).combined(with: .opacity))
+                            // ── AI Response Panel ─────────────────────────────
+                            if hasResponse {
+                                responsePanel
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                            }
                         }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .frame(minHeight: 160)
+                        .layoutPriority(1)
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                     // ── Reasoning Hints (collapsible) ─────────────────
                     reasoningHintsSection
@@ -221,6 +236,7 @@ struct OverlayView: View {
                     // ── Empty State ───────────────────────────────────
                     if !hasPersistentHistory && !hasTranscript && !hasInterviewerTranscript && !hasResponse && !sttService.isListening && !captureVM.showCodePanel {
                         emptyState
+                            .frame(maxHeight: .infinity)
                     }
                 }
 
@@ -250,7 +266,7 @@ struct OverlayView: View {
                         .opacity(0.8)
                 }
             }
-        .frame(minWidth: 540, maxWidth: 1000, minHeight: 250, maxHeight: 1000)
+        .frame(minWidth: 680, maxWidth: 1200, minHeight: 250, maxHeight: 1000)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hovering = h } }
         .onReceive(NotificationCenter.default.publisher(for: .newSessionRequested)) { _ in
@@ -380,7 +396,7 @@ struct OverlayView: View {
                     .transition(.opacity.combined(with: .scale))
                 }
             }
-            .opacity(hovering ? 1.0 : 0.75)
+            .opacity(hovering ? 1.0 : 0.88)
         }
     }
 
@@ -458,7 +474,7 @@ struct OverlayView: View {
                 Image(systemName: sttService.isSystemAudioServiceRunning ? "ear.fill" : "mic.fill")
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(.green)
-                Text(sttService.isSystemAudioServiceRunning ? "Listening to meeting" : "Listening (mic)")
+                Text(sttService.isSystemAudioServiceRunning ? "Listening to meeting" : "Microphone only — speaker capture off")
                     .font(.system(size: 11, weight: .medium, design: .rounded))
                     .foregroundStyle(.primary)
             } else if !responseManager.isOnline {
@@ -507,10 +523,11 @@ struct OverlayView: View {
 
             Group {
                 ScrollViewReader { proxy in
-                    ScrollView(.vertical, showsIndicators: false) {
+                    ScrollView(.vertical, showsIndicators: true) {
                         VStack(alignment: .leading, spacing: 0) {
                             responseHistoryList
                             activeResponseBlock
+                                .id("active-response")
 
                             // Intent-based interaction bubbles (Elaborate / Give Example / Next Point)
                             InteractionBubblesView(
@@ -520,29 +537,30 @@ struct OverlayView: View {
                             InteractionBubblesLoadingView(responseManager: responseManager)
 
                             Color.clear.frame(height: 1).id("response-bottom")
-                            
-                            // Bottom padding for better focus on new content
-                            Color.clear
-                                .frame(height: 80)
-                                .id("response-bottom-spacer")
                         }
                         .padding(.horizontal, 22)
-                        .padding(.bottom, 20)
+                        .padding(.bottom, 10)
                     }
                     .onChange(of: streamingText) {
-                        scheduleResponseAutoScroll {
-                            proxy.scrollTo("response-bottom", anchor: .bottom)
+                        // Preserve the beginning of a normal response. Forced bottom
+                        // scrolling made short answers overflow on purpose and clipped
+                        // their first line. Teleprompter mode is the explicit opt-in to
+                        // continuously follow newly streamed words.
+                        if isTeleprompterMode {
+                            scheduleResponseAutoScroll {
+                                proxy.scrollTo("response-bottom", anchor: .bottom)
+                            }
                         }
                     }
                     .onChange(of: responseManager.responseHistory.count) {
-                        withAnimation {
-                            proxy.scrollTo("response-bottom", anchor: .bottom)
+                        withAnimation(.easeOut(duration: 0.2)) {
+                            proxy.scrollTo("active-response", anchor: .top)
                         }
                     }
                     .onChange(of: responseManager.isGenerating) {
                         if responseManager.isGenerating {
-                            withAnimation {
-                                proxy.scrollTo("response-bottom", anchor: .bottom)
+                            withAnimation(.easeOut(duration: 0.2)) {
+                                proxy.scrollTo("active-response", anchor: .top)
                             }
                         }
                     }
@@ -553,17 +571,6 @@ struct OverlayView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .mask(
-                    LinearGradient(
-                        gradient: Gradient(stops: [
-                            .init(color: .white, location: 0),
-                            .init(color: .white, location: 0.92),
-                            .init(color: .clear, location: 1)
-                        ]),
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
             }
             .animation(.easeInOut(duration: 0.3), value: streamingText.isEmpty)
         }
@@ -654,71 +661,6 @@ struct OverlayView: View {
                     .stroke(Color.blue.opacity(isExpanded ? 0.25 : 0.1), lineWidth: isExpanded ? 1 : 0.5)
             )
             .padding(.bottom, 6)
-        }
-    }
-
-    private struct ResponseCard: View {
-        @Environment(\.colorScheme) var colorScheme
-        let response: AIResponse
-        let isLatest: Bool
-        let fontSize: CGFloat
-        
-        var body: some View {
-            VStack(alignment: .leading, spacing: 8) {
-                if let questionText = response.questionText, !questionText.isEmpty {
-                    HStack(alignment: .top, spacing: 6) {
-                        Text("Q:")
-                            .font(.system(size: max(10, fontSize - 2), weight: .bold, design: .rounded))
-                            .foregroundStyle(isLatest ? .blue : .blue.opacity(0.6))
-                        Text(questionText)
-                            .font(.system(size: max(10, fontSize - 2), weight: .medium, design: .default))
-                            .foregroundStyle(isLatest ? AnyShapeStyle(.primary.opacity(0.8)) : AnyShapeStyle(.secondary))
-                            .italic()
-                    }
-                    .padding(.bottom, 2)
-                }
-                
-                FormattedResponseText(text: response.text, fontSize: fontSize)
-                    .lineSpacing(5)
-            }
-            .padding(16)
-            .background(
-                ZStack {
-                    // 1. Foundation
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(colorScheme == .dark ? Color.black.opacity(0.32) : Color.white.opacity(0.50))
-                    
-                    // 2. Tint reflection (AI Blue)
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(Color.blue.opacity(colorScheme == .light ? 0.04 : 0.05))
-                    
-                    // 3. Glass material
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(.thinMaterial)
-                    
-                    // 4. Subtle depth overlay for dark mode
-                    if colorScheme == .dark {
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(Color.primary.opacity(0.04))
-                    }
-                }
-            )
-            .overlay(
-                ZStack {
-                     // Crisp Specular Edge
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .stroke(Color.white.opacity(colorScheme == .light ? 0.25 : 0.10), lineWidth: 0.5)
-                    
-                    // Glass border (Subtle AI Tint)
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .strokeBorder(
-                            Color.blue.opacity(colorScheme == .light ? 0.35 : 0.15),
-                            lineWidth: isLatest ? 0.8 : 0.4
-                        )
-                }
-            )
-            .shadow(color: Color.black.opacity(isLatest ? 0.08 : 0.04), radius: isLatest ? 8 : 4, x: 0, y: isLatest ? 4 : 2)
-            .padding(.bottom, 12)
         }
     }
 
@@ -953,7 +895,7 @@ struct OverlayView: View {
                     .padding(.horizontal, 40)
 
                 if !sttService.isListening {
-                    Text("Tip: Use ⌥Space to show/hide this overlay")
+                    Text("Tip: Use ⌥Space to show or hide the transcript panel")
                         .font(.system(size: 10, design: .rounded))
                         .foregroundStyle(.secondary.opacity(0.4))
                         .padding(.top, 4)
@@ -1386,62 +1328,7 @@ struct CaptureStatusBadge: View {
     }
 }
 
-// MARK: - System Audio Indicator (Confidence Spikes)
-
-struct SystemAudioIndicator: View {
-    @ObservedObject var sttService: STTService
-    // We can animate the number of active bars based on the systemAudioLevel (which roughly stays 0.0 -> 0.1 for speech)
-    // We'll map the RMS float to an active bar count (0 to 5)
-    
-    let barCount = 5
-    let barWidth: CGFloat = 2.5
-    let spacing: CGFloat = 2
-    
-    private var activeBars: Int {
-        // RMS for speech is typically 0.001 to 0.05
-        let level = sttService.systemAudioLevel
-        if level <= 0.0005 { return 0 }
-        if level <= 0.002  { return 1 }
-        if level <= 0.008  { return 2 }
-        if level <= 0.02   { return 3 }
-        if level <= 0.05   { return 4 }
-        return 5
-    }
-    
-    var body: some View {
-        HStack(spacing: spacing) {
-            ForEach(0..<barCount, id: \.self) { i in
-                let isActive = i < activeBars
-                RoundedRectangle(cornerRadius: 1.5)
-                    .fill(isActive ? Color.green.opacity(0.8) : Color.secondary.opacity(0.2))
-                    .frame(width: barWidth, height: isActive ? CGFloat(6 + (i * 2)) : 4)
-                    .animation(.spring(response: 0.2, dampingFraction: 0.6), value: activeBars)
-            }
-        }
-        .frame(height: 14) // Max height
-    }
-}
-
-// MARK: - Live Dot (pulsing red record indicator)
-
-struct LiveDot: View {
-    @State private var pulsing = false
-
-    var body: some View {
-        Circle()
-            .fill(Color.red)
-            .frame(width: 5, height: 5)
-            .scaleEffect(pulsing ? 1.4 : 1.0)
-            .opacity(pulsing ? 0.6 : 1.0)
-            .onAppear {
-                withAnimation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true)) {
-                    pulsing = true
-                }
-            }
-    }
-}
-
-// MARK: - Audio Level Bars (real-time RMS-driven, replaces static WaveformView for live bubbles)
+// MARK: - Audio Level Bars
 
 struct AudioLevelBars: View {
     /// Normalised RMS energy (raw value from STTService — typically 0.0–0.05 for speech).
@@ -1471,66 +1358,6 @@ struct AudioLevelBars: View {
             }
         }
         .frame(height: 22)
-    }
-}
-
-// MARK: - Waveform View (ambient idle indicator — shown when no audio level is available)
-
-struct WaveformView: View {
-    @State private var phase: Double = 0
-
-    let barCount = 12
-    let barWidth: CGFloat = 2.5
-    let spacing: CGFloat = 3
-
-    var body: some View {
-        HStack(spacing: spacing) {
-            ForEach(0..<barCount, id: \.self) { i in
-                let amplitude = sin(phase + Double(i) * 0.5) * 0.5 + 0.5
-                RoundedRectangle(cornerRadius: 1.5)
-                    .fill(LinearGradient(
-                        colors: [.secondary.opacity(0.35), .secondary.opacity(0.1)],
-                        startPoint: .top, endPoint: .bottom))
-                    .frame(width: barWidth, height: max(4, CGFloat(amplitude) * 16))
-            }
-        }
-        .onAppear {
-            withAnimation(.linear(duration: 1.2).repeatForever(autoreverses: false)) {
-                phase = .pi * 2
-            }
-        }
-    }
-}
-
-// MARK: - Typing Indicator
-
-struct TypingIndicator: View {
-    @State private var phase = 0
-    @State private var animationTimer: Timer?
-
-    var body: some View {
-        HStack(spacing: 2) {
-            ForEach(0..<3, id: \.self) { i in
-                Circle()
-                    .fill(Color.secondary.opacity(phase == i ? 1.0 : 0.35))
-                    .frame(width: 3, height: 3)
-            }
-        }
-        .onAppear {
-            animationTimer?.invalidate()
-            let t = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: true) { _ in
-                Task { @MainActor in
-                    withAnimation(.easeInOut(duration: 0.25)) {
-                        phase = (phase + 1) % 3
-                    }
-                }
-            }
-            animationTimer = t
-        }
-        .onDisappear {
-            animationTimer?.invalidate()
-            animationTimer = nil
-        }
     }
 }
 

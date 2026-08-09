@@ -243,12 +243,10 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     // ── AI Model Options (macOS GeminiModel.allCases parity) ──
     public List<string> ModelOptions { get; } =
     [
+        "deepseek/deepseek-v4-flash",
         "gemini-2.5-flash-lite",
-        "gemini-2.0-flash",
         "gemini-2.5-flash",
         "gemini-2.5-pro",
-        "gemini-3.0-flash",
-        "gemini-3.0-pro",
     ];
 
     public string SelectedModel
@@ -266,13 +264,14 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     // ── Per-model speed / quality / use-case hints (macOS AudioModelSettingsView parity) ──
     public string SelectedModelSpeed => SelectedModel switch
     {
-        "gemini-2.5-flash-lite" => "Fastest",
+        "deepseek/deepseek-v4-flash" or "gemini-2.5-flash-lite" => "Fastest",
         "gemini-2.5-pro" or "gemini-3.0-pro" => "Slower",
         _ => "Fast",
     };
 
     public string SelectedModelQuality => SelectedModel switch
     {
+        "deepseek/deepseek-v4-flash" => "Very Strong",
         "gemini-2.5-flash-lite" => "Good",
         "gemini-3.0-flash" => "Very Strong",
         "gemini-2.5-pro" or "gemini-3.0-pro" => "Best",
@@ -281,6 +280,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
 
     public string SelectedModelUseCaseHint => SelectedModel switch
     {
+        "deepseek/deepseek-v4-flash" => "Recommended — fast, accurate live coaching through OpenRouter.",
         "gemini-2.5-flash-lite" => "Lowest latency — best for fast back-and-forth.",
         "gemini-2.0-flash" => "Balanced speed and quality for everyday use.",
         "gemini-2.5-flash" => "Strong everyday model with good speed.",

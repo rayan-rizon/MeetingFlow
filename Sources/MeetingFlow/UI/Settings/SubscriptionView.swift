@@ -323,7 +323,7 @@ struct SubscriptionView: View {
 
                         RoundedRectangle(cornerRadius: 4)
                             .fill(usageColor)
-                            .frame(width: max(4, geo.size.width * subscriptionService.usagePercent), height: 8)
+                            .frame(width: max(4, geo.size.width * min(max(subscriptionService.usagePercent, 0), 1)), height: 8)
                             .animation(.easeInOut(duration: 0.5), value: subscriptionService.usagePercent)
                     }
                 }

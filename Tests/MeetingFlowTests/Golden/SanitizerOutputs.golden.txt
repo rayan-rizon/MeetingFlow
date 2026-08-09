@@ -15,7 +15,7 @@ Here is the actual answer.
 --- INPUT ---
 [GENERATION_FAILED]: No response from Gemini API within 90s
 --- OUTPUT ---
-I'm with you — could you repeat that?
+
 
 ==================== CASE 3 ====================
 --- INPUT ---

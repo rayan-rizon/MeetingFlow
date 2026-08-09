@@ -5,11 +5,11 @@ import AppKit
 
 @MainActor
 struct ControlBarView: View {
+    let isTranscriptVisible: Bool
     @ObservedObject private var sttService = STTService.shared
     @ObservedObject private var authService = SupabaseService.shared
     @ObservedObject private var profileManager = ProfileManager.shared
     @Environment(\.colorScheme) var colorScheme
-    @State private var hoveringShowHide = false
     @State private var showProfilePopover = false
     @State private var showSettingsPopover = false
     @State private var isHoveringProfile = false
@@ -17,6 +17,7 @@ struct ControlBarView: View {
     @State private var isHoveringStart = false
     @State private var isHoveringSignIn = false
     @State private var isHoveringMinimize = false
+    @State private var meetingStartedAt: Date?
     @AppStorage("isControlBarMinimized") private var isMinimized: Bool = false
 
     var body: some View {
@@ -69,7 +70,7 @@ struct ControlBarView: View {
     // MARK: - Expanded Bar
 
     private var expandedBar: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             
             // App logo
             AppLogoMarkView(size: 24)
@@ -142,9 +143,9 @@ struct ControlBarView: View {
                         )
                         .foregroundColor(.white)
                         .shadow(color: (sttService.isListening ? Color.red : Color.brandOrange).opacity(0.35), 
-                                radius: isHoveringStart ? 10 : 5, 
-                                y: isHoveringStart ? 5 : 2)
-                        .scaleEffect(isHoveringStart ? 1.04 : 1.0)
+                                radius: isHoveringStart ? 7 : 4,
+                                y: isHoveringStart ? 3 : 2)
+                        .scaleEffect(isHoveringStart ? 1.015 : 1.0)
                         .animation(.spring(response: 0.3, dampingFraction: 0.7), value: isHoveringStart)
                     }
                     .buttonStyle(.plain)
@@ -166,7 +167,11 @@ struct ControlBarView: View {
                 .opacity(0.2)
             
             // Clear Transcript
-            controlButton(title: "New Session", icon: "plus.circle.fill") {
+            controlButton(
+                title: "New Session",
+                icon: "plus",
+                helpText: "Start a fresh session and clear the current transcript"
+            ) {
                 // Show the overlay first so OverlayView is mounted, then request the
                 // clear on the next runloop — its .newSessionRequested listener only
                 // exists while the overlay is visible (this also shows the undo toast).
@@ -176,11 +181,17 @@ struct ControlBarView: View {
                 }
             }
             
-            // Show/Hide
-            controlButton(title: "Show/Hide", icon: "macwindow.badge.plus", hint1: "⌥", hint2: "Space") {
+            // Transcript visibility
+            controlButton(
+                title: isTranscriptVisible ? "Hide Transcript" : "Show Transcript",
+                icon: isTranscriptVisible ? "text.bubble.fill" : "text.bubble",
+                helpText: "\(isTranscriptVisible ? "Hide" : "Show") the live transcript and AI answers (⌥ Space)"
+            ) {
                 NotificationCenter.default.post(name: .toggleTranscript, object: nil)
             }
-            
+
+            Spacer(minLength: 0)
+
             HStack(spacing: 8) {
                 profileChipButton
                     .buttonStyle(.plain)
@@ -205,7 +216,7 @@ struct ControlBarView: View {
             }
             .padding(.trailing, 8)
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 12)
         .padding(.vertical, 4)
         .transition(.opacity.combined(with: .scale(scale: 0.96)))
         // Background and border moved to UnifiedView
@@ -271,7 +282,8 @@ struct ControlBarView: View {
                     profileName: profileName,
                     sessionCost: cost,
                     inputTokens: inputTokens,
-                    outputTokens: outputTokens
+                    outputTokens: outputTokens,
+                    sessionStartedAt: meetingStartedAt
                 )
             }
 
@@ -280,7 +292,9 @@ struct ControlBarView: View {
             ResponseManager.shared.saveCurrentSession()
 
             appDelegate.stopAudioPipeline()
+            meetingStartedAt = nil
         } else {
+            meetingStartedAt = Date()
             appDelegate.startAudioPipeline()
             // Dismiss any lingering report when starting a new meeting
             MeetingReportService.shared.dismissReport()
@@ -289,8 +303,14 @@ struct ControlBarView: View {
         }
     }
     
-    private func controlButton(title: String, icon: String, hint1: String = "", hint2: String = "", action: @escaping () -> Void) -> some View {
-        ControlActionButton(title: title, icon: icon, hint1: hint1, hint2: hint2, action: action)
+    private func controlButton(
+        title: String,
+        icon: String,
+        helpText: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        ControlActionButton(title: title, icon: icon, action: action)
+            .help(helpText)
     }
 
     private var profileChipButton: some View {
@@ -353,7 +373,6 @@ struct ControlBarView: View {
                         )
                 }
             )
-            .scaleEffect(isHoveringProfile ? 1.02 : 1.0)
         }
         .buttonStyle(.plain)
         .fixedSize(horizontal: true, vertical: false)
@@ -367,9 +386,8 @@ struct ControlBarView: View {
             Image(systemName: "gearshape.fill")
                 .font(.system(size: 15))
                 .foregroundStyle(isHoveringSettings ? .primary : .secondary)
-                .rotationEffect(.degrees(isHoveringSettings ? 45 : 0))
-                .scaleEffect(isHoveringSettings ? 1.15 : 1.0)
-                .animation(.spring(response: 0.35, dampingFraction: 0.6), value: isHoveringSettings)
+                .scaleEffect(isHoveringSettings ? 1.05 : 1.0)
+                .animation(.easeOut(duration: 0.12), value: isHoveringSettings)
                 .frame(minWidth: 36, minHeight: 36)
                 .contentShape(Rectangle())
         }
@@ -385,46 +403,22 @@ struct ControlActionButton: View {
     @Environment(\.colorScheme) var colorScheme
     let title: String
     let icon: String
-    let hint1: String
-    let hint2: String
     let action: () -> Void
     
     @State private var isHovered = false
-    @State private var isAnimatingClick = false
     
     var body: some View {
-        Button(action: {
-            withAnimation(.spring(response: 0.2, dampingFraction: 0.5)) {
-                isAnimatingClick = true
+        Button(action: action) {
+            HStack(spacing: 7) {
+                Image(systemName: icon)
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(.primary.opacity(isHovered ? 1.0 : 0.78))
+
+                Text(title)
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.primary.opacity(isHovered ? 1.0 : 0.88))
             }
-            action()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                withAnimation { isAnimatingClick = false }
-            }
-        }) {
-            HStack(spacing: 12) {
-                // Icon + Text
-                HStack(spacing: 8) {
-                    Image(systemName: icon)
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(.primary.opacity(isHovered ? 1.0 : 0.8))
-                        .symbolEffect(.bounce, value: isHovered || isAnimatingClick)
-                    
-                    Text(title)
-                        .font(.system(size: 13, weight: .bold, design: .rounded))
-                        .foregroundStyle(.primary.opacity(isHovered ? 1.0 : 0.9))
-                }
-                
-                // Keyboard Hints (only shown for buttons with a real shortcut)
-                if !hint1.isEmpty || !hint2.isEmpty {
-                    HStack(spacing: 3) {
-                        if !hint1.isEmpty { keyboardHint(title: hint1) }
-                        if !hint2.isEmpty { keyboardHint(title: hint2) }
-                    }
-                    .foregroundStyle(isHovered ? Color.primary : Color.secondary)
-                }
-            }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 9)
             .padding(.vertical, 6)
             .background(
                 ZStack {
@@ -468,26 +462,11 @@ struct ControlActionButton: View {
         }
         .buttonStyle(.plain)
         .fixedSize(horizontal: true, vertical: false)
-        .scaleEffect(isAnimatingClick ? 0.95 : (isHovered ? 1.02 : 1.0))
-        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: isHovered)
+        .scaleEffect(isHovered ? 1.01 : 1.0)
+        .animation(.easeOut(duration: 0.12), value: isHovered)
         .onHover { h in
             isHovered = h
         }
-    }
-    
-    private func keyboardHint(title: String) -> some View {
-        Text(title)
-            .font(.system(size: 10, weight: .bold, design: .monospaced))
-            .padding(.horizontal, 4)
-            .padding(.vertical, 2)
-            .background(
-                RoundedRectangle(cornerRadius: 4)
-                    .fill(isHovered ? Color.primary.opacity(0.1) : Color.primary.opacity(0.05))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 4)
-                    .stroke(isHovered ? Color.primary.opacity(0.3) : Color.secondary.opacity(0.2), lineWidth: 0.5)
-            )
     }
 }
 
@@ -732,6 +711,6 @@ struct SettingsActionRow: View {
 
 
 #Preview {
-    ControlBarView()
+    ControlBarView(isTranscriptVisible: false)
         .padding()
 }

@@ -109,11 +109,12 @@ public sealed class ConversationContextManager
                     AppLogger.Core.Info("Context: dropped cross-speaker duplicate turn");
                     return;
                 case TurnAction.Replace when decision.Index.HasValue:
-                    _history[decision.Index.Value] = decision.ReplacedTurn!;
+                    _history.RemoveAt(decision.Index.Value);
+                    InsertChronologically(decision.ReplacedTurn!);
                     break;
                 case TurnAction.Append:
                 default:
-                    _history.Add(turn);
+                    InsertChronologically(turn);
                     break;
             }
 
@@ -1000,7 +1001,7 @@ public sealed class ConversationContextManager
                     Id = existing.Id,
                     Speaker = "interviewer",
                     Text = longer,
-                    Timestamp = turn.Timestamp,
+                    Timestamp = existing.Timestamp <= turn.Timestamp ? existing.Timestamp : turn.Timestamp,
                     Confidence = Math.Max(existing.Confidence, turn.Confidence),
                     DetectedLanguage = turn.DetectedLanguage,
                     Category = turn.Category,
@@ -1015,6 +1016,12 @@ public sealed class ConversationContextManager
         }
 
         return new TurnDecision(TurnAction.Append);
+    }
+
+    private void InsertChronologically(ConversationTurn turn)
+    {
+        var index = _history.FindIndex(existing => existing.Timestamp > turn.Timestamp);
+        _history.Insert(index < 0 ? _history.Count : index, turn);
     }
 
     // ── Pruning ───────────────────────────────────────────────────────────

@@ -35,7 +35,7 @@ const features = [
     icon: Shield,
     title: "Privacy First",
     description:
-      "All transcripts and context are encrypted. Row-level security ensures no unauthorized access. Zero third-party data sharing.",
+      "Provider keys stay server-side, account data is protected by row-level security, and cloud processing is limited to the provider needed for the feature you enable.",
     accent: "#10b981",
     accentRgb: "16, 185, 129",
   },

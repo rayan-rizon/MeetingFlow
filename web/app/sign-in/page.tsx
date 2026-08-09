@@ -20,8 +20,8 @@ export default function SignInPage() {
     },
     {
       icon: Shield,
-      title: "100% Private",
-      description: "Nothing is stored on our servers. Your audio never leaves your device.",
+      title: "Privacy Controls",
+      description: "Local transcription keeps audio on-device. Cloud transcription is used only when you select it.",
     },
     {
       icon: Laptop,

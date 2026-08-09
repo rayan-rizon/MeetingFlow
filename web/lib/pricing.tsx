@@ -35,7 +35,7 @@ export const UI_PLANS: Record<string, Omit<PlanData, 'id' | 'name'>> = {
     color: "slate",
     icon: <Zap className="h-5 w-5" />,
     features: [
-      { label: "Gemini Flash model", included: true },
+      { label: "Fast streaming AI model", included: true },
       { label: "10 languages supported", included: true },
       { label: "600 AI credits / mo", included: true },
       { label: "300 min runtime / mo", included: true },
@@ -56,7 +56,7 @@ export const UI_PLANS: Record<string, Omit<PlanData, 'id' | 'name'>> = {
     color: "ember",
     icon: <Star className="h-5 w-5" />,
     features: [
-      { label: "Gemini Pro + Flash", included: true },
+      { label: "Fast + advanced AI models", included: true },
       { label: "15+ languages supported", included: true },
       { label: "3,000 AI credits / mo", included: true },
       { label: "900 min runtime / mo", included: true },
@@ -77,7 +77,7 @@ export const UI_PLANS: Record<string, Omit<PlanData, 'id' | 'name'>> = {
     color: "amber",
     icon: <Sparkles className="h-5 w-5" />,
     features: [
-      { label: "Gemini Pro 1.5 + Pro", included: true },
+      { label: "Fast + advanced AI models", included: true },
       { label: "15+ languages supported", included: true },
       { label: "7,000 AI credits / mo", included: true },
       { label: "1,200 min runtime / mo", included: true },

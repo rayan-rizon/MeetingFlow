@@ -36,6 +36,16 @@ public enum AppConfig {
     /// 1.2s: natural inter-phrase pauses in meeting speech run 0.8–1.5s. The previous
     /// 0.45s committed mid-sentence, producing fragmented turns ("Do you think you…").
     public static let postTranscriptionCommitDelay: TimeInterval = 1.2
+    /// Bounded extra hold used only when a microphone final races an unresolved
+    /// system-audio final. This prevents speaker bleed from being committed as
+    /// "You" before the authoritative loopback transcript arrives.
+    public static let speakerAttributionResolutionWindow: TimeInterval = 1.5
+    /// Longer cap used only while the system-audio recognizer still owns an
+    /// unresolved final. This prevents a slower remote-speaker final from losing
+    /// the race to microphone bleed, without delaying a clearly dominant local mic.
+    public static let speakerAttributionPendingFinalWindow: TimeInterval = 4.0
+    /// Short poll interval while the two source pipelines are being reconciled.
+    public static let speakerAttributionPollInterval: TimeInterval = 0.15
     /// Maximum audio window for streaming partial transcriptions (seconds).
     public static let maxPartialAudioSeconds: Double = 15.0
     /// Minimum accumulated audio before firing the first streaming partial (seconds).
@@ -56,7 +66,7 @@ public enum AppConfig {
 
     // MARK: AI / Gemini
     /// Primary model for response generation.
-    public static let primaryGeminiModel: GeminiModel = .gemini25Flash
+    public static let primaryGeminiModel: GeminiModel = .deepSeekV4Flash
     /// Fallback model when primary fails or is slow.
     public static let fallbackGeminiModel: GeminiModel = .gemini25FlashLite
     /// Whether to automatically retry with fallback model on 503/429 errors.

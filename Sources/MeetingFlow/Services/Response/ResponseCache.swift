@@ -215,7 +215,7 @@ public actor ResponseCache {
         // L2: SQLite (exact match)
         if let entry = fetchFromDatabase(normalizedKey) {
             guard !entry.isExpired else {
-                Task { self.deleteFromDatabase(normalizedKey) }
+                deleteFromDatabase(normalizedKey)
                 return nil
             }
             insertToMemory(entry)
@@ -274,7 +274,9 @@ public actor ResponseCache {
             tokenCount: answer.count / 4
         )
         insertToMemory(entry)
-        Task { self.persistToDatabase(entry) }
+        // Keep L1 and SQLite mutations ordered inside the actor. Detached writes
+        // could complete after remove/clear and resurrect a deleted response.
+        persistToDatabase(entry)
         evictIfOverCapacity()
     }
 
@@ -293,17 +295,15 @@ public actor ResponseCache {
     public func remove(key: String) {
         let normalizedKey = normalize(key)
         evictFromMemory(normalizedKey)
-        Task { self.deleteFromDatabase(normalizedKey) }
+        deleteFromDatabase(normalizedKey)
     }
 
     /// Wipe all cached responses (called on "Clear Data").
     public func clearAll() {
         memoryCache.removeAll()
         accessTimestamps.removeAll()
-        Task {
-            _ = try? database?.run(table.delete())
-            AppLogger.cache.info("ResponseCache: all entries cleared")
-        }
+        _ = try? database?.run(table.delete())
+        AppLogger.cache.info("ResponseCache: all entries cleared")
     }
 
     // MARK: - Stats
@@ -352,7 +352,7 @@ public actor ResponseCache {
 
         if let entry = fetchFromDatabase(scopedKey) {
             guard !entry.isExpired else {
-                Task { self.deleteFromDatabase(scopedKey) }
+                deleteFromDatabase(scopedKey)
                 return nil
             }
             insertToMemory(entry)

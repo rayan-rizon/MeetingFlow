@@ -5,6 +5,7 @@ import XCTest
 @testable import MeetingFlow
 
 /// Tests to verify that AI response settings (tone, length, format) are properly applied.
+@MainActor
 final class SettingsImpactTests: XCTestCase {
     
     var testHarness: ResponseTestHarness!

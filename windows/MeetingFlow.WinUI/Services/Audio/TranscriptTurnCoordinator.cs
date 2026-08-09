@@ -116,6 +116,19 @@ internal sealed class TranscriptTurnCoordinator
         }
     }
 
+    public void Restore(CommitAttempt attempt)
+    {
+        if (!attempt.HasText) return;
+        lock (_gate)
+        {
+            _confirmed.Insert(0, new FinalTranscriptResult(
+                attempt.Text,
+                attempt.Confidence,
+                attempt.Language,
+                attempt.DurationSeconds));
+        }
+    }
+
     public string ConfirmedText
     {
         get

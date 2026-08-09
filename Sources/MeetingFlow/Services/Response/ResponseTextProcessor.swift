@@ -71,22 +71,6 @@ struct ResponseTextProcessor {
         MeetingFlowCore.truncateToLastCompleteSentence(text: text.value)
     }
 
-    static func fallbackTextForInvalidOutput(turn: ConversationTurn) -> String {
-        fallbackTextForInvalidOutput(turn: turn, profile: UserProfile(), priorResponse: nil)
-    }
-
-    static func fallbackTextForInvalidOutput(
-        turn: ConversationTurn,
-        profile: UserProfile,
-        priorResponse: String?
-    ) -> String {
-        MeetingFlowCore.fallbackTextForInvalidOutput(
-            turn: turn.toRust(),
-            profile: profile.toRust(),
-            priorResponse: priorResponse
-        )
-    }
-
     static func isInvalidGeneratedOutput(_ text: ResponseText) -> Bool {
         MeetingFlowCore.isInvalidGeneratedOutput(text: text.value)
     }

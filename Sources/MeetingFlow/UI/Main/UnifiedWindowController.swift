@@ -39,9 +39,6 @@ public class UnifiedWindowController: NSWindowController {
     }
 
     public func setup() {
-        if UserDefaults.standard.double(forKey: "overlayWidth") >= 700 {
-            UserDefaults.standard.set(540.0, forKey: "overlayWidth")
-        }
         let view = UnifiedView()
         let hosting = NSHostingController(rootView: view)
         
@@ -269,13 +266,13 @@ public class UnifiedWindowController: NSWindowController {
 
     private func calculateInitialFrame() -> NSRect {
         // Always prefer the primary screen (first in the array) for the main bar placement
-        guard let screen = NSScreen.screens.first else { return NSRect(x: 100, y: 100, width: 540, height: 400) }
+        guard let screen = NSScreen.screens.first else { return NSRect(x: 100, y: 100, width: 820, height: 400) }
         let screenFrame = screen.visibleFrame
         
         // Width is ALWAYS the full expanded width — never changes with minimized state.
         // Only height varies: 36pt minimized, 56pt expanded.
         let savedWidth = UserDefaults.standard.double(forKey: "overlayWidth")
-        let width: CGFloat = (savedWidth > 400 && savedWidth <= 600) ? CGFloat(savedWidth) : 540
+        let width: CGFloat = (savedWidth >= 680 && savedWidth <= 1200) ? CGFloat(savedWidth) : 820
         
         let isMinimized = UserDefaults.standard.bool(forKey: "isControlBarMinimized")
         let height: CGFloat = isMinimized ? 36 : 56

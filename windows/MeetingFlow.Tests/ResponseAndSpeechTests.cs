@@ -236,6 +236,22 @@ public sealed class WindowsSpeechPipelineRescueTests
     }
 
     [Fact]
+    public void IsMicClearlyDominantForAttribution_RequiresSpeechLevelAndSourceDominance()
+    {
+        Assert.False(WindowsSpeechPipeline.IsMicClearlyDominantForAttribution(
+            micEnergy: 0.018f,
+            systemAudioLevel: 0.010f));
+
+        Assert.False(WindowsSpeechPipeline.IsMicClearlyDominantForAttribution(
+            micEnergy: 0.030f,
+            systemAudioLevel: 0.028f));
+
+        Assert.True(WindowsSpeechPipeline.IsMicClearlyDominantForAttribution(
+            micEnergy: 0.050f,
+            systemAudioLevel: 0.015f));
+    }
+
+    [Fact]
     public void ShouldDropMicrophoneChunkDuringSystemSpeech_DropsOnlyFreshBleedThrough()
     {
         Assert.True(WindowsSpeechPipeline.ShouldDropMicrophoneChunkDuringSystemSpeech(new WindowsSpeechPipeline.MicrophoneSuppressionContext(

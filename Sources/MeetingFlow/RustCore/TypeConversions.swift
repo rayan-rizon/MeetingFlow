@@ -141,6 +141,9 @@ extension UtteranceIntent {
 extension GeminiModel {
     func toRust() -> MeetingFlowCore.GeminiModel {
         switch self {
+        // OpenRouter transport stays native. If this value reaches a legacy
+        // Gemini-only shared decision, use the configured compatibility tier.
+        case .deepSeekV4Flash:    return .gemini25Flash
         case .gemini25Flash:     return .gemini25Flash
         case .gemini25Pro:       return .gemini25Pro
         case .gemini2Flash:      return .gemini2Flash

@@ -32,7 +32,7 @@ export const PRICING_PLANS = [
     color: "slate",
     icon: <Zap className="h-5 w-5" />,
     features: [
-      { label: "Gemini Flash model", included: true },
+      { label: "Fast streaming AI model", included: true },
       { label: "10 languages supported", included: true },
       { label: "600 AI credits / mo", included: true },
       { label: "300 min runtime / mo", included: true },
@@ -57,7 +57,7 @@ export const PRICING_PLANS = [
     color: "ember",
     icon: <Star className="h-5 w-5" />,
     features: [
-      { label: "Gemini Pro + Flash models", included: true },
+      { label: "Fast + advanced AI models", included: true },
       { label: "15+ languages supported", included: true },
       { label: "3,000 AI credits / mo", included: true },
       { label: "900 min runtime / mo", included: true },
@@ -82,7 +82,7 @@ export const PRICING_PLANS = [
     color: "amber",
     icon: <Sparkles className="h-5 w-5" />,
     features: [
-      { label: "Gemini Pro + Flash models", included: true },
+      { label: "Fast + advanced AI models", included: true },
       { label: "15+ languages supported", included: true },
       { label: "7,000 AI credits / mo", included: true },
       { label: "1,200 min runtime / mo", included: true },
@@ -136,30 +136,37 @@ function formatPrice(amount: number, currency: Currency): string {
 }
 
 /* ─── Detect Bangladesh via timezone or API ─── */
-function useBangladeshDetect(): { detected: boolean; ready: boolean } {
+function useBangladeshDetect(): boolean {
   const [detected, setDetected] = useState(false);
-  const [ready, setReady] = useState(false);
 
   useEffect(() => {
+    let cancelled = false;
+
     // Fast timezone check first
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
     if (tz === "Asia/Dhaka") {
-      setDetected(true);
-      setReady(true);
-      return;
+      Promise.resolve().then(() => {
+        if (!cancelled) setDetected(true);
+      });
+      return () => {
+        cancelled = true;
+      };
     }
 
     // Fallback: server geo header
     fetch("/api/geo")
       .then((r) => r.json())
       .then(({ country }) => {
-        if (country === "BD") setDetected(true);
+        if (!cancelled && country === "BD") setDetected(true);
       })
-      .catch(() => {})
-      .finally(() => setReady(true));
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  return { detected, ready };
+  return detected;
 }
 
 type DatabasePlan = {
@@ -172,9 +179,10 @@ type DatabasePlan = {
 
 export default function PricingPageClient({ dbPlans = [] }: { dbPlans?: DatabasePlan[] }) {
   const [billing, setBilling] = useState<Billing>("monthly");
-  const [currency, setCurrency] = useState<Currency>("USD");
+  const [currencyChoice, setCurrencyChoice] = useState<Currency | null>(null);
   const [openFaq, setOpenFaq] = useState<number | null>(null);
-  const { detected, ready } = useBangladeshDetect();
+  const detected = useBangladeshDetect();
+  const currency = currencyChoice ?? (detected ? "BDT" : "USD");
 
   // Merge database plans into static UI plans
   const mergedPlans = PRICING_PLANS.map((p) => {
@@ -198,11 +206,6 @@ export default function PricingPageClient({ dbPlans = [] }: { dbPlans?: Database
       ],
     };
   });
-
-  // Auto-switch to BDT when Bangladesh detected
-  useEffect(() => {
-    if (ready && detected) setCurrency("BDT");
-  }, [ready, detected]);
 
   const annualSaving = billing === "annual";
 
@@ -288,7 +291,7 @@ export default function PricingPageClient({ dbPlans = [] }: { dbPlans?: Database
             {/* Currency toggle */}
             <div className="flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] p-1">
               <button
-                onClick={() => setCurrency("USD")}
+                onClick={() => setCurrencyChoice("USD")}
                 className={cn(
                   "rounded-full px-4 py-2 text-sm font-semibold transition-all duration-200",
                   currency === "USD"
@@ -299,7 +302,7 @@ export default function PricingPageClient({ dbPlans = [] }: { dbPlans?: Database
                 🌍 USD
               </button>
               <button
-                onClick={() => setCurrency("BDT")}
+                onClick={() => setCurrencyChoice("BDT")}
                 className={cn(
                   "flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold transition-all duration-200",
                   currency === "BDT"
@@ -534,7 +537,7 @@ export default function PricingPageClient({ dbPlans = [] }: { dbPlans?: Database
                   { label: "Monthly price", values: ["$9.99", "$14.99", "$19.99"] },
                   { label: "AI Credits / mo", values: ["600", "3,000", "7,000"] },
                   { label: "Runtime minutes / mo", values: ["300 min", "900 min", "1,200 min"] },
-                  { label: "AI Model", values: ["Gemini Flash", "Pro + Flash", "Pro + Flash"] },
+                  { label: "AI Model", values: ["Fast", "Fast + advanced", "Fast + advanced"] },
                   { label: "Languages", values: ["10", "15+", "15+"] },
                   { label: "Resume parsing", values: ["✓", "✓", "✓"] },
                   { label: "Job description matching", values: ["✓", "✓", "✓"] },

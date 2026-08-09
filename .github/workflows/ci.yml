@@ -1,0 +1,69 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  macos-and-rust:
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Rust tests
+        run: cargo test --manifest-path shared/Cargo.toml --locked
+      - name: Swift deterministic tests
+        run: make test-unit
+      - name: Swift release build
+        run: swift build -c release
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+
+  edge-functions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: deno check supabase/functions/ai-proxy/index.ts
+
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Test shared Windows logic
+        run: dotnet test windows/MeetingFlow.Tests/MeetingFlow.Tests.csproj --configuration Release
+      - name: Build WinUI x64
+        run: dotnet build windows/MeetingFlow.WinUI/MeetingFlow.WinUI.csproj --configuration Release --runtime win-x64
+      - name: Build WinUI arm64
+        run: dotnet build windows/MeetingFlow.WinUI/MeetingFlow.WinUI.csproj --configuration Release --runtime win-arm64

@@ -90,8 +90,8 @@ export function CTASection() {
               maxWidth: "520px",
             }}
           >
-            Join 2,400+ professionals using MeetingFlow to show up sharper, 
-            respond faster, and perform at their absolute peak. Start free — no credit card required.
+            Use MeetingFlow to stay focused, respond with context, and review what was actually said.
+            Start free — no credit card required.
           </p>
 
           <div className="flex flex-col sm:flex-row items-center justify-center gap-5">
@@ -121,9 +121,9 @@ export function CTASection() {
           {/* Stats row */}
           <div className="mt-5 grid grid-cols-1 sm:grid-cols-3 gap-4 border-t border-[#f6a50d]/10 pt-4">
             {[
-              { value: "2,400+", label: "Active Professionals" },
-              { value: "98%", label: "Response Accuracy" },
-              { value: "2.1s", label: "Avg Response Time" },
+              { value: "2", label: "Source-Aware Audio Channels" },
+              { value: "Live", label: "Streaming Transcription" },
+              { value: "macOS + Windows", label: "Desktop Support" },
             ].map((stat, i) => (
               <motion.div 
                 key={stat.label} 

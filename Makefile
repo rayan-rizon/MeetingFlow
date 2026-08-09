@@ -1,4 +1,3 @@
-# InterviewAI — Developer Makefile
 # MeetingFlow — Developer Makefile
 # Usage: make <target>
 
@@ -23,7 +22,7 @@ ifeq ($(SIGN_ID),)
     SIGN_ID := -
 endif
 
-.PHONY: all build build-release bundle bundle-release run run-release test clean lint format whisper-model download-model help reset-onboarding
+.PHONY: all build build-release bundle bundle-release run run-release test test-unit clean lint format whisper-model download-model help reset-onboarding
 
 ## Default target
 all: bundle
@@ -132,6 +131,11 @@ run-fresh: bundle reset-onboarding
 test:
 	@echo "→ Running test suite..."
 	@swift test --parallel 2>&1
+
+## Deterministic suite for CI and release gates (no external AI/auth calls)
+test-unit:
+	@swift test \
+		--skip 'ModelLatencyBenchmarkTests|SmokeTest|RoleSpecificResponseTests|SettingsImpactTests|ContextRelevanceTests|ComprehensiveAIEvaluationTests|AllModelsQualityTests|NaturalnessValidationTests' 2>&1
 
 ## Run specific test filter
 test-filter:
@@ -242,6 +246,7 @@ help:
 	@echo ""
 	@echo "  Testing & Quality Assurance:"
 	@echo "  make test             Run all unit tests"
+	@echo "  make test-unit        Run deterministic tests (no live AI/auth)"
 	@echo "  make test-smoke       Run smoke test (quick validation, ~60s)"
 	@echo "  make test-roles       Run role×type matrix tests (E2E, ~3-5 min)"
 	@echo "  make test-settings    Run settings impact tests (~2 min)"

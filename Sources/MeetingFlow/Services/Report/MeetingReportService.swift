@@ -35,7 +35,8 @@ public final class MeetingReportService: ObservableObject {
         profileName: String,
         sessionCost: Double,
         inputTokens: Int,
-        outputTokens: Int
+        outputTokens: Int,
+        sessionStartedAt: Date? = nil
     ) {
         guard !turns.isEmpty else { return }
 
@@ -45,7 +46,8 @@ public final class MeetingReportService: ObservableObject {
             profileName: profileName,
             sessionCost: sessionCost,
             inputTokens: inputTokens,
-            outputTokens: outputTokens
+            outputTokens: outputTokens,
+            sessionStartedAt: sessionStartedAt
         )
 
         currentReport = report
@@ -72,7 +74,7 @@ public final class MeetingReportService: ObservableObject {
         insightsError = nil
 
         // Build a compact transcript summary (not the full text — saves tokens)
-        let transcriptSummary = buildCompactSummary(turns: turns, responses: responses)
+        let transcriptSummary = Self.buildCompactSummary(turns: turns, responses: responses)
 
         let prompt = """
         You are an expert meeting analyst. Analyze this meeting transcript summary and provide actionable insights.
@@ -140,24 +142,22 @@ public final class MeetingReportService: ObservableObject {
 
     /// Builds a token-efficient summary of the session for the AI prompt.
     /// Extracts key Q&A pairs rather than sending the full transcript.
-    private func buildCompactSummary(turns: [ConversationTurn], responses: [AIResponse]) -> String {
+    static func buildCompactSummary(turns: [ConversationTurn], responses: [AIResponse]) -> String {
         var summary: [String] = []
-        let interviewerTurns = turns.filter { $0.speaker == .interviewer }
 
-        for (index, turn) in interviewerTurns.prefix(15).enumerated() {
-            let questionText = turn.text.prefix(200)
-            var entry = "Q\(index + 1) [\(turn.questionCategory.rawValue)]: \(questionText)"
+        for turn in turns.filter({ $0.speaker != .ai }).prefix(20) {
+            let label = turn.speaker == .interviewer ? "Speaker" : "You"
+            var entry = "\(label) [\(turn.questionCategory.rawValue)]: \(turn.text.prefix(220))"
 
-            // Find the AI response that matches this question
-            if let response = responses.first(where: { $0.questionText == turn.text }) {
-                let answerPreview = String(response.text.prefix(150))
-                entry += "\nA: \(answerPreview)…"
+            if turn.speaker == .interviewer,
+               let response = responses.first(where: { $0.questionText == turn.text }) {
+                entry += "\nAI assist: \(response.text.prefix(160))"
             }
 
             summary.append(entry)
         }
 
-        return summary.joined(separator: "\n\n")
+        return summary.isEmpty ? "No transcribed speech was captured." : summary.joined(separator: "\n\n")
     }
 
     // MARK: - PDF Export

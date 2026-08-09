@@ -7,6 +7,8 @@ struct AuthWaveView: View {
     var body: some View {
         TimelineView(.animation) { timeline in
             Canvas { context, size in
+                guard size.width.isFinite, size.height.isFinite,
+                      size.width > 1, size.height > 1 else { return }
                 let time = timeline.date.timeIntervalSinceReferenceDate
                 let width = size.width
                 let height = size.height

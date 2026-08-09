@@ -46,8 +46,13 @@ internal sealed class WindowsSpeechPipeline : IDisposable
     private string _lastSpeakerPartial = string.Empty;
     private (string Text, SpeakerLabel Speaker, DateTime Timestamp)? _lastCommittedTurn;
     private DateTime _lastSystemSpeechAt = DateTime.MinValue;
+    private float _lastMicLevel;
     private float _systemAudioLevel;  // rolling RMS of most-recent system audio chunk
     private bool _systemAudioEnabled;
+    private DateTime? _candidateAttributionDeferralStartedAt;
+    private DateTime? _candidateTurnStartedAt;
+    private DateTime? _speakerTurnStartedAt;
+    private bool _candidateStartedDuringSystemAudio;
 
     public WindowsSpeechPipeline(
         AudioCaptureService microphone,
@@ -228,6 +233,9 @@ internal sealed class WindowsSpeechPipeline : IDisposable
         _lastSpeakerPartial = string.Empty;
         _lastCommittedTurn = null;
         _lastSystemSpeechAt = DateTime.MinValue;
+        _candidateTurnStartedAt = null;
+        _speakerTurnStartedAt = null;
+        _candidateStartedDuringSystemAudio = false;
         _isSpeakerSpeechActive = false;
         _systemAudioLevel = 0f;
         _candidatePartialState.Reset();
@@ -256,6 +264,9 @@ internal sealed class WindowsSpeechPipeline : IDisposable
         _lastSpeakerPartial = string.Empty;
         _lastCommittedTurn = null;
         _lastSystemSpeechAt = DateTime.MinValue;
+        _candidateTurnStartedAt = null;
+        _speakerTurnStartedAt = null;
+        _candidateStartedDuringSystemAudio = false;
         _isSpeakerSpeechActive = false;
         _systemAudioLevel = 0f;
         _candidatePartialState.Reset();
@@ -343,6 +354,7 @@ internal sealed class WindowsSpeechPipeline : IDisposable
 
     private void ProcessMicrophoneChunk(AudioChunk chunk)
     {
+        _lastMicLevel = chunk.RMSEnergy;
         var vad = _micVad.Process(chunk.Samples);
         EventBus.Shared.PublishSpeechDetection(new SpeechDetectionEvent(vad.IsSpeech, SpeakerLabel.Candidate, vad.Energy));
         UpdateSpeechState(SpeakerLabel.Candidate, vad);
@@ -445,6 +457,17 @@ internal sealed class WindowsSpeechPipeline : IDisposable
         {
             CancelCommitTimer(speaker);
             CommitPendingTurn(speaker);
+            if (speaker == SpeakerLabel.Candidate && _candidateTurnStartedAt is null)
+            {
+                // Keep this window narrow: the normal reply immediately after a
+                // speaker turn must remain Candidate, while true overlap/bleed is
+                // held for system-source reconciliation.
+                _candidateStartedDuringSystemAudio = _systemAudioEnabled &&
+                    DateTime.UtcNow - _lastSystemSpeechAt < TimeSpan.FromMilliseconds(450);
+                _candidateTurnStartedAt ??= DateTime.UtcNow;
+            }
+            else if (speaker == SpeakerLabel.Interviewer)
+                _speakerTurnStartedAt ??= DateTime.UtcNow;
             AppLogger.STT.Debug($"{speaker}: speech started; pending turn commit cancelled");
         }
     }
@@ -813,6 +836,44 @@ internal sealed class WindowsSpeechPipeline : IDisposable
             return;
         }
 
+        if (speaker == SpeakerLabel.Candidate && !force)
+        {
+            var startedAt = _candidateAttributionDeferralStartedAt ?? DateTime.UtcNow;
+            _candidateAttributionDeferralStartedAt = startedAt;
+            var elapsed = DateTime.UtcNow - startedAt;
+            bool unresolvedSystemFinal = _isSpeakerSpeechActive || _speakerTurn.PendingFinalCount > 0;
+            bool recentSystemActivity = DateTime.UtcNow - _lastSystemSpeechAt < TimeSpan.FromMilliseconds(450);
+            bool micClearlyDominant = IsMicClearlyDominantForAttribution(_lastMicLevel, _systemAudioLevel);
+            bool shouldHold = _systemAudioEnabled &&
+                ((unresolvedSystemFinal && elapsed < TimeSpan.FromSeconds(AppConfig.SpeakerAttributionPendingFinalWindow)) ||
+                 (_candidateStartedDuringSystemAudio && elapsed < TimeSpan.FromSeconds(AppConfig.SpeakerAttributionResolutionWindow)) ||
+                 (!micClearlyDominant && recentSystemActivity && elapsed < TimeSpan.FromSeconds(AppConfig.SpeakerAttributionResolutionWindow)));
+            if (shouldHold)
+            {
+                AppLogger.STT.Debug("Candidate attribution held for system-audio reconciliation");
+                // Put the drained attempt back before retrying the bounded gate.
+                _candidateTurn.Restore(attempt);
+                ScheduleCommit(
+                    SpeakerLabel.Candidate,
+                    TimeSpan.FromSeconds(AppConfig.SpeakerAttributionPollInterval));
+                return;
+            }
+
+            bool resolveAsInterviewer = _systemAudioEnabled &&
+                (_candidateStartedDuringSystemAudio || unresolvedSystemFinal || (!micClearlyDominant && recentSystemActivity));
+            if (resolveAsInterviewer)
+            {
+                _candidateAttributionDeferralStartedAt = null;
+                AppLogger.STT.Info("Candidate attribution timeout resolved as Interviewer");
+                PublishCommittedTurn(SpeakerLabel.Candidate, attempt, SpeakerLabel.Interviewer);
+                return;
+            }
+        }
+        if (speaker == SpeakerLabel.Candidate)
+        {
+            _candidateAttributionDeferralStartedAt = null;
+        }
+
         PublishCommittedTurn(speaker, attempt);
     }
 
@@ -826,19 +887,37 @@ internal sealed class WindowsSpeechPipeline : IDisposable
         }
     }
 
-    private void PublishCommittedTurn(SpeakerLabel speaker, CommitAttempt attempt)
+    private void PublishCommittedTurn(
+        SpeakerLabel sourceSpeaker,
+        CommitAttempt attempt,
+        SpeakerLabel? resolvedSpeaker = null)
     {
-        CancelCommitTimer(speaker);
+        var speaker = resolvedSpeaker ?? sourceSpeaker;
+        CancelCommitTimer(sourceSpeaker);
+        var audioStartedAt = sourceSpeaker == SpeakerLabel.Candidate
+            ? _candidateTurnStartedAt
+            : _speakerTurnStartedAt;
+        if (sourceSpeaker == SpeakerLabel.Candidate)
+        {
+            _candidateTurnStartedAt = null;
+            _candidateStartedDuringSystemAudio = false;
+        }
+        else
+            _speakerTurnStartedAt = null;
+
         if (IsDuplicateOfRecent(attempt.Text, speaker))
         {
             AppLogger.STT.Info($"Dropped duplicate {speaker} turn ({attempt.Text.Length} chars)");
             return;
         }
 
-        if (speaker == SpeakerLabel.Candidate)
+        if (sourceSpeaker == SpeakerLabel.Candidate)
         {
             _lastCandidatePartial = string.Empty;
-            SpeechConfidenceAnalyzer.Shared.Analyze(attempt.Text, attempt.DurationSeconds);
+            if (speaker == SpeakerLabel.Candidate)
+            {
+                SpeechConfidenceAnalyzer.Shared.Analyze(attempt.Text, attempt.DurationSeconds);
+            }
         }
         else
         {
@@ -849,7 +928,8 @@ internal sealed class WindowsSpeechPipeline : IDisposable
             attempt.Text,
             speaker,
             attempt.Confidence,
-            attempt.Language);
+            attempt.Language,
+            audioStartedAt ?? DateTime.UtcNow);
         _lastCommittedTurn = (attempt.Text, speaker, DateTime.UtcNow);
         EventBus.Shared.PublishTranscription(evt);
     }
@@ -1030,6 +1110,10 @@ internal sealed class WindowsSpeechPipeline : IDisposable
         bool micIsDominant = micEnergy > systemAudioLevel * 1.2f;
         return micHasAbsoluteSpeech || micIsDominant;
     }
+
+    internal static bool IsMicClearlyDominantForAttribution(float micEnergy, float systemAudioLevel)
+        => micEnergy > AppConfig.VadThreshold * 2.0f &&
+           micEnergy > Math.Max(systemAudioLevel * 1.35f, AppConfig.SystemAudioEnergyThreshold);
 
     internal readonly record struct MicrophoneSuppressionContext(
         float micEnergy,

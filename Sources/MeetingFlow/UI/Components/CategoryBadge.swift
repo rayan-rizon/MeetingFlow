@@ -100,7 +100,7 @@ struct ConfidencePill: View {
                         .fill(Color.primary.opacity(0.08))
                     Capsule()
                         .fill(color.opacity(0.7))
-                        .frame(width: geo.size.width * CGFloat(confidence))
+                        .frame(width: geo.size.width * CGFloat(min(max(confidence, 0), 1)))
                 }
             }
             .frame(width: 30, height: 4)

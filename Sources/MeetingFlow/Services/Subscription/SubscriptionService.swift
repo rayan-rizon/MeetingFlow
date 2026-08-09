@@ -53,12 +53,10 @@ public final class SubscriptionService: ObservableObject {
     public var availableGeminiModels: [GeminiModel] {
         let resolved = allowedModels.compactMap(GeminiModel.init(rawValue:))
         let preferredOrder: [GeminiModel] = [
+            .deepSeekV4Flash,
             .gemini25FlashLite,
-            .gemini2Flash,
             .gemini25Flash,
             .gemini25Pro,
-            .gemini3Flash,
-            .gemini3Pro,
         ]
 
         let source = resolved.isEmpty ? preferredOrder : resolved
@@ -107,6 +105,8 @@ public final class SubscriptionService: ObservableObject {
     /// Credit cost for a given model.
     public static func creditCost(for model: GeminiModel) -> Int {
         switch model {
+        case .deepSeekV4Flash:
+            return AppConfig.creditCostFlashLite
         case .gemini25FlashLite:
             return AppConfig.creditCostFlashLite
         case .gemini25Flash, .gemini2Flash, .gemini3Flash:
@@ -274,7 +274,7 @@ public final class SubscriptionService: ObservableObject {
             id: "free", name: "Free",
             price_usd_cents: 0, price_bdt_cents: 0,
             credit_limit: 100, usage_limit_minutes: 20,
-            max_rpm: 10, allowed_models: ["gemini-2.5-flash-lite"],
+            max_rpm: 10, allowed_models: ["deepseek/deepseek-v4-flash", "gemini-2.5-flash-lite"],
             max_languages: 1, max_history_sessions: 3,
             features: nil,
             stripe_price_id_usd: nil, stripe_price_id_bdt: nil,
@@ -285,7 +285,7 @@ public final class SubscriptionService: ObservableObject {
             id: "starter", name: "Starter",
             price_usd_cents: 999, price_bdt_cents: 49900,
             credit_limit: 600, usage_limit_minutes: 120,
-            max_rpm: 20, allowed_models: ["gemini-2.5-flash-lite", "gemini-2.5-flash"],
+            max_rpm: 20, allowed_models: ["deepseek/deepseek-v4-flash", "gemini-2.5-flash-lite", "gemini-2.5-flash"],
             max_languages: 3, max_history_sessions: 10,
             features: nil,
             stripe_price_id_usd: "price_1T82jO87jcnM05LFzQQPoEb7",
@@ -297,7 +297,7 @@ public final class SubscriptionService: ObservableObject {
             id: "pro", name: "Pro",
             price_usd_cents: 1499, price_bdt_cents: 79900,
             credit_limit: 3000, usage_limit_minutes: 600,
-            max_rpm: 40, allowed_models: ["gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.5-pro"],
+            max_rpm: 40, allowed_models: ["deepseek/deepseek-v4-flash", "gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.5-pro"],
             max_languages: 10, max_history_sessions: 50,
             features: nil,
             stripe_price_id_usd: "price_1T82jP87jcnM05LFYLuCGIv9",
@@ -309,7 +309,7 @@ public final class SubscriptionService: ObservableObject {
             id: "unlimited", name: "Premium",
             price_usd_cents: 1999, price_bdt_cents: 149900,
             credit_limit: 7000, usage_limit_minutes: 1200,
-            max_rpm: 60, allowed_models: ["gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.5-pro", "gemini-3.0-flash", "gemini-3.0-pro"],
+            max_rpm: 60, allowed_models: ["deepseek/deepseek-v4-flash", "gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.5-pro"],
             max_languages: -1, max_history_sessions: -1,
             features: nil,
             stripe_price_id_usd: "price_1T82jR87jcnM05LFvwh96Cj8",
@@ -683,7 +683,7 @@ public final class SubscriptionService: ObservableObject {
     }
 
     public func effectiveModel(from rawValue: String?) -> GeminiModel {
-        let preferred = rawValue.flatMap(GeminiModel.init(rawValue:)) ?? .gemini25Flash
+        let preferred = rawValue.flatMap(GeminiModel.init(rawValue:)) ?? AppConfig.primaryGeminiModel
         guard currentPlan != nil else { return preferred }
         if isModelAllowed(preferred) { return preferred }
         return availableGeminiModels.first ?? .gemini25FlashLite

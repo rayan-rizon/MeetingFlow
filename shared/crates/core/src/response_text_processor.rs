@@ -7,7 +7,6 @@
 
 use crate::adaptive_response_policy::{meeting_group, AdaptiveResponsePolicy, MeetingGroup};
 use crate::models::{ConversationTurn, QuestionCategory, ResponseLength, UserProfile, UtteranceIntent};
-use crate::response_fallback::build_fallback_answer;
 use crate::response_sanitizer::sanitize_response_output;
 use once_cell::sync::Lazy;
 use regex::Regex;
@@ -28,7 +27,9 @@ pub fn finalize_response_text(
     let mut output = sanitize_response_output(generated_text.clone()).trim().to_string();
 
     if raw_invalid || is_invalid_generated_output(output.clone()) {
-        output = build_fallback_answer(turn.clone(), profile.clone(), prior_response.clone());
+        // A transport/provider error is not an answer. Returning an empty value lets
+        // each UI surface display an explicit retry state instead of invented prose.
+        return String::new();
     }
 
     let group = meeting_group(profile.meeting_type);
@@ -78,16 +79,6 @@ pub fn fit_response_to_policy(
     };
 
     ensure_post_policy_footprint(&fitted, &profile)
-}
-
-/// Deterministic fallback answer for invalid/unusable generated output.
-#[uniffi::export]
-pub fn fallback_text_for_invalid_output(
-    turn: ConversationTurn,
-    profile: UserProfile,
-    prior_response: Option<String>,
-) -> String {
-    build_fallback_answer(turn, profile, prior_response)
 }
 
 /// Truncate to the last complete sentence (returns whole text when it already
@@ -599,15 +590,14 @@ mod tests {
     }
 
     #[test]
-    fn invalid_output_is_replaced_with_fallback() {
+    fn invalid_output_is_withheld() {
         let output = finalize_response_text(
             "Error: upstream timeout".to_string(),
             turn("Tell me about your caching strategy for the platform", QuestionCategory::Technical),
             UserProfile::default(),
             None,
         );
-        assert!(!output.to_lowercase().starts_with("error"));
-        assert!(output.contains("caching"));
+        assert!(output.is_empty());
     }
 
     #[test]

@@ -31,6 +31,40 @@ extension STTService {
         let isDeferred: Bool
     }
 
+    struct CandidateAttributionDeferralContext {
+        let systemAudioEnabled: Bool
+        let hasSpeakerOverride: Bool
+        let micClearlyDominant: Bool
+        let systemSpeechActive: Bool
+        let systemFinalPending: Bool
+        let systemTranscribing: Bool
+        let recentSystemActivity: Bool
+        let elapsed: TimeInterval
+        let startedDuringSystemAudioActivity: Bool
+
+        init(
+            systemAudioEnabled: Bool,
+            hasSpeakerOverride: Bool,
+            micClearlyDominant: Bool,
+            systemSpeechActive: Bool,
+            systemFinalPending: Bool,
+            systemTranscribing: Bool,
+            recentSystemActivity: Bool,
+            elapsed: TimeInterval,
+            startedDuringSystemAudioActivity: Bool = false
+        ) {
+            self.systemAudioEnabled = systemAudioEnabled
+            self.hasSpeakerOverride = hasSpeakerOverride
+            self.micClearlyDominant = micClearlyDominant
+            self.systemSpeechActive = systemSpeechActive
+            self.systemFinalPending = systemFinalPending
+            self.systemTranscribing = systemTranscribing
+            self.recentSystemActivity = recentSystemActivity
+            self.elapsed = elapsed
+            self.startedDuringSystemAudioActivity = startedDuringSystemAudioActivity
+        }
+    }
+
     struct CloudTranscriptionCounts {
         let micCount: Int
         let systemCount: Int
@@ -232,6 +266,54 @@ extension STTService {
         context.isDeferred &&
             !shouldDeferTurnCommit(context) &&
             context.hasConfirmedText
+    }
+
+    nonisolated static func shouldDeferCandidateAttribution(
+        _ context: CandidateAttributionDeferralContext
+    ) -> Bool {
+        guard context.systemAudioEnabled, !context.hasSpeakerOverride else { return false }
+
+        let unresolvedSystemFinal = context.systemSpeechActive ||
+            context.systemFinalPending ||
+            context.systemTranscribing
+        if unresolvedSystemFinal || context.startedDuringSystemAudioActivity {
+            let window = unresolvedSystemFinal
+                ? AppConfig.speakerAttributionPendingFinalWindow
+                : AppConfig.speakerAttributionResolutionWindow
+            return context.elapsed < window
+        }
+
+        return !context.micClearlyDominant &&
+            context.recentSystemActivity &&
+            context.elapsed < AppConfig.speakerAttributionResolutionWindow
+    }
+
+    /// Resolve an attribution wait that reached its bound. System audio still
+    /// owns the turn unless the microphone was clearly the stronger local voice;
+    /// otherwise the old behavior mislabeled speaker bleed-through as candidate.
+    nonisolated static func shouldResolveCandidateAsInterviewerAfterDeferral(
+        _ context: CandidateAttributionDeferralContext
+    ) -> Bool {
+        guard context.systemAudioEnabled, !context.hasSpeakerOverride else { return false }
+        if context.startedDuringSystemAudioActivity {
+            return true
+        }
+        let unresolvedSystemFinal = context.systemSpeechActive ||
+            context.systemFinalPending ||
+            context.systemTranscribing
+        if unresolvedSystemFinal {
+            return true
+        }
+
+        return !context.micClearlyDominant && context.recentSystemActivity
+    }
+
+    /// A local voice must be both speech-level and materially louder than the
+    /// concurrent system channel. An absolute mic threshold alone also matches
+    /// loudspeaker bleed and was not safe as an attribution bypass.
+    nonisolated static func isMicClearlyDominantForAttribution(_ levels: AudioLevels) -> Bool {
+        levels.micLevel > AppConfig.vadThreshold * 2.0 &&
+            levels.micLevel > max(levels.systemAudioLevel * 1.35, AppConfig.systemAudioEnergyThreshold)
     }
 
     nonisolated static func isAnyCloudTranscriptionInFlight(_ counts: CloudTranscriptionCounts) -> Bool {

@@ -6,6 +6,17 @@ import { AnimatedTranscription } from "./AnimatedTranscription";
 import { SectionBadge } from "./SectionBadge";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 
+const backgroundParticles = [
+  { left: 8, top: 18, duration: 3.2, delay: 0.1 },
+  { left: 21, top: 72, duration: 4.4, delay: 1.2 },
+  { left: 34, top: 39, duration: 3.8, delay: 0.7 },
+  { left: 47, top: 84, duration: 4.7, delay: 1.8 },
+  { left: 61, top: 12, duration: 3.5, delay: 0.4 },
+  { left: 73, top: 58, duration: 4.1, delay: 1.5 },
+  { left: 86, top: 29, duration: 4.8, delay: 0.9 },
+  { left: 94, top: 76, duration: 3.6, delay: 0.2 },
+] as const;
+
 export function LiveDemo() {
   const contentRef = useRef(null);
   const inView = useInView(contentRef, { once: true, margin: "-100px" });
@@ -16,22 +27,22 @@ export function LiveDemo() {
       {/* Animated background particles */}
       {!reducedMotion && (
         <div className="absolute inset-0 overflow-hidden pointer-events-none">
-          {[...Array(8)].map((_, i) => (
+          {backgroundParticles.map((particle, i) => (
             <motion.div
               key={i}
               className="absolute w-1 h-1 bg-[#f6a50d] rounded-full"
               style={{
-                left: `${Math.random() * 100}%`,
-                top: `${Math.random() * 100}%`,
+                left: `${particle.left}%`,
+                top: `${particle.top}%`,
               }}
               animate={{
                 opacity: [0.2, 0.8, 0.2],
                 scale: [1, 1.5, 1],
               }}
               transition={{
-                duration: 3 + Math.random() * 2,
+                duration: particle.duration,
                 repeat: Infinity,
-                delay: Math.random() * 2,
+                delay: particle.delay,
               }}
             />
           ))}
@@ -140,10 +151,10 @@ export function LiveDemo() {
           >
             <div className="bg-[#0a0a0a] border border-[#f6a50d]/30 rounded-xl p-3 shadow-[0_0_30px_rgba(246, 165, 13,0.15)]">
               <div className="text-[#f6a50d] mb-1" style={{ fontSize: 'var(--label-small)', fontWeight: 700 }}>
-                🔒 100%
+                Consent-aware
               </div>
               <div className="text-[#6b7280]" style={{ fontSize: 'var(--label-small)' }}>
-                Private & Secure
+                Privacy controls
               </div>
             </div>
           </motion.div>
@@ -158,8 +169,8 @@ export function LiveDemo() {
         >
           {[
             { label: "Languages Supported", value: "10+" },
-            { label: "Accuracy Rate", value: "98%" },
-            { label: "Models Available", value: "3" },
+            { label: "Audio Sources", value: "2" },
+            { label: "Response Delivery", value: "Streaming" },
           ].map((stat) => (
             <div key={stat.label} className="text-center">
               <div

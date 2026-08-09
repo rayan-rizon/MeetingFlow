@@ -87,7 +87,9 @@ public struct MeetingReport: Codable, Identifiable, Sendable, Hashable {
         profileName: String,
         sessionCost: Double,
         inputTokens: Int,
-        outputTokens: Int
+        outputTokens: Int,
+        sessionStartedAt: Date? = nil,
+        generatedAt: Date = Date()
     ) -> MeetingReport {
         let sessionId = UUID()
         let interviewerTurns = turns.filter { $0.speaker == .interviewer }
@@ -96,8 +98,10 @@ public struct MeetingReport: Codable, Identifiable, Sendable, Hashable {
 
         // Duration
         let duration: TimeInterval
-        if let first = turns.first?.timestamp, let last = turns.last?.timestamp {
-            duration = last.timeIntervalSince(first)
+        if let sessionStartedAt {
+            duration = max(0, generatedAt.timeIntervalSince(sessionStartedAt))
+        } else if let first = turns.first?.timestamp, let last = turns.last?.timestamp {
+            duration = max(0, last.timeIntervalSince(first))
         } else {
             duration = 0
         }
@@ -129,7 +133,7 @@ public struct MeetingReport: Codable, Identifiable, Sendable, Hashable {
         return MeetingReport(
             id: UUID(),
             sessionId: sessionId,
-            date: Date(),
+            date: generatedAt,
             profileName: profileName,
             durationSeconds: duration,
             totalTurns: turns.count,

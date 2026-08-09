@@ -2,38 +2,60 @@ import SwiftUI
 
 // MARK: - TranscriptPanelView
 
-enum CandidateLiveTranscriptPresentation {
-    static func shouldRetainGraceText(
-        isSpeechDetected: Bool,
-        suppressionActive: Bool
-    ) -> Bool {
-        _ = isSpeechDetected
-        return !suppressionActive
+enum TranscriptTimelineItem: Identifiable {
+    case committed(ConversationTurn)
+    case liveInterviewer(startedAt: Date)
+    case liveCandidate(startedAt: Date)
+
+    var id: String {
+        switch self {
+        case .committed(let turn):
+            return "committed-\(turn.id)"
+        case .liveInterviewer:
+            return "live-interviewer"
+        case .liveCandidate:
+            return "live-candidate"
+        }
     }
 
+    var timestamp: Date {
+        switch self {
+        case .committed(let turn):
+            return turn.timestamp
+        case .liveInterviewer(let startedAt), .liveCandidate(let startedAt):
+            return startedAt
+        }
+    }
+
+    static func chronological(_ items: [Self]) -> [Self] {
+        items.sorted {
+            if $0.timestamp == $1.timestamp {
+                return $0.id < $1.id
+            }
+            return $0.timestamp < $1.timestamp
+        }
+    }
+}
+
+enum CandidateLiveTranscriptPresentation {
     static func shouldShowBubble(
         isListening: Bool,
         suppressionActive: Bool,
-        hasCandidateText: Bool,
-        isMicTranscribing: Bool,
-        isMicCloudTranscribing: Bool,
-        isSpeechDetected: Bool,
-        speakerActive: Bool,
-        micDominantOverSpeaker: Bool
+        liveText: String,
+        latestCommittedText: String,
+        justCommitted: Bool
     ) -> Bool {
-        _ = isMicTranscribing
-        _ = isMicCloudTranscribing
-        _ = micDominantOverSpeaker
-
         guard isListening else { return false }
         guard !suppressionActive else { return false }
-        // Always show if there is actual candidate text to display.
-        if hasCandidateText { return true }
-        // Don't show empty bubble when speaker just stopped
-        // The candidate bubble should only show with actual text
-        return false
-    }
 
+        let normalizedLiveText = liveText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let normalizedCommittedText = latestCommittedText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let handedOffToHistory = justCommitted &&
+            !normalizedLiveText.isEmpty &&
+            normalizedLiveText == normalizedCommittedText
+
+        return !normalizedLiveText.isEmpty && !handedOffToHistory
+    }
 }
 
 enum SpeakerLiveTranscriptPresentation {
@@ -59,21 +81,10 @@ enum SpeakerLiveTranscriptPresentation {
             return false
         }
 
-        if !normalizedLiveText.isEmpty {
-            return true
-        }
-
-        // Avoid a processing spinner immediately after the same text has already
-        // been committed into history. The committed bubble is now the source of truth.
-        if justCommitted {
-            return false
-        }
-
-        if isCloudProcessing {
-            return true
-        }
-
-        return isSpeechDetected && hasRecentEnergy
+        // A speaker bubble represents words, never a transient processing or VAD
+        // state. Rendering empty bubbles was the show → vanish → show flicker
+        // reported during cloud-final handoff.
+        return !normalizedLiveText.isEmpty
     }
 }
 
@@ -111,18 +122,16 @@ struct TranscriptPanelView: View {
     }
 
     private var hasCandidateLiveActivity: Bool {
-        CandidateLiveTranscriptPresentation.shouldShowBubble(
+        let justCommitted = Date().timeIntervalSince(sttService.lastMicCommitTime) < 0.75
+        let latestCommittedCandidateText = contextManager.history.last(where: { $0.speaker == .candidate })?.text
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return CandidateLiveTranscriptPresentation.shouldShowBubble(
             isListening: sttService.isListening,
-            suppressionActive: sttService.isCandidateLiveTranscriptSuppressed,
-            hasCandidateText: !sttService.partialTranscript.isEmpty,
-            isMicTranscribing: sttService.isModelLoading || sttService.isMicTranscribing,
-            isMicCloudTranscribing: sttService.isMicCloudTranscribing,
-            isSpeechDetected: sttService.isSpeechDetected,
-            speakerActive: sttService.isSpeakerSpeechActive,
-            micDominantOverSpeaker: STTService.isMicDominantForSpeakerPriority(.init(
-                micLevel: sttService.micLevel,
-                systemAudioLevel: sttService.systemAudioLevel
-            ))
+            suppressionActive: sttService.isCandidateLiveTranscriptSuppressed ||
+                sttService.isCandidateAttributionPending,
+            liveText: sttService.partialTranscript,
+            latestCommittedText: latestCommittedCandidateText,
+            justCommitted: justCommitted
         )
     }
 
@@ -139,6 +148,32 @@ struct TranscriptPanelView: View {
         }
         
         return results
+    }
+
+    /// Live partials and committed turns share one speech-time timeline. Keeping
+    /// live bubbles in a fixed footer made a slower candidate final appear after
+    /// a later speaker final until recognition completed.
+    private var timelineItems: [TranscriptTimelineItem] {
+        var items = filteredHistory.map(TranscriptTimelineItem.committed)
+
+        // Search and pinned-only modes intentionally remain stable snapshots.
+        guard !isSearching, !showingOnlyPinned else {
+            return TranscriptTimelineItem.chronological(items)
+        }
+
+        if shouldShowInterviewerLiveBubble {
+            items.append(.liveInterviewer(
+                startedAt: sttService.systemTurn.startedAt ?? Date()
+            ))
+        }
+
+        if sttService.isListening && hasCandidateLiveActivity {
+            items.append(.liveCandidate(
+                startedAt: sttService.micTurn.startedAt ?? Date()
+            ))
+        }
+
+        return TranscriptTimelineItem.chronological(items)
     }
 
     var body: some View {
@@ -191,7 +226,7 @@ struct TranscriptPanelView: View {
             }
 
             ScrollViewReader { proxy in
-                ScrollView(.vertical, showsIndicators: false) {
+                ScrollView(.vertical, showsIndicators: true) {
                     VStack(alignment: .leading, spacing: 16) {
                         // 1) Persistent History (filtered by search when active)
                         if filteredHistory.isEmpty && isSearching && !searchQuery.isEmpty {
@@ -226,56 +261,44 @@ struct TranscriptPanelView: View {
                             .padding(.vertical, 24)
                         }
 
-                        ForEach(filteredHistory) { turn in
-                            TranscriptBubble(
-                                turn: turn,
-                                fontSize: CGFloat(transcriptFontSize),
-                                isPinned: contextManager.pinnedTurnIDs.contains(turn.id),
-                                searchHighlight: isSearching ? searchQuery : nil,
-                                onTogglePin: { contextManager.togglePin(turn.id) }
-                            )
-                            .id(turn.id)
-                        }
+                        ForEach(timelineItems) { item in
+                            switch item {
+                            case .committed(let turn):
+                                TranscriptBubble(
+                                    turn: turn,
+                                    fontSize: CGFloat(transcriptFontSize),
+                                    isPinned: contextManager.pinnedTurnIDs.contains(turn.id),
+                                    searchHighlight: isSearching ? searchQuery : nil,
+                                    onTogglePin: { contextManager.togglePin(turn.id) }
+                                )
+                                .id(item.id)
 
-                        // 1.5) Live Interviewer Partial Transcript
-                        if shouldShowInterviewerLiveBubble {
-                            LiveTranscriptBubble(
-                                speaker: .interviewer,
-                                text: sttService.speakerPartialTranscript,
-                                fontSize: CGFloat(transcriptFontSize),
-                                level: sttService.systemAudioLevel,
-                                isModelLoading: sttService.isModelLoading,
-                                isCloudProcessing: sttService.isSystemCloudTranscribing || sttService.isSystemTranscribing,
-                                isSpeechDetected: sttService.isSpeakerSpeechActive,
-                                sttService: sttService
-                            )
-                            .id("live-interviewer")
-                            // Removing the scale/opacity transition to prevent layout surge 
-                            // and "overlap flicker" when commit replaces it with a static bubble
-                            .transition(.identity)
-                        }
+                            case .liveInterviewer:
+                                LiveTranscriptBubble(
+                                    speaker: .interviewer,
+                                    text: sttService.speakerPartialTranscript,
+                                    fontSize: CGFloat(transcriptFontSize),
+                                    level: sttService.systemAudioLevel,
+                                    isModelLoading: sttService.isModelLoading,
+                                    isCloudProcessing: sttService.isSystemCloudTranscribing || sttService.isSystemTranscribing
+                                )
+                                .id(item.id)
+                                .transition(.identity)
 
-                        // 2) Live Partial Transcript (Candidate)
-                        if sttService.isListening && hasCandidateLiveActivity {
-                            LiveTranscriptBubble(
-                                speaker: .candidate,
-                                text: sttService.partialTranscript,
-                                fontSize: CGFloat(transcriptFontSize),
-                                level: sttService.micLevel,
-                                isModelLoading: sttService.isModelLoading,
-                                isCloudProcessing: sttService.isMicCloudTranscribing || sttService.isMicTranscribing,
-                                isSpeechDetected: sttService.isSpeechDetected,
-                                suppressionActive: sttService.isCandidateLiveTranscriptSuppressed,
-                                sttService: sttService
-                            )
-                            .id("live-bottom")
-                            .transition(.identity)
+                            case .liveCandidate:
+                                LiveTranscriptBubble(
+                                    speaker: .candidate,
+                                    text: sttService.partialTranscript,
+                                    fontSize: CGFloat(transcriptFontSize),
+                                    level: sttService.micLevel,
+                                    isModelLoading: sttService.isModelLoading,
+                                    isCloudProcessing: sttService.isMicCloudTranscribing || sttService.isMicTranscribing,
+                                    isMicrophoneOnly: !sttService.isSystemAudioServiceRunning
+                                )
+                                .id(item.id)
+                                .transition(.identity)
+                            }
                         }
-
-                        // Bottom padding for better focus on new content
-                        Color.clear
-                            .frame(height: 60)
-                            .id("transcript-bottom-spacer")
 
                         // Scroll anchor
                         Color.clear.frame(height: 1).id("transcript-bottom")
@@ -284,19 +307,20 @@ struct TranscriptPanelView: View {
                     .padding(.vertical, 16)
                 }
                 .onChange(of: contextManager.history.count) { _, _ in
-                    withAnimation(.easeOut(duration: 0.25)) {
-                        proxy.scrollTo("transcript-bottom", anchor: .bottom)
+                    // Put the start of the newest committed sentence in view. A forced
+                    // bottom anchor clipped its speaker label whenever the row plus the
+                    // old 60pt spacer exceeded the compact overlay height.
+                    if let newestTurnID = filteredHistory.last?.id {
+                        withAnimation(.easeOut(duration: 0.25)) {
+                            proxy.scrollTo(newestTurnID, anchor: .top)
+                        }
                     }
                 }
                 .onChange(of: sttService.partialTranscript) { _, _ in
-                    withAnimation(.easeOut(duration: 0.15)) {
-                        proxy.scrollTo("transcript-bottom", anchor: .bottom)
-                    }
+                    proxy.scrollTo("live-candidate", anchor: .center)
                 }
                 .onChange(of: sttService.speakerPartialTranscript) { _, _ in
-                    withAnimation(.easeOut(duration: 0.15)) {
-                        proxy.scrollTo("transcript-bottom", anchor: .bottom)
-                    }
+                    proxy.scrollTo("live-interviewer", anchor: .center)
                 }
                 .onChange(of: contextManager.pinnedTurnIDs) { _, pinnedIDs in
                     if pinnedIDs.isEmpty {
@@ -320,13 +344,20 @@ private struct TranscriptBubble: View {
     var onTogglePin: (() -> Void)? = nil
 
     var isInterviewer: Bool { turn.speaker == .interviewer }
+    var isMicrophoneOnly: Bool { turn.transcriptSource == .microphoneOnly }
+    /// Unattributed microphone capture must never occupy the candidate lane.
+    var isRightAligned: Bool { !isInterviewer && !isMicrophoneOnly }
+    private var participantColor: Color {
+        if isInterviewer { return .blue }
+        return isMicrophoneOnly ? .orange : .green
+    }
     @State private var isHovered = false
     @Environment(\.colorScheme) var colorScheme
 
     var body: some View {
-        VStack(alignment: isInterviewer ? .leading : .trailing, spacing: 6) {
+        VStack(alignment: isRightAligned ? .trailing : .leading, spacing: 6) {
             HStack(spacing: 5) {
-                if !isInterviewer {
+                if isRightAligned {
                     // For Candidate (Right), push everything to the right
                     Spacer()
                     
@@ -356,16 +387,27 @@ private struct TranscriptBubble: View {
                     }
                     Text("SPEAKER")
                         .foregroundStyle(colorScheme == .light ? Color(red: 0, green: 0.35, blue: 0.8) : Color.blue.opacity(0.85))
+                } else if isMicrophoneOnly {
+                    ZStack {
+                        Circle()
+                            .fill(participantColor.opacity(colorScheme == .light ? 0.20 : 0.12))
+                            .frame(width: 16, height: 16)
+                        Image(systemName: "mic.fill")
+                            .font(.system(size: 8, weight: .bold))
+                            .foregroundStyle(participantColor.opacity(colorScheme == .light ? 0.9 : 0.8))
+                    }
+                    Text("MICROPHONE — UNATTRIBUTED")
+                        .foregroundStyle(Color.orange.opacity(colorScheme == .light ? 0.95 : 0.85))
                 } else {
                     Text("YOU")
                         .foregroundStyle(colorScheme == .light ? Color(red: 0, green: 0.5, blue: 0.2) : Color.green.opacity(0.85))
                     ZStack {
                         Circle()
-                            .fill(colorScheme == .light ? Color.green.opacity(0.20) : Color.green.opacity(0.12))
+                            .fill(participantColor.opacity(colorScheme == .light ? 0.20 : 0.12))
                             .frame(width: 16, height: 16)
                         Image(systemName: "person.wave.2.fill")
                             .font(.system(size: 8, weight: .bold))
-                            .foregroundStyle(colorScheme == .light ? Color(red: 0, green: 0.5, blue: 0.2) : Color.green.opacity(0.8))
+                            .foregroundStyle(participantColor.opacity(colorScheme == .light ? 0.9 : 0.8))
                     }
                 }
 
@@ -375,7 +417,7 @@ private struct TranscriptBubble: View {
                     .foregroundStyle(colorScheme == .light ? Color.primary.opacity(0.8) : Color.primary.opacity(0.55))
                     .opacity(isHovered ? 1.0 : (colorScheme == .light ? 0.9 : 0.7))
 
-                if isInterviewer {
+                if !isRightAligned {
                     Spacer()
 
                     // Pin toggle (Always visible, fades in prominence)
@@ -394,16 +436,17 @@ private struct TranscriptBubble: View {
                 }
             }
             .font(.system(size: 9, weight: .bold, design: .rounded))
-            .foregroundStyle(isInterviewer 
-                ? (colorScheme == .light ? Color(red: 0, green: 0.35, blue: 0.8) : Color.blue.opacity(0.6)) 
-                : (colorScheme == .light ? Color(red: 0, green: 0.55, blue: 0.2) : Color.green.opacity(0.6)))
+            .foregroundStyle(isInterviewer
+                ? (colorScheme == .light ? Color(red: 0, green: 0.35, blue: 0.8) : Color.blue.opacity(0.6))
+                : participantColor.opacity(colorScheme == .light ? 0.75 : 0.6))
             .tracking(0.5)
             .padding(.horizontal, 4)
 
             highlightedText(turn.text)
                 .font(.system(size: fontSize, weight: .medium, design: .rounded))
-                .multilineTextAlignment(isInterviewer ? .leading : .trailing)
+                .multilineTextAlignment(isRightAligned ? .trailing : .leading)
                 .lineSpacing(4)
+                .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
                 .foregroundStyle(.primary.opacity(colorScheme == .light ? 0.94 : 0.92))
                 .padding(.horizontal, 16)
@@ -417,9 +460,9 @@ private struct TranscriptBubble: View {
                             .fill(colorScheme == .dark ? Color.black.opacity(0.48) : Color.white.opacity(0.82))
 
                         RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(isInterviewer 
+                            .fill(isInterviewer
                                 ? Color.blue.opacity(colorScheme == .light ? 0.10 : 0.08)
-                                : Color.green.opacity(colorScheme == .light ? 0.12 : 0.07))
+                                : participantColor.opacity(colorScheme == .light ? 0.12 : 0.07))
                         
                         RoundedRectangle(cornerRadius: 14, style: .continuous)
                             .fill(
@@ -445,9 +488,9 @@ private struct TranscriptBubble: View {
                             .strokeBorder(
                                 isPinned
                                     ? Color.orange.opacity(0.4)
-                                    : (isInterviewer 
+                                    : (isInterviewer
                                         ? Color.blue.opacity(colorScheme == .light ? 0.48 : 0.28)
-                                        : Color.green.opacity(colorScheme == .light ? 0.55 : 0.28)),
+                                        : participantColor.opacity(colorScheme == .light ? 0.55 : 0.28)),
                                 lineWidth: isPinned ? 1.0 : 0.6
                             )
                     }
@@ -457,9 +500,8 @@ private struct TranscriptBubble: View {
                 .animation(.easeOut(duration: 0.2), value: isPinned)
         }
         .frame(maxWidth: .infinity, alignment: isInterviewer ? .leading : .trailing)
-        .padding(.horizontal, isInterviewer ? 0 : 20)
-        .padding(.leading, isInterviewer ? 0 : 40)
-        .padding(.trailing, isInterviewer ? 40 : 0)
+        .padding(.leading, isInterviewer ? 0 : 32)
+        .padding(.trailing, isInterviewer ? 32 : 0)
         .onHover { isHovered = $0 }
         .animation(.easeOut(duration: 0.15), value: isHovered)
     }
@@ -506,22 +548,20 @@ private struct LiveTranscriptBubble: View {
     var level: Float = 0.0
     var isModelLoading: Bool = false
     var isCloudProcessing: Bool = false
-    var isSpeechDetected: Bool = false
-    var suppressionActive: Bool = false
-    let sttService: STTService
-
-    @State private var lastNonEmptyText: String = ""
-    @State private var showTextGracePeriod: Bool = false
-    @State private var graceTimer: Timer?
+    var isMicrophoneOnly: Bool = false
 
     var isInterviewer: Bool { speaker == .interviewer }
     var hasText: Bool { !text.isEmpty }
+    /// While system capture is off, live microphone words are displayed in the
+    /// neutral lane rather than in the candidate's position.
+    var isRightAligned: Bool { !isInterviewer && !isMicrophoneOnly }
     @Environment(\.colorScheme) var colorScheme
     private var accentColor: Color {
         if colorScheme == .light {
-            return isInterviewer ? Color(red: 0, green: 0.35, blue: 0.8) : Color(red: 0, green: 0.55, blue: 0.2)
+            if isInterviewer { return Color(red: 0, green: 0.35, blue: 0.8) }
+            return isMicrophoneOnly ? .orange : Color(red: 0, green: 0.55, blue: 0.2)
         } else {
-            return isInterviewer ? .blue : .green
+            return isInterviewer ? .blue : (isMicrophoneOnly ? .orange : .green)
         }
     }
 
@@ -531,6 +571,7 @@ private struct LiveTranscriptBubble: View {
         // finalizing chunks, only show "TRANSCRIBING..." if we don't have text yet.
         if isCloudProcessing && !hasText { return "TRANSCRIBING..." }
         if isInterviewer     { return "SPEAKER" }
+        if isMicrophoneOnly  { return "MICROPHONE — SPEAKER CAPTURE OFF" }
         return hasText ? "LIVE TRANSCRIPT" : "LISTENING"
     }
 
@@ -542,7 +583,7 @@ private struct LiveTranscriptBubble: View {
     }
 
     var body: some View {
-        VStack(alignment: isInterviewer ? .leading : .trailing, spacing: 5) {
+        VStack(alignment: isRightAligned ? .trailing : .leading, spacing: 5) {
             // ── Label row ───────────────────────────────────────────────────
             HStack(spacing: 5) {
                 if isModelLoading || (isCloudProcessing && !hasText) {
@@ -552,7 +593,7 @@ private struct LiveTranscriptBubble: View {
                         Circle()
                             .fill(labelColor.opacity(0.2))
                             .frame(width: 16, height: 16)
-                        Image(systemName: isInterviewer ? "dot.radiowaves.left.and.right" : "waveform")
+                        Image(systemName: isInterviewer ? "dot.radiowaves.left.and.right" : (isMicrophoneOnly ? "mic.fill" : "waveform"))
                             .font(.system(size: 8, weight: .bold))
                     }
                 }
@@ -564,7 +605,7 @@ private struct LiveTranscriptBubble: View {
             .padding(.horizontal, 4)
 
             // ── Content area ────────────────────────────────────────────────
-            VStack(alignment: isInterviewer ? .leading : .trailing, spacing: 0) {
+            VStack(alignment: isRightAligned ? .trailing : .leading, spacing: 0) {
                 if isModelLoading {
                     HStack(spacing: 8) {
                         Text("Preparing speech engine...")
@@ -588,71 +629,31 @@ private struct LiveTranscriptBubble: View {
                         .fill(accentColor.opacity(0.04)))
 
                 } else {
-                    ZStack(alignment: isInterviewer ? .leading : .trailing) {
+                    ZStack(alignment: isRightAligned ? .trailing : .leading) {
                         // ── Audio level bars ─────────────────────────────────
-                        // Always in the layout tree (only opacity toggles) so the
-                        // bubble height doesn't jump when text first arrives.
+                        // Always in the layout tree so the bubble height does not
+                        // jump while the recognizer moves from audio to text.
                         AudioLevelBars(level: level, color: accentColor)
-                            .opacity((hasText || showTextGracePeriod) ? 0 : 0.7)
+                            .opacity(hasText ? 0 : 0.7)
                             .padding(.horizontal, 16)
                             .padding(.vertical, 10)
                             .allowsHitTesting(false)
-                            .animation(.spring(response: 0.35, dampingFraction: 0.85), value: hasText || showTextGracePeriod)
+                            .animation(.easeOut(duration: 0.12), value: hasText)
 
                         // ── Live partial text ─────────────────────────────────
-                        // WordByWordText: Reveals text word-by-word with incremental
-                        // animation. Prevents the "restart from scratch" flicker
-                        // during live transcription updates.
-                        WordByWordText(
-                            fullText: hasText ? text : lastNonEmptyText,
+                        // STT engines revise partials frequently. InstantText updates
+                        // in place and never restarts from zero words on a remount.
+                        InstantText(
+                            text: text,
                             fontSize: fontSize,
                             weight: .medium,
-                            speed: 0.03, // Extra fast for live feel
-                            multilineAlignment: isInterviewer ? .leading : .trailing
+                            multilineAlignment: isRightAligned ? .trailing : .leading
                         )
                         .foregroundStyle(.primary.opacity(colorScheme == .light ? 0.94 : 0.90))
                         .padding(.horizontal, 16)
                         .padding(.vertical, 12)
-                        .opacity((hasText || showTextGracePeriod) ? 1 : 0)
-                        // Using a very subtle transition for the text container
-                        .animation(.easeOut(duration: 0.1), value: hasText || showTextGracePeriod)
-                    }
-                    .onChange(of: text) { _, newText in
-                        if !newText.isEmpty {
-                            lastNonEmptyText = newText
-                            showTextGracePeriod = true
-                            graceTimer?.invalidate()
-                            graceTimer = nil
-                        } else {
-                            // Speech ended — text was committed to history.
-                            // Clear grace text immediately: the history bubble now shows this
-                            // text, keeping it visible here too creates a visual duplicate.
-                            showTextGracePeriod = false
-                            graceTimer?.invalidate()
-                            graceTimer = nil
-                        }
-                    }
-                    .onChange(of: suppressionActive) { _, isSuppressed in
-                        guard isSuppressed else { return }
-                        graceTimer?.invalidate()
-                        graceTimer = nil
-                        lastNonEmptyText = ""
-                        showTextGracePeriod = false
-                    }
-                    // ── Speech-resumed recovery ──────────────────────────────────────
-                    // If a grace timer is running (bubble fading out) but VAD detects
-                    // speech again, cancel the timer and immediately restore the bubble.
-                    // This is the key fix for "resumed speech after brief pause" — without
-                    // this, the timer fires on schedule even though the user is speaking again.
-                    .onChange(of: isSpeechDetected) { _, isActive in
-                        guard !suppressionActive else { return }
-                        if isActive {
-                            graceTimer?.invalidate()
-                            graceTimer = nil
-                            if !lastNonEmptyText.isEmpty {
-                                showTextGracePeriod = true
-                            }
-                        }
+                        .opacity(hasText ? 1 : 0)
+                        .animation(nil, value: text)
                     }
                     // Stable minimum height prevents the bubble from collapsing
                     // between partials or during the bars→text hand-off.
@@ -668,7 +669,7 @@ private struct LiveTranscriptBubble: View {
                             RoundedRectangle(cornerRadius: 14, style: .continuous)
                                 .fill(isInterviewer
                                     ? Color.blue.opacity(colorScheme == .light ? 0.08 : 0.06)
-                                    : Color.green.opacity(colorScheme == .light ? 0.10 : 0.05))
+                                    : accentColor.opacity(colorScheme == .light ? 0.10 : 0.05))
 
                             RoundedRectangle(cornerRadius: 14, style: .continuous)
                                 .fill(
@@ -694,7 +695,7 @@ private struct LiveTranscriptBubble: View {
                                 .strokeBorder(
                                     isInterviewer
                                         ? Color.blue.opacity(colorScheme == .light ? 0.40 : 0.16)
-                                        : Color.green.opacity(colorScheme == .light ? 0.44 : 0.16),
+                                        : accentColor.opacity(colorScheme == .light ? 0.44 : 0.16),
                                     lineWidth: 0.4
                                 )
                         }
@@ -710,9 +711,8 @@ private struct LiveTranscriptBubble: View {
             .animation(.easeOut(duration: 0.25), value: isModelLoading)
         }
         .frame(maxWidth: .infinity, alignment: isInterviewer ? .leading : .trailing)
-        .padding(.horizontal, isInterviewer ? 0 : 20)
-        .padding(.leading, isInterviewer ? 0 : 40)
-        .padding(.trailing, isInterviewer ? 40 : 0)
+        .padding(.leading, isInterviewer ? 0 : 32)
+        .padding(.trailing, isInterviewer ? 32 : 0)
     }
 }
 

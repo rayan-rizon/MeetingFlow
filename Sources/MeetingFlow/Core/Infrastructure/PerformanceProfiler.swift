@@ -141,7 +141,7 @@ public actor PerformanceProfiler {
 
         let e2eThreshold: Double
         switch model {
-        case .gemini25FlashLite:
+        case .deepSeekV4Flash, .gemini25FlashLite:
             e2eThreshold = 6500
         case .gemini2Flash, .gemini25Flash, .gemini3Flash:
             e2eThreshold = 9500

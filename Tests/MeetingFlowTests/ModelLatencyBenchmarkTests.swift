@@ -1,7 +1,7 @@
 import XCTest
 @testable import MeetingFlow
 
-/// Live latency benchmark across all Gemini models.
+/// Live latency benchmark across supported production response models.
 ///
 /// Requires either:
 /// 1) an existing authenticated Supabase session in Keychain, or
@@ -32,7 +32,12 @@ final class ModelLatencyBenchmarkTests: XCTestCase {
         try await ensureAuthenticatedOrSkip()
 
         let prompt = "In 2 concise sentences, explain how you prioritize debugging steps when production latency suddenly spikes."
-        let models = GeminiModel.allCases
+        let models: [GeminiModel] = [
+            .deepSeekV4Flash,
+            .gemini25FlashLite,
+            .gemini25Flash,
+            .gemini25Pro,
+        ]
 
         var summaries: [Summary] = []
         var failures: [String] = []
@@ -116,6 +121,9 @@ final class ModelLatencyBenchmarkTests: XCTestCase {
         // Practical live assistant targets by tier.
         for s in summaries {
             switch s.model {
+            case .deepSeekV4Flash:
+                XCTAssertLessThan(s.avgE2EMs, 4_000, "DeepSeek live-coaching E2E regression")
+                XCTAssertLessThan(s.avgTTFTMs, 1_500, "DeepSeek live-coaching TTFT regression")
             case .gemini25FlashLite, .gemini25Flash, .gemini2Flash, .gemini3Flash:
                 XCTAssertLessThan(
                     s.avgE2EMs,
@@ -143,17 +151,9 @@ final class ModelLatencyBenchmarkTests: XCTestCase {
     }
 
     private func ensureAuthenticatedOrSkip() async throws {
-        // Force session restoration/refresh path once before deciding to skip.
-        if (try? await SupabaseService.shared.getAccessToken()) != nil {
-            return
-        }
-
-        if await MainActor.run(body: { SupabaseService.shared.isAuthenticated }) {
-            return
-        }
-
-        // Give restoreSession a short chance to finish if tokens already exist in keychain.
-        try? await Task.sleep(nanoseconds: 1_200_000_000)
+        // Do not start a network/session restoration call before checking test
+        // credentials: URLSession connectivity waits can otherwise hang an
+        // intentionally optional live benchmark on offline CI machines.
         if await MainActor.run(body: { SupabaseService.shared.isAuthenticated }) {
             return
         }

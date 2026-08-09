@@ -7,6 +7,7 @@ import XCTest
 /// Exports a markdown report for Claude LLM evaluation.
 ///
 /// Run with: `swift test --filter NaturalnessValidationTests`
+@MainActor
 final class NaturalnessValidationTests: XCTestCase {
 
     var testHarness: ResponseTestHarness!

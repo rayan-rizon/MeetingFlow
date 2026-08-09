@@ -10,7 +10,7 @@ public struct AudioModelSettingsView: View {
     @AppStorage("enableSystemAudio")      private var enableSystemAudio: Bool = true
     
     // AI Model settings
-    @AppStorage("selectedModel")          private var selectedModel = GeminiModel.gemini25Flash.rawValue
+    @AppStorage("selectedModel")          private var selectedModel = GeminiModel.deepSeekV4Flash.rawValue
     @AppStorage("adaptiveModelSelection") private var adaptiveModelSelection = false
 
     public init() {}
@@ -127,11 +127,11 @@ public struct AudioModelSettingsView: View {
                     if transcriptionEngine != TranscriptionEngine.whisper.rawValue,
                        let engine = TranscriptionEngine(rawValue: transcriptionEngine) {
                         HStack(spacing: 12) {
-                            Label(String(format: "Accuracy: %.0f%%", engine.accuracy * 100), systemImage: "target")
+                            Label(engine == .appleDictation ? "Built into macOS" : "Cloud enhanced", systemImage: "waveform.badge.mic")
                                 .font(.system(size: 11, weight: .medium))
                                 .foregroundStyle(.green)
                             
-                            Label("Latency: ~\(engine.expectedLatencyMs)ms", systemImage: "bolt.fill")
+                            Label(engine == .appleDictation ? "Low overhead" : "Network dependent", systemImage: "bolt.fill")
                                 .font(.system(size: 11, weight: .medium))
                                 .foregroundStyle(.brandOrange)
                         }
@@ -170,13 +170,13 @@ public struct AudioModelSettingsView: View {
 
                                 if let size = WhisperModelSize(rawValue: selectedWhisper) {
                                     HStack(spacing: 12) {
-                                        Label(String(format: "%.0f%%", size.accuracy * 100), systemImage: "target")
+                                        Label(size.rawValue.hasSuffix(".en") ? "English optimized" : "Multilingual", systemImage: "character.bubble")
                                             .foregroundStyle(.green)
-                                            .help("Accuracy")
+                                            .help("Language coverage")
 
-                                        Label("~\(size.expectedLatencyMs)ms", systemImage: "bolt.fill")
+                                        Label(whisperPerformanceHint(for: size), systemImage: "bolt.fill")
                                             .foregroundColor(.brandOrange)
-                                            .help("Latency")
+                                            .help("Relative on-device workload; actual speed depends on the Mac and utterance length")
                                     }
                                     .font(.system(size: 11, weight: .semibold))
                                     .lineLimit(1)
@@ -377,12 +377,10 @@ public struct AudioModelSettingsView: View {
 
     private var allModelOptions: [GeminiModel] {
         [
+            .deepSeekV4Flash,
             .gemini25FlashLite,
-            .gemini2Flash,
             .gemini25Flash,
             .gemini25Pro,
-            .gemini3Flash,
-            .gemini3Pro,
         ]
     }
 
@@ -400,7 +398,7 @@ public struct AudioModelSettingsView: View {
 
     private func speedHint(for model: GeminiModel) -> String {
         switch model {
-        case .gemini25FlashLite: return "Fastest"
+        case .deepSeekV4Flash, .gemini25FlashLite: return "Fastest"
         case .gemini2Flash, .gemini25Flash, .gemini3Flash: return "Fast"
         case .gemini25Pro, .gemini3Pro: return "Slower"
         }
@@ -408,10 +406,19 @@ public struct AudioModelSettingsView: View {
 
     private func qualityHint(for model: GeminiModel) -> String {
         switch model {
+        case .deepSeekV4Flash: return "Very Strong"
         case .gemini25FlashLite: return "Good"
         case .gemini2Flash, .gemini25Flash: return "Strong"
         case .gemini3Flash: return "Very Strong"
         case .gemini25Pro, .gemini3Pro: return "Best"
+        }
+    }
+
+    private func whisperPerformanceHint(for size: WhisperModelSize) -> String {
+        switch size {
+        case .tinyEn, .distilSmallEn: return "Lightweight"
+        case .baseEn, .base: return "Balanced"
+        case .small, .distilLargeV3: return "Higher detail"
         }
     }
 

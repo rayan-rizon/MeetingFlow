@@ -18,7 +18,6 @@ import {
   Search,
   Settings,
   Sparkles,
-  Star,
   Trash2,
   User,
 } from "lucide-react";
@@ -314,32 +313,23 @@ export function Hero() {
             {/* Divider */}
             <div className="h-4 w-px bg-white/10" />
 
-            {/* Rating details */}
+            {/* Product focus */}
             <div className="flex flex-col items-start leading-tight">
-              <div className="flex items-center gap-1">
-                <span className="text-xs font-bold text-white">4.9</span>
-                <div className="flex items-center">
-                  {Array.from({ length: 5 }).map((_, i) => (
-                    <Star key={i} size={10} className="fill-[#f6a50d] text-[#f6a50d]" />
-                  ))}
-                </div>
-              </div>
-              <span className="text-[10px] text-zinc-500 font-medium">
-                Trusted by <span className="text-zinc-300 font-semibold">2,400+</span> professionals
-              </span>
+              <span className="text-xs font-bold text-white">High-stakes conversations</span>
+              <span className="text-[10px] text-zinc-500 font-medium">Interviews · Sales · Presentations</span>
             </div>
 
             {/* Divider */}
             <div className="hidden sm:block h-4 w-px bg-white/10" />
 
-            {/* Active sessions */}
+            {/* Live capability */}
             <div className="hidden sm:flex items-center gap-2">
               <span className="relative flex h-1.5 w-1.5">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                 <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500"></span>
               </span>
               <span className="text-xs font-medium text-zinc-400">
-                <span className="text-white font-semibold">1,240</span> active sessions today
+                Source-aware live transcription
               </span>
             </div>
           </motion.div>
@@ -565,10 +555,10 @@ export function Hero() {
                     <div className="h-2 w-2 rounded-full bg-green-400 shadow-[0_0_6px_rgba(74,222,128,0.7)]" />
                     <span className="text-xs font-medium text-[#6b7280]">Local Whisper · base.en</span>
                   </div>
-                  <span className="hidden text-xs text-[#6b7280] sm:block">Gemini 2.5 Flash</span>
+                  <span className="hidden text-xs text-[#6b7280] sm:block">DeepSeek Flash · Gemini fallback</span>
                 </div>
                 <div className="flex items-center gap-2 rounded-full border px-3 py-1" style={{ borderColor: `${BRAND}28`, background: `${BRAND}0d` }}>
-                  <span className="text-xs font-bold" style={{ color: BRAND }}>⚡ ~110ms latency</span>
+                  <span className="text-xs font-bold" style={{ color: BRAND }}>⚡ Streaming response</span>
                 </div>
               </div>
             </div>

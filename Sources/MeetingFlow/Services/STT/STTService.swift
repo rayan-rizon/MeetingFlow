@@ -63,6 +63,10 @@ public final class STTService: ObservableObject {
     /// True when the candidate bubble should be hidden because live mic text is judged
     /// to be speaker bleed-through while the speaker currently has priority.
     @Published public private(set) var isCandidateLiveTranscriptSuppressed: Bool = false
+    /// True while a microphone final is waiting for the system-audio pipeline to
+    /// prove whether it is the local candidate or speaker bleed-through. The UI
+    /// must not render unresolved text in the candidate lane.
+    @Published public private(set) var isCandidateAttributionPending: Bool = false
     
     /// Timestamp of the last successful transcription turn commit.
     /// Used by the UI to bridge the 'flicker' gap during history hand-off.
@@ -98,6 +102,7 @@ public final class STTService: ObservableObject {
     /// If speech resumes before it fires, the turn continues.
     private var turnCommitTask: Task<Void, Never>?
     private var speakerTurnCommitTask: Task<Void, Never>?
+    private var candidateAttributionDeferralStartedAt: Date?
 
     /// When the last speech segment ended (for continuation detection).
     /// If new speech starts within `continuationWindow` of the last segment end,
@@ -248,6 +253,7 @@ public final class STTService: ObservableObject {
         systemPipeline.reset()
         systemTurn.reset()
         isCandidateLiveTranscriptSuppressed = false
+        isCandidateAttributionPending = false
         AppLogger.stt.info("⚠️ System audio service STOPPED — mic-only mode")
     }
 
@@ -294,10 +300,15 @@ public final class STTService: ObservableObject {
         micLevel = 0.0
         isSpeakerSpeechActive = false
         isCandidateLiveTranscriptSuppressed = false
+        isCandidateAttributionPending = false
         systemAudioConsecutiveActiveChunks = 0
         lastMicSpeechEndTime = nil
         lastSpeakerSpeechEndTime = nil
         lastApplePartialUpdateTime.removeAll()
+
+        if !isSystemAudioServiceRunning {
+            warningMessage = "Speaker capture is off. Microphone text is not attributed to you or the speaker; turn on System Audio for speaker transcripts and AI answers."
+        }
 
         // Subscribe to microphone audio
         EventBus.shared.subscribeToAudioChunks { [weak self] chunk in
@@ -352,8 +363,8 @@ public final class STTService: ObservableObject {
         guard isListening else { return }
         
         // Commit any accumulated transcript before stopping
-        commitPendingTurn(source: .microphone)
-        commitPendingTurn(source: .systemAudio)
+        commitPendingTurn(source: .systemAudio, allowAttributionDeferral: false)
+        commitPendingTurn(source: .microphone, allowAttributionDeferral: false)
         
         isListening      = false
         isSpeechDetected = false
@@ -376,6 +387,8 @@ public final class STTService: ObservableObject {
         systemAudioLevel = 0.0
         lastMicSpeechEndTime = nil
         lastSpeakerSpeechEndTime = nil
+        candidateAttributionDeferralStartedAt = nil
+        isCandidateAttributionPending = false
         refreshCloudTranscribing()
         stopSilenceTimer()
         AppLogger.stt.info("STTService: stopped listening")
@@ -457,7 +470,19 @@ public final class STTService: ObservableObject {
         pipeline.speechStartTime = Date()
         pipeline.partialPeakLength = 0
         turn.segmentID += 1
-        turn.startedAt = Date()
+        // Preserve the first audio timestamp across short pauses. Cloud/system
+        // finals may complete out of order, but the transcript must follow when
+        // each person actually spoke rather than when recognition finished.
+        if turn.startedAt == nil {
+            turn.startedAt = Date()
+            if source == .microphone {
+                // Use the narrow raw-energy window, not the longer speaker-bubble
+                // hangover or cloud-processing state. Otherwise a candidate who
+                // answers immediately after the speaker stops is mislabeled.
+                turn.startedDuringSystemAudioActivity =
+                    isSystemAudioRecentlyActiveForAttribution
+            }
+        }
         turn.finalState = .streaming
 
         if source == .microphone {
@@ -1327,7 +1352,11 @@ public final class STTService: ObservableObject {
     }
 
     private func shouldSuppressCandidateLiveTranscriptNow() -> Bool {
-        Self.shouldSuppressCandidateLiveTranscript(context: .init(
+        if isCandidateAttributionPending {
+            return true
+        }
+
+        return Self.shouldSuppressCandidateLiveTranscript(context: .init(
             match: .init(
                 candidateText: partialTranscript,
                 speakerTexts: liveSystemTranscriptCandidates()
@@ -1378,6 +1407,11 @@ public final class STTService: ObservableObject {
             systemPipeline.partialPeakLength = max(systemPipeline.partialPeakLength, processedText.count)
             systemPipeline.partialPeakLastUpdateTime = Date()
             setPartialTranscript(fullPartial, for: source)
+            EventBus.shared.publish(.transcriptionPartial(
+                fullPartial,
+                confidence: systemTurn.confidence,
+                speaker: .interviewer
+            ))
             return
         }
 
@@ -1431,7 +1465,10 @@ public final class STTService: ObservableObject {
     }
 
     /// Commit the accumulated transcript as a final ConversationTurn and clear the buffer.
-    private func commitPendingTurn(source: AudioSource) {
+    private func commitPendingTurn(
+        source: AudioSource,
+        allowAttributionDeferral: Bool = true
+    ) {
         let pipeline = source == .microphone ? micPipeline : systemPipeline
         let turn = turnAssembly(for: source)
         let context = TurnCommitContext(
@@ -1445,23 +1482,69 @@ public final class STTService: ObservableObject {
             return
         }
 
+
+        if source == .microphone, allowAttributionDeferral {
+            let startedAt = candidateAttributionDeferralStartedAt ?? Date()
+            candidateAttributionDeferralStartedAt = startedAt
+            let attributionContext = CandidateAttributionDeferralContext(
+                systemAudioEnabled: isSystemAudioServiceRunning,
+                hasSpeakerOverride: turn.speakerOverride != nil,
+                micClearlyDominant: Self.isMicClearlyDominantForAttribution(.init(
+                    micLevel: turn.lastSegmentRMS,
+                    systemAudioLevel: max(systemTurn.lastSegmentRMS, systemAudioLevel)
+                )),
+                systemSpeechActive: systemPipeline.isSpeechDetected || isSpeakerSpeechActive,
+                systemFinalPending: !systemPipeline.finalProcessingTasks.isEmpty,
+                systemTranscribing: isSystemTranscribing || isSystemCloudTranscribing,
+                recentSystemActivity: isSystemAudioRecentlyActiveForAttribution,
+                elapsed: Date().timeIntervalSince(startedAt),
+                startedDuringSystemAudioActivity: turn.startedDuringSystemAudioActivity
+            )
+            if Self.shouldDeferCandidateAttribution(attributionContext) {
+                isCandidateAttributionPending = true
+                reconcileCandidateLiveTranscriptSuppression()
+                AppLogger.stt.debug("⏳ Mic attribution held for system-audio reconciliation")
+                scheduleTurnCommit(
+                    source: .microphone,
+                    delayOverride: AppConfig.speakerAttributionPollInterval
+                )
+                return
+            }
+
+            // A bounded wait must not fall through to the candidate lane while
+            // system speech is still unresolved. When the timer expires, use the
+            // microphone transcript as an interviewer fallback unless the local
+            // mic was clearly dominant. A later system final is de-duplicated by
+            // ConversationContextManager.
+            if Self.shouldResolveCandidateAsInterviewerAfterDeferral(attributionContext) {
+                turn.speakerOverride = .interviewer
+                AppLogger.stt.info("🔄 Mic attribution timeout resolved as INTERVIEWER")
+            }
+        }
+        if source == .microphone {
+            candidateAttributionDeferralStartedAt = nil
+            isCandidateAttributionPending = false
+        }
+
         turn.commitDeferredUntilFinalsComplete = false
         let text = drainConfirmedTranscript(for: source)
         guard !text.isEmpty else {
+            resetTurnTiming(turn)
             return
         }
 
         guard !suppressDuplicateMicTurnIfNeeded(text: text, source: source, turn: turn) else {
+            resetTurnTiming(turn)
             return
         }
 
         let conversationTurn = buildConversationTurn(text: text, source: source, turn: turn)
         logCommittedTurn(conversationTurn, source: source)
         analyzeCandidateDeliveryIfNeeded(conversationTurn, source: source)
-        clearLiveTranscriptForCommit(source: source)
+        markLiveTranscriptCommit(source: source)
 
         EventBus.shared.publish(.transcriptionFinal(conversationTurn))
-        scheduleSpeakerLiveTextClearIfNeeded(text: text, source: source)
+        scheduleLiveTextClearIfNeeded(text: text, source: source)
         finishCommittedTurn(source: source, turn: turn)
     }
 
@@ -1534,10 +1617,14 @@ public final class STTService: ObservableObject {
         return ConversationTurn(
             speaker: speaker,
             text: text,
+            timestamp: turn.startedAt ?? Date(),
             confidence: turn.confidence,
             detectedLanguage: turn.detectedLanguage,
             questionCategory: category,
-            utteranceIntent: analysis.intent
+            utteranceIntent: analysis.intent,
+            transcriptSource: source == .systemAudio
+                ? .systemAudio
+                : (isSystemAudioServiceRunning ? .microphone : .microphoneOnly)
         )
     }
 
@@ -1549,32 +1636,38 @@ public final class STTService: ObservableObject {
         SpeechConfidenceAnalyzer.shared.analyze(segment: conversationTurn.text, speakingDuration: duration)
     }
 
-    private func clearLiveTranscriptForCommit(source: AudioSource) {
+    private func markLiveTranscriptCommit(source: AudioSource) {
         if source == .microphone {
             lastMicCommitTime = Date()
-            partialTranscript = ""
         } else {
             lastSpeakerCommitTime = Date()
         }
     }
 
-    private func scheduleSpeakerLiveTextClearIfNeeded(text: String, source: AudioSource) {
-        guard source == .systemAudio else { return }
-
+    private func scheduleLiveTextClearIfNeeded(text: String, source: AudioSource) {
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(140))
             guard let self else { return }
-            guard self.speakerPartialTranscript.trimmingCharacters(in: .whitespacesAndNewlines) == text else { return }
-            guard !self.systemPipeline.isSpeechDetected else { return }
-            self.speakerPartialTranscript = ""
+            guard self.partialTranscript(for: source)
+                .trimmingCharacters(in: .whitespacesAndNewlines) == text else { return }
+
+            let pipeline = source == .microphone ? self.micPipeline : self.systemPipeline
+            guard !pipeline.isSpeechDetected else { return }
+            self.setPartialTranscript("", for: source)
         }
     }
 
     private func finishCommittedTurn(source: AudioSource, turn: TurnAssembly) {
         reconcileCandidateLiveTranscriptSuppression()
         turn.speakerOverride = nil
+        resetTurnTiming(turn)
         turn.finalState = .committed
         AppLogger.stt.debug("💬 Turn committed — live bubble handoff scheduled")
+    }
+
+    private func resetTurnTiming(_ turn: TurnAssembly) {
+        turn.startedAt = nil
+        turn.startedDuringSystemAudioActivity = false
     }
 
     /// Cancel all pending turn commit tasks.
@@ -1583,6 +1676,8 @@ public final class STTService: ObservableObject {
         turnCommitTask = nil
         speakerTurnCommitTask?.cancel()
         speakerTurnCommitTask = nil
+        candidateAttributionDeferralStartedAt = nil
+        isCandidateAttributionPending = false
     }
 
 }
