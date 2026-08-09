@@ -43,7 +43,7 @@ function PasswordInput({
 }) {
   const [show, setShow] = useState(false);
   return (
-    <div className="relative group flex items-center gap-3 rounded-2xl border border-[#f6a50d]/15 bg-white/[0.03] px-4 py-3 transition-all duration-400 hover:border-[#f6a50d]/25 hover:bg-white/[0.05] focus-within:-translate-y-px focus-within:shadow-[0_4px_24px_rgba(246, 165, 13,0.14)]"
+    <div className="relative group flex items-center gap-3 rounded-2xl border border-[#f6a50d]/15 bg-white/[0.03] px-4 py-3 transition-all duration-400 hover:border-[#f6a50d]/25 hover:bg-white/[0.05] focus-within:-translate-y-px focus-within:shadow-[0_4px_24px_rgba(246,165,13,0.14)]"
       style={{ borderColor: undefined }}
     >
       <Lock className="h-4 w-4 shrink-0 text-[#4b5563] transition-colors duration-400 group-focus-within:text-[#f6a50d]" />
@@ -245,7 +245,7 @@ export function AuthForm() {
               transition={{ duration: 0.28, ease: [0.04, 0.62, 0.23, 0.98] }}
             >
               <label className="mb-2 block text-xs font-semibold text-[#8b8f9a]">Full name</label>
-              <div className="group flex items-center gap-3 rounded-2xl border border-[#f6a50d]/15 bg-white/[0.03] px-4 py-3 transition-all duration-300 hover:border-[#f6a50d]/25 hover:bg-white/[0.05] focus-within:-translate-y-px focus-within:shadow-[0_4px_24px_rgba(246, 165, 13,0.14)]">
+              <div className="group flex items-center gap-3 rounded-2xl border border-[#f6a50d]/15 bg-white/[0.03] px-4 py-3 transition-all duration-300 hover:border-[#f6a50d]/25 hover:bg-white/[0.05] focus-within:-translate-y-px focus-within:shadow-[0_4px_24px_rgba(246,165,13,0.14)]">
                 <UserPlus className="h-4 w-4 shrink-0 text-[#4b5563] transition-colors duration-300 group-focus-within:text-[#f6a50d]" />
                 <input
                   value={fullName}
@@ -262,7 +262,7 @@ export function AuthForm() {
         {/* Email */}
         <motion.div layout="position" initial={false}>
           <label className="mb-2 block text-xs font-semibold text-[#8b8f9a]">Email address</label>
-          <div className="group flex items-center gap-3 rounded-2xl border border-[#f6a50d]/15 bg-white/[0.03] px-4 py-3 transition-all duration-300 hover:border-[#f6a50d]/25 hover:bg-white/[0.05] focus-within:-translate-y-px focus-within:shadow-[0_4px_24px_rgba(246, 165, 13,0.14)]">
+          <div className="group flex items-center gap-3 rounded-2xl border border-[#f6a50d]/15 bg-white/[0.03] px-4 py-3 transition-all duration-300 hover:border-[#f6a50d]/25 hover:bg-white/[0.05] focus-within:-translate-y-px focus-within:shadow-[0_4px_24px_rgba(246,165,13,0.14)]">
             <Mail className="h-4 w-4 shrink-0 text-[#4b5563] transition-colors duration-300 group-focus-within:text-[#f6a50d]" />
             <input
               type="email"
@@ -363,7 +363,7 @@ export function AuthForm() {
             }}
           >
             {/* Sheen */}
-            <div className="absolute inset-0 bg-gradient-to-r from-white/0 via-white/20 to-white/0 -translate-x-full group-hover:translate-x-full transition-transform duration-700" />
+            <div className="absolute inset-0 bg-linear-to-r from-white/0 via-white/20 to-white/0 -translate-x-full group-hover:translate-x-full transition-transform duration-700" />
             <span className="relative flex items-center justify-center gap-2">
               {busy ? (
                 <>

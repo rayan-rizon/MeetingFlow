@@ -6,8 +6,16 @@ export default function robots(): MetadataRoute.Robots {
     rules: [
       {
         userAgent: "*",
-        allow: ["/", "/pricing"],
-        disallow: ["/dashboard", "/auth", "/reset-password", "/api"],
+        allow: "/",
+        // Everything behind auth, plus the admin panel and API surface.
+        disallow: [
+          "/dashboard",
+          "/admin",
+          "/api",
+          "/auth",
+          "/sign-in",
+          "/reset-password",
+        ],
       },
     ],
     sitemap: `${appConfig.siteUrl}/sitemap.xml`,

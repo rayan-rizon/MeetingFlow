@@ -1,0 +1,44 @@
+import { NextResponse } from "next/server";
+import { createClient } from "@/lib/supabase/server";
+
+/**
+ * Deletes the caller's own account.
+ *
+ * The work happens in the `delete_own_account` SECURITY DEFINER function, which
+ * removes the `auth.users` row; every user-owned table cascades from it. Doing
+ * it this way means the web app never needs a service-role key in its
+ * environment, and the function can only ever act on `auth.uid()`.
+ */
+export async function POST() {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const { error } = await supabase.rpc("delete_own_account");
+
+  if (error) {
+    // 42883 = undefined_function: the migration has not been applied yet.
+    if (error.code === "42883") {
+      return NextResponse.json(
+        {
+          error:
+            "Account deletion is not enabled on this environment yet. Contact support.",
+        },
+        { status: 501 },
+      );
+    }
+    return NextResponse.json(
+      { error: error.message || "Could not delete the account." },
+      { status: 400 },
+    );
+  }
+
+  await supabase.auth.signOut();
+
+  return NextResponse.json({ ok: true });
+}

@@ -1,8 +1,6 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "@/app/globals.css";
-import { TopNav } from "@/components/app/top-nav";
-import { PageTransition } from "@/components/app/page-transition";
-import { createClient } from "@/lib/supabase/server";
+import { fontClassNames } from "@/lib/fonts";
 import { appConfig } from "@/lib/config";
 
 export const metadata: Metadata = {
@@ -55,52 +53,50 @@ export const metadata: Metadata = {
       "AI-powered live transcription and response suggestions for interviews, sales calls, pitches, and board meetings.",
     images: ["/icon.png"],
   },
-  other: {
-    preconnect: "https://images.unsplash.com",
-    "dns-prefetch": "https://images.unsplash.com",
+};
+
+export const viewport: Viewport = {
+  themeColor: "#07070a",
+  colorScheme: "dark",
+};
+
+const softwareJsonLd = {
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  name: appConfig.name,
+  applicationCategory: "BusinessApplication",
+  operatingSystem: "macOS, Windows",
+  description:
+    "Real-time AI meeting assistant with live transcription, contextual response suggestions, account management, billing, and desktop downloads.",
+  url: appConfig.siteUrl,
+  offers: {
+    "@type": "AggregateOffer",
+    lowPrice: "0",
+    highPrice: "19.99",
+    priceCurrency: "USD",
+    offerCount: 4,
+    availability: "https://schema.org/InStock",
   },
 };
 
-export default async function RootLayout({
-  children
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
-  const supabase = await createClient();
-  const {
-    data: { user }
-  } = await supabase.auth.getUser();
-  const softwareJsonLd = {
-    "@context": "https://schema.org",
-    "@type": "SoftwareApplication",
-    name: appConfig.name,
-    applicationCategory: "BusinessApplication",
-    operatingSystem: "macOS, Windows",
-    description:
-      "Real-time AI meeting assistant with live transcription, contextual response suggestions, account management, billing, and desktop downloads.",
-    url: appConfig.siteUrl,
-    offers: {
-      "@type": "AggregateOffer",
-      lowPrice: "0",
-      highPrice: "19.99",
-      priceCurrency: "USD",
-      offerCount: 4,
-      availability: "https://schema.org/InStock",
-    },
-  };
-
+export default function RootLayout({
+  children,
+}: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en">
-      <body className="min-h-screen bg-graphite font-sans text-white antialiased overflow-x-hidden">
+    <html lang="en" className={fontClassNames} suppressHydrationWarning>
+      <body className="min-h-screen overflow-x-hidden bg-surface-base font-sans text-ink-primary antialiased">
         <script
           type="application/ld+json"
           suppressHydrationWarning
           dangerouslySetInnerHTML={{ __html: JSON.stringify(softwareJsonLd) }}
         />
-        <TopNav isAuthenticated={Boolean(user)} />
-        <PageTransition>
-          {children}
-        </PageTransition>
+        <a
+          href="#main"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-100 focus:rounded-lg focus:bg-brand-400 focus:px-4 focus:py-2 focus:text-sm focus:font-bold focus:text-brand-fg"
+        >
+          Skip to content
+        </a>
+        {children}
       </body>
     </html>
   );

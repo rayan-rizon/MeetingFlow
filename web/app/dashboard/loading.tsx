@@ -1,13 +1,48 @@
-export default function AppLoading() {
+/**
+ * Structural skeleton: same grid as the overview, so the layout does not jump
+ * when the real content resolves.
+ */
+export default function DashboardLoading() {
   return (
-    <div className="flex h-[50vh] flex-col items-center justify-center space-y-4">
-      <div className="relative h-12 w-12 h-12">
-        <div className="absolute inset-0 animate-ping rounded-full bg-ember-400/20" />
-        <div className="relative h-12 w-12 animate-pulse rounded-full border-2 border-ember-300/40 bg-ember-400/10 shadow-[0_0_20px_rgba(251,191,36,0.2)]" />
+    <div className="space-y-10" aria-busy="true" aria-live="polite">
+      <span className="sr-only">Loading your workspace…</span>
+
+      <div className="space-y-3">
+        <div className="skeleton h-3 w-40 rounded" />
+        <div className="skeleton h-8 w-64 rounded-lg" />
+        <div className="skeleton h-4 w-80 rounded" />
       </div>
-      <p className="animate-pulse text-sm font-medium uppercase tracking-[0.25em] text-slate-400">
-        Loading workspace...
-      </p>
+
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="mf-card p-5">
+            <div className="skeleton h-3 w-20 rounded" />
+            <div className="skeleton mt-4 h-8 w-24 rounded-lg" />
+            <div className="skeleton mt-3 h-3 w-28 rounded" />
+          </div>
+        ))}
+      </div>
+
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="space-y-6">
+          <div className="mf-panel h-56 p-6">
+            <div className="skeleton h-3 w-24 rounded" />
+            <div className="skeleton mt-4 h-6 w-48 rounded" />
+          </div>
+          <div className="mf-panel h-72 p-6">
+            <div className="skeleton h-3 w-24 rounded" />
+            <div className="mt-6 space-y-3">
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} className="skeleton h-12 rounded-xl" />
+              ))}
+            </div>
+          </div>
+        </div>
+        <div className="space-y-6">
+          <div className="mf-card h-60" />
+          <div className="mf-card h-44" />
+        </div>
+      </div>
     </div>
   );
 }

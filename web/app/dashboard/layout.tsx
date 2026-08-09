@@ -1,27 +1,43 @@
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
-import { Footer } from "@/components/landing-primary/Footer";
+import { AppShell } from "@/components/app/app-shell";
+import {
+  displayName,
+  getAccountSnapshot,
+  initialsFor,
+} from "@/lib/account";
+import { getPrimaryDownloadHref } from "@/lib/downloads";
 
-export default async function AppLayout({
-  children
+export default async function DashboardLayout({
+  children,
 }: {
   children: React.ReactNode;
 }) {
-  const supabase = await createClient();
-  const {
-    data: { user }
-  } = await supabase.auth.getUser();
+  const snapshot = await getAccountSnapshot();
 
-  if (!user) {
+  if (!snapshot) {
     redirect("/sign-in?next=/dashboard");
   }
 
+  const { user, plan, subscription, usage, isAdmin } = snapshot;
+
   return (
-    <>
-      <main className="mx-auto max-w-7xl px-6 py-10 md:px-10 lg:px-12">
-        {children}
-      </main>
-      <Footer />
-    </>
+    <AppShell
+      user={{
+        name: displayName(user),
+        email: user.email ?? "",
+        initials: initialsFor(user),
+      }}
+      plan={{
+        name: plan?.name ?? "Free",
+        planId: subscription?.plan_id ?? "free",
+        isPaid: (plan?.price_usd_cents ?? 0) > 0,
+        creditsUsed: usage?.total_credits ?? 0,
+        creditLimit: plan?.credit_limit ?? 0,
+      }}
+      isAdmin={isAdmin}
+      downloadHref={getPrimaryDownloadHref()}
+    >
+      {children}
+    </AppShell>
   );
 }

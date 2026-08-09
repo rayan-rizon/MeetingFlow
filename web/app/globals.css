@@ -1,133 +1,414 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
 
+/* ==========================================================================
+   Meeting Flow — design tokens (Tailwind v4, CSS-first config)
+   Single source of truth for colour, type, elevation and motion.
+   The desktop app's `Color.brandOrange` (#f6a50d) is the one accent in the
+   entire product; everything else is a warm neutral ramp or a status colour.
+   Every token below also generates its Tailwind utility (`bg-brand-400`,
+   `text-ink-secondary`, `shadow-panel`, `font-display`, …).
+   ========================================================================== */
+
+@theme {
+  /* ── Type ─────────────────────────────────────────────────────────────────
+     The *-face variables are injected by next/font in app/layout.tsx.        */
+  --font-display: var(--font-display-face), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-body-face), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-mono-face), ui-monospace, SFMono-Regular, monospace;
+
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
+  --text-2xs--letter-spacing: 0.04em;
+
+  /* ── Brand ramp ───────────────────────────────────────────────────────── */
+  --color-brand-50: #fff8ea;
+  --color-brand-100: #ffedc9;
+  --color-brand-200: #fdd88b;
+  --color-brand-300: #fbc04a;
+  --color-brand-400: #f6a50d; /* canonical — matches macOS Color.brandOrange */
+  --color-brand-500: #d98a06;
+  --color-brand-600: #b06d05;
+  --color-brand-700: #8a5404;
+  --color-brand-800: #5c3803;
+  --color-brand: var(--color-brand-400);
+  --color-brand-fg: #1a1000; /* text that sits on top of a brand fill */
+
+  /* ── Surfaces: warm-tinted near-blacks so amber sits naturally on them ─── */
+  --color-surface-base: #07070a;
+  --color-surface-sunken: #050507;
+  --color-surface-raised: #0d0d11;
+  --color-surface-overlay: #131318;
+  --color-surface-elevated: #1a1a21;
+
+  /* ── Hairlines ────────────────────────────────────────────────────────── */
+  --color-hairline-subtle: --alpha(#ffffff / 6%);
+  --color-hairline: --alpha(#ffffff / 10%);
+  --color-hairline-strong: --alpha(#ffffff / 16%);
+
+  /* ── Text ramp ────────────────────────────────────────────────────────── */
+  --color-ink: #f5f5f7;
+  --color-ink-secondary: #a5a5b0;
+  --color-ink-tertiary: #74747f;
+  --color-ink-faint: #4f4f59;
+
+  /* ── Status. Used for state only, never decoration. ───────────────────── */
+  --color-ok: #34d399;
+  --color-ok-dim: --alpha(#34d399 / 12%);
+  --color-warn: #fbbf24;
+  --color-warn-dim: --alpha(#fbbf24 / 12%);
+  --color-danger: #f87171;
+  --color-danger-dim: --alpha(#f87171 / 12%);
+  --color-info: #7dd3fc;
+  --color-info-dim: --alpha(#7dd3fc / 12%);
+
+  /* ── Back-compat aliases so pre-existing `ember-*` / `graphite` classes
+        keep resolving to the canonical palette. ──────────────────────────── */
+  --color-ember-100: var(--color-brand-100);
+  --color-ember-200: var(--color-brand-200);
+  --color-ember-300: var(--color-brand-400);
+  --color-ember-400: var(--color-brand-400);
+  --color-ember-500: var(--color-brand-500);
+  --color-ember: var(--color-brand-400);
+  --color-graphite: var(--color-surface-base);
+
+  /* ── Elevation ────────────────────────────────────────────────────────── */
+  --shadow-card: 0 1px 0 0 rgb(255 255 255 / 0.04) inset,
+    0 8px 24px -12px rgb(0 0 0 / 0.8);
+  --shadow-panel: 0 1px 0 0 rgb(255 255 255 / 0.05) inset,
+    0 24px 60px -24px rgb(0 0 0 / 0.9);
+  --shadow-pop: 0 1px 0 0 rgb(255 255 255 / 0.06) inset,
+    0 40px 100px -32px rgb(0 0 0 / 0.95);
+  --shadow-glow-brand: 0 0 0 1px rgb(246 165 13 / 0.28),
+    0 12px 40px -12px rgb(246 165 13 / 0.45);
+  --shadow-halo: 0 0 0 1px rgb(255 255 255 / 0.05),
+    0 25px 60px -15px rgb(0 0 0 / 0.6);
+
+  /* ── Radius ───────────────────────────────────────────────────────────── */
+  --radius-4xl: 2rem;
+  --radius-5xl: 2.5rem;
+
+  /* ── Motion ───────────────────────────────────────────────────────────── */
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --animate-float: mf-float 9s ease-in-out infinite;
+  --animate-float-slow: mf-float-slow 11s ease-in-out infinite;
+  /* `both` rather than `forwards`: these are used with an animation-delay, and
+     the element must stay hidden during the delay, not flash in first. */
+  --animate-rise: mf-rise 0.7s var(--ease-out-quint) both;
+  --animate-fade: mf-fade 0.6s ease both;
+  --animate-pulse-ring: mf-pulse-ring 2s var(--ease-out-expo) infinite;
+  --animate-shimmer: mf-shimmer 1.6s infinite;
+  --animate-marquee: mf-marquee 32s linear infinite;
+
+  @keyframes mf-float {
+    0%,
+    100% {
+      transform: translate3d(0, 0, 0) scale(1);
+      opacity: 0.75;
+    }
+    50% {
+      transform: translate3d(0, -18px, 0) scale(1.06);
+      opacity: 1;
+    }
+  }
+  @keyframes mf-float-slow {
+    0%,
+    100% {
+      transform: translate3d(0, 0, 0) scale(1);
+      opacity: 0.6;
+    }
+    50% {
+      transform: translate3d(0, 16px, 0) scale(1.08);
+      opacity: 0.9;
+    }
+  }
+  @keyframes mf-rise {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 24px, 0);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+  }
+  @keyframes mf-fade {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes mf-pulse-ring {
+    0% {
+      transform: scale(0.85);
+      opacity: 0.7;
+    }
+    70%,
+    100% {
+      transform: scale(2.2);
+      opacity: 0;
+    }
+  }
+  @keyframes mf-shimmer {
+    100% {
+      transform: translateX(100%);
+    }
+  }
+  @keyframes mf-marquee {
+    from {
+      transform: translateX(0);
+    }
+    to {
+      transform: translateX(-50%);
+    }
+  }
+}
+
+/* Non-utility custom properties: layout metrics and raw channel values that
+   are consumed inside colour-mix()/rgb() expressions rather than as classes. */
 :root {
-  color-scheme: dark;
-  --font-display: "Avenir Next", "Segoe UI", "Inter", sans-serif;
-  --font-body: "Avenir Next", "Segoe UI", "Inter", sans-serif;
-  --brand: #f6a50d;
-  --brand-dim: rgba(246, 165, 13, 0.12);
-  --brand-glow: rgba(246, 165, 13, 0.32);
-  --obsidian-950: #050505;
-  --obsidian-900: #080808;
-  --obsidian-850: #111213;
-  --gilt-400: #f6a50d;
-  --gilt-500: #d97706;
-  --display-large: 3.5rem;
-  --display-medium: 2.75rem;
-  --display-small: 2.25rem;
-  --headline-large: 2rem;
-  --headline-medium: 1.75rem;
-  --headline-small: 1.5rem;
-  --title-large: 1.375rem;
-  --title-medium: 1rem;
-  --title-small: 0.875rem;
-  --body-large: 1rem;
-  --body-medium: 0.875rem;
-  --body-small: 0.75rem;
-  --label-large: 0.875rem;
-  --label-medium: 0.75rem;
-  --label-small: 0.6875rem;
+  --brand-rgb: 246 165 13;
+  --nav-height: 68px;
+  --sidebar-width: 264px;
+  --dur-fast: 140ms;
+  --dur-base: 240ms;
+  --dur-slow: 480ms;
 }
 
-html {
-  scroll-behavior: smooth;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+/* ==========================================================================
+   Base
+   ========================================================================== */
+
+@layer base {
+  html {
+    color-scheme: dark;
+    scroll-behavior: smooth;
+    scroll-padding-top: calc(var(--nav-height) + 2rem);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    scrollbar-color: rgb(255 255 255 / 0.14) transparent;
+  }
+
+  body {
+    background-color: var(--color-surface-base);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+  }
+
+  /* v4 resets border-color to currentColor; restore a sane hairline default
+     so `border` on its own never paints a bright 1px outline. */
+  *,
+  ::after,
+  ::before {
+    border-color: var(--color-hairline-subtle);
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: var(--font-display);
+    font-weight: 700;
+    letter-spacing: -0.022em;
+  }
+
+  ::selection {
+    background: rgb(var(--brand-rgb) / 0.32);
+    color: var(--color-brand-50);
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgb(255 255 255 / 0.1);
+    border: 3px solid transparent;
+    border-radius: 99px;
+    background-clip: padding-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgb(255 255 255 / 0.2);
+    border: 3px solid transparent;
+    background-clip: padding-box;
+  }
+
+  /* One consistent, always-visible focus ring for keyboard users. */
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--color-brand-400);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
 }
 
-body {
-  background:
-    radial-gradient(circle at 16% 8%, rgba(242, 202, 80, 0.12), transparent 38%),
-    radial-gradient(circle at 82% 18%, rgba(246, 165, 13, 0.1), transparent 34%),
-    linear-gradient(160deg, var(--obsidian-950), var(--obsidian-900) 46%, var(--obsidian-850));
+/* ==========================================================================
+   Component primitives — every surface in the product resolves to one of these
+   ========================================================================== */
+
+@layer components {
+  .mf-card {
+    background: var(--color-surface-raised);
+    border: 1px solid var(--color-hairline-subtle);
+    border-radius: 1rem;
+    box-shadow: var(--shadow-card);
+  }
+
+  .mf-panel {
+    background: linear-gradient(
+      160deg,
+      var(--color-surface-overlay),
+      var(--color-surface-raised)
+    );
+    border: 1px solid var(--color-hairline);
+    border-radius: 1.25rem;
+    box-shadow: var(--shadow-panel);
+  }
+
+  /* Keyboard chip, matching the desktop toolbar's shortcut hints. */
+  .mf-kbd {
+    display: inline-flex;
+    height: 1.25rem;
+    min-width: 1.25rem;
+    align-items: center;
+    justify-content: center;
+    border-radius: 5px;
+    border: 1px solid var(--color-hairline);
+    background: rgb(255 255 255 / 0.07);
+    padding-inline: 0.3rem;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--color-ink-secondary);
+  }
+
+  /* Section eyebrow, shared by marketing, app and admin. */
+  .mf-eyebrow {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--color-ink-tertiary);
+  }
 }
 
-@keyframes ambient-float {
+/* ==========================================================================
+   Custom utilities
+   ========================================================================== */
+
+/* Every number in the product is tabular so columns align and values do not
+   jitter while they count up. */
+@utility tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+/* Signature background texture: a fine dot lattice. */
+@utility bg-lattice {
+  background-image: radial-gradient(
+    circle at 1px 1px,
+    rgb(255 255 255 / 0.045) 1px,
+    transparent 0
+  );
+  background-size: 32px 32px;
+}
+
+@utility bg-lattice-brand {
+  background-image: radial-gradient(
+    circle at 1px 1px,
+    rgb(var(--brand-rgb) / 0.1) 1px,
+    transparent 0
+  );
+  background-size: 36px 36px;
+}
+
+/* Film grain on hero-scale surfaces — kills gradient banding on wide gradients. */
+@utility bg-grain {
+  position: relative;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.035;
+    mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+}
+
+@utility text-gradient-brand {
+  background: linear-gradient(
+    135deg,
+    var(--color-brand-200) 0%,
+    var(--color-brand-400) 48%,
+    var(--color-brand-600) 100%
+  );
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+}
+
+/* One skeleton implementation for every loading state in the product. */
+@utility skeleton {
+  position: relative;
+  overflow: hidden;
+  background: rgb(255 255 255 / 0.04);
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(
+      90deg,
+      transparent,
+      rgb(255 255 255 / 0.06),
+      transparent
+    );
+    animation: var(--animate-shimmer);
+  }
+}
+
+/* Edge fade for horizontally scrolling rails. */
+@utility mask-rail {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black 8%,
+    black 92%,
+    transparent
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@keyframes mf-hero-bounce {
   0%,
+  60%,
   100% {
-    transform: translate3d(0, 0, 0) scale(1);
-    opacity: 0.75;
+    transform: translateY(0);
   }
-  50% {
-    transform: translate3d(0, -18px, 0) scale(1.06);
-    opacity: 1;
+  30% {
+    transform: translateY(-5px);
   }
-}
-
-@keyframes ambient-float-delayed {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0) scale(1);
-    opacity: 0.6;
-  }
-  50% {
-    transform: translate3d(0, 16px, 0) scale(1.08);
-    opacity: 0.9;
-  }
-}
-
-@keyframes fade-up-soft {
-  0% {
-    opacity: 0;
-    transform: translate3d(0, 24px, 0);
-  }
-  100% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-@keyframes fade-in-soft {
-  0% {
-    opacity: 0;
-  }
-  100% {
-    opacity: 1;
-  }
-}
-
-@layer utilities {
-  .shadow-halo {
-    box-shadow:
-      0 0 0 1px rgba(255, 255, 255, 0.05),
-      0 25px 60px -15px rgba(0, 0, 0, 0.6),
-      0 0 40px rgba(251, 191, 36, 0.03);
-  }
-
-  .shadow-panel {
-    box-shadow:
-      0 0 0 1px rgba(255, 255, 255, 0.05),
-      0 12px 30px -10px rgba(0, 0, 0, 0.5);
-  }
-
-  .bg-radial-grid {
-    background-image:
-      radial-gradient(circle at center, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
-    background-size: 24px 24px;
-  }
-
-  .animate-ambient-float {
-    animation: ambient-float 9s ease-in-out infinite;
-  }
-
-  .animate-ambient-float-delayed {
-    animation: ambient-float-delayed 11s ease-in-out infinite;
-  }
-
-  .animate-fade-up-soft {
-    opacity: 0;
-    animation: fade-up-soft 0.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-  }
-
-  .animate-fade-in-soft {
-    opacity: 0;
-    animation: fade-in-soft 0.75s ease forwards;
-  }
-}
-
-::selection {
-  background: rgba(251, 191, 36, 0.35);
-  color: #fff6ed;
 }

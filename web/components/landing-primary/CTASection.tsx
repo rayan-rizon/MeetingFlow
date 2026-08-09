@@ -1,157 +1,62 @@
 import Link from "next/link";
-import { motion, useInView } from "framer-motion";
-import { useRef } from "react";
 import { ArrowRight } from "lucide-react";
-import { SectionBadge } from "./SectionBadge";
+import { AppleIcon, WindowsIcon } from "@/components/ui/platform-icons";
+import { getReleases } from "@/lib/downloads";
 
 export function CTASection() {
-  const ref = useRef(null);
-  const inView = useInView(ref, { once: true });
+  const releases = getReleases().filter((release) => release.id !== "linux");
 
   return (
-    <section className="py-12 px-6 bg-[#0a0a0a] relative overflow-hidden">
-      {/* Animated abstract background */}
-      <motion.div
-        animate={{ 
-          rotate: [0, 360], 
-          scale: [1, 1.2, 1] 
-        }}
-        transition={{ 
-          duration: 30, 
-          repeat: Infinity, 
-          ease: "linear" 
-        }}
-        className="absolute -top-[50%] -left-[10%] w-[120%] h-[200%] pointer-events-none opacity-20"
-        style={{
-          background: "radial-gradient(ellipse at center, rgba(246, 165, 13,0.15) 0%, transparent 50%)",
-        }}
-      />
-      <div
-        className="absolute inset-0 pointer-events-none opacity-[0.03]"
-        style={{
-          backgroundImage: `url("https://images.unsplash.com/photo-1767479524565-b1b78fa2bd24?w=1080&h=1080&fit=crop")`,
-          backgroundSize: "cover",
-          backgroundPosition: "center",
-          mixBlendMode: "overlay"
-        }}
-      />
-      <div
-        className="absolute inset-0 pointer-events-none opacity-20"
-        style={{
-          backgroundImage: `radial-gradient(circle at 1px 1px, rgba(246, 165, 13,0.15) 1px, transparent 0)`,
-          backgroundSize: "32px 32px",
-        }}
-      />
+    <section className="relative isolate overflow-hidden bg-grain px-6 py-28 md:px-10">
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
+        <div className="absolute left-1/2 top-1/2 h-[460px] w-[900px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgb(246_165_13/0.16),transparent_68%)]" />
+        <div className="absolute inset-0 bg-lattice-brand opacity-40" />
+      </div>
 
-      <div className="max-w-5xl mx-auto text-center relative z-10">
-        <motion.div
-          ref={ref}
-          initial={{ opacity: 0, y: 50, scale: 0.95 }}
-          animate={inView ? { opacity: 1, y: 0, scale: 1 } : {}}
-          transition={{ duration: 0.8, ease: "easeOut" }}
-          className="bg-gradient-to-b from-[#111] to-[#0a0a0a] border border-[#f6a50d]/20 py-8 px-6 md:py-10 md:px-12 rounded-[2rem] shadow-[0_20px_80px_rgba(246, 165, 13,0.08)] relative overflow-hidden"
-        >
-          {/* Top edge highlight */}
-          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-1/2 h-1 bg-gradient-to-r from-transparent via-[#f6a50d] to-transparent opacity-50" />
+      <div className="mx-auto flex max-w-2xl flex-col items-center text-center">
+        <h2 className="font-display text-[clamp(2rem,5vw,3.25rem)] leading-[1.06] font-extrabold tracking-tight text-ink">
+          Your next meeting is
+          <br />
+          <span className="text-gradient-brand">already on the calendar.</span>
+        </h2>
+        <p className="mt-5 max-w-lg text-[15px] leading-relaxed text-ink-secondary">
+          Install it, paste your resume, and let the free tier prove itself on a
+          real call. No card, no trial timer.
+        </p>
 
-          <div className="mb-4 flex justify-center">
-            <SectionBadge>Available now on macOS</SectionBadge>
-          </div>
+        <div className="mt-9 flex flex-col gap-3 sm:flex-row">
+          {releases.map((release) => {
+            const Icon = release.id === "mac" ? AppleIcon : WindowsIcon;
+            const live = release.status === "live";
 
-          <h2
-            className="text-white mb-3"
-            style={{
-              fontWeight: 900,
-              fontSize: 'clamp(1.8rem, 4.5vw, 2.8rem)',
-              lineHeight: 1.15,
-              letterSpacing: '-0.02em'
-            }}
-          >
-            Your next meeting could{" "}
-            <br className="hidden sm:block" />
-            <span
-              style={{
-                background: "linear-gradient(135deg, #ffd9a0 0%, #f6a50d 50%, #c47f06 100%)",
-                WebkitBackgroundClip: "text",
-                WebkitTextFillColor: "transparent",
-                backgroundClip: "text",
-              }}
-            >
-              change everything.
-            </span>
-          </h2>
-
-          <p
-            className="text-[#9ca3af] mb-4 mx-auto"
-            style={{
-              fontSize: 'clamp(0.85rem, 1.8vw, 0.925rem)',
-              lineHeight: 1.5,
-              letterSpacing: '0.01em',
-              maxWidth: "520px",
-            }}
-          >
-            Use MeetingFlow to stay focused, respond with context, and review what was actually said.
-            Start free — no credit card required.
-          </p>
-
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-5">
-            <Link
-              href="/sign-in"
-              className="group relative flex items-center justify-center gap-2.5 w-full sm:w-auto px-4 py-2 rounded-xl text-[#1a0f00] overflow-hidden transition-transform hover:scale-105 active:scale-95"
-              style={{
-                background: "linear-gradient(135deg, #f6a50d 0%, #c47f06 100%)",
-                fontWeight: 700,
-                fontSize: 'var(--body-large)',
-                boxShadow: "0 10px 30px rgba(246, 165, 13,0.25)",
-              }}
-            >
-              <div className="absolute inset-0 bg-white/20 translate-y-full group-hover:translate-y-0 transition-transform duration-300" />
-              <span className="relative z-10">Create Free Account</span>
-              <ArrowRight size={18} className="relative z-10 transition-transform group-hover:translate-x-1" />
-            </Link>
-          </div>
-          
-          <div
-            className="text-[#6b7280] mt-2.5"
-            style={{ fontSize: 'var(--label-medium)', fontWeight: 600, letterSpacing: '0.05em' }}
-          >
-            macOS 13+ · 7-day trial · No card needed
-          </div>
-
-          {/* Stats row */}
-          <div className="mt-5 grid grid-cols-1 sm:grid-cols-3 gap-4 border-t border-[#f6a50d]/10 pt-4">
-            {[
-              { value: "2", label: "Source-Aware Audio Channels" },
-              { value: "Live", label: "Streaming Transcription" },
-              { value: "macOS + Windows", label: "Desktop Support" },
-            ].map((stat, i) => (
-              <motion.div 
-                key={stat.label} 
-                initial={{ opacity: 0, y: 15 }}
-                animate={inView ? { opacity: 1, y: 0 } : {}}
-                transition={{ delay: 0.3 + (i * 0.08), duration: 0.4 }}
-                className="text-center"
+            return live ? (
+              <a
+                key={release.id}
+                href={release.href}
+                className="inline-flex h-12 items-center gap-2.5 rounded-full bg-brand-400 px-6 text-[14px] font-bold text-brand-fg transition-transform duration-300 hover:scale-[1.02] active:scale-[0.98]"
               >
-                <div
-                  className="text-white mb-0.5 tracking-tight drop-shadow-[0_0_10px_rgba(246, 165, 13,0.2)]"
-                  style={{
-                    fontFamily: "var(--font-display)",
-                    fontWeight: 800,
-                    fontSize: "clamp(1.4rem, 2.5vw, 1.8rem)",
-                  }}
-                >
-                  {stat.value}
-                </div>
-                <div
-                  className="text-[#f6a50d] text-[10px] font-semibold uppercase tracking-widest opacity-90"
-                  style={{ fontFamily: "var(--font-body)" }}
-                >
-                  {stat.label}
-                </div>
-              </motion.div>
-            ))}
-          </div>
-        </motion.div>
+                <Icon size={17} />
+                Download for {release.name}
+              </a>
+            ) : (
+              <span
+                key={release.id}
+                className="inline-flex h-12 cursor-default items-center gap-2.5 rounded-full border border-hairline bg-white/[0.03] px-6 text-[14px] font-semibold text-ink-faint"
+              >
+                <Icon size={17} />
+                {release.name} soon
+              </span>
+            );
+          })}
+        </div>
+
+        <Link
+          href="/pricing"
+          className="mt-7 inline-flex items-center gap-2 text-[13px] font-semibold text-ink-tertiary transition-colors hover:text-brand-300"
+        >
+          See what the paid plans add
+          <ArrowRight className="size-3.5" />
+        </Link>
       </div>
     </section>
   );

@@ -38,7 +38,7 @@ export default function Error({
 
         {process.env.NODE_ENV === 'development' && (
           <div className="mt-8 text-left p-4 rounded-lg bg-red-500/10 border border-red-500/20">
-            <p className="text-xs font-mono text-red-400 break-words">
+            <p className="text-xs font-mono text-red-400 wrap-break-word">
               {error?.stack}
             </p>
           </div>

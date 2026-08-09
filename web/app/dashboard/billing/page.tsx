@@ -1,142 +1,204 @@
-import { BillingActions } from "@/components/app/billing-actions";
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { CalendarClock, CreditCard, Receipt, TriangleAlert } from "lucide-react";
+import {
+  Card,
+  Meter,
+  Panel,
+  SectionHeader,
+  StatusPill,
+} from "@/components/ui/primitives";
+import { PlanSelector, type SelectablePlan } from "@/components/app/plan-selector";
+import {
+  formatDate,
+  formatUsd,
+  getAccountSnapshot,
+  subscriptionTone,
+} from "@/lib/account";
 import { createClient } from "@/lib/supabase/server";
 
-type Plan = {
-  id: string;
-  name: string;
-  sort_order: number;
-  price_usd_cents: number;
-  price_bdt_cents: number;
-  credit_limit: number;
-  usage_limit_minutes: number;
-  features: Record<string, boolean> | null;
+export const metadata: Metadata = {
+  title: "Billing",
+  robots: { index: false, follow: false },
 };
 
-function formatPrice(cents: number): string {
-  if (cents === 0) return "Free";
-  return `$${(cents / 100).toFixed(2)}/mo`;
-}
-
 export default async function BillingPage() {
-  const supabase = await createClient();
-  const [{ data: plans }, { data: subscription }, { data: usage }] =
-    await Promise.all([
-      supabase
-        .from("subscription_plans")
-        .select("id,name,sort_order,price_usd_cents,price_bdt_cents,credit_limit,usage_limit_minutes,features")
-        .eq("is_active", true)
-        .order("sort_order"),
-      supabase
-        .from("user_subscriptions")
-        .select("plan_id,status,current_period_end,current_period_start,cancel_at_period_end")
-        .limit(1)
-        .maybeSingle(),
-      supabase
-        .from("usage_summaries")
-        .select("total_minutes,total_requests,total_credits,period_start")
-        .order("period_start", { ascending: false })
-        .limit(1)
-        .maybeSingle()
-    ]);
+  const snapshot = await getAccountSnapshot();
+  if (!snapshot) redirect("/sign-in?next=/dashboard/billing");
 
-  const typedPlans = plans as Plan[] | null;
-  const currentPlan = typedPlans?.find((p) => p.id === (subscription?.plan_id ?? "free"));
+  const { user, plan, plans, subscription, usage } = snapshot;
+
+  // Currency preference is stored on the profile by the checkout flow.
+  const supabase = await createClient();
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("currency")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  const currency = profile?.currency === "BDT" ? "BDT" : "USD";
+  const isPaid = (plan?.price_usd_cents ?? 0) > 0;
+  const cancelling = Boolean(subscription?.cancel_at_period_end);
+  const pastDue = subscription?.status === "past_due";
 
   return (
-    <div className="space-y-8">
-      <div className="grid gap-6 lg:grid-cols-2">
-        {/* Current subscription card */}
-        <div className="rounded-[1.75rem] border border-white/5 bg-white/[0.02] p-8 hover:bg-white/[0.03] transition-colors group shadow-panel">
-          <p className="text-[10px] uppercase font-black tracking-[0.2em] text-slate-500 mb-2">
-            Current subscription
-          </p>
-          <h2 className="mt-2 font-display font-medium text-4xl capitalize text-white">
-            {currentPlan?.name ?? "Free"}
-          </h2>
-          <p className="mt-1 text-sm font-semibold capitalize text-emerald-400">
-            Status: {subscription?.status ?? "active"}
-          </p>
-          {currentPlan && (
-            <p className="mt-1 text-sm text-slate-400">
-              {formatPrice(currentPlan.price_usd_cents)} &middot;{" "}
-              {currentPlan.credit_limit.toLocaleString()}{" "}
-              credits &middot; {currentPlan.usage_limit_minutes} min/mo
-            </p>
-          )}
+    <div className="space-y-6">
+      <SectionHeader
+        eyebrow="Account"
+        title="Billing"
+        description="Your plan, what you have used of it this period, and how to change it."
+      />
 
-          <div className="mt-6 grid gap-4 md:grid-cols-3">
-            <div className="rounded-2xl border border-white/10 bg-slate-950/35 p-4">
-              <p className="text-xs uppercase tracking-[0.18em] text-slate-500">
-                Minutes used
-              </p>
-              <p className="mt-2 text-xl font-semibold text-white">
-                {(usage?.total_minutes ?? 0).toFixed(1)}
-              </p>
-              {currentPlan && (
-                <p className="mt-0.5 text-xs text-slate-500">
-                  of {currentPlan.usage_limit_minutes} min
-                </p>
-              )}
-            </div>
-            <div className="rounded-2xl border border-white/10 bg-slate-950/35 p-4">
-              <p className="text-xs uppercase tracking-[0.18em] text-slate-500">
-                Requests
-              </p>
-              <p className="mt-2 text-xl font-semibold text-white">
-                {usage?.total_requests ?? 0}
-              </p>
-            </div>
-            <div className="rounded-2xl border border-white/10 bg-slate-950/35 p-4">
-              <p className="text-xs uppercase tracking-[0.18em] text-slate-500">
-                Credits used
-              </p>
-              <p className="mt-2 text-xl font-semibold text-white">
-                {Math.round(usage?.total_credits ?? 0)}
-                {currentPlan && (
-                  <span className="text-sm font-normal text-slate-400">
-                    {" "}
-                    /{" "}
-                    {currentPlan.credit_limit.toLocaleString()}
-                  </span>
-                )}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Quick Actions / Plan Summary */}
-        <div className="rounded-[1.75rem] border border-white/5 bg-white/[0.01] p-8 shadow-panel hover:bg-white/[0.02] transition-colors flex flex-col justify-between">
+      {/* Anything that needs the user's attention comes first. */}
+      {pastDue ? (
+        <div className="flex items-start gap-3 rounded-xl border border-danger/25 bg-danger-dim p-4">
+          <TriangleAlert className="mt-0.5 size-4 shrink-0 text-danger" />
           <div>
-            <p className="text-[10px] uppercase font-black tracking-[0.2em] text-slate-500 mb-4">
-              Plan Management
+            <p className="text-[13px] font-semibold text-danger">
+              Payment failed
             </p>
-            <h3 className="font-display font-medium text-2xl text-white">
-              {currentPlan && currentPlan.price_usd_cents > 0 ? "Manage your subscription" : "Upgrade your plan"}
-            </h3>
-            <p className="mt-2 text-sm text-slate-400">
-              {currentPlan && currentPlan.price_usd_cents > 0 
-                ? "View available plans below or manage your billing settings through the Stripe portal."
-                : "You're currently on the Free plan. Upgrade to unlock more credits and features."}
+            <p className="mt-1 text-[13px] text-danger/85">
+              Update your card in the Stripe portal to keep your plan active.
             </p>
-          </div>
-          <div className="mt-6 flex flex-wrap gap-3">
-            <a 
-              href="#upgrade-plans"
-              className="inline-flex items-center rounded-xl bg-ember-500 hover:bg-ember-400 px-5 py-2.5 text-xs font-bold text-slate-950 transition-colors"
-            >
-              {currentPlan && currentPlan.price_usd_cents > 0 ? "Change Plan" : "View Plans"}
-            </a>
-            <a 
-              href="#billing-portal"
-              className="inline-flex items-center rounded-xl border border-white/10 bg-transparent hover:bg-white/5 px-5 py-2.5 text-xs font-bold text-slate-200 transition-colors"
-            >
-              Billing Portal
-            </a>
           </div>
         </div>
+      ) : null}
+
+      {cancelling ? (
+        <div className="flex items-start gap-3 rounded-xl border border-warn/25 bg-warn-dim p-4">
+          <CalendarClock className="mt-0.5 size-4 shrink-0 text-warn" />
+          <div>
+            <p className="text-[13px] font-semibold text-warn">
+              Subscription ends {formatDate(subscription?.current_period_end)}
+            </p>
+            <p className="mt-1 text-[13px] text-warn/85">
+              You keep full access until then. Resubscribe any time below.
+            </p>
+          </div>
+        </div>
+      ) : null}
+
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
+        {/* Current subscription */}
+        <Panel className="p-5">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <p className="mf-eyebrow">Current plan</p>
+              <h2 className="mt-2 font-display text-3xl font-bold text-ink">
+                {plan?.name ?? "Free"}
+              </h2>
+              <p className="mt-1 text-sm text-ink-secondary">
+                {plan
+                  ? `${formatUsd(plan.price_usd_cents)}${plan.price_usd_cents > 0 ? " / month" : ""}`
+                  : "No charge"}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusPill tone={subscriptionTone(subscription?.status)}>
+                {subscription?.status ?? "active"}
+              </StatusPill>
+              {isPaid ? <StatusPill tone="neutral">{currency}</StatusPill> : null}
+            </div>
+          </div>
+
+          <div className="mt-6 grid gap-5 sm:grid-cols-2">
+            <Meter
+              label="AI credits"
+              used={usage?.total_credits ?? 0}
+              limit={plan?.credit_limit ?? 0}
+            />
+            <Meter
+              label="Runtime minutes"
+              used={usage?.total_minutes ?? 0}
+              limit={plan?.usage_limit_minutes ?? 0}
+              unit="min"
+            />
+          </div>
+
+          <dl className="mt-6 grid gap-4 border-t border-hairline-subtle pt-6 sm:grid-cols-3">
+            <div>
+              <dt className="mf-eyebrow">Period started</dt>
+              <dd className="tabular mt-1.5 text-[15px] text-ink">
+                {formatDate(subscription?.current_period_start)}
+              </dd>
+            </div>
+            <div>
+              <dt className="mf-eyebrow">
+                {cancelling ? "Access ends" : "Renews"}
+              </dt>
+              <dd className="tabular mt-1.5 text-[15px] text-ink">
+                {formatDate(subscription?.current_period_end)}
+              </dd>
+            </div>
+            <div>
+              <dt className="mf-eyebrow">Requests this period</dt>
+              <dd className="tabular mt-1.5 text-[15px] text-ink">
+                {(usage?.total_requests ?? 0).toLocaleString()}
+              </dd>
+            </div>
+          </dl>
+        </Panel>
+
+        <aside className="space-y-5">
+          <Card className="p-5">
+            <div className="mb-4 flex items-center gap-2.5">
+              <span className="flex size-8 items-center justify-center rounded-lg border border-hairline-subtle bg-white/[0.03] text-ink-tertiary">
+                <CreditCard className="size-4" />
+              </span>
+              <p className="text-[13px] font-semibold text-ink">
+                Payment method
+              </p>
+            </div>
+            <p className="text-[13px] leading-relaxed text-ink-tertiary">
+              Cards, invoices and receipts live in the Stripe customer portal.
+              We never store card details.
+            </p>
+          </Card>
+
+          <Card className="p-5">
+            <div className="mb-4 flex items-center gap-2.5">
+              <span className="flex size-8 items-center justify-center rounded-lg border border-hairline-subtle bg-white/[0.03] text-ink-tertiary">
+                <Receipt className="size-4" />
+              </span>
+              <p className="text-[13px] font-semibold text-ink">
+                How credits are spent
+              </p>
+            </div>
+            <ul className="space-y-2 text-[13px] text-ink-tertiary">
+              <li className="flex justify-between gap-3">
+                <span>Fast streaming answer</span>
+                <span className="tabular text-ink-secondary">1–2</span>
+              </li>
+              <li className="flex justify-between gap-3">
+                <span>Advanced model answer</span>
+                <span className="tabular text-ink-secondary">5</span>
+              </li>
+              <li className="flex justify-between gap-3">
+                <span>Screen understanding</span>
+                <span className="tabular text-ink-secondary">3</span>
+              </li>
+              <li className="flex justify-between gap-3">
+                <span>Speech to text</span>
+                <span className="tabular text-ink-secondary">1 / min</span>
+              </li>
+            </ul>
+          </Card>
+        </aside>
       </div>
 
-      <BillingActions plans={typedPlans ?? []} currentPlanId={subscription?.plan_id ?? "free"} />
+      <section id="plans" className="space-y-5 scroll-mt-24">
+        <SectionHeader
+          eyebrow="Change plan"
+          title={isPaid ? "Move to another tier" : "Upgrade"}
+          description="Switching takes effect immediately; the remainder of your current period is prorated by Stripe."
+        />
+        <PlanSelector
+          plans={plans as SelectablePlan[]}
+          currentPlanId={subscription?.plan_id ?? "free"}
+          currency={currency}
+          hasPaidPlan={isPaid}
+        />
+      </section>
     </div>
   );
 }

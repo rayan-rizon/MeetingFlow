@@ -8,26 +8,19 @@ const webRoot = path.dirname(fileURLToPath(import.meta.url));
 const nextConfig = {
   outputFileTracingRoot: webRoot,
   transpilePackages: ["lucide-react", "framer-motion"],
-  
-  // Image optimization for external domains
+
+  // No remote image sources are used anywhere in the app — every image is
+  // either a local asset (logo, icon) or an inline SVG.
   images: {
-    remotePatterns: [
-      {
-        protocol: "https",
-        hostname: "images.unsplash.com",
-        port: "",
-        pathname: "/**",
-      },
-    ],
     formats: ["image/webp", "image/avif"],
     deviceSizes: [640, 750, 828, 1080, 1200, 1920, 2048, 3840],
     imageSizes: [16, 32, 48, 64, 96, 128, 256, 384],
   },
-  
+
   // Experimental features for performance
   experimental: {
     // Optimize package imports for better tree-shaking
-    optimizePackageImports: ["lucide-react", "framer-motion", "gsap"],
+    optimizePackageImports: ["lucide-react", "framer-motion"],
   },
   
   // Enable compression

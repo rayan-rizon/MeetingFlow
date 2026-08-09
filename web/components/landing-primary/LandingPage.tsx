@@ -1,91 +1,29 @@
-"use client";
-
-import { useEffect } from "react";
-import dynamic from "next/dynamic";
-import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { Hero } from "./Hero";
 import { LogoBar } from "./LogoBar";
-import { FeatureShowcase } from "./FeatureShowcase";
+import { HowItWorks } from "./HowItWorks";
+import { Features } from "./Features";
+import { UseCases } from "./UseCases";
+import { Pricing } from "./Pricing";
+import { CTASection } from "./CTASection";
 
-// Dynamic imports for below-fold sections (ssr:false prevents server-rendering animation-heavy components)
-const HowItWorks = dynamic(() => import("./HowItWorks").then((m) => ({ default: m.HowItWorks })), {
-  loading: () => <div className="h-96 bg-[#0a0a0a]" />,
-  ssr: false,
-});
-const Features = dynamic(() => import("./Features").then((m) => ({ default: m.Features })), {
-  loading: () => <div className="h-96 bg-[#0d0d0d]" />,
-  ssr: false,
-});
-const LiveDemo = dynamic(() => import("./LiveDemo").then((m) => ({ default: m.LiveDemo })), {
-  loading: () => <div className="h-96 bg-[#0a0a0a]" />,
-  ssr: false,
-});
-const UseCases = dynamic(() => import("./UseCases").then((m) => ({ default: m.UseCases })), {
-  loading: () => <div className="h-96 bg-[#0a0a0a]" />,
-  ssr: false,
-});
-const Pricing = dynamic(() => import("./Pricing").then((m) => ({ default: m.Pricing })), {
-  loading: () => <div className="h-96 bg-[#0d0d0d]" />,
-  ssr: false,
-});
-const CTASection = dynamic(() => import("./CTASection").then((m) => ({ default: m.CTASection })), {
-  loading: () => <div className="h-96 bg-[#0a0a0a]" />,
-  ssr: false,
-});
-const Footer = dynamic(() => import("./Footer").then((m) => ({ default: m.Footer })), {
-  loading: () => <div className="h-48 bg-[#080808]" />,
-  ssr: false,
-});
-
+/**
+ * The landing page ships as static HTML.
+ *
+ * Every section below is a server component with CSS-only motion, so the route
+ * sends no page-level JavaScript at all — the only client bundle on this URL is
+ * the site header. That is also why there are no `dynamic()` boundaries here
+ * any more: there is nothing left to defer.
+ */
 export function LandingPage() {
-  const reducedMotion = useReducedMotion();
-
-  // Lazy load GSAP only when needed
-  useEffect(() => {
-    if (typeof window === "undefined" || reducedMotion) return;
-
-    const initGSAP = async () => {
-      const gsap = (await import("gsap")).default;
-      const { ScrollTrigger } = await import("gsap/ScrollTrigger");
-      
-      gsap.registerPlugin(ScrollTrigger);
-      
-      // Configure GSAP defaults
-      gsap.config({ nullTargetWarn: false });
-      ScrollTrigger.defaults({ toggleActions: "play none none none" });
-      
-      // Refresh after fonts load
-      document.fonts.ready.then(() => ScrollTrigger.refresh());
-      
-    };
-
-    initGSAP();
-
-    return () => {
-      // Cleanup will be handled by individual components
-    };
-  }, [reducedMotion]);
-
   return (
-    <div
-      className="min-h-screen w-full scroll-smooth"
-      style={{ 
-        background: "#0a0a0a", 
-        scrollBehavior: "smooth",
-      }}
-    >
-      <main>
-        <Hero />
-        <LogoBar />
-        <HowItWorks />
-        <FeatureShowcase />
-        <Features />
-        <LiveDemo />
-        <UseCases />
-        <Pricing />
-        <CTASection />
-      </main>
-      <Footer />
-    </div>
+    <>
+      <Hero />
+      <LogoBar />
+      <HowItWorks />
+      <Features />
+      <UseCases />
+      <Pricing />
+      <CTASection />
+    </>
   );
 }

@@ -1,50 +1,54 @@
-'use client';
+"use client";
 
-import { motion } from 'framer-motion';
-import { AlertTriangle, ChevronRight } from 'lucide-react';
-import Link from 'next/link';
+import Link from "next/link";
+import { useEffect } from "react";
+import { RefreshCw, TriangleAlert } from "lucide-react";
 
-export default function Error({
+export default function DashboardError({
   error,
   reset,
 }: {
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  useEffect(() => {
+    console.error("[dashboard]", error);
+  }, [error]);
+
   return (
-    <div className="space-y-8">
-      <div className="rounded-[1.5rem] border border-white/10 bg-white/[0.02] p-8 space-y-6">
-        <motion.div
-          initial={{ opacity: 0, scale: 0.9 }}
-          animate={{ opacity: 1, scale: 1 }}
-          className="flex items-start gap-4"
-        >
-          <AlertTriangle className="h-6 w-6 text-red-400 mt-1 shrink-0" />
-          <div className="flex-1 min-w-0">
-            <h1 className="font-display text-2xl font-bold text-white mb-2">
-              Something went wrong
-            </h1>
-            <p className="text-sm text-slate-400 mb-4">
-              {error.message || 'An unexpected error occurred. Our team has been notified.'}
-            </p>
-            <div className="space-y-3 flex flex-col">
-              <button
-                onClick={reset}
-                className="inline-flex items-center gap-2 rounded-lg bg-ember-500 hover:bg-ember-400 px-5 py-3 font-semibold text-slate-950 transition-colors"
-              >
-                Try again
-                <ChevronRight className="h-4 w-4" />
-              </button>
-              <Link
-                href="/dashboard"
-                className="inline-flex items-center gap-2 text-emerald-400 hover:text-emerald-300 font-semibold transition-colors"
-              >
-                Return to dashboard
-                <ChevronRight className="h-4 w-4" />
-              </Link>
-            </div>
-          </div>
-        </motion.div>
+    <div className="mx-auto max-w-lg py-16">
+      <div className="mf-panel p-8 text-center">
+        <span className="mx-auto mb-5 flex size-11 items-center justify-center rounded-xl border border-danger/25 bg-danger-dim text-danger">
+          <TriangleAlert className="size-5" />
+        </span>
+        <h1 className="font-display text-xl font-bold text-ink">
+          This page could not load
+        </h1>
+        <p className="mt-2 text-[13px] leading-relaxed text-ink-tertiary">
+          {error.message || "An unexpected error occurred."}
+        </p>
+        {error.digest ? (
+          <p className="mt-3 font-mono text-[11px] text-ink-faint">
+            ref {error.digest}
+          </p>
+        ) : null}
+
+        <div className="mt-7 flex flex-col justify-center gap-2 sm:flex-row">
+          <button
+            type="button"
+            onClick={reset}
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-brand-400 px-5 text-[13px] font-bold text-brand-fg transition-colors hover:bg-brand-300"
+          >
+            <RefreshCw className="size-4" />
+            Try again
+          </button>
+          <Link
+            href="/dashboard"
+            className="inline-flex h-10 items-center justify-center rounded-xl border border-hairline bg-white/[0.04] px-5 text-[13px] font-semibold text-ink transition-colors hover:bg-white/[0.08]"
+          >
+            Back to overview
+          </Link>
+        </div>
       </div>
     </div>
   );

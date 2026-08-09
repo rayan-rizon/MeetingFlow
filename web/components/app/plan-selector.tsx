@@ -1,0 +1,261 @@
+"use client";
+
+import { useState } from "react";
+import { AlertCircle, Check, ExternalLink, Loader2, Minus } from "lucide-react";
+import { StatusPill } from "@/components/ui/primitives";
+import { annualMonthlyCents, formatMoney, planCopy, type PlanCopy } from "@/lib/plans";
+import { cn } from "@/lib/utils";
+
+export type SelectablePlan = {
+  id: string;
+  name: string;
+  price_usd_cents: number;
+  price_bdt_cents: number;
+  credit_limit: number;
+  usage_limit_minutes: number;
+};
+
+type Billing = "monthly" | "annual";
+
+export function PlanSelector({
+  plans,
+  currentPlanId,
+  currency = "USD",
+  hasPaidPlan,
+}: {
+  plans: SelectablePlan[];
+  currentPlanId: string;
+  currency?: "USD" | "BDT";
+  hasPaidPlan: boolean;
+}) {
+  const [billing, setBilling] = useState<Billing>("monthly");
+  const [pending, setPending] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const paid = plans
+    .filter((plan) => plan.price_usd_cents > 0)
+    .sort((a, b) => a.price_usd_cents - b.price_usd_cents);
+
+  async function checkout(planId: string) {
+    setPending(planId);
+    setError(null);
+    try {
+      const response = await fetch("/api/billing/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ planId, billingInterval: billing }),
+      });
+      const payload = (await response.json()) as { url?: string; error?: string };
+      if (!response.ok || !payload.url) {
+        throw new Error(payload.error ?? "Could not start checkout.");
+      }
+      window.location.assign(payload.url);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Checkout failed.");
+      setPending(null);
+    }
+  }
+
+  async function openPortal() {
+    setPending("portal");
+    setError(null);
+    try {
+      const response = await fetch("/api/billing/portal", { method: "POST" });
+      const payload = (await response.json()) as { url?: string; error?: string };
+      if (!response.ok || !payload.url) {
+        throw new Error(payload.error ?? "Could not open the billing portal.");
+      }
+      window.location.assign(payload.url);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Portal failed.");
+      setPending(null);
+    }
+  }
+
+  return (
+    <div className="space-y-5">
+      {/* Billing interval toggle */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div
+          role="radiogroup"
+          aria-label="Billing interval"
+          className="inline-flex rounded-full border border-hairline bg-white/[0.03] p-1"
+        >
+          {(["monthly", "annual"] as const).map((option) => (
+            <button
+              key={option}
+              type="button"
+              role="radio"
+              aria-checked={billing === option}
+              onClick={() => setBilling(option)}
+              className={cn(
+                "rounded-full px-4 py-1.5 text-[13px] font-semibold capitalize transition-colors",
+                billing === option
+                  ? "bg-brand-400 text-brand-fg"
+                  : "text-ink-secondary hover:text-ink",
+              )}
+            >
+              {option}
+              {option === "annual" ? (
+                <span className="ml-1.5 font-mono text-[10px] opacity-80">
+                  −20%
+                </span>
+              ) : null}
+            </button>
+          ))}
+        </div>
+
+        {hasPaidPlan ? (
+          <button
+            type="button"
+            onClick={openPortal}
+            disabled={pending !== null}
+            className="inline-flex h-10 items-center gap-2 rounded-full border border-hairline bg-white/[0.04] px-4 text-[13px] font-semibold text-ink transition-colors hover:bg-white/[0.08] disabled:opacity-60"
+          >
+            {pending === "portal" ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <ExternalLink className="size-4" />
+            )}
+            Manage in Stripe
+          </button>
+        ) : null}
+      </div>
+
+      {error ? (
+        <p
+          role="alert"
+          className="flex items-center gap-2 rounded-xl border border-danger/25 bg-danger-dim px-4 py-3 text-[13px] text-danger"
+        >
+          <AlertCircle className="size-4 shrink-0" />
+          {error}
+        </p>
+      ) : null}
+
+      <div className="grid gap-5 lg:grid-cols-3">
+        {paid.map((plan) => {
+          const copy: PlanCopy | undefined = planCopy(plan.id);
+          const isCurrent = plan.id === currentPlanId;
+          const priceCents =
+            currency === "BDT" ? plan.price_bdt_cents : plan.price_usd_cents;
+          const shown =
+            billing === "annual" ? annualMonthlyCents(priceCents) : priceCents;
+
+          return (
+            <article
+              key={plan.id}
+              className={cn(
+                "relative flex flex-col rounded-2xl border p-5 transition-colors",
+                copy?.featured
+                  ? "border-brand-400/35 bg-brand-400/[0.05]"
+                  : "border-hairline-subtle bg-white/[0.02] hover:border-hairline",
+              )}
+            >
+              {copy?.badge ? (
+                <span className="absolute -top-2.5 left-6">
+                  <StatusPill tone={copy.featured ? "brand" : "neutral"}>
+                    {copy.badge}
+                  </StatusPill>
+                </span>
+              ) : null}
+
+              <div className="flex items-start justify-between gap-3">
+                <h3 className="font-display text-xl font-bold text-ink">
+                  {plan.name}
+                </h3>
+                {isCurrent ? <StatusPill tone="ok">Current</StatusPill> : null}
+              </div>
+
+              <p className="mt-2 min-h-10 text-[13px] leading-relaxed text-ink-tertiary">
+                {copy?.tagline ?? "Higher limits for heavier weeks."}
+              </p>
+
+              <p className="mt-5 flex items-baseline gap-1.5">
+                <span className="tabular text-4xl font-bold text-ink">
+                  {formatMoney(shown, currency)}
+                </span>
+                <span className="text-[13px] text-ink-tertiary">/ month</span>
+              </p>
+              {billing === "annual" ? (
+                <p className="mt-1 text-xs text-ink-faint">
+                  Billed yearly · {formatMoney(shown * 12, currency)} up front
+                </p>
+              ) : (
+                <p className="mt-1 text-xs text-ink-faint">Billed monthly</p>
+              )}
+
+              <dl className="mt-5 grid grid-cols-2 gap-2 rounded-xl border border-hairline-subtle bg-white/[0.02] p-3">
+                <div>
+                  <dt className="mf-eyebrow">Credits</dt>
+                  <dd className="tabular mt-1 text-[15px] font-semibold text-ink">
+                    {plan.credit_limit < 0
+                      ? "∞"
+                      : plan.credit_limit.toLocaleString()}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="mf-eyebrow">Runtime</dt>
+                  <dd className="tabular mt-1 text-[15px] font-semibold text-ink">
+                    {plan.usage_limit_minutes.toLocaleString()}
+                    <span className="ml-1 font-sans text-xs font-normal text-ink-tertiary">
+                      min
+                    </span>
+                  </dd>
+                </div>
+              </dl>
+
+              <ul className="mt-5 flex-1 space-y-2.5">
+                {(copy?.features ?? []).map((feature) => (
+                  <li
+                    key={feature.label}
+                    className="flex items-start gap-2.5 text-[13px]"
+                  >
+                    {feature.included ? (
+                      <Check className="mt-0.5 size-3.5 shrink-0 text-brand-400" />
+                    ) : (
+                      <Minus className="mt-0.5 size-3.5 shrink-0 text-ink-faint" />
+                    )}
+                    <span
+                      className={
+                        feature.included ? "text-ink-secondary" : "text-ink-faint"
+                      }
+                    >
+                      {feature.label}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+
+              <button
+                type="button"
+                onClick={() => checkout(plan.id)}
+                disabled={pending !== null || isCurrent}
+                className={cn(
+                  "mt-5 inline-flex h-11 items-center justify-center gap-2 rounded-xl text-[13px] font-bold transition-colors disabled:cursor-not-allowed",
+                  isCurrent
+                    ? "border border-hairline bg-white/[0.03] text-ink-tertiary"
+                    : copy?.featured
+                      ? "bg-brand-400 text-brand-fg hover:bg-brand-300 disabled:opacity-60"
+                      : "border border-hairline bg-white/[0.05] text-ink hover:bg-white/[0.1] disabled:opacity-60",
+                )}
+              >
+                {pending === plan.id ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : null}
+                {isCurrent
+                  ? "Your current plan"
+                  : (copy?.cta ?? `Choose ${plan.name}`)}
+              </button>
+            </article>
+          );
+        })}
+      </div>
+
+      <p className="text-xs text-ink-faint">
+        Prices in {currency}. Payments and invoices are handled by Stripe; we
+        never see your card details. Cancel any time — access continues to the
+        end of the paid period.
+      </p>
+    </div>
+  );
+}

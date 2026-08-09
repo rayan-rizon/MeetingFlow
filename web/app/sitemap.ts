@@ -1,21 +1,25 @@
 import type { MetadataRoute } from "next";
 import { appConfig } from "@/lib/config";
 
-export default function sitemap(): MetadataRoute.Sitemap {
-  const updatedAt = new Date();
+/** Public routes only — anything behind auth is excluded here and in robots.ts. */
+const routes: { path: string; priority: number; changeFrequency: MetadataRoute.Sitemap[number]["changeFrequency"] }[] = [
+  { path: "", priority: 1, changeFrequency: "weekly" },
+  { path: "/download", priority: 0.9, changeFrequency: "weekly" },
+  { path: "/pricing", priority: 0.9, changeFrequency: "weekly" },
+  { path: "/changelog", priority: 0.6, changeFrequency: "weekly" },
+  { path: "/security", priority: 0.5, changeFrequency: "monthly" },
+  { path: "/contact", priority: 0.5, changeFrequency: "monthly" },
+  { path: "/privacy", priority: 0.3, changeFrequency: "yearly" },
+  { path: "/terms", priority: 0.3, changeFrequency: "yearly" },
+];
 
-  return [
-    {
-      url: appConfig.siteUrl,
-      lastModified: updatedAt,
-      changeFrequency: "weekly",
-      priority: 1,
-    },
-    {
-      url: `${appConfig.siteUrl}/pricing`,
-      lastModified: updatedAt,
-      changeFrequency: "weekly",
-      priority: 0.8,
-    },
-  ];
+export default function sitemap(): MetadataRoute.Sitemap {
+  const lastModified = new Date();
+
+  return routes.map(({ path, priority, changeFrequency }) => ({
+    url: `${appConfig.siteUrl}${path}`,
+    lastModified,
+    changeFrequency,
+    priority,
+  }));
 }
