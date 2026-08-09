@@ -62,36 +62,31 @@ pub enum QuestionCategory {
 }
 
 impl QuestionCategory {
-    pub fn display_name(&self) -> &'static str {
+    /// `(display name, serialized value)` per variant. The serialized values
+    /// must match the Swift `QuestionCategory` raw values exactly
+    /// (AppModels.swift), since they are persisted and embedded in Gemini
+    /// system prompts.
+    fn names(self) -> (&'static str, &'static str) {
         match self {
-            QuestionCategory::Behavioral => "Behavioral",
-            QuestionCategory::Technical => "Technical",
-            QuestionCategory::Situational => "Situational",
-            QuestionCategory::Competency => "Competency",
-            QuestionCategory::Roleplay => "Role-play",
-            QuestionCategory::SmallTalk => "Small Talk",
-            QuestionCategory::SystemDesign => "System Design",
-            QuestionCategory::CaseStudy => "Case Study",
-            QuestionCategory::CultureFit => "Culture Fit",
-            QuestionCategory::Unknown => "General",
+            QuestionCategory::Behavioral => ("Behavioral", "behavioral"),
+            QuestionCategory::Technical => ("Technical", "technical"),
+            QuestionCategory::Situational => ("Situational", "situational"),
+            QuestionCategory::Competency => ("Competency", "competency"),
+            QuestionCategory::Roleplay => ("Role-play", "roleplay"),
+            QuestionCategory::SmallTalk => ("Small Talk", "small_talk"),
+            QuestionCategory::SystemDesign => ("System Design", "system_design"),
+            QuestionCategory::CaseStudy => ("Case Study", "case_study"),
+            QuestionCategory::CultureFit => ("Culture Fit", "culture_fit"),
+            QuestionCategory::Unknown => ("General", "unknown"),
         }
     }
 
-    /// Must match the Swift `QuestionCategory` raw values exactly (AppModels.swift),
-    /// since these strings are persisted and embedded in Gemini system prompts.
+    pub fn display_name(&self) -> &'static str {
+        self.names().0
+    }
+
     pub fn serialized_value(&self) -> &'static str {
-        match self {
-            QuestionCategory::Behavioral => "behavioral",
-            QuestionCategory::Technical => "technical",
-            QuestionCategory::Situational => "situational",
-            QuestionCategory::Competency => "competency",
-            QuestionCategory::Roleplay => "roleplay",
-            QuestionCategory::SmallTalk => "small_talk",
-            QuestionCategory::SystemDesign => "system_design",
-            QuestionCategory::CaseStudy => "case_study",
-            QuestionCategory::CultureFit => "culture_fit",
-            QuestionCategory::Unknown => "unknown",
-        }
+        self.names().1
     }
 }
 
@@ -143,51 +138,53 @@ pub enum GeminiModel {
     Gemini3Pro,
 }
 
+/// Static metadata for one `GeminiModel` variant — one row per model keeps
+/// names and pricing in a single place.
+struct GeminiModelMeta {
+    api_name: &'static str,
+    display_name: &'static str,
+    /// Approximate USD per 1M input tokens.
+    input_cost: f64,
+    /// Approximate USD per 1M output tokens.
+    output_cost: f64,
+}
+
 impl GeminiModel {
-    pub fn api_name(&self) -> &'static str {
-        match self {
-            GeminiModel::Gemini25Flash => "gemini-2.5-flash",
-            GeminiModel::Gemini25Pro => "gemini-2.5-pro",
-            GeminiModel::Gemini2Flash => "gemini-2.0-flash",
-            GeminiModel::Gemini25FlashLite => "gemini-2.5-flash-lite",
-            GeminiModel::Gemini3Flash => "gemini-3.0-flash",
-            GeminiModel::Gemini3Pro => "gemini-3.0-pro",
+    fn meta(self) -> GeminiModelMeta {
+        let (api_name, display_name, input_cost, output_cost) = match self {
+            GeminiModel::Gemini25Flash => ("gemini-2.5-flash", "Gemini 2.5 Flash", 0.075, 0.30),
+            GeminiModel::Gemini25Pro => ("gemini-2.5-pro", "Gemini 2.5 Pro", 1.25, 5.00),
+            GeminiModel::Gemini2Flash => ("gemini-2.0-flash", "Gemini 2 Flash", 0.10, 0.40),
+            GeminiModel::Gemini25FlashLite => {
+                ("gemini-2.5-flash-lite", "Gemini 2.5 Flash Lite", 0.075, 0.30)
+            }
+            GeminiModel::Gemini3Flash => ("gemini-3.0-flash", "Gemini 3 Flash", 0.10, 0.40),
+            GeminiModel::Gemini3Pro => ("gemini-3.0-pro", "Gemini 3 Pro", 1.25, 5.00),
+        };
+        GeminiModelMeta {
+            api_name,
+            display_name,
+            input_cost,
+            output_cost,
         }
     }
 
+    pub fn api_name(&self) -> &'static str {
+        self.meta().api_name
+    }
+
     pub fn display_name(&self) -> &'static str {
-        match self {
-            GeminiModel::Gemini25Flash => "Gemini 2.5 Flash",
-            GeminiModel::Gemini25Pro => "Gemini 2.5 Pro",
-            GeminiModel::Gemini2Flash => "Gemini 2 Flash",
-            GeminiModel::Gemini25FlashLite => "Gemini 2.5 Flash Lite",
-            GeminiModel::Gemini3Flash => "Gemini 3 Flash",
-            GeminiModel::Gemini3Pro => "Gemini 3 Pro",
-        }
+        self.meta().display_name
     }
 
     /// Approximate cost per 1M input tokens in USD.
     pub fn input_cost_per_million_tokens(&self) -> f64 {
-        match self {
-            GeminiModel::Gemini25Flash => 0.075,
-            GeminiModel::Gemini25Pro => 1.25,
-            GeminiModel::Gemini2Flash => 0.10,
-            GeminiModel::Gemini25FlashLite => 0.075,
-            GeminiModel::Gemini3Flash => 0.10,
-            GeminiModel::Gemini3Pro => 1.25,
-        }
+        self.meta().input_cost
     }
 
     /// Approximate cost per 1M output tokens in USD.
     pub fn output_cost_per_million_tokens(&self) -> f64 {
-        match self {
-            GeminiModel::Gemini25Flash => 0.30,
-            GeminiModel::Gemini25Pro => 5.00,
-            GeminiModel::Gemini2Flash => 0.40,
-            GeminiModel::Gemini25FlashLite => 0.30,
-            GeminiModel::Gemini3Flash => 0.40,
-            GeminiModel::Gemini3Pro => 5.00,
-        }
+        self.meta().output_cost
     }
 }
 

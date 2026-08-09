@@ -34,7 +34,7 @@ public static class AppConfig
     // AI / generation
     public const string PrimaryGeminiModel = "deepseek/deepseek-v4-flash";
     public const string FallbackGeminiModel = "gemini-2.5-flash-lite";
-    public const bool EnableModelFallback = true;
+    public static readonly bool EnableModelFallback = true;
     public const int MaxOutputTokens = 2048;
     /// <summary>Hard ceiling on accumulated streamed-response characters — guards against
     /// an unbounded or compromised SSE stream consuming memory without limit.</summary>
@@ -52,7 +52,7 @@ public static class AppConfig
     public const int PromptJobDescriptionMaxCharacters = 1_200; // macOS parity: 1,200
     public const int PromptResumeMaxCharacters = 1_600;       // macOS parity: 1,600
     public const int PromptExtraContextMaxCharacters = 900;   // macOS parity: 900
-    public const bool AutoGenerateAlternativesByDefault = false;
+    public static readonly bool AutoGenerateAlternativesByDefault = false;
     public const double UsageRefreshDebounceSeconds = 1.5;
 
     // Rate limiting

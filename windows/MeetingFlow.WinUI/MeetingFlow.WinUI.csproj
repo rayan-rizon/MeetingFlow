@@ -56,14 +56,6 @@
     </Content>
   </ItemGroup>
 
-  <!-- Exclude duplicate XAML files in Views/ that are identical copies of Controls/ versions -->
-  <ItemGroup>
-    <Page Remove="Views\CodePanelView.xaml" />
-    <Page Remove="Views\MeetingReportPanel.xaml" />
-    <Page Remove="Views\StreamingResponseView.xaml" />
-    <Page Remove="Views\TranscriptSearchBar.xaml" />
-  </ItemGroup>
-
   <Target Name="EnsureRustCoreDll" BeforeTargets="Build">
     <Error Condition="!Exists('Libraries\meeting_flow_core.dll')" Text="Missing Libraries\meeting_flow_core.dll. Run windows\scripts\sync-rust-core.ps1 before building the WinUI release." />
   </Target>

@@ -1,4 +1,5 @@
 using System;
+using MeetingFlow.WinUI.Models;
 using CoreMethods = uniffi.meeting_flow_core.MeetingFlowCoreMethods;
 using CorePolicy = uniffi.meeting_flow_core.AdaptiveResponsePolicy;
 using CoreResponseBand = uniffi.meeting_flow_core.ResponseBand;

@@ -34,7 +34,7 @@
             <!-- macOS exact accent colors -->
             <SolidColorBrush x:Key="AccentGreen" Color="#62CF91"/>
             <SolidColorBrush x:Key="AccentBlue" Color="#5B9BFF"/>
-            <SolidColorBrush x:Key="AccentAmber" Color="#FF9E0A"/>
+            <SolidColorBrush x:Key="AccentAmber" Color="#F6A50D"/>
             <SolidColorBrush x:Key="AccentRed" Color="#FF5F56"/>
             <SolidColorBrush x:Key="AccentPurple" Color="#7C3AED"/>
             <SolidColorBrush x:Key="AccentOrange" Color="#F6A50D"/>

@@ -245,28 +245,15 @@ fn resolve_incoming_turn(
     history: &[ConversationTurn],
     turn: &ConversationTurn,
 ) -> TurnIngestDecision {
-    if !matches!(
-        turn.speaker,
-        SpeakerLabel::Candidate | SpeakerLabel::Interviewer
-    ) {
+    if !is_human_speaker(turn.speaker) {
         return TurnIngestDecision::Append;
     }
 
-    let found = history.iter().enumerate().rev().find(|(_, existing)| {
-        if !matches!(
-            existing.speaker,
-            SpeakerLabel::Candidate | SpeakerLabel::Interviewer
-        ) {
-            return false;
-        }
-        if existing.speaker == turn.speaker {
-            return false;
-        }
-        if (existing.timestamp_ms - turn.timestamp_ms).abs() > CROSS_SPEAKER_DEDUP_WINDOW_MS {
-            return false;
-        }
-        text_similarity(&existing.text, &turn.text) >= CROSS_SPEAKER_SIMILARITY_THRESHOLD
-    });
+    let found = history
+        .iter()
+        .enumerate()
+        .rev()
+        .find(|(_, existing)| is_cross_speaker_duplicate(existing, turn));
 
     let (index, existing) = match found {
         Some((i, e)) => (i, e.clone()),
@@ -278,25 +265,46 @@ fn resolve_incoming_turn(
     }
 
     if existing.speaker == SpeakerLabel::Candidate && turn.speaker == SpeakerLabel::Interviewer {
-        let chosen_text = if turn.text.chars().count() >= existing.text.chars().count() {
-            turn.text.clone()
-        } else {
-            existing.text.clone()
-        };
-        let replacement = ConversationTurn {
-            id: existing.id.clone(),
-            speaker: SpeakerLabel::Interviewer,
-            text: chosen_text,
-            timestamp_ms: turn.timestamp_ms,
-            confidence: existing.confidence.max(turn.confidence),
-            detected_language: turn.detected_language.clone(),
-            question_category: turn.question_category,
-            utterance_intent: turn.utterance_intent,
-        };
-        return TurnIngestDecision::Replace(index, replacement);
+        return TurnIngestDecision::Replace(index, merged_interviewer_turn(&existing, turn));
     }
 
     TurnIngestDecision::Append
+}
+
+fn is_human_speaker(speaker: SpeakerLabel) -> bool {
+    matches!(speaker, SpeakerLabel::Candidate | SpeakerLabel::Interviewer)
+}
+
+/// A near-simultaneous, near-identical turn attributed to the other speaker —
+/// the mic and system-audio pipelines picking up the same utterance.
+fn is_cross_speaker_duplicate(existing: &ConversationTurn, turn: &ConversationTurn) -> bool {
+    is_human_speaker(existing.speaker)
+        && existing.speaker != turn.speaker
+        && (existing.timestamp_ms - turn.timestamp_ms).abs() <= CROSS_SPEAKER_DEDUP_WINDOW_MS
+        && text_similarity(&existing.text, &turn.text) >= CROSS_SPEAKER_SIMILARITY_THRESHOLD
+}
+
+/// Re-attribute a candidate turn to the interviewer, keeping the longer text
+/// and the higher confidence.
+fn merged_interviewer_turn(
+    existing: &ConversationTurn,
+    turn: &ConversationTurn,
+) -> ConversationTurn {
+    let chosen_text = if turn.text.chars().count() >= existing.text.chars().count() {
+        turn.text.clone()
+    } else {
+        existing.text.clone()
+    };
+    ConversationTurn {
+        id: existing.id.clone(),
+        speaker: SpeakerLabel::Interviewer,
+        text: chosen_text,
+        timestamp_ms: turn.timestamp_ms,
+        confidence: existing.confidence.max(turn.confidence),
+        detected_language: turn.detected_language.clone(),
+        question_category: turn.question_category,
+        utterance_intent: turn.utterance_intent,
+    }
 }
 
 fn text_similarity(lhs: &str, rhs: &str) -> f64 {

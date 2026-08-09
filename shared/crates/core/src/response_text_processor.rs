@@ -37,15 +37,10 @@ pub fn finalize_response_text(
         output = ensure_client_call_client_first(&output);
         output = ensure_client_call_plain_language(&output, &turn.text);
     }
-    if group == MeetingGroup::Interview
-        && turn.utterance_intent == UtteranceIntent::Question
-        && turn.question_category != QuestionCategory::SmallTalk
-    {
-        output = ensure_interview_minimum_depth(&output, &turn.text, 55);
-    }
-    if turn.utterance_intent == UtteranceIntent::Question
-        && turn.question_category != QuestionCategory::SmallTalk
-    {
+    if is_substantive_question(&turn) {
+        if group == MeetingGroup::Interview {
+            output = ensure_interview_minimum_depth(&output, &turn.text, 55);
+        }
         output = ensure_profile_length(&output, &turn, &profile);
         output = ensure_meeting_type_footprint(&output, &turn, &profile);
         output = ensure_experience_depth(&output, &turn, &profile);
@@ -54,6 +49,13 @@ pub fn finalize_response_text(
         output = ensure_ambiguous_follow_up_grounded(&output, prior_response.as_deref());
     }
     output
+}
+
+/// A real question (not small talk) — the only turns that get depth,
+/// length, and footprint enforcement.
+fn is_substantive_question(turn: &ConversationTurn) -> bool {
+    turn.utterance_intent == UtteranceIntent::Question
+        && turn.question_category != QuestionCategory::SmallTalk
 }
 
 /// Fit text into the policy's word window, then apply the post-policy footprint.
@@ -73,7 +75,7 @@ pub fn fit_response_to_policy(
         compact_to_target(&trimmed, max_words.max(min_words), min_words)
     } else if words < min_words {
         let mode = length_support_mode(&profile);
-        append_length_support(&trimmed, &turn, &profile, min_words, mode)
+        append_length_support(&trimmed, min_words, mode.sentences(&turn, &profile))
     } else {
         trimmed
     };
@@ -219,14 +221,14 @@ fn ensure_profile_length(text: &str, turn: &ConversationTurn, profile: &UserProf
         }
         ResponseLength::Detailed => {
             if words < 100 {
-                append_length_support(&trimmed, turn, profile, 100, LengthSupportMode::Detailed)
+                append_length_support(&trimmed, 100, LengthSupportMode::Detailed.sentences(turn, profile))
             } else {
                 trimmed
             }
         }
         ResponseLength::Comprehensive => {
             if words < 230 {
-                append_length_support(&trimmed, turn, profile, 230, LengthSupportMode::Comprehensive)
+                append_length_support(&trimmed, 230, LengthSupportMode::Comprehensive.sentences(turn, profile))
             } else {
                 trimmed
             }
@@ -261,7 +263,7 @@ fn ensure_meeting_type_footprint(
         }
         MeetingGroup::Presentation => {
             if word_count(&trimmed) < 100 {
-                append_length_support(&trimmed, turn, profile, 110, LengthSupportMode::Detailed)
+                append_length_support(&trimmed, 110, LengthSupportMode::Detailed.sentences(turn, profile))
             } else {
                 trimmed
             }
@@ -296,14 +298,14 @@ fn ensure_experience_depth(text: &str, turn: &ConversationTurn, profile: &UserPr
         }
         "Mid-Level" => {
             if word_count(&trimmed) < 105 {
-                append_length_support(&trimmed, turn, profile, 105, LengthSupportMode::Detailed)
+                append_length_support(&trimmed, 105, LengthSupportMode::Detailed.sentences(turn, profile))
             } else {
                 trimmed
             }
         }
         "Senior" => {
             if word_count(&trimmed) < 155 {
-                append_length_support(&trimmed, turn, profile, 165, LengthSupportMode::Comprehensive)
+                append_length_support(&trimmed, 165, LengthSupportMode::Comprehensive.sentences(turn, profile))
             } else {
                 trimmed
             }
@@ -345,15 +347,9 @@ fn compact_to_target(text: &str, max_words: usize, minimum_words: usize) -> Stri
     }
 }
 
-fn append_length_support(
-    text: &str,
-    turn: &ConversationTurn,
-    profile: &UserProfile,
-    minimum_words: usize,
-    mode: LengthSupportMode,
-) -> String {
+fn append_length_support(text: &str, minimum_words: usize, sentences: Vec<String>) -> String {
     let mut output = text.to_string();
-    for sentence in mode.sentences(turn, profile) {
+    for sentence in sentences {
         if word_count(&output) >= minimum_words {
             break;
         }
@@ -634,8 +630,10 @@ mod tests {
 
     #[test]
     fn client_call_reframes_self_focused_opening_and_jargon() {
-        let mut profile = UserProfile::default();
-        profile.meeting_type = MeetingType::SalesCall;
+        let profile = UserProfile {
+            meeting_type: MeetingType::SalesCall,
+            ..UserProfile::default()
+        };
         // The self-focused first sentence is dropped by the reframe (Swift
         // parity), so the jargon lives in the second sentence.
         let output = finalize_response_text(
@@ -652,8 +650,10 @@ mod tests {
 
     #[test]
     fn client_call_keeps_jargon_the_client_used() {
-        let mut profile = UserProfile::default();
-        profile.meeting_type = MeetingType::SalesCall;
+        let profile = UserProfile {
+            meeting_type: MeetingType::SalesCall,
+            ..UserProfile::default()
+        };
         let output = finalize_response_text(
             "The kubernetes cluster handles the scaling automatically for the services you asked about, and it keeps the operational cost predictable for the team while making rollouts and rollbacks safe and observable in day-to-day operations across all environments and regions the business currently supports without extra staffing needs.".to_string(),
             turn("Can you explain how kubernetes would help us?", QuestionCategory::Technical),
@@ -693,8 +693,10 @@ mod tests {
 
     #[test]
     fn brainstorming_footprint_appends_question() {
-        let mut profile = UserProfile::default();
-        profile.meeting_type = MeetingType::Brainstorming;
+        let profile = UserProfile {
+            meeting_type: MeetingType::Brainstorming,
+            ..UserProfile::default()
+        };
         let policy = resolve_adaptive_policy(
             turn("What direction should we explore for onboarding improvements this quarter", QuestionCategory::Unknown),
             profile.clone(),

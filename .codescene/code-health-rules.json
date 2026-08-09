@@ -1,0 +1,24 @@
+{
+  "rule_sets" : [ {
+    "matching_content_path" : "**/meeting_flow_core.*",
+    "rules" : [ {
+      "name" : "Complex Method",
+      "weight" : 0.0
+    }, {
+      "name" : "Lines of Code in a Single File",
+      "weight" : 0.0
+    }, {
+      "name" : "Lines of Declarations in a Single File",
+      "weight" : 0.0
+    }, {
+      "name" : "Number of Functions in a Single Module",
+      "weight" : 0.0
+    }, {
+      "name" : "Code Duplication",
+      "weight" : 0.0
+    }, {
+      "name" : "Primitive Obsession",
+      "weight" : 0.0
+    } ]
+  } ]
+}

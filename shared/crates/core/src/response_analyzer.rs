@@ -66,7 +66,7 @@ pub fn context_relevance(question: String, context: Option<String>) -> f64 {
 
     let split = |s: &str| -> Vec<String> {
         s.to_lowercase()
-            .split(|c: char| matches!(c, ' ' | '.' | ',' | '?' | '!'))
+            .split([' ', '.', ',', '?', '!'])
             .filter(|w| !w.is_empty())
             .map(|w| w.to_string())
             .collect()

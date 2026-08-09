@@ -89,38 +89,37 @@ pub fn predict_follow_ups(
         candidates.extend(role_based_questions(&role));
     }
 
-    append_thin_context_fallbacks(
-        &mut candidates,
-        &snapshot,
-        category,
-        meeting_type,
-        contextual.is_empty(),
-        max_results,
-    );
+    // Steps 4–5: generic fallbacks, used only when the contextual signal is weak.
+    let is_thin = snapshot.is_thin();
+    append_meeting_type_fallbacks(&mut candidates, is_thin, meeting_type);
+    let weak_signal = is_thin || contextual.is_empty();
+    append_category_fallbacks(&mut candidates, category, weak_signal, max_results);
 
     dedupe(candidates).into_iter().take(max_results).collect()
 }
 
-/// Steps 4–5: generic fallbacks, used only when the contextual signal is weak.
-fn append_thin_context_fallbacks(
+/// Meeting-type fallbacks only when context is genuinely thin.
+fn append_meeting_type_fallbacks(
     candidates: &mut Vec<String>,
-    snapshot: &FollowUpContextSnapshot,
-    category: QuestionCategory,
+    snapshot_is_thin: bool,
     meeting_type: MeetingType,
-    contextual_is_empty: bool,
-    max_results: usize,
 ) {
-    // Meeting-type fallbacks only when context is genuinely thin.
-    if candidates.is_empty() && snapshot.is_thin() {
+    if candidates.is_empty() && snapshot_is_thin {
         candidates.extend(
             meeting_type_questions(meeting_group(meeting_type))
                 .iter()
                 .map(|s| s.to_string()),
         );
     }
+}
 
-    // Category fallbacks only when contextual signal is weak.
-    let weak_signal = snapshot.is_thin() || contextual_is_empty;
+/// Category fallbacks only when the contextual signal is weak.
+fn append_category_fallbacks(
+    candidates: &mut Vec<String>,
+    category: QuestionCategory,
+    weak_signal: bool,
+    max_results: usize,
+) {
     if candidates.len() < max_results && weak_signal {
         candidates.extend(
             candidate_category_questions(category)
@@ -495,7 +494,7 @@ fn extract_key_entities(text: &str) -> Vec<String> {
         .map(|(topic, _)| *topic)
         .filter(|topic| lowered.contains(topic))
         .collect();
-    matched_topics.sort_by(|a, b| b.len().cmp(&a.len()));
+    matched_topics.sort_by_key(|topic| std::cmp::Reverse(topic.len()));
     entities.extend(matched_topics.iter().take(2).map(|t| topic_display_name(t)));
 
     let structured_tokens: Vec<String> = text

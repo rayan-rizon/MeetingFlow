@@ -191,8 +191,10 @@ mod tests {
 
     #[test]
     fn profile_terms_are_recased() {
-        let mut profile = UserProfile::default();
-        profile.company_name = "Initech".to_string();
+        let profile = UserProfile {
+            company_name: "Initech".to_string(),
+            ..UserProfile::default()
+        };
         let output = post_process_transcript(
             "i interviewed at initech last week".to_string(),
             profile,
@@ -202,8 +204,10 @@ mod tests {
 
     #[test]
     fn special_terms_from_profile_context_are_preserved() {
-        let mut profile = UserProfile::default();
-        profile.extra_context = "Expert in K8s and Node.js deployments".to_string();
+        let profile = UserProfile {
+            extra_context: "Expert in K8s and Node.js deployments".to_string(),
+            ..UserProfile::default()
+        };
         let output = post_process_transcript(
             "we run k8s in production".to_string(),
             profile,

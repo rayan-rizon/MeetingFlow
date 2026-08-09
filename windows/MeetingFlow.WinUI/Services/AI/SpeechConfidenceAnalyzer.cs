@@ -168,23 +168,25 @@ public sealed class SpeechConfidenceAnalyzer : INotifyPropertyChanged
         FillerWordsPerMinute = snapshot.fillerWordsPerMinute;
         HedgingPhraseCount = snapshot.hedgingPhraseCount;
         HasEnoughData = snapshot.hasEnoughData;
-
-        ConfidenceScore = snapshot.score switch
-        {
-            uniffi.meeting_flow_core.ConfidenceScore.Excellent => ConfidenceScoreEnum.Excellent,
-            uniffi.meeting_flow_core.ConfidenceScore.Confident => ConfidenceScoreEnum.Confident,
-            _ => ConfidenceScoreEnum.NeedsImprovement
-        };
-
-        ActionableTip = snapshot.actionableTip switch
-        {
-            uniffi.meeting_flow_core.CoachTip.FillerWords => CoachTip.FillerWords,
-            uniffi.meeting_flow_core.CoachTip.Hedging => CoachTip.Hedging,
-            uniffi.meeting_flow_core.CoachTip.TooFast => CoachTip.TooFast,
-            uniffi.meeting_flow_core.CoachTip.TooSlow => CoachTip.TooSlow,
-            _ => null
-        };
+        ConfidenceScore = ToScore(snapshot.score);
+        ActionableTip = ToTip(snapshot.actionableTip);
     }
+
+    private static ConfidenceScoreEnum ToScore(uniffi.meeting_flow_core.ConfidenceScore score) => score switch
+    {
+        uniffi.meeting_flow_core.ConfidenceScore.Excellent => ConfidenceScoreEnum.Excellent,
+        uniffi.meeting_flow_core.ConfidenceScore.Confident => ConfidenceScoreEnum.Confident,
+        _ => ConfidenceScoreEnum.NeedsImprovement
+    };
+
+    private static CoachTip? ToTip(uniffi.meeting_flow_core.CoachTip? tip) => tip switch
+    {
+        uniffi.meeting_flow_core.CoachTip.FillerWords => CoachTip.FillerWords,
+        uniffi.meeting_flow_core.CoachTip.Hedging => CoachTip.Hedging,
+        uniffi.meeting_flow_core.CoachTip.TooFast => CoachTip.TooFast,
+        uniffi.meeting_flow_core.CoachTip.TooSlow => CoachTip.TooSlow,
+        _ => null
+    };
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
