@@ -68,14 +68,37 @@ public actor GeminiAPIClient {
     /// Pre-warm the connection pool and Supabase Edge Function container.
     /// Call on app launch and after network reconnection to eliminate cold-start latency
     /// (typically 300-500ms) from the first real AI request.
+    ///
+    /// The function is deployed with `verify_jwt`, so an unauthenticated probe is
+    /// rejected by the Supabase gateway with a 401 and never reaches the Deno
+    /// container — it warmed the TLS session and nothing else. Sending real
+    /// credentials lets the probe through to the function, which boots the
+    /// container and returns 405 for the non-POST method. That 405 is the
+    /// success signal: it is proof the container is up, and it costs no credits
+    /// because the handler rejects the method before any usage accounting.
     public func warmConnection() async {
         let url = SupabaseService.proxyURL
         var request = URLRequest(url: url)
         request.httpMethod = "HEAD"
         request.timeoutInterval = 3.0
+        request.setValue(SupabaseService.getAnonKey(), forHTTPHeaderField: "apikey")
+
+        if let token = try? await SupabaseService.shared.getAccessToken() {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        } else {
+            // Not signed in yet: the TLS/HTTP-2 handshake is still worth doing,
+            // even though the gateway will stop the request at the edge.
+            AppLogger.network.debug("Proxy warm-up running unauthenticated — container will not boot")
+        }
+
         do {
-            let _ = try await session.data(for: request)
-            AppLogger.network.info("Proxy connection warmed successfully")
+            let (_, response) = try await session.data(for: request)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            if status == 405 {
+                AppLogger.network.info("Proxy container warmed (405 from function handler)")
+            } else {
+                AppLogger.network.debug("Proxy warm-up returned \(status, privacy: .public) — connection warmed, container may still be cold")
+            }
         } catch {
             // Non-critical — warm-up failure doesn't affect functionality
             AppLogger.network.debug("Proxy warm-up failed (non-critical): \(error.localizedDescription, privacy: .public)")

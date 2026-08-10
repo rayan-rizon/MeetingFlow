@@ -1,0 +1,169 @@
+import Foundation
+import SwiftUI
+
+// MARK: - LiveTranscriptPresence
+
+/// Keeps a live transcript bubble mounted for the length of a *turn* rather than
+/// only while partial text happens to be non-empty.
+///
+/// STT engines clear the partial between chunks and again during the cloud-final
+/// hand-off. Deriving visibility straight from `partialTranscript.isEmpty` meant
+/// the row left and re-entered the timeline several times per sentence — the
+/// "bubble appears, vanishes, appears again" flicker. This model shows the bubble
+/// as soon as there is any activity, holds the last words through the gaps, and
+/// only retires it once the turn is genuinely over.
+@MainActor
+final class LiveTranscriptPresence: ObservableObject {
+
+    /// How long a lane stays on screen after activity stops. Long enough to
+    /// bridge inter-chunk gaps and the cloud-final hand-off, short enough that a
+    /// finished turn doesn't linger next to its committed bubble.
+    private static let lingerSeconds: Double = 0.65
+
+    struct Lane: Equatable {
+        var isVisible: Bool = false
+        /// Last non-empty partial. Retained through gaps so the bubble never
+        /// flashes empty while it is still on screen.
+        var text: String = ""
+        /// When the current turn first became visible — used to keep the bubble
+        /// ordered correctly against committed turns in the timeline.
+        var startedAt: Date = .distantPast
+    }
+
+    @Published private(set) var speaker = Lane()
+    @Published private(set) var candidate = Lane()
+
+    private var speakerHideTask: Task<Void, Never>?
+    private var candidateHideTask: Task<Void, Never>?
+
+    // MARK: - Input
+
+    /// Feed the current state of a lane.
+    ///
+    /// A bubble only ever *opens* on real words — an empty processing placeholder
+    /// is never rendered. Once open it *stays* open while the engine is still
+    /// working on the turn (`hasActivity`), which is what removes the flicker:
+    /// the partial emptying between chunks no longer tears the row out of the
+    /// timeline, it just keeps showing the words it already had.
+    func update(
+        _ lane: SpeakerLane,
+        hasActivity: Bool,
+        text: String,
+        turnStartedAt: Date?
+    ) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        if !trimmed.isEmpty {
+            cancelHide(lane)
+            mutate(lane) { current in
+                if !current.isVisible {
+                    current.isVisible = true
+                    current.startedAt = turnStartedAt ?? Date()
+                }
+                current.text = trimmed
+            }
+            return
+        }
+
+        guard self[lane].isVisible else {
+            // Nothing on screen and no words yet — do not open on VAD or on a
+            // transcription round-trip alone.
+            return
+        }
+
+        if hasActivity {
+            // Mid-turn gap: hold the row and the words it is already showing.
+            cancelHide(lane)
+        } else {
+            scheduleHide(lane)
+        }
+    }
+
+    /// Called when a turn lands in the persistent history. If the committed text
+    /// is what the bubble is showing, the hand-off is complete and the live row
+    /// can retire instantly — waiting for the linger would briefly show the same
+    /// sentence twice.
+    ///
+    /// A non-matching commit is deliberately a no-op. Callers re-send the newest
+    /// committed turn for *both* lanes whenever history changes, so a commit on
+    /// one lane would otherwise start retiring the other lane's still-active
+    /// bubble. Only `update` retires a lane that has not been handed off.
+    func commit(_ lane: SpeakerLane, committedText: String) {
+        let committed = committedText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let shown = self[lane].text
+        guard !committed.isEmpty, !shown.isEmpty else { return }
+
+        if committed == shown || committed.hasSuffix(shown) {
+            hideNow(lane)
+        }
+    }
+
+    /// Clears both lanes — used when the session is reset or listening stops.
+    func reset() {
+        speakerHideTask?.cancel()
+        candidateHideTask?.cancel()
+        speakerHideTask = nil
+        candidateHideTask = nil
+        speaker = Lane()
+        candidate = Lane()
+    }
+
+    // MARK: - Lane plumbing
+
+    enum SpeakerLane {
+        case speaker
+        case candidate
+    }
+
+    subscript(lane: SpeakerLane) -> Lane {
+        switch lane {
+        case .speaker:   return speaker
+        case .candidate: return candidate
+        }
+    }
+
+    private func mutate(_ lane: SpeakerLane, _ body: (inout Lane) -> Void) {
+        switch lane {
+        case .speaker:   body(&speaker)
+        case .candidate: body(&candidate)
+        }
+    }
+
+    private func cancelHide(_ lane: SpeakerLane) {
+        switch lane {
+        case .speaker:
+            speakerHideTask?.cancel()
+            speakerHideTask = nil
+        case .candidate:
+            candidateHideTask?.cancel()
+            candidateHideTask = nil
+        }
+    }
+
+    private func hideNow(_ lane: SpeakerLane) {
+        cancelHide(lane)
+        mutate(lane) { $0 = Lane() }
+    }
+
+    private func scheduleHide(_ lane: SpeakerLane) {
+        guard self[lane].isVisible else { return }
+        // An in-flight hide already covers this; restarting it would extend the
+        // linger indefinitely while the engine idles.
+        switch lane {
+        case .speaker where speakerHideTask != nil:     return
+        case .candidate where candidateHideTask != nil: return
+        default: break
+        }
+
+        let task = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Self.lingerSeconds))
+            guard !Task.isCancelled, let self else { return }
+            self.hideNow(lane)
+        }
+
+        switch lane {
+        case .speaker:   speakerHideTask = task
+        case .candidate: candidateHideTask = task
+        }
+    }
+}

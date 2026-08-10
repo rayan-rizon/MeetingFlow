@@ -13,6 +13,8 @@ struct MeetingReportView: View {
     @Environment(\.colorScheme) var colorScheme
 
     @State private var appeared = false
+    @State private var showAllQuestions = false
+    @State private var showSessionDetails = false
     @State private var copiedToClipboard = false
     @State private var exportedPDF = false
     @State private var showExportError = false
@@ -29,6 +31,7 @@ struct MeetingReportView: View {
                 VStack(alignment: .leading, spacing: 20) {
                     statsGrid
                     conversationBalanceSection
+                    questionsAskedSection
                     categorySection
                     aiInsightsSection
                     performanceSection
@@ -138,40 +141,64 @@ struct MeetingReportView: View {
         }
     }
 
+    /// Headline stats are about the *conversation*, not the machine. Tokens, cost
+    /// and model latency moved to the collapsible session-details row: they matter
+    /// when something looks wrong, not when reviewing how an interview went.
     private var statItems: [ReportStatItem] {
         [
             .init(value: report.formattedDuration, label: "Duration", icon: "clock.fill", color: .blue),
             .init(value: "\(report.interviewerQuestions)", label: "Questions", icon: "questionmark.circle.fill", color: .orange),
             .init(
-                value: report.avgCandidateWordCount > 0 ? "~\(report.avgCandidateWordCount)" : "—",
-                label: "Avg Words",
-                icon: "text.alignleft",
-                color: .teal
+                value: talkRatioValue,
+                label: "You Spoke",
+                icon: "waveform",
+                color: talkRatioColor
             ),
             .init(
-                value: report.avgConfidence > 0 ? "\(Int(report.avgConfidence * 100))%" : "—",
-                label: "Confidence",
-                icon: "shield.checkered",
-                color: confidenceColor
+                value: report.candidateWordsPerMinute > 0 ? "\(report.candidateWordsPerMinute)" : "—",
+                label: paceLabel,
+                icon: "speedometer",
+                color: paceColor
             ),
         ]
     }
 
-    private var confidenceColor: Color {
-        guard report.avgConfidence > 0 else { return .secondary }
-        if report.avgConfidence > 0.8 { return .green }
-        if report.avgConfidence > 0.6 { return .brandOrange }
+    private var talkRatioValue: String {
+        guard report.candidateWordTotal + report.speakerWordTotal > 0 else { return "—" }
+        return "\(Int((report.candidateTalkRatio * 100).rounded()))%"
+    }
+
+    /// In an interview the candidate is expected to carry most of the talking;
+    /// well under half usually means answers were too thin.
+    private var talkRatioColor: Color {
+        guard report.candidateWordTotal + report.speakerWordTotal > 0 else { return .secondary }
+        let ratio = report.candidateTalkRatio
+        if ratio >= 0.55 && ratio <= 0.85 { return .green }
+        if ratio > 0.85 || ratio >= 0.40 { return .brandOrange }
         return .red
+    }
+
+    private var paceLabel: String {
+        guard let pace = report.paceAssessment else { return "Words/Min" }
+        return "\(pace.label) pace"
+    }
+
+    private var paceColor: Color {
+        guard let pace = report.paceAssessment else { return .secondary }
+        return pace.isIdeal ? .green : .brandOrange
     }
 
     // MARK: - Conversation Balance
 
     @ViewBuilder
     private var conversationBalanceSection: some View {
-        let totalTurns = report.interviewerQuestions + report.candidateResponses
-        if totalTurns > 0 {
+        // Measured in words, not turns. A turn-count split showed a near-even bar
+        // for a session where the candidate did 80% of the talking, because one
+        // short question counted the same as a two-minute answer.
+        let totalWords = report.candidateWordTotal + report.speakerWordTotal
+        if totalWords > 0 {
             VStack(alignment: .leading, spacing: 10) {
-                sectionHeader(title: "CONVERSATION BALANCE", icon: "arrow.left.arrow.right", color: .indigo)
+                sectionHeader(title: "TALK BALANCE", icon: "arrow.left.arrow.right", color: .indigo)
 
                 VStack(alignment: .leading, spacing: 8) {
                     // Split bar
@@ -183,7 +210,7 @@ struct MeetingReportView: View {
                                 .frame(height: 10)
 
                             // Interviewer fill
-                            let fraction = Double(report.interviewerQuestions) / Double(totalTurns)
+                            let fraction = Double(report.speakerWordTotal) / Double(totalWords)
                             RoundedRectangle(cornerRadius: 5)
                                 .fill(
                                     LinearGradient(
@@ -223,24 +250,140 @@ struct MeetingReportView: View {
 
                     // Summary line
                     HStack(spacing: 6) {
-                        Text("\(report.interviewerQuestions) questions")
+                        Text("\(report.speakerWordTotal) words")
                             .foregroundStyle(Color.blue.opacity(0.75))
                         Text("·")
                             .foregroundStyle(.secondary.opacity(0.4))
-                        Text("\(report.candidateResponses) responses")
+                        Text("\(report.candidateWordTotal) words")
                             .foregroundStyle(Color.green.opacity(0.75))
                         if report.avgCandidateWordCount > 0 {
                             Text("·")
                                 .foregroundStyle(.secondary.opacity(0.4))
-                            Text("~\(report.avgCandidateWordCount) words/answer")
+                            Text("~\(report.avgCandidateWordCount) per answer")
                                 .foregroundStyle(.secondary.opacity(0.7))
                         }
                     }
                     .font(.system(size: 10, weight: .medium, design: .rounded))
+
+                    // Answer-length spread. A 3-word shortest answer next to a
+                    // 300-word longest is the most actionable signal here.
+                    if report.longestAnswerWords > 0 && report.candidateResponses > 1 {
+                        HStack(spacing: 6) {
+                            Image(systemName: "arrow.up.and.down.text.horizontal")
+                                .font(.system(size: 9))
+                                .foregroundStyle(.secondary.opacity(0.6))
+                            Text("Answers ranged \(report.shortestAnswerWords)–\(report.longestAnswerWords) words")
+                                .foregroundStyle(.secondary.opacity(0.75))
+                        }
+                        .font(.system(size: 10, weight: .medium, design: .rounded))
+                    }
                 }
             }
             .opacity(appeared ? 1 : 0)
             .animation(.easeOut(duration: 0.35).delay(0.18), value: appeared)
+        }
+    }
+
+    // MARK: - Questions Asked
+
+    /// The literal questions from the session. Previously the report could tell
+    /// you that six behavioural questions were asked but not *what* they were,
+    /// which is the thing worth re-reading afterwards.
+    @ViewBuilder
+    private var questionsAskedSection: some View {
+        if !report.questionsAsked.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    sectionHeader(title: "QUESTIONS ASKED", icon: "text.bubble.fill", color: .blue)
+                    Spacer()
+                    if report.questionsAsked.count > questionPreviewLimit {
+                        Button(showAllQuestions ? "Show less" : "Show all \(report.questionsAsked.count)") {
+                            withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                                showAllQuestions.toggle()
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 9, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.blue)
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 7) {
+                    ForEach(Array(visibleQuestions.enumerated()), id: \.element.id) { index, question in
+                        HStack(alignment: .top, spacing: 8) {
+                            Text("\(index + 1)")
+                                .font(.system(size: 9, weight: .bold, design: .rounded))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 14, alignment: .trailing)
+                                .padding(.top, 2)
+
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(question.text)
+                                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                                    .foregroundStyle(.primary.opacity(0.88))
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .lineSpacing(2)
+                                    .textSelection(.enabled)
+
+                                HStack(spacing: 6) {
+                                    Text(categoryDisplayName(question.category).uppercased())
+                                        .font(.system(size: 8, weight: .bold, design: .rounded))
+                                        .foregroundStyle(categoryColor(for: question.category))
+                                        .padding(.horizontal, 5)
+                                        .padding(.vertical, 1)
+                                        .background(
+                                            Capsule().fill(categoryColor(for: question.category).opacity(0.12))
+                                        )
+
+                                    // Flagging unanswered questions is the point of
+                                    // showing this at all.
+                                    if let words = question.answerWordCount, words > 0 {
+                                        Text("\(words)-word answer")
+                                            .font(.system(size: 8, weight: .medium, design: .rounded))
+                                            .foregroundStyle(.secondary.opacity(0.7))
+                                    } else {
+                                        Text("no answer captured")
+                                            .font(.system(size: 8, weight: .semibold, design: .rounded))
+                                            .foregroundStyle(.orange.opacity(0.85))
+                                    }
+                                }
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.vertical, 5)
+                        .padding(.horizontal, 9)
+                        .background(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(Color.primary.opacity(colorScheme == .dark ? 0.04 : 0.03))
+                        )
+                    }
+                }
+            }
+            .opacity(appeared ? 1 : 0)
+            .animation(.easeOut(duration: 0.35).delay(0.22), value: appeared)
+        }
+    }
+
+    private var visibleQuestions: [ReportQuestion] {
+        showAllQuestions
+            ? report.questionsAsked
+            : Array(report.questionsAsked.prefix(questionPreviewLimit))
+    }
+
+    private var questionPreviewLimit: Int { 5 }
+
+    private func categoryDisplayName(_ rawValue: String) -> String {
+        switch rawValue {
+        case "behavioral":    return "Behavioral"
+        case "technical":     return "Technical"
+        case "situational":   return "Situational"
+        case "competency":    return "Competency"
+        case "roleplay":      return "Role-play"
+        case "small_talk":    return "Small Talk"
+        case "case_study":    return "Case Study"
+        case "system_design": return "System Design"
+        case "culture_fit":   return "Culture Fit"
+        default:              return "General"
         }
     }
 
@@ -373,34 +516,57 @@ struct MeetingReportView: View {
 
     // MARK: - Performance
 
+    /// Machine-side numbers, collapsed by default. These answer "is the product
+    /// working and what did it cost me", which is a different question from "how
+    /// did my interview go" — mixing them made the report read like a dashboard.
     private var performanceSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            sectionHeader(title: "PERFORMANCE", icon: "gauge.with.dots.needle.33percent", color: .blue)
-
-            HStack(spacing: 0) {
-                // Response latency with speed label
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text("\(report.avgResponseLatencyMs)ms")
-                            .font(.system(size: 13, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(.primary.opacity(0.8))
-                        Text(latencyLabel)
-                            .font(.system(size: 8, weight: .bold, design: .rounded))
-                            .foregroundStyle(latencyColor)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1)
-                            .background(Capsule().fill(latencyColor.opacity(0.12)))
-                    }
-                    Text("Avg Response")
-                        .font(.system(size: 9, weight: .medium, design: .rounded))
-                        .foregroundStyle(.secondary)
+            Button {
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                    showSessionDetails.toggle()
                 }
-                Spacer()
-                miniStat(label: "AI Assists", value: "\(report.aiResponsesGenerated)")
-                Spacer()
-                miniStat(label: "Tokens", value: "\(report.totalInputTokens + report.totalOutputTokens)")
-                Spacer()
-                miniStat(label: "Est. Cost", value: "$\(String(format: "%.4f", report.estimatedCost))")
+            } label: {
+                HStack(spacing: 6) {
+                    sectionHeader(title: "SESSION DETAILS", icon: "gauge.with.dots.needle.33percent", color: .secondary)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 8, weight: .bold))
+                        .foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(showSessionDetails ? 90 : 0))
+                    Spacer()
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Session details")
+            .accessibilityHint(showSessionDetails ? "Collapses technical session details" : "Expands technical session details")
+
+            if showSessionDetails {
+                HStack(spacing: 0) {
+                    // Response latency with speed label
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(alignment: .firstTextBaseline, spacing: 4) {
+                            Text("\(report.avgResponseLatencyMs)ms")
+                                .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(.primary.opacity(0.8))
+                            Text(latencyLabel)
+                                .font(.system(size: 8, weight: .bold, design: .rounded))
+                                .foregroundStyle(latencyColor)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1)
+                                .background(Capsule().fill(latencyColor.opacity(0.12)))
+                        }
+                        Text("AI response time")
+                            .font(.system(size: 9, weight: .medium, design: .rounded))
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    miniStat(label: "AI Assists", value: "\(report.aiResponsesGenerated)")
+                    Spacer()
+                    miniStat(label: "Tokens", value: "\(report.totalInputTokens + report.totalOutputTokens)")
+                    Spacer()
+                    miniStat(label: "Est. Cost", value: "$\(String(format: "%.4f", report.estimatedCost))")
+                }
+                .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
         .opacity(appeared ? 1 : 0)
@@ -505,16 +671,34 @@ struct MeetingReportView: View {
         lines.append("Profile: \(report.profileName)")
         lines.append("Duration: \(report.formattedDuration)")
         lines.append("")
-        lines.append("── Statistics ──")
+        lines.append("── How it went ──")
         lines.append("Questions: \(report.interviewerQuestions)")
         lines.append("Candidate Responses: \(report.candidateResponses)")
+        if report.candidateWordTotal + report.speakerWordTotal > 0 {
+            lines.append("You spoke: \(Int((report.candidateTalkRatio * 100).rounded()))% of words "
+                         + "(\(report.candidateWordTotal) of \(report.candidateWordTotal + report.speakerWordTotal))")
+        }
         if report.avgCandidateWordCount > 0 {
             lines.append("Avg Words/Answer: ~\(report.avgCandidateWordCount)")
         }
-        lines.append("AI Assists: \(report.aiResponsesGenerated)")
-        lines.append("Avg Confidence: \(Int(report.avgConfidence * 100))%")
-        lines.append("Avg Response Time: \(report.avgResponseLatencyMs)ms")
+        if report.candidateResponses > 1 && report.longestAnswerWords > 0 {
+            lines.append("Answer range: \(report.shortestAnswerWords)–\(report.longestAnswerWords) words")
+        }
+        if let pace = report.paceAssessment {
+            lines.append("Pace: \(report.candidateWordsPerMinute) words/min (\(pace.label))")
+        }
         lines.append("")
+
+        if !report.questionsAsked.isEmpty {
+            lines.append("── Questions asked ──")
+            for (index, question) in report.questionsAsked.enumerated() {
+                lines.append("\(index + 1). \(question.text)")
+                let answer = question.answerWordCount.map { $0 > 0 ? "\($0)-word answer" : "no answer captured" }
+                    ?? "no answer captured"
+                lines.append("   [\(categoryDisplayName(question.category))] \(answer)")
+            }
+            lines.append("")
+        }
 
         if !report.categoryBreakdown.isEmpty {
             lines.append("── Question Breakdown ──")
@@ -530,7 +714,9 @@ struct MeetingReportView: View {
             lines.append("")
         }
 
-        lines.append("── Performance ──")
+        lines.append("── Session details ──")
+        lines.append("AI Assists: \(report.aiResponsesGenerated)")
+        lines.append("Avg AI Response Time: \(report.avgResponseLatencyMs)ms")
         lines.append("Tokens Used: \(report.totalInputTokens + report.totalOutputTokens)")
         lines.append("Estimated Cost: $\(String(format: "%.4f", report.estimatedCost))")
 

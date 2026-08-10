@@ -76,25 +76,53 @@ public final class MeetingReportService: ObservableObject {
         // Build a compact transcript summary (not the full text — saves tokens)
         let transcriptSummary = Self.buildCompactSummary(turns: turns, responses: responses)
 
-        let prompt = """
-        You are an expert meeting analyst. Analyze this meeting transcript summary and provide actionable insights.
+        // Feed the locally-measured facts in explicitly. Without them the model
+        // invented plausible-sounding but unfounded observations about pacing and
+        // balance; with them it can only restate and interpret what was measured.
+        var measured: [String] = [
+            "Duration: \(report.formattedDuration)",
+            "Questions asked: \(report.interviewerQuestions)",
+            "Top question category: \(report.topCategory)",
+        ]
+        if report.candidateWordTotal + report.speakerWordTotal > 0 {
+            measured.append("Share of words spoken by the candidate: \(Int((report.candidateTalkRatio * 100).rounded()))%")
+        }
+        if report.avgCandidateWordCount > 0 {
+            measured.append("Average answer length: \(report.avgCandidateWordCount) words")
+        }
+        if report.candidateResponses > 1 && report.longestAnswerWords > 0 {
+            measured.append("Answer length range: \(report.shortestAnswerWords)–\(report.longestAnswerWords) words")
+        }
+        if let pace = report.paceAssessment {
+            measured.append("Speaking pace: \(report.candidateWordsPerMinute) words/min (\(pace.label))")
+        }
+        let unanswered = report.questionsAsked.filter { ($0.answerWordCount ?? 0) == 0 }
+        if !unanswered.isEmpty {
+            measured.append("Questions with no captured answer: \(unanswered.count)")
+        }
 
-        Meeting Profile: \(report.profileName)
-        Duration: \(report.formattedDuration)
-        Questions Asked: \(report.interviewerQuestions)
-        Top Category: \(report.topCategory)
+        let prompt = """
+        You are an expert interview and meeting coach. Write feedback for the candidate about the session below.
+
+        Profile: \(report.profileName)
+
+        Measured facts (these are accurate — do not contradict them):
+        \(measured.map { "- \($0)" }.joined(separator: "\n"))
 
         Transcript Summary:
         \(transcriptSummary)
 
-        Provide exactly 4-5 bullet points covering:
-        1. Key topics discussed and their depth
-        2. Strongest responses or moments
-        3. Areas for improvement or missed opportunities
-        4. Communication patterns observed
-        5. One actionable tip for next time
+        Write exactly 4-5 bullet points, each a single concise sentence starting with "•":
+        1. What the candidate handled well, quoting or naming a specific moment.
+        2. The weakest answer or clearest missed opportunity, named specifically.
+        3. One observation about communication patterns, grounded in the measured facts above.
+        4. One concrete, actionable change for next time.
 
-        Format each point as a single concise sentence starting with "•". No headers, no numbering.
+        Rules:
+        - Address the candidate as "you".
+        - Refer to actual content from the transcript. Never invent details, numbers, employers, or moments that are not present above.
+        - If the transcript is too short to judge something, say so plainly instead of guessing.
+        - No headers, no numbering, no preamble.
         """
 
         insightsTask = Task { [weak self] in

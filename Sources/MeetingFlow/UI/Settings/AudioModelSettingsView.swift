@@ -1,9 +1,15 @@
+import AVFoundation
 import SwiftUI
+#if canImport(AppKit)
+import AppKit
+#endif
 
 public struct AudioModelSettingsView: View {
     @ObservedObject private var subscriptionService = SubscriptionService.shared
+    @ObservedObject private var systemAudioStatus = SystemAudioStatus.shared
+    @ObservedObject private var sttService = STTService.shared
     @StateObject private var whisperState = WhisperState.shared
-    
+
     // Transcription & Audio settings
     @AppStorage("transcriptionEngine")    private var transcriptionEngine = TranscriptionEngine.whisper.rawValue
     @AppStorage("selectedWhisper")        private var selectedWhisper = WhisperModelSize.baseEn.rawValue
@@ -23,13 +29,13 @@ public struct AudioModelSettingsView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     // Microphone row
                     HStack(spacing: 12) {
-                        Image(systemName: "mic.fill")
+                        Image(systemName: microphoneGranted ? "mic.fill" : "mic.slash.fill")
                             .font(.system(size: 16))
-                            .foregroundStyle(.blue.gradient)
+                            .foregroundStyle(microphoneAccent.gradient)
                             .frame(width: 28, height: 28)
-                            .background(Color.blue.opacity(0.1))
+                            .background(microphoneAccent.opacity(0.1))
                             .clipShape(Circle())
-                        
+
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Microphone")
                                 .font(.system(size: 13, weight: .semibold))
@@ -38,28 +44,53 @@ public struct AudioModelSettingsView: View {
                                 .foregroundStyle(.secondary)
                         }
                         Spacer()
-                        HStack(spacing: 4) {
-                            Circle().fill(.green).frame(width: 6, height: 6)
-                            Text("Active")
-                                .font(.system(size: 11, weight: .bold))
-                                .foregroundStyle(.green)
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(Color.green.opacity(0.1))
-                        .clipShape(Capsule())
+                        // Previously hardcoded to "Active" — it now tracks the real
+                        // authorization and capture state.
+                        statusPill(
+                            text: microphoneStatusLabel,
+                            color: microphoneAccent,
+                            filled: sttService.isListening
+                        )
                     }
                     .padding(10)
+
+                    if !microphoneGranted {
+                        HStack(alignment: .top, spacing: 8) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .font(.system(size: 11))
+                                .foregroundStyle(.orange)
+                                .padding(.top, 1)
+                            Text("Microphone access is denied. Meeting Flow cannot hear you until it is enabled in System Settings.")
+                                .font(.system(size: 11))
+                                .foregroundStyle(.primary.opacity(0.9))
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 0)
+                            Button("Open Settings") {
+                                #if canImport(AppKit)
+                                if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone") {
+                                    NSWorkspace.shared.open(url)
+                                }
+                                #endif
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+                        .padding(10)
+                        .background(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(Color.orange.opacity(0.08))
+                        )
+                    }
 
                     Divider().opacity(0.3).padding(.vertical, 4)
 
                     // System audio row
                     HStack(spacing: 12) {
-                        Image(systemName: "speaker.wave.3.fill")
+                        Image(systemName: systemAudioIconName)
                             .font(.system(size: 14))
-                            .foregroundStyle(enableSystemAudio ? Color.brandOrange.gradient : Color.secondary.gradient)
+                            .foregroundStyle(systemAudioAccent.gradient)
                             .frame(width: 28, height: 28)
-                            .background((enableSystemAudio ? Color.brandOrange : Color.secondary).opacity(0.1))
+                            .background(systemAudioAccent.opacity(0.1))
                             .clipShape(Circle())
 
                         VStack(alignment: .leading, spacing: 2) {
@@ -70,6 +101,16 @@ public struct AudioModelSettingsView: View {
                                 .foregroundStyle(.secondary)
                         }
                         Spacer()
+
+                        // The pill reports what capture is actually doing; the switch
+                        // records what the user asked for. Showing only the switch
+                        // made a failed start read as if speaker audio were live.
+                        statusPill(
+                            text: systemAudioStatus.shortLabel,
+                            color: systemAudioAccent,
+                            filled: systemAudioStatus.isActive
+                        )
+
                         Toggle("", isOn: $enableSystemAudio)
                             .toggleStyle(.switch)
                             .labelsHidden()
@@ -79,6 +120,54 @@ public struct AudioModelSettingsView: View {
                             }
                     }
                     .padding(10)
+
+                    // Inline attention banner — replaces the modal alerts that used
+                    // to stack on top of the macOS permission prompt.
+                    if let detail = systemAudioStatus.detailMessage {
+                        HStack(alignment: .top, spacing: 8) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .font(.system(size: 11))
+                                .foregroundStyle(.orange)
+                                .padding(.top, 1)
+
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text(detail)
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.primary.opacity(0.9))
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .lineSpacing(2)
+
+                                HStack(spacing: 8) {
+                                    if systemAudioStatus.state == .permissionRequired {
+                                        Button("Open System Settings") {
+                                            SystemAudioStatus.openScreenRecordingSettings()
+                                        }
+                                        .buttonStyle(.borderedProminent)
+                                        .controlSize(.small)
+                                    }
+
+                                    Button("Try Again") {
+                                        handleSystemAudioChange(true)
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.small)
+                                }
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(Color.orange.opacity(0.08))
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .stroke(Color.orange.opacity(0.25), lineWidth: 1)
+                        )
+                        .padding(.top, 8)
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                    }
 
                     // Info text
                     HStack(alignment: .top, spacing: 8) {
@@ -94,6 +183,7 @@ public struct AudioModelSettingsView: View {
                     .padding(.top, 12)
                     .padding(.horizontal, 4)
                 }
+                .animation(.easeInOut(duration: 0.22), value: systemAudioStatus.state)
             }
 
             // --- SECTION 2: TRANSCRIPTION ENGINE ---
@@ -322,13 +412,86 @@ public struct AudioModelSettingsView: View {
         Task { @MainActor in
             #if canImport(AppKit)
             guard let appDelegate = NSApp.delegate as? AppDelegate else { return }
-            if enabled {
-                await appDelegate.startSystemAudioCapture()
-            } else {
+            guard enabled else {
                 appDelegate.stopSystemAudioCapture()
+                SystemAudioStatus.shared.setDisabled()
+                return
             }
+
+            // Outside a meeting there is nothing to capture yet, so don't spin up a
+            // ScreenCaptureKit stream. Resolve permission here instead, while the
+            // user is looking at the setting rather than mid-interview.
+            guard STTService.shared.isListening else {
+                if SystemAudioStatus.requestScreenRecordingPermission() {
+                    SystemAudioStatus.shared.setIdle()
+                } else {
+                    SystemAudioStatus.shared.setFailure(AppError.audioPermissionDenied)
+                }
+                return
+            }
+
+            await appDelegate.startSystemAudioCapture()
             #endif
         }
+    }
+
+    // MARK: - Microphone Presentation
+
+    private var microphoneGranted: Bool {
+        #if canImport(AVFoundation)
+        return AVCaptureDevice.authorizationStatus(for: .audio) != .denied
+            && AVCaptureDevice.authorizationStatus(for: .audio) != .restricted
+        #else
+        return true
+        #endif
+    }
+
+    private var microphoneStatusLabel: String {
+        guard microphoneGranted else { return "Access denied" }
+        return sttService.isListening ? "Active" : "Ready"
+    }
+
+    private var microphoneAccent: Color {
+        guard microphoneGranted else { return .orange }
+        return sttService.isListening ? .green : .blue
+    }
+
+    // MARK: - System Audio Presentation
+
+    private var systemAudioAccent: Color {
+        switch systemAudioStatus.state {
+        case .active:                     return .green
+        case .starting:                   return .brandOrange
+        case .permissionRequired, .failed: return .orange
+        case .idle:                       return enableSystemAudio ? .brandOrange : .secondary
+        case .disabled:                   return .secondary
+        }
+    }
+
+    private var systemAudioIconName: String {
+        switch systemAudioStatus.state {
+        case .permissionRequired, .failed: return "speaker.slash.fill"
+        case .disabled:                    return "speaker.fill"
+        default:                           return "speaker.wave.3.fill"
+        }
+    }
+
+    private func statusPill(text: String, color: Color, filled: Bool) -> some View {
+        HStack(spacing: 4) {
+            Circle()
+                .fill(color)
+                .frame(width: 6, height: 6)
+                .opacity(filled ? 1 : 0.6)
+            Text(text)
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(color)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 4)
+        .background(color.opacity(0.1))
+        .clipShape(Capsule())
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Status: \(text)")
     }
 
     private func handleEngineChange(_ engineRaw: String) {

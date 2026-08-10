@@ -520,6 +520,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         if UserDefaults.standard.bool(forKey: "enableSystemAudio") {
             await startSystemAudioCapture()
         } else {
+            SystemAudioStatus.shared.setDisabled()
             STTService.shared.warningMessage = "Speaker capture is off. Microphone text is not attributed to you or the speaker; turn on System Audio for speaker transcripts and AI answers."
         }
     }
@@ -549,10 +550,37 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         AppLogger.audio.debug("System audio capture requested")
         if let existingService = systemAudioService, existingService.isCapturing {
             AppLogger.audio.info("System audio capture already running")
+            SystemAudioStatus.shared.setActive()
             STTService.shared.activateSystemAudioMode()
             return
         }
 
+        // Ask macOS for Screen Recording up front. `SCShareableContent` raises the
+        // same system prompt on its own, so surfacing our own alert afterwards
+        // stacked a second modal on top of it — and dismissing a modal from a
+        // popover/settings context tore down the SwiftUI content behind it. One
+        // prompt, then a non-modal inline banner, replaces both alerts.
+        if !SystemAudioStatus.hasScreenRecordingPermission() {
+            // Only a user-initiated attempt may raise the system prompt. A silent
+            // background retry must not throw a permission dialog over whatever
+            // the user is doing mid-meeting.
+            guard reportFailureToUser else {
+                AppLogger.audio.debug("Skipping silent system-audio retry — Screen Recording not granted")
+                SystemAudioStatus.shared.setFailure(AppError.audioPermissionDenied)
+                return
+            }
+
+            SystemAudioStatus.shared.setStarting()
+            let granted = SystemAudioStatus.requestScreenRecordingPermission()
+            if !granted {
+                AppLogger.audio.warning("⚠️ Screen Recording permission not granted — speaker capture unavailable")
+                SystemAudioStatus.shared.setFailure(AppError.audioPermissionDenied)
+                STTService.shared.activateSystemAudioMode(error: "Screen Recording permission required")
+                return
+            }
+        }
+
+        SystemAudioStatus.shared.setStarting()
         systemAudioService = nil
         let service = SystemAudioCaptureService { [weak self] error in
             self?.handleUnexpectedSystemAudioStop(error)
@@ -562,6 +590,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             try await service.startCapture()
             // Signal STTService that dual-source mode is now active.
             // Mic audio will be locked as .candidate; system audio as .interviewer.
+            SystemAudioStatus.shared.setActive()
             STTService.shared.activateSystemAudioMode()
             systemAudioRestartAttempt = 0
             systemAudioRestartTask = nil
@@ -570,29 +599,15 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             let errorMsg = error.localizedDescription
             AppLogger.logError(error, context: "SystemAudioCapture.start", logger: AppLogger.audio)
             systemAudioService = nil
-            
-            // We don't want to reset user's preference if it fails once — keep it ON so they don't have to re-toggle it in Settings if it was a transient error.
-            // UserDefaults.standard.set(false, forKey: "enableSystemAudio")
-            
-            STTService.shared.activateSystemAudioMode(error: errorMsg)
 
-            if reportFailureToUser {
-                if let appError = error as? AppError, case .audioPermissionDenied = appError {
-                    let alert = NSAlert()
-                    alert.messageText = "Screen Recording Permission Required"
-                    alert.informativeText = "To capture interviewer audio, MeetingFlow needs Screen Recording permission.\n\nPlease go to System Settings > Privacy & Security > Screen Recording, enable MeetingFlow, and try again."
-                    alert.alertStyle = .warning
-                    alert.addButton(withTitle: "OK")
-                    alert.runModal()
-                } else if let nsError = error as NSError?, nsError.domain == "com.apple.ScreenCaptureKit" {
-                    let alert = NSAlert()
-                    alert.messageText = "System Audio Capture Failed"
-                    alert.informativeText = "ScreenCaptureKit encountered an error: \(errorMsg)."
-                    alert.alertStyle = .critical
-                    alert.addButton(withTitle: "OK")
-                    alert.runModal()
-                }
-            }
+            // The stored preference stays ON so a transient failure doesn't force
+            // the user to re-toggle it. `SystemAudioStatus` carries the real state
+            // so the settings switch can show "Permission needed" instead of
+            // silently reading as if capture were running. This is recorded on
+            // silent background retries too — that is exactly when the user has no
+            // other signal that speaker audio is missing.
+            SystemAudioStatus.shared.setFailure(error)
+            STTService.shared.activateSystemAudioMode(error: errorMsg)
             AppLogger.audio.warning("⚠️ System audio capture failed to start — STT falls back to text heuristics")
         }
     }
@@ -642,6 +657,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         systemAudioRestartAttempt = 0
         systemAudioService?.stopCapture()
         systemAudioService = nil
+        // Ending a meeting is not the same as the user switching speaker capture
+        // off — the preference decides which resting state to show.
+        if UserDefaults.standard.bool(forKey: "enableSystemAudio") {
+            SystemAudioStatus.shared.setIdle()
+        } else {
+            SystemAudioStatus.shared.setDisabled()
+        }
         // Signal STTService to fall back to text-heuristic labeling.
         STTService.shared.deactivateSystemAudioMode()
         AppLogger.audio.info("System audio capture stopped — dual-source mode OFF")

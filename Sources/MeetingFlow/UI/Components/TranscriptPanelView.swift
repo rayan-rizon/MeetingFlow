@@ -7,6 +7,7 @@ enum TranscriptTimelineItem: Identifiable {
     case liveInterviewer(startedAt: Date)
     case liveCandidate(startedAt: Date)
 
+
     var id: String {
         switch self {
         case .committed(let turn):
@@ -59,32 +60,27 @@ enum CandidateLiveTranscriptPresentation {
 }
 
 enum SpeakerLiveTranscriptPresentation {
-    static func shouldShowBubble(
+    /// Whether the speaker lane is *doing* anything right now.
+    ///
+    /// This deliberately includes VAD and transcription states, not just text.
+    /// Visibility is no longer decided by this value alone — `LiveTranscriptPresence`
+    /// holds the bubble through the gaps between chunks — so reporting activity
+    /// early lets the bubble open with level bars and then fill with words,
+    /// instead of popping into existence once the first partial lands.
+    static func hasActivity(
         isListening: Bool,
         liveText: String,
-        latestCommittedText: String,
         isCloudProcessing: Bool,
         isSpeechDetected: Bool,
-        hasRecentEnergy: Bool,
-        justCommitted: Bool
+        hasRecentEnergy: Bool
     ) -> Bool {
         guard isListening else { return false }
 
-        let normalizedLiveText = liveText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let normalizedCommittedText = latestCommittedText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let liveTextAlreadyHandedOff = justCommitted &&
-            !normalizedLiveText.isEmpty &&
-            !normalizedCommittedText.isEmpty &&
-            normalizedLiveText == normalizedCommittedText
-
-        if liveTextAlreadyHandedOff {
-            return false
+        if !liveText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return true
         }
 
-        // A speaker bubble represents words, never a transient processing or VAD
-        // state. Rendering empty bubbles was the show → vanish → show flicker
-        // reported during cloud-final handoff.
-        return !normalizedLiveText.isEmpty
+        return isCloudProcessing || isSpeechDetected || hasRecentEnergy
     }
 }
 
@@ -97,43 +93,9 @@ struct TranscriptPanelView: View {
     @AppStorage("transcriptFontSize") private var transcriptFontSize: Double = 13.0
 
     @State private var showingOnlyPinned = false
-    
-    private var hasInterviewerTranscript: Bool {
-        !sttService.speakerPartialTranscript
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .isEmpty
-    }
-
-    private var shouldShowInterviewerLiveBubble: Bool {
-        let hasProcessing = sttService.isSystemCloudTranscribing || sttService.isSystemTranscribing
-        let hasEnergyNow = sttService.systemAudioLevel > (AppConfig.systemAudioEnergyThreshold * 0.85)
-        let justCommitted = Date().timeIntervalSince(sttService.lastSpeakerCommitTime) < 0.75
-        let latestCommittedSpeakerText = contextManager.history.last(where: { $0.speaker == .interviewer })?.text
-            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return SpeakerLiveTranscriptPresentation.shouldShowBubble(
-            isListening: sttService.isListening,
-            liveText: sttService.speakerPartialTranscript,
-            latestCommittedText: latestCommittedSpeakerText,
-            isCloudProcessing: hasProcessing,
-            isSpeechDetected: sttService.isSpeakerSpeechActive,
-            hasRecentEnergy: hasEnergyNow,
-            justCommitted: justCommitted
-        )
-    }
-
-    private var hasCandidateLiveActivity: Bool {
-        let justCommitted = Date().timeIntervalSince(sttService.lastMicCommitTime) < 0.75
-        let latestCommittedCandidateText = contextManager.history.last(where: { $0.speaker == .candidate })?.text
-            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return CandidateLiveTranscriptPresentation.shouldShowBubble(
-            isListening: sttService.isListening,
-            suppressionActive: sttService.isCandidateLiveTranscriptSuppressed ||
-                sttService.isCandidateAttributionPending,
-            liveText: sttService.partialTranscript,
-            latestCommittedText: latestCommittedCandidateText,
-            justCommitted: justCommitted
-        )
-    }
+    /// Holds live bubbles on screen across the gaps STT engines leave between
+    /// chunks, so a speaker's row no longer vanishes and reappears mid-sentence.
+    @StateObject private var presence = LiveTranscriptPresence()
 
     /// History filtered by active search query and pinned state.
     private var filteredHistory: [ConversationTurn] {
@@ -161,19 +123,59 @@ struct TranscriptPanelView: View {
             return TranscriptTimelineItem.chronological(items)
         }
 
-        if shouldShowInterviewerLiveBubble {
-            items.append(.liveInterviewer(
-                startedAt: sttService.systemTurn.startedAt ?? Date()
-            ))
+        if presence.speaker.isVisible {
+            items.append(.liveInterviewer(startedAt: presence.speaker.startedAt))
         }
 
-        if sttService.isListening && hasCandidateLiveActivity {
-            items.append(.liveCandidate(
-                startedAt: sttService.micTurn.startedAt ?? Date()
-            ))
+        if presence.candidate.isVisible {
+            items.append(.liveCandidate(startedAt: presence.candidate.startedAt))
         }
 
         return TranscriptTimelineItem.chronological(items)
+    }
+
+    // MARK: - Presence inputs
+
+    private var speakerHasActivity: Bool {
+        SpeakerLiveTranscriptPresentation.hasActivity(
+            isListening: sttService.isListening,
+            liveText: sttService.speakerPartialTranscript,
+            isCloudProcessing: sttService.isSystemCloudTranscribing || sttService.isSystemTranscribing,
+            isSpeechDetected: sttService.isSpeakerSpeechActive,
+            hasRecentEnergy: sttService.systemAudioLevel > (AppConfig.systemAudioEnergyThreshold * 0.85)
+        )
+    }
+
+    private var candidateSuppressed: Bool {
+        sttService.isCandidateLiveTranscriptSuppressed || sttService.isCandidateAttributionPending
+    }
+
+    private var candidateHasActivity: Bool {
+        guard sttService.isListening, !candidateSuppressed else { return false }
+        if !sttService.partialTranscript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return true
+        }
+        return sttService.isMicCloudTranscribing || sttService.isMicTranscribing || sttService.isSpeechDetected
+    }
+
+    /// Push the current engine state into the presence model. Called from every
+    /// `onChange` that can move a lane, so visibility is decided in one place.
+    private func syncPresence() {
+        presence.update(
+            .speaker,
+            hasActivity: speakerHasActivity,
+            text: sttService.speakerPartialTranscript,
+            turnStartedAt: sttService.systemTurn.startedAt
+        )
+
+        presence.update(
+            .candidate,
+            hasActivity: candidateHasActivity,
+            // Suppressed candidate audio must never occupy the lane, even if a
+            // stale partial is still hanging around.
+            text: candidateSuppressed ? "" : sttService.partialTranscript,
+            turnStartedAt: sttService.micTurn.startedAt
+        )
     }
 
     var body: some View {
@@ -276,7 +278,10 @@ struct TranscriptPanelView: View {
                             case .liveInterviewer:
                                 LiveTranscriptBubble(
                                     speaker: .interviewer,
-                                    text: sttService.speakerPartialTranscript,
+                                    // Retained text, not the raw partial: the engine
+                                    // blanks the partial between chunks and the row
+                                    // must not flash empty while it is still shown.
+                                    text: presence.speaker.text,
                                     fontSize: CGFloat(transcriptFontSize),
                                     level: sttService.systemAudioLevel,
                                     isModelLoading: sttService.isModelLoading,
@@ -288,7 +293,7 @@ struct TranscriptPanelView: View {
                             case .liveCandidate:
                                 LiveTranscriptBubble(
                                     speaker: .candidate,
-                                    text: sttService.partialTranscript,
+                                    text: presence.candidate.text,
                                     fontSize: CGFloat(transcriptFontSize),
                                     level: sttService.micLevel,
                                     isModelLoading: sttService.isModelLoading,
@@ -306,7 +311,17 @@ struct TranscriptPanelView: View {
                     .padding(.horizontal, 20)
                     .padding(.vertical, 16)
                 }
-                .onChange(of: contextManager.history.count) { _, _ in
+                .onChange(of: contextManager.history) { _, history in
+                    // Hand the live row off to its committed bubble the moment the
+                    // turn lands in history, so the same sentence is never on
+                    // screen twice.
+                    if let lastSpeaker = history.last(where: { $0.speaker == .interviewer })?.text {
+                        presence.commit(.speaker, committedText: lastSpeaker)
+                    }
+                    if let lastCandidate = history.last(where: { $0.speaker == .candidate })?.text {
+                        presence.commit(.candidate, committedText: lastCandidate)
+                    }
+
                     // Put the start of the newest committed sentence in view. A forced
                     // bottom anchor clipped its speaker label whenever the row plus the
                     // old 60pt spacer exceeded the compact overlay height.
@@ -316,17 +331,41 @@ struct TranscriptPanelView: View {
                         }
                     }
                 }
+                // Live partials arrive several times a second. Anchoring them to
+                // .bottom matches the committed-turn scroll direction — the old
+                // .center anchor yanked the view back up every time a turn
+                // committed, so the reading position bounced between two spots.
                 .onChange(of: sttService.partialTranscript) { _, _ in
-                    proxy.scrollTo("live-candidate", anchor: .center)
+                    syncPresence()
+                    if presence.candidate.isVisible {
+                        proxy.scrollTo("transcript-bottom", anchor: .bottom)
+                    }
                 }
                 .onChange(of: sttService.speakerPartialTranscript) { _, _ in
-                    proxy.scrollTo("live-interviewer", anchor: .center)
+                    syncPresence()
+                    if presence.speaker.isVisible {
+                        proxy.scrollTo("transcript-bottom", anchor: .bottom)
+                    }
+                }
+                // Activity signals only ever *hold* a bubble open, never open one,
+                // so they don't need to move the scroll position.
+                .onChange(of: sttService.isSpeakerSpeechActive) { _, _ in syncPresence() }
+                .onChange(of: sttService.isSpeechDetected) { _, _ in syncPresence() }
+                .onChange(of: sttService.isSystemCloudTranscribing) { _, _ in syncPresence() }
+                .onChange(of: sttService.isSystemTranscribing) { _, _ in syncPresence() }
+                .onChange(of: sttService.isMicCloudTranscribing) { _, _ in syncPresence() }
+                .onChange(of: sttService.isMicTranscribing) { _, _ in syncPresence() }
+                .onChange(of: sttService.isCandidateLiveTranscriptSuppressed) { _, _ in syncPresence() }
+                .onChange(of: sttService.isCandidateAttributionPending) { _, _ in syncPresence() }
+                .onChange(of: sttService.isListening) { _, listening in
+                    if listening { syncPresence() } else { presence.reset() }
                 }
                 .onChange(of: contextManager.pinnedTurnIDs) { _, pinnedIDs in
                     if pinnedIDs.isEmpty {
                         showingOnlyPinned = false
                     }
                 }
+                .onAppear { syncPresence() }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

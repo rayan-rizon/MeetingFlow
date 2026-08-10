@@ -49,9 +49,11 @@ struct ControlBarView: View {
                     .transition(.scale.combined(with: .opacity))
             }
 
-            // Expand button
+            // Expand button. The arrow points the way the bar will grow and stays
+            // put on hover — it previously flipped direction, so the icon
+            // advertised the opposite of what clicking would do.
             Button(action: toggleMinimize) {
-                Image(systemName: isHoveringMinimize ? "chevron.left" : "chevron.right")
+                Image(systemName: "chevron.left")
                     .font(.system(size: 10, weight: .bold))
                     .foregroundStyle(.primary.opacity(isHoveringMinimize ? 1.0 : 0.6))
                     .frame(width: 24, height: 24)
@@ -162,6 +164,14 @@ struct ControlBarView: View {
             .animation(.spring(response: 0.35, dampingFraction: 0.82), value: authService.isAuthenticated)
             .animation(.spring(response: 0.35, dampingFraction: 0.82), value: sttService.isListening)
 
+            // Elapsed meeting time. Read from STTService rather than local view
+            // state so it is correct however the session was started (control bar,
+            // menu bar, or hotkey) and survives the view being rebuilt.
+            if sttService.isListening, let startedAt = sttService.listeningStartedAt {
+                MeetingElapsedLabel(startedAt: startedAt)
+                    .transition(.opacity.combined(with: .move(edge: .leading)))
+            }
+
             Divider()
                 .frame(height: 20)
                 .opacity(0.2)
@@ -226,7 +236,9 @@ struct ControlBarView: View {
 
     private var minimizeButton: some View {
         Button(action: toggleMinimize) {
-            Image(systemName: isHoveringMinimize ? "chevron.left" : "chevron.right")
+            // Collapses to the right; the minimized pill's chevron points left to
+            // expand. Opposite actions must not share an icon.
+            Image(systemName: "chevron.right")
                 .font(.system(size: 10, weight: .bold))
                 .foregroundStyle(isHoveringMinimize ? .primary : .secondary)
                 .frame(width: 28, height: 28)
@@ -283,7 +295,10 @@ struct ControlBarView: View {
                     sessionCost: cost,
                     inputTokens: inputTokens,
                     outputTokens: outputTokens,
-                    sessionStartedAt: meetingStartedAt
+                    // Falls back to the local timestamp only if the service has
+                    // already cleared its own — a menu-bar start never populated
+                    // `meetingStartedAt`, which reported a zero-length session.
+                    sessionStartedAt: sttService.listeningStartedAt ?? meetingStartedAt
                 )
             }
 
@@ -376,6 +391,9 @@ struct ControlBarView: View {
         }
         .buttonStyle(.plain)
         .fixedSize(horizontal: true, vertical: false)
+        .help("Active profile: \(profileManager.activeProfile.profileName) — click to switch")
+        .accessibilityLabel("Active profile: \(profileManager.activeProfile.profileName)")
+        .accessibilityHint("Opens the profile switcher")
     }
 
     private var settingsGearButton: some View {
@@ -392,8 +410,50 @@ struct ControlBarView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .help("Quick settings")
         .accessibilityLabel("Settings")
         .accessibilityHint("Opens settings menu")
+    }
+}
+
+// MARK: - Meeting Elapsed Time
+
+/// Monospaced mm:ss (or h:mm:ss) counter for the active meeting.
+///
+/// Driven by a `TimelineView` rather than a `Timer` so it stops updating when the
+/// control bar is off screen and needs no manual invalidation.
+struct MeetingElapsedLabel: View {
+    let startedAt: Date
+
+    var body: some View {
+        TimelineView(.periodic(from: startedAt, by: 1)) { context in
+            Text(Self.formatted(context.date.timeIntervalSince(startedAt)))
+                .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                .foregroundStyle(.primary.opacity(0.7))
+                .monospacedDigit()
+                .accessibilityLabel("Meeting running for \(Self.spokenDuration(context.date.timeIntervalSince(startedAt)))")
+        }
+        .help("Time elapsed since the meeting started")
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    static func formatted(_ interval: TimeInterval) -> String {
+        let total = max(0, Int(interval))
+        let hours = total / 3600
+        let minutes = (total % 3600) / 60
+        let seconds = total % 60
+        if hours > 0 {
+            return String(format: "%d:%02d:%02d", hours, minutes, seconds)
+        }
+        return String(format: "%02d:%02d", minutes, seconds)
+    }
+
+    static func spokenDuration(_ interval: TimeInterval) -> String {
+        let total = max(0, Int(interval))
+        let minutes = total / 60
+        let seconds = total % 60
+        if minutes == 0 { return "\(seconds) seconds" }
+        return "\(minutes) minutes \(seconds) seconds"
     }
 }
 
@@ -573,16 +633,17 @@ struct ControlBarSettingsPopover: View {
     @AppStorage("enableSystemAudio") private var enableSystemAudio: Bool = true
     @AppStorage("isStealthMode") private var isStealthMode: Bool = true
     @ObservedObject private var auth = SupabaseService.shared
-    
+    @ObservedObject private var systemAudioStatus = SystemAudioStatus.shared
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Settings")
                 .font(.system(size: 14, weight: .bold))
                 .padding(.bottom, 0)
-            
+
             Divider().opacity(colorScheme == .light ? 0.3 : 0.1)
                 .padding(.vertical, 0)
-            
+
             VStack(alignment: .leading, spacing: 10) {
                 Toggle("Capture System Audio", isOn: $enableSystemAudio)
                     .toggleStyle(.switch)
@@ -590,21 +651,57 @@ struct ControlBarSettingsPopover: View {
                     .onChange(of: enableSystemAudio) { _, newValue in
                         Task { @MainActor in
                             guard let appDelegate = NSApp.delegate as? AppDelegate else { return }
-                            if STTService.shared.isListening {
-                                if newValue {
-                                    await appDelegate.startSystemAudioCapture()
-                                } else {
-                                    appDelegate.stopSystemAudioCapture()
-                                }
+                            guard newValue else {
+                                appDelegate.stopSystemAudioCapture()
+                                SystemAudioStatus.shared.setDisabled()
+                                return
                             }
+                            guard STTService.shared.isListening else {
+                                if SystemAudioStatus.requestScreenRecordingPermission() {
+                                    SystemAudioStatus.shared.setIdle()
+                                } else {
+                                    SystemAudioStatus.shared.setFailure(AppError.audioPermissionDenied)
+                                }
+                                return
+                            }
+                            await appDelegate.startSystemAudioCapture()
                         }
                     }
-                    
+
+                // Surfaced here too so the user doesn't have to open full settings
+                // to learn that speaker capture silently failed.
+                if systemAudioStatus.needsAttention {
+                    Button(action: { SystemAudioStatus.openScreenRecordingSettings() }) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .font(.system(size: 10))
+                            Text(systemAudioStatus.state == .permissionRequired
+                                 ? "Screen Recording permission needed"
+                                 : "Speaker capture failed")
+                                .font(.system(size: 10, weight: .medium))
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                            Spacer(minLength: 0)
+                        }
+                        .foregroundStyle(.orange)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .background(
+                            RoundedRectangle(cornerRadius: 6)
+                                .fill(Color.orange.opacity(0.12))
+                        )
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Open System Settings › Privacy & Security › Screen Recording")
+                }
+
                 Toggle("Stealth Mode", isOn: $isStealthMode)
                     .toggleStyle(.switch)
                     .controlSize(.small)
             }
-            
+            .animation(.easeInOut(duration: 0.2), value: systemAudioStatus.needsAttention)
+
             Divider().opacity(colorScheme == .light ? 0.3 : 0.1)
                 .padding(.vertical, 0)
             

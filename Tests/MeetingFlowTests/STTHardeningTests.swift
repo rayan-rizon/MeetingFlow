@@ -515,46 +515,102 @@ final class STTHardeningTests: XCTestCase {
         XCTAssertEqual(ordered.map { $0.id }, ["live-candidate", "committed-\(speakerTurn.id)"])
     }
 
+    @MainActor
     func testSpeakerLiveBubbleHidesRetainedCommitDuplicate() {
-        XCTAssertFalse(
-            SpeakerLiveTranscriptPresentation.shouldShowBubble(
-                isListening: true,
-                liveText: "Thank you for giving me the opportunity to be interviewed today.",
-                latestCommittedText: "Thank you for giving me the opportunity to be interviewed today.",
-                isCloudProcessing: false,
-                isSpeechDetected: true,
-                hasRecentEnergy: true,
-                justCommitted: true
-            )
-        )
+        let presence = LiveTranscriptPresence()
+        let sentence = "Thank you for giving me the opportunity to be interviewed today."
+
+        presence.update(.speaker, hasActivity: true, text: sentence, turnStartedAt: Date())
+        XCTAssertTrue(presence.speaker.isVisible)
+
+        presence.commit(.speaker, committedText: sentence)
+        XCTAssertFalse(presence.speaker.isVisible, "Live row must retire once history owns the sentence")
+        XCTAssertEqual(presence.speaker.text, "")
     }
 
+    @MainActor
     func testSpeakerLiveBubbleSuppressesProcessingSpinnerImmediatelyAfterCommit() {
-        XCTAssertFalse(
-            SpeakerLiveTranscriptPresentation.shouldShowBubble(
-                isListening: true,
-                liveText: "",
-                latestCommittedText: "Thank you for giving me the opportunity to be interviewed today.",
-                isCloudProcessing: true,
-                isSpeechDetected: false,
-                hasRecentEnergy: false,
-                justCommitted: true
-            )
-        )
+        let presence = LiveTranscriptPresence()
+        let sentence = "Thank you for giving me the opportunity to be interviewed today."
+
+        presence.update(.speaker, hasActivity: true, text: sentence, turnStartedAt: Date())
+        presence.commit(.speaker, committedText: sentence)
+
+        // A transcription round-trip starting right after the commit must not
+        // re-open the row as an empty spinner.
+        presence.update(.speaker, hasActivity: true, text: "", turnStartedAt: Date())
+        XCTAssertFalse(presence.speaker.isVisible)
     }
 
+    @MainActor
     func testSpeakerLiveBubbleNeverRendersAnEmptyProcessingPlaceholder() {
-        XCTAssertFalse(
-            SpeakerLiveTranscriptPresentation.shouldShowBubble(
-                isListening: true,
-                liveText: "",
-                latestCommittedText: "",
-                isCloudProcessing: true,
-                isSpeechDetected: true,
-                hasRecentEnergy: true,
-                justCommitted: false
-            )
-        )
+        let presence = LiveTranscriptPresence()
+
+        // VAD open and cloud transcription in flight, but no words yet.
+        presence.update(.speaker, hasActivity: true, text: "", turnStartedAt: Date())
+        XCTAssertFalse(presence.speaker.isVisible)
+        XCTAssertEqual(presence.speaker.text, "")
+    }
+
+    @MainActor
+    func testSpeakerLiveBubbleSurvivesEmptyPartialBetweenChunks() {
+        let presence = LiveTranscriptPresence()
+
+        presence.update(.speaker, hasActivity: true, text: "So tell me about", turnStartedAt: Date())
+        XCTAssertTrue(presence.speaker.isVisible)
+
+        // The engine blanks the partial between chunks while the speaker is still
+        // talking. This is the show → vanish → show flicker: the row must hold,
+        // and must keep showing the words it already had.
+        presence.update(.speaker, hasActivity: true, text: "", turnStartedAt: Date())
+        XCTAssertTrue(presence.speaker.isVisible)
+        XCTAssertEqual(presence.speaker.text, "So tell me about")
+
+        presence.update(.speaker, hasActivity: true, text: "So tell me about yourself", turnStartedAt: Date())
+        XCTAssertTrue(presence.speaker.isVisible)
+        XCTAssertEqual(presence.speaker.text, "So tell me about yourself")
+    }
+
+    @MainActor
+    func testLiveBubbleStartTimeIsStableAcrossPartialRevisions() {
+        let presence = LiveTranscriptPresence()
+        let started = Date(timeIntervalSince1970: 500)
+
+        presence.update(.speaker, hasActivity: true, text: "First", turnStartedAt: started)
+        let initial = presence.speaker.startedAt
+
+        // Later partials must not re-stamp the turn, or the row would jump around
+        // the chronological timeline while the speaker is mid-sentence.
+        presence.update(.speaker, hasActivity: true, text: "First second", turnStartedAt: Date())
+        XCTAssertEqual(presence.speaker.startedAt, initial)
+    }
+
+    @MainActor
+    func testCandidateAndSpeakerLanesAreIndependent() {
+        let presence = LiveTranscriptPresence()
+
+        presence.update(.speaker, hasActivity: true, text: "Question?", turnStartedAt: Date())
+        presence.update(.candidate, hasActivity: true, text: "Answer.", turnStartedAt: Date())
+        XCTAssertTrue(presence.speaker.isVisible)
+        XCTAssertTrue(presence.candidate.isVisible)
+
+        presence.commit(.speaker, committedText: "Question?")
+        XCTAssertFalse(presence.speaker.isVisible)
+        XCTAssertTrue(presence.candidate.isVisible, "Committing one lane must not retire the other")
+    }
+
+    @MainActor
+    func testNonMatchingCommitDoesNotRetireActiveLane() {
+        let presence = LiveTranscriptPresence()
+        presence.update(.candidate, hasActivity: true, text: "I am still answering", turnStartedAt: Date())
+
+        // History changes replay the newest committed turn for both lanes, so the
+        // candidate lane sees the speaker's sentence. It must ignore it rather
+        // than begin retiring a bubble that is still being spoken into.
+        presence.commit(.candidate, committedText: "An unrelated speaker question")
+
+        XCTAssertTrue(presence.candidate.isVisible)
+        XCTAssertEqual(presence.candidate.text, "I am still answering")
     }
 
     func testMicrophoneOnlyTurnIsExplicitlyUnattributedInPromptHistory() {
@@ -571,16 +627,53 @@ final class STTHardeningTests: XCTestCase {
         )
     }
 
+    @MainActor
     func testSpeakerLiveBubbleStaysMountedUntilHistoryAcceptsCommit() {
-        XCTAssertTrue(
-            SpeakerLiveTranscriptPresentation.shouldShowBubble(
+        let presence = LiveTranscriptPresence()
+
+        presence.update(.speaker, hasActivity: false, text: "A stable speaker question", turnStartedAt: Date())
+        XCTAssertTrue(presence.speaker.isVisible)
+
+        // History has not accepted this turn yet (a different, older sentence is
+        // the newest committed one) — the live row must stay put.
+        presence.commit(.speaker, committedText: "An older, unrelated question")
+        XCTAssertTrue(presence.speaker.isVisible)
+    }
+
+    func testSpeakerActivityIgnoresIdleEngine() {
+        XCTAssertFalse(
+            SpeakerLiveTranscriptPresentation.hasActivity(
                 isListening: true,
-                liveText: "A stable speaker question",
-                latestCommittedText: "",
+                liveText: "",
                 isCloudProcessing: false,
                 isSpeechDetected: false,
-                hasRecentEnergy: false,
-                justCommitted: true
+                hasRecentEnergy: false
+            )
+        )
+    }
+
+    func testSpeakerActivityCoversMidTurnTranscriptionGap() {
+        // No partial right now, but the engine is still resolving the chunk — this
+        // is what keeps the bubble mounted instead of flickering out.
+        XCTAssertTrue(
+            SpeakerLiveTranscriptPresentation.hasActivity(
+                isListening: true,
+                liveText: "",
+                isCloudProcessing: true,
+                isSpeechDetected: false,
+                hasRecentEnergy: false
+            )
+        )
+    }
+
+    func testSpeakerActivityIsFalseWhenNotListening() {
+        XCTAssertFalse(
+            SpeakerLiveTranscriptPresentation.hasActivity(
+                isListening: false,
+                liveText: "Leftover partial",
+                isCloudProcessing: true,
+                isSpeechDetected: true,
+                hasRecentEnergy: true
             )
         )
     }

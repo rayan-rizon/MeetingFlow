@@ -24,6 +24,7 @@ struct OverlayView: View {
     @ObservedObject private var captureVM        = ScreenCaptureViewModel.shared
     @ObservedObject private var reportService    = MeetingReportService.shared
     @ObservedObject private var whisperState     = WhisperState.shared
+    @ObservedObject private var systemAudioStatus = SystemAudioStatus.shared
     @State private var copyConfirm   = false
     @State private var clearConfirm  = false
     @State private var showUndoToast = false
@@ -208,7 +209,11 @@ struct OverlayView: View {
                                     isSearching: $isSearching
                                 )
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                .transition(.move(edge: .leading).combined(with: .opacity))
+                                // No horizontal slide. The transcript is already on
+                                // screen when the answer panel arrives; sliding it
+                                // while its width halves made every bubble re-wrap
+                                // mid-flight, which is the jump users notice most.
+                                .transition(.opacity)
                             }
 
                             // ── Divider ───────────────────────────────────────
@@ -216,18 +221,22 @@ struct OverlayView: View {
                                 Divider()
                                     .opacity(0.12)
                                     .padding(.vertical, 12)
+                                    .transition(.opacity)
                             }
 
                             // ── AI Response Panel ─────────────────────────────
                             if hasResponse {
                                 responsePanel
                                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                                    .transition(.opacity)
                             }
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .frame(minHeight: 160)
                         .layoutPriority(1)
+                        // One spring governs the whole split so both panels settle
+                        // together instead of racing separate animations.
+                        .animation(.spring(response: 0.42, dampingFraction: 0.9), value: hasResponse)
                     }
 
                     // ── Reasoning Hints (collapsible) ─────────────────
@@ -471,12 +480,41 @@ struct OverlayView: View {
                     .font(.system(size: 11, weight: .medium, design: .rounded))
                     .foregroundStyle(.primary)
             } else if sttService.isListening {
-                Image(systemName: sttService.isSystemAudioServiceRunning ? "ear.fill" : "mic.fill")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.green)
-                Text(sttService.isSystemAudioServiceRunning ? "Listening to meeting" : "Microphone only — speaker capture off")
-                    .font(.system(size: 11, weight: .medium, design: .rounded))
-                    .foregroundStyle(.primary)
+                if sttService.isSystemAudioServiceRunning {
+                    Image(systemName: "ear.fill")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.green)
+                    Text("Listening to meeting")
+                        .font(.system(size: 11, weight: .medium, design: .rounded))
+                        .foregroundStyle(.primary)
+                } else if systemAudioStatus.needsAttention {
+                    // "speaker capture off" read like a deliberate setting even when
+                    // the start had actually failed. Say what went wrong and make it
+                    // one click to fix.
+                    Button(action: { SystemAudioStatus.openScreenRecordingSettings() }) {
+                        HStack(spacing: 5) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .font(.system(size: 10, weight: .semibold))
+                            Text(systemAudioStatus.state == .permissionRequired
+                                 ? "Speaker capture blocked — grant Screen Recording"
+                                 : "Speaker capture failed — click to fix")
+                                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            Image(systemName: "arrow.up.forward.square")
+                                .font(.system(size: 9, weight: .bold))
+                        }
+                        .foregroundStyle(.orange)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Open System Settings › Privacy & Security › Screen Recording")
+                } else {
+                    Image(systemName: "mic.fill")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.green)
+                    Text("Microphone only — speaker capture off")
+                        .font(.system(size: 11, weight: .medium, design: .rounded))
+                        .foregroundStyle(.primary)
+                }
             } else if !responseManager.isOnline {
                 Image(systemName: "wifi.slash")
                     .font(.system(size: 10, weight: .semibold))
@@ -916,13 +954,25 @@ struct OverlayView: View {
             Image(systemName: "waveform.and.mic")
                 .font(.system(size: 24))
                 .foregroundStyle(isListening ? .orange : .secondary.opacity(0.3))
-                .scaleEffect(breathe && isListening ? 1.15 : 1.0)
-                .opacity(breathe && isListening ? 0.8 : 0.6)
-                .onAppear {
-                    withAnimation(.easeInOut(duration: 2.0).repeatForever(autoreverses: true)) {
-                        breathe = true
-                    }
-                }
+                .scaleEffect(breathe ? 1.15 : 1.0)
+                .opacity(breathe ? 0.8 : 0.6)
+                .onAppear { setBreathing(isListening) }
+                // The animation used to latch on first appear and never restart.
+                // The overlay is normally already on screen showing "Ready to
+                // start", so by the time a meeting began `breathe` was stuck at
+                // its end value and the icon sat perfectly still. Driving it from
+                // `isListening` also stops the repeating animation when idle.
+                .onChange(of: isListening) { _, listening in setBreathing(listening) }
+        }
+
+        private func setBreathing(_ listening: Bool) {
+            guard listening else {
+                withAnimation(.easeOut(duration: 0.2)) { breathe = false }
+                return
+            }
+            withAnimation(.easeInOut(duration: 2.0).repeatForever(autoreverses: true)) {
+                breathe = true
+            }
         }
     }
 

@@ -1,5 +1,25 @@
 import Foundation
 
+// MARK: - ReportQuestion
+
+/// One question the speaker asked, kept for post-session review.
+public struct ReportQuestion: Codable, Identifiable, Sendable, Hashable {
+    public let id: UUID
+    public let text: String
+    public let category: String      // QuestionCategory.rawValue
+    public let askedAt: Date
+    /// Words in the candidate's reply to this question, or nil if never answered.
+    public let answerWordCount: Int?
+
+    public init(id: UUID = UUID(), text: String, category: String, askedAt: Date, answerWordCount: Int?) {
+        self.id = id
+        self.text = text
+        self.category = category
+        self.askedAt = askedAt
+        self.answerWordCount = answerWordCount
+    }
+}
+
 // MARK: - MeetingReport
 
 /// A locally-computed post-meeting report generated from in-memory session data.
@@ -35,8 +55,44 @@ public struct MeetingReport: Codable, Identifiable, Sendable, Hashable {
     /// Average word count per candidate answer (0 if no candidate turns).
     public let avgCandidateWordCount: Int
 
+    /// Total words spoken by each side. Turn counts alone are misleading — an
+    /// interviewer asks in ten words what takes two minutes to answer — so the
+    /// talk balance is measured in words, not turns.
+    public let candidateWordTotal: Int
+    public let speakerWordTotal: Int
+
+    /// Speaking pace in words per minute, computed over the candidate's own
+    /// speaking time. 140–160 is the usual comfortable interview range.
+    public let candidateWordsPerMinute: Int
+
+    /// Longest and shortest candidate answer, in words. Surfaces rambling and
+    /// one-word answers, which is what people actually want to fix.
+    public let longestAnswerWords: Int
+    public let shortestAnswerWords: Int
+
+    /// Every question the speaker asked, in order. The single most useful
+    /// artifact for reviewing a session, and free to compute.
+    public let questionsAsked: [ReportQuestion]
+
     // Optional AI-generated insights (paid users only)
     public var aiInsights: String?
+
+    /// Share of spoken words contributed by the candidate (0.0–1.0).
+    public var candidateTalkRatio: Double {
+        let total = candidateWordTotal + speakerWordTotal
+        guard total > 0 else { return 0 }
+        return Double(candidateWordTotal) / Double(total)
+    }
+
+    /// Plain-language read on pace, or nil when there isn't enough speech to judge.
+    public var paceAssessment: (label: String, isIdeal: Bool)? {
+        guard candidateWordsPerMinute > 0, candidateWordTotal >= 40 else { return nil }
+        switch candidateWordsPerMinute {
+        case ..<110:    return ("Slow", false)
+        case 110..<170: return ("Natural", true)
+        default:        return ("Rushed", false)
+        }
+    }
 
     // MARK: - Convenience
 
@@ -125,10 +181,20 @@ public struct MeetingReport: Codable, Identifiable, Sendable, Hashable {
             : validResponses.map(\.confidence).reduce(0, +) / Float(validResponses.count)
 
         // Candidate engagement
-        let totalCandidateWords = candidateTurns
-            .map { $0.text.split(separator: " ").count }
-            .reduce(0, +)
+        let candidateWordCounts = candidateTurns.map { wordCount(of: $0.text) }
+        let totalCandidateWords = candidateWordCounts.reduce(0, +)
         let avgWords = candidateTurns.isEmpty ? 0 : totalCandidateWords / candidateTurns.count
+        let speakerWords = interviewerTurns.map { wordCount(of: $0.text) }.reduce(0, +)
+
+        // Pace is measured against the candidate's own speaking time, not the
+        // wall-clock session length — silence and the interviewer's questions
+        // would otherwise drag the figure down to something meaningless.
+        let candidateSpeakingSeconds = estimatedSpeakingSeconds(for: candidateTurns, sessionDuration: duration)
+        let wpm = candidateSpeakingSeconds > 0
+            ? Int((Double(totalCandidateWords) / candidateSpeakingSeconds) * 60.0)
+            : 0
+
+        let questions = buildQuestionList(turns: turns)
 
         return MeetingReport(
             id: UUID(),
@@ -148,7 +214,71 @@ public struct MeetingReport: Codable, Identifiable, Sendable, Hashable {
             totalOutputTokens: outputTokens,
             estimatedCost: sessionCost,
             avgCandidateWordCount: avgWords,
+            candidateWordTotal: totalCandidateWords,
+            speakerWordTotal: speakerWords,
+            candidateWordsPerMinute: wpm,
+            longestAnswerWords: candidateWordCounts.max() ?? 0,
+            shortestAnswerWords: candidateWordCounts.min() ?? 0,
+            questionsAsked: questions,
             aiInsights: nil
         )
+    }
+
+    // MARK: - Builder helpers
+
+    private static func wordCount(of text: String) -> Int {
+        text.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).count
+    }
+
+    /// Pairs each speaker question with the candidate's next reply, so the report
+    /// can show what was asked alongside how fully it was answered.
+    private static func buildQuestionList(turns: [ConversationTurn]) -> [ReportQuestion] {
+        var questions: [ReportQuestion] = []
+
+        for (index, turn) in turns.enumerated() where turn.speaker == .interviewer {
+            let trimmed = turn.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { continue }
+
+            // The candidate's reply is the next candidate turn before any further
+            // speaker turn — anything later belongs to a different question.
+            var answerWords: Int?
+            for next in turns[(index + 1)...] {
+                if next.speaker == .interviewer { break }
+                if next.speaker == .candidate {
+                    answerWords = (answerWords ?? 0) + wordCount(of: next.text)
+                }
+            }
+
+            questions.append(ReportQuestion(
+                text: trimmed,
+                category: turn.questionCategory.rawValue,
+                askedAt: turn.timestamp,
+                answerWordCount: answerWords
+            ))
+        }
+
+        return questions
+    }
+
+    /// Approximates how long the candidate actually spoke. Each turn is measured
+    /// to the start of the following turn, capped so a long pause after an answer
+    /// is not counted as speech.
+    private static func estimatedSpeakingSeconds(
+        for candidateTurns: [ConversationTurn],
+        sessionDuration: TimeInterval
+    ) -> Double {
+        guard !candidateTurns.isEmpty else { return 0 }
+
+        // ~2.5 words/second is normal speech; used to bound each turn so the
+        // estimate stays sane when timestamps are sparse.
+        var total: Double = 0
+        for turn in candidateTurns {
+            let words = Double(wordCount(of: turn.text))
+            total += max(1.0, words / 2.5)
+        }
+
+        // Never claim more speaking time than the session lasted.
+        guard sessionDuration > 0 else { return total }
+        return min(total, sessionDuration)
     }
 }

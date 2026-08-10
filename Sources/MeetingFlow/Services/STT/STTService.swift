@@ -41,6 +41,8 @@ public final class STTService: ObservableObject {
     // MARK: - Published State
 
     @Published public private(set) var isListening       = false
+    /// When the current listening session began, or nil when idle.
+    @Published public private(set) var listeningStartedAt: Date?
     @Published public var errorMessage: String?          = nil
     @Published public var warningMessage: String?       = nil
     @Published public internal(set) var partialTranscript = ""
@@ -285,6 +287,10 @@ public final class STTService: ObservableObject {
     public func startListening() {
         guard !isListening else { return }
         isListening = true
+        // Single source of truth for "when did this meeting start". The control
+        // bar used to hold this in view state, so a session started from the menu
+        // bar had no elapsed time and reported a duration of zero.
+        listeningStartedAt = Date()
         micPipeline.reset()
         systemPipeline.reset()
         totalSystemAudioChunks = 0
@@ -367,6 +373,7 @@ public final class STTService: ObservableObject {
         commitPendingTurn(source: .microphone, allowAttributionDeferral: false)
         
         isListening      = false
+        listeningStartedAt = nil
         isSpeechDetected = false
         micLevel = 0.0
         isSpeakerSpeechActive = false
