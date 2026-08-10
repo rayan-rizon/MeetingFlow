@@ -46,19 +46,23 @@ struct LiquidBackground: View {
     private func blobs(for style: LiquidStyle, size: CGSize, time: TimeInterval) -> [Blob] {
         switch style {
         case .onboarding:
+            // Warm amber family, anchored on the brand hue (#f6a50d ≈ hue 0.11).
+            // These were previously cyan/purple/blue, which read as a different
+            // product from every other surface — the app's own brandOrange, the
+            // marketing site, and the overlay all sit in this warm range.
             return [
                 Blob(baseX: size.width * 0.12, baseY: size.height * 0.12,
                      radius: 80, blur: 50, speedX: 0.22, speedY: 0.18,
                      phaseX: 0, phaseY: 1.2, amp: 18, pulse: 6, stretch: 1.05,
-                     color: Color(hue: 0.54, saturation: 0.65, brightness: 0.5).opacity(0.28)),
+                     color: Color(hue: 0.11, saturation: 0.85, brightness: 0.62).opacity(0.26)),
                 Blob(baseX: size.width * 0.90, baseY: size.height * 0.85,
                      radius: 90, blur: 55, speedX: 0.18, speedY: 0.22,
                      phaseX: 2.1, phaseY: 0.7, amp: 16, pulse: 7, stretch: 0.92,
-                     color: Color(hue: 0.76, saturation: 0.60, brightness: 0.42).opacity(0.26)),
+                     color: Color(hue: 0.08, saturation: 0.72, brightness: 0.48).opacity(0.22)),
                 Blob(baseX: size.width * 0.50, baseY: size.height * 0.93,
                      radius: 65, blur: 44, speedX: 0.28, speedY: 0.14,
                      phaseX: 3.8, phaseY: 2.9, amp: 20, pulse: 5, stretch: 1.10,
-                     color: Color(hue: 0.60, saturation: 0.55, brightness: 0.48).opacity(0.20)),
+                     color: Color(hue: 0.13, saturation: 0.70, brightness: 0.55).opacity(0.16)),
             ]
         case .overlay:
             return [

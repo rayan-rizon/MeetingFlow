@@ -33,10 +33,10 @@ export const metadata: Metadata = {
     index: true,
     follow: true,
   },
-  icons: {
-    icon: [{ url: "/icon.png", type: "image/png" }],
-    apple: [{ url: "/icon.png", type: "image/png" }],
-  },
+  // Favicons come from the file convention (app/icon.png, app/apple-icon.png),
+  // which Next fingerprints and serves at the right size. They are deliberately
+  // NOT pointed at /public/icon.png — that file is ~3MB and was being sent to
+  // every visitor as a tab icon.
   openGraph: {
     title: "Meeting Flow | Real-Time AI Meeting Assistant",
     description:

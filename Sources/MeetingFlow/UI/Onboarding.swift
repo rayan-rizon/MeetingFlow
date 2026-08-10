@@ -30,7 +30,9 @@ struct OnboardingView: View {
     var body: some View {
         ZStack {
             // ─── Background ───────────────────────────────────────────
-            Color(hue: 0.63, saturation: 0.18, brightness: 0.09)   // near-black indigo
+            // Warm near-black, matching the marketing site's --surface-base
+            // (#07070a). Was a near-black indigo, which fought the amber accent.
+            Color(red: 0x07 / 255, green: 0x07 / 255, blue: 0x0A / 255)
                 .ignoresSafeArea()
 
             LiquidBackground(style: .onboarding)
@@ -225,11 +227,57 @@ struct OnboardingView: View {
         case .permissions, .auth, .personalize, .hotkey, .preview:
             advance()
         case .done:
+            // Apply locally FIRST so the profile is correct even if the network
+            // call below fails — the local profile is what drives the prompts.
+            applyOnboardingToActiveProfile()
             syncOnboardingPreferences()
             UserDefaults.standard.set(true, forKey: "onboardingComplete")
             // Auto-show the control bar so user sees "Start Meeting" immediately
             NotificationCenter.default.post(name: .showTranscript, object: nil)
             NSApp.keyWindow?.close()
+        }
+    }
+
+    /// Writes the personalize answers into the profile the assistant actually
+    /// reads.
+    ///
+    /// Previously these lived only in `onboarding*` UserDefaults keys and in
+    /// Supabase user metadata, neither of which is consulted when building a
+    /// prompt — so picking "Product Manager · 8-12 years" during onboarding
+    /// left the assistant still answering as a mid-level software engineer.
+    private func applyOnboardingToActiveProfile() {
+        var profile = ProfileManager.shared.activeProfile
+
+        let resolvedRole = (targetRole == "Other" ? customRole : targetRole)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if !resolvedRole.isEmpty {
+            profile.role = resolvedRole
+        }
+
+        let resolvedExperience = yearsOfExperience
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if !resolvedExperience.isEmpty {
+            profile.experienceLevel = resolvedExperience
+        }
+
+        profile.interviewLanguage = Self.languageCode(for: outputLanguage)
+
+        ProfileManager.shared.saveProfile(profile)
+        AppLogger.app.debug("Onboarding applied to active profile: \(profile.role, privacy: .public)")
+    }
+
+    /// Maps the onboarding's display names to the ISO codes `UserProfile`
+    /// stores (and WhisperKit selects its model variant from).
+    private static func languageCode(for displayName: String) -> String {
+        switch displayName {
+        case "Spanish":    return "es"
+        case "French":     return "fr"
+        case "German":     return "de"
+        case "Japanese":   return "ja"
+        case "Chinese":    return "zh"
+        case "Hindi":      return "hi"
+        case "Portuguese": return "pt"
+        default:           return "en"
         }
     }
 
@@ -266,26 +314,25 @@ private struct PermissionsStep: View {
     @Environment(\.accessibilityReduceMotion) var reduceMotion
 
     var body: some View {
-        VStack(spacing: 32) {
-            VStack(spacing: 12) {
-                Text("Let's get you set up.")
-                    .font(.system(size: 34, weight: .bold, design: .rounded))
+        VStack(spacing: 22) {
+            VStack(spacing: 8) {
+                Text("Let's get you set up")
+                    .font(.system(size: 27, weight: .bold))
                     .foregroundStyle(.white)
                     .transition(reduceMotion ? .opacity : .scale.combined(with: .opacity))
 
-                Text("We'll need permission to access your\nscreen and microphone to continue.")
-                    .font(.system(size: 15))
-                    .foregroundStyle(.white.opacity(0.6))
+                Text("Meeting Flow needs two permissions before it can hear a call.")
+                    .font(.system(size: 13.5))
+                    .foregroundStyle(.white.opacity(0.55))
                     .multilineTextAlignment(.center)
-                    .lineSpacing(4)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.bottom, 10)
 
-            VStack(spacing: 20) {
+            VStack(spacing: 10) {
                 PermissionRow(
                     icon: "mic.fill",
                     title: "Microphone",
-                    subtitle: "Allow Meeting Flow to access your microphone.",
+                    subtitle: "Hears your side of the conversation.",
                     isGranted: micGranted,
                     isChecking: isCheckingMic
                 ) {
@@ -294,16 +341,25 @@ private struct PermissionsStep: View {
 
                 PermissionRow(
                     icon: "display",
-                    title: "Screen",
-                    subtitle: "Allow Meeting Flow to view your screen.",
+                    title: "System audio",
+                    subtitle: "Hears the other side, through your speakers.",
                     isGranted: screenGranted,
                     isChecking: isCheckingScreen
                 ) {
                     requestScreen()
                 }
             }
+
+            // Says why the second prompt mentions screen recording — macOS has
+            // no separate system-audio permission, which otherwise looks alarming.
+            Text("macOS bundles system-audio capture into the screen-recording permission. Meeting Flow does not record your screen.")
+                .font(.system(size: 11))
+                .foregroundStyle(.white.opacity(0.34))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 2)
         }
-        .padding(.horizontal, 48)
+        .padding(.horizontal, 40)
     }
 
     private func requestMic() {
@@ -342,26 +398,28 @@ private struct PermissionRow: View {
     @Environment(\.accessibilityReduceMotion) var reduceMotion
 
     var body: some View {
-        HStack(spacing: 20) {
+        HStack(spacing: 14) {
             ZStack {
                 Circle()
                     .fill(isGranted ? Color.green.opacity(0.1) : Color.white.opacity(0.05))
-                    .frame(width: 48, height: 48)
+                    .frame(width: 40, height: 40)
                 Image(systemName: icon)
-                    .font(.system(size: 20))
+                    .font(.system(size: 17))
                     .foregroundStyle(isGranted ? .green : .white)
             }
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.system(size: 16, weight: .bold, design: .rounded))
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.white)
                 Text(subtitle)
-                    .font(.system(size: 13))
+                    .font(.system(size: 12))
                     .foregroundStyle(.white.opacity(0.5))
+                    // Without this the subtitle truncates to "Allow Meeting
+                    // Flow to acc…" instead of wrapping to a second line.
+                    .fixedSize(horizontal: false, vertical: true)
             }
-
-            Spacer()
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             if isGranted {
                 Image(systemName: "checkmark.circle.fill")

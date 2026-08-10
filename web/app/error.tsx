@@ -1,48 +1,62 @@
-'use client';
+"use client";
 
-import Link from 'next/link';
+import Link from "next/link";
+import { useEffect } from "react";
+import { Home, RefreshCw, TriangleAlert } from "lucide-react";
 
-export default function Error({
+export default function RootError({
   error,
   reset,
 }: {
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  useEffect(() => {
+    console.error("[app]", error);
+  }, [error]);
+
   return (
-    <div className="min-h-screen bg-graphite flex items-center justify-center px-4">
-      <div className="max-w-md text-center space-y-6">
-        <div>
-          <h1 className="font-display text-4xl font-bold text-white mb-2">
-            Oops!
-          </h1>
-          <p className="text-slate-400 text-lg">
-            {error.message || 'Something went wrong'}
+    <div className="relative isolate flex min-h-screen items-center justify-center overflow-hidden px-6 py-24">
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
+        <div className="absolute -top-40 left-1/2 h-[420px] w-[760px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgb(248_113_113/0.1),transparent_68%)]" />
+        <div className="absolute inset-0 bg-lattice opacity-50" />
+      </div>
+
+      <div className="mf-panel w-full max-w-md p-8 text-center">
+        <span className="mx-auto mb-5 flex size-11 items-center justify-center rounded-xl border border-danger/25 bg-danger-dim text-danger">
+          <TriangleAlert className="size-5" />
+        </span>
+
+        <h1 className="font-display text-xl font-bold tracking-tight text-ink">
+          Something went wrong
+        </h1>
+        <p className="mt-2 text-[13px] leading-relaxed text-ink-tertiary">
+          {error.message || "An unexpected error occurred on this page."}
+        </p>
+        {/* The digest is what support needs to find this in the logs. */}
+        {error.digest ? (
+          <p className="mt-3 font-mono text-[11px] text-ink-faint">
+            ref {error.digest}
           </p>
-        </div>
-        
-        <div className="space-y-3">
+        ) : null}
+
+        <div className="mt-7 flex flex-col justify-center gap-2 sm:flex-row">
           <button
+            type="button"
             onClick={reset}
-            className="w-full rounded-lg bg-ember-500 hover:bg-ember-400 px-6 py-3 font-semibold text-slate-950 transition-colors"
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-brand-400 px-5 text-[13px] font-bold text-brand-fg transition-colors hover:bg-brand-300"
           >
+            <RefreshCw className="size-4" />
             Try again
           </button>
           <Link
             href="/"
-            className="block rounded-lg border border-white/20 hover:bg-white/5 px-6 py-3 font-semibold text-white transition-colors"
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-hairline bg-white/[0.04] px-5 text-[13px] font-semibold text-ink transition-colors hover:bg-white/[0.08]"
           >
-            Go to home
+            <Home className="size-4" />
+            Go home
           </Link>
         </div>
-
-        {process.env.NODE_ENV === 'development' && (
-          <div className="mt-8 text-left p-4 rounded-lg bg-red-500/10 border border-red-500/20">
-            <p className="text-xs font-mono text-red-400 wrap-break-word">
-              {error?.stack}
-            </p>
-          </div>
-        )}
       </div>
     </div>
   );

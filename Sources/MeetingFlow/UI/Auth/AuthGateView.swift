@@ -9,7 +9,6 @@ struct AuthGateView: View {
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
     @State private var isVisible = false
-    @State private var glowPulse = false
 
     var body: some View {
         ZStack {
@@ -20,166 +19,124 @@ struct AuthGateView: View {
             )
             .ignoresSafeArea()
 
-            // ── Ambient glows ────────────────────────────────────────
-            if !reduceMotion {
-                // Brand amber glow behind logo — subtle, so it reads as a faint
-                // halo rather than a brown wash over the whole top.
-                RadialGradient(
-                    colors: [
-                        Color.brandOrange.opacity(0.07),
-                        Color.clear
-                    ],
-                    center: .init(x: 0.5, y: 0.13),
-                    startRadius: 0,
-                    endRadius: 260
-                )
-                .ignoresSafeArea()
-                .scaleEffect(glowPulse ? 1.1 : 1.0)
-                .animation(
-                    reduceMotion ? nil : .easeInOut(duration: 4).repeatForever(autoreverses: true),
-                    value: glowPulse
-                )
+            // One warm source behind the mark. The pulsing scale animation was
+            // removed — a login screen that breathes is a distraction, and it
+            // kept a timer running for as long as the window was open.
+            RadialGradient(
+                colors: [Color.brandOrange.opacity(0.10), .clear],
+                center: .init(x: 0.5, y: 0.16),
+                startRadius: 0,
+                endRadius: 300
+            )
+            .ignoresSafeArea()
 
-                // Indigo edge glow
-                AuthGlowView()
-            }
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 0) {
+                    Spacer(minLength: 28)
 
-            VStack(spacing: 0) {
-                ScrollView(showsIndicators: false) {
-                    VStack(spacing: 0) {
-                        Spacer(minLength: 6)
-
-                        // ── Hero Section ─────────────────────────────
-                        VStack(spacing: 20) {
-                            // App Icon — macOS style
-                            ZStack {
-                                // Outer glow ring
-                                Circle()
-                                    .fill(Color.brandOrange.opacity(0.15))
-                                    .frame(width: 100, height: 100)
-                                    .blur(radius: 16)
-
-                                AuthLogoView(size: 84)
-                            }
-                            .scaleEffect(isVisible || reduceMotion ? 1 : 0.7)
+                    // ── Hero ─────────────────────────────────────────
+                    VStack(spacing: 14) {
+                        AuthLogoView(size: 56)
+                            .scaleEffect(isVisible || reduceMotion ? 1 : 0.85)
                             .opacity(isVisible || reduceMotion ? 1 : 0)
 
-                            // App Name
-                            VStack(spacing: 6) {
-                                Text("Meeting Flow")
-                                    .font(.system(size: 26, weight: .bold, design: .rounded))
-                                    .foregroundStyle(titleGradient)
+                        VStack(spacing: 5) {
+                            Text("Meeting Flow")
+                                .font(.system(size: 22, weight: .bold))
+                                .foregroundStyle(primaryTextColor)
 
-                                // Tagline with brand accent
-                                HStack(spacing: 6) {
-                                    Image(systemName: "sparkles")
-                                        .font(.system(size: 11, weight: .bold))
-                                        .foregroundStyle(.brandOrange)
-                                    Text("Your AI meeting co-pilot")
-                                        .font(.system(size: 13, weight: .medium))
-                                        .foregroundColor(subtitleColor)
-                                }
-                            }
-                            .offset(y: isVisible || reduceMotion ? 0 : 12)
-                            .opacity(isVisible || reduceMotion ? 1 : 0)
-
-                            // ── Feature Pills ────────────────────────
-                            HStack(spacing: 8) {
-                                featurePill(icon: "mic.fill", label: "Live Transcription")
-                                featurePill(icon: "brain.head.profile", label: "AI Answers")
-                                featurePill(icon: "eye.slash.fill", label: "Invisible")
-                            }
-                            .offset(y: isVisible || reduceMotion ? 0 : 8)
-                            .opacity(isVisible || reduceMotion ? 1 : 0)
+                            Text("Your AI meeting co-pilot")
+                                .font(.system(size: 12.5))
+                                .foregroundStyle(subtitleColor)
                         }
-                            .padding(.bottom, 18)
+                        .offset(y: isVisible || reduceMotion ? 0 : 8)
+                        .opacity(isVisible || reduceMotion ? 1 : 0)
+
+                        HStack(spacing: 6) {
+                            featurePill(icon: "waveform", label: "Live transcription")
+                            featurePill(icon: "sparkles", label: "AI answers")
+                            featurePill(icon: "eye.slash", label: "Invisible")
+                        }
+                        .opacity(isVisible || reduceMotion ? 1 : 0)
+                    }
+                    .padding(.bottom, 22)
+                    .animation(
+                        reduceMotion ? nil : .spring(response: 0.6, dampingFraction: 0.82).delay(0.05),
+                        value: isVisible
+                    )
+
+                    // ── Card ─────────────────────────────────────────
+                    AuthFormCard()
+                        .frame(maxWidth: 380)
+                        .opacity(isVisible || reduceMotion ? 1 : 0)
+                        .offset(y: isVisible || reduceMotion ? 0 : 12)
                         .animation(
-                            reduceMotion ? nil : .spring(response: 0.65, dampingFraction: 0.78).delay(0.1),
+                            reduceMotion ? nil : .spring(response: 0.6, dampingFraction: 0.82).delay(0.14),
                             value: isVisible
                         )
 
-                        // ── Auth Card ────────────────────────────────
-                        AuthFormCard()
-                            .scaleEffect(isVisible || reduceMotion ? 1 : 0.95)
-                            .opacity(isVisible || reduceMotion ? 1 : 0)
-                            .offset(y: isVisible || reduceMotion ? 0 : 16)
-                            .animation(
-                                reduceMotion ? nil : .spring(response: 0.65, dampingFraction: 0.75).delay(0.2),
-                                value: isVisible
-                            )
-                            .frame(maxWidth: 424)
+                    // ── Footer ───────────────────────────────────────
+                    Text("By continuing you agree to our Terms of Service and Privacy Policy.")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(footerTextColor)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: 320)
+                        .padding(.top, 16)
 
-                        // ── Footer ───────────────────────────────────
-                        VStack(spacing: 4) {
-                            Text("By continuing, you agree to Meeting Flow's")
-                            Text("Terms of Service and Privacy Policy")
-                                .fontWeight(.semibold)
-                        }
-                        .font(.system(size: 10))
-                        .foregroundColor(footerTextColor)
-                        .padding(.top, 20)
-
-                        Spacer(minLength: 40)
-                    }
-                    .padding(.horizontal)
+                    Spacer(minLength: 28)
                 }
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 24)
             }
         }
-        .onAppear {
-            if !reduceMotion {
-                isVisible = true
-                glowPulse = true
-            }
-        }
+        .onAppear { isVisible = true }
     }
 
     private func featurePill(icon: String, label: String) -> some View {
-        HStack(spacing: 5) {
+        HStack(spacing: 4) {
             Image(systemName: icon)
-                .font(.system(size: 9, weight: .bold))
+                .font(.system(size: 9, weight: .medium))
                 .foregroundStyle(.brandOrange)
             Text(label)
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundColor(subtitleColor)
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(subtitleColor)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .background(colorScheme == .light ? Color.white.opacity(0.68) : Color.white.opacity(0.05))
-        .clipShape(Capsule())
-        .overlay(Capsule().stroke(Color.primary.opacity(colorScheme == .light ? 0.08 : 0.07), lineWidth: 1))
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(
+            Capsule().fill(colorScheme == .light ? Color.black.opacity(0.04) : Color.white.opacity(0.05))
+        )
+        .overlay(
+            Capsule().stroke(colorScheme == .light ? Color.black.opacity(0.07) : Color.white.opacity(0.07), lineWidth: 1)
+        )
     }
 
     private var authBackgroundColors: [Color] {
         if colorScheme == .light {
             return [
-                Color(red: 0.95, green: 0.96, blue: 0.98),
-                Color(red: 0.90, green: 0.92, blue: 0.95),
-                Color(red: 0.84, green: 0.87, blue: 0.91)
+                Color(red: 0.96, green: 0.96, blue: 0.97),
+                Color(red: 0.92, green: 0.92, blue: 0.94)
             ]
         }
 
+        // Warm near-black, matching the site's --surface-base (#07070a) and the
+        // onboarding window. Was a blue-leaning near-black.
         return [
-            Color(red: 0.018, green: 0.018, blue: 0.032),
-            Color(red: 0.008, green: 0.008, blue: 0.014),
+            Color(red: 0x0B / 255, green: 0x0B / 255, blue: 0x0E / 255),
+            Color(red: 0x07 / 255, green: 0x07 / 255, blue: 0x0A / 255),
             Color.black
         ]
     }
 
-    private var titleGradient: LinearGradient {
-        LinearGradient(
-            colors: colorScheme == .light
-                ? [Color.black.opacity(0.92), Color.black.opacity(0.70)]
-                : [Color.white, Color.white.opacity(0.8)],
-            startPoint: .top,
-            endPoint: .bottom
-        )
+    private var primaryTextColor: Color {
+        colorScheme == .light ? Color.black.opacity(0.90) : Color.white.opacity(0.95)
     }
 
     private var subtitleColor: Color {
-        colorScheme == .light ? Color.black.opacity(0.62) : Color(white: 0.55)
+        colorScheme == .light ? Color.black.opacity(0.52) : Color.white.opacity(0.45)
     }
 
     private var footerTextColor: Color {
-        colorScheme == .light ? Color.black.opacity(0.48) : Color(white: 0.35)
+        colorScheme == .light ? Color.black.opacity(0.38) : Color.white.opacity(0.28)
     }
 }

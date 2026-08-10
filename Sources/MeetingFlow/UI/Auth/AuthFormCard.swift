@@ -2,10 +2,19 @@ import SwiftUI
 
 // MARK: - AuthFormCard
 
+/// Email/password + Google sign-in card.
+///
+/// Visual language matches the marketing site and the in-app overlay: one flat
+/// surface, a single hairline, amber reserved for the primary action and focus.
+/// The previous version stacked three fills plus a gradient stroke and a 40pt
+/// shadow on the card, another gradient plus a 12pt amber glow on the button,
+/// and a third on every field — which is what made it read as heavy.
 struct AuthFormCard: View {
     @ObservedObject var auth = SupabaseService.shared
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
+
+    private enum Field { case fullName, email, password, confirm }
 
     @State private var isSignUp = false
     @State private var email = ""
@@ -17,339 +26,364 @@ struct AuthFormCard: View {
     @State private var isSubmitting = false
     @State private var isGoogleSubmitting = false
     @State private var showForgotPassword = false
+    @FocusState private var focus: Field?
+
+    private var isBusy: Bool { isSubmitting || isGoogleSubmitting }
 
     var body: some View {
-        VStack(spacing: 20) {
-            // ── Tabs ─────────────────────────────────────────────────
-            HStack(spacing: 0) {
-                authTabButton("Sign In", isSelected: !isSignUp, icon: "person.fill") { isSignUp = false }
-                authTabButton("Sign Up", isSelected: isSignUp, icon: "person.badge.plus.fill") { isSignUp = true }
-            }
-            .frame(height: 52)
-            .padding(5)
-            .background(tabContainerFill)
-            .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 13, style: .continuous)
-                    .stroke(Color.primary.opacity(colorScheme == .light ? 0.10 : 0.08), lineWidth: 1)
-            )
-            .padding(.bottom, 2)
+        VStack(spacing: 13) {
+            modeTabs
 
-            // ── Form Fields ──────────────────────────────────────────
-            VStack(spacing: 14) {
+            VStack(spacing: 9) {
                 if isSignUp {
-                    AuthTextField(placeholder: "Full Name", text: $fullName, icon: "person.fill")
-                        .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+                    AuthTextField(
+                        placeholder: "Full name",
+                        text: $fullName,
+                        icon: "person",
+                        contentType: .name
+                    )
+                    .focused($focus, equals: .fullName)
+                    .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
                 }
 
-                AuthTextField(placeholder: "Email Address", text: $email, icon: "envelope.fill")
+                AuthTextField(
+                    placeholder: "Email address",
+                    text: $email,
+                    icon: "envelope",
+                    contentType: .username
+                )
+                .focused($focus, equals: .email)
 
-                VStack(alignment: .trailing, spacing: 10) {
-                    AuthTextField(placeholder: "Password", text: $password, icon: "lock.fill", isSecure: true)
+                AuthTextField(
+                    placeholder: isSignUp ? "At least 8 characters" : "Password",
+                    text: $password,
+                    icon: "lock",
+                    isSecure: true,
+                    contentType: isSignUp ? .newPassword : .password
+                )
+                .focused($focus, equals: .password)
 
-                    if !isSignUp {
-                        Button("Forgot password?") {
-                            showForgotPassword = true
-                        }
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(.brandOrange)
-                        .buttonStyle(.plain)
+                // Only once there is something to score — three empty segments
+                // under an untouched field is noise, not feedback.
+                if isSignUp && !password.isEmpty {
+                    passwordStrengthBar
+                        .transition(.opacity)
+                }
+
+                if isSignUp {
+                    AuthTextField(
+                        placeholder: "Confirm password",
+                        text: $confirmPassword,
+                        icon: "lock.shield",
+                        isSecure: true,
+                        contentType: .newPassword
+                    )
+                    .focused($focus, equals: .confirm)
+                    .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+                }
+
+                if !isSignUp {
+                    HStack {
+                        Spacer()
+                        Button("Forgot password?") { showForgotPassword = true }
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(.brandOrange)
+                            .buttonStyle(.plain)
                     }
                 }
-
-                if isSignUp {
-                    AuthTextField(placeholder: "Confirm Password", text: $confirmPassword, icon: "lock.shield.fill", isSecure: true)
-                        .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
-                }
             }
 
-            // ── Feedback Messages ────────────────────────────────────
             if let error = errorMessage {
-                HStack(spacing: 8) {
-                    Image(systemName: "exclamationmark.circle.fill")
-                        .font(.system(size: 13))
-                    Text(error)
-                        .font(.system(size: 13, weight: .medium))
-                }
-                .foregroundColor(.red.opacity(0.9))
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                .background(Color.red.opacity(0.08))
-                .clipShape(RoundedRectangle(cornerRadius: 10))
+                feedbackRow(icon: "exclamationmark.circle.fill", text: error, tint: .red)
             }
-
             if let success = successMessage {
-                HStack(spacing: 8) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 13))
-                    Text(success)
-                        .font(.system(size: 13, weight: .medium))
-                }
-                .foregroundColor(.green.opacity(0.9))
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                .background(Color.green.opacity(0.08))
-                .clipShape(RoundedRectangle(cornerRadius: 10))
+                feedbackRow(icon: "checkmark.circle.fill", text: success, tint: .green)
             }
 
-            // ── Primary Submit Button ────────────────────────────────
-            Button(action: submit) {
-                HStack(spacing: 10) {
-                    if isSubmitting {
-                        ProgressView().scaleEffect(0.8).tint(.black)
-                    } else {
-                        Image(systemName: isSignUp ? "person.badge.plus.fill" : "arrow.right.circle.fill")
-                            .font(.system(size: 15, weight: .semibold))
-                    }
-                    Text(isSignUp ? "Create Account" : "Sign In")
-                        .font(.system(size: 15, weight: .semibold))
-                }
-                .foregroundColor(.black)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 14)
-                .background(
-                    LinearGradient(
-                        colors: [Color.brandOrange, Color.brandOrange.opacity(0.85)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .clipShape(RoundedRectangle(cornerRadius: 10))
-                .shadow(color: Color.brandOrange.opacity(0.4), radius: 12, x: 0, y: 6)
-            }
-            .buttonStyle(AuthButtonStyle())
-            .disabled(isSubmitting || isGoogleSubmitting)
-
-            // ── Divider ──────────────────────────────────────────────
-            HStack(spacing: 12) {
-                Rectangle().fill(Color.primary.opacity(colorScheme == .light ? 0.12 : 0.08)).frame(height: 1)
-                Text("or")
-                    .font(.system(size: 13, weight: .regular))
-                    .foregroundStyle(secondaryTextColor)
-                    .fixedSize()
-                Rectangle().fill(Color.primary.opacity(colorScheme == .light ? 0.12 : 0.08)).frame(height: 1)
-            }
-
-            // ── Google OAuth ─────────────────────────────────────────
-            Button(action: signInWithGoogle) {
-                HStack(spacing: 10) {
-                    if isGoogleSubmitting {
-                        ProgressView().scaleEffect(0.8).tint(.white)
-                    } else {
-                        GoogleLogoView(size: 17)
-                    }
-                    Text("Continue with Google")
-                        .font(.system(size: 15, weight: .medium))
-                }
-                .foregroundStyle(primaryTextColor)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 13)
-                .background(secondaryButtonFill)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10)
-                        .stroke(Color.primary.opacity(colorScheme == .light ? 0.10 : 0.10), lineWidth: 1)
-                )
-            }
-            .buttonStyle(AuthButtonStyle())
-            .disabled(isSubmitting || isGoogleSubmitting)
+            submitButton
+            dividerRow
+            googleButton
         }
-        .padding(.horizontal, 28)
-        .padding(.vertical, 24)
+        .padding(16)
         .background(
-            ZStack {
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .fill(.regularMaterial)
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .fill(colorScheme == .light ? Color.white.opacity(0.68) : Color.black.opacity(0.34))
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [
-                                Color.white.opacity(colorScheme == .light ? 0.42 : 0.12),
-                                Color.clear,
-                                Color.brandOrange.opacity(colorScheme == .light ? 0.08 : 0.04)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-            }
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(cardFill)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .stroke(
-                    LinearGradient(
-                        colors: [
-                            Color.white.opacity(colorScheme == .light ? 0.82 : 0.18),
-                            Color.primary.opacity(colorScheme == .light ? 0.10 : 0.06)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 1
-                )
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(hairline, lineWidth: 1)
         )
-        .shadow(color: Color.black.opacity(colorScheme == .light ? 0.16 : 0.45), radius: 40, x: 0, y: 20)
-        .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.8), value: isSignUp)
-        .sheet(isPresented: $showForgotPassword) {
-            forgotPasswordSheet
-        }
+        .shadow(color: Color.black.opacity(colorScheme == .light ? 0.10 : 0.35), radius: 24, y: 12)
+        // Return submits from any field — previously the form could only be
+        // completed by clicking, which is unusual for a two-field login.
+        .onSubmit(submit)
+        .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.86), value: isSignUp)
+        .sheet(isPresented: $showForgotPassword) { forgotPasswordSheet }
     }
 
-    // MARK: - Animation Helpers
+    // MARK: - Pieces
 
-    struct AuthButtonStyle: ButtonStyle {
-        @State private var isHovering = false
-        @Environment(\.accessibilityReduceMotion) var reduceMotion
-
-        func makeBody(configuration: Configuration) -> some View {
-            configuration.label
-                .onHover { hovering in
-                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) {
-                        isHovering = hovering
-                    }
-                }
-                .scaleEffect(reduceMotion ? 1.0 : (configuration.isPressed ? 0.97 : (isHovering ? 1.01 : 1.0)))
-                .brightness(isHovering ? 0.04 : 0)
-                .animation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.65), value: configuration.isPressed)
+    private var modeTabs: some View {
+        HStack(spacing: 2) {
+            tab("Sign in", selected: !isSignUp) { setMode(signUp: false) }
+            tab("Sign up", selected: isSignUp) { setMode(signUp: true) }
         }
+        .padding(2)
+        .background(
+            RoundedRectangle(cornerRadius: 9, style: .continuous).fill(tabTrackFill)
+        )
     }
 
-    private func authTabButton(_ title: String, isSelected: Bool, icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: {
-            guard !isSelected else { return }
-            withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.86)) { action() }
-        }) {
-            HStack(spacing: 6) {
-                Image(systemName: icon)
-                    .font(.system(size: 11, weight: isSelected ? .bold : .medium))
-                    .foregroundStyle(isSelected ? selectedTabTextColor : secondaryTextColor)
-                Text(title)
-                    .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
-                    .foregroundStyle(isSelected ? selectedTabTextColor : secondaryTextColor)
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: 42)
-            .background(
-                Group {
-                    if isSelected {
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(selectedTabFill)
-                            .shadow(
-                                color: Color.black.opacity(colorScheme == .light ? 0.06 : 0.18),
-                                radius: 10,
-                                x: 0,
-                                y: 4
-                            )
-                    } else {
-                        Color.clear
-                    }
-                }
-            )
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .frame(maxWidth: .infinity, minHeight: 42)
-        .contentShape(Rectangle())
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-
-    private var forgotPasswordSheet: some View {
-        VStack(spacing: 24) {
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Reset Password")
-                        .font(.system(size: 18, weight: .bold))
-                        .foregroundStyle(primaryTextColor)
-                    Text("We'll email you a secure reset link.")
-                        .font(.system(size: 12))
-                        .foregroundColor(.secondary)
-                }
-                Spacer()
-                Button(action: { showForgotPassword = false }) {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 20))
-                        .foregroundColor(.secondary)
-                }
-                .buttonStyle(.plain)
-            }
-
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Email Address")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(.secondary)
-                AuthTextField(placeholder: "name@company.com", text: $email, icon: "envelope.fill")
-            }
-
-            VStack(spacing: 12) {
-                Button(action: {
-                    Task {
-                        do {
-                            try await SupabaseService.shared.resetPassword(email: email)
-                            successMessage = "Check your email for the reset link."
-                        } catch {
-                            errorMessage = error.localizedDescription
+    private func tab(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 13, weight: selected ? .semibold : .medium))
+                .foregroundStyle(selected ? primaryTextColor : secondaryTextColor)
+                .frame(maxWidth: .infinity)
+                .frame(height: 30)
+                .background(
+                    Group {
+                        if selected {
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(selectedTabFill)
                         }
                     }
-                }) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "paperplane.fill")
-                            .font(.system(size: 14))
-                        Text("Send Reset Link")
-                            .font(.system(size: 15, weight: .semibold))
-                    }
-                    .foregroundColor(.black)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                    .background(Color.brandOrange)
-                    .clipShape(Capsule())
-                }
-                .buttonStyle(.plain)
-
-                Button("Cancel") {
-                    showForgotPassword = false
-                }
-                .font(.system(size: 14))
-                .foregroundColor(.secondary)
-                .buttonStyle(.plain)
-            }
+                )
+                .contentShape(Rectangle())
         }
-        .padding(34)
-        .background(colorScheme == .light ? Color.white.opacity(0.80) : Color(white: 0.07))
-        .frame(width: 424)
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    /// Length + character variety. A nudge, not a gate — the only hard rule is
+    /// the 8-character minimum enforced in `submit()`.
+    private var passwordStrengthBar: some View {
+        let score = passwordScore
+        let tint: Color = score <= 1 ? .red : (score == 2 ? .orange : .green)
+        let label = password.count < 8 ? "Too short" : (score == 1 ? "Weak" : score == 2 ? "Good" : "Strong")
+
+        return HStack(spacing: 8) {
+            HStack(spacing: 3) {
+                ForEach(1...3, id: \.self) { step in
+                    Capsule()
+                        .fill(score >= step ? tint : Color.primary.opacity(0.12))
+                        .frame(height: 2)
+                }
+            }
+            Text(label)
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(tint)
+                .frame(width: 58, alignment: .trailing)
+        }
+        .animation(.easeOut(duration: 0.2), value: score)
+    }
+
+    private var passwordScore: Int {
+        guard password.count >= 8 else { return 0 }
+        var variety = 0
+        if password.rangeOfCharacter(from: .lowercaseLetters) != nil { variety += 1 }
+        if password.rangeOfCharacter(from: .uppercaseLetters) != nil { variety += 1 }
+        if password.rangeOfCharacter(from: .decimalDigits) != nil { variety += 1 }
+        if password.rangeOfCharacter(from: .punctuationCharacters.union(.symbols)) != nil { variety += 1 }
+        if password.count >= 14 && variety >= 3 { return 3 }
+        if password.count >= 10 && variety >= 2 { return 2 }
+        return 1
+    }
+
+    private var submitButton: some View {
+        Button(action: submit) {
+            HStack(spacing: 8) {
+                if isSubmitting {
+                    ProgressView().controlSize(.small).tint(.black)
+                }
+                Text(isSignUp ? "Create account" : "Sign in")
+                    .font(.system(size: 14, weight: .semibold))
+            }
+            .foregroundStyle(.black)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 11)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color.brandOrange)
+            )
+            // A short, tight shadow reads as a raised control. The old 12pt
+            // 0.4-opacity amber blur read as a light source.
+            .shadow(color: Color.brandOrange.opacity(0.22), radius: 8, y: 3)
+            .opacity(isBusy ? 0.6 : 1)
+        }
+        .buttonStyle(PressableButtonStyle())
+        .disabled(isBusy)
+        .keyboardShortcut(.defaultAction)
+    }
+
+    private var dividerRow: some View {
+        HStack(spacing: 10) {
+            Rectangle().fill(hairline).frame(height: 1)
+            Text("or")
+                .font(.system(size: 11))
+                .foregroundStyle(secondaryTextColor)
+                .fixedSize()
+            Rectangle().fill(hairline).frame(height: 1)
+        }
+    }
+
+    private var googleButton: some View {
+        Button(action: signInWithGoogle) {
+            HStack(spacing: 8) {
+                if isGoogleSubmitting {
+                    ProgressView().controlSize(.small)
+                } else {
+                    GoogleLogoView(size: 15)
+                }
+                Text("Continue with Google")
+                    .font(.system(size: 13, weight: .medium))
+            }
+            .foregroundStyle(primaryTextColor)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 10)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(secondaryButtonFill)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(hairline, lineWidth: 1)
+            )
+            .opacity(isBusy ? 0.6 : 1)
+        }
+        .buttonStyle(PressableButtonStyle())
+        .disabled(isBusy)
+    }
+
+    private func feedbackRow(icon: String, text: String, tint: Color) -> some View {
+        HStack(alignment: .top, spacing: 7) {
+            Image(systemName: icon).font(.system(size: 12))
+            Text(text)
+                .font(.system(size: 12))
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(tint.opacity(0.95))
+        .padding(.horizontal, 11)
+        .padding(.vertical, 9)
+        .background(
+            RoundedRectangle(cornerRadius: 9, style: .continuous).fill(tint.opacity(0.10))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(tint.opacity(0.22), lineWidth: 1)
+        )
+        .transition(.opacity)
+    }
+
+    // MARK: - Style tokens
+
+    struct PressableButtonStyle: ButtonStyle {
+        @Environment(\.accessibilityReduceMotion) var reduceMotion
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label
+                .scaleEffect(reduceMotion ? 1 : (configuration.isPressed ? 0.985 : 1))
+                .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+        }
+    }
+
+    private var cardFill: Color {
+        colorScheme == .light ? Color.white.opacity(0.92) : Color(white: 0.075)
+    }
+
+    private var hairline: Color {
+        colorScheme == .light ? Color.black.opacity(0.10) : Color.white.opacity(0.10)
     }
 
     private var primaryTextColor: Color {
-        colorScheme == .light ? Color.black.opacity(0.88) : Color.white.opacity(0.94)
+        colorScheme == .light ? Color.black.opacity(0.90) : Color.white.opacity(0.94)
     }
 
     private var secondaryTextColor: Color {
-        colorScheme == .light ? Color.black.opacity(0.58) : Color.white.opacity(0.52)
+        colorScheme == .light ? Color.black.opacity(0.50) : Color.white.opacity(0.45)
     }
 
-    private var selectedTabTextColor: Color {
-        colorScheme == .light ? Color.black.opacity(0.88) : Color.white.opacity(0.96)
-    }
-
-    private var tabContainerFill: Color {
-        colorScheme == .light ? Color.white.opacity(0.68) : Color.white.opacity(0.08)
+    private var tabTrackFill: Color {
+        colorScheme == .light ? Color.black.opacity(0.05) : Color.white.opacity(0.05)
     }
 
     private var selectedTabFill: Color {
-        colorScheme == .light ? Color.white.opacity(0.94) : Color.white.opacity(0.16)
+        colorScheme == .light ? Color.white : Color.white.opacity(0.13)
     }
 
     private var secondaryButtonFill: Color {
-        colorScheme == .light ? Color.white.opacity(0.78) : Color.white.opacity(0.08)
+        colorScheme == .light ? Color.white.opacity(0.80) : Color.white.opacity(0.05)
+    }
+
+    // MARK: - Forgot password
+
+    private var forgotPasswordSheet: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Reset password")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(primaryTextColor)
+                Text("We'll email a secure reset link to your address.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(secondaryTextColor)
+            }
+
+            AuthTextField(
+                placeholder: "name@company.com",
+                text: $email,
+                icon: "envelope",
+                contentType: .username
+            )
+
+            HStack(spacing: 8) {
+                Button("Cancel") { showForgotPassword = false }
+                    .font(.system(size: 13))
+                    .foregroundStyle(secondaryTextColor)
+                    .buttonStyle(.plain)
+
+                Spacer()
+
+                Button {
+                    Task {
+                        do {
+                            try await SupabaseService.shared.resetPassword(email: email)
+                            await MainActor.run {
+                                successMessage = "Check your email for the reset link."
+                                showForgotPassword = false
+                            }
+                        } catch {
+                            await MainActor.run { errorMessage = error.localizedDescription }
+                        }
+                    }
+                } label: {
+                    Text("Send link")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.black)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(Color.brandOrange)
+                        )
+                }
+                .buttonStyle(PressableButtonStyle())
+                .disabled(email.isEmpty)
+            }
+        }
+        .padding(22)
+        .frame(width: 360)
+        .background(colorScheme == .light ? Color.white : Color(white: 0.09))
     }
 
     // MARK: - Actions
 
+    private func setMode(signUp: Bool) {
+        guard isSignUp != signUp else { return }
+        isSignUp = signUp
+        errorMessage = nil
+        successMessage = nil
+        focus = signUp ? .fullName : .email
+    }
+
     private func submit() {
+        guard !isBusy else { return }
         errorMessage = nil
         successMessage = nil
 
@@ -363,12 +397,12 @@ struct AuthFormCard: View {
                 errorMessage = "Please enter your full name."
                 return
             }
-            guard password == confirmPassword else {
-                errorMessage = "Passwords do not match."
-                return
-            }
             guard password.count >= 8 else {
                 errorMessage = "Password must be at least 8 characters."
+                return
+            }
+            guard password == confirmPassword else {
+                errorMessage = "Passwords do not match."
                 return
             }
         }
@@ -378,13 +412,15 @@ struct AuthFormCard: View {
         Task {
             do {
                 if isSignUp {
-                    let _ = try await SupabaseService.shared.signUp(email: email, password: password, fullName: fullName)
+                    _ = try await SupabaseService.shared.signUp(
+                        email: email, password: password, fullName: fullName
+                    )
                     await MainActor.run {
-                        successMessage = "Account created! Check your email to confirm."
+                        successMessage = "Account created. Check your email to confirm."
                         isSubmitting = false
                     }
                 } else {
-                    let _ = try await SupabaseService.shared.signIn(email: email, password: password)
+                    _ = try await SupabaseService.shared.signIn(email: email, password: password)
                     await MainActor.run { isSubmitting = false }
                 }
             } catch {

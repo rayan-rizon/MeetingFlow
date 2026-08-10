@@ -139,7 +139,18 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Show the full-screen authentication gate.
+    ///
+    /// No-ops while onboarding is running. Onboarding has its own `.auth` step,
+    /// so on a first launch both this gate and the onboarding window used to
+    /// open at once — two sign-in UIs stacked on top of each other.
     func showAuthGate() {
+        let onboardingActive = onboardingWindow != nil
+            || !UserDefaults.standard.bool(forKey: "onboardingComplete")
+        guard !onboardingActive else {
+            AppLogger.app.debug("Auth gate suppressed — onboarding owns sign-in")
+            return
+        }
+
         guard authWindow == nil else {
             authWindow?.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
@@ -157,8 +168,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         window.titleVisibility = .hidden
         window.isReleasedWhenClosed = false
         window.backgroundColor = .black
-        window.minSize = NSSize(width: 560, height: 760)
-        window.setContentSize(NSSize(width: 580, height: 820))
+        // Sized to the content. The old 580×820 floor left a large empty band
+        // under the card, which read as the card being lost in the window.
+        window.minSize = NSSize(width: 420, height: 560)
+        window.setContentSize(NSSize(width: 460, height: 620))
         window.center()
 
         // 1. Activate the app FIRST (LSUIElement apps don't auto-activate)
@@ -674,6 +687,24 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             NSApp.activate(ignoringOtherApps: true)
         }
         onboardingWindow = window
+
+        // Clear the reference on close, then hand off to the auth gate if the
+        // user finished (or dismissed) onboarding without a session. Without
+        // this the reference stayed non-nil forever and `showAuthGate()` — which
+        // suppresses itself while onboarding is active — could never present.
+        NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification,
+            object: window,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.onboardingWindow = nil
+                if !SupabaseService.shared.isAuthenticated {
+                    self.showAuthGate()
+                }
+            }
+        }
     }
 
     // MARK: - Window Presentation
