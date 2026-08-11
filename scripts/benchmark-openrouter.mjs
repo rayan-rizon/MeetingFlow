@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 const apiKey = process.env.OPENROUTER_API_KEY;
-const model = process.env.OPENROUTER_MODEL ?? "deepseek/deepseek-v4-flash";
+const model = process.env.OPENROUTER_MODEL ?? "deepseek/deepseek-v4-flash-0731";
 if (!apiKey) {
   console.error("Set OPENROUTER_API_KEY in the process environment.");
   process.exit(2);

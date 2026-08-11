@@ -496,7 +496,13 @@ struct OverlayView: View {
                     // "speaker capture off" read like a deliberate setting even when
                     // the start had actually failed. Say what went wrong and make it
                     // one click to fix.
-                    Button(action: { SystemAudioStatus.openScreenRecordingSettings() }) {
+                    Button(action: {
+                        if SystemAudioStatus.requestScreenRecordingPermission() {
+                            SystemAudioStatus.shared.setIdle()
+                        } else {
+                            SystemAudioStatus.shared.setFailure(AppError.audioPermissionDenied)
+                        }
+                    }) {
                         HStack(spacing: 5) {
                             Image(systemName: "exclamationmark.triangle.fill")
                                 .font(.system(size: 10, weight: .semibold))
@@ -511,7 +517,7 @@ struct OverlayView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .help("Open System Settings › Privacy & Security › Screen Recording")
+                    .help("Grant Screen Recording access for speaker audio")
                 } else {
                     Image(systemName: "mic.fill")
                         .font(.system(size: 10, weight: .semibold))

@@ -9,12 +9,29 @@ const openRouterApiKey = Deno.env.get("OPENROUTER_API_KEY") || "";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-request-type, x-model, x-streaming, x-audio-duration, x-cached-content",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-request-type, x-model, x-streaming, x-audio-duration, x-language, x-cached-content",
 };
 
 const MAX_STT_AUDIO_BYTES = 25 * 1024 * 1024;
 const MAX_VISION_IMAGE_BYTES = 8 * 1024 * 1024;
 const MAX_PROMPT_CHARACTERS = 120_000;
+const MAX_SYSTEM_INSTRUCTION_CHARACTERS = 60_000;
+const MAX_OUTPUT_TOKENS = 2_048;
+
+const ALLOWED_REQUEST_TYPES = new Set([
+  "openai_stt",
+  "openrouter_stt",
+  "gemini_vision",
+  "gemini_generate",
+  "openrouter_generate",
+  "gemini_stream",
+  "openrouter_stream",
+]);
+const STT_REQUEST_TYPES = new Set(["openai_stt", "openrouter_stt"]);
+const STT_MODELS_BY_REQUEST_TYPE = new Map<string, Set<string>>([
+  ["openai_stt", new Set(["gpt-4o-mini-transcribe"])],
+  ["openrouter_stt", new Set(["deepgram/nova-3"])],
+]);
 
 interface TokenCounts {
   tokensIn: number;
@@ -98,6 +115,30 @@ function validatePrompt(body: any): Response | null {
   if (body.prompt.length > MAX_PROMPT_CHARACTERS) {
     return jsonResponse({ error: "Prompt payload too large" }, 413);
   }
+  return null;
+}
+
+function validateGenerationPayload(body: any): Response | null {
+  const promptError = validatePrompt(body);
+  if (promptError) return promptError;
+
+  const systemInstruction = body?.system_instruction ?? body?.systemInstruction;
+  if (systemInstruction != null && typeof systemInstruction !== "string") {
+    return jsonResponse({ error: "System instruction must be text" }, 400);
+  }
+  if (typeof systemInstruction === "string" &&
+      systemInstruction.length > MAX_SYSTEM_INSTRUCTION_CHARACTERS) {
+    return jsonResponse({ error: "System instruction payload too large" }, 413);
+  }
+
+  const maxOutputTokens = body?.maxOutputTokens ?? body?.max_output_tokens;
+  if (maxOutputTokens != null &&
+      (!Number.isInteger(maxOutputTokens) || maxOutputTokens < 1 || maxOutputTokens > MAX_OUTPUT_TOKENS)) {
+    return jsonResponse({
+      error: `maxOutputTokens must be an integer between 1 and ${MAX_OUTPUT_TOKENS}`,
+    }, 400);
+  }
+
   return null;
 }
 
@@ -222,7 +263,7 @@ interface UsageReservation {
 }
 
 function calculateCreditsCost(requestType: string, requestedModel: string, durationSeconds: number | null = null): number {
-  if (requestType === "openai_stt") {
+  if (STT_REQUEST_TYPES.has(requestType)) {
     return Math.max(1, Math.ceil((durationSeconds ?? 1) / 60.0));
   }
   if (requestType === "gemini_vision") {
@@ -573,6 +614,51 @@ async function proxyOpenAISTT(audioData: Uint8Array, model: string): Promise<Res
   });
 }
 
+function bytesToBase64(bytes: Uint8Array): string {
+  const chunks: string[] = [];
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.byteLength; offset += chunkSize) {
+    chunks.push(String.fromCharCode(...bytes.subarray(offset, offset + chunkSize)));
+  }
+  return btoa(chunks.join(""));
+}
+
+async function proxyOpenRouterSTT(
+  audioData: Uint8Array,
+  model: string,
+  language: string | null,
+): Promise<Response> {
+  if (!openRouterApiKey) {
+    return jsonResponse({ error: "OpenRouter not configured" }, 503);
+  }
+
+  const payload: Record<string, unknown> = {
+    model,
+    input_audio: {
+      data: bytesToBase64(audioData),
+      format: "wav",
+    },
+    temperature: 0,
+  };
+  if (language && /^[a-z]{2,3}(?:-[A-Z]{2})?$/.test(language)) {
+    payload.language = language.slice(0, 2).toLowerCase();
+  }
+
+  const upstream = await fetch("https://openrouter.ai/api/v1/audio/transcriptions", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${openRouterApiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+  const body = await upstream.text();
+  return new Response(body, {
+    status: upstream.status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
@@ -591,6 +677,17 @@ Deno.serve(async (req: Request) => {
   const cachedContentHeader = req.headers.get("x-cached-content");
   let trustedAudioDurationSeconds: number | null = null;
 
+  // Routing and prices must be decided from a closed server-side contract.
+  // Otherwise a modified authenticated client can invent a request type that
+  // falls through to generation while bypassing the matching model allowlist.
+  if (!ALLOWED_REQUEST_TYPES.has(requestType)) {
+    return jsonResponse({ error: "Unsupported AI request type" }, 400);
+  }
+  if (STT_REQUEST_TYPES.has(requestType) &&
+      !STT_MODELS_BY_REQUEST_TYPE.get(requestType)?.has(requestedModel)) {
+    return jsonResponse({ error: "Unsupported transcription model" }, 403);
+  }
+
   // 2. CHECK PLAN & USAGE
   const plan = await checkPlanAndUsage(user.id);
   if (!plan.allowed) {
@@ -603,7 +700,7 @@ Deno.serve(async (req: Request) => {
     }, 429);
   }
 
-  if ((requestType.startsWith("gemini_") || requestType.startsWith("openrouter_")) &&
+  if (!STT_REQUEST_TYPES.has(requestType) &&
       !isAllowedModel(requestedModel, plan.allowedModels)) {
     return jsonResponse({
       error: "Model not allowed for current plan",
@@ -636,7 +733,7 @@ Deno.serve(async (req: Request) => {
     let finalTokenCounts: TokenCounts = { tokensIn: 0, tokensOut: 0 };
     let tokenCountsPromise: Promise<TokenCounts> | null = null;
 
-    if (requestType === "openai_stt") {
+    if (STT_REQUEST_TYPES.has(requestType)) {
       const audioData = new Uint8Array(await req.arrayBuffer());
       if (audioData.byteLength > MAX_STT_AUDIO_BYTES) {
         return jsonResponse({ error: "Audio payload too large" }, 413);
@@ -646,12 +743,14 @@ Deno.serve(async (req: Request) => {
       const reserveResult = await reserveUsageCredits(supabase, user.id, reservedCreditsCost);
       if (reserveResult instanceof Response) return reserveResult;
       reservation = reserveResult;
-      response = await proxyOpenAISTT(audioData, requestedModel);
+      response = requestType === "openrouter_stt"
+        ? await proxyOpenRouterSTT(audioData, requestedModel, req.headers.get("x-language"))
+        : await proxyOpenAISTT(audioData, requestedModel);
     } else if (requestType === "gemini_vision") {
       // Vision (multimodal) — screen capture analysis
       const body = await req.json();
-      const promptError = validatePrompt(body);
-      if (promptError) return promptError;
+      const payloadError = validateGenerationPayload(body);
+      if (payloadError) return payloadError;
       if (!body.image_base64 || estimateBase64DecodedBytes(String(body.image_base64)) > MAX_VISION_IMAGE_BYTES) {
         return jsonResponse({ error: "Image payload too large" }, 413);
       }
@@ -676,8 +775,8 @@ Deno.serve(async (req: Request) => {
       finalTokenCounts = result.tokenCounts;
     } else if (requestType === "gemini_generate" || requestType === "openrouter_generate") {
       const body = await req.json();
-      const promptError = validatePrompt(body);
-      if (promptError) return promptError;
+      const payloadError = validateGenerationPayload(body);
+      if (payloadError) return payloadError;
       reservedCreditsCost = calculateCreditsCost(requestType, requestedModel);
       const reserveResult = await reserveUsageCredits(supabase, user.id, reservedCreditsCost);
       if (reserveResult instanceof Response) return reserveResult;
@@ -702,10 +801,11 @@ Deno.serve(async (req: Request) => {
       response = result.response;
       finalTokenCounts = result.tokenCounts;
     } else {
-      // Default: gemini_stream
+      // The closed request-type validation above means this branch contains
+      // only gemini_stream or openrouter_stream.
       const body = await req.json();
-      const promptError = validatePrompt(body);
-      if (promptError) return promptError;
+      const payloadError = validateGenerationPayload(body);
+      if (payloadError) return payloadError;
       reservedCreditsCost = calculateCreditsCost(requestType, requestedModel);
       const reserveResult = await reserveUsageCredits(supabase, user.id, reservedCreditsCost);
       if (reserveResult instanceof Response) return reserveResult;
@@ -731,9 +831,17 @@ Deno.serve(async (req: Request) => {
       tokenCountsPromise = result.tokenCounts;
     }
 
+    // Provider errors deliver no billable value to the user. Release the
+    // reservation instead of consuming monthly credits for a 4xx/5xx response.
+    if (!response.ok && reservation) {
+      await refundReservedCredits(supabase, user.id, reservedCreditsCost);
+      reservation = null;
+      return response;
+    }
+
     // 5. LOG USAGE (fire-and-forget, don't block response)
     const elapsedSeconds = (Date.now() - startTime) / 1000;
-    const durationSeconds = requestType === "openai_stt"
+    const durationSeconds = STT_REQUEST_TYPES.has(requestType)
       ? Math.max(1, trustedAudioDurationSeconds ?? elapsedSeconds)
       : elapsedSeconds;
 

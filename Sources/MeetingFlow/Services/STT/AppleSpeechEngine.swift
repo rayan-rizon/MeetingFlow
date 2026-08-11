@@ -12,6 +12,19 @@ import AVFoundation
 /// the `onPartial` callback while the final result is returned from `transcribe()`.
 public actor AppleSpeechEngine {
 
+    /// Apple can emit a useful partial hypothesis and then terminate the task
+    /// with an empty final (commonly `kAFAssistantErrorDomain`). Preserve the
+    /// latest words so the utterance can still become a committed turn and
+    /// trigger the response pipeline.
+    nonisolated static func resolvedFinalText(
+        finalText: String,
+        latestPartialText: String
+    ) -> String {
+        let final = finalText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !final.isEmpty { return final }
+        return latestPartialText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     // MARK: - State
 
     public private(set) var isLoaded: Bool = false
@@ -25,7 +38,8 @@ public actor AppleSpeechEngine {
     private var onPartial: (@Sendable (String) -> Void)?
     
     /// Actor-safe setter for the partial result callback.
-    /// STTService calls `await AppleSpeechEngine.shared.setOnPartial(...)`.
+    /// STTService installs one callback per capture lane so microphone and
+    /// system-audio hypotheses cannot overwrite one another.
     public func setOnPartial(_ handler: (@Sendable (String) -> Void)?) {
         self.onPartial = handler
     }
@@ -55,9 +69,17 @@ public actor AppleSpeechEngine {
         }
     }
 
-    // MARK: - Singleton
+    // MARK: - Capture Lanes
 
-    public static let shared = AppleSpeechEngine()
+    /// Apple Speech allows more than one recognizer, but a single shared actor
+    /// serializes every task and owns only one partial callback. The app records
+    /// the microphone and meeting speaker concurrently, so each source needs an
+    /// independent actor just like the local Whisper pipeline.
+    public static let microphone = AppleSpeechEngine()
+    public static let systemAudio = AppleSpeechEngine()
+
+    /// Compatibility alias for callers that do not distinguish capture source.
+    public static let shared = microphone
     private init() {}
 
     // MARK: - Setup
@@ -98,12 +120,20 @@ public actor AppleSpeechEngine {
     ///
     /// - Parameter samples: Raw audio samples
     /// - Returns: `TranscriptionResult` with text
-    public func transcribe(_ samples: [Float]) async throws -> TranscriptionResult {
+    public func transcribe(
+        _ samples: [Float],
+        supersedeActive: Bool = false
+    ) async throws -> TranscriptionResult {
         isTranscribing = true
         defer { isTranscribing = false }
-        
-        // Capture previous task synchronously to build a sequential chain
-        let previousTask = activeTask
+
+        // Streaming windows are disposable: a newer window is more useful than
+        // a queued hypothesis from earlier in the same sentence. Finals retain
+        // the sequential path so they cannot be overtaken by another final.
+        if supersedeActive {
+            activeTask?.cancel()
+        }
+        let previousTask = supersedeActive ? nil : activeTask
         
         let task = Task<TranscriptionResult, Error> {
             if let existing = previousTask {
@@ -178,6 +208,7 @@ public actor AppleSpeechEngine {
         return try await withCheckedThrowingContinuation { continuation in
             let wrapper = ContinuationWrapper(continuation)
             var hasResumed = false
+            var latestPartialText = ""
             
             recognizer.recognitionTask(with: request) { result, error in
                 if let error = error {
@@ -187,8 +218,18 @@ public actor AppleSpeechEngine {
                     let nsError = error as NSError
                     if nsError.domain == "kAFAssistantErrorDomain" || nsError.domain == "SiriSpeechErrorDomain" {
                         let elapsed = Int(Date().timeIntervalSince(start) * 1000)
+                        let text = Self.resolvedFinalText(
+                            finalText: "",
+                            latestPartialText: latestPartialText
+                        )
                         hasResumed = true
-                        wrapper.resume(returning: TranscriptionResult(text: "", confidence: 0, latencyMs: elapsed))
+                        wrapper.resume(returning: TranscriptionResult(
+                            text: text,
+                            confidence: text.isEmpty ? 0 : 0.80,
+                            detectedLanguage: "en",
+                            isFinal: true,
+                            latencyMs: elapsed
+                        ))
                     } else {
                         hasResumed = true
                         wrapper.resume(throwing: AppError.transcriptionFailed(reason: error.localizedDescription))
@@ -204,6 +245,7 @@ public actor AppleSpeechEngine {
                 if !result.isFinal, let onPartial = capturedOnPartial {
                     let partialText = result.bestTranscription.formattedString
                     if !partialText.isEmpty {
+                        latestPartialText = partialText
                         onPartial(partialText)
                     }
                 }
@@ -216,7 +258,10 @@ public actor AppleSpeechEngine {
                     
                     // Apple doesn't provide easy logprobs, so simulate high confidence for Apple dictation
                     // unless the string is empty
-                    let text = result.bestTranscription.formattedString
+                    let text = Self.resolvedFinalText(
+                        finalText: result.bestTranscription.formattedString,
+                        latestPartialText: latestPartialText
+                    )
                     let confidence: Float = text.isEmpty ? 0.0 : 0.95
                     
                     wrapper.resume(returning: TranscriptionResult(

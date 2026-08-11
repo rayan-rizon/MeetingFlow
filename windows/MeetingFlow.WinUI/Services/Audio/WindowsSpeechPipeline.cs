@@ -67,7 +67,7 @@ internal sealed class WindowsSpeechPipeline : IDisposable
     public bool IsListening { get; private set; }
 
     private static bool UsesCloudTranscription =>
-        string.Equals(AppPreferences.Shared.TranscriptionEngine, "gpt4o_mini_transcribe", StringComparison.OrdinalIgnoreCase);
+        string.Equals(AppPreferences.Shared.TranscriptionEngine, "nova_3", StringComparison.OrdinalIgnoreCase);
 
     public async Task StartAsync(bool enableSystemAudio)
     {

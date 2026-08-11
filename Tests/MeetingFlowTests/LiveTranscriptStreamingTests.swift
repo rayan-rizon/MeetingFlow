@@ -6,6 +6,52 @@ import XCTest
 /// sentence only arrived as one block when the speaker stopped talking.
 final class LiveTranscriptStreamingTests: XCTestCase {
 
+    // MARK: - Stable draft presentation
+
+    func testDraftWaitsForAgreementBeforeShowingWords() {
+        var draft = TranscriptDraftStabilizer()
+
+        XCTAssertEqual(draft.ingest("I screen the plan"), "")
+        XCTAssertEqual(draft.ingest("I explain the plan"), "")
+        XCTAssertEqual(draft.ingest("I explain the plan clearly"), "")
+        XCTAssertEqual(draft.ingest("I explain the plan clearly today"), "I explain the")
+        XCTAssertEqual(draft.ingest("I explain the plan clearly today"), "I explain the plan")
+    }
+
+    func testDraftIsAppendOnlyWhenRecognizerRevisesItsTail() {
+        var draft = TranscriptDraftStabilizer()
+        for _ in 0..<3 { _ = draft.ingest("We should review the release") }
+        let stable = draft.text
+
+        _ = draft.ingest("We should replace the release")
+        _ = draft.ingest("We should rethink the release")
+
+        XCTAssertEqual(stable, "We should review the")
+        XCTAssertEqual(draft.text, stable, "Visible words must never be replaced by a later hypothesis")
+    }
+
+    func testDraftJoinsAForwardSlidingAudioWindowAcrossVerifiedOverlap() {
+        var draft = TranscriptDraftStabilizer(agreementCount: 2, guardedTrailingWords: 0)
+        _ = draft.ingest("one two three four")
+        _ = draft.ingest("one two three four")
+        XCTAssertEqual(draft.text, "one two three four")
+
+        _ = draft.ingest("three four five six")
+        _ = draft.ingest("three four five six")
+
+        XCTAssertEqual(draft.text, "one two three four five six")
+    }
+
+    func testResetStartsAnIndependentDraft() {
+        var draft = TranscriptDraftStabilizer(agreementCount: 2, guardedTrailingWords: 0)
+        _ = draft.ingest("old turn")
+        _ = draft.ingest("old turn")
+        draft.reset()
+
+        XCTAssertEqual(draft.text, "")
+        XCTAssertEqual(draft.ingest("new turn"), "")
+    }
+
     // MARK: - Per-source inference lanes
 
     /// The two capture pipelines run at the same time and both stream partials.
@@ -94,6 +140,33 @@ final class LiveTranscriptStreamingTests: XCTestCase {
         pipeline.beginSegment()
 
         XCTAssertTrue(pipeline.lastPartialText.isEmpty)
+    }
+
+    @MainActor
+    func testInFlightPartialQueuesANewerPassInsteadOfBeingCancelled() {
+        let pipeline = STTPipelineState()
+        let inFlight = Task<Void, Never> {
+            try? await Task.sleep(for: .seconds(10))
+        }
+        pipeline.partialProcessingTask = inFlight
+
+        XCTAssertTrue(pipeline.queueStreamingPartialRefreshIfInFlight())
+        XCTAssertTrue(pipeline.partialRefreshQueued)
+        XCTAssertFalse(inFlight.isCancelled)
+
+        inFlight.cancel()
+    }
+
+    func testNovaOnlineCaptionPolicyIsBoundedPerSpeechSegment() {
+        let policy = STTService.streamingPartialPolicy(for: .nova3)
+
+        XCTAssertEqual(policy.minimumAudioSeconds, AppConfig.onlineNovaPartialMinimumAudioSeconds)
+        XCTAssertEqual(policy.intervalSeconds, AppConfig.onlineNovaPartialIntervalSeconds)
+        XCTAssertEqual(policy.windowSeconds, AppConfig.onlineNovaPartialWindowSeconds)
+        XCTAssertEqual(
+            policy.maximumRequestsPerSegment,
+            AppConfig.onlineNovaMaximumPartialRequestsPerSegment
+        )
     }
 
     @MainActor
@@ -227,6 +300,17 @@ final class LiveTranscriptStreamingTests: XCTestCase {
 
         XCTAssertTrue(tracker.distanceFromBottom > TranscriptScrollTracker.followThreshold)
         XCTAssertFalse(tracker.isFollowingLive, "Live text must not yank the page while reading history")
+    }
+
+    @MainActor
+    func testManualVerticalScrollStopsLiveAutoFollowImmediately() {
+        let tracker = makeTracker()
+        tracker.updateContent(height: 1_000, top: -600)
+        XCTAssertTrue(tracker.isFollowingLive)
+
+        tracker.pauseFollowingForManualScroll()
+
+        XCTAssertFalse(tracker.isFollowingLive)
     }
 
     @MainActor

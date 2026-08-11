@@ -23,9 +23,14 @@ public sealed class AppPreferences : INotifyPropertyChanged
     {
         _settingsPath = Path.Combine(AppConfig.AppDataDirectory, "preferences.json");
         _data = Load();
-        if (_data.SelectedModel == "deepseek/deepseek-v4-flash-0731")
+        if (_data.SelectedModel == "deepseek/deepseek-v4-flash")
         {
             _data.SelectedModel = AppConfig.PrimaryGeminiModel;
+            Save();
+        }
+        if (_data.TranscriptionEngine == "gpt4o_mini_transcribe")
+        {
+            _data.TranscriptionEngine = "nova_3";
             Save();
         }
     }
@@ -327,7 +332,7 @@ public sealed class AppPreferences : INotifyPropertyChanged
         public bool AdaptiveModelSelection { get; set; }
         public bool CompanionModeEnabled { get; set; }
         public bool EnableProcessDisguise { get; set; }
-        public string SelectedModel { get; set; } = "deepseek/deepseek-v4-flash";
+        public string SelectedModel { get; set; } = "deepseek/deepseek-v4-flash-0731";
         public string SelectedWhisperModel { get; set; } = "base.en";
         public double GenerationTemperature { get; set; } = AppConfig.GenerationTemperature;
         public int MaxOutputTokens { get; set; } = AppConfig.MaxOutputTokens;

@@ -67,8 +67,8 @@ export function SiteFooter() {
             />
             <p className="mt-4 text-sm leading-relaxed text-ink-tertiary">
               A real-time meeting copilot for macOS and Windows. It listens,
-              transcribes on-device, and drafts answers grounded in your own
-              context — before the moment passes.
+              turns calls into live text, and drafts answers grounded in your
+              own context — before the moment passes.
             </p>
             <Link
               href={downloadHref}

@@ -22,4 +22,43 @@ final class AppLifecycleTests: XCTestCase {
             currentAuthenticationState: false
         ))
     }
+
+    func testMeetingStartBlocksWhenRequiredSpeakerPermissionIsMissing() {
+        XCTAssertEqual(
+            AppDelegate.meetingStartBlocker(
+                systemAudioEnabled: true,
+                screenRecordingGranted: false
+            ),
+            .screenRecordingPermission
+        )
+    }
+
+    func testMeetingStartPassesWhenSpeakerPermissionIsReady() {
+        XCTAssertNil(AppDelegate.meetingStartBlocker(
+            systemAudioEnabled: true,
+            screenRecordingGranted: true
+        ))
+    }
+
+    func testExplicitMicrophoneOnlyModeDoesNotRequireScreenRecording() {
+        XCTAssertNil(AppDelegate.meetingStartBlocker(
+            systemAudioEnabled: false,
+            screenRecordingGranted: false
+        ))
+    }
+
+    func testDelayedKeychainRestoreCannotOverwriteNewlyCreatedSession() {
+        XCTAssertFalse(SupabaseService.shouldApplyPersistedSession(
+            currentAccessToken: "new-access-token",
+            currentRefreshToken: nil
+        ))
+        XCTAssertFalse(SupabaseService.shouldApplyPersistedSession(
+            currentAccessToken: nil,
+            currentRefreshToken: "new-refresh-token"
+        ))
+        XCTAssertTrue(SupabaseService.shouldApplyPersistedSession(
+            currentAccessToken: nil,
+            currentRefreshToken: nil
+        ))
+    }
 }

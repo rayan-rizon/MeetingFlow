@@ -62,11 +62,20 @@ bundle: build
 		fi; \
 		chmod +x "$(APP_DEBUG)/Contents/MacOS/MeetingFlow"; \
 		echo "→ Signing with identity: $(SIGN_ID)"; \
-		codesign --force --deep --sign "$(SIGN_ID)" \
-			-i com.meetingflow.app \
-			--entitlements "$(ENTITLEMENTS)" \
-			--options runtime \
-			"$(APP_DEBUG)"; \
+		if [ "$(SIGN_ID)" = "-" ]; then \
+			codesign --force --deep --sign - \
+				-i "$(BUNDLE_ID)" \
+				-r='designated => identifier "$(BUNDLE_ID)"' \
+				--entitlements "$(ENTITLEMENTS)" \
+				--options runtime \
+				"$(APP_DEBUG)"; \
+		else \
+			codesign --force --deep --sign "$(SIGN_ID)" \
+				-i "$(BUNDLE_ID)" \
+				--entitlements "$(ENTITLEMENTS)" \
+				--options runtime \
+				"$(APP_DEBUG)"; \
+		fi; \
 		codesign --verify --deep --strict "$(APP_DEBUG)"; \
 		echo "$$CURRENT_HASH" > "$(CHECKSUM_FILE)"; \
 		echo "✓ App bundle ready: $(APP_DEBUG)"; \
@@ -86,15 +95,25 @@ bundle-release: build-release
 	fi
 	@chmod +x "$(APP_RELEASE)/Contents/MacOS/MeetingFlow"
 	@echo "→ Signing release bundle with identity: $(SIGN_ID)"
-	@codesign --force --deep --sign "$(SIGN_ID)" \
-		-i "$(BUNDLE_ID)" \
-		--entitlements "$(ENTITLEMENTS)" \
-		--options runtime \
-		"$(APP_RELEASE)"
+	@if [ "$(SIGN_ID)" = "-" ]; then \
+		codesign --force --deep --sign - \
+			-i "$(BUNDLE_ID)" \
+			-r='designated => identifier "$(BUNDLE_ID)"' \
+			--entitlements "$(ENTITLEMENTS)" \
+			--options runtime \
+			"$(APP_RELEASE)"; \
+	else \
+		codesign --force --deep --sign "$(SIGN_ID)" \
+			-i "$(BUNDLE_ID)" \
+			--entitlements "$(ENTITLEMENTS)" \
+			--options runtime \
+			"$(APP_RELEASE)"; \
+	fi
 	@codesign --verify --deep --strict "$(APP_RELEASE)"
 	@echo "✓ Optimized app bundle ready: $(APP_RELEASE)"
 
-## Force a clean re-bundle (ignores checksum, will reset TCC permissions)
+## Force a clean re-bundle. The stable designated requirement keeps the app's
+## development identity consistent across ordinary ad-hoc rebuilds.
 bundle-fresh: build
 	@rm -f "$(CHECKSUM_FILE)"
 	@rm -rf "$(APP_DEBUG)"
@@ -104,15 +123,18 @@ bundle-fresh: build
 run: bundle
 	@echo "→ Launching $(APP_NAME)..."
 	@pkill -f "Contents/MacOS/MeetingFlow" 2>/dev/null || true
-	@sleep 0.3
-	@open "$(APP_DEBUG)"
+	@for attempt in 1 2 3 4 5 6 7 8 9 10; do \
+		pgrep -f "Contents/MacOS/MeetingFlow" >/dev/null 2>&1 || break; \
+		sleep 0.1; \
+	done
+	@/usr/bin/open -n "$(APP_DEBUG)"
 
 ## Launch the optimized release bundle.
 run-release: bundle-release
 	@echo "→ Launching optimized $(APP_NAME)..."
 	@pkill -f "Contents/MacOS/MeetingFlow" 2>/dev/null || true
 	@sleep 0.3
-	@open "$(APP_RELEASE)"
+	@/usr/bin/open -n "$(APP_RELEASE)"
 
 ## Reset onboarding (for testing first-launch flow)
 reset-onboarding:
@@ -125,7 +147,7 @@ run-fresh: bundle reset-onboarding
 	@echo "→ Launching with fresh onboarding..."
 	@pkill -f "Contents/MacOS/MeetingFlow" 2>/dev/null || true
 	@sleep 0.3
-	@open "$(APP_DEBUG)"
+	@/usr/bin/open -n "$(APP_DEBUG)"
 
 ## Run all tests
 test:

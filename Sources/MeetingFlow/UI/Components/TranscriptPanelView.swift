@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 // MARK: - TranscriptPanelView
@@ -184,6 +185,14 @@ final class TranscriptScrollTracker: ObservableObject {
         isFollowingLive = true
     }
 
+    /// A real scroll gesture is an explicit request to read history. Mark it
+    /// immediately, before the next streaming partial can call `scrollTo` and
+    /// pull the reader back to the bottom.
+    func pauseFollowingForManualScroll() {
+        ignoreUpdatesUntil = .distantPast
+        isFollowingLive = false
+    }
+
     private func refresh() {
         guard isEnabled else { return }
         guard Date() >= ignoreUpdatesUntil else { return }
@@ -191,6 +200,68 @@ final class TranscriptScrollTracker: ObservableObject {
         let shouldFollow = distanceFromBottom <= Self.followThreshold
         guard shouldFollow != isFollowingLive else { return }
         isFollowingLive = shouldFollow
+    }
+}
+
+/// Passive AppKit bridge for real macOS scroll input. A SwiftUI `DragGesture`
+/// does not reliably fire for mouse wheels or two-finger trackpad scrolling, so
+/// streaming partials could immediately pull the reader back to the bottom.
+/// This monitor observes only events inside the transcript viewport and returns
+/// every event untouched to the native scroll view.
+private struct TranscriptScrollWheelObserver: NSViewRepresentable {
+    let onScroll: () -> Void
+
+    func makeNSView(context: Context) -> ScrollWheelObservationView {
+        ScrollWheelObservationView(onScroll: onScroll)
+    }
+
+    func updateNSView(_ nsView: ScrollWheelObservationView, context: Context) {
+        nsView.onScroll = onScroll
+    }
+
+    static func dismantleNSView(_ nsView: ScrollWheelObservationView, coordinator: ()) {
+        nsView.stopMonitoring()
+    }
+}
+
+private final class ScrollWheelObservationView: NSView {
+    var onScroll: () -> Void
+    private var monitor: Any?
+
+    init(onScroll: @escaping () -> Void) {
+        self.onScroll = onScroll
+        super.init(frame: .zero)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        stopMonitoring()
+        guard window != nil else { return }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+            guard let self, event.window === self.window else { return event }
+            let point = self.convert(event.locationInWindow, from: nil)
+            guard self.bounds.contains(point), abs(event.scrollingDeltaY) > 0 else { return event }
+            self.onScroll()
+            return event
+        }
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        nil
+    }
+
+    func stopMonitoring() {
+        guard let monitor else { return }
+        NSEvent.removeMonitor(monitor)
+        self.monitor = nil
+    }
+
+    deinit {
+        stopMonitoring()
     }
 }
 
@@ -557,6 +628,11 @@ struct TranscriptPanelView: View {
                             }
                     }
                 )
+                .background(
+                    TranscriptScrollWheelObserver {
+                        scrollTracker.pauseFollowingForManualScroll()
+                    }
+                )
                 .padding(.horizontal, 8)
                 .padding(.bottom, 8)
                 .onPreferenceChange(TranscriptScrollMetricsKey.self) { metrics in
@@ -680,9 +756,8 @@ private struct TranscriptSpeaker {
     let title: String
     let icon: String
     let color: Color
-    /// Which side of the panel this speaker occupies. The remote speaker and the
-    /// local candidate sit on opposite sides so who-said-what is readable at a
-    /// glance without reading a single word.
+    /// Candidate turns sit on the right, while the meeting speaker and any
+    /// unattributed microphone audio stay on the left.
     let isTrailing: Bool
 
     static func committed(_ turn: ConversationTurn, colorScheme: ColorScheme) -> TranscriptSpeaker {
@@ -752,35 +827,41 @@ private extension Color {
     }
 }
 
-/// Shared frame for every row: the speaker's colour rule on their own side, the
-/// content indented away from the opposite edge.
+/// Shared meeting-transcript bubble. Opposing lanes make speaker ownership
+/// obvious without repeating heavy labels on every line.
 private struct TranscriptRowFrame<Content: View>: View {
     let speaker: TranscriptSpeaker
     var ruleColor: Color? = nil
     var background: Color = .clear
     @ViewBuilder var content: Content
 
-    /// How far a row is pushed away from the side it does not belong to.
-    private static var oppositeInset: CGFloat { 44 }
-
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
+            if speaker.isTrailing {
+                Spacer(minLength: 44)
+            }
+
             if !speaker.isTrailing { rule }
 
             VStack(alignment: speaker.isTrailing ? .trailing : .leading, spacing: 3) {
                 content
             }
-            .frame(maxWidth: .infinity, alignment: speaker.isTrailing ? .trailing : .leading)
+            .frame(
+                maxWidth: .infinity,
+                alignment: speaker.isTrailing ? .trailing : .leading
+            )
 
             if speaker.isTrailing { rule }
+
+            if !speaker.isTrailing {
+                Spacer(minLength: 44)
+            }
         }
         .padding(.vertical, 7)
         .padding(.horizontal, 8)
         .background(
             RoundedRectangle(cornerRadius: 8, style: .continuous).fill(background)
         )
-        .padding(.leading, speaker.isTrailing ? Self.oppositeInset : 0)
-        .padding(.trailing, speaker.isTrailing ? 0 : Self.oppositeInset)
     }
 
     private var rule: some View {
@@ -841,7 +922,7 @@ private struct TranscriptRowHeader<Trailing: View>: View {
                 Circle()
                     .fill(speaker.color)
                     .frame(width: 5, height: 5)
-                Text("LIVE")
+                Text("LISTENING")
                     .font(.system(size: 8, weight: .heavy, design: .rounded))
                     .tracking(0.7)
             }
@@ -894,13 +975,41 @@ private struct TranscriptRow: View {
                 }
             }
 
-            highlightedText(turn.text)
-                .font(.system(size: fontSize, weight: .regular, design: .rounded))
-                .multilineTextAlignment(speaker.isTrailing ? .trailing : .leading)
-                .lineSpacing(3)
-                .fixedSize(horizontal: false, vertical: true)
-                .textSelection(.enabled)
-                .foregroundStyle(.primary)
+            if speaker.isTrailing {
+                HStack {
+                    Spacer(minLength: 40)
+                    highlightedText(turn.text)
+                        .font(.system(size: fontSize, weight: .regular, design: .rounded))
+                        .multilineTextAlignment(.trailing)
+                        .lineSpacing(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                        .foregroundStyle(.primary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 9)
+                        .background(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(speaker.color.opacity(colorScheme == .dark ? 0.16 : 0.11))
+                        )
+                }
+            } else {
+                HStack {
+                    highlightedText(turn.text)
+                        .font(.system(size: fontSize, weight: .regular, design: .rounded))
+                        .multilineTextAlignment(.leading)
+                        .lineSpacing(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                        .foregroundStyle(.primary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 9)
+                        .background(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(speaker.color.opacity(colorScheme == .dark ? 0.16 : 0.11))
+                        )
+                    Spacer(minLength: 40)
+                }
+            }
         }
         .onHover { isHovered = $0 }
         .animation(.easeOut(duration: 0.12), value: isHovered)
@@ -909,6 +1018,7 @@ private struct TranscriptRow: View {
     private var rowBackground: Color {
         if isPinned { return Color.brandOrange.opacity(colorScheme == .dark ? 0.12 : 0.09) }
         if isHovered { return Color.primary.opacity(colorScheme == .dark ? 0.06 : 0.04) }
+        // Colour belongs to the message bubble, never the full lane.
         return .clear
     }
 
@@ -1007,7 +1117,7 @@ private struct LiveTranscriptRow: View {
         TranscriptRowFrame(
             speaker: identity,
             ruleColor: identity.color,
-            background: identity.color.opacity(colorScheme == .dark ? 0.10 : 0.07)
+            background: .clear
         ) {
             TranscriptRowHeader(speaker: identity, isLive: true) {
                 if !hasText {
@@ -1018,13 +1128,29 @@ private struct LiveTranscriptRow: View {
             }
 
             if hasText {
-                LiveStreamingText(
-                    text: text,
-                    fontSize: fontSize,
-                    alignment: identity.isTrailing ? .trailing : .leading,
-                    caretColor: identity.color
-                )
-                .foregroundStyle(.primary)
+                if identity.isTrailing {
+                    HStack {
+                        Spacer(minLength: 40)
+                        liveText
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 9)
+                            .background(
+                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    .fill(identity.color.opacity(colorScheme == .dark ? 0.16 : 0.11))
+                            )
+                    }
+                } else {
+                    HStack {
+                        liveText
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 9)
+                            .background(
+                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    .fill(identity.color.opacity(colorScheme == .dark ? 0.16 : 0.11))
+                            )
+                        Spacer(minLength: 40)
+                    }
+                }
             } else {
                 HStack(spacing: 6) {
                     if isPreparing {
@@ -1040,8 +1166,22 @@ private struct LiveTranscriptRow: View {
                 // Matches a single line of transcript text, so the row does not
                 // resize when the first words land.
                 .frame(minHeight: fontSize + 6, alignment: .leading)
+                .frame(
+                    maxWidth: .infinity,
+                    alignment: identity.isTrailing ? .trailing : .leading
+                )
             }
         }
+    }
+
+    private var liveText: some View {
+        LiveStreamingText(
+            text: text,
+            fontSize: fontSize,
+            alignment: identity.isTrailing ? .trailing : .leading,
+            caretColor: identity.color
+        )
+        .foregroundStyle(.primary)
     }
 }
 

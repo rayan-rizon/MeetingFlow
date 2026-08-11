@@ -253,7 +253,7 @@ extension STTService {
             return AppConfig.postTranscriptionCommitDelay
         }
 
-        return context.engine == .gpt4oMiniTranscribe
+        return context.engine == .nova3
             ? AppConfig.cloudTurnCommitDelay
             : AppConfig.turnCommitDelay
     }
@@ -336,7 +336,37 @@ extension STTService {
         selectedEngine: TranscriptionEngine,
         isFinal: Bool
     ) -> TranscriptionEngine {
-        selectedEngine == .gpt4oMiniTranscribe && !isFinal ? .whisper : selectedEngine
+        // Nova stays online for both live captions and finals. Routing live
+        // captions through Whisper made the draft and final disagree visibly.
+        selectedEngine
+    }
+
+    struct StreamingPartialPolicy: Equatable, Sendable {
+        let minimumAudioSeconds: Double
+        let intervalSeconds: Double
+        let windowSeconds: Double
+        /// `nil` means the engine retains the normal local cadence.
+        let maximumRequestsPerSegment: Int?
+    }
+
+    nonisolated static func streamingPartialPolicy(
+        for engine: TranscriptionEngine
+    ) -> StreamingPartialPolicy {
+        if engine == .nova3 {
+            return StreamingPartialPolicy(
+                minimumAudioSeconds: AppConfig.onlineNovaPartialMinimumAudioSeconds,
+                intervalSeconds: AppConfig.onlineNovaPartialIntervalSeconds,
+                windowSeconds: AppConfig.onlineNovaPartialWindowSeconds,
+                maximumRequestsPerSegment: AppConfig.onlineNovaMaximumPartialRequestsPerSegment
+            )
+        }
+
+        return StreamingPartialPolicy(
+            minimumAudioSeconds: AppConfig.minPartialAudioSeconds,
+            intervalSeconds: AppConfig.streamingInterval,
+            windowSeconds: AppConfig.maxPartialAudioSeconds,
+            maximumRequestsPerSegment: nil
+        )
     }
 
     nonisolated static func inferredSpeaker(source: AudioSource, speakerOverride: SpeakerLabel?) -> SpeakerLabel {

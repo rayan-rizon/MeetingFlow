@@ -83,7 +83,7 @@ export function Features() {
         </div>
 
         <div className="mt-14 grid grid-cols-1 gap-4 md:grid-cols-6">
-          {/* ── Local transcription — the largest claim gets the largest tile ── */}
+          {/* ── Hybrid transcription — the largest claim gets the largest tile ── */}
           <Tile className="md:col-span-4 md:row-span-2">
             <div
               aria-hidden="true"
@@ -91,12 +91,13 @@ export function Features() {
             />
             <TileIcon icon={Radio} />
             <h3 className="mt-5 font-display text-xl font-bold text-ink">
-              Transcription that never leaves your machine
+              Local speed. Cloud-level final accuracy.
             </h3>
             <p className="mt-2.5 max-w-md text-[14px] leading-relaxed text-ink-secondary">
-              A Whisper model runs on your own CPU or Apple silicon. Audio frames
-              are processed in memory and discarded — not buffered to disk, not
-              uploaded, not retained by anyone.
+              Local Whisper keeps partial words appearing while you speak.
+              Deepgram Nova-3 can refine completed lines through OpenRouter, and
+              local-only transcription remains available whenever privacy matters
+              more than cloud accuracy.
             </p>
 
             {/* Waveform: a static, decorative reading of the idea above. */}
@@ -116,7 +117,7 @@ export function Features() {
               ))}
             </div>
             <p className="mt-3 font-mono text-[11px] uppercase tracking-[0.14em] text-ink-faint">
-              Local Whisper · base.en · 0 bytes uploaded
+              Hybrid STT · independent mic + system-audio lanes · local-only option
             </p>
           </Tile>
 

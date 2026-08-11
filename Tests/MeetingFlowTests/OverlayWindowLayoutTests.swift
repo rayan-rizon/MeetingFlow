@@ -2,200 +2,170 @@ import AppKit
 import XCTest
 @testable import MeetingFlow
 
-/// The overlay used to be rendered into whatever height the panel already had —
-/// usually the 56pt control bar — so opening the transcript produced a window
-/// too short to read and a scroll view with almost no viewport. These pin the
-/// standard size, the saved-size restore, and the on-screen clamping.
+/// Regression coverage for the single unified overlay contract. Collapsing the
+/// transcript must shrink the real native panel, not leave a tall click surface.
 final class OverlayWindowLayoutTests: XCTestCase {
-
     private let visible = NSRect(x: 0, y: 0, width: 1_440, height: 900)
 
-    private func barFrame(width: CGFloat = 900, top: CGFloat = 860) -> NSRect {
-        NSRect(
-            x: 200,
-            y: top - OverlayWindowLayout.barHeight,
-            width: width,
+    private func barFrame(y: CGFloat = 824, height: CGFloat = OverlayWindowLayout.barHeight) -> NSRect {
+        NSRect(x: 270, y: y, width: OverlayWindowLayout.defaultWidth, height: height)
+    }
+
+    func testUnifiedPanelDisablesNativeResizeAndUsesExplicitAppKitDragLane() {
+        XCTAssertFalse(OverlayWindowInteraction.allowsNativeResize)
+        XCTAssertTrue(OverlayWindowInteraction.usesExplicitAppKitDragLane)
+        XCTAssertFalse(OverlayWindowInteraction.interceptsControlMouseEvents)
+    }
+
+    func testLateResponseCompletionCannotReopenTranscriptAfterMeetingStops() {
+        XCTAssertFalse(
+            OverlayWindowInteraction.shouldRevealTranscriptForResponseCompletion(isMeetingActive: false)
+        )
+        XCTAssertTrue(
+            OverlayWindowInteraction.shouldRevealTranscriptForResponseCompletion(isMeetingActive: true)
+        )
+    }
+
+    func testMinimumWidthPreservesCompleteControlBar() {
+        XCTAssertEqual(OverlayWindowLayout.minWidth, OverlayWindowLayout.defaultWidth)
+    }
+
+    func testMinimizedBarUsesOnlyThePillWidthAsItsNativeHitSurface() {
+        let frame = OverlayWindowLayout.initialBarFrame(
+            within: visible,
+            width: OverlayWindowLayout.minimizedWidth,
+            height: OverlayWindowLayout.minimizedBarHeight
+        )
+
+        XCTAssertEqual(frame.width, OverlayWindowLayout.minimizedWidth)
+        XCTAssertEqual(frame.height, OverlayWindowLayout.minimizedBarHeight)
+    }
+
+    func testPanelNeverStaysExpandedAfterBothTranscriptAndReportAreGone() {
+        XCTAssertFalse(
+            OverlayWindowLayout.shouldExpand(transcriptVisible: false, hasReport: false)
+        )
+        XCTAssertTrue(
+            OverlayWindowLayout.shouldExpand(transcriptVisible: true, hasReport: false)
+        )
+        XCTAssertTrue(
+            OverlayWindowLayout.shouldExpand(transcriptVisible: false, hasReport: true)
+        )
+    }
+
+    func testInitialBarIsTopCentered() {
+        let frame = OverlayWindowLayout.initialBarFrame(
+            within: visible,
+            width: OverlayWindowLayout.defaultWidth,
             height: OverlayWindowLayout.barHeight
         )
+        XCTAssertEqual(frame.midX, visible.midX)
+        XCTAssertEqual(frame.maxY, visible.maxY - OverlayWindowLayout.screenMargin)
+        XCTAssertEqual(frame.height, OverlayWindowLayout.barHeight)
     }
 
-    // MARK: - Expanding
-
-    func testExpandingFromTheBarReachesTheStandardSize() {
-        let expanded = OverlayWindowLayout.expandedFrame(
-            from: barFrame(),
-            within: visible,
-            savedHeight: 0
-        )
-
-        XCTAssertEqual(expanded.height, OverlayWindowLayout.defaultHeight)
-        XCTAssertEqual(expanded.width, 900)
-    }
-
-    func testExpandingKeepsTheControlBarWhereItWas() {
+    func testExpandedFrameKeepsTheBarTopAnchored() {
         let bar = barFrame()
-
         let expanded = OverlayWindowLayout.expandedFrame(
             from: bar,
             within: visible,
-            savedHeight: 0
+            height: OverlayWindowLayout.defaultHeight
         )
-
-        XCTAssertEqual(expanded.maxY, bar.maxY, "The bar must not jump when the transcript opens")
-        XCTAssertEqual(expanded.minX, bar.minX)
+        XCTAssertEqual(expanded.maxY, bar.maxY)
+        XCTAssertEqual(expanded.width, bar.width)
+        XCTAssertGreaterThan(expanded.height, bar.height)
     }
 
-    func testSavedHeightIsRestored() {
+    func testExpandedFrameStaysWithinVisibleDesktop() {
+        let lowBar = barFrame(y: 60)
+        let expanded = OverlayWindowLayout.expandedFrame(
+            from: lowBar,
+            within: visible,
+            height: OverlayWindowLayout.codeExpandedHeight
+        )
+        XCTAssertGreaterThanOrEqual(expanded.minY, visible.minY + OverlayWindowLayout.screenMargin)
+        XCTAssertLessThanOrEqual(expanded.maxY, visible.maxY - OverlayWindowLayout.screenMargin)
+    }
+
+    func testCollapseRestoresOnlyBarHitSurfaceAtSameTopEdge() {
         let expanded = OverlayWindowLayout.expandedFrame(
             from: barFrame(),
             within: visible,
-            savedHeight: 720
+            height: OverlayWindowLayout.defaultHeight
         )
-
-        XCTAssertEqual(expanded.height, 720)
-    }
-
-    func testOutOfRangeSavedHeightFallsBackToTheStandardSize() {
-        for savedHeight in [0.0, 12.0, 4_000.0] {
-            let expanded = OverlayWindowLayout.expandedFrame(
-                from: barFrame(),
-                within: visible,
-                savedHeight: savedHeight
-            )
-            XCTAssertEqual(
-                expanded.height,
-                OverlayWindowLayout.defaultHeight,
-                "savedHeight \(savedHeight) is not a usable window height"
-            )
-        }
-    }
-
-    // MARK: - Staying on screen
-
-    func testExpandedWindowIsLiftedRatherThanRunOffTheBottom() {
-        // A bar sitting low on a short screen: expanding downward would put the
-        // transcript below the visible area entirely.
-        let shortScreen = NSRect(x: 0, y: 0, width: 1_280, height: 700)
-        let bar = NSRect(x: 100, y: 220, width: 900, height: OverlayWindowLayout.barHeight)
-
-        let expanded = OverlayWindowLayout.expandedFrame(
-            from: bar,
-            within: shortScreen,
-            savedHeight: 0
-        )
-
-        XCTAssertGreaterThanOrEqual(expanded.minY, shortScreen.minY + OverlayWindowLayout.screenMargin)
-        XCTAssertLessThanOrEqual(expanded.maxY, shortScreen.maxY)
-    }
-
-    func testHeightIsCappedByTheVisibleFrame() {
-        let shortScreen = NSRect(x: 0, y: 0, width: 1_280, height: 500)
-
-        let expanded = OverlayWindowLayout.expandedFrame(
-            from: NSRect(x: 100, y: 420, width: 900, height: OverlayWindowLayout.barHeight),
-            within: shortScreen,
-            savedHeight: 900
-        )
-
-        XCTAssertLessThanOrEqual(
-            expanded.height,
-            shortScreen.height - OverlayWindowLayout.screenMargin * 2
-        )
-    }
-
-    func testWidthIsClampedIntoTheSupportedRange() {
-        let tooNarrow = OverlayWindowLayout.expandedFrame(
-            from: barFrame(width: 320),
-            within: visible,
-            savedHeight: 0
-        )
-        let tooWide = OverlayWindowLayout.expandedFrame(
-            from: barFrame(width: 2_000),
-            within: visible,
-            savedHeight: 0
-        )
-
-        XCTAssertEqual(tooNarrow.width, OverlayWindowLayout.minWidth)
-        XCTAssertEqual(tooWide.width, OverlayWindowLayout.maxWidth)
-    }
-
-    // MARK: - Collapsing
-
-    func testCollapsingReturnsToTheBarWithoutMovingItsTopEdge() {
-        let expanded = NSRect(x: 200, y: 280, width: 900, height: 580)
-
         let collapsed = OverlayWindowLayout.collapsedFrame(
             from: expanded,
             barHeight: OverlayWindowLayout.barHeight
         )
-
-        XCTAssertEqual(collapsed.height, OverlayWindowLayout.barHeight)
         XCTAssertEqual(collapsed.maxY, expanded.maxY)
-        XCTAssertEqual(collapsed.width, expanded.width)
+        XCTAssertEqual(collapsed.height, OverlayWindowLayout.barHeight)
     }
 
-    func testExpandCollapseRoundTripIsStable() {
-        let bar = barFrame()
-
-        let expanded = OverlayWindowLayout.expandedFrame(
-            from: bar,
-            within: visible,
-            savedHeight: 0
-        )
-        let collapsed = OverlayWindowLayout.collapsedFrame(
-            from: expanded,
-            barHeight: OverlayWindowLayout.barHeight
-        )
-
-        XCTAssertEqual(collapsed, bar)
-    }
-
-    // MARK: - Banner allowance
-
-    /// The panel is a fixed size, and a banner is stacked *above* the control
-    /// bar. Without extra height the bar was simply clipped off the bottom of
-    /// the window — visible as a half-cut "Stop Meeting" row under the warning.
-    func testCollapsedHeightMakesRoomForABanner() {
-        let withoutBanner = OverlayWindowLayout.collapsedHeight(isMinimized: false, hasBanner: false)
-        let withBanner = OverlayWindowLayout.collapsedHeight(isMinimized: false, hasBanner: true)
-
-        XCTAssertEqual(withoutBanner, OverlayWindowLayout.barHeight)
-        XCTAssertEqual(withBanner, OverlayWindowLayout.barHeight + OverlayWindowLayout.bannerHeight)
-        XCTAssertGreaterThan(withBanner, withoutBanner)
-    }
-
-    func testMinimizedBarAlsoMakesRoomForABanner() {
-        let withBanner = OverlayWindowLayout.collapsedHeight(isMinimized: true, hasBanner: true)
-
-        XCTAssertEqual(
-            withBanner,
-            OverlayWindowLayout.minimizedBarHeight + OverlayWindowLayout.bannerHeight
-        )
-    }
-
-    func testBannerAllowanceCoversTheBannerItRepresents() {
-        // Banner content is a 28pt icon row with 10pt vertical padding, sitting
-        // inside 8pt of outer padding. Anything less clips the control bar.
-        XCTAssertGreaterThanOrEqual(OverlayWindowLayout.bannerHeight, 56)
-    }
-
-    func testBannerGrowthKeepsTheWindowTopAnchored() {
-        let bar = barFrame()
-        let grown = OverlayWindowLayout.collapsedFrame(
-            from: bar,
+    func testBannerAddsHeightWithoutMovingTheBarBottom() {
+        let bare = barFrame()
+        let withBanner = OverlayWindowLayout.collapsedFrame(
+            from: bare,
             barHeight: OverlayWindowLayout.collapsedHeight(isMinimized: false, hasBanner: true)
         )
-
-        XCTAssertEqual(grown.maxY, bar.maxY, "The window grows downward, not upward into the menu bar")
-        XCTAssertGreaterThan(grown.height, bar.height)
+        XCTAssertEqual(withBanner.maxY, bare.maxY)
+        XCTAssertEqual(withBanner.height, OverlayWindowLayout.barHeight + OverlayWindowLayout.bannerHeight)
     }
 
-    // MARK: - Width preference
+    func testBarMovementIsClampedToVisibleDesktop() {
+        let outside = NSRect(x: -900, y: 2_000, width: 900, height: 56)
+        let adjusted = OverlayWindowLayout.constrainedBarFrame(outside, within: visible)
+        XCTAssertGreaterThanOrEqual(adjusted.minX, visible.minX)
+        XCTAssertLessThanOrEqual(adjusted.maxX, visible.maxX)
+        XCTAssertGreaterThanOrEqual(adjusted.minY, visible.minY)
+        XCTAssertLessThanOrEqual(adjusted.maxY, visible.maxY)
+    }
 
-    func testPreferredWidthRejectsUnusableSavedValues() {
+    func testSavedWidthRejectsClippingValues() {
         XCTAssertEqual(OverlayWindowLayout.preferredWidth(saved: 0), OverlayWindowLayout.defaultWidth)
-        XCTAssertEqual(OverlayWindowLayout.preferredWidth(saved: 100), OverlayWindowLayout.defaultWidth)
-        XCTAssertEqual(OverlayWindowLayout.preferredWidth(saved: 9_999), OverlayWindowLayout.defaultWidth)
+        XCTAssertEqual(OverlayWindowLayout.preferredWidth(saved: 320), OverlayWindowLayout.defaultWidth)
         XCTAssertEqual(OverlayWindowLayout.preferredWidth(saved: 1_000), 1_000)
+        XCTAssertEqual(OverlayWindowLayout.preferredWidth(saved: 9_999), OverlayWindowLayout.defaultWidth)
+    }
+
+    func testPresentationStateIsTheSingleVisibilitySource() {
+        let state = OverlayPresentationState.shared
+        state.setTranscriptVisible(false)
+        XCTAssertFalse(state.isTranscriptVisible)
+        state.setTranscriptVisible(true)
+        XCTAssertTrue(state.isTranscriptVisible)
+        state.setTranscriptVisible(false)
+    }
+
+    @MainActor
+    func testInstallingSwiftUIHostRetainsTheRealCollapsedPanelFrame() {
+        OverlayPresentationState.shared.setTranscriptVisible(false)
+        UnifiedWindowController.shared.setup()
+        guard let snapshot = UnifiedWindowController.shared.runtimeSnapshot else {
+            return XCTFail("Expected unified native overlay panel")
+        }
+        XCTAssertEqual(snapshot.frame.width, OverlayWindowLayout.defaultWidth)
+        XCTAssertEqual(snapshot.frame.height, OverlayWindowLayout.barHeight)
+        XCTAssertFalse(snapshot.transcriptVisible)
+        XCTAssertFalse(snapshot.isResizable)
+    }
+
+    @MainActor
+    func testShowingAndHidingTranscriptResizesTheSinglePanelImmediately() {
+        let controller = UnifiedWindowController.shared
+        controller.setup()
+        controller.showTranscript()
+        guard let shown = controller.runtimeSnapshot else {
+            return XCTFail("Expected runtime overlay state")
+        }
+        XCTAssertTrue(shown.transcriptVisible)
+        XCTAssertGreaterThan(shown.frame.height, OverlayWindowLayout.barHeight)
+
+        controller.toggleTranscript()
+        guard let hidden = controller.runtimeSnapshot else {
+            return XCTFail("Expected collapsed runtime overlay state")
+        }
+        XCTAssertFalse(hidden.transcriptVisible)
+        XCTAssertEqual(hidden.frame.height, OverlayWindowLayout.barHeight)
+        XCTAssertFalse(hidden.ignoresMouseEvents)
     }
 }

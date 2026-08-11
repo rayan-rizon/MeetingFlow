@@ -2,9 +2,9 @@
 
 import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
-import { AlertCircle, Check, Loader2, ShieldHalf } from "lucide-react";
+import { AlertCircle, Check, KeyRound, Loader2, ShieldHalf } from "lucide-react";
 import { Field, Panel, SectionHeader, fieldClass } from "@/components/ui/primitives";
-import { setUserPlan, setUserRole } from "../../actions";
+import { setUserPlan, setUserRole, setUserSuspension } from "../../actions";
 import { IDLE, type ActionState } from "../../action-state";
 
 function Notice({ state }: { state: ActionState }) {
@@ -183,6 +183,56 @@ export function RoleForm({
           </p>
         ) : (
           <Submit label="Update role" />
+        )}
+        <Notice state={state} />
+      </form>
+    </Panel>
+  );
+}
+
+export function AccessControlForm({
+  userId,
+  isSuspended,
+  isSelf,
+  readOnly,
+}: {
+  userId: string;
+  isSuspended: boolean;
+  isSelf: boolean;
+  readOnly: boolean;
+}) {
+  const [state, action] = useActionState(setUserSuspension, IDLE);
+
+  return (
+    <Panel className="p-5">
+      <SectionHeader
+        eyebrow="Account access"
+        title={isSuspended ? "Access suspended" : "Sign-in enabled"}
+        description={
+          isSuspended
+            ? "Restore this account when it is safe for the user to sign in again."
+            : "Suspending blocks future sign-ins and revokes the user's active refreshable sessions."
+        }
+      />
+
+      <form action={action} className="mt-5 space-y-4">
+        <input type="hidden" name="user_id" value={userId} />
+        <input type="hidden" name="suspended" value={String(!isSuspended)} />
+
+        {isSelf ? (
+          <p className="flex items-center gap-2 text-[13px] text-ink-tertiary">
+            <KeyRound className="size-3.5" />
+            You cannot suspend your own admin account.
+          </p>
+        ) : readOnly ? (
+          <p className="text-[13px] text-ink-tertiary">
+            Support accounts have read-only access.
+          </p>
+        ) : (
+          <Submit
+            label={isSuspended ? "Restore access" : "Suspend access"}
+            tone={isSuspended ? "brand" : "danger"}
+          />
         )}
         <Notice state={state} />
       </form>

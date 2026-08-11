@@ -12,9 +12,9 @@ import {
   Td,
 } from "@/components/ui/primitives";
 import { formatDate, formatRelative, subscriptionTone } from "@/lib/account";
-import { getUserDetail, requireAdmin } from "@/lib/admin";
+import { getUserAccessState, getUserDetail, requireAdmin } from "@/lib/admin";
 import { createClient } from "@/lib/supabase/server";
-import { PlanOverrideForm, RoleForm } from "./user-controls";
+import { AccessControlForm, PlanOverrideForm, RoleForm } from "./user-controls";
 
 export const metadata: Metadata = { title: "User" };
 export const dynamic = "force-dynamic";
@@ -37,8 +37,9 @@ export default async function AdminUserDetailPage({
   const { id } = await params;
 
   const supabase = await createClient();
-  const [detail, { data: planRows }] = await Promise.all([
+  const [detail, access, { data: planRows }] = await Promise.all([
     getUserDetail(id),
+    getUserAccessState(id),
     supabase.from("subscription_plans").select("id,name").order("sort_order"),
   ]);
 
@@ -232,6 +233,13 @@ export default async function AdminUserDetailPage({
           <RoleForm
             userId={id}
             currentRole={role}
+            isSelf={id === session.userId}
+            readOnly={readOnly}
+          />
+
+          <AccessControlForm
+            userId={id}
+            isSuspended={access.is_suspended}
             isSelf={id === session.userId}
             readOnly={readOnly}
           />

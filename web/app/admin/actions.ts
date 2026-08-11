@@ -28,6 +28,62 @@ function int(form: FormData, key: string): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+/* ── User access ─────────────────────────────────────────────────────────── */
+
+export async function inviteUser(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const denied = await assertAdmin();
+  if (denied) return denied;
+
+  const email = str(formData, "email").toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+    return { status: "error", message: "Enter a valid email address." };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.functions.invoke("admin-users", {
+    body: { action: "invite", email },
+  });
+  if (error) return { status: "error", message: error.message };
+
+  revalidatePath("/admin/users");
+  revalidatePath("/admin");
+  return { status: "success", message: `Invitation sent to ${email}.` };
+}
+
+export async function setUserSuspension(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const denied = await assertAdmin();
+  if (denied) return denied;
+
+  const userId = str(formData, "user_id");
+  const suspended = str(formData, "suspended") === "true";
+  if (!/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(userId)) {
+    return { status: "error", message: "Invalid user id." };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("admin_set_user_suspension", {
+    p_user: userId,
+    p_suspended: suspended,
+  });
+  if (error) return { status: "error", message: error.message };
+
+  revalidatePath(`/admin/users/${userId}`);
+  revalidatePath("/admin/users");
+  revalidatePath("/admin");
+  return {
+    status: "success",
+    message: suspended
+      ? "Access suspended and active sessions revoked."
+      : "Account access restored.",
+  };
+}
+
 /* ── Subscriptions ────────────────────────────────────────────────────────── */
 
 export async function setUserPlan(

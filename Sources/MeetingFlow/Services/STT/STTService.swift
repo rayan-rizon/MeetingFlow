@@ -450,32 +450,27 @@ public final class STTService: ObservableObject {
             lastSpeechEndTime = Date()
             
         case .appleDictation:
-            let alreadyLoaded = await AppleSpeechEngine.shared.isLoaded
-            guard !alreadyLoaded else {
+            let microphoneLoaded = await AppleSpeechEngine.microphone.isLoaded
+            let systemAudioLoaded = await AppleSpeechEngine.systemAudio.isLoaded
+            guard !microphoneLoaded || !systemAudioLoaded else {
                 lastSpeechEndTime = Date()
                 return
             }
-            AppLogger.stt.info("⏳ Pre-requesting Apple Speech permissions…")
+            AppLogger.stt.info("⏳ Preparing independent Apple Speech capture lanes…")
             isModelLoading = true
-            try? await AppleSpeechEngine.shared.loadModel()
+            if !microphoneLoaded {
+                try? await AppleSpeechEngine.microphone.loadModel()
+            }
+            if !systemAudioLoaded {
+                try? await AppleSpeechEngine.systemAudio.loadModel()
+            }
             isModelLoading = false
             lastSpeechEndTime = Date()
             
-        case .gpt4oMiniTranscribe:
-            // Cloud finals use local Whisper for live partials and as a recovery
-            // path when the proxy is unavailable. Warm it before speech begins.
-            let alreadyLoaded = await WhisperEngine.shared.isLoaded
-            if !alreadyLoaded {
-                AppLogger.stt.info("⏳ Pre-loading local Whisper fallback for cloud STT…")
-                isModelLoading = true
-                do {
-                    try await WhisperEngine.shared.loadModel(WhisperModelResolver.resolvedModel())
-                    AppLogger.stt.info("✅ Local Whisper fallback ready")
-                } catch {
-                    AppLogger.stt.warning("⚠️ Local Whisper fallback pre-load failed: \(error.localizedDescription)")
-                }
-                isModelLoading = false
-            }
+        case .nova3:
+            // Nova is fully online. Do not warm or invoke local Whisper merely
+            // because the selected cloud service is unavailable.
+            AppLogger.stt.info("☁️ Nova-3 online captioning ready")
             lastSpeechEndTime = Date()
         }
     }
@@ -603,12 +598,12 @@ public final class STTService: ObservableObject {
 
         pipeline.partialProcessingTask?.cancel()
         pipeline.partialProcessingTask = nil
+        pipeline.partialRefreshQueued = false
 
         pipeline.transcriptionGeneration += 1
         let generation = pipeline.transcriptionGeneration
         let capturedSource = source
 
-        beginCloudRequestIfNeeded(samples: finalSamples, source: capturedSource)
         startFinalTranscriptionTask(
             samples: finalSamples,
             pipeline: pipeline,
@@ -639,20 +634,6 @@ public final class STTService: ObservableObject {
             guard let self = self, !self.isSpeechDetected else { return }
             self.voiceDeliveryState = .good
         }
-    }
-
-    private func beginCloudRequestIfNeeded(samples: [Float], source: AudioSource) {
-        guard currentTranscriptionEngine() == .gpt4oMiniTranscribe else { return }
-
-        let segmentDuration = Double(samples.count) / AppConfig.audioSampleRate
-        let segmentRMS = Self.computeRMS(.init(samples: samples))
-        guard Self.shouldRequestCloudTranscription(.init(
-            durationSeconds: segmentDuration,
-            rms: segmentRMS,
-            isFinal: true
-        )) else { return }
-
-        beginCloudRequest(for: source)
     }
 
     private func startFinalTranscriptionTask(
@@ -703,7 +684,6 @@ public final class STTService: ObservableObject {
         } else {
             finalizeSystemTranscriptionTask(generation: generation)
         }
-        endCloudRequest(for: source)
     }
 
     private func finalizeMicTranscriptionTask(generation: Int) {
@@ -742,12 +722,38 @@ public final class STTService: ObservableObject {
         guard Self.shouldCommitDeferredTurn(context) else {
             let label = source == .microphone ? "Mic" : "Speaker"
             AppLogger.stt.warning("⚠️ \(label): final transcription completed without usable text")
+            discardUnusableDeferredTurn(source: source, pipeline: pipeline, turn: turn)
             return
         }
 
         let label = source == .microphone ? "Mic" : "Speaker"
         AppLogger.stt.info("⚡ \(label): all queued final segments completed — committing turn")
         commitPendingTurn(source: source)
+    }
+
+    /// Clears a failed final's live presentation state. Without this, an Apple
+    /// recognizer task that ended empty left its last partial text in the lane;
+    /// `syncSpeakerSpeechActive()` then treated that stale text as perpetual
+    /// activity and the UI stayed on “Listening…” forever.
+    private func discardUnusableDeferredTurn(
+        source: AudioSource,
+        pipeline: STTPipelineState,
+        turn: TurnAssembly
+    ) {
+        setPartialTranscript("", for: source)
+        pipeline.beginSegment()
+        pipeline.resetPartialPeak()
+        pipeline.speechStartTime = nil
+        resetTurnTiming(turn)
+        turn.finalState = .idle
+
+        if source == .microphone {
+            candidateAttributionDeferralStartedAt = nil
+            isCandidateAttributionPending = false
+        } else {
+            syncSpeakerSpeechActive()
+        }
+        reconcileCandidateLiveTranscriptSuppression()
     }
 
     private func setTranscribingFlag(_ value: Bool, for source: AudioSource) {
@@ -878,7 +884,8 @@ public final class STTService: ObservableObject {
                 isFinal: isFinal,
                 source: source,
                 origin: rawEnvelope.engine == .whisper ? .pinnedLocal : .autoDetecting,
-                pinnedFallback: nil
+                pinnedFallback: nil,
+                allowsLocalTranslation: rawEnvelope.engine != .nova3
             ) else {
                 return
             }
@@ -1081,13 +1088,18 @@ public final class STTService: ObservableObject {
 
         switch engine {
         case .appleDictation:
-            return try await appleTranscriptionEnvelope(samples: samples, source: source)
+            return try await appleTranscriptionEnvelope(
+                samples: samples,
+                source: source,
+                isFinal: isFinal
+            )
 
-        case .gpt4oMiniTranscribe:
-            return try await cloudFinalTranscriptionEnvelope(
+        case .nova3:
+            return try await cloudTranscriptionEnvelope(
                 samples: samples,
                 durationSeconds: durationSeconds,
-                source: source
+                source: source,
+                isFinal: isFinal
             )
 
         case .whisper:
@@ -1096,107 +1108,79 @@ public final class STTService: ObservableObject {
         }
     }
 
-    private func cloudFinalTranscriptionEnvelope(
+    private func cloudTranscriptionEnvelope(
         samples: [Float],
         durationSeconds: Double,
-        source: AudioSource
-    ) async throws -> TranscriptionEnvelope {
+        source: AudioSource,
+        isFinal: Bool
+    ) async throws -> TranscriptionEnvelope? {
         let rms = Self.computeRMS(.init(samples: samples))
         let shouldUseCloud = Self.shouldRequestCloudTranscription(.init(
             durationSeconds: durationSeconds,
             rms: rms,
-            isFinal: true
+            isFinal: isFinal
         ))
 
         guard shouldUseCloud else {
-            return try await localFallbackEnvelope(
-                samples: samples,
-                reason: "cloud_audio_gate",
-                source: source
-            )
+            return nil
         }
 
+        beginCloudRequest(for: source)
+        defer { endCloudRequest(for: source) }
+
         do {
-            let result = try await OpenAITranscriptionEngine.shared.transcribe(samples, isFinal: true)
-            let cloudEnvelope = TranscriptionEnvelope(result: result, engine: .gpt4oMiniTranscribe)
+            let result = try await OpenAITranscriptionEngine.shared.transcribe(samples, isFinal: isFinal)
+            let cloudEnvelope = TranscriptionEnvelope(result: result, engine: .nova3)
             guard cloudEnvelope.isUsable else {
-                return try await localFallbackEnvelope(
-                    samples: samples,
-                    reason: "empty_cloud_result",
-                    source: source
-                )
+                return nil
             }
-            // The cloud model detects language from the audio, so it will happily
-            // return a language the meeting is not configured for.
-            let reconciled = await reconcileLanguage(
-                of: cloudEnvelope,
-                samples: samples,
-                isFinal: true,
-                source: source,
-                origin: .autoDetecting,
-                pinnedFallback: nil
-            )
-            guard let reconciled else {
-                return try await localFallbackEnvelope(
-                    samples: samples,
-                    reason: "off_language_cloud_result",
-                    source: source
-                )
-            }
-            return reconciled
+            return cloudEnvelope
         } catch is CancellationError {
             throw CancellationError()
         } catch let cloudError {
-            AppLogger.stt.warning("☁️ Cloud final failed; using local fallback: \(cloudError.localizedDescription, privacy: .public)")
-            do {
-                return try await localFallbackEnvelope(
-                    samples: samples,
-                    reason: "cloud_request_failed",
-                    source: source
-                )
-            } catch let fallbackError {
-                AppLogger.stt.error("❌ Local STT fallback also failed: \(fallbackError.localizedDescription, privacy: .public)")
-                throw cloudError
-            }
+            AppLogger.stt.warning("☁️ Nova online transcription failed: \(cloudError.localizedDescription, privacy: .public)")
+            throw cloudError
         }
     }
 
-    private func localFallbackEnvelope(
+    private func appleTranscriptionEnvelope(
         samples: [Float],
-        reason: String,
-        source: AudioSource
+        source: AudioSource,
+        isFinal: Bool
     ) async throws -> TranscriptionEnvelope {
-        try await ensureWhisperModelLoaded()
-        let result = try await WhisperEngine.shared.transcribe(
-            samples,
-            isFinal: true,
-            lane: Self.whisperLane(for: source)
-        )
-        AppLogger.stt.info("🛟 Local Whisper fallback completed (\(reason, privacy: .public))")
-        return TranscriptionEnvelope(result: result, engine: .whisper, failureReason: reason)
+        let engine = Self.appleSpeechEngine(for: source)
+        try await ensureAppleSpeechModelLoaded(engine: engine, source: source)
+        await installApplePartialCallback(on: engine, source: source)
+
+        do {
+            let result = try await engine.transcribe(samples, supersedeActive: !isFinal)
+            await engine.setOnPartial(nil)
+            return TranscriptionEnvelope(result: result, engine: .appleDictation)
+        } catch {
+            await engine.setOnPartial(nil)
+            throw error
+        }
     }
 
-    private func appleTranscriptionEnvelope(samples: [Float], source: AudioSource) async throws -> TranscriptionEnvelope {
-        try await ensureAppleSpeechModelLoaded()
-        await installApplePartialCallback(source: source)
-        let result = try await AppleSpeechEngine.shared.transcribe(samples)
-        await AppleSpeechEngine.shared.setOnPartial(nil)
-        return TranscriptionEnvelope(result: result, engine: .appleDictation)
-    }
-
-    private func ensureAppleSpeechModelLoaded() async throws {
-        let loaded = await AppleSpeechEngine.shared.isLoaded
+    private func ensureAppleSpeechModelLoaded(
+        engine: AppleSpeechEngine,
+        source: AudioSource
+    ) async throws {
+        let loaded = await engine.isLoaded
         guard !loaded else { return }
 
-        AppLogger.stt.info("⏳ Requesting Apple Dictation permissions…")
+        AppLogger.stt.info("⏳ Preparing Apple Dictation lane for \(source.rawValue, privacy: .public)…")
         isModelLoading = true
         defer { isModelLoading = false }
-        try await AppleSpeechEngine.shared.loadModel()
+        try await engine.loadModel()
     }
 
-    private func installApplePartialCallback(source: AudioSource) async {
+    private func installApplePartialCallback(
+        on engine: AppleSpeechEngine,
+        source: AudioSource
+    ) async {
         let capturedSource = source
-        await AppleSpeechEngine.shared.setOnPartial { @Sendable [weak self] partialText in
+        await engine.setOnPartial { @Sendable [weak self] partialText in
             Task { @MainActor in
                 self?.handleApplePartial(partialText, source: capturedSource)
             }
@@ -1252,16 +1236,24 @@ public final class STTService: ObservableObject {
     }
 
     private func shouldStartStreamingPartial(pipeline: STTPipelineState) -> Bool {
-        guard pipeline.hasEnoughNewAudioForStreamingPartial(
-            minTotalSeconds: AppConfig.minPartialAudioSeconds,
-            minNewSeconds: AppConfig.streamingInterval,
-            sampleRate: AppConfig.audioSampleRate
-        ) else {
+        let policy = Self.streamingPartialPolicy(for: currentTranscriptionEngine())
+
+        if let maximum = policy.maximumRequestsPerSegment,
+           pipeline.streamingPartialRequestCount >= maximum {
             return false
         }
 
-        if let task = pipeline.partialProcessingTask, !task.isCancelled {
-            pipeline.partialRefreshQueued = true
+        // Never starve the live transcript by cancelling a decoder that is
+        // close to completing. Queue exactly one newest-window refresh instead.
+        if pipeline.queueStreamingPartialRefreshIfInFlight() {
+            return false
+        }
+
+        guard pipeline.hasEnoughNewAudioForStreamingPartial(
+            minTotalSeconds: policy.minimumAudioSeconds,
+            minNewSeconds: policy.intervalSeconds,
+            sampleRate: AppConfig.audioSampleRate
+        ) else {
             return false
         }
 
@@ -1269,11 +1261,13 @@ public final class STTService: ObservableObject {
     }
 
     private func startStreamingPartialTask(pipeline: STTPipelineState, source: AudioSource) {
+        let policy = Self.streamingPartialPolicy(for: currentTranscriptionEngine())
         pipeline.partialRefreshQueued = false
+        pipeline.streamingPartialRequestCount += 1
         pipeline.transcriptionGeneration += 1
         let generation = pipeline.transcriptionGeneration
 
-        let maxPartialSamples = Int(AppConfig.maxPartialAudioSeconds * AppConfig.audioSampleRate)
+        let maxPartialSamples = Int(policy.windowSeconds * AppConfig.audioSampleRate)
         let samplesToTranscribe = pipeline.partialWindowSamples(maxSamples: maxPartialSamples)
         pipeline.lastTranscribedFrameCount = pipeline.speechFrames.count
 
@@ -1300,6 +1294,13 @@ public final class STTService: ObservableObject {
     /// the two sources in separate lanes is what allows the speaker transcript to
     /// keep streaming while the candidate is also being transcribed.
     nonisolated static func whisperLane(for source: AudioSource) -> WhisperEngine.Lane {
+        source == .microphone ? .microphone : .systemAudio
+    }
+
+    /// Maps each capture source to an independent Apple Speech actor. A shared
+    /// actor has one callback and one serial task chain, which caused the system
+    /// transcript to remain at “Listening” whenever microphone work overlapped.
+    nonisolated static func appleSpeechEngine(for source: AudioSource) -> AppleSpeechEngine {
         source == .microphone ? .microphone : .systemAudio
     }
 
@@ -1332,7 +1333,7 @@ public final class STTService: ObservableObject {
             if cloudResult.isUsable {
                 let cloudEnvelope = TranscriptionEnvelope(
                     result: cloudResult,
-                    engine: .gpt4oMiniTranscribe,
+                    engine: .nova3,
                     failureReason: rescueReason
                 )
                 // The cloud model auto-detects language, so a rescue is the one
@@ -1370,7 +1371,8 @@ public final class STTService: ObservableObject {
         isFinal: Bool,
         source: AudioSource,
         origin: TranscriptLanguagePolicy.Origin,
-        pinnedFallback: TranscriptionEnvelope?
+        pinnedFallback: TranscriptionEnvelope?,
+        allowsLocalTranslation: Bool = true
     ) async -> TranscriptionEnvelope? {
         let configured = WhisperModelResolver.currentLanguageCode()
         let decision = TranscriptLanguagePolicy.decide(.init(
@@ -1395,7 +1397,7 @@ public final class STTService: ObservableObject {
             // Translation is a second full recognizer pass. Finals are worth it;
             // a partial is superseded within a fraction of a second, so dropping
             // it costs nothing visible.
-            guard isFinal else { return pinnedFallback }
+            guard isFinal, allowsLocalTranslation else { return pinnedFallback }
 
             AppLogger.stt.info(
                 "🌐 Translating \(envelope.detectedLanguage, privacy: .public) speech into \(configured, privacy: .public)"

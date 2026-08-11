@@ -4,15 +4,20 @@ import SwiftUI
 /// Utility to reset all application settings to their default values.
 /// This is typically called when the user signs out.
 public enum SettingsResetUtility {
-    private static let legacyDeepSeekModel = "deepseek/deepseek-v4-flash-0731"
+    private static let movingDeepSeekModelAlias = "deepseek/deepseek-v4-flash"
 
     /// Keeps existing installations on the current provider model after a model slug changes.
     @MainActor
     public static func migrateLegacySettings() {
         let defaults = UserDefaults.standard
-        guard defaults.string(forKey: "selectedModel") == legacyDeepSeekModel else { return }
-        defaults.set(GeminiModel.deepSeekV4Flash.rawValue, forKey: "selectedModel")
-        AppLogger.app.info("Migrated legacy DeepSeek model preference")
+        if defaults.string(forKey: "selectedModel") == movingDeepSeekModelAlias {
+            defaults.set(GeminiModel.deepSeekV4Flash.rawValue, forKey: "selectedModel")
+            AppLogger.app.info("Pinned DeepSeek model preference to the 0731 release")
+        }
+        if defaults.string(forKey: "transcriptionEngine") == "gpt4o_mini_transcribe" {
+            defaults.set(TranscriptionEngine.nova3.rawValue, forKey: "transcriptionEngine")
+            AppLogger.app.info("Migrated cloud transcription preference to Nova-3")
+        }
     }
     
     /// Resets all @AppStorage keys to their documented default values.

@@ -139,8 +139,8 @@ public struct AudioModelSettingsView: View {
 
                                 HStack(spacing: 8) {
                                     if systemAudioStatus.state == .permissionRequired {
-                                        Button("Open System Settings") {
-                                            SystemAudioStatus.openScreenRecordingSettings()
+                                        Button("Grant Access") {
+                                            requestScreenRecordingAccess()
                                         }
                                         .buttonStyle(.borderedProminent)
                                         .controlSize(.small)
@@ -422,7 +422,7 @@ public struct AudioModelSettingsView: View {
             // ScreenCaptureKit stream. Resolve permission here instead, while the
             // user is looking at the setting rather than mid-interview.
             guard STTService.shared.isListening else {
-                if SystemAudioStatus.requestScreenRecordingPermission() {
+                if SystemAudioStatus.hasScreenRecordingPermission() {
                     SystemAudioStatus.shared.setIdle()
                 } else {
                     SystemAudioStatus.shared.setFailure(AppError.audioPermissionDenied)
@@ -432,6 +432,14 @@ public struct AudioModelSettingsView: View {
 
             await appDelegate.startSystemAudioCapture()
             #endif
+        }
+    }
+
+    private func requestScreenRecordingAccess() {
+        if SystemAudioStatus.requestScreenRecordingPermission() {
+            SystemAudioStatus.shared.setIdle()
+        } else {
+            SystemAudioStatus.shared.setFailure(AppError.audioPermissionDenied)
         }
     }
 

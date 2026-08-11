@@ -18,6 +18,7 @@ struct ControlBarView: View {
     @State private var isHoveringSignIn = false
     @State private var isHoveringMinimize = false
     @State private var meetingStartedAt: Date?
+    @State private var isStartingMeeting = false
     @AppStorage("isControlBarMinimized") private var isMinimized: Bool = false
 
     var body: some View {
@@ -49,6 +50,13 @@ struct ControlBarView: View {
                     .transition(.scale.combined(with: .opacity))
             }
 
+            // Compact mode still needs an explicit, non-button drag lane. The
+            // native panel now shrinks to this pill, so there is no invisible
+            // wide hit surface around it.
+            ControlBarWindowDragLane()
+                .frame(width: 12, height: 24)
+                .accessibilityHidden(true)
+
             // Expand button. The arrow points the way the bar will grow and stays
             // put on hover — it previously flipped direction, so the icon
             // advertised the opposite of what clicking would do.
@@ -73,10 +81,8 @@ struct ControlBarView: View {
 
     private var expandedBar: some View {
         HStack(spacing: 8) {
-            
             // App logo
             AppLogoMarkView(size: 24)
-                .padding(.leading, 8)
             
             ZStack {
                 if authService.isLoading {
@@ -128,10 +134,17 @@ struct ControlBarView: View {
                     // Start/Stop Meeting Button
                     Button(action: toggleMeeting) {
                         HStack(spacing: 8) {
-                            Image(systemName: sttService.isListening ? "stop.circle.fill" : "play.circle.fill")
-                                .font(.system(size: 15, weight: .bold))
-                                .symbolEffect(.pulse, isActive: sttService.isListening)
-                            Text(sttService.isListening ? "Stop Meeting" : "Start Meeting")
+                            if isStartingMeeting {
+                                ProgressView()
+                                    .controlSize(.small)
+                                    .scaleEffect(0.7)
+                                    .frame(width: 15, height: 15)
+                            } else {
+                                Image(systemName: sttService.isListening ? "stop.circle.fill" : "play.circle.fill")
+                                    .font(.system(size: 15, weight: .bold))
+                                    .symbolEffect(.pulse, isActive: sttService.isListening)
+                            }
+                            Text(isStartingMeeting ? "Starting…" : (sttService.isListening ? "Stop Meeting" : "Start Meeting"))
                                 .font(.system(size: 14, weight: .bold, design: .rounded))
                         }
                         .padding(.horizontal, 16)
@@ -151,11 +164,12 @@ struct ControlBarView: View {
                         .animation(.spring(response: 0.3, dampingFraction: 0.7), value: isHoveringStart)
                     }
                     .buttonStyle(.plain)
+                    .disabled(isStartingMeeting)
                     .fixedSize(horizontal: true, vertical: false)
                     .onHover { h in
                         isHoveringStart = h
                     }
-                    .accessibilityLabel(sttService.isListening ? "Stop Meeting" : "Start Meeting")
+                    .accessibilityLabel(isStartingMeeting ? "Starting meeting" : (sttService.isListening ? "Stop Meeting" : "Start Meeting"))
                     .accessibilityHint(sttService.isListening ? "Stops the current meeting session" : "Starts a new meeting session")
                     .transition(.opacity.combined(with: .scale(scale: 0.95)))
                 }
@@ -200,7 +214,10 @@ struct ControlBarView: View {
                 NotificationCenter.default.post(name: .toggleTranscript, object: nil)
             }
 
-            Spacer(minLength: 0)
+            // This is the only draggable part of the custom title area. It is
+            // intentionally between control groups, so the native window move
+            // gesture never races a button click or a popover interaction.
+            controlBarDragLane
 
             HStack(spacing: 8) {
                 profileChipButton
@@ -256,6 +273,15 @@ struct ControlBarView: View {
         .accessibilityHint("Collapses the bar to a compact icon")
     }
 
+    private var controlBarDragLane: some View {
+        ControlBarWindowDragLane()
+            // Do not use `maxHeight: .infinity` here: this view lives inside
+            // the bar's HStack and would otherwise make that HStack consume
+            // the full transcript panel height, vertically centring the bar.
+            .frame(maxWidth: .infinity, minHeight: 36, maxHeight: 36)
+            .accessibilityHidden(true)
+    }
+
     // MARK: - Minimize Toggle
 
     private func toggleMinimize() {
@@ -270,6 +296,7 @@ struct ControlBarView: View {
     
     private func toggleMeeting() {
         guard let appDelegate = NSApp.delegate as? AppDelegate else { return }
+        guard !isStartingMeeting else { return }
 
         // Auth check — if not signed in, show the auth gate
         guard SupabaseService.shared.isAuthenticated else {
@@ -279,7 +306,7 @@ struct ControlBarView: View {
         
         if sttService.isListening {
             // Snapshot session data BEFORE stopping (data is still in memory)
-            let turns = ConversationContextManager.shared.history
+            let turns = sttService.reportSnapshot(merging: ConversationContextManager.shared.history)
             let responses = ResponseManager.shared.responseHistory
             let profileName = ProfileManager.shared.activeProfile.profileName
             let cost = ResponseManager.shared.sessionCost
@@ -309,12 +336,17 @@ struct ControlBarView: View {
             appDelegate.stopAudioPipeline()
             meetingStartedAt = nil
         } else {
-            meetingStartedAt = Date()
-            appDelegate.startAudioPipeline()
-            // Dismiss any lingering report when starting a new meeting
-            MeetingReportService.shared.dismissReport()
-            // Automatically show transcript in unified window
-            NotificationCenter.default.post(name: .showTranscript, object: nil)
+            isStartingMeeting = true
+            Task { @MainActor in
+                let started = await appDelegate.startAudioPipeline()
+                isStartingMeeting = false
+                guard started else { return }
+
+                meetingStartedAt = sttService.listeningStartedAt ?? Date()
+                // Dismiss any lingering report only after a real session starts.
+                MeetingReportService.shared.dismissReport()
+                NotificationCenter.default.post(name: .showTranscript, object: nil)
+            }
         }
     }
     
@@ -413,6 +445,28 @@ struct ControlBarView: View {
         .help("Quick settings")
         .accessibilityLabel("Settings")
         .accessibilityHint("Opens settings menu")
+    }
+}
+
+/// macOS 14-compatible, intentionally narrow window-drag bridge. It occupies
+/// only the empty centre lane of the bar, so it can never consume a button or
+/// popover click. macOS 15's `WindowDragGesture` has the same role but is not
+/// available to this app's macOS 14 deployment target.
+private struct ControlBarWindowDragLane: NSViewRepresentable {
+    func makeNSView(context: Context) -> DragLaneView {
+        DragLaneView()
+    }
+
+    func updateNSView(_ nsView: DragLaneView, context: Context) {}
+
+    final class DragLaneView: NSView {
+        override var isOpaque: Bool { false }
+
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+        override func mouseDown(with event: NSEvent) {
+            window?.performDrag(with: event)
+        }
     }
 }
 
@@ -657,7 +711,7 @@ struct ControlBarSettingsPopover: View {
                                 return
                             }
                             guard STTService.shared.isListening else {
-                                if SystemAudioStatus.requestScreenRecordingPermission() {
+                                if SystemAudioStatus.hasScreenRecordingPermission() {
                                     SystemAudioStatus.shared.setIdle()
                                 } else {
                                     SystemAudioStatus.shared.setFailure(AppError.audioPermissionDenied)
@@ -671,7 +725,7 @@ struct ControlBarSettingsPopover: View {
                 // Surfaced here too so the user doesn't have to open full settings
                 // to learn that speaker capture silently failed.
                 if systemAudioStatus.needsAttention {
-                    Button(action: { SystemAudioStatus.openScreenRecordingSettings() }) {
+                    Button(action: requestScreenRecordingAccess) {
                         HStack(spacing: 6) {
                             Image(systemName: "exclamationmark.triangle.fill")
                                 .font(.system(size: 10))
@@ -693,7 +747,7 @@ struct ControlBarSettingsPopover: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .help("Open System Settings › Privacy & Security › Screen Recording")
+                    .help("Grant Screen Recording access for speaker audio")
                 }
 
                 Toggle("Stealth Mode", isOn: $isStealthMode)
@@ -767,6 +821,14 @@ struct ControlBarSettingsPopover: View {
     
     private func actionRow(title: String, icon: String, color: Color, action: @escaping () -> Void) -> some View {
         SettingsActionRow(title: title, icon: icon, color: color, action: action)
+    }
+
+    private func requestScreenRecordingAccess() {
+        if SystemAudioStatus.requestScreenRecordingPermission() {
+            SystemAudioStatus.shared.setIdle()
+        } else {
+            SystemAudioStatus.shared.setFailure(AppError.audioPermissionDenied)
+        }
     }
 }
 

@@ -243,7 +243,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     // ── AI Model Options (macOS GeminiModel.allCases parity) ──
     public List<string> ModelOptions { get; } =
     [
-        "deepseek/deepseek-v4-flash",
+        "deepseek/deepseek-v4-flash-0731",
         "gemini-2.5-flash-lite",
         "gemini-2.5-flash",
         "gemini-2.5-pro",
@@ -264,14 +264,14 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     // ── Per-model speed / quality / use-case hints (macOS AudioModelSettingsView parity) ──
     public string SelectedModelSpeed => SelectedModel switch
     {
-        "deepseek/deepseek-v4-flash" or "gemini-2.5-flash-lite" => "Fastest",
+        "deepseek/deepseek-v4-flash-0731" or "gemini-2.5-flash-lite" => "Fastest",
         "gemini-2.5-pro" or "gemini-3.0-pro" => "Slower",
         _ => "Fast",
     };
 
     public string SelectedModelQuality => SelectedModel switch
     {
-        "deepseek/deepseek-v4-flash" => "Very Strong",
+        "deepseek/deepseek-v4-flash-0731" => "Very Strong",
         "gemini-2.5-flash-lite" => "Good",
         "gemini-3.0-flash" => "Very Strong",
         "gemini-2.5-pro" or "gemini-3.0-pro" => "Best",
@@ -280,7 +280,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
 
     public string SelectedModelUseCaseHint => SelectedModel switch
     {
-        "deepseek/deepseek-v4-flash" => "Recommended — fast, accurate live coaching through OpenRouter.",
+        "deepseek/deepseek-v4-flash-0731" => "Recommended — pinned, fast live coaching through OpenRouter.",
         "gemini-2.5-flash-lite" => "Lowest latency — best for fast back-and-forth.",
         "gemini-2.0-flash" => "Balanced speed and quality for everyday use.",
         "gemini-2.5-flash" => "Strong everyday model with good speed.",
@@ -426,7 +426,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
 
     public void SetSelectedSTTEngineByIndex(int index)
     {
-        var value = index == 1 ? "gpt4o_mini_transcribe" : "whisper";
+        var value = index == 1 ? "nova_3" : "whisper";
         if (value == AppPreferences.Shared.TranscriptionEngine) return;
         AppPreferences.Shared.TranscriptionEngine = value;
         OnPropertyChanged(nameof(ShowWhisperModelSelector));
@@ -457,7 +457,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     // ── STT Engine ────────────────────────────────────────────
     public List<string> STTEngineOptions { get; } =
     [
-        "whisper", "gpt4o_mini_transcribe"
+        "whisper", "nova_3"
     ];
 
     public List<string> STTEngineDisplayOptions { get; } =
@@ -472,8 +472,8 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     /// </summary>
     public int SelectedSTTEngineIndex
     {
-        get => string.Equals(SelectedSTTEngine, "gpt4o_mini_transcribe", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
-        set => SelectedSTTEngine = value == 1 ? "gpt4o_mini_transcribe" : "whisper";
+        get => string.Equals(SelectedSTTEngine, "nova_3", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+        set => SelectedSTTEngine = value == 1 ? "nova_3" : "whisper";
     }
 
     public string SelectedSTTEngine
@@ -494,7 +494,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
 
     public string SelectedSTTEngineDescription => SelectedSTTEngine switch
     {
-        "gpt4o_mini_transcribe" => "Cloud-based transcription via OpenAI. High accuracy, requires internet.",
+        "nova_3" => "Fast cloud transcription through OpenRouter using Deepgram Nova-3.",
         _ => "Local high-accuracy AI transcription. Runs entirely on your device."
     };
 
@@ -502,13 +502,13 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
 
     public string SelectedSTTEngineAccuracy => SelectedSTTEngine switch
     {
-        "gpt4o_mini_transcribe" => "98%",
+        "nova_3" => "98%",
         _ => "94%"
     };
 
     public string SelectedSTTEngineLatency => SelectedSTTEngine switch
     {
-        "gpt4o_mini_transcribe" => "800 ms",
+        "nova_3" => "300 ms",
         _ => "120 ms (local)"
     };
 

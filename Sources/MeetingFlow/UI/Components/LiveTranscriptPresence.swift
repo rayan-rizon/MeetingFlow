@@ -25,6 +25,9 @@ final class LiveTranscriptPresence: ObservableObject {
         /// Last non-empty partial. Retained through gaps so the bubble never
         /// flashes empty while it is still on screen.
         var text: String = ""
+        /// Latest raw hypothesis, kept only for matching the final hand-off. It
+        /// is never rendered because it may still be revised.
+        var rawText: String = ""
         /// When the current turn first became visible — used to keep the bubble
         /// ordered correctly against committed turns in the timeline.
         var startedAt: Date = .distantPast
@@ -35,6 +38,8 @@ final class LiveTranscriptPresence: ObservableObject {
 
     private var speakerHideTask: Task<Void, Never>?
     private var candidateHideTask: Task<Void, Never>?
+    private var speakerDraft = TranscriptDraftStabilizer()
+    private var candidateDraft = TranscriptDraftStabilizer()
 
     // MARK: - Input
 
@@ -54,13 +59,19 @@ final class LiveTranscriptPresence: ObservableObject {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
 
         if !trimmed.isEmpty {
+            let stableText = stabilize(trimmed, for: lane)
             cancelHide(lane)
             mutate(lane) { current in
                 if !current.isVisible {
                     current.isVisible = true
                     current.startedAt = turnStartedAt ?? Date()
                 }
-                current.text = trimmed
+                current.rawText = trimmed
+                // Keep the raw recognizer free to revise internally, but only
+                // expose its consensus prefix to the meeting transcript.
+                if !stableText.isEmpty {
+                    current.text = stableText
+                }
             }
             return
         }
@@ -90,10 +101,13 @@ final class LiveTranscriptPresence: ObservableObject {
     /// bubble. Only `update` retires a lane that has not been handed off.
     func commit(_ lane: SpeakerLane, committedText: String) {
         let committed = committedText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let shown = self[lane].text
-        guard !committed.isEmpty, !shown.isEmpty else { return }
+        let current = self[lane]
+        let candidates = [current.text, current.rawText].filter { !$0.isEmpty }
+        guard !committed.isEmpty, !candidates.isEmpty else { return }
 
-        if committed == shown || committed.hasSuffix(shown) {
+        if candidates.contains(where: {
+            committed == $0 || committed.hasPrefix($0) || committed.hasSuffix($0)
+        }) {
             hideNow(lane)
         }
     }
@@ -104,6 +118,8 @@ final class LiveTranscriptPresence: ObservableObject {
         candidateHideTask?.cancel()
         speakerHideTask = nil
         candidateHideTask = nil
+        speakerDraft.reset()
+        candidateDraft.reset()
         speaker = Lane()
         candidate = Lane()
     }
@@ -129,6 +145,13 @@ final class LiveTranscriptPresence: ObservableObject {
         }
     }
 
+    private func stabilize(_ text: String, for lane: SpeakerLane) -> String {
+        switch lane {
+        case .speaker:   return speakerDraft.ingest(text)
+        case .candidate: return candidateDraft.ingest(text)
+        }
+    }
+
     private func cancelHide(_ lane: SpeakerLane) {
         switch lane {
         case .speaker:
@@ -142,6 +165,10 @@ final class LiveTranscriptPresence: ObservableObject {
 
     private func hideNow(_ lane: SpeakerLane) {
         cancelHide(lane)
+        switch lane {
+        case .speaker:   speakerDraft.reset()
+        case .candidate: candidateDraft.reset()
+        }
         mutate(lane) { $0 = Lane() }
     }
 

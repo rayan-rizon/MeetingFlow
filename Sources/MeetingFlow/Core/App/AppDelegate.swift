@@ -452,15 +452,40 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Starts the audio capture → STT → response pipeline.
-    /// Reuses the existing AudioCaptureService if available.
-    /// Only requests microphone permission when status is `.notDetermined` (first launch).
-    public func startAudioPipeline() {
-        guard !resumeExistingAudioPipelineIfPossible() else { return }
+    enum MeetingStartBlocker: Equatable {
+        case screenRecordingPermission
+    }
+
+    nonisolated static func meetingStartBlocker(
+        systemAudioEnabled: Bool,
+        screenRecordingGranted: Bool
+    ) -> MeetingStartBlocker? {
+        guard systemAudioEnabled, !screenRecordingGranted else { return nil }
+        return .screenRecordingPermission
+    }
+
+    /// Starts the audio capture → system capture → STT pipeline only after the
+    /// required permissions are ready. The meeting timer must not start while a
+    /// source is blocked, so callers await the success result.
+    @discardableResult
+    public func startAudioPipeline() async -> Bool {
+        let systemAudioEnabled = UserDefaults.standard.bool(forKey: "enableSystemAudio")
+        if Self.meetingStartBlocker(
+            systemAudioEnabled: systemAudioEnabled,
+            screenRecordingGranted: SystemAudioStatus.hasScreenRecordingPermission()
+        ) != nil {
+            SystemAudioStatus.shared.setFailure(AppError.audioPermissionDenied)
+            STTService.shared.errorMessage = nil
+            STTService.shared.warningMessage = nil
+            AppLogger.audio.warning("Meeting start blocked — Screen Recording permission is required")
+            return false
+        }
+
+        guard !resumeExistingAudioPipelineIfPossible() else { return true }
 
         let capture = audioCaptureService ?? AudioCaptureService()
         audioCaptureService = capture
-        Task { await startAudioPipeline(using: capture) }
+        return await startAudioPipeline(using: capture)
     }
 
     private func resumeExistingAudioPipelineIfPossible() -> Bool {
@@ -473,17 +498,24 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
 
-    private func startAudioPipeline(using capture: AudioCaptureService) async {
-        guard await ensureMicrophonePermission(for: capture) else { return }
+    private func startAudioPipeline(using capture: AudioCaptureService) async -> Bool {
+        guard await ensureMicrophonePermission(for: capture) else { return false }
 
         do {
             try capture.startCapture()
+            guard await startConfiguredSystemAudioCapture() else {
+                capture.stopCapture()
+                audioCaptureService = nil
+                AppLogger.audio.warning("Meeting start rolled back — speaker capture did not become active")
+                return false
+            }
             STTService.shared.startListening()
-            await startConfiguredSystemAudioCapture()
             AppLogger.audio.info("✅ Audio pipeline started — isCapturing=\(capture.isCapturing) isListening=\(STTService.shared.isListening)")
+            return true
         } catch {
             AppLogger.logError(error, context: "AppDelegate.startCapture", logger: AppLogger.audio)
             STTService.shared.errorMessage = "⚠️ Failed to start microphone: \(error.localizedDescription)"
+            return false
         }
     }
 
@@ -517,12 +549,14 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         STTService.shared.errorMessage = "⚠️ Microphone access denied. Check System Settings > Privacy & Security."
     }
 
-    private func startConfiguredSystemAudioCapture() async {
+    private func startConfiguredSystemAudioCapture() async -> Bool {
         if UserDefaults.standard.bool(forKey: "enableSystemAudio") {
             await startSystemAudioCapture()
+            return SystemAudioStatus.shared.isActive
         } else {
             SystemAudioStatus.shared.setDisabled()
             STTService.shared.warningMessage = "Speaker capture is off. Microphone text is not attributed to you or the speaker; turn on System Audio for speaker transcripts and AI answers."
+            return true
         }
     }
 
@@ -536,6 +570,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         
         // Fully stop system audio so it cleans up SCK streams
         stopSystemAudioCapture()
+
+        // A meeting can be stopped while a response/final transcription task is
+        // still unwinding. Collapse the *real* panel immediately; otherwise its
+        // old transcript-sized mouse surface remains above the app underneath.
+        // A completed post-meeting report deliberately opens itself later via
+        // its own presentation state, with visible report content.
+        NotificationCenter.default.post(name: .hideTranscript, object: nil)
         
         AppLogger.audio.info("Audio pipeline stopped")
     }
@@ -547,7 +588,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         await startSystemAudioCapture(reportFailureToUser: true)
     }
 
-    private func startSystemAudioCapture(reportFailureToUser: Bool) async {
+    private func startSystemAudioCapture(reportFailureToUser _: Bool) async {
         AppLogger.audio.debug("System audio capture requested")
         if let existingService = systemAudioService, existingService.isCapturing {
             AppLogger.audio.info("System audio capture already running")
@@ -556,29 +597,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
-        // Ask macOS for Screen Recording up front. `SCShareableContent` raises the
-        // same system prompt on its own, so surfacing our own alert afterwards
-        // stacked a second modal on top of it — and dismissing a modal from a
-        // popover/settings context tore down the SwiftUI content behind it. One
-        // prompt, then a non-modal inline banner, replaces both alerts.
+        // Permission is an explicit preflight. Capture never raises a surprise
+        // system prompt after the meeting has already started.
         if !SystemAudioStatus.hasScreenRecordingPermission() {
-            // Only a user-initiated attempt may raise the system prompt. A silent
-            // background retry must not throw a permission dialog over whatever
-            // the user is doing mid-meeting.
-            guard reportFailureToUser else {
-                AppLogger.audio.debug("Skipping silent system-audio retry — Screen Recording not granted")
-                SystemAudioStatus.shared.setFailure(AppError.audioPermissionDenied)
-                return
-            }
-
-            SystemAudioStatus.shared.setStarting()
-            let granted = SystemAudioStatus.requestScreenRecordingPermission()
-            if !granted {
-                AppLogger.audio.warning("⚠️ Screen Recording permission not granted — speaker capture unavailable")
-                SystemAudioStatus.shared.setFailure(AppError.audioPermissionDenied)
-                STTService.shared.activateSystemAudioMode(error: "Screen Recording permission required")
-                return
-            }
+            AppLogger.audio.debug("System-audio start blocked — Screen Recording not granted")
+            SystemAudioStatus.shared.setFailure(AppError.audioPermissionDenied)
+            STTService.shared.activateSystemAudioMode(error: "Screen Recording permission required")
+            return
         }
 
         SystemAudioStatus.shared.setStarting()
@@ -622,9 +647,15 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     private func observeScreenRecordingPermissionGrant() {
         NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
             .sink { [weak self] _ in
+                self?.restoreUnifiedPanelIfAppropriate()
                 self?.retrySystemAudioIfPermissionGranted()
             }
             .store(in: &cancellables)
+    }
+
+    private func restoreUnifiedPanelIfAppropriate() {
+        guard settingsWindow?.isVisible != true else { return }
+        UnifiedWindowController.shared.setInteractionEnabled(true)
     }
 
     private func retrySystemAudioIfPermissionGranted() {
@@ -773,6 +804,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
     public func showSettings(tabIdentifier: String? = nil) {
         if let existing = settingsWindow, existing.isVisible {
+            UnifiedWindowController.shared.setInteractionEnabled(false)
             existing.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
             // Push tab change if window is already open
@@ -783,6 +815,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         let initialTab = SettingsView.SettingsTab(rawValue: tabIdentifier ?? "") ?? .interviewSetup
+        // A floating non-activating panel otherwise sits above the normal-level
+        // Settings window and makes the settings look trapped under the overlay.
+        UnifiedWindowController.shared.setInteractionEnabled(false)
         let hosting = NSHostingController(rootView: SettingsView(initialTab: initialTab))
         let window = SettingsWindow(contentViewController: hosting)
         window.title = "Meeting Flow Settings"
@@ -834,6 +869,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         ) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.settingsWindow = nil
+                UnifiedWindowController.shared.setInteractionEnabled(true)
             }
         }
     }

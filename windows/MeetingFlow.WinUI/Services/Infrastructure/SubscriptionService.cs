@@ -25,7 +25,7 @@ public sealed class SubscriptionService : INotifyPropertyChanged
     public static readonly SubscriptionService Shared = new();
     private static readonly string[] ModelPreferenceOrder =
     [
-        "deepseek/deepseek-v4-flash",
+        "deepseek/deepseek-v4-flash-0731",
         "gemini-2.5-flash",
         "gemini-2.5-pro",
         "gemini-2.5-flash-lite"

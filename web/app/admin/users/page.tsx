@@ -14,6 +14,7 @@ import { formatRelative, subscriptionTone } from "@/lib/account";
 import { listUsers, requireAdmin } from "@/lib/admin";
 import { createClient } from "@/lib/supabase/server";
 import { UserSearch } from "./user-search";
+import { InviteUserForm } from "./invite-user-form";
 
 export const metadata: Metadata = { title: "Users" };
 export const dynamic = "force-dynamic";
@@ -25,7 +26,7 @@ export default async function AdminUsersPage({
 }: {
   searchParams: Promise<{ q?: string; plan?: string; page?: string }>;
 }) {
-  await requireAdmin();
+  const session = await requireAdmin();
 
   const { q, plan, page: pageParam } = await searchParams;
   const page = Math.max(Number.parseInt(pageParam ?? "1", 10) || 1, 1);
@@ -61,6 +62,8 @@ export default async function AdminUsersPage({
         title="Users"
         description="Every account, its plan, and how much of that plan it is using this period."
       />
+
+      <InviteUserForm readOnly={session.role !== "admin"} />
 
       <Suspense fallback={<div className="skeleton h-12 rounded-xl" />}>
         <UserSearch plans={planRows ?? []} />

@@ -124,13 +124,13 @@ public enum InteractionIntent: String, CaseIterable, Identifiable, Sendable {
 public enum TranscriptionEngine: String, CaseIterable, Sendable {
     case whisper = "whisper"
     case appleDictation = "apple_dictation"
-    case gpt4oMiniTranscribe = "gpt4o_mini_transcribe"
+    case nova3 = "nova_3"
     
     public var displayName: String {
         switch self {
         case .whisper: return "Local Whisper Model"
         case .appleDictation: return "Apple System Dictation"
-        case .gpt4oMiniTranscribe: return "GPT-4o-mini"
+        case .nova3: return "Deepgram Nova-3"
         }
     }
 
@@ -140,8 +140,8 @@ public enum TranscriptionEngine: String, CaseIterable, Sendable {
             return "Local high-accuracy AI transcription. Runs entirely on your device."
         case .appleDictation:
             return "Zero-download built-in macOS dictation. Highly efficient, but may struggle with deep technical jargon."
-        case .gpt4oMiniTranscribe:
-            return "Cloud-based transcription via OpenAI. High accuracy, requires internet and OpenAI API key."
+        case .nova3:
+            return "Fast cloud transcription through OpenRouter. Uses Deepgram Nova-3 for accurate final text."
         }
     }
 
@@ -149,7 +149,7 @@ public enum TranscriptionEngine: String, CaseIterable, Sendable {
         switch self {
         case .whisper: return 130
         case .appleDictation: return 50
-        case .gpt4oMiniTranscribe: return 800
+        case .nova3: return 300
         }
     }
 
@@ -157,7 +157,7 @@ public enum TranscriptionEngine: String, CaseIterable, Sendable {
         switch self {
         case .whisper: return 0.89
         case .appleDictation: return 0.90
-        case .gpt4oMiniTranscribe: return 0.98
+        case .nova3: return 0.98
         }
     }
 }
@@ -238,7 +238,7 @@ public enum WhisperModelSize: String, CaseIterable, Sendable {
 
 /// Gemini model variants for response generation.
 public enum GeminiModel: String, CaseIterable, Sendable {
-    case deepSeekV4Flash = "deepseek/deepseek-v4-flash"
+    case deepSeekV4Flash = "deepseek/deepseek-v4-flash-0731"
     case gemini25Flash = "gemini-2.5-flash"
     case gemini25Pro = "gemini-2.5-pro"
     case gemini2Flash = "gemini-2.0-flash"
@@ -248,7 +248,7 @@ public enum GeminiModel: String, CaseIterable, Sendable {
 
     public var displayName: String {
         switch self {
-        case .deepSeekV4Flash: return "DeepSeek V4 Flash"
+        case .deepSeekV4Flash: return "DeepSeek V4 Flash 0731"
         case .gemini25Flash: return "Gemini 2.5 Flash"
         case .gemini25Pro:   return "Gemini 2.5 Pro"
         case .gemini2Flash:  return "Gemini 2.0 Flash"

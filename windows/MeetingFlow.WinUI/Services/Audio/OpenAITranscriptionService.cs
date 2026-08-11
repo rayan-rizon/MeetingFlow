@@ -9,14 +9,14 @@ using System.Threading.Tasks;
 namespace MeetingFlow.WinUI.Services;
 
 /// <summary>
-/// Cloud transcription via the Supabase ai-proxy, matching the macOS GPT-4o-mini transcribe path.
+/// Cloud transcription via the Supabase ai-proxy, matching the macOS Nova-3 path.
 /// </summary>
 public sealed class OpenAITranscriptionService
 {
     public static readonly OpenAITranscriptionService Shared = new();
 
     private const string ProxyUrl = SupabaseService.ProxyUrl;
-    private const string Model = "gpt-4o-mini-transcribe";
+    private const string Model = "deepgram/nova-3";
     private readonly HttpClient _httpClient = new() { Timeout = TimeSpan.FromSeconds(AppConfig.OpenAITranscriptionTimeoutSeconds) };
 
     private OpenAITranscriptionService()
@@ -65,7 +65,7 @@ public sealed class OpenAITranscriptionService
 
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", SupabaseService.Shared.GetAccessToken());
         request.Headers.Add("apikey", SupabaseService.GetAnonKeyValue());
-        request.Headers.Add("x-request-type", "openai_stt");
+        request.Headers.Add("x-request-type", "openrouter_stt");
         request.Headers.Add("x-model", Model);
         request.Headers.Add("x-audio-duration", durationSeconds.ToString("0.000", CultureInfo.InvariantCulture));
         // Pass user's selected language to the proxy for accurate transcription

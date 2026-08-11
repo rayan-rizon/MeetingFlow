@@ -2,10 +2,11 @@ import Foundation
 
 // MARK: - OpenAITranscriptionEngine
 
-/// Swift actor wrapping OpenAI's GPT-4o-mini Transcribe API.
-/// Provides cloud-based speech recognition with high accuracy.
+/// Swift actor wrapping OpenRouter's transcription API.
+/// Uses Deepgram Nova-3 for accurate, low-latency cloud final transcripts.
 public actor OpenAITranscriptionEngine {
-    nonisolated static let transcriptionModel = "gpt-4o-mini-transcribe"
+    nonisolated static let transcriptionModel = "deepgram/nova-3"
+    nonisolated static let proxyRequestType = "openrouter_stt"
 
     // MARK: - Singleton
 
@@ -65,7 +66,7 @@ public actor OpenAITranscriptionEngine {
         do {
             token = try await SupabaseService.shared.getAccessToken()
         } catch {
-            AppLogger.stt.error("❌ Not authenticated for OpenAI transcription")
+            AppLogger.stt.error("❌ Not authenticated for cloud transcription")
             throw AppError.invalidAPIKey
         }
 
@@ -90,7 +91,7 @@ public actor OpenAITranscriptionEngine {
         await SubscriptionService.shared.addPendingCredits(sttCredits)
 
         let wavData = floatSamplesToWAVData(cappedSamples)
-        AppLogger.stt.info("📤 Sending \(wavData.count) bytes to OpenAI...")
+        AppLogger.stt.info("📤 Sending \(wavData.count) bytes to OpenRouter Nova-3...")
         
         let request = try buildProxyRequest(
             audioData: wavData,
@@ -107,17 +108,17 @@ public actor OpenAITranscriptionEngine {
             let (data, response) = try await session.data(for: request)
             
             guard let httpResponse = response as? HTTPURLResponse else {
-                AppLogger.stt.error("❌ Invalid response type from OpenAI")
+                AppLogger.stt.error("❌ Invalid response type from OpenRouter")
                 throw AppError.apiResponseMalformed
             }
             
-            AppLogger.stt.info("📥 OpenAI Response Status: \(httpResponse.statusCode, privacy: .public)")
+            AppLogger.stt.info("📥 OpenRouter Response Status: \(httpResponse.statusCode, privacy: .public)")
             
             do {
                 try validateHTTPResponse(httpResponse, data: data)
             } catch {
                 if let body = String(data: data, encoding: .utf8) {
-                    AppLogger.stt.error("❌ OpenAI Error Body: \(body, privacy: .private)")
+                    AppLogger.stt.error("❌ OpenRouter Error Body: \(body, privacy: .private)")
                 }
                 throw error
             }
@@ -125,7 +126,7 @@ public actor OpenAITranscriptionEngine {
             let result = try parseResponse(data, isFinal: isFinal, startTime: start)
             
             let elapsed = Int(Date().timeIntervalSince(start) * 1000)
-            AppLogger.stt.info("OpenAI transcription completed in \(elapsed, privacy: .public)ms (\(result.text.count, privacy: .public) chars)")
+            AppLogger.stt.info("Nova-3 transcription completed in \(elapsed, privacy: .public)ms (\(result.text.count, privacy: .public) chars)")
             
             await PerformanceProfiler.shared.record(.sttLatency, valueMs: Double(elapsed))
             
@@ -205,8 +206,8 @@ public actor OpenAITranscriptionEngine {
 
     // MARK: - Request Builder (Proxy)
 
-    /// Build a request to the Supabase ai-proxy Edge Function for OpenAI STT.
-    /// The proxy handles the actual OpenAI API key and forwards the audio data.
+    /// Build a request to the Supabase ai-proxy Edge Function for OpenRouter STT.
+    /// The proxy holds the OpenRouter key and forwards the WAV payload.
     private func buildProxyRequest(audioData: Data, token: String, model: String, durationSec: TimeInterval) throws -> URLRequest {
         let url = SupabaseService.proxyURL
 
@@ -214,7 +215,7 @@ public actor OpenAITranscriptionEngine {
         request.httpMethod = "POST"
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue(SupabaseService.getAnonKey(), forHTTPHeaderField: "apikey")
-        request.setValue("openai_stt", forHTTPHeaderField: "x-request-type")
+        request.setValue(Self.proxyRequestType, forHTTPHeaderField: "x-request-type")
         request.setValue(model, forHTTPHeaderField: "x-model")
         request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
         request.setValue(String(format: "%.3f", durationSec), forHTTPHeaderField: "x-audio-duration")
@@ -228,7 +229,7 @@ public actor OpenAITranscriptionEngine {
 
     nonisolated static func responseFormat(for model: String) -> String {
         switch model {
-        case "gpt-4o-mini-transcribe", "gpt-4o-transcribe":
+        case "deepgram/nova-3", "gpt-4o-mini-transcribe", "gpt-4o-transcribe":
             return "json"
         default:
             return "verbose_json"

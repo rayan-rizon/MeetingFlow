@@ -57,7 +57,7 @@ public final class SystemAudioStatus: ObservableObject {
         case .disabled, .idle, .starting, .active:
             return nil
         case .permissionRequired:
-            return "Meeting Flow needs Screen Recording permission to hear the speaker. Grant it in System Settings, then turn this back on."
+            return "Meeting Flow needs Screen Recording permission to hear the other speaker. Grant access once, then start the meeting."
         case .failed(let reason):
             return "Speaker capture could not start: \(reason)"
         }
@@ -110,7 +110,24 @@ public final class SystemAudioStatus: ObservableObject {
     public static func requestScreenRecordingPermission() -> Bool {
         #if canImport(AppKit)
         if CGPreflightScreenCaptureAccess() { return true }
-        return CGRequestScreenCaptureAccess()
+        // The app's panel floats above normal windows. Hide it while macOS owns
+        // the permission decision so the system prompt is never obscured by the
+        // meeting controls.
+        UnifiedWindowController.shared.setInteractionEnabled(false)
+        let granted = CGRequestScreenCaptureAccess()
+        if granted {
+            UnifiedWindowController.shared.setInteractionEnabled(true)
+        } else {
+            // If the user dismissed the prompt without leaving for System
+            // Settings, restore the panel. Returning from System Settings is
+            // handled by AppDelegate's activation observer.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                if NSApp.isActive {
+                    UnifiedWindowController.shared.setInteractionEnabled(true)
+                }
+            }
+        }
+        return granted
         #else
         return false
         #endif
@@ -121,6 +138,7 @@ public final class SystemAudioStatus: ObservableObject {
         guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") else {
             return
         }
+        UnifiedWindowController.shared.setInteractionEnabled(false)
         NSWorkspace.shared.open(url)
         #endif
     }

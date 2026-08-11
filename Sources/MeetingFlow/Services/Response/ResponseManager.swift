@@ -331,9 +331,18 @@ public final class ResponseManager: ObservableObject {
     // MARK: - Main Generation Flow
 
     public func regenerateLastResponse() {
+        let subscription = SubscriptionService.shared
         guard let lastTurn = context.history.last(where: { $0.speaker == .interviewer }),
               !isGenerating,
               isOnline else { return }
+        guard subscription.canStartBillableRequest,
+              subscription.canRegenerate,
+              subscription.canPerformAction("regeneration") else {
+            lastErrorMessage = "Regeneration is temporarily unavailable or your monthly AI limit has been reached."
+            return
+        }
+        subscription.recordRegeneration()
+        subscription.recordAction("regeneration")
         let profile = ProfileManager.shared.activeProfile
         let policy = Self.responsePolicy(for: lastTurn, profile: profile)
         latestInterviewerTurn = lastTurn
@@ -1592,6 +1601,14 @@ public final class ResponseManager: ObservableObject {
     private func generateAlternatives(for turn: ConversationTurn, primary: String) async throws -> [AIResponse] {
         guard alternatives.isEmpty else { return [] }
         guard !primary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
+        guard SubscriptionService.shared.canStartBillableRequest,
+              SubscriptionService.shared.canPerformAction("alternatives") else {
+            throw AppError.rateLimitExceeded(
+                retryAfter: 60,
+                message: "Alternative generation is temporarily unavailable or the monthly AI limit has been reached."
+            )
+        }
+        SubscriptionService.shared.recordAction("alternatives")
 
         let profile = ProfileManager.shared.activeProfile
         let policy = Self.responsePolicy(for: turn, profile: profile)

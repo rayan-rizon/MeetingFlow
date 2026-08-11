@@ -91,6 +91,11 @@ export type AdminUserDetail = {
   role: string | null;
 };
 
+export type AdminUserAccessState = {
+  is_suspended: boolean;
+  banned_until: string | null;
+};
+
 /**
  * Raised when the admin RPCs are callable but the migration that defines them
  * has not been applied to this environment. Surfaced as an explicit setup
@@ -192,6 +197,12 @@ export function listUsers(params: {
 
 export function getUserDetail(userId: string) {
   return rpc<AdminUserDetail>("admin_user_detail", { p_user: userId });
+}
+
+export function getUserAccessState(userId: string) {
+  return rpc<AdminUserAccessState>("admin_user_access_state", {
+    p_user: userId,
+  });
 }
 
 /* ── Formatting ───────────────────────────────────────────────────────────── */

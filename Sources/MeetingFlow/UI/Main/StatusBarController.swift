@@ -199,10 +199,12 @@ public final class StatusBarController {
             appDelegate.stopAudioPipeline()
             updateInterviewState(false)
         } else {
-            // Start: first ensure audio capture is running via AppDelegate
-            appDelegate.startAudioPipeline()
-            // Note: startAudioPipeline will call stt.startListening() once mic permission is granted
-            // Update icon optimistically — pipeline calls updateInterviewState on success
+            // Start asynchronously and update the menu only after every required
+            // capture source passes preflight.
+            Task { @MainActor in
+                let started = await appDelegate.startAudioPipeline()
+                self.updateInterviewState(started)
+            }
         }
     }
 

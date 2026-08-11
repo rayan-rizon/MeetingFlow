@@ -487,7 +487,7 @@ pub struct TranscriptionEnvelope {
     pub confidence: f32,
     pub detected_language: String,
     /// STT engine identifier. Must match the Swift `TranscriptionEngine` raw
-    /// values: "whisper", "apple_dictation", "gpt4o_mini_transcribe" (Windows
+    /// values: "whisper", "apple_dictation", "nova_3" (Windows
     /// additionally uses free-form engine ids, e.g. "unknown").
     pub engine: String,
     pub is_final: bool,

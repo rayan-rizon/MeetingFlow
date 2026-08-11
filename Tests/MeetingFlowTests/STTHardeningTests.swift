@@ -3,6 +3,42 @@ import XCTest
 
 final class STTHardeningTests: XCTestCase {
 
+    func testAppleFinalTextWinsOverPartialHypothesis() {
+        XCTAssertEqual(
+            AppleSpeechEngine.resolvedFinalText(
+                finalText: "What experience do you have?",
+                latestPartialText: "What experience do you"
+            ),
+            "What experience do you have?"
+        )
+    }
+
+    func testAppleEmptyFinalFallsBackToLatestPartialHypothesis() {
+        XCTAssertEqual(
+            AppleSpeechEngine.resolvedFinalText(
+                finalText: "  ",
+                latestPartialText: "  Tell me about your last role  "
+            ),
+            "Tell me about your last role"
+        )
+    }
+
+    func testAppleEmptyFinalAndPartialStayEmpty() {
+        XCTAssertEqual(
+            AppleSpeechEngine.resolvedFinalText(finalText: "", latestPartialText: " \n "),
+            ""
+        )
+    }
+
+    func testAppleSpeechUsesIndependentMicrophoneAndSystemAudioActors() {
+        let microphone = STTService.appleSpeechEngine(for: .microphone)
+        let systemAudio = STTService.appleSpeechEngine(for: .systemAudio)
+
+        XCTAssertTrue(microphone === AppleSpeechEngine.microphone)
+        XCTAssertTrue(systemAudio === AppleSpeechEngine.systemAudio)
+        XCTAssertFalse(microphone === systemAudio)
+    }
+
     func testSpeakerOverridePersistsThroughCommitRouting() {
         let speaker = STTService.inferredSpeaker(
             source: .microphone,
@@ -45,7 +81,7 @@ final class STTHardeningTests: XCTestCase {
     }
 
     func testCommitDelayUsesCloudWindowBeforeFinalText() {
-        let delay = STTService.commitDelay(.init(engine: .gpt4oMiniTranscribe, hasConfirmedText: false))
+        let delay = STTService.commitDelay(.init(engine: .nova3, hasConfirmedText: false))
         XCTAssertEqual(delay, AppConfig.cloudTurnCommitDelay, accuracy: 0.001)
     }
 
@@ -262,14 +298,14 @@ final class STTHardeningTests: XCTestCase {
         )))
     }
 
-    func testCloudModeUsesLocalWhisperForLivePartials() {
+    func testNovaUsesTheSelectedOnlineEngineForLivePartialsAndFinals() {
         XCTAssertEqual(
-            STTService.executionEngine(selectedEngine: .gpt4oMiniTranscribe, isFinal: false),
-            .whisper
+            STTService.executionEngine(selectedEngine: .nova3, isFinal: false),
+            .nova3
         )
         XCTAssertEqual(
-            STTService.executionEngine(selectedEngine: .gpt4oMiniTranscribe, isFinal: true),
-            .gpt4oMiniTranscribe
+            STTService.executionEngine(selectedEngine: .nova3, isFinal: true),
+            .nova3
         )
     }
 
@@ -556,7 +592,9 @@ final class STTHardeningTests: XCTestCase {
     func testSpeakerLiveBubbleSurvivesEmptyPartialBetweenChunks() {
         let presence = LiveTranscriptPresence()
 
-        presence.update(.speaker, hasActivity: true, text: "So tell me about", turnStartedAt: Date())
+        for _ in 0..<3 {
+            presence.update(.speaker, hasActivity: true, text: "So tell me about", turnStartedAt: Date())
+        }
         XCTAssertTrue(presence.speaker.isVisible)
 
         // The engine blanks the partial between chunks while the speaker is still
@@ -564,11 +602,13 @@ final class STTHardeningTests: XCTestCase {
         // and must keep showing the words it already had.
         presence.update(.speaker, hasActivity: true, text: "", turnStartedAt: Date())
         XCTAssertTrue(presence.speaker.isVisible)
-        XCTAssertEqual(presence.speaker.text, "So tell me about")
+        XCTAssertEqual(presence.speaker.text, "So tell me")
 
-        presence.update(.speaker, hasActivity: true, text: "So tell me about yourself", turnStartedAt: Date())
+        for _ in 0..<3 {
+            presence.update(.speaker, hasActivity: true, text: "So tell me about yourself", turnStartedAt: Date())
+        }
         XCTAssertTrue(presence.speaker.isVisible)
-        XCTAssertEqual(presence.speaker.text, "So tell me about yourself")
+        XCTAssertEqual(presence.speaker.text, "So tell me about")
     }
 
     @MainActor
@@ -602,7 +642,9 @@ final class STTHardeningTests: XCTestCase {
     @MainActor
     func testNonMatchingCommitDoesNotRetireActiveLane() {
         let presence = LiveTranscriptPresence()
-        presence.update(.candidate, hasActivity: true, text: "I am still answering", turnStartedAt: Date())
+        for _ in 0..<3 {
+            presence.update(.candidate, hasActivity: true, text: "I am still answering", turnStartedAt: Date())
+        }
 
         // History changes replay the newest committed turn for both lanes, so the
         // candidate lane sees the speaker's sentence. It must ignore it rather
@@ -610,7 +652,7 @@ final class STTHardeningTests: XCTestCase {
         presence.commit(.candidate, committedText: "An unrelated speaker question")
 
         XCTAssertTrue(presence.candidate.isVisible)
-        XCTAssertEqual(presence.candidate.text, "I am still answering")
+        XCTAssertEqual(presence.candidate.text, "I am still")
     }
 
     func testMicrophoneOnlyTurnIsExplicitlyUnattributedInPromptHistory() {
@@ -699,7 +741,9 @@ final class STTHardeningTests: XCTestCase {
         )
     }
 
-    func testGptMiniTranscribeUsesJsonResponseFormat() {
+    func testNova3UsesJsonResponseFormat() {
+        XCTAssertEqual(OpenAITranscriptionEngine.transcriptionModel, "deepgram/nova-3")
+        XCTAssertEqual(OpenAITranscriptionEngine.proxyRequestType, "openrouter_stt")
         XCTAssertEqual(
             OpenAITranscriptionEngine.responseFormat(for: OpenAITranscriptionEngine.transcriptionModel),
             "json"

@@ -32,7 +32,7 @@ public static class AppConfig
     public const float CloudMinRmsThreshold = 0.005f;
 
     // AI / generation
-    public const string PrimaryGeminiModel = "deepseek/deepseek-v4-flash";
+    public const string PrimaryGeminiModel = "deepseek/deepseek-v4-flash-0731";
     public const string FallbackGeminiModel = "gemini-2.5-flash-lite";
     public static readonly bool EnableModelFallback = true;
     public const int MaxOutputTokens = 2048;

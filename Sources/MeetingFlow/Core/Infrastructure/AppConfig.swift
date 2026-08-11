@@ -69,6 +69,16 @@ public enum AppConfig {
     /// "Latest wins" cancellation in STTService prevents Whisper queue buildup.
     public static let streamingInterval: Double = 0.3
 
+    // MARK: Online Nova live captions
+    /// Nova is presently called through an authenticated HTTP endpoint rather
+    /// than a provider token stream. These limits show an early cloud caption
+    /// and one refresh without turning continuous speech into unlimited,
+    /// one-credit requests.
+    public static let onlineNovaPartialMinimumAudioSeconds: Double = 1.0
+    public static let onlineNovaPartialIntervalSeconds: Double = 2.4
+    public static let onlineNovaPartialWindowSeconds: Double = 4.0
+    public static let onlineNovaMaximumPartialRequestsPerSegment: Int = 2
+
     // MARK: AI / Gemini
     /// Primary model for response generation.
     public static let primaryGeminiModel: GeminiModel = .deepSeekV4Flash

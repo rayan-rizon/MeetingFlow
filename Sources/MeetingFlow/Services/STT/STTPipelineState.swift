@@ -17,6 +17,9 @@ final class STTPipelineState {
     var latestFinalProcessingTask: Task<Void, Never>?
     var latestFinalGeneration: Int?
     var partialRefreshQueued: Bool = false
+    /// Cloud HTTP captions are charged per request. Keep their per-segment
+    /// count so selected-engine policy can enforce a bounded live cadence.
+    var streamingPartialRequestCount: Int = 0
 
     /// Monotonically increasing counter incremented on every new transcription task.
     /// Used to detect and discard stale partial results.
@@ -45,6 +48,7 @@ final class STTPipelineState {
     /// Begin a fresh speech segment.
     func beginSegment() {
         lastPartialText = ""
+        streamingPartialRequestCount = 0
     }
 
     /// Audio for the next streaming partial: the most recent `maxSamples` of the
@@ -81,6 +85,17 @@ final class STTPipelineState {
         return totalAudioSeconds >= minTotalSeconds && newSeconds >= minNewSeconds
     }
 
+    /// Keep the currently decoding partial alive and ask for one fresh pass as
+    /// soon as it finishes. Cancelling every 300ms means a slower local decoder
+    /// never produces a live hypothesis; the first visible words then arrive
+    /// only with the cloud final after the speaker stops.
+    @discardableResult
+    func queueStreamingPartialRefreshIfInFlight() -> Bool {
+        guard let task = partialProcessingTask, !task.isCancelled else { return false }
+        partialRefreshQueued = true
+        return true
+    }
+
     func resetPartialPeak() {
         partialPeakLength = 0
         partialPeakLastUpdateTime = nil
@@ -98,6 +113,7 @@ final class STTPipelineState {
         latestFinalProcessingTask = nil
         latestFinalGeneration = nil
         partialRefreshQueued = false
+        streamingPartialRequestCount = 0
         // Keep generations monotonic so a cancelled task from before a reset
         // cannot finalize and remove a newer task with the same identifier.
         transcriptionGeneration += 1

@@ -59,7 +59,7 @@ function ActionChip({ icon: Icon, label }: { icon: LucideIcon; label: string }) 
 }
 
 const proofPoints = [
-  "Transcribes on-device",
+  "Hybrid local + Nova-3 STT",
   "Hidden from screen share",
   "Streams as it listens",
   "macOS and Windows",
@@ -101,9 +101,9 @@ export function Hero() {
             className="animate-rise mt-6 max-w-2xl text-[15px] leading-[1.7] text-ink-secondary md:text-[17px]"
             style={{ animationDelay: "220ms" }}
           >
-            Meeting Flow listens to your call, transcribes it on your own
-            machine, and drafts a reply grounded in your résumé and the role you
-            are after — in an overlay nobody else can see.
+            Meeting Flow turns your call into live text and drafts a reply
+            grounded in your résumé and the role you are after — in an overlay
+            nobody else can see.
           </p>
 
           <div
@@ -323,11 +323,11 @@ export function Hero() {
                 <span className="flex shrink-0 items-center gap-1.5">
                   <span aria-hidden="true" className="size-2 rounded-full bg-ok" />
                   <span className="font-mono text-[11px] text-ink-tertiary">
-                    Local Whisper · base.en
+                    Hybrid STT · local live text + Nova-3 finals
                   </span>
                 </span>
                 <span className="hidden truncate font-mono text-[11px] text-ink-faint sm:block">
-                  DeepSeek Flash · Gemini fallback
+                  DeepSeek Flash 0731 · Gemini fallback
                 </span>
               </div>
               <span className="shrink-0 rounded-full border border-brand-400/25 bg-brand-400/[0.06] px-3 py-1 font-mono text-[11px] font-bold text-brand-300">

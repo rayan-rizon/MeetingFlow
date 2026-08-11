@@ -39,6 +39,7 @@ public final class SupabaseService: ObservableObject, @unchecked Sendable {
     private let session = URLSession.shared
     private var accessToken: String? {
         didSet {
+            guard !isApplyingPersistedTokens else { return }
             if let token = accessToken {
                 try? KeychainService.store(key: "supabase_access_token", value: token)
             } else {
@@ -48,6 +49,7 @@ public final class SupabaseService: ObservableObject, @unchecked Sendable {
     }
     private var refreshToken: String? {
         didSet {
+            guard !isApplyingPersistedTokens else { return }
             if let token = refreshToken {
                 try? KeychainService.store(key: "supabase_refresh_token", value: token)
             } else {
@@ -55,6 +57,10 @@ public final class SupabaseService: ObservableObject, @unchecked Sendable {
             }
         }
     }
+    /// Restoring a persisted session must not write the same tokens back to the
+    /// Keychain on the main actor. It also distinguishes an initial restore from
+    /// a real sign-in/sign-out mutation that should persist normally.
+    private var isApplyingPersistedTokens = false
 
     // Retained references for OAuth session (prevent deallocation during flow)
     private var activeAuthSession: Any?
@@ -63,11 +69,43 @@ public final class SupabaseService: ObservableObject, @unchecked Sendable {
     // MARK: - Init
 
     private init() {
-        // Restore tokens from Keychain
-        accessToken = try? KeychainService.retrieve(key: "supabase_access_token")
-        refreshToken = try? KeychainService.retrieve(key: "supabase_refresh_token")
+        restorePersistedSessionAsynchronously()
+    }
 
-        Task { await restoreSession() }
+    /// `SecItemCopyMatching` can wait on securityd for a long time after a
+    /// rebuild or keychain state change. Initializing this singleton from the
+    /// menu bar used to perform that work on the main thread, preventing the
+    /// control bar from ever appearing. The app now becomes interactive first;
+    /// only the credential read runs off-main.
+    private func restorePersistedSessionAsynchronously() {
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let persistedAccessToken = try? KeychainService.retrieve(key: "supabase_access_token")
+            let persistedRefreshToken = try? KeychainService.retrieve(key: "supabase_refresh_token")
+
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                // Do not let a delayed keychain result overwrite a session the
+                // user completed while it was loading.
+                guard Self.shouldApplyPersistedSession(
+                    currentAccessToken: self.accessToken,
+                    currentRefreshToken: self.refreshToken
+                ) else { return }
+
+                self.isApplyingPersistedTokens = true
+                self.accessToken = persistedAccessToken
+                self.refreshToken = persistedRefreshToken
+                self.isApplyingPersistedTokens = false
+
+                Task { await self.restoreSession() }
+            }
+        }
+    }
+
+    nonisolated static func shouldApplyPersistedSession(
+        currentAccessToken: String?,
+        currentRefreshToken: String?
+    ) -> Bool {
+        currentAccessToken == nil && currentRefreshToken == nil
     }
 
     // MARK: - Auth: Email/Password Sign Up
