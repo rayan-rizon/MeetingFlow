@@ -175,20 +175,44 @@ public actor WhisperEngine {
 
     // MARK: - Transcription
 
-    /// WhisperKit inference is not safe or efficient when partials and finals run
-    /// concurrently. Keep one inference lane: latest partial wins, while finals
-    /// cancel queued partial work and retain ordering across speech segments.
-    private var activeFinalTask: Task<TranscriptionResult, Error>?
-    private var activePartialTask: Task<TranscriptionResult, Error>?
+    /// Which audio pipeline a transcription belongs to.
+    ///
+    /// The microphone and the system-audio (speaker) pipelines run at the same
+    /// time during a meeting and both stream partials several times a second.
+    /// They must not share supersede/cancel state — see `transcribe`.
+    public enum Lane: String, Sendable, Hashable {
+        case microphone
+        case systemAudio
+    }
+
+    /// Latest partial/final work *per lane*. Superseding is deliberately scoped
+    /// to one lane: a microphone partial cancelling the speaker's in-flight
+    /// partial (and vice versa) is what froze the live speaker transcript
+    /// mid-sentence — the cancelled request threw, the UI fell back to the empty
+    /// confirmed text, and no further partial ever landed until the final.
+    private var activeFinalTasks: [Lane: Task<TranscriptionResult, Error>] = [:]
+    private var activePartialTasks: [Lane: Task<TranscriptionResult, Error>] = [:]
+
+    /// Tail of the shared inference chain. WhisperKit inference is still run one
+    /// at a time — concurrent inference on a single model is neither safe nor
+    /// faster — but lanes now *queue* behind each other instead of cancelling.
+    private var inferenceTail: Task<Void, Never>?
 
     /// Transcribe a batch of 16kHz mono PCM float32 samples.
     /// - Parameters:
     ///   - samples: Raw audio samples (at least 0.3s recommended).
     ///   - isFinal: Whether this is a final transcription (uses higher quality settings)
     ///              or a streaming partial (uses faster settings).
+    ///   - lane: Which capture pipeline the audio came from. Work is superseded
+    ///           only within a lane.
     /// - Returns: `TranscriptionResult` with text, confidence, and language.
     /// - Throws: `AppError.modelNotFound` if model not loaded, or transcription failures.
-    public func transcribe(_ samples: [Float], isFinal: Bool = true) async throws -> TranscriptionResult {
+    public func transcribe(
+        _ samples: [Float],
+        isFinal: Bool = true,
+        lane: Lane = .microphone,
+        translateToEnglish: Bool = false
+    ) async throws -> TranscriptionResult {
         guard let whisperKit = whisper, isLoaded else {
             throw AppError.modelNotFound(name: currentModelSize.rawValue)
         }
@@ -197,37 +221,57 @@ public actor WhisperEngine {
             return TranscriptionResult(text: "", confidence: 0, isFinal: isFinal)
         }
 
-        if isFinal {
-            let previousFinal = activeFinalTask
-            let previousPartial = activePartialTask
-            previousPartial?.cancel()
-
-            let task = Task<TranscriptionResult, Error> {
-                _ = try? await previousPartial?.value
-                _ = try? await previousFinal?.value
-                try Task.checkCancellation()
-                return try await performTranscription(samples, whisperKit: whisperKit, isFinal: true)
-            }
-            activeFinalTask = task
-            return try await task.value
-        }
-
-        let previousPartial = activePartialTask
-        let activeFinal = activeFinalTask
+        // A newer request from the same lane always supersedes the older partial
+        // for that lane — its audio window is a strict superset.
+        let previousPartial = activePartialTasks[lane]
         previousPartial?.cancel()
+        let previousFinal = isFinal ? activeFinalTasks[lane] : nil
+        let queuedAhead = inferenceTail
+
         let task = Task<TranscriptionResult, Error> {
             _ = try? await previousPartial?.value
-            _ = try? await activeFinal?.value
+            _ = try? await previousFinal?.value
+            _ = await queuedAhead?.value
             try Task.checkCancellation()
-            let result = try await performTranscription(samples, whisperKit: whisperKit, isFinal: false)
+            let result = try await self.performTranscription(
+                samples,
+                whisperKit: whisperKit,
+                isFinal: isFinal,
+                translateToEnglish: translateToEnglish
+            )
             try Task.checkCancellation()
             return result
         }
-        activePartialTask = task
+
+        if isFinal {
+            activeFinalTasks[lane] = task
+        } else {
+            activePartialTasks[lane] = task
+        }
+        inferenceTail = Task { _ = try? await task.value }
+
+        defer { clearCompletedTask(task, isFinal: isFinal, lane: lane) }
         return try await task.value
     }
+
+    private func clearCompletedTask(
+        _ task: Task<TranscriptionResult, Error>,
+        isFinal: Bool,
+        lane: Lane
+    ) {
+        if isFinal {
+            if activeFinalTasks[lane] == task { activeFinalTasks[lane] = nil }
+        } else {
+            if activePartialTasks[lane] == task { activePartialTasks[lane] = nil }
+        }
+    }
     
-    private func performTranscription(_ samples: [Float], whisperKit: WhisperKit, isFinal: Bool) async throws -> TranscriptionResult {
+    private func performTranscription(
+        _ samples: [Float],
+        whisperKit: WhisperKit,
+        isFinal: Bool,
+        translateToEnglish: Bool = false
+    ) async throws -> TranscriptionResult {
 
         isTranscribing = true
         defer { isTranscribing = false }
@@ -235,7 +279,7 @@ public actor WhisperEngine {
         let start = Date()
 
         let isEnglishOnly = currentModelSize.rawValue.hasSuffix(".en")
-        
+
         // Differentiate decoding options for partials vs finals:
         // - Partials: faster (fewer fallbacks, no word timestamps, no language detection)
         // - Finals: higher quality (full fallbacks, word timestamps)
@@ -248,22 +292,29 @@ public actor WhisperEngine {
         //
         // noSpeechThreshold lowered to 0.3 (from 0.6) — the higher value was too
         // aggressive and caused valid speech segments to return empty results.
-        // Default to English if the model is english-only, otherwise use user preference
-        var targetLangCode: String? = nil
-        if !isEnglishOnly {
-            let savedAudioLang = UserDefaults.standard.string(forKey: "onboardingMeetingAudioLanguage") ?? "English"
-            if let matched = SupportedLanguage.all.first(where: { savedAudioLang.contains($0.displayName) }) {
-                targetLangCode = matched.code
-            } else {
-                targetLangCode = "en" // Fallback
-            }
+        // Pin the decoder to the configured meeting language. Leaving this nil
+        // let the decoder pick a language per segment, so one turn could come
+        // back in a language the meeting was never configured for. `.en` models
+        // only speak English, so they are pinned to it outright.
+        //
+        // In translate mode Whisper always targets English, and passing the
+        // *source* language would fight that — leave it to auto-detect.
+        var targetLangCode: String? = translateToEnglish
+            ? nil
+            : (isEnglishOnly ? "en" : WhisperModelResolver.currentLanguageCode())
+
+        if isEnglishOnly && translateToEnglish {
+            // An English-only model cannot translate; it just decodes English.
+            targetLangCode = "en"
         }
+
+        let decodingTask: DecodingTask = (translateToEnglish && !isEnglishOnly) ? .translate : .transcribe
 
         let options: DecodingOptions
         if isFinal {
             options = DecodingOptions(
                 verbose: false,
-                task: .transcribe,
+                task: decodingTask,
                 language: targetLangCode,
                 temperature: 0.0,
                 temperatureIncrementOnFallback: 0.2,
@@ -287,7 +338,7 @@ public actor WhisperEngine {
             // Partial: prioritize speed over accuracy
             options = DecodingOptions(
                 verbose: false,
-                task: .transcribe,
+                task: decodingTask,
                 language: targetLangCode,
                 temperature: 0.0,
                 temperatureIncrementOnFallback: 0.3,

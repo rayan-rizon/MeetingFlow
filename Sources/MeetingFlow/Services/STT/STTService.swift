@@ -217,12 +217,21 @@ public final class STTService: ObservableObject {
     // MARK: - System Audio Mode Control
 
     /// Called by AppDelegate after SystemAudioCaptureService successfully starts (or fails).
+    /// Clears a speaker-capture warning once the underlying problem is resolved.
+    public func clearSystemAudioWarning() {
+        guard warningMessage != nil else { return }
+        warningMessage = nil
+    }
+
     public func activateSystemAudioMode(error: String? = nil) {
         if let error = error {
             isSystemAudioServiceRunning = false
             systemAudioDiagnostic = "Failed: \(error)"
             AppLogger.stt.error("🔊 System audio service FAILED — \(error)")
-            if isListening {
+            // A missing Screen Recording grant gets its own banner with a button
+            // that opens the right System Settings pane. Setting a second, generic
+            // warning here would stack an unactionable message on top of it.
+            if isListening, SystemAudioStatus.shared.state != .permissionRequired {
                 warningMessage = "⚠️ System Audio Capture Failed: \(error)"
             }
             return
@@ -476,6 +485,7 @@ public final class STTService: ObservableObject {
         AppLogger.stt.debug("\(srcName): Speech START (chunk #\(pipeline.chunkCount))")
         pipeline.speechStartTime = Date()
         pipeline.partialPeakLength = 0
+        pipeline.beginSegment()
         turn.segmentID += 1
         // Preserve the first audio timestamp across short pauses. Cloud/system
         // finals may complete out of order, but the transcript must follow when
@@ -585,6 +595,9 @@ public final class STTService: ObservableObject {
         let finalSamples = pipeline.speechFrames
         pipeline.speechFrames.removeAll()
         pipeline.lastTranscribedFrameCount = 0
+        // The final covers the whole segment, so the segment's rolling-window
+        // bookkeeping retires with it.
+        pipeline.beginSegment()
         turn.lastSegmentRMS = Self.computeRMS(.init(samples: finalSamples))
         turn.finalState = .transcribingFinal
 
@@ -846,11 +859,26 @@ public final class STTService: ObservableObject {
         AppLogger.stt.info("\(srcName) Transcribing \(String(format: "%.2f", durationSeconds), privacy: .public)s…")
 
         do {
-            guard let envelope = try await transcriptionEnvelope(
+            guard let rawEnvelope = try await transcriptionEnvelope(
                 samples: samples,
                 isFinal: isFinal,
                 source: source,
                 durationSeconds: durationSeconds
+            ) else {
+                return
+            }
+
+            // Last gate before anything reaches the transcript. The local
+            // decoder is pinned to the meeting language, so text in another
+            // script coming back from it is a hallucination — the classic
+            // Whisper near-silence artifact — and must not be shown.
+            guard let envelope = await reconcileLanguage(
+                of: rawEnvelope,
+                samples: samples,
+                isFinal: isFinal,
+                source: source,
+                origin: rawEnvelope.engine == .whisper ? .pinnedLocal : .autoDetecting,
+                pinnedFallback: nil
             ) else {
                 return
             }
@@ -876,13 +904,24 @@ public final class STTService: ObservableObject {
             AppLogger.stt.info("📝 \(srcName) Segment appended to accumulated transcript (\(source == .microphone ? self.confirmedMicTranscript.count : self.confirmedSpeakerTranscript.count) chars total)")
 
         } catch is CancellationError {
-            // Restore accumulated text instead of blanking
+            // A superseded partial must leave the visible transcript completely
+            // alone. Writing `confirmedText` back here blanked the live row
+            // whenever the first partial of a turn was cancelled — the words the
+            // user had just seen were replaced by an empty string, and the row
+            // stayed frozen until the final landed.
+            guard isFinal else { return }
+            guard !turn.confirmedText.isEmpty else { return }
             setPartialTranscript(turn.confirmedText, for: source)
         } catch {
             AppLogger.stt.error("❌ STTService error: \(error.localizedDescription, privacy: .public)")
             AppLogger.logError(error, context: "STTService.transcribe", logger: AppLogger.stt)
             let appError = error as? AppError ?? .transcriptionFailed(reason: error.localizedDescription)
             EventBus.shared.publish(.errorOccurred(appError))
+
+            // Only a failed *final* is worth interrupting the live row for. A
+            // failed partial is retried within ~0.3s, so flashing a warning and
+            // then blanking the bubble is pure flicker.
+            guard isFinal else { return }
 
             let fallback = turn.confirmedText
             setPartialTranscript(
@@ -933,6 +972,11 @@ public final class STTService: ObservableObject {
     }
 
     private func applyPartialTranscription(_ processedText: String, source: AudioSource, turn: TurnAssembly) {
+        let pipeline = source == .microphone ? micPipeline : systemPipeline
+        pipeline.lastPartialText = processedText
+
+        // Live text = the turn's finalised segments, plus the recognizer's
+        // current hypothesis for the segment in progress.
         let prefix = turn.confirmedText.isEmpty ? "" : turn.confirmedText + " "
         applyStreamingPartial(
             fullPartial: prefix + processedText,
@@ -1042,7 +1086,8 @@ public final class STTService: ObservableObject {
         case .gpt4oMiniTranscribe:
             return try await cloudFinalTranscriptionEnvelope(
                 samples: samples,
-                durationSeconds: durationSeconds
+                durationSeconds: durationSeconds,
+                source: source
             )
 
         case .whisper:
@@ -1053,7 +1098,8 @@ public final class STTService: ObservableObject {
 
     private func cloudFinalTranscriptionEnvelope(
         samples: [Float],
-        durationSeconds: Double
+        durationSeconds: Double,
+        source: AudioSource
     ) async throws -> TranscriptionEnvelope {
         let rms = Self.computeRMS(.init(samples: samples))
         let shouldUseCloud = Self.shouldRequestCloudTranscription(.init(
@@ -1065,7 +1111,8 @@ public final class STTService: ObservableObject {
         guard shouldUseCloud else {
             return try await localFallbackEnvelope(
                 samples: samples,
-                reason: "cloud_audio_gate"
+                reason: "cloud_audio_gate",
+                source: source
             )
         }
 
@@ -1075,10 +1122,28 @@ public final class STTService: ObservableObject {
             guard cloudEnvelope.isUsable else {
                 return try await localFallbackEnvelope(
                     samples: samples,
-                    reason: "empty_cloud_result"
+                    reason: "empty_cloud_result",
+                    source: source
                 )
             }
-            return cloudEnvelope
+            // The cloud model detects language from the audio, so it will happily
+            // return a language the meeting is not configured for.
+            let reconciled = await reconcileLanguage(
+                of: cloudEnvelope,
+                samples: samples,
+                isFinal: true,
+                source: source,
+                origin: .autoDetecting,
+                pinnedFallback: nil
+            )
+            guard let reconciled else {
+                return try await localFallbackEnvelope(
+                    samples: samples,
+                    reason: "off_language_cloud_result",
+                    source: source
+                )
+            }
+            return reconciled
         } catch is CancellationError {
             throw CancellationError()
         } catch let cloudError {
@@ -1086,7 +1151,8 @@ public final class STTService: ObservableObject {
             do {
                 return try await localFallbackEnvelope(
                     samples: samples,
-                    reason: "cloud_request_failed"
+                    reason: "cloud_request_failed",
+                    source: source
                 )
             } catch let fallbackError {
                 AppLogger.stt.error("❌ Local STT fallback also failed: \(fallbackError.localizedDescription, privacy: .public)")
@@ -1097,10 +1163,15 @@ public final class STTService: ObservableObject {
 
     private func localFallbackEnvelope(
         samples: [Float],
-        reason: String
+        reason: String,
+        source: AudioSource
     ) async throws -> TranscriptionEnvelope {
         try await ensureWhisperModelLoaded()
-        let result = try await WhisperEngine.shared.transcribe(samples, isFinal: true)
+        let result = try await WhisperEngine.shared.transcribe(
+            samples,
+            isFinal: true,
+            lane: Self.whisperLane(for: source)
+        )
         AppLogger.stt.info("🛟 Local Whisper fallback completed (\(reason, privacy: .public))")
         return TranscriptionEnvelope(result: result, engine: .whisper, failureReason: reason)
     }
@@ -1203,7 +1274,7 @@ public final class STTService: ObservableObject {
         let generation = pipeline.transcriptionGeneration
 
         let maxPartialSamples = Int(AppConfig.maxPartialAudioSeconds * AppConfig.audioSampleRate)
-        let samplesToTranscribe = Array(pipeline.speechFrames.suffix(maxPartialSamples))
+        let samplesToTranscribe = pipeline.partialWindowSamples(maxSamples: maxPartialSamples)
         pipeline.lastTranscribedFrameCount = pipeline.speechFrames.count
 
         pipeline.partialProcessingTask = Task { [weak self] in
@@ -1225,12 +1296,23 @@ public final class STTService: ObservableObject {
         }
     }
 
+    /// Maps a capture source onto its dedicated Whisper inference lane. Keeping
+    /// the two sources in separate lanes is what allows the speaker transcript to
+    /// keep streaming while the candidate is also being transcribed.
+    nonisolated static func whisperLane(for source: AudioSource) -> WhisperEngine.Lane {
+        source == .microphone ? .microphone : .systemAudio
+    }
+
     private func transcribeWithWhisperHybrid(
         samples: [Float],
         isFinal: Bool,
         source: AudioSource
     ) async throws -> TranscriptionEnvelope {
-        let localResult = try await WhisperEngine.shared.transcribe(samples, isFinal: isFinal)
+        let localResult = try await WhisperEngine.shared.transcribe(
+            samples,
+            isFinal: isFinal,
+            lane: Self.whisperLane(for: source)
+        )
         let localEnvelope = TranscriptionEnvelope(result: localResult, engine: .whisper)
 
         guard let rescueReason = whisperCloudRescueReason(
@@ -1248,18 +1330,121 @@ public final class STTService: ObservableObject {
         do {
             let cloudResult = try await OpenAITranscriptionEngine.shared.transcribe(samples, isFinal: isFinal)
             if cloudResult.isUsable {
-                AppLogger.stt.info("☁️ Whisper cloud rescue succeeded (\(rescueReason, privacy: .public))")
-                return TranscriptionEnvelope(
+                let cloudEnvelope = TranscriptionEnvelope(
                     result: cloudResult,
                     engine: .gpt4oMiniTranscribe,
                     failureReason: rescueReason
                 )
+                // The cloud model auto-detects language, so a rescue is the one
+                // path that can smuggle a language the meeting is not set to
+                // into the transcript. Reconcile before adopting it.
+                let reconciled = await reconcileLanguage(
+                    of: cloudEnvelope,
+                    samples: samples,
+                    isFinal: isFinal,
+                    source: source,
+                    origin: .autoDetecting,
+                    pinnedFallback: localEnvelope
+                )
+                AppLogger.stt.info("☁️ Whisper cloud rescue succeeded (\(rescueReason, privacy: .public))")
+                return reconciled ?? localEnvelope
             }
         } catch {
             AppLogger.stt.warning("☁️ Whisper cloud rescue failed: \(error.localizedDescription, privacy: .public)")
         }
 
         return localEnvelope
+    }
+
+    // MARK: - Language enforcement
+
+    /// Keeps the transcript in the configured meeting language.
+    ///
+    /// - Parameter pinnedFallback: a result for the same audio already decoded in
+    ///   the configured language, when one exists.
+    /// - Returns: the envelope to use, or `nil` when the text must not be shown
+    ///   at all and there is no usable alternative.
+    private func reconcileLanguage(
+        of envelope: TranscriptionEnvelope,
+        samples: [Float],
+        isFinal: Bool,
+        source: AudioSource,
+        origin: TranscriptLanguagePolicy.Origin,
+        pinnedFallback: TranscriptionEnvelope?
+    ) async -> TranscriptionEnvelope? {
+        let configured = WhisperModelResolver.currentLanguageCode()
+        let decision = TranscriptLanguagePolicy.decide(.init(
+            configuredLanguage: configured,
+            resultLanguage: envelope.detectedLanguage,
+            resultText: envelope.normalizedText,
+            origin: origin,
+            hasPinnedAlternative: pinnedFallback?.isUsable == true
+        ))
+
+        switch decision {
+        case .accept:
+            return envelope
+
+        case .reject:
+            AppLogger.stt.info(
+                "🌐 Dropped off-language result (reported=\(envelope.detectedLanguage, privacy: .public), meeting=\(configured, privacy: .public))"
+            )
+            return pinnedFallback
+
+        case .translate:
+            // Translation is a second full recognizer pass. Finals are worth it;
+            // a partial is superseded within a fraction of a second, so dropping
+            // it costs nothing visible.
+            guard isFinal else { return pinnedFallback }
+
+            AppLogger.stt.info(
+                "🌐 Translating \(envelope.detectedLanguage, privacy: .public) speech into \(configured, privacy: .public)"
+            )
+            let translated = await translatedEnvelope(
+                samples: samples,
+                isFinal: isFinal,
+                source: source,
+                detectedLanguage: envelope.detectedLanguage
+            )
+            // A translation that itself comes back off-script is another
+            // hallucination — do not launder it through.
+            if let translated,
+               !TranscriptLanguagePolicy.isScriptMismatch(
+                   configuredLanguage: configured,
+                   text: translated.normalizedText
+               ) {
+                return translated
+            }
+            return pinnedFallback
+        }
+    }
+
+    /// Re-runs the local recognizer in translate mode so foreign speech reaches
+    /// the transcript — and the AI prompt — in the configured language.
+    private func translatedEnvelope(
+        samples: [Float],
+        isFinal: Bool,
+        source: AudioSource,
+        detectedLanguage: String
+    ) async -> TranscriptionEnvelope? {
+        do {
+            try await ensureWhisperModelLoaded()
+            let result = try await WhisperEngine.shared.transcribe(
+                samples,
+                isFinal: isFinal,
+                lane: Self.whisperLane(for: source),
+                translateToEnglish: true
+            )
+            let envelope = TranscriptionEnvelope(
+                result: result,
+                engine: .whisper,
+                failureReason: "translated_from_\(detectedLanguage)"
+            )
+            return envelope.isUsable ? envelope : nil
+        } catch {
+            AppLogger.stt.warning("🌐 Translation pass failed: \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
     }
 
     private func whisperCloudRescueReason(

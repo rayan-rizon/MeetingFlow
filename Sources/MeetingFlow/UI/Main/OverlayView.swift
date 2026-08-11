@@ -275,7 +275,9 @@ struct OverlayView: View {
                         .opacity(0.8)
                 }
             }
-        .frame(minWidth: 680, maxWidth: 1200, minHeight: 250, maxHeight: 1000)
+        // The window controller owns the panel's size; the overlay only asks not
+        // to be squeezed below a readable minimum inside it.
+        .frame(minHeight: 200, maxHeight: .infinity)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hovering = h } }
         .onReceive(NotificationCenter.default.publisher(for: .newSessionRequested)) { _ in
@@ -283,7 +285,10 @@ struct OverlayView: View {
             MeetingReportService.shared.dismissReport()
             clearTranscript()
         }
-        .animation(.spring(response: 0.35, dampingFraction: 0.82), value: hasTranscript)
+        // Deliberately NOT keyed to `hasTranscript`. That flips every time live
+        // text goes empty and non-empty again — once at each end of every
+        // utterance — and a spring here animates the whole transcript subtree,
+        // so the words that just arrived spring into place instead of appearing.
         .animation(.spring(response: 0.35, dampingFraction: 0.82), value: hasResponse)
         .animation(.spring(response: 0.35, dampingFraction: 0.82), value: transcriptFontSize)
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: whisperState.isDownloading)

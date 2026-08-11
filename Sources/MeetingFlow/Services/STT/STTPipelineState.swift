@@ -31,10 +31,36 @@ final class STTPipelineState {
     /// When the peak was last increased.
     var partialPeakLastUpdateTime: Date?
 
+    // MARK: - Streaming partial window
+
+    /// Most recent partial text produced for the current segment.
+    var lastPartialText: String = ""
+
     func reset() {
         vad.reset()
         flushSpeech()
         chunkCount = 0
+    }
+
+    /// Begin a fresh speech segment.
+    func beginSegment() {
+        lastPartialText = ""
+    }
+
+    /// Audio for the next streaming partial: the most recent `maxSamples` of the
+    /// segment in progress.
+    ///
+    /// This is deliberately a plain suffix. An earlier version froze the text of
+    /// an outgrown window and started a fresh one, so the live row could keep
+    /// its opening words — but the recognizer has no idea where the previous
+    /// window's text ended, so the seam landed mid-word and spliced fragments
+    /// together ("'d e   plan for ."). A suffix is always a coherent
+    /// transcription of a real span of audio; the only cost is that the head of
+    /// a very long unbroken utterance is not shown live, and the final for that
+    /// segment restores it in full a moment later.
+    func partialWindowSamples(maxSamples: Int) -> [Float] {
+        guard speechFrames.count > maxSamples else { return speechFrames }
+        return Array(speechFrames.suffix(maxSamples))
     }
 
     func trimSpeechFrames(maxSamples: Int) {
@@ -78,5 +104,6 @@ final class STTPipelineState {
         speechStartTime = nil
         partialPeakLength = 0
         partialPeakLastUpdateTime = nil
+        beginSegment()
     }
 }

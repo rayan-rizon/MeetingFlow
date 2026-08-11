@@ -5,6 +5,11 @@ struct WarningBannerView: View {
     let message: String
     let isError: Bool
     var settingsTab: String = "Audio & Models"
+    /// Overrides the default "Settings" button. Some failures — a missing
+    /// Screen Recording grant, for one — cannot be resolved anywhere inside the
+    /// app, so sending the user to the app's own settings is a dead end.
+    var actionTitle: String? = nil
+    var action: (() -> Void)? = nil
     var onDismiss: (() -> Void)? = nil
 
     var body: some View {
@@ -30,10 +35,14 @@ struct WarningBannerView: View {
             
             // Action Button
             Button(action: {
-                EventBus.shared.publish(.settingsOpenRequested(tab: settingsTab))
+                if let action {
+                    action()
+                } else {
+                    EventBus.shared.publish(.settingsOpenRequested(tab: settingsTab))
+                }
             }) {
                 HStack(spacing: 4) {
-                    Text("Settings")
+                    Text(actionTitle ?? "Settings")
                     Image(systemName: "chevron.right")
                         .font(.system(size: 10, weight: .bold))
                 }
@@ -50,7 +59,7 @@ struct WarningBannerView: View {
                 )
             }
             .buttonStyle(.plain)
-            .help("Open Settings to resolve this issue")
+            .help(actionTitle == nil ? "Open Settings to resolve this issue" : actionTitle!)
 
             // Dismiss button
             if let onDismiss {

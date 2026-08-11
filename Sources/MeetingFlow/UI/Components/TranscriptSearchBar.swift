@@ -12,6 +12,13 @@ struct TranscriptSearchBar: View {
 
     @FocusState private var isFocused: Bool
 
+    private func dismissSearch() {
+        withAnimation(.spring(response: 0.3)) {
+            searchQuery = ""
+            isSearching = false
+        }
+    }
+
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
@@ -44,20 +51,17 @@ struct TranscriptSearchBar: View {
                     Text("\(pinnedCount)")
                         .font(.system(size: 10, weight: .bold, design: .rounded))
                 }
-                .foregroundStyle(.orange.opacity(0.8))
+                .foregroundStyle(Color.brandOrange)
+                .accessibilityLabel("\(pinnedCount) pinned lines")
             }
 
-            Button {
-                withAnimation(.spring(response: 0.3)) {
-                    searchQuery = ""
-                    isSearching = false
-                }
-            } label: {
+            Button(action: dismissSearch) {
                 Text("Done")
                     .font(.system(size: 10, weight: .semibold, design: .rounded))
                     .foregroundStyle(.blue)
             }
             .buttonStyle(.plain)
+            .keyboardShortcut(.cancelAction)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
@@ -72,6 +76,9 @@ struct TranscriptSearchBar: View {
         .padding(.horizontal, 16)
         .padding(.top, 8)
         .onAppear { isFocused = true }
+        // Escape is what every other macOS search field does; without it the
+        // only way out of search was to find and click "Done".
+        .onExitCommand { dismissSearch() }
     }
 }
 

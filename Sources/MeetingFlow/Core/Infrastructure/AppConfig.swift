@@ -47,7 +47,12 @@ public enum AppConfig {
     /// Short poll interval while the two source pipelines are being reconciled.
     public static let speakerAttributionPollInterval: TimeInterval = 0.15
     /// Maximum audio window for streaming partial transcriptions (seconds).
-    public static let maxPartialAudioSeconds: Double = 15.0
+    /// Each partial re-transcribes this whole window, so the value sets the
+    /// worst-case cost of one live update. 15s made late-sentence updates take
+    /// several times longer than early ones — the transcript visibly stalled the
+    /// longer someone spoke. 8s keeps every pass fast; `STTPipelineState` freezes
+    /// the text of an outgrown window so nothing is lost from the live row.
+    public static let maxPartialAudioSeconds: Double = 8.0
     /// Minimum accumulated audio before firing the first streaming partial (seconds).
     /// Set equal to streamingInterval so the first partial fires on the very first
     /// eligible chunk — ensures words appear during speech, not after.

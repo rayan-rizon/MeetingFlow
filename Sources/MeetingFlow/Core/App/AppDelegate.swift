@@ -51,6 +51,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // Subscribe to auth state changes
         subscribeToAuthState()
+        observeScreenRecordingPermissionGrant()
 
         // Always launch the main app (Control Bar) immediately
         self.launchMainApp()
@@ -609,6 +610,39 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             SystemAudioStatus.shared.setFailure(error)
             STTService.shared.activateSystemAudioMode(error: errorMsg)
             AppLogger.audio.warning("⚠️ System audio capture failed to start — STT falls back to text heuristics")
+        }
+    }
+
+    /// Picks speaker capture back up as soon as the user grants Screen Recording.
+    ///
+    /// Granting the permission happens in System Settings, outside the app, and
+    /// nothing was watching for the result — the failure banner stayed up for the
+    /// rest of the meeting even though capture would now succeed. Returning focus
+    /// to Meeting Flow is the reliable moment to re-check.
+    private func observeScreenRecordingPermissionGrant() {
+        NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
+            .sink { [weak self] _ in
+                self?.retrySystemAudioIfPermissionGranted()
+            }
+            .store(in: &cancellables)
+    }
+
+    private func retrySystemAudioIfPermissionGranted() {
+        guard SystemAudioStatus.shared.state == .permissionRequired else { return }
+        guard SystemAudioStatus.hasScreenRecordingPermission() else { return }
+        guard UserDefaults.standard.bool(forKey: "enableSystemAudio") else { return }
+
+        AppLogger.audio.info("🔓 Screen Recording granted — retrying speaker capture")
+        STTService.shared.clearSystemAudioWarning()
+        SystemAudioStatus.shared.setStarting()
+
+        Task { [weak self] in
+            guard let self else { return }
+            guard STTService.shared.isListening else {
+                SystemAudioStatus.shared.setIdle()
+                return
+            }
+            await self.startSystemAudioCapture(reportFailureToUser: false)
         }
     }
 

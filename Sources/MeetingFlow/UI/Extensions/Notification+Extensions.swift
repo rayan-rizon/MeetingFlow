@@ -18,4 +18,13 @@ extension Notification.Name {
     static let subscriptionUpgraded = Notification.Name("subscriptionUpgraded")
     /// Control bar minimized/expanded — object is a Bool (true = minimized).
     static let controlBarMinimized = Notification.Name("controlBarMinimized")
+    /// Posted by `UnifiedView` once its transcript section has actually shown or
+    /// hidden — object is a Bool (true = visible). The window controller sizes
+    /// the panel from this rather than from the request notifications, so the
+    /// frame can never disagree with what is on screen.
+    static let transcriptVisibilityChanged = Notification.Name("transcriptVisibilityChanged")
+    /// Posted by `UnifiedView` when a banner appears above the control bar —
+    /// object is a Bool (true = a banner is showing). The panel is a fixed size,
+    /// so it has to make room for the banner or the control bar gets clipped.
+    static let overlayBannerVisibilityChanged = Notification.Name("overlayBannerVisibilityChanged")
 }

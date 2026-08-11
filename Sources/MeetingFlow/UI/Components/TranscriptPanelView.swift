@@ -36,6 +36,27 @@ enum TranscriptTimelineItem: Identifiable {
             return $0.timestamp < $1.timestamp
         }
     }
+
+    var isLive: Bool {
+        switch self {
+        case .committed:                    return false
+        case .liveInterviewer, .liveCandidate: return true
+        }
+    }
+
+    /// Builds the display order: finalised lines in speech-time order, then the
+    /// lines being spoken right now.
+    ///
+    /// Live rows are deliberately pinned below every committed row rather than
+    /// sorted in among them. Sorting them chronologically means a live row moves
+    /// whenever its turn restarts — its `startedAt` is re-stamped when a lane
+    /// re-opens — so rows visibly swapped places mid-sentence. A line still being
+    /// spoken is by definition the newest thing in the meeting, so the bottom is
+    /// also where it belongs.
+    static func ordered(committed: [Self], live: [Self]) -> [Self] {
+        chronological(committed.filter { !$0.isLive })
+            + chronological(live.filter { $0.isLive })
+    }
 }
 
 enum CandidateLiveTranscriptPresentation {
@@ -84,18 +105,153 @@ enum SpeakerLiveTranscriptPresentation {
     }
 }
 
+// MARK: - Scroll tracking
+
+/// Geometry of the transcript's scrolled content, reported from inside the
+/// scroll view so the panel can tell "the user is reading history" apart from
+/// "the user is following the live conversation".
+private struct TranscriptScrollMetrics: Equatable {
+    var contentHeight: CGFloat = 0
+    /// Content top relative to the viewport. 0 at the top, negative once scrolled.
+    var contentTop: CGFloat = 0
+}
+
+private struct TranscriptScrollMetricsKey: PreferenceKey {
+    static let defaultValue = TranscriptScrollMetrics()
+    static func reduce(value: inout TranscriptScrollMetrics, nextValue: () -> TranscriptScrollMetrics) {
+        value = nextValue()
+    }
+}
+
+/// Decides whether the transcript should stay glued to the newest words.
+///
+/// Deliberately an object rather than view state: the raw geometry changes on
+/// every scrolled frame, and storing that in `@State` would re-evaluate the
+/// whole transcript list — every bubble — while the user is dragging. Only the
+/// follow decision is published, and that flips a handful of times per session.
+@MainActor
+final class TranscriptScrollTracker: ObservableObject {
+    /// How far from the bottom still counts as "following the conversation".
+    /// Generous enough that a partial growing by a line or two mid-update does
+    /// not read as the user deliberately scrolling away.
+    static let followThreshold: CGFloat = 120
+
+    @Published private(set) var isFollowingLive = true
+
+    /// Auto-scroll is a live-conversation behaviour. Reading a search result or
+    /// the pinned list is a deliberate, stationary act.
+    var isEnabled = true {
+        didSet {
+            guard isEnabled != oldValue else { return }
+            if isEnabled { isFollowingLive = true }
+        }
+    }
+
+    private var contentHeight: CGFloat = 0
+    private var contentTop: CGFloat = 0
+    private var viewportHeight: CGFloat = 0
+    /// Programmatic scrolls move the content themselves; the geometry they
+    /// produce must never be mistaken for the user scrolling away.
+    private var ignoreUpdatesUntil: Date = .distantPast
+
+    var distanceFromBottom: CGFloat {
+        max(0, contentHeight + contentTop - viewportHeight)
+    }
+
+    func updateViewport(height: CGFloat) {
+        guard viewportHeight != height else { return }
+        viewportHeight = height
+        refresh()
+    }
+
+    /// - Parameters:
+    ///   - height: total height of the scrolled content.
+    ///   - top: the content's top edge relative to the viewport — `0` at the top
+    ///     of the transcript, increasingly negative as it is scrolled down.
+    func updateContent(height: CGFloat, top: CGFloat) {
+        contentHeight = height
+        contentTop = top
+        refresh()
+    }
+
+    /// Called around every programmatic scroll.
+    func beginProgrammaticScroll(settleSeconds: TimeInterval = 0.4) {
+        ignoreUpdatesUntil = Date().addingTimeInterval(settleSeconds)
+    }
+
+    func resumeFollowing() {
+        beginProgrammaticScroll()
+        isFollowingLive = true
+    }
+
+    private func refresh() {
+        guard isEnabled else { return }
+        guard Date() >= ignoreUpdatesUntil else { return }
+
+        let shouldFollow = distanceFromBottom <= Self.followThreshold
+        guard shouldFollow != isFollowingLive else { return }
+        isFollowingLive = shouldFollow
+    }
+}
+
+
+/// Feeds every engine state that can hold a live row open back into the presence
+/// model.
+///
+/// Extracted from the panel's body purely for the compiler: ten chained
+/// `onChange` modifiers on top of the rest of the view pushed the body past what
+/// the type checker will solve. Activity signals only ever *hold* a row open,
+/// never open one, so none of them move the scroll position.
+private struct EngineActivitySync: ViewModifier {
+    @ObservedObject var sttService: STTService
+    let sync: () -> Void
+    let reset: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: sttService.isSpeakerSpeechActive) { _, _ in sync() }
+            .onChange(of: sttService.isSpeechDetected) { _, _ in sync() }
+            .onChange(of: sttService.isSystemCloudTranscribing) { _, _ in sync() }
+            .onChange(of: sttService.isSystemTranscribing) { _, _ in sync() }
+            .onChange(of: sttService.isMicCloudTranscribing) { _, _ in sync() }
+            .onChange(of: sttService.isMicTranscribing) { _, _ in sync() }
+            .onChange(of: sttService.isCandidateLiveTranscriptSuppressed) { _, _ in sync() }
+            .onChange(of: sttService.isCandidateAttributionPending) { _, _ in sync() }
+            .onChange(of: sttService.isListening) { _, listening in
+                if listening { sync() } else { reset() }
+            }
+    }
+}
+
 struct TranscriptPanelView: View {
     @ObservedObject var sttService: STTService
     @ObservedObject var contextManager: ConversationContextManager
     @Binding var searchQuery: String
     @Binding var isSearching: Bool
-    
+
     @AppStorage("transcriptFontSize") private var transcriptFontSize: Double = 13.0
+    @Environment(\.colorScheme) private var colorScheme
 
     @State private var showingOnlyPinned = false
     /// Holds live bubbles on screen across the gaps STT engines leave between
     /// chunks, so a speaker's row no longer vanishes and reappears mid-sentence.
     @StateObject private var presence = LiveTranscriptPresence()
+
+    // MARK: - Scroll state
+
+    private static let bottomAnchorID = "transcript-bottom"
+    private static let scrollSpace = "transcript-scroll"
+
+    /// Keeps the newest words in sight while the user is following the
+    /// conversation, and gets out of the way the moment they scroll up to read
+    /// back — live text no longer yanks the page out from under them.
+    @StateObject private var scrollTracker = TranscriptScrollTracker()
+
+    /// Auto-scroll is a live-conversation behaviour. Reading a search result or
+    /// the pinned list is a deliberate, stationary act.
+    private var autoScrollEnabled: Bool {
+        !isSearching && !showingOnlyPinned
+    }
 
     /// History filtered by active search query and pinned state.
     private var filteredHistory: [ConversationTurn] {
@@ -116,22 +272,22 @@ struct TranscriptPanelView: View {
     /// live bubbles in a fixed footer made a slower candidate final appear after
     /// a later speaker final until recognition completed.
     private var timelineItems: [TranscriptTimelineItem] {
-        var items = filteredHistory.map(TranscriptTimelineItem.committed)
+        let committed = filteredHistory.map(TranscriptTimelineItem.committed)
 
         // Search and pinned-only modes intentionally remain stable snapshots.
         guard !isSearching, !showingOnlyPinned else {
-            return TranscriptTimelineItem.chronological(items)
+            return TranscriptTimelineItem.chronological(committed)
         }
 
+        var live: [TranscriptTimelineItem] = []
         if presence.speaker.isVisible {
-            items.append(.liveInterviewer(startedAt: presence.speaker.startedAt))
+            live.append(.liveInterviewer(startedAt: presence.speaker.startedAt))
         }
-
         if presence.candidate.isVisible {
-            items.append(.liveCandidate(startedAt: presence.candidate.startedAt))
+            live.append(.liveCandidate(startedAt: presence.candidate.startedAt))
         }
 
-        return TranscriptTimelineItem.chronological(items)
+        return TranscriptTimelineItem.ordered(committed: committed, live: live)
     }
 
     // MARK: - Presence inputs
@@ -178,6 +334,126 @@ struct TranscriptPanelView: View {
         )
     }
 
+    // MARK: - Scrolling
+
+    /// Keep the newest words in view.
+    ///
+    /// Live partials arrive several times a second, so they scroll without an
+    /// animation — an animated scroll per partial never finishes before the next
+    /// one starts, which is what made the transcript feel like it was sliding
+    /// around instead of streaming. Committed turns are rarer and get a short
+    /// ease so the hand-off reads as movement rather than a jump.
+    private func scrollToLatest(_ proxy: ScrollViewProxy, animated: Bool) {
+        guard autoScrollEnabled, scrollTracker.isFollowingLive else { return }
+        scrollTracker.beginProgrammaticScroll()
+
+        if animated {
+            withAnimation(.easeOut(duration: 0.22)) {
+                proxy.scrollTo(Self.bottomAnchorID, anchor: .bottom)
+            }
+        } else {
+            proxy.scrollTo(Self.bottomAnchorID, anchor: .bottom)
+        }
+    }
+
+    private func jumpToLatest(_ proxy: ScrollViewProxy) {
+        scrollTracker.resumeFollowing()
+        withAnimation(.easeOut(duration: 0.28)) {
+            proxy.scrollTo(Self.bottomAnchorID, anchor: .bottom)
+        }
+    }
+
+
+    // MARK: - Content
+
+    // Extracted from `body`: SwiftUI type-checks a view's whole body as one
+    // expression, and inlining these pushed it past what the compiler will solve.
+
+    @ViewBuilder
+    private var filterEmptyState: some View {
+        if filteredHistory.isEmpty && isSearching && !searchQuery.isEmpty {
+            emptyState(
+                icon: "magnifyingglass",
+                title: "No matches found",
+                actionTitle: "Clear search",
+                action: { withAnimation { searchQuery = ""; isSearching = false } }
+            )
+        } else if filteredHistory.isEmpty && showingOnlyPinned {
+            emptyState(icon: "pin.slash", title: "No pinned lines")
+        }
+    }
+
+    private func emptyState(
+        icon: String,
+        title: String,
+        actionTitle: String? = nil,
+        action: (() -> Void)? = nil
+    ) -> some View {
+        VStack(spacing: 8) {
+            Image(systemName: icon)
+                .font(.system(size: 20))
+                .foregroundStyle(.secondary.opacity(0.4))
+            Text(title)
+                .font(.system(size: 12, weight: .medium, design: .rounded))
+                .foregroundStyle(.secondary.opacity(0.7))
+            if let actionTitle, let action {
+                Button(action: action) {
+                    Text(actionTitle)
+                        .font(.system(size: 10, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.blue)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 24)
+    }
+
+    @ViewBuilder
+    private var timelineRows: some View {
+            ForEach(timelineItems) { item in
+                switch item {
+                case .committed(let turn):
+                    TranscriptRow(
+                        turn: turn,
+                        fontSize: CGFloat(transcriptFontSize),
+                        isPinned: contextManager.pinnedTurnIDs.contains(turn.id),
+                        searchHighlight: isSearching ? searchQuery : nil,
+                        onTogglePin: { contextManager.togglePin(turn.id) }
+                    )
+                    .id(item.id)
+
+                case .liveInterviewer:
+                    LiveTranscriptRow(
+                        speaker: .interviewer,
+                        // Retained text, not the raw partial: the engine
+                        // blanks the partial between chunks and the row
+                        // must not flash empty while it is still shown.
+                        text: presence.speaker.text,
+                        fontSize: CGFloat(transcriptFontSize),
+                        level: sttService.systemAudioLevel,
+                        isModelLoading: sttService.isModelLoading,
+                        isCloudProcessing: sttService.isSystemCloudTranscribing || sttService.isSystemTranscribing
+                    )
+                    .id(item.id)
+                    .transition(.identity)
+
+                case .liveCandidate:
+                    LiveTranscriptRow(
+                        speaker: .candidate,
+                        text: presence.candidate.text,
+                        fontSize: CGFloat(transcriptFontSize),
+                        level: sttService.micLevel,
+                        isModelLoading: sttService.isModelLoading,
+                        isCloudProcessing: sttService.isMicCloudTranscribing || sttService.isMicTranscribing,
+                        isMicrophoneOnly: !sttService.isSystemAudioServiceRunning
+                    )
+                    .id(item.id)
+                    .transition(.identity)
+                }
+            }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             // ── Transcript Search Bar ──────────────────────────────
@@ -192,125 +468,114 @@ struct TranscriptPanelView: View {
 
             // ── Pinned Turns Badge ─────────────────────────────────
             if !contextManager.pinnedTurnIDs.isEmpty && !isSearching {
-                Button(action: {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        showingOnlyPinned.toggle()
-                    }
-                }) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "pin.fill")
-                            .font(.system(size: 8))
-                            .foregroundStyle(showingOnlyPinned ? Color(red: 1.0, green: 0.55, blue: 0.2) : Color.orange)
-                        Text("\(contextManager.pinnedTurnIDs.count) pinned")
-                            .font(.system(size: 9, weight: .semibold, design: .rounded))
-                            .foregroundStyle(showingOnlyPinned ? Color(red: 1.0, green: 0.55, blue: 0.2) : Color.orange.opacity(0.8))
-                            .contentTransition(.numericText())
-                        Spacer()
-                    }
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 6)
-                    .background(
-                        ZStack {
+                HStack(spacing: 0) {
+                    // A chip, not a full-width row: the whole strip used to be
+                    // clickable, so a click anywhere near the top of the
+                    // transcript silently filtered it down to pinned lines.
+                    Button(action: {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            showingOnlyPinned.toggle()
+                        }
+                    }) {
+                        HStack(spacing: 4) {
+                            Image(systemName: showingOnlyPinned ? "pin.fill" : "pin")
+                                .font(.system(size: 8, weight: .semibold))
+                            Text("\(contextManager.pinnedTurnIDs.count) pinned")
+                                .font(.system(size: 9, weight: .semibold, design: .rounded))
+                                .contentTransition(.numericText())
                             if showingOnlyPinned {
-                                RoundedRectangle(cornerRadius: 12)
-                                    .fill(Color.brandOrange.opacity(0.12))
-                                RoundedRectangle(cornerRadius: 12)
-                                    .stroke(Color.brandOrange.opacity(0.35), lineWidth: 1)
-                            } else {
-                                Color.brandOrange.opacity(0.04)
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 7, weight: .bold))
                             }
                         }
-                    )
+                        .foregroundStyle(Color.brandOrange)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(
+                            Capsule().fill(Color.brandOrange.opacity(showingOnlyPinned ? 0.18 : 0.08))
+                        )
+                        .overlay(
+                            Capsule().strokeBorder(
+                                Color.brandOrange.opacity(showingOnlyPinned ? 0.5 : 0.2),
+                                lineWidth: showingOnlyPinned ? 1 : 0.5
+                            )
+                        )
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .help(showingOnlyPinned ? "Show the whole transcript" : "Show pinned lines only")
                     .animation(.easeInOut(duration: 0.2), value: showingOnlyPinned)
+
+                    Spacer(minLength: 0)
                 }
-                .buttonStyle(.plain)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 6)
                 .transition(.opacity)
             }
 
             ScrollViewReader { proxy in
                 ScrollView(.vertical, showsIndicators: true) {
-                    VStack(alignment: .leading, spacing: 16) {
-                        // 1) Persistent History (filtered by search when active)
-                        if filteredHistory.isEmpty && isSearching && !searchQuery.isEmpty {
-                            VStack(spacing: 8) {
-                                Image(systemName: "magnifyingglass")
-                                    .font(.system(size: 20))
-                                    .foregroundStyle(.secondary.opacity(0.4))
-                                Text("No matches found")
-                                    .font(.system(size: 12, weight: .medium, design: .rounded))
-                                    .foregroundStyle(.secondary.opacity(0.6))
-                                Button(action: {
-                                    withAnimation { searchQuery = ""; isSearching = false }
-                                }) {
-                                    Text("Clear search")
-                                        .font(.system(size: 10, weight: .semibold, design: .rounded))
-                                        .foregroundStyle(.blue)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 24)
-                        } else if filteredHistory.isEmpty && showingOnlyPinned {
-                            VStack(spacing: 8) {
-                                Image(systemName: "pin.slash")
-                                    .font(.system(size: 20))
-                                    .foregroundStyle(.secondary.opacity(0.4))
-                                Text("No pinned items")
-                                    .font(.system(size: 12, weight: .medium, design: .rounded))
-                                    .foregroundStyle(.secondary.opacity(0.6))
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 24)
-                        }
+                    VStack(alignment: .leading, spacing: 2) {
+                        filterEmptyState
 
-                        ForEach(timelineItems) { item in
-                            switch item {
-                            case .committed(let turn):
-                                TranscriptBubble(
-                                    turn: turn,
-                                    fontSize: CGFloat(transcriptFontSize),
-                                    isPinned: contextManager.pinnedTurnIDs.contains(turn.id),
-                                    searchHighlight: isSearching ? searchQuery : nil,
-                                    onTogglePin: { contextManager.togglePin(turn.id) }
-                                )
-                                .id(item.id)
-
-                            case .liveInterviewer:
-                                LiveTranscriptBubble(
-                                    speaker: .interviewer,
-                                    // Retained text, not the raw partial: the engine
-                                    // blanks the partial between chunks and the row
-                                    // must not flash empty while it is still shown.
-                                    text: presence.speaker.text,
-                                    fontSize: CGFloat(transcriptFontSize),
-                                    level: sttService.systemAudioLevel,
-                                    isModelLoading: sttService.isModelLoading,
-                                    isCloudProcessing: sttService.isSystemCloudTranscribing || sttService.isSystemTranscribing
-                                )
-                                .id(item.id)
-                                .transition(.identity)
-
-                            case .liveCandidate:
-                                LiveTranscriptBubble(
-                                    speaker: .candidate,
-                                    text: presence.candidate.text,
-                                    fontSize: CGFloat(transcriptFontSize),
-                                    level: sttService.micLevel,
-                                    isModelLoading: sttService.isModelLoading,
-                                    isCloudProcessing: sttService.isMicCloudTranscribing || sttService.isMicTranscribing,
-                                    isMicrophoneOnly: !sttService.isSystemAudioServiceRunning
-                                )
-                                .id(item.id)
-                                .transition(.identity)
-                            }
-                        }
+                        timelineRows
 
                         // Scroll anchor
-                        Color.clear.frame(height: 1).id("transcript-bottom")
+                        Color.clear.frame(height: 1).id(Self.bottomAnchorID)
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 16)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 12)
+                    .background(
+                        GeometryReader { contentGeometry in
+                            Color.clear.preference(
+                                key: TranscriptScrollMetricsKey.self,
+                                value: TranscriptScrollMetrics(
+                                    contentHeight: contentGeometry.size.height,
+                                    contentTop: contentGeometry.frame(in: .named(Self.scrollSpace)).minY
+                                )
+                            )
+                        }
+                    )
                 }
+                .coordinateSpace(name: Self.scrollSpace)
+                // Reading surface. Rows carry no card of their own any more, so
+                // this is what separates the words from the desktop behind the
+                // panel — the overlay's own glass is user-dimmable and cannot be
+                // relied on to keep the transcript legible.
+                .background(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(colorScheme == .dark
+                              ? Color.black.opacity(0.42)
+                              : Color.white.opacity(0.62))
+                )
+                .background(
+                    GeometryReader { viewportGeometry in
+                        Color.clear
+                            .onAppear { scrollTracker.updateViewport(height: viewportGeometry.size.height) }
+                            .onChange(of: viewportGeometry.size.height) { _, height in
+                                scrollTracker.updateViewport(height: height)
+                            }
+                    }
+                )
+                .padding(.horizontal, 8)
+                .padding(.bottom, 8)
+                .onPreferenceChange(TranscriptScrollMetricsKey.self) { metrics in
+                    scrollTracker.updateContent(
+                        height: metrics.contentHeight,
+                        top: metrics.contentTop
+                    )
+                }
+                // ── Jump to latest ────────────────────────────────────
+                // Only offered while the user is genuinely reading back; the
+                // transcript otherwise stays glued to the newest words.
+                .overlay(alignment: .bottom) {
+                    if !scrollTracker.isFollowingLive && autoScrollEnabled {
+                        JumpToLatestButton { jumpToLatest(proxy) }
+                            .padding(.bottom, 12)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+                }
+                .animation(.easeOut(duration: 0.18), value: scrollTracker.isFollowingLive)
                 .onChange(of: contextManager.history) { _, history in
                     // Hand the live row off to its committed bubble the moment the
                     // turn lands in history, so the same sentence is never on
@@ -322,50 +587,47 @@ struct TranscriptPanelView: View {
                         presence.commit(.candidate, committedText: lastCandidate)
                     }
 
-                    // Put the start of the newest committed sentence in view. A forced
-                    // bottom anchor clipped its speaker label whenever the row plus the
-                    // old 60pt spacer exceeded the compact overlay height.
-                    if let newestTurnID = filteredHistory.last?.id {
-                        withAnimation(.easeOut(duration: 0.25)) {
-                            proxy.scrollTo(newestTurnID, anchor: .top)
-                        }
-                    }
+                    scrollToLatest(proxy, animated: true)
                 }
-                // Live partials arrive several times a second. Anchoring them to
-                // .bottom matches the committed-turn scroll direction — the old
-                // .center anchor yanked the view back up every time a turn
-                // committed, so the reading position bounced between two spots.
+                // Live partials arrive several times a second, so they move the
+                // view without an animation: an animated scroll never settles
+                // before the next partial restarts it, which is what made the
+                // transcript feel like it was sliding rather than streaming.
                 .onChange(of: sttService.partialTranscript) { _, _ in
                     syncPresence()
                     if presence.candidate.isVisible {
-                        proxy.scrollTo("transcript-bottom", anchor: .bottom)
+                        scrollToLatest(proxy, animated: false)
                     }
                 }
                 .onChange(of: sttService.speakerPartialTranscript) { _, _ in
                     syncPresence()
                     if presence.speaker.isVisible {
-                        proxy.scrollTo("transcript-bottom", anchor: .bottom)
+                        scrollToLatest(proxy, animated: false)
                     }
                 }
-                // Activity signals only ever *hold* a bubble open, never open one,
-                // so they don't need to move the scroll position.
-                .onChange(of: sttService.isSpeakerSpeechActive) { _, _ in syncPresence() }
-                .onChange(of: sttService.isSpeechDetected) { _, _ in syncPresence() }
-                .onChange(of: sttService.isSystemCloudTranscribing) { _, _ in syncPresence() }
-                .onChange(of: sttService.isSystemTranscribing) { _, _ in syncPresence() }
-                .onChange(of: sttService.isMicCloudTranscribing) { _, _ in syncPresence() }
-                .onChange(of: sttService.isMicTranscribing) { _, _ in syncPresence() }
-                .onChange(of: sttService.isCandidateLiveTranscriptSuppressed) { _, _ in syncPresence() }
-                .onChange(of: sttService.isCandidateAttributionPending) { _, _ in syncPresence() }
-                .onChange(of: sttService.isListening) { _, listening in
-                    if listening { syncPresence() } else { presence.reset() }
-                }
+                .modifier(EngineActivitySync(
+                    sttService: sttService,
+                    sync: syncPresence,
+                    reset: presence.reset
+                ))
                 .onChange(of: contextManager.pinnedTurnIDs) { _, pinnedIDs in
                     if pinnedIDs.isEmpty {
                         showingOnlyPinned = false
                     }
                 }
-                .onAppear { syncPresence() }
+                // Leaving search or the pinned filter returns to the live tail —
+                // otherwise the panel silently keeps a stale reading position.
+                .onChange(of: autoScrollEnabled) { _, enabled in
+                    scrollTracker.isEnabled = enabled
+                    guard enabled else { return }
+                    scrollToLatest(proxy, animated: false)
+                }
+                .onAppear {
+                    syncPresence()
+                    scrollTracker.isEnabled = autoScrollEnabled
+                    scrollTracker.resumeFollowing()
+                    scrollToLatest(proxy, animated: false)
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -375,177 +637,297 @@ struct TranscriptPanelView: View {
 
 // ── Transcript Components ──────────────────────────────────────────
 
-private struct TranscriptBubble: View {
+/// Shown only while the user has scrolled away from the live tail.
+private struct JumpToLatestButton: View {
+    let action: () -> Void
+
+    @State private var isHovered = false
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: "arrow.down")
+                    .font(.system(size: 9, weight: .bold))
+                Text("Jump to latest")
+                    .font(.system(size: 10, weight: .semibold, design: .rounded))
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background(
+                Capsule().fill(Color.accentColor.opacity(isHovered ? 1.0 : 0.88))
+            )
+            .overlay(
+                Capsule().stroke(Color.white.opacity(colorScheme == .light ? 0.4 : 0.16), lineWidth: 0.5)
+            )
+            .shadow(color: Color.black.opacity(0.18), radius: 6, x: 0, y: 3)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .animation(.easeOut(duration: 0.15), value: isHovered)
+        .accessibilityLabel("Scroll to the latest transcript")
+    }
+}
+
+// MARK: - Speaker identity
+
+/// Everything the transcript needs to know about who is talking, in one place,
+/// so a live row and its committed row look identical the moment the sentence
+/// is finalised.
+private struct TranscriptSpeaker {
+    let title: String
+    let icon: String
+    let color: Color
+    /// Which side of the panel this speaker occupies. The remote speaker and the
+    /// local candidate sit on opposite sides so who-said-what is readable at a
+    /// glance without reading a single word.
+    let isTrailing: Bool
+
+    static func committed(_ turn: ConversationTurn, colorScheme: ColorScheme) -> TranscriptSpeaker {
+        if turn.speaker == .interviewer {
+            return TranscriptSpeaker(
+                title: "Speaker",
+                icon: "person.fill",
+                color: .speakerBlue(colorScheme),
+                isTrailing: false
+            )
+        }
+        if turn.transcriptSource == .microphoneOnly {
+            // Unattributed microphone audio is not proven to be the candidate,
+            // so it must not occupy the candidate's side.
+            return TranscriptSpeaker(
+                title: "Microphone",
+                icon: "mic.fill",
+                color: .orange,
+                isTrailing: false
+            )
+        }
+        return TranscriptSpeaker(
+            title: "You",
+            icon: "person.wave.2.fill",
+            color: .candidateGreen(colorScheme),
+            isTrailing: true
+        )
+    }
+
+    static func live(
+        speaker: SpeakerLabel,
+        isMicrophoneOnly: Bool,
+        colorScheme: ColorScheme
+    ) -> TranscriptSpeaker {
+        if speaker == .interviewer {
+            return TranscriptSpeaker(
+                title: "Speaker",
+                icon: "dot.radiowaves.left.and.right",
+                color: .speakerBlue(colorScheme),
+                isTrailing: false
+            )
+        }
+        if isMicrophoneOnly {
+            return TranscriptSpeaker(
+                title: "Microphone",
+                icon: "mic.fill",
+                color: .orange,
+                isTrailing: false
+            )
+        }
+        return TranscriptSpeaker(
+            title: "You",
+            icon: "waveform",
+            color: .candidateGreen(colorScheme),
+            isTrailing: true
+        )
+    }
+}
+
+private extension Color {
+    static func speakerBlue(_ scheme: ColorScheme) -> Color {
+        scheme == .light ? Color(red: 0.05, green: 0.35, blue: 0.85) : Color(red: 0.45, green: 0.68, blue: 1.0)
+    }
+
+    static func candidateGreen(_ scheme: ColorScheme) -> Color {
+        scheme == .light ? Color(red: 0.0, green: 0.48, blue: 0.24) : Color(red: 0.36, green: 0.85, blue: 0.55)
+    }
+}
+
+/// Shared frame for every row: the speaker's colour rule on their own side, the
+/// content indented away from the opposite edge.
+private struct TranscriptRowFrame<Content: View>: View {
+    let speaker: TranscriptSpeaker
+    var ruleColor: Color? = nil
+    var background: Color = .clear
+    @ViewBuilder var content: Content
+
+    /// How far a row is pushed away from the side it does not belong to.
+    private static var oppositeInset: CGFloat { 44 }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            if !speaker.isTrailing { rule }
+
+            VStack(alignment: speaker.isTrailing ? .trailing : .leading, spacing: 3) {
+                content
+            }
+            .frame(maxWidth: .infinity, alignment: speaker.isTrailing ? .trailing : .leading)
+
+            if speaker.isTrailing { rule }
+        }
+        .padding(.vertical, 7)
+        .padding(.horizontal, 8)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous).fill(background)
+        )
+        .padding(.leading, speaker.isTrailing ? Self.oppositeInset : 0)
+        .padding(.trailing, speaker.isTrailing ? 0 : Self.oppositeInset)
+    }
+
+    private var rule: some View {
+        RoundedRectangle(cornerRadius: 1, style: .continuous)
+            .fill(ruleColor ?? speaker.color.opacity(0.65))
+            .frame(width: 2.5)
+    }
+}
+
+/// The header line shared by every row: a coloured speaker name, then a slot for
+/// timing or status.
+private struct TranscriptRowHeader<Trailing: View>: View {
+    let speaker: TranscriptSpeaker
+    var isLive: Bool = false
+    @ViewBuilder var trailing: Trailing
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if speaker.isTrailing {
+                trailing
+                Spacer(minLength: 4)
+                liveTag
+                name
+                icon
+            } else {
+                icon
+                name
+                liveTag
+                Spacer(minLength: 4)
+                trailing
+            }
+        }
+    }
+
+    private var icon: some View {
+        Image(systemName: speaker.icon)
+            .font(.system(size: 9, weight: .bold))
+            .foregroundStyle(speaker.color)
+            .frame(width: 12)
+    }
+
+    private var name: some View {
+        Text(speaker.title)
+            .font(.system(size: 11, weight: .semibold, design: .rounded))
+            .foregroundStyle(speaker.color)
+            .lineLimit(1)
+            .layoutPriority(1)
+    }
+
+    @ViewBuilder
+    private var liveTag: some View {
+        if isLive {
+            HStack(spacing: 3) {
+                // Deliberately static. A `repeatForever` pulse here is an
+                // animation transaction that never ends, and SwiftUI applies it
+                // to every other change in the same view — including the
+                // transcript text, which then crossfades word by word.
+                Circle()
+                    .fill(speaker.color)
+                    .frame(width: 5, height: 5)
+                Text("LIVE")
+                    .font(.system(size: 8, weight: .heavy, design: .rounded))
+                    .tracking(0.7)
+            }
+            .foregroundStyle(speaker.color)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 2)
+            .background(Capsule().fill(speaker.color.opacity(0.14)))
+        }
+    }
+}
+
+// MARK: - Committed turn
+
+/// One finalised line of the meeting.
+private struct TranscriptRow: View {
     let turn: ConversationTurn
     let fontSize: CGFloat
     var isPinned: Bool = false
     var searchHighlight: String? = nil
     var onTogglePin: (() -> Void)? = nil
 
-    var isInterviewer: Bool { turn.speaker == .interviewer }
-    var isMicrophoneOnly: Bool { turn.transcriptSource == .microphoneOnly }
-    /// Unattributed microphone capture must never occupy the candidate lane.
-    var isRightAligned: Bool { !isInterviewer && !isMicrophoneOnly }
-    private var participantColor: Color {
-        if isInterviewer { return .blue }
-        return isMicrophoneOnly ? .orange : .green
-    }
     @State private var isHovered = false
-    @Environment(\.colorScheme) var colorScheme
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var speaker: TranscriptSpeaker {
+        TranscriptSpeaker.committed(turn, colorScheme: colorScheme)
+    }
 
     var body: some View {
-        VStack(alignment: isRightAligned ? .trailing : .leading, spacing: 6) {
-            HStack(spacing: 5) {
-                if isRightAligned {
-                    // For Candidate (Right), push everything to the right
-                    Spacer()
-                    
-                    // Pin toggle (Always visible, fades in prominence)
-                    if let onTogglePin {
-                        Button(action: onTogglePin) {
-                            Image(systemName: isPinned ? "pin.fill" : "pin")
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(isPinned ? .orange : (isHovered ? .secondary : Color.secondary.opacity(0.3)))
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .padding(.trailing, 4)
-                        .animation(.easeOut(duration: 0.2), value: isPinned)
-                        .animation(.easeOut(duration: 0.2), value: isHovered)
+        TranscriptRowFrame(
+            speaker: speaker,
+            ruleColor: isPinned ? Color.brandOrange : nil,
+            background: rowBackground
+        ) {
+            TranscriptRowHeader(speaker: speaker) {
+                HStack(spacing: 8) {
+                    if isPinned {
+                        Image(systemName: "pin.fill")
+                            .font(.system(size: 8))
+                            .foregroundStyle(Color.brandOrange)
                     }
-                }
 
-                if isInterviewer {
-                    ZStack {
-                        Circle()
-                            .fill(colorScheme == .light ? Color.blue.opacity(0.20) : Color.blue.opacity(0.12))
-                            .frame(width: 16, height: 16)
-                        Image(systemName: "person.fill")
-                            .font(.system(size: 8, weight: .bold))
-                            .foregroundStyle(colorScheme == .light ? Color(red: 0, green: 0.35, blue: 0.8) : Color.blue.opacity(0.8))
-                    }
-                    Text("SPEAKER")
-                        .foregroundStyle(colorScheme == .light ? Color(red: 0, green: 0.35, blue: 0.8) : Color.blue.opacity(0.85))
-                } else if isMicrophoneOnly {
-                    ZStack {
-                        Circle()
-                            .fill(participantColor.opacity(colorScheme == .light ? 0.20 : 0.12))
-                            .frame(width: 16, height: 16)
-                        Image(systemName: "mic.fill")
-                            .font(.system(size: 8, weight: .bold))
-                            .foregroundStyle(participantColor.opacity(colorScheme == .light ? 0.9 : 0.8))
-                    }
-                    Text("MICROPHONE — UNATTRIBUTED")
-                        .foregroundStyle(Color.orange.opacity(colorScheme == .light ? 0.95 : 0.85))
-                } else {
-                    Text("YOU")
-                        .foregroundStyle(colorScheme == .light ? Color(red: 0, green: 0.5, blue: 0.2) : Color.green.opacity(0.85))
-                    ZStack {
-                        Circle()
-                            .fill(participantColor.opacity(colorScheme == .light ? 0.20 : 0.12))
-                            .frame(width: 16, height: 16)
-                        Image(systemName: "person.wave.2.fill")
-                            .font(.system(size: 8, weight: .bold))
-                            .foregroundStyle(participantColor.opacity(colorScheme == .light ? 0.9 : 0.8))
-                    }
-                }
+                    Text(turn.timestamp.relativeDescription)
+                        .font(.system(size: 10, weight: .medium, design: .rounded))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .fixedSize()
 
-                // Relative timestamp — always in layout, visible on hover only
-                Text(turn.timestamp.relativeDescription)
-                    .font(.system(size: 9, weight: .medium, design: .rounded))
-                    .foregroundStyle(colorScheme == .light ? Color.primary.opacity(0.8) : Color.primary.opacity(0.55))
-                    .opacity(isHovered ? 1.0 : (colorScheme == .light ? 0.9 : 0.7))
-
-                if !isRightAligned {
-                    Spacer()
-
-                    // Pin toggle (Always visible, fades in prominence)
-                    if let onTogglePin {
-                        Button(action: onTogglePin) {
-                            Image(systemName: isPinned ? "pin.fill" : "pin")
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(isPinned ? .orange : (isHovered ? .secondary : Color.secondary.opacity(0.3)))
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .padding(.leading, 4)
-                        .animation(.easeOut(duration: 0.2), value: isPinned)
-                        .animation(.easeOut(duration: 0.2), value: isHovered)
-                    }
+                    pinButton
                 }
             }
-            .font(.system(size: 9, weight: .bold, design: .rounded))
-            .foregroundStyle(isInterviewer
-                ? (colorScheme == .light ? Color(red: 0, green: 0.35, blue: 0.8) : Color.blue.opacity(0.6))
-                : participantColor.opacity(colorScheme == .light ? 0.75 : 0.6))
-            .tracking(0.5)
-            .padding(.horizontal, 4)
 
             highlightedText(turn.text)
-                .font(.system(size: fontSize, weight: .medium, design: .rounded))
-                .multilineTextAlignment(isRightAligned ? .trailing : .leading)
-                .lineSpacing(4)
+                .font(.system(size: fontSize, weight: .regular, design: .rounded))
+                .multilineTextAlignment(speaker.isTrailing ? .trailing : .leading)
+                .lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
-                .foregroundStyle(.primary.opacity(colorScheme == .light ? 0.94 : 0.92))
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .background(
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(.thinMaterial)
-                        
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(colorScheme == .dark ? Color.black.opacity(0.48) : Color.white.opacity(0.82))
-
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(isInterviewer
-                                ? Color.blue.opacity(colorScheme == .light ? 0.10 : 0.08)
-                                : participantColor.opacity(colorScheme == .light ? 0.12 : 0.07))
-                        
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(
-                                LinearGradient(
-                                    colors: [
-                                        Color.white.opacity(colorScheme == .light ? 0.28 : 0.08),
-                                        Color.clear
-                                    ],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                            )
-                    }
-                )
-                .overlay(
-                    ZStack {
-                        // Crisp Specular Edge
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .stroke(Color.white.opacity(colorScheme == .light ? 0.25 : 0.10), lineWidth: 0.5)
-                        
-                        // Tinted Border
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .strokeBorder(
-                                isPinned
-                                    ? Color.orange.opacity(0.4)
-                                    : (isInterviewer
-                                        ? Color.blue.opacity(colorScheme == .light ? 0.48 : 0.28)
-                                        : participantColor.opacity(colorScheme == .light ? 0.55 : 0.28)),
-                                lineWidth: isPinned ? 1.0 : 0.6
-                            )
-                    }
-                )
-                .shadow(color: isPinned ? Color.orange.opacity(0.12) : Color.black.opacity(colorScheme == .light ? 0.04 : 0.08), 
-                        radius: isPinned ? 8 : 4, x: 0, y: isPinned ? 4 : 2)
-                .animation(.easeOut(duration: 0.2), value: isPinned)
+                .foregroundStyle(.primary)
         }
-        .frame(maxWidth: .infinity, alignment: isInterviewer ? .leading : .trailing)
-        .padding(.leading, isInterviewer ? 0 : 32)
-        .padding(.trailing, isInterviewer ? 32 : 0)
         .onHover { isHovered = $0 }
-        .animation(.easeOut(duration: 0.15), value: isHovered)
+        .animation(.easeOut(duration: 0.12), value: isHovered)
     }
 
-    /// Returns Text with all search matches highlighted in yellow.
+    private var rowBackground: Color {
+        if isPinned { return Color.brandOrange.opacity(colorScheme == .dark ? 0.12 : 0.09) }
+        if isHovered { return Color.primary.opacity(colorScheme == .dark ? 0.06 : 0.04) }
+        return .clear
+    }
+
+    @ViewBuilder
+    private var pinButton: some View {
+        if let onTogglePin {
+            Button(action: onTogglePin) {
+                Image(systemName: isPinned ? "pin.slash" : "pin")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(isHovered ? Color.secondary : Color.clear)
+                    .frame(width: 14, height: 14)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(isPinned ? "Unpin this line" : "Pin this line")
+        }
+    }
+
+    /// Returns Text with all search matches highlighted.
     @ViewBuilder
     private func highlightedText(_ text: String) -> some View {
         if let query = searchHighlight, !query.isEmpty {
@@ -566,7 +948,9 @@ private struct TranscriptBubble: View {
                 result = result + Text(String(text[searchStart..<range.lowerBound]))
             }
             // Add highlighted match
-            result = result + Text(String(text[range])).bold().foregroundColor(.yellow)
+            result = result + Text(String(text[range]))
+                .bold()
+                .foregroundColor(colorScheme == .light ? Color(red: 0.55, green: 0.35, blue: 0) : .yellow)
             searchStart = range.upperBound
         }
 
@@ -579,7 +963,14 @@ private struct TranscriptBubble: View {
     }
 }
 
-private struct LiveTranscriptBubble: View {
+// MARK: - Live turn
+
+/// The line currently being spoken.
+///
+/// Structurally identical to a committed row, so finalising a sentence does not
+/// make it jump, change width, or move to the other side of the panel — the text
+/// simply stops updating and the LIVE tag goes away.
+private struct LiveTranscriptRow: View {
     let speaker: SpeakerLabel
     let text: String
     let fontSize: CGFloat
@@ -589,169 +980,109 @@ private struct LiveTranscriptBubble: View {
     var isCloudProcessing: Bool = false
     var isMicrophoneOnly: Bool = false
 
-    var isInterviewer: Bool { speaker == .interviewer }
-    var hasText: Bool { !text.isEmpty }
-    /// While system capture is off, live microphone words are displayed in the
-    /// neutral lane rather than in the candidate's position.
-    var isRightAligned: Bool { !isInterviewer && !isMicrophoneOnly }
-    @Environment(\.colorScheme) var colorScheme
-    private var accentColor: Color {
-        if colorScheme == .light {
-            if isInterviewer { return Color(red: 0, green: 0.35, blue: 0.8) }
-            return isMicrophoneOnly ? .orange : Color(red: 0, green: 0.55, blue: 0.2)
-        } else {
-            return isInterviewer ? .blue : (isMicrophoneOnly ? .orange : .green)
-        }
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var hasText: Bool { !text.isEmpty }
+
+    private var identity: TranscriptSpeaker {
+        TranscriptSpeaker.live(
+            speaker: speaker,
+            isMicrophoneOnly: isMicrophoneOnly,
+            colorScheme: colorScheme
+        )
     }
 
-    private var labelText: String {
-        if isModelLoading    { return "LOADING MODEL..." }
-        // To prevent flicker during natural speech pauses where the engine is quickly 
-        // finalizing chunks, only show "TRANSCRIBING..." if we don't have text yet.
-        if isCloudProcessing && !hasText { return "TRANSCRIBING..." }
-        if isInterviewer     { return "SPEAKER" }
-        if isMicrophoneOnly  { return "MICROPHONE — SPEAKER CAPTURE OFF" }
-        return hasText ? "LIVE TRANSCRIPT" : "LISTENING"
-    }
+    /// The engine is working but has produced no words yet — the only state
+    /// where a progress hint is worth showing. Once words exist they update in
+    /// place and a spinner over them would just flicker.
+    private var isPreparing: Bool { isModelLoading || (isCloudProcessing && !hasText) }
 
-    private var labelColor: Color {
-        let isLight = colorScheme == .light
-        if isModelLoading    { return Color.orange.opacity(isLight ? 0.9 : 0.7) }
-        if isCloudProcessing && !hasText { return accentColor.opacity(isLight ? 0.9 : 0.65) }
-        return accentColor.opacity(hasText ? (isLight ? 0.9 : 0.65) : (isLight ? 0.75 : 0.45))
+    private var statusText: String {
+        if isModelLoading { return "Preparing speech engine…" }
+        if isCloudProcessing { return "Transcribing…" }
+        return "Listening…"
     }
 
     var body: some View {
-        VStack(alignment: isRightAligned ? .trailing : .leading, spacing: 5) {
-            // ── Label row ───────────────────────────────────────────────────
-            HStack(spacing: 5) {
-                if isModelLoading || (isCloudProcessing && !hasText) {
-                    ProgressView().scaleEffect(0.38)
-                } else {
-                    ZStack {
-                        Circle()
-                            .fill(labelColor.opacity(0.2))
-                            .frame(width: 16, height: 16)
-                        Image(systemName: isInterviewer ? "dot.radiowaves.left.and.right" : (isMicrophoneOnly ? "mic.fill" : "waveform"))
-                            .font(.system(size: 8, weight: .bold))
-                    }
+        TranscriptRowFrame(
+            speaker: identity,
+            ruleColor: identity.color,
+            background: identity.color.opacity(colorScheme == .dark ? 0.10 : 0.07)
+        ) {
+            TranscriptRowHeader(speaker: identity, isLive: true) {
+                if !hasText {
+                    AudioLevelBars(level: level, color: identity.color)
+                        .opacity(0.8)
+                        .allowsHitTesting(false)
                 }
-                Text(labelText)
             }
-            .font(.system(size: 9, weight: .bold, design: .rounded))
-            .foregroundStyle(labelColor)
-            .tracking(0.8)
-            .padding(.horizontal, 4)
 
-            // ── Content area ────────────────────────────────────────────────
-            VStack(alignment: isRightAligned ? .trailing : .leading, spacing: 0) {
-                if isModelLoading {
-                    HStack(spacing: 8) {
-                        Text("Preparing speech engine...")
-                            .font(.system(size: 11, weight: .medium, design: .rounded))
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
-                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(Color.orange.opacity(0.04)))
-
-                } else if isCloudProcessing && !hasText {
-                    VStack {
+            if hasText {
+                LiveStreamingText(
+                    text: text,
+                    fontSize: fontSize,
+                    alignment: identity.isTrailing ? .trailing : .leading,
+                    caretColor: identity.color
+                )
+                .foregroundStyle(.primary)
+            } else {
+                HStack(spacing: 6) {
+                    if isPreparing {
                         ProgressView()
-                            .scaleEffect(0.6)
-                            .tint(accentColor.opacity(0.45))
+                            .controlSize(.small)
+                            .scaleEffect(0.5)
+                            .frame(width: 12, height: 12)
                     }
-                    .padding(.horizontal, 22)
-                    .padding(.vertical, 14)
-                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(accentColor.opacity(0.04)))
-
-                } else {
-                    ZStack(alignment: isRightAligned ? .trailing : .leading) {
-                        // ── Audio level bars ─────────────────────────────────
-                        // Always in the layout tree so the bubble height does not
-                        // jump while the recognizer moves from audio to text.
-                        AudioLevelBars(level: level, color: accentColor)
-                            .opacity(hasText ? 0 : 0.7)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 10)
-                            .allowsHitTesting(false)
-                            .animation(.easeOut(duration: 0.12), value: hasText)
-
-                        // ── Live partial text ─────────────────────────────────
-                        // STT engines revise partials frequently. InstantText updates
-                        // in place and never restarts from zero words on a remount.
-                        InstantText(
-                            text: text,
-                            fontSize: fontSize,
-                            weight: .medium,
-                            multilineAlignment: isRightAligned ? .trailing : .leading
-                        )
-                        .foregroundStyle(.primary.opacity(colorScheme == .light ? 0.94 : 0.90))
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 12)
-                        .opacity(hasText ? 1 : 0)
-                        .animation(nil, value: text)
-                    }
-                    // Stable minimum height prevents the bubble from collapsing
-                    // between partials or during the bars→text hand-off.
-                    .frame(minHeight: 44)
-                    .background(
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .fill(.thinMaterial)
-
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .fill(colorScheme == .dark ? Color.black.opacity(0.48) : Color.white.opacity(0.84))
-
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .fill(isInterviewer
-                                    ? Color.blue.opacity(colorScheme == .light ? 0.08 : 0.06)
-                                    : accentColor.opacity(colorScheme == .light ? 0.10 : 0.05))
-
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .fill(
-                                    LinearGradient(
-                                        colors: [
-                                            Color.white.opacity(colorScheme == .light ? 0.26 : 0.07),
-                                            Color.clear
-                                        ],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    )
-                                )
-                        }
-                    )
-                    .overlay(
-                        ZStack {
-                             // Crisp Specular Edge
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .stroke(Color.white.opacity(colorScheme == .light ? 0.25 : 0.10), lineWidth: 0.5)
-                            
-                            // Tinted Border
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .strokeBorder(
-                                    isInterviewer
-                                        ? Color.blue.opacity(colorScheme == .light ? 0.40 : 0.16)
-                                        : accentColor.opacity(colorScheme == .light ? 0.44 : 0.16),
-                                    lineWidth: 0.4
-                                )
-                        }
-                    )
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .shadow(color: Color.black.opacity(colorScheme == .light ? 0.04 : 0.08), 
-                            radius: 4, x: 0, y: 2)
-                    .id("stt-bubble-\(isInterviewer)")
+                    Text(statusText)
+                        .font(.system(size: fontSize - 1, weight: .regular, design: .rounded))
+                        .foregroundStyle(.secondary)
                 }
+                // Matches a single line of transcript text, so the row does not
+                // resize when the first words land.
+                .frame(minHeight: fontSize + 6, alignment: .leading)
             }
-            .frame(maxWidth: .infinity, alignment: isInterviewer ? .leading : .trailing)
-            .animation(.easeOut(duration: 0.25), value: isCloudProcessing)
-            .animation(.easeOut(duration: 0.25), value: isModelLoading)
         }
-        .frame(maxWidth: .infinity, alignment: isInterviewer ? .leading : .trailing)
-        .padding(.leading, isInterviewer ? 0 : 32)
-        .padding(.trailing, isInterviewer ? 32 : 0)
+    }
+}
+
+/// Live partial text with a terminal-style caret.
+///
+/// The blink is driven by `TimelineView`, not by an animation.
+/// `withAnimation(.repeatForever)` was the obvious way to write it, and it is a
+/// trap: the transaction it opens never closes, so SwiftUI interpolates *every*
+/// subsequent change in this view with it — including the transcript string
+/// itself, which then crossfades in word by word while someone is trying to read
+/// it. A timeline just re-renders; nothing is animated, so revised text snaps
+/// into place the way a live caption should.
+private struct LiveStreamingText: View {
+    let text: String
+    let fontSize: CGFloat
+    var alignment: TextAlignment = .leading
+    let caretColor: Color
+
+    private static let blinkPeriod: TimeInterval = 1.0
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: Self.blinkPeriod / 2)) { context in
+            let isCaretVisible = Int(
+                context.date.timeIntervalSinceReferenceDate / (Self.blinkPeriod / 2)
+            ).isMultiple(of: 2)
+
+            // The caret is concatenated into the same Text so it flows with word
+            // wrapping and sits right after the last recognised word, rather than
+            // floating at the end of the whole block.
+            (
+                Text(text)
+                    .font(.system(size: fontSize, weight: .regular, design: .rounded))
+                    + Text("\u{258C}")
+                    .font(.system(size: fontSize * 0.9, weight: .light, design: .rounded))
+                    .foregroundColor(caretColor.opacity(isCaretVisible ? 0.8 : 0.0))
+            )
+            .multilineTextAlignment(alignment)
+            .lineSpacing(3)
+            .fixedSize(horizontal: false, vertical: true)
+            .textSelection(.enabled)
+        }
     }
 }
 

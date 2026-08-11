@@ -6,22 +6,58 @@ struct UnifiedView: View {
     @Environment(\.colorScheme) var colorScheme
     @State private var showTranscript: Bool = false
     @ObservedObject private var sttService = STTService.shared
+    @ObservedObject private var systemAudioStatus = SystemAudioStatus.shared
     @State private var isResizing: Bool = false
     @State private var isHandleHovered: Bool = false
+    @State private var permissionBannerDismissed = false
     @AppStorage("overlayOpacity") private var overlayOpacity: Double = 0.95
     @AppStorage("isControlBarMinimized") private var isMinimized: Bool = false
-    
+
+    /// Screen Recording is granted outside the app and cannot be fixed from the
+    /// app's own settings, so this failure gets its own banner and its own button.
+    private var showsPermissionBanner: Bool {
+        systemAudioStatus.state == .permissionRequired
+            && !permissionBannerDismissed
+            && sttService.errorMessage == nil
+    }
+
+    /// A banner sits above the control bar inside a fixed-size panel, so the
+    /// window has to grow by its height or the bar is clipped off the bottom.
+    private var isBannerVisible: Bool {
+        sttService.errorMessage != nil || sttService.warningMessage != nil || showsPermissionBanner
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             // ── Error/Warning Banner ──────────────────────────
             if let error = sttService.errorMessage {
-                WarningBannerView(message: error, isError: true, settingsTab: "Audio & Models") {
-                    withAnimation(.easeOut(duration: 0.2)) { sttService.errorMessage = nil }
-                }
+                WarningBannerView(
+                    message: error,
+                    isError: true,
+                    settingsTab: "Audio & Models",
+                    onDismiss: {
+                        withAnimation(.easeOut(duration: 0.2)) { sttService.errorMessage = nil }
+                    }
+                )
+            } else if showsPermissionBanner {
+                WarningBannerView(
+                    message: "Meeting Flow can't hear the speaker without Screen Recording access. Turn it on for Meeting Flow, then quit and reopen the app.",
+                    isError: false,
+                    actionTitle: "Open Screen Recording",
+                    action: { SystemAudioStatus.openScreenRecordingSettings() },
+                    onDismiss: {
+                        withAnimation(.easeOut(duration: 0.2)) { permissionBannerDismissed = true }
+                    }
+                )
             } else if let warning = sttService.warningMessage {
-                WarningBannerView(message: warning, isError: false, settingsTab: "Audio & Models") {
-                    withAnimation(.easeOut(duration: 0.2)) { sttService.warningMessage = nil }
-                }
+                WarningBannerView(
+                    message: warning,
+                    isError: false,
+                    settingsTab: "Audio & Models",
+                    onDismiss: {
+                        withAnimation(.easeOut(duration: 0.2)) { sttService.warningMessage = nil }
+                    }
+                )
             }
 
             // ── Top Control Bar ──────────────────────────────────
@@ -35,114 +71,9 @@ struct UnifiedView: View {
                     .padding(.top, 0) // Perfectly unified gap
             }
         }
-        .background(
-            ZStack {
-                backgroundShape
-                    .fill(isResizing ? Color.primary.opacity(0.12) : Color.clear)
-                
-                if !isResizing {
-                    if colorScheme == .dark {
-                        backgroundShape
-                            .fill(.thinMaterial)
-                        backgroundShape
-                            .fill(Color.black.opacity(0.34))
-                        backgroundShape
-                            .fill(liquidSweepGradient)
-                        backgroundShape
-                            .fill(liquidEdgeGradient)
-                    } else {
-                        backgroundShape
-                            .fill(.thinMaterial)
-                        backgroundShape
-                            .fill(Color.white.opacity(0.24))
-                        backgroundShape
-                            .fill(liquidSweepGradient)
-                        backgroundShape
-                            .fill(liquidEdgeGradient)
-                    }
-
-                    if showTranscript {
-                        backgroundShape
-                            .fill(
-                                LinearGradient(
-                                    colors: [
-                                        Color.primary.opacity(colorScheme == .light ? 0.015 : 0.025),
-                                        Color.clear
-                                    ],
-                                    startPoint: .bottom,
-                                    endPoint: .center
-                                )
-                            )
-                    }
-                } else {
-                    if colorScheme == .light {
-                        backgroundShape
-                            .fill(Color.white.opacity(0.34))
-                    }
-                }
-            }
-            .opacity(overlayOpacity)
-        )
+        .background(panelBackground)
         .clipShape(backgroundShape)
-        .overlay(
-            Group {
-                if showTranscript {
-                    if colorScheme == .dark {
-                        // Deep glass specular highlights
-                        backgroundShape
-                            .stroke(
-                                LinearGradient(
-                                    colors: [
-                                        Color.white.opacity(0.35),
-                                        Color.white.opacity(0.02),
-                                        Color.white.opacity(0.1)
-                                    ],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                ),
-                                lineWidth: 1.0
-                            )
-                        // Beveled edge inner feeling
-                        backgroundShape
-                            .stroke(
-                                LinearGradient(
-                                    colors: [Color.white.opacity(0.1), Color.clear],
-                                    startPoint: .topLeading,
-                                    endPoint: .center
-                                ),
-                                lineWidth: 2.5
-                            )
-                    } else {
-                        // Liquid white edge - Specular Top
-                        backgroundShape
-                            .stroke(
-                                LinearGradient(
-                                    colors: [
-                                        Color.white.opacity(0.92),
-                                        Color.white.opacity(0.18),
-                                        Color.primary.opacity(0.08)
-                                    ],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                ),
-                                lineWidth: 1.2
-                            )
-                        // Edge inner glow (3D effect)
-                        backgroundShape
-                            .stroke(
-                                LinearGradient(
-                                    colors: [Color.white.opacity(0.4), Color.clear],
-                                    startPoint: .topLeading,
-                                    endPoint: .center
-                                ),
-                                lineWidth: 3.0
-                            )
-                            .shadow(color: Color.black.opacity(0.10), radius: 2, x: 0, y: 1)
-                    }
-                }
-            }
-            .opacity(overlayOpacity)
-        )
+        .overlay(panelEdge)
         .onReceive(NotificationCenter.default.publisher(for: .toggleTranscript)) { _ in
             withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
                 showTranscript.toggle()
@@ -157,6 +88,29 @@ struct UnifiedView: View {
             withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
                 showTranscript = false
             }
+        }
+        .onChange(of: showTranscript) { _, isVisible in
+            NotificationCenter.default.post(
+                name: .transcriptVisibilityChanged,
+                object: isVisible
+            )
+        }
+        .onChange(of: isBannerVisible) { _, isVisible in
+            NotificationCenter.default.post(
+                name: .overlayBannerVisibilityChanged,
+                object: isVisible
+            )
+        }
+        // A dismissal applies to the current failure only — if capture fails for
+        // permission again later, the banner is worth showing again.
+        .onChange(of: systemAudioStatus.state) { _, state in
+            if state != .permissionRequired { permissionBannerDismissed = false }
+        }
+        .onAppear {
+            NotificationCenter.default.post(
+                name: .overlayBannerVisibilityChanged,
+                object: isBannerVisible
+            )
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .overlay(
@@ -175,6 +129,83 @@ struct UnifiedView: View {
         )
     }
     
+    // ── Panel chrome ────────────────────────────────────────────────
+    // Extracted from `body`: inlined, the layered glass stack pushed the whole
+    // view past what the type checker can solve in reasonable time.
+
+    @ViewBuilder
+    private var panelBackground: some View {
+        ZStack {
+            backgroundShape
+                .fill(isResizing ? Color.primary.opacity(0.12) : Color.clear)
+
+            if isResizing {
+                if colorScheme == .light {
+                    backgroundShape.fill(Color.white.opacity(0.34))
+                }
+            } else {
+                backgroundShape.fill(.thinMaterial)
+                backgroundShape.fill(
+                    colorScheme == .dark
+                        ? Color.black.opacity(0.34)
+                        : Color.white.opacity(0.24)
+                )
+                backgroundShape.fill(liquidSweepGradient)
+                backgroundShape.fill(liquidEdgeGradient)
+
+                if showTranscript {
+                    backgroundShape.fill(transcriptFloorGradient)
+                }
+            }
+        }
+        .opacity(overlayOpacity)
+    }
+
+    @ViewBuilder
+    private var panelEdge: some View {
+        Group {
+            if showTranscript {
+                backgroundShape
+                    .stroke(specularEdgeGradient, lineWidth: colorScheme == .dark ? 1.0 : 1.2)
+                backgroundShape
+                    .stroke(bevelEdgeGradient, lineWidth: colorScheme == .dark ? 2.5 : 3.0)
+            }
+        }
+        .opacity(overlayOpacity)
+    }
+
+    private var transcriptFloorGradient: LinearGradient {
+        LinearGradient(
+            colors: [
+                Color.primary.opacity(colorScheme == .light ? 0.015 : 0.025),
+                Color.clear
+            ],
+            startPoint: .bottom,
+            endPoint: .center
+        )
+    }
+
+    private var specularEdgeGradient: LinearGradient {
+        LinearGradient(
+            colors: colorScheme == .dark
+                ? [Color.white.opacity(0.35), Color.white.opacity(0.02), Color.white.opacity(0.1)]
+                : [Color.white.opacity(0.92), Color.white.opacity(0.18), Color.primary.opacity(0.08)],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
+
+    private var bevelEdgeGradient: LinearGradient {
+        LinearGradient(
+            colors: [
+                Color.white.opacity(colorScheme == .dark ? 0.1 : 0.4),
+                Color.clear
+            ],
+            startPoint: .topLeading,
+            endPoint: .center
+        )
+    }
+
     @ViewBuilder
     private var backgroundShape: some Shape {
         RoundedRectangle(cornerRadius: showTranscript ? 22 : (isMinimized ? 18 : 28), style: .continuous)
@@ -343,9 +374,15 @@ class ResizeHandleNSView: NSView {
                 let dy = currentLocation.y - initialLocation.y
                 
                 var newFrame = initialFrame
-                newFrame.size.width = max(680, min(1200, initialFrame.width + dx))
+                newFrame.size.width = max(
+                    OverlayWindowLayout.minWidth,
+                    min(OverlayWindowLayout.maxWidth, initialFrame.width + dx)
+                )
                 let computedHeight = initialFrame.height - dy
-                newFrame.size.height = max(250, min(1000, computedHeight))
+                newFrame.size.height = max(
+                    OverlayWindowLayout.minHeight,
+                    min(OverlayWindowLayout.maxHeight, computedHeight)
+                )
                 newFrame.origin.y = initialFrame.maxY - newFrame.size.height
                 
                 window.setFrame(newFrame, display: false, animate: false)

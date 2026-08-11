@@ -19,13 +19,19 @@ public class UnifiedWindowController: NSWindowController {
     private var eventHandlerRef: EventHandlerRef?
     private var cancellables = Set<AnyCancellable>()
     private var frameBeforeReport: NSRect?
-    
+    /// Mirrors the transcript section's real visibility, reported by `UnifiedView`.
+    private var isTranscriptExpanded = false
+    /// Whether an error/warning banner is currently stacked above the control bar.
+    private var isBannerVisible = false
+
     private init() {
         super.init(window: nil)
         subscribeToEvents()
         subscribeToSettings()
         subscribeToCodePanelToggle()
         subscribeToMinimize()
+        subscribeToTranscriptVisibility()
+        subscribeToBannerVisibility()
         subscribeToReportPresentation()
     }
 
@@ -41,7 +47,12 @@ public class UnifiedWindowController: NSWindowController {
     public func setup() {
         let view = UnifiedView()
         let hosting = NSHostingController(rootView: view)
-        
+        // The panel's size is decided here, not by the SwiftUI content. Letting
+        // the hosting controller push its fitting size back into the window made
+        // the overlay open at whatever height the transcript happened to need,
+        // so it arrived too short to read and fought every explicit setFrame.
+        hosting.sizingOptions = []
+
         let panel = UnifiedPanel(
             contentRect: calculateInitialFrame(),
             styleMask: [.borderless, .nonactivatingPanel, .utilityWindow, .resizable],
@@ -72,7 +83,7 @@ public class UnifiedWindowController: NSWindowController {
 
     public func show() {
         // Re-verify position on show only when not expanded with transcript
-        if let frame = panel?.frame, frame.height < 100 {
+        if !isTranscriptExpanded, let frame = panel?.frame, frame.height < 100 {
             panel?.setFrame(calculateInitialFrame(), display: true)
         }
         panel?.makeKeyAndOrderFront(nil)
@@ -266,23 +277,107 @@ public class UnifiedWindowController: NSWindowController {
 
     private func calculateInitialFrame() -> NSRect {
         // Always prefer the primary screen (first in the array) for the main bar placement
-        guard let screen = NSScreen.screens.first else { return NSRect(x: 100, y: 100, width: 820, height: 400) }
+        guard let screen = NSScreen.screens.first else {
+            return NSRect(x: 100, y: 100, width: OverlayWindowLayout.defaultWidth, height: 400)
+        }
         let screenFrame = screen.visibleFrame
-        
+
         // Width is ALWAYS the full expanded width — never changes with minimized state.
         // Only height varies: 36pt minimized, 56pt expanded.
-        let savedWidth = UserDefaults.standard.double(forKey: "overlayWidth")
-        let width: CGFloat = (savedWidth >= 680 && savedWidth <= 1200) ? CGFloat(savedWidth) : 820
-        
-        let isMinimized = UserDefaults.standard.bool(forKey: "isControlBarMinimized")
-        let height: CGFloat = isMinimized ? 36 : 56
-        
+        let width = OverlayWindowLayout.preferredWidth(
+            saved: UserDefaults.standard.double(forKey: "overlayWidth")
+        )
+
+        let height = currentBarHeight
+
         // Explicitly calculate the Y coordinate relative to the top of the visible area
         // screenFrame.maxY is the top edge (just below menu bar)
         let xPos = screenFrame.origin.x + (screenFrame.width - width) / 2
         let yPos = screenFrame.maxY - height - 20
-        
+
         return NSRect(x: xPos, y: yPos, width: width, height: height)
+    }
+
+    /// The window's collapsed size: the control bar, plus room for a banner when
+    /// one is showing. Without the banner allowance the fixed-size panel simply
+    /// clipped the bar off the bottom.
+    private var currentBarHeight: CGFloat {
+        OverlayWindowLayout.collapsedHeight(
+            isMinimized: UserDefaults.standard.bool(forKey: "isControlBarMinimized"),
+            hasBanner: isBannerVisible
+        )
+    }
+
+    /// Keeps the collapsed window tall enough for whatever chrome is showing.
+    private func subscribeToBannerVisibility() {
+        NotificationCenter.default.publisher(for: .overlayBannerVisibilityChanged)
+            .compactMap { $0.object as? Bool }
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] isVisible in
+                guard let self else { return }
+                guard self.isBannerVisible != isVisible else { return }
+                self.isBannerVisible = isVisible
+                self.resizeCollapsedWindowIfNeeded()
+            }
+            .store(in: &cancellables)
+    }
+
+    /// A banner appearing or leaving only changes the window while it is
+    /// collapsed — an expanded transcript already has room for it.
+    private func resizeCollapsedWindowIfNeeded() {
+        guard let panel, !isTranscriptExpanded, frameBeforeReport == nil else { return }
+
+        animatePanel(to: OverlayWindowLayout.collapsedFrame(
+            from: panel.frame,
+            barHeight: currentBarHeight
+        ))
+    }
+
+    // MARK: - Transcript Expansion
+
+    /// Sizes the panel to a real, readable window when the transcript appears and
+    /// back to the bar when it goes away.
+    ///
+    /// Previously nothing resized the panel at all: the transcript was rendered
+    /// into whatever height the window already had, so it opened cramped, its
+    /// scroll view had almost no viewport, and the size varied run to run. The
+    /// window now has one standard expanded size, remembers whatever the user
+    /// drags it to, and always stays on screen.
+    private func subscribeToTranscriptVisibility() {
+        NotificationCenter.default.publisher(for: .transcriptVisibilityChanged)
+            .compactMap { $0.object as? Bool }
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] isVisible in
+                self?.setTranscriptExpanded(isVisible)
+            }
+            .store(in: &cancellables)
+    }
+
+    private func setTranscriptExpanded(_ expanded: Bool) {
+        guard let panel else { return }
+        guard isTranscriptExpanded != expanded else { return }
+        isTranscriptExpanded = expanded
+
+        // The report presentation owns the frame while it is up.
+        guard frameBeforeReport == nil else { return }
+
+        let visibleFrame = (panel.screen ?? NSScreen.main ?? NSScreen.screens.first)?.visibleFrame
+
+        if expanded {
+            guard let visibleFrame else { return }
+            animatePanel(to: OverlayWindowLayout.expandedFrame(
+                from: panel.frame,
+                within: visibleFrame,
+                savedHeight: UserDefaults.standard.double(forKey: "overlayHeight")
+            ))
+        } else {
+            animatePanel(to: OverlayWindowLayout.collapsedFrame(
+                from: panel.frame,
+                barHeight: currentBarHeight
+            ))
+        }
     }
 
     /// Expands or shrinks the window so when the code panel appears, the transcript isn't compressed.
@@ -295,7 +390,10 @@ public class UnifiedWindowController: NSWindowController {
                 
                 // When showing, expand window by ~280 downwards. When hiding, shrink by ~280.
                 let adjustment: CGFloat = isShowing ? 280 : -280
-                let newHeight = max(56, min(1000, frame.height + adjustment))
+                let newHeight = max(
+                    OverlayWindowLayout.barHeight,
+                    min(OverlayWindowLayout.maxHeight, frame.height + adjustment)
+                )
                 let heightDelta = newHeight - frame.height
                 
                 frame.origin.y -= heightDelta
@@ -321,9 +419,12 @@ public class UnifiedWindowController: NSWindowController {
                 guard let self, let panel = self.panel else { return }
 
                 // Don't resize if transcript is open — leave height alone
-                guard panel.frame.height <= 80 else { return }
+                guard !self.isTranscriptExpanded else { return }
 
-                let targetHeight: CGFloat = minimized ? 36 : 56
+                let targetHeight = OverlayWindowLayout.collapsedHeight(
+                    isMinimized: minimized,
+                    hasBanner: self.isBannerVisible
+                )
                 var frame = panel.frame
 
                 // Only adjust Y origin to keep top edge pinned; width stays untouched
@@ -386,6 +487,79 @@ public class UnifiedWindowController: NSWindowController {
             context.timingFunction = CAMediaTimingFunction(name: .easeOut)
             panel.animator().setFrame(frame, display: true)
         }
+    }
+}
+
+/// Geometry rules for the unified overlay panel.
+///
+/// Kept as pure functions so the "standard size" is one auditable place rather
+/// than arithmetic scattered through animation callbacks.
+enum OverlayWindowLayout {
+    /// Control bar height with and without the minimized chrome.
+    static let barHeight: CGFloat = 56
+    static let minimizedBarHeight: CGFloat = 36
+    /// Vertical space an error/warning banner occupies above the control bar
+    /// (content + its own vertical padding). It is stacked *above* the bar, so
+    /// the collapsed window has to grow by this much or the bar is clipped.
+    static let bannerHeight: CGFloat = 64
+
+    /// Height of the window with the transcript hidden.
+    static func collapsedHeight(isMinimized: Bool, hasBanner: Bool) -> CGFloat {
+        let bar = isMinimized ? minimizedBarHeight : barHeight
+        return hasBanner ? bar + bannerHeight : bar
+    }
+
+    /// The overlay's standard expanded size — wide enough for the transcript and
+    /// the AI answer side by side, tall enough that several turns are readable
+    /// without scrolling.
+    static let defaultWidth: CGFloat = 900
+    static let defaultHeight: CGFloat = 580
+
+    static let minWidth: CGFloat = 680
+    static let maxWidth: CGFloat = 1200
+    static let minHeight: CGFloat = 320
+    static let maxHeight: CGFloat = 1000
+    static let screenMargin: CGFloat = 20
+
+    static func preferredWidth(saved: Double) -> CGFloat {
+        let width = CGFloat(saved)
+        guard width >= minWidth, width <= maxWidth else { return defaultWidth }
+        return width
+    }
+
+    /// Expanded frame, anchored to the window's current top edge so the control
+    /// bar does not jump while the transcript grows beneath it.
+    static func expandedFrame(
+        from currentFrame: NSRect,
+        within visibleFrame: NSRect,
+        savedHeight: Double
+    ) -> NSRect {
+        let ceiling = max(minHeight, min(maxHeight, visibleFrame.height - screenMargin * 2))
+        let requested = CGFloat(savedHeight)
+        let preferred = (requested >= minHeight && requested <= maxHeight) ? requested : defaultHeight
+        let height = min(max(preferred, minHeight), ceiling)
+
+        var frame = currentFrame
+        frame.size.width = min(max(currentFrame.width, minWidth), maxWidth)
+        frame.size.height = height
+
+        // Keep the top edge where it is, then pull the whole window up if the new
+        // height would push its bottom off screen.
+        let anchoredTop = min(currentFrame.maxY, visibleFrame.maxY - screenMargin)
+        frame.origin.y = max(visibleFrame.minY + screenMargin, anchoredTop - height)
+        frame.origin.x = min(
+            max(frame.origin.x, visibleFrame.minX),
+            max(visibleFrame.minX, visibleFrame.maxX - frame.width)
+        )
+        return frame
+    }
+
+    /// Collapsed frame — just the control bar, top edge unchanged.
+    static func collapsedFrame(from currentFrame: NSRect, barHeight: CGFloat) -> NSRect {
+        var frame = currentFrame
+        frame.size.height = barHeight
+        frame.origin.y = currentFrame.maxY - barHeight
+        return frame
     }
 }
 
