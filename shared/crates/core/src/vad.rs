@@ -223,19 +223,30 @@ impl VadInner {
         // Keep the adaptive noise floor — useful across resets (matches Swift).
     }
 
-    /// Adaptive hangover: longer speech segments get longer silence tolerance.
+    /// Adaptive hangover: longer speech segments get longer silence tolerance,
+    /// bounded by `MAX_VAD_SILENCE_HANGOVER_MS`.
+    ///
+    /// The cap exists because this delay is charged directly to the user: nothing
+    /// is sent for finalization, and no answer starts being generated, until it
+    /// elapses. Uncapped, a >6s question on the system-audio pipeline waited a
+    /// full 3.0s. The ceiling never drops below the caller's configured base —
+    /// that value is a deliberate per-pipeline choice, not something to override.
     fn effective_hangover_frames(&self) -> i32 {
         let frames_per_second = 1.0 / AppConfig::AUDIO_CHUNK_DURATION;
         let three_sec_frames = (3.0 * frames_per_second) as i32;
         let six_sec_frames = (6.0 * frames_per_second) as i32;
 
-        if self.total_speech_frames_in_segment > six_sec_frames {
+        let adaptive = if self.total_speech_frames_in_segment > six_sec_frames {
             self.base_silence_hangover_frames * 2
         } else if self.total_speech_frames_in_segment > three_sec_frames {
             (self.base_silence_hangover_frames as f64 * 1.5) as i32
         } else {
             self.base_silence_hangover_frames
-        }
+        };
+
+        let ceiling = (AppConfig::MAX_VAD_SILENCE_HANGOVER_MS as f64 / 1000.0 * frames_per_second)
+            .ceil() as i32;
+        adaptive.min(ceiling.max(self.base_silence_hangover_frames))
     }
 
     /// 8-band spectral flux (L2 distance vs previous frame). Stateful.
@@ -335,6 +346,44 @@ mod tests {
 
     fn new_vad() -> VadInner {
         VadInner::new(0.015, 1200, 100)
+    }
+
+    /// The adaptive stretch is charged straight to question-ends-to-answer-starts
+    /// latency, so it has to stay bounded. The system-audio pipeline's 1400ms base
+    /// used to reach 3.0s on any utterance over six seconds — i.e. most questions.
+    #[test]
+    fn test_adaptive_hangover_is_capped_for_long_utterances() {
+        let frames_per_second = 1.0 / AppConfig::AUDIO_CHUNK_DURATION;
+        let ceiling =
+            (AppConfig::MAX_VAD_SILENCE_HANGOVER_MS as f64 / 1000.0 * frames_per_second).ceil() as i32;
+
+        // System-audio pipeline base (1400ms → 5 frames → uncapped 2x = 10).
+        let mut vad = VadInner::new(0.015, 1400, 100);
+        assert_eq!(vad.effective_hangover_frames(), 5, "short utterance keeps the base");
+
+        vad.total_speech_frames_in_segment = (7.0 * frames_per_second) as i32;
+        let long = vad.effective_hangover_frames();
+        assert_eq!(long, ceiling, "a long utterance is clamped to the ceiling");
+        assert!(long < 10, "must not reach the uncapped 2x value");
+        assert!(
+            (long as f64 * AppConfig::AUDIO_CHUNK_DURATION) <= 1.8 + f64::EPSILON,
+            "capped hangover must stay within the 1.8s latency budget"
+        );
+    }
+
+    /// The cap is a ceiling on the *stretch*, never an override of a caller that
+    /// deliberately asked for a longer base.
+    #[test]
+    fn test_cap_never_shortens_a_configured_base_hangover() {
+        let mut vad = VadInner::new(0.015, 4_000, 100);
+        let base = vad.effective_hangover_frames();
+        vad.total_speech_frames_in_segment = (7.0 / AppConfig::AUDIO_CHUNK_DURATION) as i32;
+
+        assert_eq!(
+            vad.effective_hangover_frames(),
+            base,
+            "a base longer than the ceiling is preserved, not clamped down"
+        );
     }
 
     #[test]

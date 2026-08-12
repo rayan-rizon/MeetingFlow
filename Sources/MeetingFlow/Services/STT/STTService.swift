@@ -202,6 +202,19 @@ public final class STTService: ObservableObject {
     private var lastApplePartialUpdateTime: [AudioSource: Date] = [:]
     private let applePartialThrottleInterval: TimeInterval = 0.166 // ~6Hz updates
 
+    /// Whether live captions can be drafted on-device while a cloud engine owns
+    /// the finals. Re-evaluated when a meeting starts and cleared if the lane
+    /// ever fails, so one bad pass cannot keep costing latency all session.
+    var isLocalDraftLaneAvailable: Bool = false
+
+    private var pipelineLagPeakSeconds: TimeInterval = 0
+    private var lastPipelineLagReport = Date.distantPast
+
+    /// Whether both Flux sockets are live. False until they connect, and on any
+    /// failure — the pipeline then behaves exactly as it does for Nova-3, so a
+    /// server without `DEEPGRAM_API_KEY` degrades instead of going silent.
+    private var isFluxConnected = false
+
     private var isReconcilingCandidateLiveTranscript = false
 
     /// Window for text-similarity de-duplication.
@@ -321,6 +334,15 @@ public final class STTService: ObservableObject {
         lastSpeakerSpeechEndTime = nil
         lastApplePartialUpdateTime.removeAll()
 
+        // Resolve the draft lane *synchronously*, before any audio can arrive.
+        // `isDraftLaneAvailable` only reads authorization status and the locale
+        // list, so it needs no await; deciding this inside the async pre-load left
+        // a window where the first speech segment of a meeting saw the flag as
+        // false, took the billed cloud-partial path, and showed nothing live.
+        // The pre-load re-evaluates it afterwards in case this is the very first
+        // run and authorization was only just granted.
+        refreshLocalDraftLaneAvailability()
+
         if !isSystemAudioServiceRunning {
             warningMessage = "Speaker capture is off. Microphone text is not attributed to you or the speaker; turn on System Audio for speaker transcripts and AI answers."
         }
@@ -351,12 +373,28 @@ public final class STTService: ObservableObject {
         }
         .store(in: &cancellables)
 
-        // Subscribe to pitch for Monotone detection
-        EventBus.shared.subscribe { [weak self] event in
-            if case .audioPitchReady(let pitch) = event {
-                Task { @MainActor in self?.handlePitchUpdate(pitch) }
-            } else if case .audioLevel(let rms) = event {
-                Task { @MainActor in self?.micLevel = rms }
+        // Subscribe to pitch/level for monotone detection and the level meter.
+        //
+        // The filter is not cosmetic: without it this subscriber received every
+        // event on the main queue — including both audio-chunk streams, each
+        // carrying a 4800-sample array — purely to pattern-match and drop them.
+        // Now they are discarded on the publishing thread. The handler already
+        // runs on main, so the inner `Task { @MainActor }` hops are gone too.
+        EventBus.shared.subscribe(
+            filter: { event in
+                switch event {
+                case .audioPitchReady, .audioLevel: return true
+                default: return false
+                }
+            }
+        ) { [weak self] event in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                switch event {
+                case .audioPitchReady(let pitch): self.handlePitchUpdate(pitch)
+                case .audioLevel(let rms): self.micLevel = rms
+                default: break
+                }
             }
         }
         .store(in: &cancellables)
@@ -380,7 +418,13 @@ public final class STTService: ObservableObject {
         // Commit any accumulated transcript before stopping
         commitPendingTurn(source: .systemAudio, allowAttributionDeferral: false)
         commitPendingTurn(source: .microphone, allowAttributionDeferral: false)
-        
+
+        // Defensive — `finishSpeechSegment` normally already closed these, but
+        // a meeting can be stopped mid-utterance.
+        endLocalDraftSession(source: .microphone)
+        endLocalDraftSession(source: .systemAudio)
+        disconnectFluxLanes()
+
         isListening      = false
         listeningStartedAt = nil
         isSpeechDetected = false
@@ -428,7 +472,8 @@ public final class STTService: ObservableObject {
     /// from when transcription is actually ready, not from app launch.
     private func preloadCurrentEngine() async {
         let engine = currentTranscriptionEngine()
-        
+        isLocalDraftLaneAvailable = false
+
         switch engine {
         case .whisper:
             let alreadyLoaded = await WhisperEngine.shared.isLoaded
@@ -450,29 +495,286 @@ public final class STTService: ObservableObject {
             lastSpeechEndTime = Date()
             
         case .appleDictation:
-            let microphoneLoaded = await AppleSpeechEngine.microphone.isLoaded
-            let systemAudioLoaded = await AppleSpeechEngine.systemAudio.isLoaded
-            guard !microphoneLoaded || !systemAudioLoaded else {
-                lastSpeechEndTime = Date()
-                return
+            await prepareAppleSpeechLanes(announce: true)
+            lastSpeechEndTime = Date()
+
+        case .nova3:
+            // Nova owns the finals. The live caption is drafted on-device so it
+            // can appear within a few hundred milliseconds and keep revising,
+            // instead of arriving in two billed lumps per speech segment.
+            // Do not warm local Whisper merely because a cloud service is chosen.
+            await prepareAppleSpeechLanes(announce: false)
+            refreshLocalDraftLaneAvailability()
+            lastSpeechEndTime = Date()
+
+        case .deepgramFlux:
+            await connectFluxLanes()
+            lastSpeechEndTime = Date()
+        }
+    }
+
+    // MARK: - Deepgram Flux
+
+    private func connectFluxLanes() async {
+        let languageHint = WhisperModelResolver.currentLanguageCode()
+        do {
+            let key = try await DeepgramFluxEngine.TokenProvider.shared.token()
+            try await DeepgramFluxEngine.microphone.connect(apiKey: key, languageHint: languageHint)
+            try await DeepgramFluxEngine.systemAudio.connect(apiKey: key, languageHint: languageHint)
+            await installFluxHandlers()
+
+            // Deliberately NOT setting `isFluxConnected` here. `resume()` returns
+            // immediately whether or not the handshake succeeds, so setting it
+            // optimistically meant a rejected request (a bad query parameter, an
+            // expired key) still routed all audio into a dead socket while
+            // disabling the batch fallback — silence, with no error raised. The
+            // `Connected` frame flips the flag instead.
+            AppLogger.stt.info("⚡ Deepgram Flux connecting (\(languageHint, privacy: .public))…")
+
+            // Prepare the batch path's draft lane too: it stays in charge until
+            // the socket confirms, and takes over again if it ever drops.
+            await prepareAppleSpeechLanes(announce: false)
+            refreshLocalDraftLaneAvailability()
+        } catch {
+            isFluxConnected = false
+            await DeepgramFluxEngine.TokenProvider.shared.invalidate()
+            AppLogger.stt.error("⚡ Flux unavailable, falling back to batch Nova-3: \(error.localizedDescription, privacy: .public)")
+            warningMessage = "Live streaming transcription is unavailable; using the slower batch engine for this meeting."
+            // The batch path still needs its on-device draft lane resolved.
+            await prepareAppleSpeechLanes(announce: false)
+        }
+    }
+
+    private func installFluxHandlers() async {
+        for source in [AudioSource.microphone, .systemAudio] {
+            let engine = Self.fluxEngine(for: source)
+            await engine.setOnEvent { @Sendable [weak self] event in
+                Task { @MainActor in
+                    self?.handleFluxEvent(event, source: source)
+                }
             }
-            AppLogger.stt.info("⏳ Preparing independent Apple Speech capture lanes…")
-            isModelLoading = true
+        }
+    }
+
+    nonisolated static func fluxEngine(for source: AudioSource) -> DeepgramFluxEngine {
+        source == .microphone ? .microphone : .systemAudio
+    }
+
+    private func handleFluxEvent(_ event: DeepgramFluxEngine.Event, source: AudioSource) {
+        let turn = turnAssembly(for: source)
+
+        switch event {
+        case .connected:
+            // Deepgram accepted the upgrade. Only now is it safe to route audio
+            // away from the batch path.
+            guard !isFluxConnected else { return }
+            isFluxConnected = true
+            // Chunks captured while connecting went down the VAD path and are
+            // orphaned — no Flux frame covers them.
+            micPipeline.flushSpeech()
+            systemPipeline.flushSpeech()
+            AppLogger.stt.info("⚡ Flux socket live — streaming turns")
+
+        case .disconnected(let reason):
+            // A dead socket must never keep swallowing audio with the batch
+            // fallback disabled. That combination is total silence with nothing
+            // reported anywhere, which is exactly how a rejected query parameter
+            // presented: connected-looking, transcribing nothing.
+            guard isFluxConnected else { return }
+            isFluxConnected = false
+            AppLogger.stt.error("⚡ Flux socket lost — reverting to batch transcription: \(reason, privacy: .public)")
+            warningMessage = "Live streaming transcription dropped; using the slower batch engine."
+            Task { [weak self] in
+                await self?.prepareAppleSpeechLanes(announce: false)
+                await MainActor.run { self?.refreshLocalDraftLaneAvailability() }
+            }
+
+        case .turnStarted:
+            // Fresh turn, fresh loudness measurement — otherwise the peak from a
+            // previous turn decides this turn's speaker attribution.
+            turn.lastSegmentRMS = 0
+            if turn.startedAt == nil {
+                turn.startedAt = Date()
+                if source == .microphone {
+                    turn.startedDuringSystemAudioActivity = isSystemAudioRecentlyActiveForAttribution
+                }
+            }
+            turn.finalState = .streaming
+
+        case .draft(let text), .eagerEnd(let text):
+            // Flux revises freely inside a turn, so this is the same kind of
+            // hypothesis the local draft lane produces — show it, do not commit it.
+            applyStreamingPartial(fullPartial: text, processedText: text, source: source)
+
+        case .turnResumed:
+            // The speaker was not finished. Nothing was committed on the eager
+            // signal, so there is nothing to undo — just keep the row live.
+            turn.finalState = .streaming
+
+        case .turnEnded(let text, let confidence):
+            let envelope = TranscriptionEnvelope(
+                result: TranscriptionResult(
+                    text: text,
+                    confidence: confidence,
+                    detectedLanguage: WhisperModelResolver.currentLanguageCode(),
+                    isFinal: true
+                ),
+                engine: .deepgramFlux
+            )
+            guard let processed = processedTranscriptionText(from: envelope) else { return }
+
+            // Flux's turn boundary supersedes the local VAD. `commitPendingTurn`
+            // defers while `isSpeechDetected` is set, and the only thing that
+            // un-defers it is a batch final completing — which never happens on
+            // this path. Left as-is the turn was never committed at all.
+            let pipeline = source == .microphone ? micPipeline : systemPipeline
+            pipeline.isSpeechDetected = false
+            if source == .microphone { isSpeechDetected = false }
+
+            // Reuse the batch engines' final-transcription path rather than a
+            // parallel copy of it. The first version of this handler inlined a
+            // simplified version and, in doing so, skipped speaker relabelling
+            // and cross-source de-duplication — the two things that stop the
+            // other person's voice being committed twice.
+            //
+            // It reaches both sockets: directly over loopback, and as bleed into
+            // the microphone. The sockets end their turns independently and each
+            // produces its own slightly different transcript of the same
+            // sentence, so both were entered into history and both were answered.
+            guard applyTranscriptionResult(TranscriptionApplication(
+                text: processed,
+                envelope: envelope,
+                isFinal: true,
+                source: source,
+                turn: turn
+            )) else { return }
+
+            // `rollbackDuplicate` inside this call unwinds the losing lane.
+            guard recordFinalTranscriptionForDeduplication(processed, source: source) else { return }
+
+            // `applyFinalTranscription` scheduled a continuation window, which
+            // exists only because a batch engine cannot tell a pause from an
+            // ending. Flux can, so commit now; the scheduled timer finds an empty
+            // turn and no-ops.
+            commitPendingTurn(source: source)
+
+            // Retire the live row explicitly.
+            //
+            // The shared clean-up (`scheduleLiveTextClearIfNeeded`) only clears
+            // it when the live text *exactly equals* the committed text and the
+            // lane has gone quiet. Neither holds here: the committed copy has
+            // been through post-processing (casing, lexicon fixes) so it never
+            // matches the raw draft, and the speaker is often still audible. The
+            // row therefore stayed on screen showing an already-committed
+            // sentence — the duplicate that appeared below newer turns.
+            //
+            // `EndOfTurn` is definitive, so no heuristic is needed. This runs
+            // before any later event, so it cannot erase the next turn's text.
+            setPartialTranscript("", for: source)
+        }
+    }
+
+    private func disconnectFluxLanes() {
+        guard isFluxConnected else { return }
+        isFluxConnected = false
+        Task {
+            await DeepgramFluxEngine.microphone.disconnect()
+            await DeepgramFluxEngine.systemAudio.disconnect()
+        }
+    }
+
+    /// Re-resolve whether live captions can be drafted on-device, and say so in
+    /// the log either way.
+    ///
+    /// When this is false the user gets the billed cloud cadence, which is capped
+    /// per speech segment and produces few enough hypotheses that the live row can
+    /// stay empty for a whole utterance. That is a large, visible difference in
+    /// behaviour, so it must never be a silent fallback.
+    private func refreshLocalDraftLaneAvailability() {
+        guard currentTranscriptionEngine() == .nova3 else {
+            isLocalDraftLaneAvailable = false
+            return
+        }
+
+        let languageCode = WhisperModelResolver.currentLanguageCode()
+        let available = AppleSpeechEngine.isDraftLaneAvailable(languageCode: languageCode)
+        guard available != isLocalDraftLaneAvailable || !available else {
+            isLocalDraftLaneAvailable = available
+            return
+        }
+
+        isLocalDraftLaneAvailable = available
+        guard !available else {
+            AppLogger.stt.info("☁️ Nova-3 finals + on-device live drafts (\(languageCode, privacy: .public))")
+            return
+        }
+
+        AppLogger.stt.warning(
+            """
+            ☁️ Nova-3 without an on-device draft lane for \(languageCode, privacy: .public) — \
+            live captions fall back to the capped cloud cadence and will lag. \
+            Speech Recognition authorization: \
+            \(AppleSpeechEngine.authorizationStateDescription, privacy: .public)
+            """
+        )
+
+        // Say so in the UI, not only the log. Without the on-device lane the live
+        // transcript can trail a speaker by many seconds, and "the app is slow" is
+        // not something a user can act on — "grant this permission" is.
+        if isListening, warningMessage == nil, !AppleSpeechEngine.isAuthorized {
+            warningMessage = "Live captions are delayed: Meeting Flow needs Speech Recognition access to transcribe as you speak. Grant it in System Settings › Privacy & Security › Speech Recognition."
+        }
+    }
+
+    /// Authorize and point both capture lanes at the meeting's language.
+    ///
+    /// `announce` drives the "Preparing speech engine…" hint: it is honest when
+    /// Apple Dictation *is* the transcript, and noise when it is only drafting
+    /// underneath a cloud engine that will answer regardless.
+    func prepareAppleSpeechLanes(announce: Bool) async {
+        let languageCode = WhisperModelResolver.currentLanguageCode()
+        let microphoneLoaded = await AppleSpeechEngine.microphone.isLoaded
+        let systemAudioLoaded = await AppleSpeechEngine.systemAudio.isLoaded
+
+        if !microphoneLoaded || !systemAudioLoaded {
+            if announce {
+                AppLogger.stt.info("⏳ Preparing independent Apple Speech capture lanes…")
+                isModelLoading = true
+            }
             if !microphoneLoaded {
                 try? await AppleSpeechEngine.microphone.loadModel()
             }
             if !systemAudioLoaded {
                 try? await AppleSpeechEngine.systemAudio.loadModel()
             }
-            isModelLoading = false
-            lastSpeechEndTime = Date()
-            
-        case .nova3:
-            // Nova is fully online. Do not warm or invoke local Whisper merely
-            // because the selected cloud service is unavailable.
-            AppLogger.stt.info("☁️ Nova-3 online captioning ready")
-            lastSpeechEndTime = Date()
+            if announce {
+                isModelLoading = false
+            }
         }
+
+        await AppleSpeechEngine.microphone.configure(languageCode: languageCode)
+        await AppleSpeechEngine.systemAudio.configure(languageCode: languageCode)
+
+        // Installed once up front rather than per segment: the continuous draft
+        // session (`beginLocalDraftSession`) only needs one actor hop to start,
+        // so the very first audio chunk of a segment can never race ahead of it.
+        await installApplePartialCallback(on: .microphone, source: .microphone)
+        await installApplePartialCallback(on: .systemAudio, source: .systemAudio)
+    }
+
+    /// Nova's live caption is drafted on-device rather than polled from the
+    /// selected cloud/local engine on a fixed cadence — see
+    /// `AppleSpeechEngine.beginStreamingSegment()` for why the cadence-based
+    /// approach was the slow path.
+    private var usesLocalDraftLane: Bool {
+        currentTranscriptionEngine() == .nova3 && isLocalDraftLaneAvailable
+    }
+
+    /// Flux owns segmentation end to end: it decides when a turn starts and ends,
+    /// so the local VAD hangover, the streaming-partial budget and the
+    /// post-final continuation window are all bypassed for it.
+    private var usesFluxStreaming: Bool {
+        currentTranscriptionEngine().detectsEndOfTurn && isFluxConnected
     }
 
     private func handleVADSpeechStart(pipeline: STTPipelineState, turn: TurnAssembly, source: AudioSource) {
@@ -482,6 +784,10 @@ public final class STTService: ObservableObject {
         pipeline.partialPeakLength = 0
         pipeline.beginSegment()
         turn.segmentID += 1
+
+        if usesLocalDraftLane {
+            beginLocalDraftSession(source: source)
+        }
         // Preserve the first audio timestamp across short pauses. Cloud/system
         // finals may complete out of order, but the transcript must follow when
         // each person actually spoke rather than when recognition finished.
@@ -510,20 +816,69 @@ public final class STTService: ObservableObject {
     // MARK: - Audio Chunk Processing
 
     private func handleAudioChunk(_ chunk: AudioChunk, precomputedRMS: Float = -1.0, source: AudioSource) {
+        recordPipelineLag(for: chunk, source: source)
+
         if source == .systemAudio {
             processSystemAudioEnergy(from: chunk, precomputedRMS: precomputedRMS)
-        }
-
-        if shouldDropMicrophoneChunk(chunk, precomputedRMS: precomputedRMS, source: source) {
-            return
         }
 
         let pipeline = source == .microphone ? micPipeline : systemPipeline
         let turn = turnAssembly(for: source)
 
+        // The VAD observes EVERY frame, before any suppression decision.
+        //
+        // Bleed suppression used to `return` ahead of this, which starved the
+        // detector of the very frames it needed: `isSpeechDetected` could never
+        // become true, so the "candidate is mid-sentence, keep collecting" guard
+        // inside the suppression rule could never engage, so the next chunk was
+        // dropped too. Once the other person had made any sound, the microphone
+        // was locked out until the candidate happened to out-shout them — which
+        // is why the candidate's line lagged far behind the speaker's.
         let decision = pipeline.vad.process(chunk)
         pipeline.chunkCount += 1
         handleVADDecision(decision, source: source)
+
+        if shouldDropMicrophoneChunk(chunk, precomputedRMS: precomputedRMS, source: source) {
+            // Suppressed as speaker bleed. The stream still has to stay
+            // continuous for Flux — a gap is a stalled turn, not a quiet one —
+            // and the silence pump covers exactly this.
+            finalizeChunkState(pipeline: pipeline, source: source)
+            return
+        }
+
+        if usesFluxStreaming {
+            // Flux is a continuous socket with its own turn detection, so the
+            // whole stream goes out — including the silence our VAD would have
+            // trimmed, which is exactly what the model uses to decide a turn has
+            // ended. The VAD above still runs, but only to drive levels, speaker
+            // activity and mic-suppression state for the UI.
+            // Synchronous and ordered — see `DeepgramFluxEngine.send`. Wrapping
+            // this in `Task {}` let consecutive frames race each other to the
+            // socket.
+            Self.fluxEngine(for: source).send(chunk.samples)
+
+            if decision.isSpeech {
+                // Speaker attribution compares how loud this lane was against the
+                // other one. That figure is normally captured in
+                // `finishSpeechSegment`, which Flux bypasses entirely — so it sat
+                // at zero, every microphone turn looked silent next to the
+                // speaker, and the candidate's own speech was relabelled as the
+                // other person. Track the loudest speech frame of the turn here.
+                let level = precomputedRMS >= 0
+                    ? precomputedRMS
+                    : Self.computeRMS(.init(samples: chunk.samples))
+                turn.lastSegmentRMS = max(turn.lastSegmentRMS, level)
+
+                if !pipeline.isSpeechDetected {
+                    pipeline.isSpeechDetected = true
+                    if source == .microphone { isSpeechDetected = true }
+                }
+            } else {
+                markSpeechInactive(pipeline: pipeline, source: source)
+            }
+            finalizeChunkState(pipeline: pipeline, source: source)
+            return
+        }
 
         if decision.isSpeech {
             handleSpeechChunk(chunk, pipeline: pipeline, turn: turn, source: source)
@@ -534,6 +889,37 @@ public final class STTService: ObservableObject {
         }
 
         finalizeChunkState(pipeline: pipeline, source: source)
+    }
+
+    /// How far behind real time this chunk is by the time it reaches the main
+    /// actor, i.e. capture-to-processing lag.
+    ///
+    /// Every audio chunk crosses onto the main queue, where it competes with all
+    /// SwiftUI rendering for the overlay. If that queue ever falls behind, chunks
+    /// queue up and *every* engine appears slow by the same amount — which is
+    /// exactly the signature of "Nova and Flux both take 8 seconds". No
+    /// transcription change can recover time lost here, so it is measured
+    /// directly instead of inferred.
+    private func recordPipelineLag(for chunk: AudioChunk, source: AudioSource) {
+        let lag = Date().timeIntervalSince(chunk.timestamp)
+        pipelineLagPeakSeconds = max(pipelineLagPeakSeconds, lag)
+
+        guard Date().timeIntervalSince(lastPipelineLagReport) >= 5 else { return }
+        lastPipelineLagReport = Date()
+        let peak = pipelineLagPeakSeconds
+        pipelineLagPeakSeconds = 0
+
+        if peak > AppConfig.audioPipelineLagWarningSeconds {
+            AppLogger.stt.warning(
+                """
+                ⏱️ Audio pipeline is \(String(format: "%.2f", peak), privacy: .public)s behind real time \
+                (\(source.rawValue, privacy: .public)). Transcription cannot be faster than this — \
+                the main thread is not keeping up with capture.
+                """
+            )
+        } else {
+            AppLogger.stt.info("⏱️ Audio pipeline lag peak \(String(format: "%.0f", peak * 1000), privacy: .public)ms")
+        }
     }
 
     private func shouldDropMicrophoneChunk(
@@ -575,15 +961,45 @@ public final class STTService: ObservableObject {
             isSpeechDetected = true
         }
 
-        scheduleStreamingPartialIfNeeded(for: source)
+        if usesLocalDraftLane {
+            // Feed just the newest slice into the open continuous session —
+            // never the whole growing window. That is the entire fix: the
+            // recognizer decodes incrementally instead of re-decoding an
+            // ever-larger batch on every tick.
+            // Ordered for the same reason as the Flux path: a recognizer fed
+            // shuffled audio produces late or wrong text.
+            Self.appleSpeechEngine(for: source).appendStreamingAudio(chunk.samples)
+        } else {
+            scheduleStreamingPartialIfNeeded(for: source)
+        }
+
         let maxSamples = Int(AppConfig.maxWhisperContextSeconds * AppConfig.audioSampleRate)
         pipeline.trimSpeechFrames(maxSamples: maxSamples)
+    }
+
+    private func beginLocalDraftSession(source: AudioSource) {
+        // Locale and the partial callback are both installed once, up front,
+        // by `prepareAppleSpeechLanes()` when the meeting starts — a single
+        // actor hop here is what keeps this ahead of the first chunk's
+        // `appendStreamingAudio` call, which races it on the same actor.
+        let engine = Self.appleSpeechEngine(for: source)
+        Task { await engine.beginStreamingSegment() }
+    }
+
+    private func endLocalDraftSession(source: AudioSource) {
+        let engine = Self.appleSpeechEngine(for: source)
+        Task { await engine.endStreamingSegment() }
     }
 
     private func finishSpeechSegment(pipeline: STTPipelineState, turn: TurnAssembly, source: AudioSource) {
         let durationSec = Double(pipeline.speechFrames.count) / AppConfig.audioSampleRate
         let srcName = source == .microphone ? "🎤 Mic" : "🔊 System"
         AppLogger.stt.debug("\(srcName): Speech END — \(String(format: "%.2f", durationSec))s → Whisper")
+
+        // Safe unconditionally — a no-op if no draft session is open. The
+        // committed final still comes from Nova/Whisper below; this only ever
+        // fed the live row.
+        endLocalDraftSession(source: source)
 
         markSpeechSegmentEnded(pipeline: pipeline, source: source)
 
@@ -883,7 +1299,10 @@ public final class STTService: ObservableObject {
                 samples: samples,
                 isFinal: isFinal,
                 source: source,
-                origin: rawEnvelope.engine == .whisper ? .pinnedLocal : .autoDetecting,
+                // Both local engines are pinned to the meeting's language — the
+                // Apple lane by locale, Whisper by decode language — so foreign
+                // script coming back from either is a hallucination, not speech.
+                origin: rawEnvelope.engine == .nova3 ? .autoDetecting : .pinnedLocal,
                 pinnedFallback: nil,
                 allowsLocalTranslation: rawEnvelope.engine != .nova3
             ) else {
@@ -1009,7 +1428,15 @@ public final class STTService: ObservableObject {
             application.turn.speakerOverride = .interviewer
         }
 
-        scheduleTurnCommit(source: application.source, delayOverride: AppConfig.postTranscriptionCommitDelay)
+        let commitDelay = Self.postFinalCommitDelay(.init(
+            isInterviewerTurn: Self.inferredSpeaker(
+                source: application.source,
+                speakerOverride: application.turn.speakerOverride
+            ) == .interviewer,
+            text: application.turn.confirmedText,
+            intent: QuestionClassifier.shared.analyze(application.turn.confirmedText).intent
+        ))
+        scheduleTurnCommit(source: application.source, delayOverride: commitDelay)
         application.turn.finalState = .finalReady
         return true
     }
@@ -1080,21 +1507,54 @@ public final class STTService: ObservableObject {
         source: AudioSource,
         durationSeconds: Double
     ) async throws -> TranscriptionEnvelope? {
-        let transcriptionEngineRaw = UserDefaults.standard.string(forKey: "transcriptionEngine") ?? TranscriptionEngine.whisper.rawValue
-        let selectedEngine = TranscriptionEngine(rawValue: transcriptionEngineRaw) ?? .whisper
-        let engine = Self.executionEngine(selectedEngine: selectedEngine, isFinal: isFinal)
+        let selectedEngine = currentTranscriptionEngine()
+        let engine = Self.executionEngine(
+            selectedEngine: selectedEngine,
+            isFinal: isFinal,
+            isLocalDraftLaneAvailable: isLocalDraftLaneAvailable
+        )
 
         AppLogger.stt.info("⚙️ Selected Engine: \(selectedEngine.rawValue), execution: \(engine.rawValue)")
 
         switch engine {
         case .appleDictation:
-            return try await appleTranscriptionEnvelope(
+            do {
+                return try await appleTranscriptionEnvelope(
+                    samples: samples,
+                    source: source,
+                    isFinal: isFinal
+                )
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                // A draft lane that stops working must not take the live caption
+                // down with it. Stop drafting locally and let the selected engine
+                // answer this pass — Nova falls back to its own bounded cadence.
+                guard selectedEngine != .appleDictation else { throw error }
+                AppLogger.stt.warning("🎙️ On-device draft lane unavailable — falling back to \(selectedEngine.rawValue, privacy: .public): \(error.localizedDescription, privacy: .public)")
+                isLocalDraftLaneAvailable = false
+                return try await transcriptionEnvelope(
+                    samples: samples,
+                    isFinal: isFinal,
+                    source: source,
+                    durationSeconds: durationSeconds
+                )
+            }
+
+        case .nova3:
+            return try await cloudTranscriptionEnvelope(
                 samples: samples,
+                durationSeconds: durationSeconds,
                 source: source,
                 isFinal: isFinal
             )
 
-        case .nova3:
+        case .deepgramFlux:
+            // Flux never reaches this path while its socket is up: transcripts
+            // arrive as turn events, not as replies to a per-segment request.
+            // Getting here means the socket dropped mid-meeting, so the batch
+            // engine covers the segment rather than losing it.
+            AppLogger.stt.warning("⚡ Flux socket down — transcribing this segment via batch Nova-3")
             return try await cloudTranscriptionEnvelope(
                 samples: samples,
                 durationSeconds: durationSeconds,
@@ -1150,6 +1610,7 @@ public final class STTService: ObservableObject {
     ) async throws -> TranscriptionEnvelope {
         let engine = Self.appleSpeechEngine(for: source)
         try await ensureAppleSpeechModelLoaded(engine: engine, source: source)
+        await engine.configure(languageCode: WhisperModelResolver.currentLanguageCode())
         await installApplePartialCallback(on: engine, source: source)
 
         do {
@@ -1235,8 +1696,19 @@ public final class STTService: ObservableObject {
         startStreamingPartialTask(pipeline: pipeline, source: source)
     }
 
+    /// The engine that actually runs a live caption pass. For Nova this is the
+    /// on-device draft lane whenever it is available, so the cadence, the window
+    /// and the per-segment budget below are all the cheap local ones.
+    func partialExecutionEngine() -> TranscriptionEngine {
+        Self.executionEngine(
+            selectedEngine: currentTranscriptionEngine(),
+            isFinal: false,
+            isLocalDraftLaneAvailable: isLocalDraftLaneAvailable
+        )
+    }
+
     private func shouldStartStreamingPartial(pipeline: STTPipelineState) -> Bool {
-        let policy = Self.streamingPartialPolicy(for: currentTranscriptionEngine())
+        let policy = Self.streamingPartialPolicy(for: partialExecutionEngine())
 
         if let maximum = policy.maximumRequestsPerSegment,
            pipeline.streamingPartialRequestCount >= maximum {
@@ -1261,7 +1733,7 @@ public final class STTService: ObservableObject {
     }
 
     private func startStreamingPartialTask(pipeline: STTPipelineState, source: AudioSource) {
-        let policy = Self.streamingPartialPolicy(for: currentTranscriptionEngine())
+        let policy = Self.streamingPartialPolicy(for: partialExecutionEngine())
         pipeline.partialRefreshQueued = false
         pipeline.streamingPartialRequestCount += 1
         pipeline.transcriptionGeneration += 1

@@ -258,6 +258,43 @@ extension STTService {
             : AppConfig.turnCommitDelay
     }
 
+    struct FinalCommitDelayContext: Equatable, Sendable {
+        /// Only the interviewer lane is latency-critical: their question is what
+        /// the assistant has to answer. Committing the candidate's own speech
+        /// early buys nothing and risks chopping their answer into fragments.
+        let isInterviewerTurn: Bool
+        let text: String
+        let intent: UtteranceIntent
+    }
+
+    /// How long to keep a finalized turn open for a possible continuation.
+    ///
+    /// `postTranscriptionCommitDelay` (1.2s) is sized for the ambiguous case —
+    /// "I have… five years of experience" — where committing early splits one
+    /// thought in two. A question that has already landed its question mark is
+    /// not ambiguous, and in a live meeting that 1.2s is charged directly to how
+    /// long the user waits for an answer.
+    nonisolated static func postFinalCommitDelay(_ context: FinalCommitDelayContext) -> TimeInterval {
+        guard context.isInterviewerTurn else { return AppConfig.postTranscriptionCommitDelay }
+        guard isCompletedQuestion(text: context.text, intent: context.intent) else {
+            return AppConfig.postTranscriptionCommitDelay
+        }
+        return AppConfig.completedQuestionCommitDelay
+    }
+
+    /// A question is "complete" when the recognizer punctuated it as one *and*
+    /// the classifier agrees it is a question. Punctuation alone is not enough:
+    /// engines vary in whether they emit it at all, and a stray "?" mid-thought
+    /// would start an answer to half a sentence.
+    nonisolated static func isCompletedQuestion(text: String, intent: UtteranceIntent) -> Bool {
+        guard intent == .question else { return false }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasSuffix("?") else { return false }
+        // Two words is the floor for a real question ("why not?"); below that it
+        // is far more likely to be a fragment the speaker is still building on.
+        return trimmed.split(whereSeparator: { $0.isWhitespace }).count >= 2
+    }
+
     nonisolated static func shouldDeferTurnCommit(_ context: TurnCommitContext) -> Bool {
         context.isSpeechActive || context.pendingFinalCount > 0
     }
@@ -334,11 +371,23 @@ extension STTService {
 
     nonisolated static func executionEngine(
         selectedEngine: TranscriptionEngine,
-        isFinal: Bool
+        isFinal: Bool,
+        isLocalDraftLaneAvailable: Bool = false
     ) -> TranscriptionEngine {
-        // Nova stays online for both live captions and finals. Routing live
-        // captions through Whisper made the draft and final disagree visibly.
-        selectedEngine
+        // Every Nova call is a billed HTTP round-trip, so live captions were
+        // capped at two per speech segment — which is why the caption appeared
+        // seconds late in two lumps and then froze until the speaker stopped.
+        // Drafts now come from the on-device recognizer: free, sub-second, and
+        // revised word by word. The text that gets *committed* is still Nova-3,
+        // so accuracy is unchanged; only the in-progress hypothesis is local.
+        //
+        // Whisper was tried here before and rejected: it is far too slow to draft
+        // with, so its text landed only after the final and visibly disagreed.
+        if selectedEngine == .nova3, !isFinal, isLocalDraftLaneAvailable {
+            return .appleDictation
+        }
+
+        return selectedEngine
     }
 
     struct StreamingPartialPolicy: Equatable, Sendable {

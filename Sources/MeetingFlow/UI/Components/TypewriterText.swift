@@ -34,15 +34,16 @@ struct StreamingTextView: View {
 
     var body: some View {
         if isStreaming {
-            HStack(alignment: .lastTextBaseline, spacing: 0) {
-                streamingMarkdownText
+            // The caret is concatenated into the same `Text` as the answer, not
+            // placed beside it in an HStack. As a sibling it was laid out against
+            // the *whole* block's last baseline, so every arriving chunk that
+            // rewrapped the paragraph sent it skating around the panel.
+            StreamingTextWithCaret(
+                text: streamingMarkdownText
                     .font(.system(size: fontSize, weight: .medium, design: .default))
-                    .foregroundStyle(.primary.opacity(0.95))
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                BlinkingCursor(fontSize: fontSize)
-            }
+                    .foregroundColor(.primary.opacity(0.95)),
+                fontSize: fontSize
+            )
             .transition(.opacity)
         } else {
             FormattedResponseText(text: text, fontSize: fontSize, weight: .medium)
@@ -81,21 +82,35 @@ struct StreamingTextView: View {
     }
 }
 
-private struct BlinkingCursor: View {
+/// Streaming answer text with a terminal-style caret at the end of the last word.
+///
+/// The blink is driven by `TimelineView`, not by an animation — the same fix
+/// already applied to the live transcript caret. `withAnimation(.repeatForever)`
+/// opens a transaction that never closes, so SwiftUI interpolates *every*
+/// subsequent change in the view with it: here that meant each streamed chunk
+/// crossfaded in and the caret drifted continuously instead of blinking in place.
+/// A timeline just re-renders; nothing is animated.
+private struct StreamingTextWithCaret: View {
+    let text: Text
     let fontSize: CGFloat
-    @State private var visible = true
+
+    private static let blinkPeriod: TimeInterval = 1.0
 
     var body: some View {
-        Text("\u{258C}")
-            .font(.system(size: fontSize - 1, weight: .light))
-            .foregroundStyle(Color.blue.opacity(visible ? 0.85 : 0))
-            .onAppear {
-                withAnimation(
-                    .easeInOut(duration: 0.5)
-                        .repeatForever(autoreverses: true)
-                ) {
-                    visible = false
-                }
-            }
+        TimelineView(.periodic(from: .now, by: Self.blinkPeriod / 2)) { context in
+            let isCaretVisible = Int(
+                context.date.timeIntervalSinceReferenceDate / (Self.blinkPeriod / 2)
+            ).isMultiple(of: 2)
+
+            (
+                text
+                    + Text("\u{258C}")
+                    .font(.system(size: fontSize - 1, weight: .light))
+                    .foregroundColor(Color.blue.opacity(isCaretVisible ? 0.85 : 0))
+            )
+            .textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 }

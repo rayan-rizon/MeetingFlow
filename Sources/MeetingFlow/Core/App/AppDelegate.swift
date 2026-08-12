@@ -431,7 +431,15 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         Task.detached(priority: .utility) {
             let engineRaw = UserDefaults.standard.string(forKey: "transcriptionEngine")
                 ?? TranscriptionEngine.whisper.rawValue
-            guard engineRaw != TranscriptionEngine.appleDictation.rawValue else { return }
+            // Only warm Whisper when Whisper is the engine. This used to warm for
+            // everything except Apple Dictation, so a Nova-3 user paid for a
+            // multi-hundred-megabyte model load at every launch — and if the model
+            // was not on disk yet, `loadModel` downloads it, which is why a cloud
+            // user saw a model-download banner for an engine they never selected.
+            guard engineRaw == TranscriptionEngine.whisper.rawValue else {
+                AppLogger.app.info("Skipping Whisper warm-up — engine is \(engineRaw, privacy: .public)")
+                return
+            }
             do {
                 try await WhisperEngine.shared.loadModel(WhisperModelResolver.resolvedModel())
                 await WhisperEngine.shared.warmup()
@@ -560,24 +568,68 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// End the meeting the way a user means it: capture the session, publish the
+    /// report, then tear the pipeline down.
+    ///
+    /// Every stop entry point routes through here. Only the control bar used to
+    /// build the report, so stopping from the menu bar silently discarded the
+    /// whole session.
+    public func finishMeeting() {
+        let stt = STTService.shared
+        let turns = stt.reportSnapshot(merging: ConversationContextManager.shared.history)
+
+        if !turns.isEmpty {
+            MeetingReportService.shared.generateReport(
+                turns: turns,
+                responses: ResponseManager.shared.responseHistory,
+                profileName: ProfileManager.shared.activeProfile.profileName,
+                sessionCost: ResponseManager.shared.sessionCost,
+                inputTokens: ResponseManager.shared.inputTokensThisSession,
+                outputTokens: ResponseManager.shared.outputTokensThisSession,
+                sessionStartedAt: stt.listeningStartedAt
+            )
+        }
+
+        // Save while `currentReport` is still set — `startNewSession()` dismisses
+        // the report, and a deferred save would then have nothing to attach to.
+        ResponseManager.shared.saveCurrentSession()
+
+        stopAudioPipeline()
+
+        if turns.isEmpty {
+            // Silence here reads as a broken app: the meeting just ends and the
+            // panel collapses with nothing to show for it.
+            stt.warningMessage = "No speech was captured, so there is no session report. Check the microphone and speaker sources in Settings."
+        }
+    }
+
     /// Stops the full audio capture → STT pipeline.
+    ///
+    /// Prefer `finishMeeting()` for a user-initiated stop; this is the teardown
+    /// half on its own, for sign-out and other involuntary ends.
     public func stopAudioPipeline() {
         STTService.shared.stopListening()
         STTService.shared.errorMessage = nil
         STTService.shared.warningMessage = nil
         audioCaptureService?.stopCapture()
         audioCaptureService = nil
-        
+
         // Fully stop system audio so it cleans up SCK streams
         stopSystemAudioCapture()
 
         // A meeting can be stopped while a response/final transcription task is
         // still unwinding. Collapse the *real* panel immediately; otherwise its
         // old transcript-sized mouse surface remains above the app underneath.
-        // A completed post-meeting report deliberately opens itself later via
-        // its own presentation state, with visible report content.
-        NotificationCenter.default.post(name: .hideTranscript, object: nil)
-        
+        //
+        // A finished report is the one thing worth keeping the surface open for.
+        // Hiding unconditionally raced the report publisher — both land on the
+        // main run loop — and when the hide won, the report was never drawn.
+        if MeetingReportService.shared.currentReport == nil {
+            NotificationCenter.default.post(name: .hideTranscript, object: nil)
+        } else {
+            NotificationCenter.default.post(name: .showTranscript, object: nil)
+        }
+
         AppLogger.audio.info("Audio pipeline stopped")
     }
 

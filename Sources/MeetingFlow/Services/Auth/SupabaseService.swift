@@ -25,6 +25,10 @@ public final class SupabaseService: ObservableObject, @unchecked Sendable {
 
     /// Canonical proxy endpoint for AI requests (Gemini, OpenAI STT).
     static let proxyURL = URL(string: "\(projectURL)/functions/v1/ai-proxy")!
+    /// Mints short-lived Deepgram keys for the live Flux socket. Only the key is
+    /// brokered here — the audio itself goes straight to Deepgram, because
+    /// relaying it would reintroduce the latency Flux exists to remove.
+    static let deepgramTokenURL = URL(string: "\(projectURL)/functions/v1/deepgram-token")!
     /// Canonical REST API base URL for direct Supabase table/RPC queries.
     static let restURL = "\(projectURL)/rest/v1"
 

@@ -105,15 +105,33 @@ public final class EventBus: @unchecked Sendable {
     ///   - filter: Optional filter predicate (return `true` to receive the event).
     ///   - handler: Called for each matching event.
     /// - Returns: A `Cancellable` — retain it or the subscription is immediately cancelled.
+    /// The filter runs **before** the queue hop, on the publishing thread.
+    ///
+    /// It used to run after, which meant every subscriber marshalled every event
+    /// to its queue — almost always `.main` — and only then decided it did not
+    /// want it. The audio pipeline publishes roughly 16 events a second, five of
+    /// them carrying a 4800-sample array, and nine subscribers each paid that
+    /// cost: ~150 main-queue dispatches per second, most of them immediately
+    /// discarded, all competing with SwiftUI rendering the overlay.
+    ///
+    /// That backlog is charged to transcription, because audio chunks reach
+    /// `STTService` on the same queue. It made every engine look equally slow —
+    /// no transcription model can make up time the audio spent waiting in a
+    /// queue. Filtering first means an event a subscriber does not want never
+    /// crosses a thread boundary at all.
+    ///
+    /// Consequence: `filter` is now called on whatever thread published the
+    /// event, so it must be pure and thread-safe. It is `@Sendable` to enforce
+    /// that at compile time.
     @discardableResult
     public func subscribe(
         on queue: DispatchQueue = .main,
-        filter: ((AppEvent) -> Bool)? = nil,
+        filter: (@Sendable (AppEvent) -> Bool)? = nil,
         handler: @escaping @Sendable (AppEvent) -> Void
     ) -> AnyCancellable {
         subject
-            .receive(on: queue)
             .filter { filter?($0) ?? true }
+            .receive(on: queue)
             .sink(receiveValue: handler)
     }
 
@@ -122,12 +140,15 @@ public final class EventBus: @unchecked Sendable {
     public func subscribeToAudioChunks(
         handler: @escaping @Sendable (AudioChunk) -> Void
     ) -> AnyCancellable {
+        // Extract before the hop: otherwise the system-audio stream, the level
+        // events and the pitch events all crossed onto this queue only to be
+        // discarded, tripling its traffic for no reason.
         subject
-            .receive(on: microphoneAudioQueue)
             .compactMap { event -> AudioChunk? in
                 if case .audioChunkReady(let chunk) = event { return chunk }
                 return nil
             }
+            .receive(on: microphoneAudioQueue)
             .sink(receiveValue: handler)
     }
 
@@ -137,11 +158,11 @@ public final class EventBus: @unchecked Sendable {
         handler: @escaping @Sendable (AudioChunk) -> Void
     ) -> AnyCancellable {
         subject
-            .receive(on: systemAudioQueue)
             .compactMap { event -> AudioChunk? in
                 if case .systemAudioChunkReady(let chunk) = event { return chunk }
                 return nil
             }
+            .receive(on: systemAudioQueue)
             .sink(receiveValue: handler)
     }
 
@@ -150,7 +171,14 @@ public final class EventBus: @unchecked Sendable {
     public func subscribeToTranscriptions(
         handler: @escaping @Sendable (ConversationTurn) -> Void
     ) -> AnyCancellable {
-        subscribe { event in
+        // Filtered, so the audio streams never reach the main queue here. Without
+        // it this subscriber alone marshalled every chunk to main to ignore it.
+        subscribe(
+            filter: { event in
+                if case .transcriptionFinal = event { return true }
+                return false
+            }
+        ) { event in
             if case .transcriptionFinal(let turn) = event { handler(turn) }
         }
     }
@@ -161,11 +189,11 @@ public final class EventBus: @unchecked Sendable {
         handler: @escaping @Sendable (String, UUID) -> Void
     ) -> AnyCancellable {
         subject
-            .receive(on: DispatchQueue.main)
             .compactMap { event -> (String, UUID)? in
                 if case .responseToken(let token, let id) = event { return (token, id) }
                 return nil
             }
+            .receive(on: DispatchQueue.main)
             .sink(receiveValue: handler)
     }
 }

@@ -195,8 +195,10 @@ public final class StatusBarController {
         guard let appDelegate = NSApp.delegate as? AppDelegate else { return }
 
         if stt.isListening {
-            // Stop both audio capture and STT
-            appDelegate.stopAudioPipeline()
+            // Same path as the control bar: capture the session and publish the
+            // report, then stop capture. This used to tear down the pipeline
+            // directly and threw the whole session away.
+            appDelegate.finishMeeting()
             updateInterviewState(false)
         } else {
             // Start asynchronously and update the menu only after every required

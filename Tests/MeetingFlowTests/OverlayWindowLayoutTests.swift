@@ -41,15 +41,22 @@ final class OverlayWindowLayoutTests: XCTestCase {
         XCTAssertEqual(frame.height, OverlayWindowLayout.minimizedBarHeight)
     }
 
-    func testPanelNeverStaysExpandedAfterBothTranscriptAndReportAreGone() {
+    /// The panel tracks the drawn surface and nothing else. A report renders
+    /// inside the transcript surface, so a report with the transcript hidden
+    /// must still collapse — expanding there left an invisible tall panel that
+    /// swallowed every click meant for the app underneath.
+    func testPanelExpandsOnlyWithTheVisibleTranscriptSurface() {
         XCTAssertFalse(
             OverlayWindowLayout.shouldExpand(transcriptVisible: false, hasReport: false)
         )
         XCTAssertTrue(
             OverlayWindowLayout.shouldExpand(transcriptVisible: true, hasReport: false)
         )
-        XCTAssertTrue(
+        XCTAssertFalse(
             OverlayWindowLayout.shouldExpand(transcriptVisible: false, hasReport: true)
+        )
+        XCTAssertTrue(
+            OverlayWindowLayout.shouldExpand(transcriptVisible: true, hasReport: true)
         )
     }
 

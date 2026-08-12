@@ -37,8 +37,8 @@ struct ControlBarView: View {
     /// Ultra-compact pill: waveform icon + optional live dot + expand chevron
     private var minimizedBar: some View {
         HStack(spacing: 8) {
-            // App logo
-            AppLogoMarkView(size: 16)
+            // App logo — also the window's drag handle.
+            DraggableLogoView(size: 16)
 
             // Live recording indicator (only visible during active meeting)
             if sttService.isListening {
@@ -49,13 +49,6 @@ struct ControlBarView: View {
                     .symbolEffect(.pulse, isActive: true)
                     .transition(.scale.combined(with: .opacity))
             }
-
-            // Compact mode still needs an explicit, non-button drag lane. The
-            // native panel now shrinks to this pill, so there is no invisible
-            // wide hit surface around it.
-            ControlBarWindowDragLane()
-                .frame(width: 12, height: 24)
-                .accessibilityHidden(true)
 
             // Expand button. The arrow points the way the bar will grow and stays
             // put on hover — it previously flipped direction, so the icon
@@ -79,11 +72,36 @@ struct ControlBarView: View {
 
     // MARK: - Expanded Bar
 
+    /// Standard toolbar split: logo and the primary actions lead, profile and
+    /// settings trail, one flexible gap between them.
+    ///
+    /// An earlier revision measured the cluster and shrank the native panel to
+    /// fit, to remove that gap entirely. It fed the measured width back into the
+    /// panel size, which fed back into the next layout pass — a loop that made
+    /// the bar visibly flicker. The panel width is deliberately a constant again;
+    /// nothing here observes its own output.
+    ///
+    /// The height comes from the same constant the panel is sized to, so the
+    /// drawn bar and its native frame are always exactly the same height. That is
+    /// what removes the empty strip under the buttons, rather than trimming
+    /// padding until it happens to line up.
     private var expandedBar: some View {
+        controlBarContent
+            .padding(.horizontal, 12)
+            .frame(
+                maxWidth: .infinity,
+                minHeight: OverlayWindowLayout.visibleBarHeight(isMinimized: false),
+                maxHeight: OverlayWindowLayout.visibleBarHeight(isMinimized: false),
+                alignment: .leading
+            )
+            .transition(.opacity.combined(with: .scale(scale: 0.96)))
+    }
+
+    private var controlBarContent: some View {
         HStack(spacing: 8) {
-            // App logo
-            AppLogoMarkView(size: 24)
-            
+            // App logo — also the window's drag handle.
+            DraggableLogoView(size: 24)
+
             ZStack {
                 if authService.isLoading {
                     // Loading State
@@ -214,38 +232,37 @@ struct ControlBarView: View {
                 NotificationCenter.default.post(name: .toggleTranscript, object: nil)
             }
 
-            // This is the only draggable part of the custom title area. It is
-            // intentionally between control groups, so the native window move
-            // gesture never races a button click or a popover interaction.
-            controlBarDragLane
+            // Collapses to its 12pt minimum when the bar is sized to its content
+            // (the pill state), and only opens up once the panel is stretched to
+            // transcript width — where a leading/trailing toolbar split is the
+            // expected shape rather than a hole.
+            Spacer(minLength: 12)
 
-            HStack(spacing: 8) {
-                profileChipButton
-                    .buttonStyle(.plain)
-                    .onHover { hovering in
-                        isHoveringProfile = hovering
-                    }
-                    .popover(isPresented: $showProfilePopover, arrowEdge: .bottom) {
-                        ControlBarProfilePopover(isPresented: $showProfilePopover)
-                    }
+            Divider()
+                .frame(height: 20)
+                .opacity(0.2)
 
-                settingsGearButton
-                    .buttonStyle(.plain)
-                    .onHover { hovering in
-                        isHoveringSettings = hovering
-                    }
-                    .popover(isPresented: $showSettingsPopover, arrowEdge: .bottom) {
-                        ControlBarSettingsPopover(isPresented: $showSettingsPopover)
-                    }
+            profileChipButton
+                .buttonStyle(.plain)
+                .onHover { hovering in
+                    isHoveringProfile = hovering
+                }
+                .popover(isPresented: $showProfilePopover, arrowEdge: .bottom) {
+                    ControlBarProfilePopover(isPresented: $showProfilePopover)
+                }
 
-                // Minimize / collapse button
-                minimizeButton
-            }
-            .padding(.trailing, 8)
+            settingsGearButton
+                .buttonStyle(.plain)
+                .onHover { hovering in
+                    isHoveringSettings = hovering
+                }
+                .popover(isPresented: $showSettingsPopover, arrowEdge: .bottom) {
+                    ControlBarSettingsPopover(isPresented: $showSettingsPopover)
+                }
+
+            // Minimize / collapse button
+            minimizeButton
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 4)
-        .transition(.opacity.combined(with: .scale(scale: 0.96)))
         // Background and border moved to UnifiedView
     }
 
@@ -273,15 +290,6 @@ struct ControlBarView: View {
         .accessibilityHint("Collapses the bar to a compact icon")
     }
 
-    private var controlBarDragLane: some View {
-        ControlBarWindowDragLane()
-            // Do not use `maxHeight: .infinity` here: this view lives inside
-            // the bar's HStack and would otherwise make that HStack consume
-            // the full transcript panel height, vertically centring the bar.
-            .frame(maxWidth: .infinity, minHeight: 36, maxHeight: 36)
-            .accessibilityHidden(true)
-    }
-
     // MARK: - Minimize Toggle
 
     private func toggleMinimize() {
@@ -305,35 +313,9 @@ struct ControlBarView: View {
         }
         
         if sttService.isListening {
-            // Snapshot session data BEFORE stopping (data is still in memory)
-            let turns = sttService.reportSnapshot(merging: ConversationContextManager.shared.history)
-            let responses = ResponseManager.shared.responseHistory
-            let profileName = ProfileManager.shared.activeProfile.profileName
-            let cost = ResponseManager.shared.sessionCost
-            let inputTokens = ResponseManager.shared.inputTokensThisSession
-            let outputTokens = ResponseManager.shared.outputTokensThisSession
-
-            // Generate the post-meeting report
-            if !turns.isEmpty {
-                MeetingReportService.shared.generateReport(
-                    turns: turns,
-                    responses: responses,
-                    profileName: profileName,
-                    sessionCost: cost,
-                    inputTokens: inputTokens,
-                    outputTokens: outputTokens,
-                    // Falls back to the local timestamp only if the service has
-                    // already cleared its own — a menu-bar start never populated
-                    // `meetingStartedAt`, which reported a zero-length session.
-                    sessionStartedAt: sttService.listeningStartedAt ?? meetingStartedAt
-                )
-            }
-
-            // Save session immediately while currentReport is still set.
-            // If deferred to startNewSession(), dismissReport() may clear the report first.
-            ResponseManager.shared.saveCurrentSession()
-
-            appDelegate.stopAudioPipeline()
+            // Snapshotting, report generation and teardown all live in
+            // `finishMeeting()` so the menu-bar stop behaves identically.
+            appDelegate.finishMeeting()
             meetingStartedAt = nil
         } else {
             isStartingMeeting = true
@@ -448,10 +430,36 @@ struct ControlBarView: View {
     }
 }
 
-/// macOS 14-compatible, intentionally narrow window-drag bridge. It occupies
-/// only the empty centre lane of the bar, so it can never consume a button or
-/// popover click. macOS 15's `WindowDragGesture` has the same role but is not
-/// available to this app's macOS 14 deployment target.
+/// The logo doubles as the bar's drag handle — press and drag it to move the
+/// floating panel, the same way a title bar works. It used to be a dedicated
+/// full-width invisible lane between the button clusters; that meant an
+/// unexplained empty gap sat in the middle of the bar even when dragging was
+/// never the point of looking at that space. Anchoring the drag hit-target to
+/// the logo instead frees that space for normal, predictable layout, and
+/// clicking the one element that isn't already a button is the discoverable
+/// place to expect a drag handle.
+private struct DraggableLogoView: View {
+    let size: CGFloat
+
+    /// Matches `AppLogoMarkView`'s circular backplate (`size + 12`), so the
+    /// drag hit-region lines up with what is actually drawn on screen.
+    private var footprint: CGFloat { size + 12 }
+
+    var body: some View {
+        AppLogoMarkView(size: size)
+            .overlay(
+                ControlBarWindowDragLane()
+                    .frame(width: footprint, height: footprint)
+            )
+            .help("Drag to move")
+            .accessibilityLabel("Meeting Flow")
+            .accessibilityHint("Drag to move the control bar")
+    }
+}
+
+/// macOS 14-compatible, intentionally narrow window-drag bridge. macOS 15's
+/// `WindowDragGesture` has the same role but is not available to this app's
+/// macOS 14 deployment target.
 private struct ControlBarWindowDragLane: NSViewRepresentable {
     func makeNSView(context: Context) -> DragLaneView {
         DragLaneView()

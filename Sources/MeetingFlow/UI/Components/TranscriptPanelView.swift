@@ -106,165 +106,6 @@ enum SpeakerLiveTranscriptPresentation {
     }
 }
 
-// MARK: - Scroll tracking
-
-/// Geometry of the transcript's scrolled content, reported from inside the
-/// scroll view so the panel can tell "the user is reading history" apart from
-/// "the user is following the live conversation".
-private struct TranscriptScrollMetrics: Equatable {
-    var contentHeight: CGFloat = 0
-    /// Content top relative to the viewport. 0 at the top, negative once scrolled.
-    var contentTop: CGFloat = 0
-}
-
-private struct TranscriptScrollMetricsKey: PreferenceKey {
-    static let defaultValue = TranscriptScrollMetrics()
-    static func reduce(value: inout TranscriptScrollMetrics, nextValue: () -> TranscriptScrollMetrics) {
-        value = nextValue()
-    }
-}
-
-/// Decides whether the transcript should stay glued to the newest words.
-///
-/// Deliberately an object rather than view state: the raw geometry changes on
-/// every scrolled frame, and storing that in `@State` would re-evaluate the
-/// whole transcript list — every bubble — while the user is dragging. Only the
-/// follow decision is published, and that flips a handful of times per session.
-@MainActor
-final class TranscriptScrollTracker: ObservableObject {
-    /// How far from the bottom still counts as "following the conversation".
-    /// Generous enough that a partial growing by a line or two mid-update does
-    /// not read as the user deliberately scrolling away.
-    static let followThreshold: CGFloat = 120
-
-    @Published private(set) var isFollowingLive = true
-
-    /// Auto-scroll is a live-conversation behaviour. Reading a search result or
-    /// the pinned list is a deliberate, stationary act.
-    var isEnabled = true {
-        didSet {
-            guard isEnabled != oldValue else { return }
-            if isEnabled { isFollowingLive = true }
-        }
-    }
-
-    private var contentHeight: CGFloat = 0
-    private var contentTop: CGFloat = 0
-    private var viewportHeight: CGFloat = 0
-    /// Programmatic scrolls move the content themselves; the geometry they
-    /// produce must never be mistaken for the user scrolling away.
-    private var ignoreUpdatesUntil: Date = .distantPast
-
-    var distanceFromBottom: CGFloat {
-        max(0, contentHeight + contentTop - viewportHeight)
-    }
-
-    func updateViewport(height: CGFloat) {
-        guard viewportHeight != height else { return }
-        viewportHeight = height
-        refresh()
-    }
-
-    /// - Parameters:
-    ///   - height: total height of the scrolled content.
-    ///   - top: the content's top edge relative to the viewport — `0` at the top
-    ///     of the transcript, increasingly negative as it is scrolled down.
-    func updateContent(height: CGFloat, top: CGFloat) {
-        contentHeight = height
-        contentTop = top
-        refresh()
-    }
-
-    /// Called around every programmatic scroll.
-    func beginProgrammaticScroll(settleSeconds: TimeInterval = 0.4) {
-        ignoreUpdatesUntil = Date().addingTimeInterval(settleSeconds)
-    }
-
-    func resumeFollowing() {
-        beginProgrammaticScroll()
-        isFollowingLive = true
-    }
-
-    /// A real scroll gesture is an explicit request to read history. Mark it
-    /// immediately, before the next streaming partial can call `scrollTo` and
-    /// pull the reader back to the bottom.
-    func pauseFollowingForManualScroll() {
-        ignoreUpdatesUntil = .distantPast
-        isFollowingLive = false
-    }
-
-    private func refresh() {
-        guard isEnabled else { return }
-        guard Date() >= ignoreUpdatesUntil else { return }
-
-        let shouldFollow = distanceFromBottom <= Self.followThreshold
-        guard shouldFollow != isFollowingLive else { return }
-        isFollowingLive = shouldFollow
-    }
-}
-
-/// Passive AppKit bridge for real macOS scroll input. A SwiftUI `DragGesture`
-/// does not reliably fire for mouse wheels or two-finger trackpad scrolling, so
-/// streaming partials could immediately pull the reader back to the bottom.
-/// This monitor observes only events inside the transcript viewport and returns
-/// every event untouched to the native scroll view.
-private struct TranscriptScrollWheelObserver: NSViewRepresentable {
-    let onScroll: () -> Void
-
-    func makeNSView(context: Context) -> ScrollWheelObservationView {
-        ScrollWheelObservationView(onScroll: onScroll)
-    }
-
-    func updateNSView(_ nsView: ScrollWheelObservationView, context: Context) {
-        nsView.onScroll = onScroll
-    }
-
-    static func dismantleNSView(_ nsView: ScrollWheelObservationView, coordinator: ()) {
-        nsView.stopMonitoring()
-    }
-}
-
-private final class ScrollWheelObservationView: NSView {
-    var onScroll: () -> Void
-    private var monitor: Any?
-
-    init(onScroll: @escaping () -> Void) {
-        self.onScroll = onScroll
-        super.init(frame: .zero)
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        stopMonitoring()
-        guard window != nil else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
-            guard let self, event.window === self.window else { return event }
-            let point = self.convert(event.locationInWindow, from: nil)
-            guard self.bounds.contains(point), abs(event.scrollingDeltaY) > 0 else { return event }
-            self.onScroll()
-            return event
-        }
-    }
-
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        nil
-    }
-
-    func stopMonitoring() {
-        guard let monitor else { return }
-        NSEvent.removeMonitor(monitor)
-        self.monitor = nil
-    }
-
-    deinit {
-        stopMonitoring()
-    }
-}
-
 
 /// Feeds every engine state that can hold a live row open back into the presence
 /// model.
@@ -313,10 +154,8 @@ struct TranscriptPanelView: View {
     private static let bottomAnchorID = "transcript-bottom"
     private static let scrollSpace = "transcript-scroll"
 
-    /// Keeps the newest words in sight while the user is following the
-    /// conversation, and gets out of the way the moment they scroll up to read
-    /// back — live text no longer yanks the page out from under them.
-    @StateObject private var scrollTracker = TranscriptScrollTracker()
+    /// Keeps the newest words in sight. In a live meeting the transcript always
+    /// follows the conversation; the search and pinned views opt out explicitly.
 
     /// Auto-scroll is a live-conversation behaviour. Reading a search result or
     /// the pinned list is a deliberate, stationary act.
@@ -414,9 +253,16 @@ struct TranscriptPanelView: View {
     /// one starts, which is what made the transcript feel like it was sliding
     /// around instead of streaming. Committed turns are rarer and get a short
     /// ease so the hand-off reads as movement rather than a jump.
+    /// Follows the newest words unconditionally while a meeting is live.
+    ///
+    /// It used to stop following as soon as the content sat more than 120pt from
+    /// the bottom, on the theory that the user was reading back. In practice a
+    /// growing live row crosses that distance on its own, so the transcript
+    /// silently stopped following and the newest line ended up below the fold —
+    /// exactly when it matters most. Reading back is what the search and pin
+    /// views are for; those disable auto-scroll explicitly via `autoScrollEnabled`.
     private func scrollToLatest(_ proxy: ScrollViewProxy, animated: Bool) {
-        guard autoScrollEnabled, scrollTracker.isFollowingLive else { return }
-        scrollTracker.beginProgrammaticScroll()
+        guard autoScrollEnabled else { return }
 
         if animated {
             withAnimation(.easeOut(duration: 0.22)) {
@@ -427,12 +273,6 @@ struct TranscriptPanelView: View {
         }
     }
 
-    private func jumpToLatest(_ proxy: ScrollViewProxy) {
-        scrollTracker.resumeFollowing()
-        withAnimation(.easeOut(duration: 0.28)) {
-            proxy.scrollTo(Self.bottomAnchorID, anchor: .bottom)
-        }
-    }
 
 
     // MARK: - Content
@@ -596,17 +436,6 @@ struct TranscriptPanelView: View {
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 12)
-                    .background(
-                        GeometryReader { contentGeometry in
-                            Color.clear.preference(
-                                key: TranscriptScrollMetricsKey.self,
-                                value: TranscriptScrollMetrics(
-                                    contentHeight: contentGeometry.size.height,
-                                    contentTop: contentGeometry.frame(in: .named(Self.scrollSpace)).minY
-                                )
-                            )
-                        }
-                    )
                 }
                 .coordinateSpace(name: Self.scrollSpace)
                 // Reading surface. Rows carry no card of their own any more, so
@@ -619,39 +448,12 @@ struct TranscriptPanelView: View {
                               ? Color.black.opacity(0.42)
                               : Color.white.opacity(0.62))
                 )
-                .background(
-                    GeometryReader { viewportGeometry in
-                        Color.clear
-                            .onAppear { scrollTracker.updateViewport(height: viewportGeometry.size.height) }
-                            .onChange(of: viewportGeometry.size.height) { _, height in
-                                scrollTracker.updateViewport(height: height)
-                            }
-                    }
-                )
-                .background(
-                    TranscriptScrollWheelObserver {
-                        scrollTracker.pauseFollowingForManualScroll()
-                    }
-                )
                 .padding(.horizontal, 8)
                 .padding(.bottom, 8)
-                .onPreferenceChange(TranscriptScrollMetricsKey.self) { metrics in
-                    scrollTracker.updateContent(
-                        height: metrics.contentHeight,
-                        top: metrics.contentTop
-                    )
-                }
-                // ── Jump to latest ────────────────────────────────────
-                // Only offered while the user is genuinely reading back; the
-                // transcript otherwise stays glued to the newest words.
-                .overlay(alignment: .bottom) {
-                    if !scrollTracker.isFollowingLive && autoScrollEnabled {
-                        JumpToLatestButton { jumpToLatest(proxy) }
-                            .padding(.bottom, 12)
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
-                    }
-                }
-                .animation(.easeOut(duration: 0.18), value: scrollTracker.isFollowingLive)
+                // No "jump to latest" affordance. In a live meeting the newest
+                // words are the only ones that matter, so the transcript always
+                // follows them rather than stranding the user behind a button
+                // they have to notice and press mid-conversation.
                 .onChange(of: contextManager.history) { _, history in
                     // Hand the live row off to its committed bubble the moment the
                     // turn lands in history, so the same sentence is never on
@@ -694,14 +496,11 @@ struct TranscriptPanelView: View {
                 // Leaving search or the pinned filter returns to the live tail —
                 // otherwise the panel silently keeps a stale reading position.
                 .onChange(of: autoScrollEnabled) { _, enabled in
-                    scrollTracker.isEnabled = enabled
                     guard enabled else { return }
                     scrollToLatest(proxy, animated: false)
                 }
                 .onAppear {
                     syncPresence()
-                    scrollTracker.isEnabled = autoScrollEnabled
-                    scrollTracker.resumeFollowing()
                     scrollToLatest(proxy, animated: false)
                 }
             }
@@ -714,39 +513,6 @@ struct TranscriptPanelView: View {
 // ── Transcript Components ──────────────────────────────────────────
 
 /// Shown only while the user has scrolled away from the live tail.
-private struct JumpToLatestButton: View {
-    let action: () -> Void
-
-    @State private var isHovered = false
-    @Environment(\.colorScheme) private var colorScheme
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 5) {
-                Image(systemName: "arrow.down")
-                    .font(.system(size: 9, weight: .bold))
-                Text("Jump to latest")
-                    .font(.system(size: 10, weight: .semibold, design: .rounded))
-            }
-            .foregroundStyle(.white)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
-            .background(
-                Capsule().fill(Color.accentColor.opacity(isHovered ? 1.0 : 0.88))
-            )
-            .overlay(
-                Capsule().stroke(Color.white.opacity(colorScheme == .light ? 0.4 : 0.16), lineWidth: 0.5)
-            )
-            .shadow(color: Color.black.opacity(0.18), radius: 6, x: 0, y: 3)
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .onHover { isHovered = $0 }
-        .animation(.easeOut(duration: 0.15), value: isHovered)
-        .accessibilityLabel("Scroll to the latest transcript")
-    }
-}
-
 // MARK: - Speaker identity
 
 /// Everything the transcript needs to know about who is talking, in one place,

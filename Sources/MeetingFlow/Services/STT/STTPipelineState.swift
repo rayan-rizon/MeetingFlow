@@ -74,15 +74,21 @@ final class STTPipelineState {
         lastTranscribedFrameCount = min(lastTranscribedFrameCount, speechFrames.count)
     }
 
+    /// `minNewSeconds` is the spacing *between* passes. Applying it to the first
+    /// pass of a segment as well made the opening caption wait for the longer of
+    /// the two gates: with Nova's 2.4s interval, nothing appeared for 2.4s of
+    /// speech even though 1.0s of audio was already enough to transcribe.
     func hasEnoughNewAudioForStreamingPartial(
         minTotalSeconds: Double,
         minNewSeconds: Double,
         sampleRate: Double
     ) -> Bool {
-        let newFrames = speechFrames.count - lastTranscribedFrameCount
-        let newSeconds = Double(newFrames) / sampleRate
         let totalAudioSeconds = Double(speechFrames.count) / sampleRate
-        return totalAudioSeconds >= minTotalSeconds && newSeconds >= minNewSeconds
+        guard totalAudioSeconds >= minTotalSeconds else { return false }
+        guard lastTranscribedFrameCount > 0 else { return true }
+
+        let newSeconds = Double(speechFrames.count - lastTranscribedFrameCount) / sampleRate
+        return newSeconds >= minNewSeconds
     }
 
     /// Keep the currently decoding partial alive and ask for one fresh pass as

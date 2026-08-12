@@ -4714,7 +4714,7 @@ public struct TranscriptionEnvelope {
     public var detectedLanguage: String
     /**
      * STT engine identifier. Must match the Swift `TranscriptionEngine` raw
-     * values: "whisper", "apple_dictation", "gpt4o_mini_transcribe" (Windows
+     * values: "whisper", "apple_dictation", "nova_3" (Windows
      * additionally uses free-form engine ids, e.g. "unknown").
      */
     public var engine: String
@@ -4738,7 +4738,7 @@ public struct TranscriptionEnvelope {
     public init(text: String, confidence: Float, detectedLanguage: String, 
         /**
          * STT engine identifier. Must match the Swift `TranscriptionEngine` raw
-         * values: "whisper", "apple_dictation", "gpt4o_mini_transcribe" (Windows
+         * values: "whisper", "apple_dictation", "nova_3" (Windows
          * additionally uses free-form engine ids, e.g. "unknown").
          */engine: String, isFinal: Bool, failureReason: String? = nil, 
         /**

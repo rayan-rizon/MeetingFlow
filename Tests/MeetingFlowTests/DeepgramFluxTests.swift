@@ -1,0 +1,205 @@
+import XCTest
+@testable import MeetingFlow
+
+/// Flux replaces the app's own end-of-turn detection with the model's, so the
+/// mapping from socket frames to turn events is the whole integration. A frame
+/// misread as a final commits a half-sentence; a frame not recognised at all
+/// produces silence.
+///
+/// Every payload below is a **verbatim capture** from a live
+/// `wss://api.deepgram.com/v2/listen` session, trimmed only for width. The first
+/// version of these tests was written from the shape the docs imply — events as
+/// the top-level `type` — and passed happily while the real integration
+/// transcribed nothing, because on the wire `type` is always `"TurnInfo"` and the
+/// event name lives in `event`. Invented fixtures test the mock, not the protocol.
+final class DeepgramFluxTests: XCTestCase {
+
+    private func event(_ json: String) -> DeepgramFluxEngine.Event? {
+        DeepgramFluxEngine.parse(Data(json.utf8))
+    }
+
+    /// The regression that made Flux silent: everything is wrapped in `TurnInfo`.
+    func testEventNameIsReadFromTheEventFieldNotTheFrameType() {
+        let captured = #"{"type":"TurnInfo","request_id":"019ff42a","event":"Update","turn_index":0,"audio_window_start":0.0,"audio_window_end":1.2,"transcript":"So how would you","words":[{"word":"So","confidence":1.0}],"end_of_turn_confidence":0.0053,"sequence_id":6}"#
+        XCTAssertEqual(event(captured), .draft("So how would you"))
+
+        // The shape the docs read like, and which the first implementation
+        // matched, must not be what the parser keys on.
+        XCTAssertNil(event(#"{"type":"Update","transcript":"So how would you"}"#))
+    }
+
+    func testStartOfTurnIsRecognised() {
+        let captured = #"{"type":"TurnInfo","request_id":"019ff42a","event":"StartOfTurn","turn_index":0,"audio_window_start":0.0,"audio_window_end":0.96,"transcript":"So how","words":[],"end_of_turn_confidence":0.0053,"sequence_id":7}"#
+        XCTAssertEqual(event(captured), .turnStarted)
+    }
+
+    /// An eager end is a hint the turn *may* be over, used to start generating
+    /// early. Only the real end is safe to write into history, so the two must
+    /// stay distinguishable even though they carry identical text.
+    func testEagerEndIsDistinctFromTurnEnd() {
+        let eager = #"{"type":"TurnInfo","event":"EagerEndOfTurn","turn_index":0,"transcript":"So how would you scale the system to a million concurrent users?","end_of_turn_confidence":0.7002}"#
+        let final = #"{"type":"TurnInfo","event":"EndOfTurn","turn_index":0,"transcript":"So how would you scale the system to a million concurrent users?","end_of_turn_confidence":0.7002}"#
+
+        XCTAssertEqual(
+            event(eager),
+            .eagerEnd("So how would you scale the system to a million concurrent users?")
+        )
+        guard case .turnEnded(let text, _)? = event(final) else {
+            return XCTFail("Expected a turn-end event")
+        }
+        XCTAssertEqual(text, "So how would you scale the system to a million concurrent users?")
+    }
+
+    /// `end_of_turn_confidence` answers "has the speaker finished?", not "are
+    /// these the right words". Passing it off as transcription confidence was
+    /// actively harmful: speaker attribution treats low confidence as evidence of
+    /// microphone bleed, so a turn that merely ended ambiguously got relabelled
+    /// as the other person.
+    func testEndOfTurnConfidenceIsNotUsedAsTranscriptionConfidence() {
+        let ambiguousEnding = #"{"type":"TurnInfo","event":"EndOfTurn","transcript":"okay sure","end_of_turn_confidence":0.12}"#
+        guard case .turnEnded(_, let confidence)? = event(ambiguousEnding) else {
+            return XCTFail("Expected a turn-end event")
+        }
+        XCTAssertGreaterThan(
+            confidence,
+            0.5,
+            "An uncertain turn boundary must not be reported as uncertain words"
+        )
+    }
+
+    /// Word-level confidence is the real signal, and is preferred when present.
+    func testWordConfidenceIsAveragedWhenAvailable() {
+        let withWords = #"{"type":"TurnInfo","event":"EndOfTurn","transcript":"yes","end_of_turn_confidence":0.9,"words":[{"word":"yes","confidence":0.4},{"word":"no","confidence":0.6}]}"#
+        guard case .turnEnded(_, let confidence)? = event(withWords) else {
+            return XCTFail("Expected a turn-end event")
+        }
+        XCTAssertEqual(Double(confidence), 0.5, accuracy: 0.0001)
+    }
+
+    func testTurnResumedIsSurfacedSoAnEagerEndCanBeWithdrawn() {
+        XCTAssertEqual(event(#"{"type":"TurnInfo","event":"TurnResumed","turn_index":0}"#), .turnResumed)
+    }
+
+    /// Flux opens a turn with several empty-transcript `Update` frames while it
+    /// accumulates audio. Emitting drafts for those would blank the live row on
+    /// every turn.
+    func testEmptyAndNonTranscriptFramesAreIgnored() {
+        let emptyUpdate = #"{"type":"TurnInfo","event":"Update","turn_index":0,"audio_window_end":0.24,"transcript":"","words":[],"end_of_turn_confidence":0.5718}"#
+        XCTAssertNil(event(emptyUpdate))
+        XCTAssertNil(event(#"{"type":"TurnInfo","event":"SomeFutureEvent","transcript":"x"}"#))
+        XCTAssertNil(event("not json"))
+    }
+
+    func testTranscriptFallsBackToTheWordList() {
+        XCTAssertEqual(
+            event(#"{"type":"TurnInfo","event":"Update","words":[{"word":"tell"},{"word":"me"}]}"#),
+            .draft("tell me")
+        )
+    }
+
+    /// English gets the dedicated model; everything else the app supports rides
+    /// the multilingual one, which covers fewer languages than Nova-3.
+    func testModelSelectionFollowsTheMeetingLanguage() {
+        XCTAssertEqual(DeepgramFluxEngine.model(for: "en"), "flux-general-en")
+        XCTAssertEqual(DeepgramFluxEngine.model(for: "en-US"), "flux-general-en")
+        XCTAssertEqual(DeepgramFluxEngine.model(for: "bn"), "flux-general-multi")
+    }
+
+    /// Only a streaming engine reports its own turn boundaries; the batch ones
+    /// depend on the local VAD hangover, which is the delay Flux removes.
+    func testOnlyFluxDetectsEndOfTurn() {
+        XCTAssertTrue(TranscriptionEngine.deepgramFlux.detectsEndOfTurn)
+        for engine in [TranscriptionEngine.whisper, .appleDictation, .nova3] {
+            XCTAssertFalse(engine.detectsEndOfTurn, "\(engine.rawValue) has no turn detection")
+        }
+    }
+
+
+    // MARK: - Connection parameters
+
+    /// The bug that made Flux transcribe nothing for English meetings.
+    ///
+    /// Deepgram rejects the request outright:
+    ///     HTTP 400 — `language_hint` is only supported on the flux-general-multi model.
+    /// The socket never opens, so this is not a parameter the server quietly
+    /// ignores — sending it is total failure.
+    func testLanguageHintIsOmittedForTheEnglishModel() {
+        let items = DeepgramFluxEngine.queryItems(languageHint: "en")
+        let names = items.map(\.name)
+
+        XCTAssertFalse(names.contains("language_hint"), "flux-general-en rejects language_hint")
+        XCTAssertEqual(items.first(where: { $0.name == "model" })?.value, "flux-general-en")
+        XCTAssertEqual(items.first(where: { $0.name == "encoding" })?.value, "linear16")
+        XCTAssertEqual(items.first(where: { $0.name == "sample_rate" })?.value, "16000")
+    }
+
+    /// It is required on the multilingual model, which is the only place it is valid.
+    func testLanguageHintIsSentForTheMultilingualModel() {
+        let items = DeepgramFluxEngine.queryItems(languageHint: "bn")
+
+        XCTAssertEqual(items.first(where: { $0.name == "model" })?.value, "flux-general-multi")
+        XCTAssertEqual(items.first(where: { $0.name == "language_hint" })?.value, "bn")
+    }
+
+    /// Locale tags must normalise, or "en-US" would select the multilingual model
+    /// and send a hint the English model would have rejected.
+    func testLocaleTaggedEnglishStillSelectsTheEnglishModel() {
+        let items = DeepgramFluxEngine.queryItems(languageHint: "en-US")
+        XCTAssertEqual(items.first(where: { $0.name == "model" })?.value, "flux-general-en")
+        XCTAssertFalse(items.map(\.name).contains("language_hint"))
+    }
+
+    // MARK: - Connection lifecycle
+
+    /// `resume()` returns immediately whether or not the handshake succeeds, so
+    /// the `Connected` frame is the only trustworthy readiness signal. Without
+    /// it, a rejected request looked connected while audio went nowhere and the
+    /// batch fallback stayed disabled.
+    func testConnectedFrameIsSurfacedAsAReadinessSignal() {
+        XCTAssertEqual(
+            event(#"{"type":"Connected","request_id":"019ff42a","sequence_id":0}"#),
+            .connected
+        )
+    }
+
+
+    // MARK: - Silence pump
+
+    /// Flux ends a turn by *hearing* silence. If the stream stops it waits
+    /// indefinitely rather than timing out — measured against the live API, a
+    /// stopped stream produced no `EndOfTurn` at all after 12 seconds, while
+    /// streaming silence produced one in about a second. The app stalls its own
+    /// stream routinely (microphone bleed suppression, and ScreenCaptureKit
+    /// delivering nothing while the captured app is quiet), so the gap has to be
+    /// filled or those turns never finalise.
+    func testPumpIsSafeWithNoSocketOpen() {
+        // Never connected: must be an inert no-op rather than a crash, because
+        // the pump ticks on a timer independent of connection state.
+        DeepgramFluxEngine.microphone.pumpSilenceIfStalled()
+        DeepgramFluxEngine.systemAudio.pumpSilenceIfStalled()
+    }
+
+    /// The pump must not race normally-arriving audio. Its threshold sits above
+    /// one capture chunk so a chunk that is merely on time always wins, and the
+    /// pump only covers a genuine stall.
+    func testStallThresholdLeavesRoomForANormalChunk() {
+        let threshold = AppConfig.audioChunkDuration * 1.5
+
+        XCTAssertGreaterThan(
+            threshold,
+            AppConfig.audioChunkDuration,
+            "A chunk arriving on schedule must never be pre-empted by injected silence"
+        )
+        XCTAssertLessThan(
+            threshold,
+            1.0,
+            "A stall has to be covered well inside Flux's end-of-turn window"
+        )
+    }
+
+    func testEachCaptureSourceGetsItsOwnSocket() {
+        XCTAssertTrue(STTService.fluxEngine(for: .microphone) === DeepgramFluxEngine.microphone)
+        XCTAssertTrue(STTService.fluxEngine(for: .systemAudio) === DeepgramFluxEngine.systemAudio)
+        XCTAssertFalse(STTService.fluxEngine(for: .microphone) === STTService.fluxEngine(for: .systemAudio))
+    }
+}

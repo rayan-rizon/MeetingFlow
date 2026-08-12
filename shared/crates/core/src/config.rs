@@ -20,6 +20,15 @@ impl AppConfig {
     pub const VAD_THRESHOLD: f32 = 0.015;
     /// VAD silence hangover in milliseconds.
     pub const VAD_SILENCE_HANGOVER_MS: i32 = 1200;
+    /// Ceiling on the adaptive silence hangover, in milliseconds.
+    ///
+    /// The adaptive rule below stretches the hangover to 2x for long utterances.
+    /// On the system-audio pipeline (1400ms base) that reached 3.0s of pure dead
+    /// air after the speaker stopped, before the transcript was even sent for
+    /// finalization — the single largest term in a live assistant's
+    /// question-ends-to-answer-starts latency. Jitter gaps in conferencing audio
+    /// are 200-500ms, so 1.8s still absorbs them with wide margin.
+    pub const MAX_VAD_SILENCE_HANGOVER_MS: i32 = 1800;
     /// VAD speech onset in milliseconds.
     pub const VAD_SPEECH_ONSET_MS: i32 = 100;
     /// Turn commit delay for local engines (seconds).

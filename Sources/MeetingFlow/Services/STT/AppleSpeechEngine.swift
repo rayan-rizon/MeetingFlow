@@ -29,10 +29,37 @@ public actor AppleSpeechEngine {
 
     public private(set) var isLoaded: Bool = false
     public private(set) var isTranscribing: Bool = false
-    
-    private let speechRecognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
+
+    private var configuredLanguageCode: String = "en"
+    private var speechRecognizer: SFSpeechRecognizer? = SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
     private var activeTask: Task<TranscriptionResult, Error>?
-    
+
+    /// The open request for the current continuous draft session, if any.
+    /// See `beginStreamingSegment()`.
+    /// Held outside actor isolation so audio can be appended synchronously and
+    /// therefore *in order*. Appending via `Task { await ... }` per chunk had no
+    /// ordering guarantee, and a recognizer fed shuffled 300ms frames produces
+    /// late or wrong text. `SFSpeechAudioBufferRecognitionRequest.append` is
+    /// safe to call from any thread.
+    private let streamingBox = StreamingBox()
+    private var streamingTask: SFSpeechRecognitionTask?
+
+    private final class StreamingBox: @unchecked Sendable {
+        private let lock = NSLock()
+        private var request: SFSpeechAudioBufferRecognitionRequest?
+
+        func set(_ value: SFSpeechAudioBufferRecognitionRequest?) {
+            lock.lock(); defer { lock.unlock() }
+            request = value
+        }
+
+        var current: SFSpeechAudioBufferRecognitionRequest? {
+            lock.lock(); defer { lock.unlock() }
+            return request
+        }
+    }
+
+
     /// Called on the main actor with each partial (in-flight) transcription result.
     /// Set by STTService to forward partials into `partialTranscript`.
     private var onPartial: (@Sendable (String) -> Void)?
@@ -82,6 +109,90 @@ public actor AppleSpeechEngine {
     public static let shared = microphone
     private init() {}
 
+    // MARK: - Locale
+
+    /// The recognizer has to speak the meeting's language. Pinned to `en-US`, it
+    /// answers Bengali or Hindi speech with confident English nonsense — and
+    /// because the reported language code is a genuine one, `TranscriptLanguagePolicy`
+    /// has no reason to reject it. Resolving the locale up front is what makes
+    /// this engine safe to use as a live draft lane for non-English meetings.
+    nonisolated static func bestLocale(for languageCode: String) -> Locale? {
+        let code = TranscriptLanguagePolicy.normalize(languageCode)
+        guard !code.isEmpty else { return nil }
+
+        let matches = SFSpeechRecognizer.supportedLocales().filter {
+            $0.identifier == code || $0.identifier.hasPrefix("\(code)-") || $0.identifier.hasPrefix("\(code)_")
+        }
+        guard !matches.isEmpty else { return nil }
+
+        if let region = Locale.current.region?.identifier,
+           let regional = matches.first(where: { $0.identifier == "\(code)-\(region)" }) {
+            return regional
+        }
+        return matches.first(where: { $0.identifier == code })
+            ?? matches.min(by: { $0.identifier < $1.identifier })
+    }
+
+    /// Whether an on-device draft lane can run right now for `languageCode`.
+    ///
+    /// On-device is the whole point: a server-backed recognizer would add the
+    /// network round-trip this lane exists to avoid, and would ship meeting audio
+    /// to a second vendor.
+    /// Whether the user has granted Speech Recognition. Exposed so callers can
+    /// tell "permission missing" (actionable by the user) apart from "no model
+    /// for this language" (not actionable) without importing `Speech`.
+    nonisolated static var isAuthorized: Bool {
+        SFSpeechRecognizer.authorizationStatus() == .authorized
+    }
+
+    nonisolated static func isDraftLaneAvailable(languageCode: String) -> Bool {
+        guard SFSpeechRecognizer.authorizationStatus() == .authorized else { return false }
+        guard let locale = bestLocale(for: languageCode),
+              let recognizer = SFSpeechRecognizer(locale: locale) else { return false }
+        return recognizer.isAvailable && recognizer.supportsOnDeviceRecognition
+    }
+
+    /// Why the draft lane is unavailable, for the log. The three causes need
+    /// different fixes — grant a permission, pick a supported language, or wait
+    /// for macOS to finish fetching an on-device model — so they must be
+    /// distinguishable after the fact.
+    nonisolated static var authorizationStateDescription: String {
+        switch SFSpeechRecognizer.authorizationStatus() {
+        case .authorized:
+            guard let locale = bestLocale(for: WhisperModelResolver.currentLanguageCode()) else {
+                return "authorized, but no recognizer for this meeting language"
+            }
+            guard let recognizer = SFSpeechRecognizer(locale: locale) else {
+                return "authorized, but \(locale.identifier) failed to initialise"
+            }
+            if !recognizer.isAvailable { return "authorized, but \(locale.identifier) is unavailable right now" }
+            if !recognizer.supportsOnDeviceRecognition {
+                return "authorized, but \(locale.identifier) has no on-device model installed"
+            }
+            return "authorized"
+        case .denied: return "denied — enable Speech Recognition in System Settings → Privacy & Security"
+        case .restricted: return "restricted by policy"
+        case .notDetermined: return "not yet requested"
+        @unknown default: return "unknown"
+        }
+    }
+
+    /// Point this lane at the meeting's language. Cheap and idempotent, so
+    /// callers can call it before every pass without tracking the last value.
+    public func configure(languageCode: String) {
+        let normalized = TranscriptLanguagePolicy.normalize(languageCode)
+        guard !normalized.isEmpty else { return }
+        guard normalized != configuredLanguageCode || speechRecognizer == nil else { return }
+        guard let locale = Self.bestLocale(for: normalized) else {
+            AppLogger.stt.warning("AppleSpeechEngine has no recognizer for \(normalized, privacy: .public) — keeping \(self.configuredLanguageCode, privacy: .public)")
+            return
+        }
+
+        configuredLanguageCode = normalized
+        speechRecognizer = SFSpeechRecognizer(locale: locale)
+        AppLogger.stt.info("AppleSpeechEngine locale set to \(locale.identifier, privacy: .public)")
+    }
+
     // MARK: - Setup
 
     /// Request permissions and prepare the engine.
@@ -110,6 +221,85 @@ public actor AppleSpeechEngine {
         @unknown default:
             throw AppError.audioPermissionDenied
         }
+    }
+
+    // MARK: - Continuous Draft Session
+
+    /// A genuinely continuous live-caption session for one speech segment.
+    ///
+    /// `transcribe(_:supersedeActive:)` below is a **batch** call: each
+    /// invocation submits a fixed buffer, gets one recognition pass, and is
+    /// done. Driving live captions by calling it every ~300ms on an
+    /// ever-growing window (as the outer polling loop originally did for every
+    /// engine) means re-submitting up to `maxPartialAudioSeconds` of audio as a
+    /// brand-new request several times a second — the recognizer redoes
+    /// work it already did on the last tick, and the growing resubmission
+    /// itself gets slower as the segment goes on. That is what "still slow"
+    /// was: routing the on-device engine through cloud/Whisper's batch-polling
+    /// shape instead of using Apple Speech the way it is built to run.
+    ///
+    /// This keeps ONE request open for the whole segment and only ever
+    /// *appends* the newest audio to it, so the recognizer decodes
+    /// incrementally and partials arrive continuously — not as a burst every
+    /// time a bigger batch happens to finish. STTService owns segment
+    /// lifetime: begin on VAD speech-start, append on every audio chunk, end
+    /// on VAD speech-end.
+    public func beginStreamingSegment() {
+        endStreamingSegment()
+
+        guard isLoaded, let recognizer = speechRecognizer, recognizer.isAvailable else {
+            AppLogger.stt.warning("AppleSpeechEngine: cannot start a live draft session — recognizer unavailable")
+            return
+        }
+
+        let request = SFSpeechAudioBufferRecognitionRequest()
+        request.shouldReportPartialResults = true
+        request.requiresOnDeviceRecognition = recognizer.supportsOnDeviceRecognition
+
+        let capturedOnPartial = self.onPartial
+        streamingBox.set(request)
+        streamingTask = recognizer.recognitionTask(with: request) { result, error in
+            // The committed final for this segment comes from Nova/Whisper, not
+            // this session — it exists purely to keep the live row moving, so a
+            // late or empty final here is simply ignored. Errors are logged,
+            // though: a lane that silently stops drafting looks exactly like the
+            // engine being slow, and that is not a diagnosis anyone can act on.
+            if let error {
+                let nsError = error as NSError
+                // `kAFAssistantErrorDomain 1101/216` is the routine "no speech in
+                // this buffer" family, not a broken lane.
+                if nsError.domain != "kAFAssistantErrorDomain" {
+                    AppLogger.stt.warning("Live draft session ended with error: \(error.localizedDescription, privacy: .public)")
+                }
+                return
+            }
+            guard let result, !result.isFinal else { return }
+            let text = result.bestTranscription.formattedString
+            guard !text.isEmpty else { return }
+            capturedOnPartial?(text)
+        }
+    }
+
+    /// Feed the newest slice of a segment's audio into the open draft session.
+    ///
+    /// Opens one on demand if none exists. The flag that decides whether to draft
+    /// locally is resolved asynchronously at meeting start, so the first speech
+    /// segment can begin before it lands — and then every append for that whole
+    /// segment landed on no session and was dropped, which showed up as a turn
+    /// with no live text at all until its cloud final arrived.
+    public nonisolated func appendStreamingAudio(_ samples: [Float]) {
+        guard !samples.isEmpty,
+              let request = streamingBox.current,
+              let buffer = Self.pcmBuffer(from: samples) else { return }
+        request.append(buffer)
+    }
+
+    /// End the current draft session. Safe to call with no session open.
+    public func endStreamingSegment() {
+        streamingBox.current?.endAudio()
+        streamingTask?.cancel()
+        streamingBox.set(nil)
+        streamingTask = nil
     }
 
     // MARK: - Transcription
@@ -163,47 +353,30 @@ public actor AppleSpeechEngine {
         }
 
         let start = Date()
-        
-        // Convert Float32 array (16kHz mono) to AVAudioPCMBuffer
-        let format = AVAudioFormat(commonFormat: .pcmFormatFloat32,
-                                   sampleRate: 16000,
-                                   channels: 1,
-                                   interleaved: false)!
-        
-        let frameCount = AVAudioFrameCount(samples.count)
-        guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frameCount) else {
+
+        guard let buffer = Self.pcmBuffer(from: samples) else {
             throw AppError.transcriptionFailed(reason: "Failed to create AVAudioPCMBuffer")
         }
-        
-        buffer.frameLength = frameCount
-        
-        // Copy the samples into the buffer
-        if let channelData = buffer.floatChannelData?[0] {
-            samples.withUnsafeBufferPointer { srcPtr in
-                if let baseAddress = srcPtr.baseAddress {
-                    channelData.update(from: baseAddress, count: samples.count)
-                }
-            }
-        }
-        
+
         let request = SFSpeechAudioBufferRecognitionRequest()
         // ── Enable streaming partials for real-time word-by-word display ──
         // Each interim hypothesis is forwarded via onPartial to STTService,
         // allowing the user to see words as Apple Speech processes them.
         request.shouldReportPartialResults = true
-        
-        // Enable on-device recognition (Apple Silicon) — avoids sending audio to Apple servers
-        // and dramatically reduces latency (no network round-trip for partials).
-        if #available(macOS 13, *) {
-            request.requiresOnDeviceRecognition = true
-        }
+
+        // On-device recognition avoids sending audio to Apple's servers and drops
+        // the network round-trip for partials. Demanding it from a locale that has
+        // no local model, though, fails the whole request — so ask only when this
+        // recognizer actually supports it.
+        request.requiresOnDeviceRecognition = recognizer.supportsOnDeviceRecognition
 
         request.append(buffer)
         request.endAudio()
         
-        // Capture the partial callback now (on actor) to avoid re-accessing self
-        // from the non-isolated recognition callback closure.
+        // Capture the partial callback and language now (on actor) to avoid
+        // re-accessing self from the non-isolated recognition callback closure.
         let capturedOnPartial = self.onPartial
+        let language = self.configuredLanguageCode
 
         return try await withCheckedThrowingContinuation { continuation in
             let wrapper = ContinuationWrapper(continuation)
@@ -226,7 +399,7 @@ public actor AppleSpeechEngine {
                         wrapper.resume(returning: TranscriptionResult(
                             text: text,
                             confidence: text.isEmpty ? 0 : 0.80,
-                            detectedLanguage: "en",
+                            detectedLanguage: language,
                             isFinal: true,
                             latencyMs: elapsed
                         ))
@@ -276,8 +449,37 @@ public actor AppleSpeechEngine {
         }
     }
     
+    // MARK: - Audio Conversion
+
+    /// 16kHz mono Float32 samples → AVAudioPCMBuffer. Shared by the batch path
+    /// and the continuous draft session so both feed the recognizer identically.
+    private static func pcmBuffer(from samples: [Float]) -> AVAudioPCMBuffer? {
+        guard !samples.isEmpty else { return nil }
+
+        let format = AVAudioFormat(
+            commonFormat: .pcmFormatFloat32,
+            sampleRate: 16000,
+            channels: 1,
+            interleaved: false
+        )!
+
+        let frameCount = AVAudioFrameCount(samples.count)
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frameCount) else { return nil }
+        buffer.frameLength = frameCount
+
+        if let channelData = buffer.floatChannelData?[0] {
+            samples.withUnsafeBufferPointer { srcPtr in
+                if let baseAddress = srcPtr.baseAddress {
+                    channelData.update(from: baseAddress, count: samples.count)
+                }
+            }
+        }
+
+        return buffer
+    }
+
     // MARK: - Model Management
-    
+
     public func unload() {
         isLoaded = false
         onPartial = nil

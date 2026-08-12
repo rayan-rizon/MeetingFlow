@@ -125,12 +125,14 @@ public enum TranscriptionEngine: String, CaseIterable, Sendable {
     case whisper = "whisper"
     case appleDictation = "apple_dictation"
     case nova3 = "nova_3"
-    
+    case deepgramFlux = "deepgram_flux"
+
     public var displayName: String {
         switch self {
         case .whisper: return "Local Whisper Model"
         case .appleDictation: return "Apple System Dictation"
         case .nova3: return "Deepgram Nova-3"
+        case .deepgramFlux: return "Deepgram Flux (Live)"
         }
     }
 
@@ -142,7 +144,19 @@ public enum TranscriptionEngine: String, CaseIterable, Sendable {
             return "Zero-download built-in macOS dictation. Highly efficient, but may struggle with deep technical jargon."
         case .nova3:
             return "Fast cloud transcription through OpenRouter. Uses Deepgram Nova-3 for accurate final text."
+        case .deepgramFlux:
+            return "Streaming transcription with built-in end-of-turn detection. Lowest delay between a question ending and an answer starting."
         }
+    }
+
+    /// Whether the engine detects end-of-turn itself.
+    ///
+    /// The batch engines cannot: the app has to wait out its own VAD silence
+    /// hangover before it even sends the audio, which is the largest fixed delay
+    /// in the pipeline. A streaming engine reports the turn boundary directly,
+    /// so that wait disappears rather than being tuned down.
+    public var detectsEndOfTurn: Bool {
+        self == .deepgramFlux
     }
 
     public var expectedLatencyMs: Int {
@@ -150,6 +164,7 @@ public enum TranscriptionEngine: String, CaseIterable, Sendable {
         case .whisper: return 130
         case .appleDictation: return 50
         case .nova3: return 300
+        case .deepgramFlux: return 260
         }
     }
 
@@ -158,6 +173,9 @@ public enum TranscriptionEngine: String, CaseIterable, Sendable {
         case .whisper: return 0.89
         case .appleDictation: return 0.90
         case .nova3: return 0.98
+        // Deepgram documents Flux as matching Nova-3's word error rate; it trades
+        // features (diarization, smart formatting) for turn detection, not accuracy.
+        case .deepgramFlux: return 0.98
         }
     }
 }

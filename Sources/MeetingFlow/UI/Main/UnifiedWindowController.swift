@@ -489,7 +489,13 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
 }
 
 enum OverlayWindowLayout {
-    static let barHeight: CGFloat = 56
+    /// The bar's tallest row is the 36pt logo/settings-icon hit target, plus
+    /// `ControlBarView`'s own 4pt top/bottom padding — 44pt total. The native
+    /// panel is locked to exactly this height (`lockPanelSize`), and
+    /// `UnifiedView` top-aligns its content, so any excess here is not
+    /// absorbed anywhere — it shows up as visible empty glass below the row
+    /// of buttons. This was previously 56, 12pt taller than the bar ever drew.
+    static let barHeight: CGFloat = 44
     static let minimizedBarHeight: CGFloat = 36
     static let minimizedWidth: CGFloat = 96
     static let bannerHeight: CGFloat = 64
@@ -510,11 +516,17 @@ enum OverlayWindowLayout {
         visibleBarHeight(isMinimized: isMinimized) + (hasBanner ? bannerHeight : 0)
     }
 
-    /// The real AppKit panel may expand only for visible transcript or report
-    /// content. A delayed mirrored report flag left an empty transparent panel
-    /// over other applications after the report had disappeared.
+    /// The panel may never be taller than what `UnifiedView` actually draws, and
+    /// `UnifiedView` draws the expanded surface only while the transcript is
+    /// visible — a report included, since it renders inside `OverlayView`.
+    ///
+    /// Expanding on `hasReport` alone is what produced the invisible window: stop
+    /// the meeting and the report publisher and `stopAudioPipeline`'s hide request
+    /// both land on the main run loop, so the hide could win. SwiftUI then drew
+    /// only the 56pt bar while the panel stayed 640pt tall, and every click in the
+    /// transparent remainder was swallowed instead of reaching the app below.
     static func shouldExpand(transcriptVisible: Bool, hasReport: Bool) -> Bool {
-        transcriptVisible || hasReport
+        transcriptVisible
     }
 
     static func preferredWidth(saved: Double) -> CGFloat {
@@ -541,7 +553,12 @@ enum OverlayWindowLayout {
         let width = min(max(barFrame.width, minWidth), min(maxWidth, visibleFrame.width))
         let top = min(barFrame.maxY, visibleFrame.maxY - screenMargin)
         let originY = max(visibleFrame.minY + screenMargin, top - fittedHeight)
-        let originX = min(max(barFrame.minX, visibleFrame.minX), visibleFrame.maxX - width)
+        // Centre on the bar rather than pinning its leading edge. Now that the
+        // collapsed pill is narrower than the expanded panel, left-anchoring made
+        // the transcript unfold sideways off one edge of the bar; `collapsedFrame`
+        // already preserves the centre, so matching it here keeps expand and
+        // collapse symmetric. Identical to the old behaviour at equal widths.
+        let originX = min(max(barFrame.midX - width / 2, visibleFrame.minX), visibleFrame.maxX - width)
         return NSRect(x: originX, y: originY, width: width, height: fittedHeight)
     }
 

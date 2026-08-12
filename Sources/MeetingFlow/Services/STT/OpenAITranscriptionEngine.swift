@@ -20,11 +20,13 @@ public actor OpenAITranscriptionEngine {
 
     // MARK: - URLSession
 
-    private lazy var session: URLSession = {
+    /// `nonisolated` so a request never has to acquire the actor. `URLSession` is
+    /// thread-safe and each call is independent.
+    private nonisolated let session: URLSession = {
         let config = URLSessionConfiguration.default
         config.timeoutIntervalForRequest = AppConfig.openAITranscriptionTimeout
         config.timeoutIntervalForResource = AppConfig.openAITranscriptionTimeout * 2
-        config.httpMaximumConnectionsPerHost = 3
+        config.httpMaximumConnectionsPerHost = 6
         config.waitsForConnectivity = true
         config.tlsMinimumSupportedProtocolVersion = .TLSv13
         return URLSession(configuration: config)
@@ -33,25 +35,34 @@ public actor OpenAITranscriptionEngine {
     // MARK: - Transcription
 
     /// Transcribe a batch of 16kHz mono PCM float32 samples.
+    ///
+    /// **Deliberately `nonisolated`.** This used to be an actor-isolated method,
+    /// on the reasoning that "the actor already serializes access" — but
+    /// serialization is precisely the wrong property here. Live captions and the
+    /// committed final are separate requests against the same engine, so every
+    /// final had to wait for all in-flight partials to finish first. At roughly a
+    /// second per round trip that turned a ~1.1s transcription into many seconds
+    /// of queueing, and raising the partial budget made it proportionally worse.
+    ///
+    /// The requests are independent HTTP calls with no shared mutable state, so
+    /// there is nothing for the actor to protect. Ordering is the caller's
+    /// concern: `STTService` already sequences finals and supersedes stale
+    /// partials by generation number.
+    ///
     /// - Parameters:
     ///   - samples: Raw audio samples (at least 0.3s recommended).
-    ///   - isFinal: Whether this is a final transcription (unused for API but kept for interface consistency).
+    ///   - isFinal: Whether this is a final transcription.
     /// - Returns: `TranscriptionResult` with text, confidence, and language.
     /// - Throws: `AppError` for various failure conditions.
-    public func transcribe(_ samples: [Float], isFinal: Bool = true) async throws -> TranscriptionResult {
+    public nonisolated func transcribe(_ samples: [Float], isFinal: Bool = true) async throws -> TranscriptionResult {
         guard !samples.isEmpty else {
             return TranscriptionResult(text: "", confidence: 0, isFinal: isFinal)
         }
-        
-        // Direct call — the actor already serializes access.
-        // No need for Task wrapping; callers manage cancellation at the pipeline level.
+
         return try await performTranscription(samples, isFinal: isFinal)
     }
-    
-    private func performTranscription(_ samples: [Float], isFinal: Bool) async throws -> TranscriptionResult {
-        isTranscribing = true
-        defer { isTranscribing = false }
-        
+
+    private nonisolated func performTranscription(_ samples: [Float], isFinal: Bool) async throws -> TranscriptionResult {
         let start = Date()
         
         // ── Bound Audio Length ──
@@ -70,19 +81,29 @@ public actor OpenAITranscriptionEngine {
             throw AppError.invalidAPIKey
         }
 
-        // Wait for subscription data on first use (max 3s timeout)
+        // Wait for subscription data on first use.
+        //
+        // This is on the critical path between "speaker stopped talking" and
+        // "answer starts generating", so a 3s ceiling was far too generous: it
+        // could triple the perceived latency of the first question of a meeting
+        // to protect a quota the proxy re-checks server-side anyway. Wait briefly
+        // for a definitive local answer, then proceed and let the server decide.
         if await !SubscriptionService.shared.hasLoadedInitialData {
-            for _ in 0..<30 {
-                try await Task.sleep(for: .milliseconds(100))
+            for _ in 0..<Int(AppConfig.subscriptionReadinessWaitSeconds / 0.05) {
+                try await Task.sleep(for: .milliseconds(50))
                 if await SubscriptionService.shared.hasLoadedInitialData { break }
             }
         }
 
-        guard await SubscriptionService.shared.canStartBillableRequest else {
-            throw AppError.rateLimitExceeded(
-                retryAfter: 60,
-                message: "Monthly transcription usage exhausted for the current plan."
-            )
+        // Only refuse locally once we actually know the quota is exhausted. An
+        // unloaded subscription is not a "no".
+        if await SubscriptionService.shared.hasLoadedInitialData {
+            guard await SubscriptionService.shared.canStartBillableRequest else {
+                throw AppError.rateLimitExceeded(
+                    retryAfter: 60,
+                    message: "Monthly transcription usage exhausted for the current plan."
+                )
+            }
         }
 
         // Optimistically track credits locally before server confirms.
@@ -162,17 +183,20 @@ public actor OpenAITranscriptionEngine {
 
     /// Convert Float32 samples (16kHz mono) to WAV Data.
     /// WAV format: 44-byte header + PCM data
-    private func floatSamplesToWAVData(_ samples: [Float]) -> Data {
+    private nonisolated func floatSamplesToWAVData(_ samples: [Float]) -> Data {
         let sampleRate: UInt32 = 16000
         let numChannels: UInt16 = 1
         let bitsPerSample: UInt16 = 16
 
-        var pcmData = Data(capacity: samples.count * 2)
-        for sample in samples {
-            let clamped = max(-1.0, min(1.0, sample))
-            var int16 = Int16(clamped * Float(Int16.max))
-            pcmData.append(Data(bytes: &int16, count: 2))
+        // One bulk copy out of a preallocated buffer. Appending a 2-byte `Data`
+        // per sample allocated and grew 240k times for a 15s window, on the
+        // critical path between the speaker stopping and the request going out.
+        var pcm = [Int16](repeating: 0, count: samples.count)
+        for index in samples.indices {
+            let clamped = max(-1.0, min(1.0, samples[index]))
+            pcm[index] = Int16(clamped * Float(Int16.max)).littleEndian
         }
+        let pcmData = pcm.withUnsafeBufferPointer { Data(buffer: $0) }
 
         let dataSize = UInt32(pcmData.count)
         let fileSize = 36 + dataSize
@@ -195,11 +219,11 @@ public actor OpenAITranscriptionEngine {
         return header + pcmData
     }
 
-    private func uInt32LE(_ value: UInt32) -> Data {
+    private nonisolated func uInt32LE(_ value: UInt32) -> Data {
         var val = value.littleEndian
         return Data(bytes: &val, count: 4)
     }
-    private func uInt16LE(_ value: UInt16) -> Data {
+    private nonisolated func uInt16LE(_ value: UInt16) -> Data {
         var val = value.littleEndian
         return Data(bytes: &val, count: 2)
     }
@@ -208,7 +232,7 @@ public actor OpenAITranscriptionEngine {
 
     /// Build a request to the Supabase ai-proxy Edge Function for OpenRouter STT.
     /// The proxy holds the OpenRouter key and forwards the WAV payload.
-    private func buildProxyRequest(audioData: Data, token: String, model: String, durationSec: TimeInterval) throws -> URLRequest {
+    private nonisolated func buildProxyRequest(audioData: Data, token: String, model: String, durationSec: TimeInterval) throws -> URLRequest {
         let url = SupabaseService.proxyURL
 
         var request = URLRequest(url: url)
@@ -238,7 +262,7 @@ public actor OpenAITranscriptionEngine {
 
     // MARK: - Response Parser
 
-    private func parseResponse(_ data: Data, isFinal: Bool, startTime: Date) throws -> TranscriptionResult {
+    private nonisolated func parseResponse(_ data: Data, isFinal: Bool, startTime: Date) throws -> TranscriptionResult {
         // Try structured response first
         if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
             // Check for error response
@@ -279,7 +303,7 @@ public actor OpenAITranscriptionEngine {
 
     // MARK: - HTTP Validation
 
-    private func validateHTTPResponse(_ response: HTTPURLResponse, data: Data) throws {
+    private nonisolated func validateHTTPResponse(_ response: HTTPURLResponse, data: Data) throws {
         switch response.statusCode {
         case 200..<300:
             return

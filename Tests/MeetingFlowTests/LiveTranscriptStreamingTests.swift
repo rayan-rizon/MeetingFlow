@@ -157,7 +157,9 @@ final class LiveTranscriptStreamingTests: XCTestCase {
         inFlight.cancel()
     }
 
-    func testNovaOnlineCaptionPolicyIsBoundedPerSpeechSegment() {
+    /// The cloud cadence is the fallback for languages with no on-device
+    /// recognizer. It stays bounded because every pass is a billed request.
+    func testNovaCloudFallbackCaptionPolicyIsBoundedPerSpeechSegment() {
         let policy = STTService.streamingPartialPolicy(for: .nova3)
 
         XCTAssertEqual(policy.minimumAudioSeconds, AppConfig.onlineNovaPartialMinimumAudioSeconds)
@@ -167,6 +169,79 @@ final class LiveTranscriptStreamingTests: XCTestCase {
             policy.maximumRequestsPerSegment,
             AppConfig.onlineNovaMaximumPartialRequestsPerSegment
         )
+    }
+
+    /// The bug behind "Nova shows nothing until I stop talking".
+    ///
+    /// `TranscriptDraftStabilizer` reveals words only once several hypotheses
+    /// agree, and Nova's cloud budget allowed two per speech segment — one short
+    /// of the threshold. Every hypothesis was therefore discarded and the live row
+    /// stayed empty for the whole turn, however long someone spoke.
+    func testTwoHypothesesPerSegmentRevealNoLiveWordsAtAll() {
+        var draft = TranscriptDraftStabilizer()
+
+        XCTAssertEqual(draft.ingest("tell me about the migration"), "")
+        XCTAssertEqual(draft.ingest("tell me about the migration plan"), "")
+        XCTAssertTrue(draft.text.isEmpty)
+    }
+
+    /// So the lane that drafts Nova's live captions must not carry a per-segment
+    /// budget at all — it is on-device and free, and it has to out-produce the
+    /// stabilizer's agreement threshold to put words on screen.
+    func testNovaLiveDraftLaneHasNoPerSegmentBudget() {
+        let draftEngine = STTService.executionEngine(
+            selectedEngine: .nova3,
+            isFinal: false,
+            isLocalDraftLaneAvailable: true
+        )
+        let policy = STTService.streamingPartialPolicy(for: draftEngine)
+
+        XCTAssertNil(policy.maximumRequestsPerSegment)
+        XCTAssertEqual(policy.intervalSeconds, AppConfig.streamingInterval)
+    }
+
+    /// `intervalSeconds` is the spacing *between* passes. Charging it to the very
+    /// first pass too meant the opening caption waited for the longer of the two
+    /// gates — 2.4s of speech under Nova, when 1.0s was already transcribable.
+    @MainActor
+    func testFirstPassOfASegmentWaitsOnlyForTheMinimumAudio() {
+        let pipeline = makePipeline(speechSeconds: 1.2)
+
+        XCTAssertTrue(pipeline.hasEnoughNewAudioForStreamingPartial(
+            minTotalSeconds: 1.0,
+            minNewSeconds: 2.4,
+            sampleRate: AppConfig.audioSampleRate
+        ))
+
+        XCTAssertFalse(
+            pipeline.hasEnoughNewAudioForStreamingPartial(
+                minTotalSeconds: 2.0,
+                minNewSeconds: 2.4,
+                sampleRate: AppConfig.audioSampleRate
+            ),
+            "The minimum-audio gate still applies to the first pass"
+        )
+    }
+
+    /// Later passes keep the spacing, so a fast local lane cannot spin.
+    @MainActor
+    func testLaterPassesStillWaitForTheIntervalOfNewAudio() {
+        let pipeline = makePipeline(speechSeconds: 4)
+        pipeline.lastTranscribedFrameCount = Int(3.5 * AppConfig.audioSampleRate)
+
+        XCTAssertFalse(pipeline.hasEnoughNewAudioForStreamingPartial(
+            minTotalSeconds: 1.0,
+            minNewSeconds: 2.4,
+            sampleRate: AppConfig.audioSampleRate
+        ))
+
+        pipeline.lastTranscribedFrameCount = Int(1.0 * AppConfig.audioSampleRate)
+
+        XCTAssertTrue(pipeline.hasEnoughNewAudioForStreamingPartial(
+            minTotalSeconds: 1.0,
+            minNewSeconds: 2.4,
+            sampleRate: AppConfig.audioSampleRate
+        ))
     }
 
     @MainActor
@@ -273,110 +348,19 @@ final class LiveTranscriptStreamingTests: XCTestCase {
 
     // MARK: - Follow-the-conversation scrolling
 
-    @MainActor
-    private func makeTracker(viewportHeight: CGFloat = 400) -> TranscriptScrollTracker {
-        let tracker = TranscriptScrollTracker()
-        tracker.updateViewport(height: viewportHeight)
-        // Programmatic-scroll suppression is time based; start from a clean slate.
-        return tracker
-    }
-
-    @MainActor
-    func testFollowsLiveWhenParkedAtTheBottom() {
-        let tracker = makeTracker()
-
-        // 1000pt of content in a 400pt viewport, scrolled fully down.
-        tracker.updateContent(height: 1_000, top: -600)
-
-        XCTAssertEqual(tracker.distanceFromBottom, 0)
-        XCTAssertTrue(tracker.isFollowingLive)
-    }
-
-    @MainActor
-    func testScrollingUpToReadBackStopsTheAutoScroll() {
-        let tracker = makeTracker()
-
-        tracker.updateContent(height: 1_000, top: -100)
-
-        XCTAssertTrue(tracker.distanceFromBottom > TranscriptScrollTracker.followThreshold)
-        XCTAssertFalse(tracker.isFollowingLive, "Live text must not yank the page while reading history")
-    }
-
-    @MainActor
-    func testManualVerticalScrollStopsLiveAutoFollowImmediately() {
-        let tracker = makeTracker()
-        tracker.updateContent(height: 1_000, top: -600)
-        XCTAssertTrue(tracker.isFollowingLive)
-
-        tracker.pauseFollowingForManualScroll()
-
-        XCTAssertFalse(tracker.isFollowingLive)
-    }
-
-    @MainActor
-    func testASmallGapStillCountsAsFollowing() {
-        let tracker = makeTracker()
-
-        // A partial that just grew by a line leaves a small gap — that is not a
-        // deliberate scroll away, and treating it as one would strand the user
-        // one line above the newest words.
-        tracker.updateContent(height: 1_000, top: -560)
-
-        XCTAssertTrue(tracker.isFollowingLive)
-    }
-
-    @MainActor
-    func testScrollingBackToTheBottomResumesFollowing() {
-        let tracker = makeTracker()
-
-        tracker.updateContent(height: 1_000, top: -100)
-        XCTAssertFalse(tracker.isFollowingLive)
-
-        tracker.updateContent(height: 1_000, top: -600)
-        XCTAssertTrue(tracker.isFollowingLive)
-    }
-
-    @MainActor
-    func testProgrammaticScrollsDoNotUnpinTheView() {
-        let tracker = makeTracker()
-        tracker.beginProgrammaticScroll(settleSeconds: 5)
-
-        // Mid-animation geometry can look exactly like a scroll away.
-        tracker.updateContent(height: 1_000, top: -100)
-
-        XCTAssertTrue(tracker.isFollowingLive)
-    }
-
-    @MainActor
-    func testContentShorterThanTheViewportAlwaysFollows() {
-        let tracker = makeTracker(viewportHeight: 400)
-
-        tracker.updateContent(height: 120, top: 0)
-
-        XCTAssertEqual(tracker.distanceFromBottom, 0)
-        XCTAssertTrue(tracker.isFollowingLive)
-    }
-
-    @MainActor
-    func testSearchModeFreezesTheFollowDecision() {
-        let tracker = makeTracker()
-        tracker.isEnabled = false
-
-        tracker.updateContent(height: 1_000, top: -100)
-
-        XCTAssertTrue(tracker.isFollowingLive, "Search results are read stationary, not tracked")
-    }
-
-    @MainActor
-    func testLeavingSearchReturnsToTheLiveTail() {
-        let tracker = makeTracker()
-        tracker.updateContent(height: 1_000, top: -100)
-        XCTAssertFalse(tracker.isFollowingLive)
-
-        tracker.isEnabled = false
-        tracker.isEnabled = true
-
-        XCTAssertTrue(tracker.isFollowingLive)
-    }
-
+    // The distance-based follow tracker used to live here. It stopped
+    // auto-scrolling once the content sat more than 120pt from the bottom, on the
+    // theory that the user was reading back, and offered a "Jump to latest"
+    // button to return.
+    //
+    // In a live meeting that read as a bug: a growing live row crosses 120pt on
+    // its own, so the transcript quietly stopped following and the newest line —
+    // the only one that matters mid-conversation — ended up below the fold behind
+    // a button the user had to notice and press. The tracker, its per-frame
+    // geometry plumbing and the button are gone; the panel now always follows the
+    // tail while a meeting is live, and only the search and pinned views opt out
+    // (they are read stationary, and gate on `autoScrollEnabled`).
+    //
+    // The trade-off is deliberate: scrolling up mid-meeting will be overridden by
+    // the next incoming line. Reading back is what search and pinning are for.
 }

@@ -21,6 +21,15 @@ public enum AppConfig {
     /// VAD silence hangover in milliseconds — how long silence must persist before ending a speech segment.
     /// 800ms strictly optimizes for live meeting responsiveness.
     public static let vadSilenceHangoverMs: Int = 800
+    /// Ceiling on the adaptive silence hangover (milliseconds).
+    ///
+    /// Mirrors `AppConfig::MAX_VAD_SILENCE_HANGOVER_MS` in the Rust core, which
+    /// owns the VAD state machine and enforces this. The adaptive rule stretches
+    /// the hangover to 2x for utterances over six seconds; on the system-audio
+    /// pipeline (1400ms base) that meant 3.0s of dead air after the speaker
+    /// stopped before the audio was even sent for finalization. Nothing else in
+    /// the pipeline can win that time back, so it is capped.
+    public static let maxVadSilenceHangoverMs: Int = 1_800
     /// VAD speech onset in milliseconds — consecutive energetic chunks before starting a segment.
     /// 100ms = ~1 chunk at 0.3s chunk rate. Detects speech quickly without spurious triggers.
     public static let vadSpeechOnsetMs: Int = 100
@@ -36,6 +45,15 @@ public enum AppConfig {
     /// 1.2s: natural inter-phrase pauses in meeting speech run 0.8–1.5s. The previous
     /// 0.45s committed mid-sentence, producing fragmented turns ("Do you think you…").
     public static let postTranscriptionCommitDelay: TimeInterval = 1.2
+    /// Continuation window for an interviewer question that already arrived
+    /// punctuated and classified as a question.
+    ///
+    /// The 1.2s above is sized for ambiguity — a speaker mid-thought. A finished
+    /// question has none, and in a live meeting that window is charged straight
+    /// to how long the user waits for an answer. Kept non-zero so a trailing
+    /// clause ("…what would you do? Walk me through it.") still lands in the
+    /// same turn.
+    public static let completedQuestionCommitDelay: TimeInterval = 0.35
     /// Bounded extra hold used only when a microphone final races an unresolved
     /// system-audio final. This prevents speaker bleed from being committed as
     /// "You" before the authoritative loopback transcript arrives.
@@ -70,14 +88,24 @@ public enum AppConfig {
     public static let streamingInterval: Double = 0.3
 
     // MARK: Online Nova live captions
-    /// Nova is presently called through an authenticated HTTP endpoint rather
-    /// than a provider token stream. These limits show an early cloud caption
-    /// and one refresh without turning continuous speech into unlimited,
-    /// one-credit requests.
+    /// Fallback cadence only. Nova live captions are normally drafted on-device
+    /// (see `STTService.executionEngine`), which costs nothing and updates several
+    /// times a second; these limits apply when no on-device recognizer is
+    /// available for the meeting's language.
+    ///
+    /// Nova is called through an authenticated HTTP endpoint rather than a
+    /// provider token stream, so each caption is a billed request. These limits
+    /// show an early cloud caption and one refresh without turning continuous
+    /// speech into unlimited one-credit requests.
     public static let onlineNovaPartialMinimumAudioSeconds: Double = 1.0
     public static let onlineNovaPartialIntervalSeconds: Double = 2.4
     public static let onlineNovaPartialWindowSeconds: Double = 4.0
-    public static let onlineNovaMaximumPartialRequestsPerSegment: Int = 2
+    /// `TranscriptDraftStabilizer` reveals words only after three consecutive
+    /// hypotheses agree. At two requests per segment that threshold was
+    /// unreachable, so this fallback path produced **no** live text at all — the
+    /// whole utterance appeared at once when its final landed. Four is the
+    /// smallest budget that can actually put words on screen.
+    public static let onlineNovaMaximumPartialRequestsPerSegment: Int = 4
 
     // MARK: AI / Gemini
     /// Primary model for response generation.
@@ -303,6 +331,15 @@ public enum AppConfig {
     /// Minimum RMS energy required to send audio to cloud STT.
     /// Prevents API calls on near-silent or ambient-noise-only segments.
     public static let cloudMinRMSThreshold: Float = 0.005
+    /// How long a cloud STT request waits for subscription state to load before
+    /// proceeding anyway. Sits on the speaker-stops-to-answer-starts path, and
+    /// the proxy enforces quota server-side regardless, so this is a short
+    /// courtesy wait rather than a gate.
+    public static let subscriptionReadinessWaitSeconds: Double = 0.5
+    /// Capture-to-processing lag above which the audio pipeline is falling behind
+    /// real time. One chunk of scheduling jitter is normal; a backlog is not, and
+    /// no engine can transcribe faster than audio reaches it.
+    public static let audioPipelineLagWarningSeconds: Double = 0.6
 
     // MARK: - Metronome (Pacing & Tone)
     /// Target Words Per Minute (WPM) threshold. Above this, the indicator turns red.

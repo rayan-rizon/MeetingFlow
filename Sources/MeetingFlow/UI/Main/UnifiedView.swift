@@ -69,6 +69,12 @@ struct UnifiedView: View {
                     .transition(.opacity)
             }
         }
+        // Fill the panel *before* the chrome is applied. The glass then covers
+        // the entire native window, so the visible surface and the clickable
+        // surface are always the same rectangle — any future mismatch between
+        // panel height and content shows up as visible empty glass rather than
+        // as an invisible region that silently eats clicks.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(panelBackground)
         .clipShape(backgroundShape)
         .overlay(panelEdge)
@@ -84,7 +90,6 @@ struct UnifiedView: View {
                 object: isBannerVisible
             )
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
     
     // ── Panel chrome ────────────────────────────────────────────────
