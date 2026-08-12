@@ -20,6 +20,7 @@ export type DbPlan = {
   price_usd_cents: number;
   price_bdt_cents: number;
   credit_limit: number;
+  credit_limit_bdt: number | null;
   usage_limit_minutes: number;
   sort_order: number | null;
 };
@@ -29,8 +30,8 @@ type Billing = "monthly" | "annual";
 type ResolvedPlan = PlanCopy & {
   usdCents: number;
   bdtCents: number;
-  credits: number;
-  minutes: number;
+  usdCredits: number;
+  bdtCredits: number;
 };
 
 export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
@@ -46,8 +47,8 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
       name: row?.name ?? copy.name,
       usdCents: row?.price_usd_cents ?? copy.fallbackUsdCents,
       bdtCents: row?.price_bdt_cents ?? copy.fallbackBdtCents,
-      credits: row?.credit_limit ?? copy.fallbackCredits,
-      minutes: row?.usage_limit_minutes ?? copy.fallbackMinutes,
+      usdCredits: row?.credit_limit ?? copy.fallbackCredits,
+      bdtCredits: row?.credit_limit_bdt ?? copy.fallbackBdtCredits,
     };
   });
 
@@ -87,7 +88,7 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
         {currency === "BDT" ? (
           <span className="inline-flex items-center gap-1.5 rounded-full border border-hairline bg-white/[0.03] px-3.5 py-2 font-mono text-[12px] font-semibold text-ink-secondary">
             <MapPin className="size-3.5 text-brand-400" />
-            Local pricing for Bangladesh · BDT
+            Bangladesh pricing preview · BDT
           </span>
         ) : null}
       </div>
@@ -99,6 +100,8 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
           const shown =
             billing === "annual" && base > 0 ? annualMonthlyCents(base) : base;
           const free = plan.usdCents === 0;
+          const credits = currency === "BDT" ? plan.bdtCredits : plan.usdCredits;
+          const assistedMinutes = credits < 0 ? null : Math.max(1, Math.floor(credits / 17));
 
           return (
             <article
@@ -143,17 +146,17 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
 
               <dl className="mt-5 grid grid-cols-2 gap-3 rounded-xl border border-hairline-subtle bg-white/[0.02] p-3">
                 <div>
-                  <dt className="mf-eyebrow">Credits</dt>
+                  <dt className="mf-eyebrow">Cost credits</dt>
                   <dd className="tabular mt-1 text-[15px] font-semibold text-ink">
-                    {plan.credits < 0 ? "∞" : plan.credits.toLocaleString()}
+                    {credits < 0 ? "∞" : credits.toLocaleString()}
                   </dd>
                 </div>
                 <div>
-                  <dt className="mf-eyebrow">Runtime</dt>
+                  <dt className="mf-eyebrow">Typical use</dt>
                   <dd className="tabular mt-1 text-[15px] font-semibold text-ink">
-                    {plan.minutes.toLocaleString()}
+                    {assistedMinutes === null ? "Flexible" : `~${assistedMinutes}`}
                     <span className="ml-1 font-sans text-xs font-normal text-ink-tertiary">
-                      min
+                      {assistedMinutes === null ? "" : " min"}
                     </span>
                   </dd>
                 </div>
@@ -202,9 +205,9 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
       </div>
 
       <p className="mx-auto mt-8 max-w-2xl px-6 text-center text-[13px] leading-relaxed text-ink-tertiary md:px-10">
-        Every plan includes local Whisper transcription, the stealth overlay and
-        both desktop builds. Paid plans differ in how many AI actions and
-        transcription minutes you get each month.
+        Credits cover secure live transcription, AI answers, vision, reports,
+        and retry reserve. Time is a mixed-use estimate, not an STT-only limit.
+        Bangladesh checkout will open with the local payment provider.
       </p>
 
       {/* ── FAQ ─────────────────────────────────────────────────────────── */}

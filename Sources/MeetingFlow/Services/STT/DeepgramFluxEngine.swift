@@ -2,7 +2,8 @@ import Foundation
 
 // MARK: - DeepgramFluxEngine
 
-/// Live transcription over Deepgram Flux (`wss://api.deepgram.com/v2/listen`).
+/// Live transcription over Deepgram Flux through Meeting Flow's authenticated,
+/// metered relay. The desktop never receives or contacts the provider with a key.
 ///
 /// Flux differs from the Nova-3 batch path in the one way that matters here: it
 /// detects end-of-turn *inside* the model. The batch path has to wait for our own
@@ -38,60 +39,6 @@ public actor DeepgramFluxEngine {
         case turnResumed
         /// The turn is finished. This is the text to commit.
         case turnEnded(text: String, confidence: Float)
-    }
-
-    // MARK: - Credentials
-
-    /// Fetches a short-lived Deepgram key via the `deepgram-token` Edge Function.
-    ///
-    /// Cached for the meeting: both lanes need a key, and the socket only reads
-    /// it at connect time, so re-minting per lane would double the round trip
-    /// before the first word for no benefit.
-    public actor TokenProvider {
-        public static let shared = TokenProvider()
-        private init() {}
-
-        private var cached: (key: String, expiresAt: Date)?
-
-        public func token() async throws -> String {
-            if let cached, cached.expiresAt > Date().addingTimeInterval(60) {
-                return cached.key
-            }
-
-            let accessToken = try await SupabaseService.shared.getAccessToken()
-            var request = URLRequest(url: SupabaseService.deepgramTokenURL)
-            request.httpMethod = "POST"
-            request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-            request.setValue(SupabaseService.getAnonKey(), forHTTPHeaderField: "apikey")
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.timeoutInterval = 8
-
-            let (data, response) = try await URLSession.shared.data(for: request)
-            guard let http = response as? HTTPURLResponse else {
-                throw AppError.apiResponseMalformed
-            }
-            guard http.statusCode == 200 else {
-                let body = String(data: data, encoding: .utf8) ?? ""
-                // 501 is the deliberate "server has no DEEPGRAM_API_KEY" signal,
-                // which the caller turns into a fallback rather than an error.
-                throw AppError.transcriptionFailed(
-                    reason: "Deepgram token unavailable (HTTP \(http.statusCode)): \(body.prefix(160))"
-                )
-            }
-
-            guard
-                let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                let key = json["key"] as? String, !key.isEmpty
-            else {
-                throw AppError.apiResponseMalformed
-            }
-
-            let ttl = (json["expires_in"] as? Double) ?? 3600
-            cached = (key, Date().addingTimeInterval(ttl))
-            return key
-        }
-
-        public func invalidate() { cached = nil }
     }
 
     // MARK: - Capture lanes
@@ -137,12 +84,14 @@ public actor DeepgramFluxEngine {
     private final class SocketBox: @unchecked Sendable {
         private let lock = NSLock()
         private var socket: URLSessionWebSocketTask?
-        private var lastSendAt = Date.distantPast
+        private var lastRealSendAt = Date.distantPast
+        private var lastAnySendAt = Date.distantPast
 
         func set(_ value: URLSessionWebSocketTask?) {
             lock.lock(); defer { lock.unlock() }
             socket = value
-            lastSendAt = Date()
+            lastRealSendAt = Date()
+            lastAnySendAt = Date()
         }
 
         var current: URLSessionWebSocketTask? {
@@ -153,16 +102,23 @@ public actor DeepgramFluxEngine {
         /// Returns the socket only if nothing has been sent for `interval`,
         /// and stamps the send in the same critical section so the pump and a
         /// real chunk cannot both decide to write.
-        func claimIfStalled(for interval: TimeInterval) -> URLSessionWebSocketTask? {
+        func claimSilenceFrameIfStalled(
+            for interval: TimeInterval,
+            cadence: TimeInterval
+        ) -> URLSessionWebSocketTask? {
             lock.lock(); defer { lock.unlock() }
-            guard let socket, Date().timeIntervalSince(lastSendAt) >= interval else { return nil }
-            lastSendAt = Date()
+            let now = Date()
+            guard let socket,
+                  now.timeIntervalSince(lastRealSendAt) >= interval,
+                  now.timeIntervalSince(lastAnySendAt) >= cadence else { return nil }
+            lastAnySendAt = now
             return socket
         }
 
-        func markSent() {
+        func markRealSent() {
             lock.lock(); defer { lock.unlock() }
-            lastSendAt = Date()
+            lastRealSendAt = Date()
+            lastAnySendAt = Date()
         }
     }
 
@@ -179,23 +135,18 @@ public actor DeepgramFluxEngine {
 
     // MARK: - Connection
 
-    /// Open a streaming connection for this lane.
-    ///
-    /// `apiKey` is a short-lived key from the `deepgram-token` Edge Function, not
-    /// the project key — see that function for why the audio does not relay
-    /// through Supabase.
-    public func connect(apiKey: String, languageHint: String) throws {
+    /// Open a streaming connection through the authenticated server relay.
+    /// The provider credential is never delivered to the desktop client.
+    public func connect(accessToken: String, languageHint: String) throws {
         disconnect()
 
-        var components = URLComponents(string: "wss://api.deepgram.com/v2/listen")!
-        components.queryItems = Self.queryItems(languageHint: languageHint)
-
-        guard let url = components.url else {
+        guard let url = Self.relayURL(lane: lane, languageHint: languageHint) else {
             throw AppError.transcriptionFailed(reason: "Could not build Deepgram Flux URL")
         }
 
         var request = URLRequest(url: url)
-        request.setValue("Token \(apiKey)", forHTTPHeaderField: "Authorization")
+        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        request.setValue(SupabaseService.getAnonKey(), forHTTPHeaderField: "apikey")
 
         let task = session.webSocketTask(with: request)
         socketBox.set(task)
@@ -206,6 +157,18 @@ public actor DeepgramFluxEngine {
         startSilencePump()
 
         AppLogger.stt.info("🔌 Flux connected (\(self.lane, privacy: .public), \(languageHint, privacy: .public))")
+    }
+
+    /// Only non-secret routing metadata belongs in the client URL. The model,
+    /// thresholds, provider host, and provider key are fixed by the relay.
+    nonisolated static func relayURL(lane: String, languageHint: String) -> URL? {
+        var components = URLComponents(url: SupabaseService.fluxRelayURL, resolvingAgainstBaseURL: false)
+        components?.scheme = "wss"
+        components?.queryItems = [
+            URLQueryItem(name: "lane", value: lane == "system-audio" ? lane : "microphone"),
+            URLQueryItem(name: "language", value: TranscriptLanguagePolicy.normalize(languageHint)),
+        ]
+        return components?.url
     }
 
     /// Flux ships an English model and a multilingual one; everything else the
@@ -233,6 +196,12 @@ public actor DeepgramFluxEngine {
             // int16 form of exactly that, so no resampling is needed anywhere.
             URLQueryItem(name: "encoding", value: "linear16"),
             URLQueryItem(name: "sample_rate", value: String(Int(AppConfig.audioSampleRate))),
+            // Flux's default forced timeout is 5s, which is too slow for live
+            // coaching. Keep the normal confidence threshold, enable the early
+            // reversible signal, and put a hard 1.8s ceiling on silence.
+            URLQueryItem(name: "eot_threshold", value: "0.7"),
+            URLQueryItem(name: "eager_eot_threshold", value: "0.5"),
+            URLQueryItem(name: "eot_timeout_ms", value: "1800"),
         ]
         if model == "flux-general-multi" {
             items.append(URLQueryItem(name: "language_hint", value: TranscriptLanguagePolicy.normalize(languageHint)))
@@ -252,6 +221,13 @@ public actor DeepgramFluxEngine {
 
     // MARK: - Audio
 
+    /// Deepgram recommends 80ms linear16 frames for Flux. Capture remains at
+    /// 300ms for the rest of the app, so each capture block is sliced here
+    /// without changing VAD, batch-STT, or speaker-attribution timing.
+    nonisolated static var recommendedFrameSampleCount: Int {
+        Int(AppConfig.audioSampleRate * 0.08)
+    }
+
     /// Stream one chunk of 16kHz mono float samples.
     ///
     /// Unlike the batch path this is fire-and-forget and carries only the newest
@@ -265,12 +241,15 @@ public actor DeepgramFluxEngine {
             let clamped = max(-1.0, min(1.0, samples[index]))
             pcm[index] = Int16(clamped * Float(Int16.max)).littleEndian
         }
-        let data = pcm.withUnsafeBufferPointer { Data(buffer: $0) }
-
-        socketBox.markSent()
-        socket.send(.data(data)) { error in
-            guard let error else { return }
-            AppLogger.stt.warning("Flux send failed: \(error.localizedDescription, privacy: .public)")
+        socketBox.markRealSent()
+        let samplesPerFrame = Self.recommendedFrameSampleCount
+        for start in stride(from: 0, to: pcm.count, by: samplesPerFrame) {
+            let end = min(pcm.count, start + samplesPerFrame)
+            let data = pcm[start..<end].withUnsafeBytes { Data($0) }
+            socket.send(.data(data)) { error in
+                guard let error else { return }
+                AppLogger.stt.warning("Flux send failed: \(error.localizedDescription, privacy: .public)")
+            }
         }
     }
 
@@ -293,7 +272,7 @@ public actor DeepgramFluxEngine {
     private func startSilencePump() {
         silencePumpTask = Task { [weak self] in
             guard let self else { return }
-            let tick = UInt64(Self.stallThreshold / 2 * 1_000_000_000)
+            let tick = UInt64(Self.silenceFrameDuration / 2 * 1_000_000_000)
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: tick)
                 guard !Task.isCancelled else { return }
@@ -306,13 +285,18 @@ public actor DeepgramFluxEngine {
     /// socket and stamping the send happen together, so a real chunk arriving at
     /// the same moment cannot be duplicated or interleaved out of order.
     nonisolated func pumpSilenceIfStalled() {
-        guard let socket = socketBox.claimIfStalled(for: Self.stallThreshold) else { return }
-        let frameCount = Int(AppConfig.audioSampleRate * AppConfig.audioChunkDuration)
+        guard let socket = socketBox.claimSilenceFrameIfStalled(
+            for: Self.stallThreshold,
+            cadence: Self.silenceFrameDuration
+        ) else { return }
+        let frameCount = Self.recommendedFrameSampleCount
         socket.send(.data(Data(count: frameCount * MemoryLayout<Int16>.size))) { error in
             guard let error else { return }
             AppLogger.stt.warning("Flux silence pump failed: \(error.localizedDescription, privacy: .public)")
         }
     }
+
+    nonisolated static let silenceFrameDuration: TimeInterval = 0.08
 
     // MARK: - Receive loop
 

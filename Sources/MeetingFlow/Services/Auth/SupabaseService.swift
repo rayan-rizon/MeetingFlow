@@ -25,10 +25,9 @@ public final class SupabaseService: ObservableObject, @unchecked Sendable {
 
     /// Canonical proxy endpoint for AI requests (Gemini, OpenAI STT).
     static let proxyURL = URL(string: "\(projectURL)/functions/v1/ai-proxy")!
-    /// Mints short-lived Deepgram keys for the live Flux socket. Only the key is
-    /// brokered here — the audio itself goes straight to Deepgram, because
-    /// relaying it would reintroduce the latency Flux exists to remove.
-    static let deepgramTokenURL = URL(string: "\(projectURL)/functions/v1/deepgram-token")!
+    /// Authenticated streaming relay. The Deepgram credential stays server-side
+    /// so a modified desktop client cannot open unmetered provider sockets.
+    static let fluxRelayURL = URL(string: "\(projectURL)/functions/v1/flux-relay")!
     /// Canonical REST API base URL for direct Supabase table/RPC queries.
     static let restURL = "\(projectURL)/rest/v1"
 
@@ -490,6 +489,14 @@ public final class SupabaseService: ObservableObject, @unchecked Sendable {
         )
     }
 
+    public func fetchCreditPackBalance() async throws -> [CreditPackBalanceRow] {
+        guard let userId = currentUser?.id else { throw SupabaseError.notAuthenticated }
+        return try await get(
+            path: "/rest/v1/credit_pack_balances?user_id=eq.\(userId)&select=available_credits&limit=1",
+            authenticated: true
+        )
+    }
+
     public func insertUserSession(
         meetingType: String,
         questionCount: Int,
@@ -751,6 +758,7 @@ public struct PlanRow: Codable {
     /// Credit budget for this plan. -1 = unlimited.
     /// Optional for backward compat — falls back to a minutes-derived estimate if absent.
     public let credit_limit: Int
+    public let credit_limit_bdt: Int?
     public let usage_limit_minutes: Int
     public let max_rpm: Int
     public let allowed_models: [String]
@@ -769,6 +777,7 @@ public struct PlanRow: Codable {
         name                        = try c.decode(String.self,   forKey: .name)
         price_usd_cents             = try c.decode(Int.self,      forKey: .price_usd_cents)
         price_bdt_cents             = try c.decode(Int.self,      forKey: .price_bdt_cents)
+        credit_limit_bdt            = try c.decodeIfPresent(Int.self, forKey: .credit_limit_bdt)
         usage_limit_minutes         = try c.decode(Int.self,      forKey: .usage_limit_minutes)
         max_rpm                     = try c.decodeIfPresent(Int.self, forKey: .max_rpm) ?? 10
         allowed_models              = try c.decode([String].self, forKey: .allowed_models)
@@ -787,10 +796,10 @@ public struct PlanRow: Codable {
             // Fallback mapping: 1 credit ≈ 5 min average
             // Free=20min→1 credit, Starter=120→600, Pro=600→3000, Premium=1200→7000
             switch id {
-            case "free":      credit_limit = 100
-            case "starter":   credit_limit = 600
-            case "pro":       credit_limit = 3000
-            case "unlimited": credit_limit = 7000
+            case "free":      credit_limit = 200
+            case "starter":   credit_limit = 1200
+            case "pro":       credit_limit = 3200
+            case "unlimited": credit_limit = 5500
             default:          credit_limit = usage_limit_minutes < 0 ? -1 : (usage_limit_minutes * 5)
             }
         }
@@ -800,7 +809,7 @@ public struct PlanRow: Codable {
     public init(
         id: String, name: String,
         price_usd_cents: Int, price_bdt_cents: Int,
-        credit_limit: Int, usage_limit_minutes: Int,
+        credit_limit: Int, credit_limit_bdt: Int? = nil, usage_limit_minutes: Int,
         max_rpm: Int, allowed_models: [String],
         max_languages: Int, max_history_sessions: Int,
         features: [String: Bool]?,
@@ -810,7 +819,7 @@ public struct PlanRow: Codable {
     ) {
         self.id = id; self.name = name
         self.price_usd_cents = price_usd_cents; self.price_bdt_cents = price_bdt_cents
-        self.credit_limit = credit_limit; self.usage_limit_minutes = usage_limit_minutes
+        self.credit_limit = credit_limit; self.credit_limit_bdt = credit_limit_bdt; self.usage_limit_minutes = usage_limit_minutes
         self.max_rpm = max_rpm; self.allowed_models = allowed_models
         self.max_languages = max_languages; self.max_history_sessions = max_history_sessions
         self.features = features
@@ -838,6 +847,10 @@ public struct PlanRow: Codable {
         default:     return Int(Double(price_bdt_cents * 12) * 0.84)
         }
     }
+}
+
+public struct CreditPackBalanceRow: Codable {
+    public let available_credits: Double
 }
 
 // MARK: - Errors

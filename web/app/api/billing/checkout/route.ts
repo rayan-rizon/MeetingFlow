@@ -14,11 +14,16 @@ export async function POST(request: Request) {
 
   const body = (await request.json()) as {
     planId?: string;
+    packId?: string;
     billingInterval?: "monthly" | "annual";
+    currency?: "USD" | "BDT";
   };
 
-  if (!body.planId) {
-    return NextResponse.json({ error: "planId is required" }, { status: 400 });
+  if ((!body.planId && !body.packId) || (body.planId && body.packId)) {
+    return NextResponse.json({ error: "Choose one plan or credit pack." }, { status: 400 });
+  }
+  if (body.currency !== "USD" && body.currency !== "BDT") {
+    return NextResponse.json({ error: "A supported currency is required." }, { status: 400 });
   }
 
   const {
@@ -40,6 +45,8 @@ export async function POST(request: Request) {
       },
       body: JSON.stringify({
         plan_id: body.planId,
+        pack_id: body.packId,
+        currency: body.currency,
         billing_interval: body.billingInterval ?? "monthly",
         success_url: absoluteUrl("/dashboard/billing"),
         cancel_url: absoluteUrl("/dashboard/billing")

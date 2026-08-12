@@ -231,6 +231,41 @@ async function handleCheckoutCompleted(
   supabase: ReturnType<typeof createClient>,
   session: any,
 ): Promise<void> {
+  if (session.metadata?.purchase_type === "credit_pack") {
+    const userId = session.client_reference_id;
+    const packId = session.metadata?.pack_id;
+    const currency = String(session.currency || session.metadata?.currency || "").toUpperCase();
+    if (!userId || !packId || !["USD", "BDT"].includes(currency)) {
+      throw new Error("credit pack checkout is missing trusted metadata");
+    }
+    if (session.payment_status !== "paid" && session.payment_status !== "no_payment_required") {
+      throw new Error(`credit pack checkout is not paid: ${session.payment_status}`);
+    }
+
+    const { data: pack, error: packError } = await supabase
+      .from("credit_packs")
+      .select("id,price_usd_cents,price_bdt_cents,is_active")
+      .eq("id", packId)
+      .single();
+    if (packError || !pack?.is_active) throw new Error("credit pack is unavailable");
+    const expectedAmount = currency === "BDT" ? pack.price_bdt_cents : pack.price_usd_cents;
+    if (session.amount_total !== expectedAmount) {
+      throw new Error(`credit pack amount mismatch for ${packId}`);
+    }
+
+    const { error } = await supabase.rpc("fulfill_credit_pack_purchase", {
+      p_user_id: userId,
+      p_pack_id: packId,
+      p_checkout_session_id: session.id,
+      p_payment_intent_id: typeof session.payment_intent === "string" ? session.payment_intent : "",
+      p_currency: currency,
+      p_amount_cents: session.amount_total,
+    });
+    if (error) throw new Error(`credit pack fulfillment failed: ${error.message}`);
+    console.log(`Credit pack fulfilled: ${packId}`);
+    return;
+  }
+
   const userId = session.client_reference_id;
   const customerId = session.customer;
   const subscriptionId = session.subscription;
@@ -429,6 +464,7 @@ Deno.serve(async (req: Request) => {
 
   const supabase = createClient(supabaseUrl, supabaseServiceKey);
   const eventType = event.type;
+  const startedAt = Date.now();
 
   console.log(`Processing Stripe event: ${eventType}`);
 
@@ -461,6 +497,14 @@ Deno.serve(async (req: Request) => {
         break;
     }
 
+    await supabase.from("provider_health_events").insert({
+      component: "stripe-webhook",
+      provider: "Stripe",
+      model: eventType,
+      status: "ok",
+      latency_ms: Date.now() - startedAt,
+    });
+
     // Return 200 on success
     return new Response(JSON.stringify({ received: true, event: eventType }), {
       status: 200,
@@ -471,6 +515,18 @@ Deno.serve(async (req: Request) => {
     // This causes Stripe to retry the webhook (up to 3 days).
     // Previously we always returned 200, silently losing failed events.
     const errMsg = err instanceof Error ? err.message : String(err);
+    try {
+      await supabase.from("provider_health_events").insert({
+        component: "stripe-webhook",
+        provider: "Stripe",
+        model: eventType,
+        status: "error",
+        latency_ms: Date.now() - startedAt,
+        error_code: err instanceof Error ? err.name : "WEBHOOK_ERROR",
+      });
+    } catch {
+      // Telemetry failure must never mask the webhook error Stripe should retry.
+    }
     console.error(`Failed to process ${eventType}:`, errMsg);
     return new Response(
       JSON.stringify({ error: "Webhook processing failed", event: eventType }),

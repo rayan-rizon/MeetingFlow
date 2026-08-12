@@ -18,6 +18,7 @@ export type EditablePlan = {
   price_usd_cents: number;
   price_bdt_cents: number;
   credit_limit: number;
+  credit_limit_bdt: number | null;
   usage_limit_minutes: number;
   max_rpm: number | null;
   sort_order: number | null;
@@ -130,7 +131,7 @@ export function PlanEditor({
           </Field>
 
           <Field
-            label="Credit limit"
+            label="Global credits"
             htmlFor={`${plan.id}-credits`}
             hint="−1 means unlimited"
           >
@@ -145,7 +146,23 @@ export function PlanEditor({
             />
           </Field>
 
-          <Field label="Runtime minutes" htmlFor={`${plan.id}-minutes`}>
+          <Field
+            label="Bangladesh credits"
+            htmlFor={`${plan.id}-credits-bdt`}
+            hint={`Mixed-use estimate: ~${Math.max(1, Math.floor((plan.credit_limit_bdt ?? plan.credit_limit) / 17))} min`}
+          >
+            <input
+              id={`${plan.id}-credits-bdt`}
+              name="credit_limit_bdt"
+              type="number"
+              min={-1}
+              defaultValue={plan.credit_limit_bdt ?? plan.credit_limit}
+              disabled={readOnly}
+              className={`${fieldClass} tabular`}
+            />
+          </Field>
+
+          <Field label="Legacy runtime metric" htmlFor={`${plan.id}-minutes`} hint="Analytics only; credits enforce usage">
             <input
               id={`${plan.id}-minutes`}
               name="usage_limit_minutes"

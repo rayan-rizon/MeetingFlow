@@ -11,6 +11,17 @@ import ScreenCaptureKit
 @MainActor
 public final class ScreenCaptureService: ObservableObject {
 
+    public struct CaptureTarget: Identifiable, Equatable, Sendable {
+        public let id: CGWindowID
+        public let applicationName: String
+        public let windowTitle: String
+        public let bundleIdentifier: String
+
+        public var displayName: String {
+            windowTitle.isEmpty ? applicationName : windowTitle
+        }
+    }
+
     // MARK: - Singleton
 
     public static let shared = ScreenCaptureService()
@@ -19,13 +30,13 @@ public final class ScreenCaptureService: ObservableObject {
     // MARK: - Published State
 
     @Published public private(set) var isCapturing: Bool = false
-    @Published public private(set) var lastCaptureBase64: String?
     @Published public private(set) var errorMessage: String?
+    @Published public private(set) var availableTargets: [CaptureTarget] = []
+    @Published public private(set) var selectedTarget: CaptureTarget?
 
     // MARK: - Configuration
 
-    /// Maximum image dimension for cost-effective Gemini Vision calls.
-    /// 1280px keeps quality high while limiting token cost (~260 tokens for a 1280×720 JPEG).
+    /// Maximum uploaded image dimension for cost-effective Luna vision calls.
     private static let maxImageDimension: Int = 1280
 
     /// JPEG compression quality (0.0–1.0). 0.6 balances quality and size.
@@ -33,8 +44,9 @@ public final class ScreenCaptureService: ObservableObject {
 
     // MARK: - Capture
 
-    /// Captures the full screen, excluding the app's own overlay window.
-    /// Returns a base64-encoded JPEG string, or nil if capture fails or user is on free plan.
+    /// Captures only the window the user explicitly selected. There is no
+    /// display-level fallback: losing the target fails closed instead of
+    /// uploading unrelated windows, notifications, or desktop content.
     public func captureScreen() async -> String? {
         // Premium gate
         guard !SubscriptionService.shared.isFreePlan else {
@@ -71,21 +83,21 @@ public final class ScreenCaptureService: ObservableObject {
 
         defer { isCapturing = false }
 
-        // Deduct credits and record action immediately (optimistic)
-        SubscriptionService.shared.addPendingCredits(Double(AppConfig.creditCostVision))
-        SubscriptionService.shared.recordCapture()
-        SubscriptionService.shared.recordAction("capture")
+        guard let target = selectedTarget else {
+            errorMessage = "Choose the window you want Meeting Flow to analyze."
+            return nil
+        }
 
-        guard let screenImage = await captureImage(rect: nil) else {
-            errorMessage = "Screen capture failed. Check Screen Recording permissions."
+        guard let screenImage = await captureImage(targetID: target.id) else {
+            errorMessage = errorMessage ?? "The selected window is no longer available. Choose it again."
             AppLogger.ai.error("ScreenCaptureKit screenshot capture returned nil")
             return nil
         }
 
         let base64 = imageToBase64(screenImage)
-        lastCaptureBase64 = base64
-
-        AppLogger.ai.info("Screen captured: \(screenImage.width)×\(screenImage.height) → base64 length: \(base64?.count ?? 0)")
+        SubscriptionService.shared.recordCapture()
+        SubscriptionService.shared.recordAction("capture")
+        AppLogger.ai.info("Selected window captured: \(screenImage.width)×\(screenImage.height)")
 
         return base64
     }
@@ -101,13 +113,21 @@ public final class ScreenCaptureService: ObservableObject {
         errorMessage = nil
         defer { isCapturing = false }
 
-        guard let screenImage = await captureImage(rect: rect) else {
+        guard let target = selectedTarget,
+              let fullImage = await captureImage(targetID: target.id) else {
             errorMessage = "Region capture failed."
             return nil
         }
 
+        let imageBounds = CGRect(x: 0, y: 0, width: fullImage.width, height: fullImage.height)
+        let safeRect = rect.integral.intersection(imageBounds)
+        guard !safeRect.isNull, !safeRect.isEmpty,
+              let screenImage = fullImage.cropping(to: safeRect) else {
+            errorMessage = "The selected region is outside the chosen window."
+            return nil
+        }
+
         let base64 = imageToBase64(screenImage)
-        lastCaptureBase64 = base64
         return base64
     }
 
@@ -169,48 +189,98 @@ public final class ScreenCaptureService: ObservableObject {
 
     // MARK: - ScreenCaptureKit
 
-    /// Captures a screenshot using ScreenCaptureKit.
-    /// If `rect` is provided, captures the intersecting region on the best matching display.
-    private func captureImage(rect: CGRect?) async -> CGImage? {
+    public func refreshAvailableTargets() async {
         do {
-            let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-            guard let display = targetDisplay(from: content.displays, for: rect) else {
-                AppLogger.ai.error("ScreenCaptureKit found no capture display")
+            let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
+            let ownBundleID = Bundle.main.bundleIdentifier ?? ""
+            availableTargets = content.windows.compactMap { window in
+                guard let app = window.owningApplication,
+                      Self.isEligibleWindow(
+                        frame: window.frame,
+                        isOnScreen: window.isOnScreen,
+                        ownerBundleIdentifier: app.bundleIdentifier,
+                        currentBundleIdentifier: ownBundleID
+                      ) else { return nil }
+                return CaptureTarget(
+                    id: window.windowID,
+                    applicationName: app.applicationName,
+                    windowTitle: window.title ?? "",
+                    bundleIdentifier: app.bundleIdentifier
+                )
+            }
+            .sorted {
+                if $0.applicationName == $1.applicationName {
+                    return $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending
+                }
+                return $0.applicationName.localizedCaseInsensitiveCompare($1.applicationName) == .orderedAscending
+            }
+
+            if let selectedTarget,
+               !availableTargets.contains(where: { $0.id == selectedTarget.id }) {
+                self.selectedTarget = nil
+            }
+            errorMessage = availableTargets.isEmpty
+                ? "No shareable windows are open. Open the meeting or coding window and try again."
+                : nil
+        } catch {
+            availableTargets = []
+            errorMessage = "Window list unavailable. Check Privacy & Security > Screen Recording."
+            AppLogger.ai.error("ScreenCaptureKit window discovery failed: \(error.localizedDescription)")
+        }
+    }
+
+    public func selectTarget(_ target: CaptureTarget) {
+        guard availableTargets.contains(where: { $0.id == target.id }) else { return }
+        selectedTarget = target
+        errorMessage = nil
+    }
+
+    nonisolated static func isEligibleWindow(
+        frame: CGRect,
+        isOnScreen: Bool,
+        ownerBundleIdentifier: String,
+        currentBundleIdentifier: String
+    ) -> Bool {
+        isOnScreen
+            && ownerBundleIdentifier != currentBundleIdentifier
+            && frame.width >= 240
+            && frame.height >= 160
+    }
+
+    /// Resolves the selected id against a fresh shareable-content snapshot, so
+    /// an id recycled after a window closes cannot capture a stale target.
+    private func captureImage(targetID: CGWindowID) async -> CGImage? {
+        do {
+            let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
+            let ownBundleID = Bundle.main.bundleIdentifier ?? ""
+            guard let window = content.windows.first(where: {
+                $0.windowID == targetID
+                    && Self.isEligibleWindow(
+                        frame: $0.frame,
+                        isOnScreen: $0.isOnScreen,
+                        ownerBundleIdentifier: $0.owningApplication?.bundleIdentifier ?? "",
+                        currentBundleIdentifier: ownBundleID
+                    )
+            }) else {
+                selectedTarget = nil
+                errorMessage = "The selected window closed or is no longer shareable."
                 return nil
             }
 
-            let excludedApps = content.applications.filter { app in
-                app.bundleIdentifier == Bundle.main.bundleIdentifier
-            }
-            let filter = SCContentFilter(
-                display: display,
-                excludingApplications: excludedApps,
-                exceptingWindows: []
-            )
+            let filter = SCContentFilter(desktopIndependentWindow: window)
 
             let configuration = SCStreamConfiguration()
             configuration.capturesAudio = false
-
-            let displayBounds = CGDisplayBounds(display.displayID)
-            if let rect {
-                let captureRect = rect.intersection(displayBounds)
-                guard !captureRect.isNull, !captureRect.isEmpty else {
-                    AppLogger.ai.warning("Requested region does not intersect any display")
-                    return nil
-                }
-
-                configuration.sourceRect = CGRect(
-                    x: captureRect.origin.x - displayBounds.origin.x,
-                    y: captureRect.origin.y - displayBounds.origin.y,
-                    width: captureRect.width,
-                    height: captureRect.height
-                )
-                configuration.width = max(1, Int(captureRect.width))
-                configuration.height = max(1, Int(captureRect.height))
-            } else {
-                configuration.width = max(1, Int(displayBounds.width))
-                configuration.height = max(1, Int(displayBounds.height))
-            }
+            configuration.showsCursor = false
+            configuration.ignoreShadowsSingleWindow = false
+            // Bound the raw allocation as well as the encoded upload. A 6K
+            // desktop-independent window should not create a short-lived
+            // hundreds-of-megabytes bitmap before it is resized to 1280px.
+            let requestedWidth = max(1, Int(window.frame.width * 2))
+            let requestedHeight = max(1, Int(window.frame.height * 2))
+            let rawScale = min(1.0, 2560.0 / Double(max(requestedWidth, requestedHeight)))
+            configuration.width = max(1, Int(Double(requestedWidth) * rawScale))
+            configuration.height = max(1, Int(Double(requestedHeight) * rawScale))
 
             return try await SCScreenshotManager.captureImage(
                 contentFilter: filter,
@@ -231,29 +301,6 @@ public final class ScreenCaptureService: ObservableObject {
         }
     }
 
-    private func targetDisplay(from displays: [SCDisplay], for rect: CGRect?) -> SCDisplay? {
-        guard !displays.isEmpty else { return nil }
-
-        guard let rect else {
-            if let mainScreen = NSScreen.main,
-               let screenNumber = mainScreen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber,
-               let matching = displays.first(where: { $0.displayID == CGDirectDisplayID(screenNumber.uint32Value) }) {
-                return matching
-            }
-            return displays.first
-        }
-
-        return displays.max { lhs, rhs in
-            intersectionArea(rect, CGDisplayBounds(lhs.displayID)) < intersectionArea(rect, CGDisplayBounds(rhs.displayID))
-        }
-    }
-
-    private func intersectionArea(_ lhs: CGRect, _ rhs: CGRect) -> CGFloat {
-        let intersection = lhs.intersection(rhs)
-        guard !intersection.isNull, !intersection.isEmpty else { return 0 }
-        return intersection.width * intersection.height
-    }
-
     // MARK: - Permissions
 
     /// Checks if the app has Screen Recording permission.
@@ -263,7 +310,12 @@ public final class ScreenCaptureService: ObservableObject {
 
     /// Resets capture state.
     public func clearCapture() {
-        lastCaptureBase64 = nil
+        errorMessage = nil
+    }
+
+    public func clearSensitiveState() {
+        selectedTarget = nil
+        availableTargets = []
         errorMessage = nil
     }
 }

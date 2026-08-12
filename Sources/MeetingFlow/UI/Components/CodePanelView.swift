@@ -271,10 +271,10 @@ struct CodePanelView: View {
             }
 
             VStack(spacing: 4) {
-                Text("Capturing screen…")
+                Text("Capturing selected window…")
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
                     .foregroundStyle(.primary)
-                Text("Grabbing the current window")
+                Text("Other windows and the desktop stay private")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             }

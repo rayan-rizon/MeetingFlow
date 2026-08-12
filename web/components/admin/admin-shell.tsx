@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   BadgePercent,
   History,
+  HeartPulse,
   LayoutGrid,
   Layers,
   Menu,
@@ -27,6 +28,7 @@ const nav: NavItem[] = [
   { name: "Plans", href: "/admin/plans", icon: Layers },
   { name: "Promo codes", href: "/admin/promo-codes", icon: BadgePercent },
   { name: "Sessions", href: "/admin/sessions", icon: History },
+  { name: "Health & AI cost", href: "/admin/health", icon: HeartPulse },
 ];
 
 export function AdminShell({

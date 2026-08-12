@@ -33,6 +33,7 @@ export type PlanCopy = {
   fallbackUsdCents: number;
   fallbackBdtCents: number;
   fallbackCredits: number;
+  fallbackBdtCredits: number;
   fallbackMinutes: number;
 };
 
@@ -40,10 +41,10 @@ export const FREE_PLAN: PlanCopy = {
   id: "free",
   name: "Free",
   badge: null,
-  tagline: "Enough to run a couple of real meetings and judge it for yourself.",
+  tagline: "Enough for a short real meeting so you can judge the live experience.",
   features: [
     { label: "Fast streaming AI model", included: true },
-    { label: "Local Whisper transcription", included: true },
+    { label: "Secure live cloud transcription", included: true },
     { label: "Stealth overlay", included: true },
     { label: "Context profiles", included: false },
     { label: "Job description matching", included: false },
@@ -54,8 +55,9 @@ export const FREE_PLAN: PlanCopy = {
   featured: false,
   fallbackUsdCents: 0,
   fallbackBdtCents: 0,
-  fallbackCredits: 100,
-  fallbackMinutes: 20,
+  fallbackCredits: 200,
+  fallbackBdtCredits: 200,
+  fallbackMinutes: 11,
 };
 
 export const PAID_PLANS: PlanCopy[] = [
@@ -78,8 +80,9 @@ export const PAID_PLANS: PlanCopy[] = [
     featured: false,
     fallbackUsdCents: 999,
     fallbackBdtCents: 49900,
-    fallbackCredits: 600,
-    fallbackMinutes: 300,
+    fallbackBdtCredits: 650,
+    fallbackCredits: 1600,
+    fallbackMinutes: 70,
   },
   {
     id: "pro",
@@ -100,8 +103,9 @@ export const PAID_PLANS: PlanCopy[] = [
     featured: true,
     fallbackUsdCents: 1499,
     fallbackBdtCents: 79900,
-    fallbackCredits: 3000,
-    fallbackMinutes: 900,
+    fallbackCredits: 3800,
+    fallbackBdtCredits: 1400,
+    fallbackMinutes: 188,
   },
   {
     id: "unlimited",
@@ -122,8 +126,9 @@ export const PAID_PLANS: PlanCopy[] = [
     featured: false,
     fallbackUsdCents: 1999,
     fallbackBdtCents: 149900,
-    fallbackCredits: 7000,
-    fallbackMinutes: 1200,
+    fallbackCredits: 5500,
+    fallbackBdtCredits: 3000,
+    fallbackMinutes: 323,
   },
 ];
 
@@ -151,11 +156,11 @@ export const PRICING_FAQ = [
   },
   {
     q: "What actually costs a credit?",
-    a: "Each AI action draws from your balance: a fast streaming answer costs less than an advanced-model answer, and speech-to-text is charged per minute of audio.",
+    a: "Credits follow buffered provider cost: live STT is charged per active audio lane, while answers, vision, and reports use measured model tokens.",
   },
   {
     q: "Is the Bangladesh (BDT) price real?",
-    a: "Yes. If we detect you are in Bangladesh, prices are shown and billed in taka through Stripe at the rate displayed.",
+    a: "Bangladesh prices and lower regional credit allowances are shown now. Checkout opens after the local payment provider is connected.",
   },
   {
     q: "Does it work on both macOS and Windows?",
@@ -163,6 +168,6 @@ export const PRICING_FAQ = [
   },
   {
     q: "Does my audio leave my machine?",
-    a: "Not by default — transcription runs locally with Whisper. Audio is only sent to a cloud model if you explicitly switch to one.",
+    a: "During a meeting, selected microphone and system-audio lanes are sent over an authenticated encrypted relay for transcription. Provider credentials never reach the app, and screenshots are captured only from the window you explicitly select.",
   },
 ];

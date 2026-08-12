@@ -69,6 +69,34 @@ async function authenticateUser(
   return { userId: user.id, email: user.email || "" };
 }
 
+function isAllowedReturnUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    if (url.protocol === "meetingflow:" && url.hostname === "settings" && url.pathname === "") {
+      return true;
+    }
+    if (
+      url.protocol === "http:" &&
+      (url.hostname === "localhost" || url.hostname === "127.0.0.1")
+    ) {
+      return true;
+    }
+    const configuredOrigins = [
+      Deno.env.get("SITE_URL") || "",
+      ...(Deno.env.get("CHECKOUT_RETURN_ORIGINS") || "").split(","),
+    ].flatMap((entry) => {
+      try {
+        return entry.trim() ? [new URL(entry.trim()).origin] : [];
+      } catch {
+        return [];
+      }
+    });
+    return url.protocol === "https:" && configuredOrigins.includes(url.origin);
+  } catch {
+    return false;
+  }
+}
+
 // ─── Main Handler ───────────────────────────────────────────
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
@@ -86,6 +114,12 @@ Deno.serve(async (req: Request) => {
 
     // 2. Parse request body
     const { return_url = "meetingflow://settings" } = await req.json();
+    if (!isAllowedReturnUrl(return_url)) {
+      return new Response(JSON.stringify({ error: "Invalid portal return URL" }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
 
     // 3. Look up existing Stripe customer ID
     const supabase = createClient(supabaseUrl, supabaseServiceKey);

@@ -131,6 +131,9 @@ final class DeepgramFluxTests: XCTestCase {
         XCTAssertEqual(items.first(where: { $0.name == "model" })?.value, "flux-general-en")
         XCTAssertEqual(items.first(where: { $0.name == "encoding" })?.value, "linear16")
         XCTAssertEqual(items.first(where: { $0.name == "sample_rate" })?.value, "16000")
+        XCTAssertEqual(items.first(where: { $0.name == "eot_threshold" })?.value, "0.7")
+        XCTAssertEqual(items.first(where: { $0.name == "eager_eot_threshold" })?.value, "0.5")
+        XCTAssertEqual(items.first(where: { $0.name == "eot_timeout_ms" })?.value, "1800")
     }
 
     /// It is required on the multilingual model, which is the only place it is valid.
@@ -160,6 +163,18 @@ final class DeepgramFluxTests: XCTestCase {
             event(#"{"type":"Connected","request_id":"019ff42a","sequence_id":0}"#),
             .connected
         )
+    }
+
+    func testFluxConnectsOnlyToTheAuthenticatedRelay() throws {
+        let url = try XCTUnwrap(
+            DeepgramFluxEngine.relayURL(lane: "system-audio", languageHint: "bn")
+        )
+        XCTAssertEqual(url.scheme, "wss")
+        XCTAssertEqual(url.host, "rapewbvtyyscdjrmpqxc.supabase.co")
+        XCTAssertEqual(url.path, "/functions/v1/flux-relay")
+        XCTAssertTrue(url.query?.contains("lane=system-audio") == true)
+        XCTAssertFalse(url.absoluteString.contains("deepgram.com"))
+        XCTAssertFalse(url.query?.contains("key") == true)
     }
 
 
@@ -201,5 +216,10 @@ final class DeepgramFluxTests: XCTestCase {
         XCTAssertTrue(STTService.fluxEngine(for: .microphone) === DeepgramFluxEngine.microphone)
         XCTAssertTrue(STTService.fluxEngine(for: .systemAudio) === DeepgramFluxEngine.systemAudio)
         XCTAssertFalse(STTService.fluxEngine(for: .microphone) === STTService.fluxEngine(for: .systemAudio))
+    }
+
+    func testFluxUsesProviderRecommendedEightyMillisecondFrames() {
+        XCTAssertEqual(DeepgramFluxEngine.recommendedFrameSampleCount, 1_280)
+        XCTAssertEqual(DeepgramFluxEngine.silenceFrameDuration, 0.08, accuracy: 0.001)
     }
 }

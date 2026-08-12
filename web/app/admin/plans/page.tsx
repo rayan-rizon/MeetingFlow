@@ -15,7 +15,7 @@ export default async function AdminPlansPage() {
   const { data } = await supabase
     .from("subscription_plans")
     .select(
-      "id,name,price_usd_cents,price_bdt_cents,credit_limit,usage_limit_minutes,max_rpm,sort_order,is_active",
+      "id,name,price_usd_cents,price_bdt_cents,credit_limit,credit_limit_bdt,usage_limit_minutes,max_rpm,sort_order,is_active",
     )
     .order("sort_order");
 

@@ -9,6 +9,7 @@ export type Plan = {
   price_usd_cents: number;
   price_bdt_cents: number;
   credit_limit: number;
+  credit_limit_bdt: number | null;
   usage_limit_minutes: number;
   max_rpm: number | null;
   max_languages: number | null;
@@ -51,6 +52,8 @@ export type AccountSnapshot = {
   subscription: Subscription | null;
   usage: UsageSummary | null;
   isAdmin: boolean;
+  currency: "USD" | "BDT";
+  packCredits: number;
 };
 
 /**
@@ -66,7 +69,7 @@ export const getAccountSnapshot = cache(
 
     if (!user) return null;
 
-    const [subscriptionResult, usageResult, plansResult, roleResult] =
+    const [subscriptionResult, usageResult, plansResult, roleResult, profileResult, packResult] =
       await Promise.all([
         supabase
           .from("user_subscriptions")
@@ -94,6 +97,8 @@ export const getAccountSnapshot = cache(
           .select("role")
           .eq("user_id", user.id)
           .maybeSingle(),
+        supabase.from("profiles").select("currency").eq("id", user.id).maybeSingle(),
+        supabase.from("credit_pack_balances").select("available_credits").eq("user_id", user.id).maybeSingle(),
       ]);
 
     const plans = (plansResult.data ?? []) as Plan[];
@@ -107,6 +112,8 @@ export const getAccountSnapshot = cache(
       subscription,
       usage: (usageResult.data ?? null) as UsageSummary | null,
       isAdmin: roleResult.data?.role === "admin",
+      currency: profileResult.data?.currency === "BDT" ? "BDT" : "USD",
+      packCredits: Number(packResult.data?.available_credits ?? 0),
     };
   },
 );

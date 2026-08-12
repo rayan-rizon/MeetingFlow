@@ -32,16 +32,15 @@ export function Pricing() {
               Start free, upgrade only if a week gets heavy
             </h2>
             <p className="mt-4 text-[15px] leading-relaxed text-ink-secondary">
-              Every tier includes local transcription, the stealth overlay and
-              both desktop builds. Paid plans buy more AI actions and runtime —
-              nothing else is gated.
+              Every tier includes secure live transcription, the stealth overlay,
+              and both desktop builds. Allowances follow actual AI and audio cost.
             </p>
           </div>
 
           {currency === "BDT" ? (
             <span className="inline-flex items-center gap-1.5 rounded-full border border-hairline bg-white/[0.03] px-3.5 py-2 font-mono text-[12px] font-semibold text-ink-secondary">
               <MapPin className="size-3.5 text-brand-400" />
-              Local pricing for Bangladesh · BDT
+              Bangladesh pricing preview · BDT
             </span>
           ) : null}
         </div>
@@ -51,6 +50,10 @@ export function Pricing() {
             const free = plan.fallbackUsdCents === 0;
             const cents =
               currency === "BDT" ? plan.fallbackBdtCents : plan.fallbackUsdCents;
+            const credits = currency === "BDT"
+              ? plan.fallbackBdtCredits
+              : plan.fallbackCredits;
+            const assistedMinutes = Math.max(1, Math.floor(credits / 17));
 
             return (
               <article
@@ -91,13 +94,13 @@ export function Pricing() {
                   <div>
                     <dt className="mf-eyebrow">Credits</dt>
                     <dd className="tabular mt-1 text-[15px] font-semibold text-ink">
-                      {plan.fallbackCredits.toLocaleString()}
+                      {credits.toLocaleString()}
                     </dd>
                   </div>
                   <div>
-                    <dt className="mf-eyebrow">Runtime</dt>
+                    <dt className="mf-eyebrow">Typical use</dt>
                     <dd className="tabular mt-1 text-[15px] font-semibold text-ink">
-                      {plan.fallbackMinutes.toLocaleString()} min
+                      ~{assistedMinutes} min
                     </dd>
                   </div>
                 </dl>

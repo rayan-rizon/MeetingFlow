@@ -12,6 +12,7 @@ export type SelectablePlan = {
   price_usd_cents: number;
   price_bdt_cents: number;
   credit_limit: number;
+  credit_limit_bdt?: number | null;
   usage_limit_minutes: number;
 };
 
@@ -43,7 +44,7 @@ export function PlanSelector({
       const response = await fetch("/api/billing/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ planId, billingInterval: billing }),
+        body: JSON.stringify({ planId, billingInterval: billing, currency }),
       });
       const payload = (await response.json()) as { url?: string; error?: string };
       if (!response.ok || !payload.url) {
@@ -140,6 +141,12 @@ export function PlanSelector({
             currency === "BDT" ? plan.price_bdt_cents : plan.price_usd_cents;
           const shown =
             billing === "annual" ? annualMonthlyCents(priceCents) : priceCents;
+          const effectiveCredits = currency === "BDT"
+            ? (plan.credit_limit_bdt ?? plan.credit_limit)
+            : plan.credit_limit;
+          const assistedMinutes = effectiveCredits < 0
+            ? null
+            : Math.max(1, Math.floor(effectiveCredits / 17));
 
           return (
             <article
@@ -186,19 +193,19 @@ export function PlanSelector({
 
               <dl className="mt-5 grid grid-cols-2 gap-2 rounded-xl border border-hairline-subtle bg-white/[0.02] p-3">
                 <div>
-                  <dt className="mf-eyebrow">Credits</dt>
+                  <dt className="mf-eyebrow">Cost-based credits</dt>
                   <dd className="tabular mt-1 text-[15px] font-semibold text-ink">
-                    {plan.credit_limit < 0
+                    {effectiveCredits < 0
                       ? "∞"
-                      : plan.credit_limit.toLocaleString()}
+                      : effectiveCredits.toLocaleString()}
                   </dd>
                 </div>
                 <div>
-                  <dt className="mf-eyebrow">Runtime</dt>
+                  <dt className="mf-eyebrow">Typical assisted time</dt>
                   <dd className="tabular mt-1 text-[15px] font-semibold text-ink">
-                    {plan.usage_limit_minutes.toLocaleString()}
+                    {assistedMinutes === null ? "Flexible" : `~${assistedMinutes}`}
                     <span className="ml-1 font-sans text-xs font-normal text-ink-tertiary">
-                      min
+                      {assistedMinutes === null ? "" : "min"}
                     </span>
                   </dd>
                 </div>
@@ -229,7 +236,7 @@ export function PlanSelector({
               <button
                 type="button"
                 onClick={() => checkout(plan.id)}
-                disabled={pending !== null || isCurrent}
+                disabled={pending !== null || isCurrent || currency === "BDT"}
                 className={cn(
                   "mt-5 inline-flex h-11 items-center justify-center gap-2 rounded-xl text-[13px] font-bold transition-colors disabled:cursor-not-allowed",
                   isCurrent
@@ -242,7 +249,9 @@ export function PlanSelector({
                 {pending === plan.id ? (
                   <Loader2 className="size-4 animate-spin" />
                 ) : null}
-                {isCurrent
+                {currency === "BDT" && !isCurrent
+                  ? "Local payments coming soon"
+                  : isCurrent
                   ? "Your current plan"
                   : (copy?.cta ?? `Choose ${plan.name}`)}
               </button>
@@ -252,9 +261,11 @@ export function PlanSelector({
       </div>
 
       <p className="text-xs text-ink-faint">
-        Prices in {currency}. Payments and invoices are handled by Stripe; we
-        never see your card details. Cancel any time — access continues to the
-        end of the paid period.
+        Credits cover live transcription, AI answers, vision, retries, and
+        reports. The time shown is a mixed-use estimate, not an STT-only promise.
+        {currency === "BDT"
+          ? " Local checkout will open when the Bangladesh payment provider is connected."
+          : " Payments and invoices are handled by Stripe; we never see your card details."}
       </p>
     </div>
   );

@@ -106,9 +106,9 @@ public actor OpenAITranscriptionEngine {
             }
         }
 
-        // Optimistically track credits locally before server confirms.
-        // 1 credit per 60s of audio (AppConfig.creditCostSTTPerMinute).
-        let sttCredits = max(1.0, (durationSec / 60.0)) * Double(AppConfig.creditCostSTTPerMinute)
+        // Optimistically track the same cost basis as the server. The server
+        // derives duration from WAV bytes and remains authoritative.
+        let sttCredits = (max(1.0, durationSec) / 60.0) * AppConfig.creditCostSTTPerMinute
         await SubscriptionService.shared.addPendingCredits(sttCredits)
 
         let wavData = floatSamplesToWAVData(cappedSamples)

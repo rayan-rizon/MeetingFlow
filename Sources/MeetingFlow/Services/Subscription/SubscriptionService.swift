@@ -16,6 +16,7 @@ public final class SubscriptionService: ObservableObject {
     @Published public var currentPlan: PlanRow?
     @Published public var subscription: UserSubscriptionResponse?
     @Published public var usageSummary: UsageSummaryRow?
+    @Published public var packCreditsAvailable: Double = 0
     @Published public var allPlans: [PlanRow] = []
     @Published public var isLoading = false
     @Published public var hasLoadedInitialData = false
@@ -39,7 +40,12 @@ public final class SubscriptionService: ObservableObject {
     public var creditsUsed: Double { usageSummary?.total_credits ?? 0 }
 
     /// Credit limit for the current plan (-1 = unlimited).
-    public var creditLimit: Int { currentPlan?.credit_limit ?? 100 }
+    public var creditLimit: Int {
+        guard let currentPlan else { return 200 }
+        return isBangladeshi
+            ? (currentPlan.credit_limit_bdt ?? currentPlan.credit_limit)
+            : currentPlan.credit_limit
+    }
 
     /// Percentage of credit budget consumed (0.0–1.0).
     public var usagePercent: Double {
@@ -77,7 +83,7 @@ public final class SubscriptionService: ObservableObject {
     public var maxRPM: Int { currentPlan?.max_rpm ?? 8 }
 
     public var canStartBillableRequest: Bool {
-        guard let currentPlan, let usageSummary else { return false }
+        guard currentPlan != nil, let usageSummary else { return false }
         // Block billable requests when offline beyond the grace period.
         // Cached data older than 24h cannot be trusted for credit enforcement.
         if isUsingCachedData {
@@ -87,8 +93,9 @@ public final class SubscriptionService: ObservableObject {
                 if age > Self.gracePeriodSeconds { return false }
             }
         }
-        if currentPlan.credit_limit < 0 { return true }  // unlimited plan
-        return (usageSummary.total_credits + pendingLocalCredits) < Double(currentPlan.credit_limit)
+        if creditLimit < 0 { return true }  // unlimited plan
+        return (usageSummary.total_credits + pendingLocalCredits) < Double(creditLimit)
+            || packCreditsAvailable > 0
     }
 
     /// Usage threshold alerts.
@@ -273,7 +280,7 @@ public final class SubscriptionService: ObservableObject {
         PlanRow(
             id: "free", name: "Free",
             price_usd_cents: 0, price_bdt_cents: 0,
-            credit_limit: 100, usage_limit_minutes: 20,
+            credit_limit: 200, credit_limit_bdt: 200, usage_limit_minutes: 11,
             max_rpm: 10, allowed_models: ["deepseek/deepseek-v4-flash-0731", "gemini-2.5-flash-lite"],
             max_languages: 1, max_history_sessions: 3,
             features: nil,
@@ -284,7 +291,7 @@ public final class SubscriptionService: ObservableObject {
         PlanRow(
             id: "starter", name: "Starter",
             price_usd_cents: 999, price_bdt_cents: 49900,
-            credit_limit: 600, usage_limit_minutes: 120,
+            credit_limit: 1600, credit_limit_bdt: 650, usage_limit_minutes: 94,
             max_rpm: 20, allowed_models: ["deepseek/deepseek-v4-flash-0731", "gemini-2.5-flash-lite", "gemini-2.5-flash"],
             max_languages: 3, max_history_sessions: 10,
             features: nil,
@@ -296,7 +303,7 @@ public final class SubscriptionService: ObservableObject {
         PlanRow(
             id: "pro", name: "Pro",
             price_usd_cents: 1499, price_bdt_cents: 79900,
-            credit_limit: 3000, usage_limit_minutes: 600,
+            credit_limit: 3800, credit_limit_bdt: 1400, usage_limit_minutes: 223,
             max_rpm: 40, allowed_models: ["deepseek/deepseek-v4-flash-0731", "gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.5-pro"],
             max_languages: 10, max_history_sessions: 50,
             features: nil,
@@ -308,7 +315,7 @@ public final class SubscriptionService: ObservableObject {
         PlanRow(
             id: "unlimited", name: "Premium",
             price_usd_cents: 1999, price_bdt_cents: 149900,
-            credit_limit: 7000, usage_limit_minutes: 1200,
+            credit_limit: 5500, credit_limit_bdt: 3000, usage_limit_minutes: 323,
             max_rpm: 60, allowed_models: ["deepseek/deepseek-v4-flash-0731", "gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.5-pro"],
             max_languages: -1, max_history_sessions: -1,
             features: nil,
@@ -343,6 +350,7 @@ public final class SubscriptionService: ObservableObject {
         currentPlan = nil
         subscription = nil
         usageSummary = nil
+        packCreditsAvailable = 0
         allPlans = []
         isLoading = false
         hasLoadedInitialData = false
@@ -386,6 +394,10 @@ public final class SubscriptionService: ObservableObject {
             // Fetch usage — use subscription billing period if available, else calendar month
             let usageArray = try await SupabaseService.shared.fetchUsageSummary(subscriptionPeriodStart: subscription?.current_period_start)
             usageSummary = usageArray.first
+            // Backward-compatible during a staged rollout where the desktop
+            // binary can arrive before the credit-pack migration.
+            let packBalances = (try? await SupabaseService.shared.fetchCreditPackBalance()) ?? []
+            packCreditsAvailable = packBalances.first?.available_credits ?? 0
 
             // Reset usage warning threshold when billing period changes
             if let newPeriod = usageSummary?.period_start, newPeriod != lastKnownPeriodStart {

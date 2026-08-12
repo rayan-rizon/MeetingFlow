@@ -214,6 +214,10 @@ public final class STTService: ObservableObject {
     /// failure — the pipeline then behaves exactly as it does for Nova-3, so a
     /// server without `DEEPGRAM_API_KEY` degrades instead of going silent.
     private var isFluxConnected = false
+    private var connectedFluxSources = Set<AudioSource>()
+    private var requiredFluxSources = Set<AudioSource>()
+    private var isFluxShutdownInProgress = false
+    private var fluxLeaseRenewalTask: Task<Void, Never>?
 
     private var isReconcilingCandidateLiveTranscript = false
 
@@ -517,11 +521,23 @@ public final class STTService: ObservableObject {
 
     private func connectFluxLanes() async {
         let languageHint = WhisperModelResolver.currentLanguageCode()
+        let sources: [AudioSource] = isSystemAudioServiceRunning
+            ? [.microphone, .systemAudio]
+            : [.microphone]
+        requiredFluxSources = Set(sources)
+        connectedFluxSources.removeAll()
+        isFluxConnected = false
+        isFluxShutdownInProgress = false
+
         do {
-            let key = try await DeepgramFluxEngine.TokenProvider.shared.token()
-            try await DeepgramFluxEngine.microphone.connect(apiKey: key, languageHint: languageHint)
-            try await DeepgramFluxEngine.systemAudio.connect(apiKey: key, languageHint: languageHint)
-            await installFluxHandlers()
+            let accessToken = try await SupabaseService.shared.getAccessToken()
+            await installFluxHandlers(for: sources)
+            for source in sources {
+                try await Self.fluxEngine(for: source).connect(
+                    accessToken: accessToken,
+                    languageHint: languageHint
+                )
+            }
 
             // Deliberately NOT setting `isFluxConnected` here. `resume()` returns
             // immediately whether or not the handshake succeeds, so setting it
@@ -537,7 +553,8 @@ public final class STTService: ObservableObject {
             refreshLocalDraftLaneAvailability()
         } catch {
             isFluxConnected = false
-            await DeepgramFluxEngine.TokenProvider.shared.invalidate()
+            connectedFluxSources.removeAll()
+            disconnectFluxLanes()
             AppLogger.stt.error("⚡ Flux unavailable, falling back to batch Nova-3: \(error.localizedDescription, privacy: .public)")
             warningMessage = "Live streaming transcription is unavailable; using the slower batch engine for this meeting."
             // The batch path still needs its on-device draft lane resolved.
@@ -545,8 +562,8 @@ public final class STTService: ObservableObject {
         }
     }
 
-    private func installFluxHandlers() async {
-        for source in [AudioSource.microphone, .systemAudio] {
+    private func installFluxHandlers(for sources: [AudioSource]) async {
+        for source in sources {
             let engine = Self.fluxEngine(for: source)
             await engine.setOnEvent { @Sendable [weak self] event in
                 Task { @MainActor in
@@ -567,8 +584,12 @@ public final class STTService: ObservableObject {
         case .connected:
             // Deepgram accepted the upgrade. Only now is it safe to route audio
             // away from the batch path.
-            guard !isFluxConnected else { return }
+            guard requiredFluxSources.contains(source), !isFluxShutdownInProgress else { return }
+            connectedFluxSources.insert(source)
+            guard connectedFluxSources.isSuperset(of: requiredFluxSources), !isFluxConnected else { return }
             isFluxConnected = true
+            scheduleFluxLeaseRenewal()
+            Task { await SubscriptionService.shared.refresh() }
             // Chunks captured while connecting went down the VAD path and are
             // orphaned — no Flux frame covers them.
             micPipeline.flushSpeech()
@@ -580,10 +601,12 @@ public final class STTService: ObservableObject {
             // fallback disabled. That combination is total silence with nothing
             // reported anywhere, which is exactly how a rejected query parameter
             // presented: connected-looking, transcribing nothing.
-            guard isFluxConnected else { return }
+            guard requiredFluxSources.contains(source), !isFluxShutdownInProgress else { return }
+            connectedFluxSources.remove(source)
             isFluxConnected = false
             AppLogger.stt.error("⚡ Flux socket lost — reverting to batch transcription: \(reason, privacy: .public)")
             warningMessage = "Live streaming transcription dropped; using the slower batch engine."
+            disconnectFluxLanes()
             Task { [weak self] in
                 await self?.prepareAppleSpeechLanes(announce: false)
                 await MainActor.run { self?.refreshLocalDraftLaneAvailability() }
@@ -674,12 +697,52 @@ public final class STTService: ObservableObject {
         }
     }
 
-    private func disconnectFluxLanes() {
-        guard isFluxConnected else { return }
+    private func scheduleFluxLeaseRenewal() {
+        fluxLeaseRenewalTask?.cancel()
+        fluxLeaseRenewalTask = Task { [weak self] in
+            // Supabase Free caps Edge Function workers at 150 seconds. Renew
+            // before the relay's 110-second shutdown; Nova remains available
+            // during the brief handoff.
+            try? await Task.sleep(for: .seconds(90))
+            guard !Task.isCancelled, let self, self.isListening,
+                  self.currentTranscriptionEngine() == .deepgramFlux else { return }
+            self.disconnectFluxLanes(cancelRenewal: false, reconnectAfter: true)
+        }
+    }
+
+    private func disconnectFluxLanes(
+        cancelRenewal: Bool = true,
+        reconnectAfter: Bool = false
+    ) {
+        guard isFluxConnected || !requiredFluxSources.isEmpty || !connectedFluxSources.isEmpty else { return }
+        if cancelRenewal {
+            fluxLeaseRenewalTask?.cancel()
+            fluxLeaseRenewalTask = nil
+        }
+        isFluxShutdownInProgress = true
         isFluxConnected = false
+        connectedFluxSources.removeAll()
+        let sources = requiredFluxSources
+        requiredFluxSources.removeAll()
         Task {
-            await DeepgramFluxEngine.microphone.disconnect()
-            await DeepgramFluxEngine.systemAudio.disconnect()
+            for source in sources {
+                let engine = Self.fluxEngine(for: source)
+                await engine.setOnEvent(nil)
+                await engine.disconnect()
+            }
+            // The relay finalizes each lane from server time when its socket
+            // closes. Give that asynchronous finalization a brief head start
+            // before refreshing the displayed balance.
+            try? await Task.sleep(for: .milliseconds(750))
+            await SubscriptionService.shared.refresh()
+            await MainActor.run { [weak self] in
+                self?.isFluxShutdownInProgress = false
+            }
+            if reconnectAfter,
+               self.isListening,
+               self.currentTranscriptionEngine() == .deepgramFlux {
+                await self.connectFluxLanes()
+            }
         }
     }
 

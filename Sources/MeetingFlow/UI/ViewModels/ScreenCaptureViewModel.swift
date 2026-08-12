@@ -32,6 +32,7 @@ public final class ScreenCaptureViewModel: ObservableObject {
     }
     @Published public var selectedTab: CodeTab = .problem
     @Published public var captureStatus: String = ""
+    @Published public var showTargetPicker: Bool = false
 
     /// Mirrors STTService.isListening so UI can gate the capture button.
     @Published public var isMeetingActive: Bool = false
@@ -71,7 +72,13 @@ public final class ScreenCaptureViewModel: ObservableObject {
     private func bindSTTService() {
         STTService.shared.$isListening
             .receive(on: DispatchQueue.main)
-            .assign(to: &$isMeetingActive)
+            .sink { [weak self] listening in
+                self?.isMeetingActive = listening
+                if !listening {
+                    self?.clearSensitiveCaptureState()
+                }
+            }
+            .store(in: &cancellables)
     }
 
     private func bindAnalysisService() {
@@ -100,6 +107,40 @@ public final class ScreenCaptureViewModel: ObservableObject {
 
     // MARK: - Main Action
 
+    public var availableTargets: [ScreenCaptureService.CaptureTarget] {
+        captureService.availableTargets
+    }
+
+    public var selectedTarget: ScreenCaptureService.CaptureTarget? {
+        captureService.selectedTarget
+    }
+
+    public func presentTargetPicker() {
+        guard isMeetingActive else {
+            captureStatus = "Start a meeting first"
+            return
+        }
+        Task {
+            await captureService.refreshAvailableTargets()
+            errorMessage = captureService.errorMessage
+            showTargetPicker = true
+        }
+    }
+
+    public func selectTarget(_ target: ScreenCaptureService.CaptureTarget) {
+        captureService.selectTarget(target)
+        errorMessage = nil
+    }
+
+    public func captureSelectedTarget() {
+        guard selectedTarget != nil else {
+            errorMessage = "Choose one window to analyze."
+            return
+        }
+        showTargetPicker = false
+        captureAndAnalyze()
+    }
+
     /// The single unified action: capture → analyze → solve (if code found).
     /// Called by ⌥⌘S hotkey or the capture button in the overlay header.
     public func captureAndAnalyze() {
@@ -127,13 +168,18 @@ public final class ScreenCaptureViewModel: ObservableObject {
             return
         }
 
+        guard captureService.selectedTarget != nil else {
+            presentTargetPicker()
+            return
+        }
+
         isCapturing = true
         errorMessage = nil
         analysisResult = nil
         solution = nil
         screenContext = ""
         captureThumbnail = nil
-        captureStatus = "Capturing screen…"
+        captureStatus = "Capturing selected window…"
 
         // Immediately show code panel to preview capture
         showCodePanel = true
@@ -163,6 +209,7 @@ public final class ScreenCaptureViewModel: ObservableObject {
             }
 
             analysisResult = result
+            await SubscriptionService.shared.refresh()
             screenContext = result.screenContext
 
             // Sync screen context to ConversationContextManager for AI response enrichment
@@ -226,6 +273,20 @@ public final class ScreenCaptureViewModel: ObservableObject {
         captureStatus = ""
         analysisService.reset()
         captureService.clearCapture()
+        ConversationContextManager.shared.screenContext = ""
+    }
+
+    private func clearSensitiveCaptureState() {
+        showTargetPicker = false
+        showCodePanel = false
+        analysisResult = nil
+        solution = nil
+        screenContext = ""
+        captureThumbnail = nil
+        captureStatus = ""
+        ConversationContextManager.shared.screenContext = ""
+        analysisService.reset()
+        captureService.clearSensitiveState()
     }
 
     // MARK: - Access Gating

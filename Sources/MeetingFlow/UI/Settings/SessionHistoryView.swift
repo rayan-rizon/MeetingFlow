@@ -290,11 +290,57 @@ private struct SessionDetailView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     // Stats
-                    HStack(spacing: 12) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 12)], spacing: 12) {
                         historyStatCard(value: report.formattedDuration, label: "Duration", color: .blue)
                         historyStatCard(value: "\(report.interviewerQuestions)", label: "Questions", color: .orange)
-                        historyStatCard(value: "\(report.aiResponsesGenerated)", label: "AI Answers", color: .purple)
-                        historyStatCard(value: "\(Int(report.avgConfidence * 100))%", label: "Confidence", color: .green)
+                        historyStatCard(
+                            value: report.candidateWordTotal + report.speakerWordTotal > 0
+                                ? "\(Int((report.candidateTalkRatio * 100).rounded()))%"
+                                : "—",
+                            label: "You spoke",
+                            color: .green
+                        )
+                        historyStatCard(
+                            value: report.candidateWordsPerMinute > 0 ? "\(report.candidateWordsPerMinute)" : "—",
+                            label: report.paceAssessment.map { "\($0.label) pace" } ?? "Words/min",
+                            color: report.paceAssessment?.isIdeal == true ? .green : .orange
+                        )
+                    }
+
+                    if !report.questionsAsked.isEmpty {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("QUESTIONS AND ANSWER COVERAGE")
+                                .font(.system(size: 10, weight: .bold, design: .rounded))
+                                .foregroundStyle(.secondary)
+                                .tracking(1.0)
+
+                            ForEach(Array(report.questionsAsked.enumerated()), id: \.element.id) { index, question in
+                                let answerWords = question.answerWordCount ?? 0
+                                let answerCoverage = answerWords > 0
+                                    ? "\(answerWords)-word answer captured"
+                                    : "No answer captured"
+                                HStack(alignment: .top, spacing: 10) {
+                                    Text("\(index + 1)")
+                                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                        .foregroundStyle(.secondary)
+                                        .frame(width: 18, alignment: .trailing)
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(question.text)
+                                            .font(.system(size: 12, weight: .medium, design: .rounded))
+                                            .textSelection(.enabled)
+                                        Text(answerCoverage)
+                                            .font(.system(size: 9, weight: .semibold, design: .rounded))
+                                            .foregroundStyle(answerWords > 0 ? Color.secondary : Color.orange)
+                                    }
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(10)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                        .fill(Color.primary.opacity(colorScheme == .dark ? 0.04 : 0.025))
+                                )
+                            }
+                        }
                     }
 
                     // Categories
@@ -378,7 +424,7 @@ private struct SessionDetailView: View {
 
                     // Performance
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("PERFORMANCE")
+                        Text("SYSTEM USAGE")
                             .font(.system(size: 10, weight: .bold, design: .rounded))
                             .foregroundStyle(.secondary)
                             .tracking(1.0)
@@ -387,7 +433,7 @@ private struct SessionDetailView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("\(report.avgResponseLatencyMs)ms")
                                     .font(.system(size: 13, weight: .semibold, design: .monospaced))
-                                Text("Avg Response")
+                                Text("Avg AI response")
                                     .font(.system(size: 9, weight: .medium))
                                     .foregroundStyle(.secondary)
                             }
@@ -401,7 +447,7 @@ private struct SessionDetailView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("$\(String(format: "%.4f", report.estimatedCost))")
                                     .font(.system(size: 13, weight: .semibold, design: .monospaced))
-                                Text("Est. Cost")
+                                Text("Provider cost")
                                     .font(.system(size: 9, weight: .medium))
                                     .foregroundStyle(.secondary)
                             }

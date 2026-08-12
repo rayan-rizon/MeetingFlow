@@ -3,7 +3,6 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
   ArrowUpRight,
-  Clock,
   History,
   MessageSquareText,
   MonitorDown,
@@ -42,7 +41,7 @@ export default async function DashboardOverviewPage() {
   const snapshot = await getAccountSnapshot();
   if (!snapshot) redirect("/sign-in?next=/dashboard");
 
-  const { user, plan, subscription, usage } = snapshot;
+  const { user, plan, subscription, usage, currency, packCredits } = snapshot;
   const supabase = await createClient();
 
   const { data: sessionRows } = await supabase
@@ -58,14 +57,17 @@ export default async function DashboardOverviewPage() {
   const releases = getReleases();
 
   const creditsUsed = usage?.total_credits ?? 0;
-  const minutesUsed = usage?.total_minutes ?? 0;
   const requests = usage?.total_requests ?? 0;
-  const creditLimit = plan?.credit_limit ?? 0;
-  const minutesLimit = plan?.usage_limit_minutes ?? 0;
+  const creditLimit = currency === "BDT"
+    ? (plan?.credit_limit_bdt ?? plan?.credit_limit ?? 0)
+    : (plan?.credit_limit ?? 0);
 
   const creditsLeft =
-    creditLimit < 0 ? Infinity : Math.max(creditLimit - creditsUsed, 0);
+    creditLimit < 0 ? Infinity : Math.max(creditLimit - creditsUsed, 0) + packCredits;
   const nearLimit = creditLimit > 0 && creditsUsed / creditLimit >= 0.8;
+  const assistedMinutesLeft = Number.isFinite(creditsLeft)
+    ? Math.floor(creditsLeft / 17)
+    : null;
 
   const totalMeetingMinutes = sessions.reduce(
     (sum, s) => sum + (s.duration_minutes ?? 0),
@@ -114,15 +116,11 @@ export default async function DashboardOverviewPage() {
           hint={nearLimit ? "Running low this cycle" : "This billing period"}
         />
         <StatTile
-          label="Runtime used"
-          value={minutesUsed.toFixed(1)}
+          label="Typical assisted time left"
+          value={assistedMinutesLeft === null ? "Flexible" : `~${assistedMinutesLeft}`}
           unit="min"
           icon={Timer}
-          hint={
-            minutesLimit > 0
-              ? `of ${minutesLimit.toLocaleString()} min`
-              : undefined
-          }
+          hint="AI + two audio lanes + vision + reports"
         />
         <StatTile
           label="AI requests"
@@ -149,7 +147,7 @@ export default async function DashboardOverviewPage() {
             <SectionHeader
               eyebrow="Allowance"
               title="This billing period"
-              description="Credits are consumed per AI action; runtime counts live transcription minutes."
+              description="Credits follow provider cost across transcription, answers, vision, reports, and retries."
               action={
                 <Link
                   href="/dashboard/usage"
@@ -167,13 +165,11 @@ export default async function DashboardOverviewPage() {
                 limit={creditLimit}
                 icon={Zap}
               />
-              <Meter
-                label="Runtime minutes"
-                used={minutesUsed}
-                limit={minutesLimit}
-                unit="min"
-                icon={Clock}
-              />
+              <div className="rounded-xl border border-hairline-subtle bg-white/[0.02] p-4">
+                <p className="mf-eyebrow">Add-on balance</p>
+                <p className="tabular mt-2 text-2xl font-bold text-ink">{packCredits.toFixed(1)}</p>
+                <p className="mt-1 text-xs text-ink-tertiary">Non-expiring pack credits</p>
+              </div>
             </div>
 
             {nearLimit ? (
@@ -348,8 +344,8 @@ export default async function DashboardOverviewPage() {
                 }
               />
               <PlanRow
-                label="Runtime"
-                value={`${minutesLimit.toLocaleString()} min`}
+                label="Typical assisted time"
+                value={creditLimit < 0 ? "Flexible" : `~${Math.floor(creditLimit / 17).toLocaleString()} min`}
               />
               {plan?.max_languages ? (
                 <PlanRow label="Languages" value={String(plan.max_languages)} />

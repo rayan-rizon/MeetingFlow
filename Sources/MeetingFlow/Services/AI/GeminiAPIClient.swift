@@ -466,28 +466,28 @@ public actor GeminiAPIClient {
 
     // MARK: - Vision (Multimodal) Response
 
-    /// Generates a non-streaming response with both text and image input (Gemini Vision).
-    /// Routes through the same Supabase ai-proxy, adding image_base64 and image_mime_type fields.
+    /// Generates a non-streaming response with both text and image input using
+    /// GPT-5.6 Luna. The dedicated server route prevents a modified client from
+    /// selecting an arbitrary multimodal model or bypassing vision billing.
     /// Used for screenshot analysis and screen context reading.
     public func generateVisionResponse(
         prompt: String,
         imageBase64: String,
         mimeType: String = "image/jpeg",
         systemInstruction: String? = nil,
-        model: GeminiModel = .gemini25Flash,
         temperature: Double = 0.2,
         maxOutputTokens: Int? = 1024
     ) async throws -> String {
         try await rateLimiter.waitForAvailableSlot()
 
-        var request = try await buildProxyRequest(
-            prompt: prompt,
-            systemInstruction: systemInstruction,
-            model: model,
-            temperature: temperature,
-            maxOutputTokens: maxOutputTokens,
-            requestType: "gemini_vision"
-        )
+        let token = try await SupabaseService.shared.getAccessToken()
+        var request = URLRequest(url: SupabaseService.proxyURL)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue(SupabaseService.getAnonKey(), forHTTPHeaderField: "apikey")
+        request.setValue("openai_vision", forHTTPHeaderField: "x-request-type")
+        request.setValue("gpt-5.6-luna", forHTTPHeaderField: "x-model")
 
         // Rebuild the body to include image data for the proxy
         var body: [String: Any] = [

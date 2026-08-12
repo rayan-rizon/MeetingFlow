@@ -37,6 +37,11 @@ const REQUEST_LABELS: Record<string, string> = {
   gemini_stream: "Streaming answer",
   gemini_generate: "Generated answer",
   openai_stt: "Speech to text",
+  openrouter_stt: "Nova fallback STT",
+  deepgram_flux: "Flux live STT",
+  openrouter_stream: "DeepSeek live answer",
+  openrouter_generate: "DeepSeek answer",
+  openai_vision: "Screenshot understanding",
 };
 
 /** Local calendar days, oldest first — one bucket per day so gaps stay visible. */
@@ -68,7 +73,10 @@ export default async function UsagePage() {
   const snapshot = await getAccountSnapshot();
   if (!snapshot) redirect("/sign-in?next=/dashboard/usage");
 
-  const { user, plan, usage } = snapshot;
+  const { user, plan, usage, currency, packCredits } = snapshot;
+  const effectiveCreditLimit = currency === "BDT"
+    ? (plan?.credit_limit_bdt ?? plan?.credit_limit ?? 0)
+    : (plan?.credit_limit ?? 0);
   const since = new Date();
   since.setDate(since.getDate() - (WINDOW_DAYS - 1));
   since.setHours(0, 0, 0, 0);
@@ -238,18 +246,16 @@ export default async function UsagePage() {
             <p className="mf-eyebrow mb-5">Current period</p>
             <div className="space-y-5">
               <Meter
-                label="AI credits"
+                label="Monthly cost-based credits"
                 used={usage?.total_credits ?? 0}
-                limit={plan?.credit_limit ?? 0}
+                limit={effectiveCreditLimit}
                 icon={Zap}
               />
-              <Meter
-                label="Runtime"
-                used={usage?.total_minutes ?? 0}
-                limit={plan?.usage_limit_minutes ?? 0}
-                unit="min"
-                icon={Mic}
-              />
+              <div className="rounded-xl border border-hairline-subtle bg-white/[0.02] p-4">
+                <p className="mf-eyebrow">Pack balance</p>
+                <p className="tabular mt-2 text-xl font-bold text-ink">{packCredits.toFixed(1)} credits</p>
+                <p className="mt-1 text-xs text-ink-tertiary">Used after the monthly allowance</p>
+              </div>
             </div>
           </Card>
 

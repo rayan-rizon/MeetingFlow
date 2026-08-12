@@ -21,6 +21,7 @@ const MAX_OUTPUT_TOKENS = 2_048;
 const ALLOWED_REQUEST_TYPES = new Set([
   "openai_stt",
   "openrouter_stt",
+  "openai_vision",
   "gemini_vision",
   "gemini_generate",
   "openrouter_generate",
@@ -28,6 +29,17 @@ const ALLOWED_REQUEST_TYPES = new Set([
   "openrouter_stream",
 ]);
 const STT_REQUEST_TYPES = new Set(["openai_stt", "openrouter_stt"]);
+const VISION_REQUEST_TYPES = new Set(["openai_vision", "gemini_vision"]);
+
+function healthIdentity(requestType: string, model: string): { component: string; provider: string } {
+  if (requestType === "openrouter_stt") return { component: "nova-stt", provider: "OpenRouter" };
+  if (VISION_REQUEST_TYPES.has(requestType)) {
+    return { component: "vision", provider: requestType === "openai_vision" ? "OpenAI" : "Google" };
+  }
+  if (model.startsWith("deepseek/")) return { component: "ai-proxy", provider: "OpenRouter" };
+  return { component: "ai-proxy", provider: model.startsWith("gemini-") ? "Google" : "OpenAI" };
+}
+const OPENAI_VISION_MODEL = "gpt-5.6-luna";
 const STT_MODELS_BY_REQUEST_TYPE = new Map<string, Set<string>>([
   ["openai_stt", new Set(["gpt-4o-mini-transcribe"])],
   ["openrouter_stt", new Set(["deepgram/nova-3"])],
@@ -262,20 +274,66 @@ interface UsageReservation {
   planId: string;
 }
 
-function calculateCreditsCost(requestType: string, requestedModel: string, durationSeconds: number | null = null): number {
+// One credit represents $0.001 of buffered provider cost. This keeps cheap
+// models cheap while preserving a 20% price/variance reserve. OpenRouter calls
+// include its prepaid-credit fee in addition to that reserve.
+const USD_PER_CREDIT = 0.001;
+const COST_BUFFER = 1.20;
+const OPENROUTER_FEE_FACTOR = 1.055;
+
+function roundCreditsUp(value: number): number {
+  return Math.ceil(Math.max(0.1, value) * 100) / 100;
+}
+
+function tokenPricesPerMillion(model: string): { input: number; output: number; fee: number } {
+  const normalized = model.toLowerCase();
+  if (normalized === "deepseek/deepseek-v4-flash-0731") {
+    return { input: 0.08, output: 0.252, fee: OPENROUTER_FEE_FACTOR };
+  }
+  if (normalized === OPENAI_VISION_MODEL) {
+    return { input: 0.20, output: 1.20, fee: 1 };
+  }
+  if (normalized.includes("flash-lite")) {
+    return { input: 0.10, output: 0.40, fee: 1 };
+  }
+  if (normalized.includes("pro")) {
+    return { input: 1.25, output: 10.0, fee: 1 };
+  }
+  return { input: 0.30, output: 2.50, fee: 1 };
+}
+
+function creditsForTokens(model: string, tokensIn: number, tokensOut: number): number {
+  const prices = tokenPricesPerMillion(model);
+  const providerUSD = ((tokensIn * prices.input) + (tokensOut * prices.output)) / 1_000_000;
+  return roundCreditsUp((providerUSD * prices.fee * COST_BUFFER) / USD_PER_CREDIT);
+}
+
+function estimatedTextTokens(body: any): number {
+  const prompt = typeof body?.prompt === "string" ? body.prompt.length : 0;
+  const system = typeof (body?.system_instruction ?? body?.systemInstruction) === "string"
+    ? (body.system_instruction ?? body.systemInstruction).length
+    : 0;
+  return Math.ceil((prompt + system) / 4);
+}
+
+function calculateReservationCredits(
+  requestType: string,
+  requestedModel: string,
+  durationSeconds: number | null = null,
+  body: any = null,
+): number {
   if (STT_REQUEST_TYPES.has(requestType)) {
-    return Math.max(1, Math.ceil((durationSeconds ?? 1) / 60.0));
+    const minutes = Math.max(1, durationSeconds ?? 1) / 60.0;
+    const providerRate = requestType === "openrouter_stt" ? 0.0043 * OPENROUTER_FEE_FACTOR : 0.003;
+    return roundCreditsUp((minutes * providerRate * COST_BUFFER) / USD_PER_CREDIT);
   }
-  if (requestType === "gemini_vision") {
-    return 3;
-  }
-  if (requestedModel.includes("pro")) {
-    return 5;
-  }
-  if (requestedModel.includes("flash-lite")) {
-    return 1;
-  }
-  return 2;
+  const inputEstimate = estimatedTextTokens(body);
+  const maxOutput = body?.maxOutputTokens ?? body?.max_output_tokens ?? 1024;
+  // Vision tokens are added by the provider after image resizing. A five-credit
+  // reservation covers substantially more than a normal 1280px screenshot and
+  // is reconciled down to measured usage after success.
+  if (VISION_REQUEST_TYPES.has(requestType)) return Math.max(5, creditsForTokens(requestedModel, inputEstimate, maxOutput));
+  return creditsForTokens(requestedModel, inputEstimate, maxOutput);
 }
 
 async function reserveUsageCredits(
@@ -589,6 +647,75 @@ async function proxyGeminiVision(
   return fetchGeminiJSON(model, body);
 }
 
+function openAIResponseText(data: any): string {
+  if (typeof data?.output_text === "string") return data.output_text;
+  const parts = Array.isArray(data?.output)
+    ? data.output.flatMap((item: any) => Array.isArray(item?.content) ? item.content : [])
+    : [];
+  return parts
+    .filter((part: any) => part?.type === "output_text" && typeof part?.text === "string")
+    .map((part: any) => part.text)
+    .join("");
+}
+
+async function proxyOpenAIVision(
+  model: string,
+  options: GeminiRequestOptions,
+): Promise<{ response: Response; tokenCounts: TokenCounts }> {
+  if (!openaiApiKey) {
+    return { response: jsonResponse({ error: "OpenAI vision not configured" }, 503), tokenCounts: { tokensIn: 0, tokensOut: 0 } };
+  }
+
+  const inlineData = options.inlineData;
+  if (!inlineData) {
+    return { response: jsonResponse({ error: "Image input is required" }, 400), tokenCounts: { tokensIn: 0, tokensOut: 0 } };
+  }
+
+  const payload: Record<string, unknown> = {
+    model,
+    store: false,
+    input: [{
+      role: "user",
+      content: [
+        { type: "input_text", text: options.prompt },
+        {
+          type: "input_image",
+          image_url: `data:${inlineData.mimeType};base64,${inlineData.data}`,
+          detail: "high",
+        },
+      ],
+    }],
+    reasoning: { effort: "none" },
+    max_output_tokens: options.maxOutputTokens ?? 1024,
+  };
+  if (options.systemInstruction) payload.instructions = options.systemInstruction;
+
+  const upstream = await fetch("https://api.openai.com/v1/responses", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${openaiApiKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const data = await upstream.json();
+  const text = openAIResponseText(data);
+  const compatible: Record<string, unknown> = {
+    candidates: text ? [{ content: { parts: [{ text }] } }] : [],
+    usageMetadata: {
+      promptTokenCount: data?.usage?.input_tokens ?? 0,
+      candidatesTokenCount: data?.usage?.output_tokens ?? 0,
+      totalTokenCount: data?.usage?.total_tokens ?? 0,
+    },
+  };
+  if (data?.error) compatible.error = data.error;
+
+  return {
+    response: new Response(JSON.stringify(compatible), {
+      status: upstream.status,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    }),
+    tokenCounts: tokenCountsFromUsage(compatible),
+  };
+}
+
 async function proxyOpenAISTT(audioData: Uint8Array, model: string): Promise<Response> {
   if (!openaiApiKey) {
     return new Response(JSON.stringify({ error: "OpenAI not configured" }), {
@@ -687,6 +814,9 @@ Deno.serve(async (req: Request) => {
       !STT_MODELS_BY_REQUEST_TYPE.get(requestType)?.has(requestedModel)) {
     return jsonResponse({ error: "Unsupported transcription model" }, 403);
   }
+  if (requestType === "openai_vision" && requestedModel !== OPENAI_VISION_MODEL) {
+    return jsonResponse({ error: "Unsupported vision model" }, 403);
+  }
 
   // 2. CHECK PLAN & USAGE
   const plan = await checkPlanAndUsage(user.id);
@@ -700,7 +830,11 @@ Deno.serve(async (req: Request) => {
     }, 429);
   }
 
-  if (!STT_REQUEST_TYPES.has(requestType) &&
+  if (requestType === "openai_vision" && plan.planId === "free") {
+    return jsonResponse({ error: "Screen analysis requires Starter or above", upgrade_required: true }, 403);
+  }
+
+  if (!STT_REQUEST_TYPES.has(requestType) && requestType !== "openai_vision" &&
       !isAllowedModel(requestedModel, plan.allowedModels)) {
     return jsonResponse({
       error: "Model not allowed for current plan",
@@ -725,6 +859,20 @@ Deno.serve(async (req: Request) => {
 
   const startTime = Date.now();
   const supabase = createClient(supabaseUrl, supabaseServiceKey);
+  const health = healthIdentity(requestType, requestedModel);
+  const recordHealth = (status: "ok" | "error", errorCode?: string) => {
+    const write = supabase.from("provider_health_events").insert({
+      component: health.component,
+      provider: health.provider,
+      model: requestedModel,
+      status,
+      latency_ms: Date.now() - startTime,
+      error_code: errorCode?.slice(0, 80) || null,
+    }).then(({ error }) => {
+      if (error) console.error("Provider health telemetry failed:", error.message);
+    });
+    (globalThis as any).EdgeRuntime?.waitUntil?.(write);
+  };
   let reservation: UsageReservation | null = null;
   let reservedCreditsCost = 1;
 
@@ -739,14 +887,14 @@ Deno.serve(async (req: Request) => {
         return jsonResponse({ error: "Audio payload too large" }, 413);
       }
       trustedAudioDurationSeconds = parseWavDurationSeconds(audioData);
-      reservedCreditsCost = calculateCreditsCost(requestType, requestedModel, trustedAudioDurationSeconds);
+      reservedCreditsCost = calculateReservationCredits(requestType, requestedModel, trustedAudioDurationSeconds);
       const reserveResult = await reserveUsageCredits(supabase, user.id, reservedCreditsCost);
       if (reserveResult instanceof Response) return reserveResult;
       reservation = reserveResult;
       response = requestType === "openrouter_stt"
         ? await proxyOpenRouterSTT(audioData, requestedModel, req.headers.get("x-language"))
         : await proxyOpenAISTT(audioData, requestedModel);
-    } else if (requestType === "gemini_vision") {
+    } else if (VISION_REQUEST_TYPES.has(requestType)) {
       // Vision (multimodal) — screen capture analysis
       const body = await req.json();
       const payloadError = validateGenerationPayload(body);
@@ -754,7 +902,7 @@ Deno.serve(async (req: Request) => {
       if (!body.image_base64 || estimateBase64DecodedBytes(String(body.image_base64)) > MAX_VISION_IMAGE_BYTES) {
         return jsonResponse({ error: "Image payload too large" }, 413);
       }
-      reservedCreditsCost = calculateCreditsCost(requestType, requestedModel);
+      reservedCreditsCost = calculateReservationCredits(requestType, requestedModel, null, body);
       const reserveResult = await reserveUsageCredits(supabase, user.id, reservedCreditsCost);
       if (reserveResult instanceof Response) return reserveResult;
       reservation = reserveResult;
@@ -762,7 +910,7 @@ Deno.serve(async (req: Request) => {
       const topP = body.topP ?? 0.95;
       const topK = body.topK ?? 40;
       const maxOutputTokens = body.maxOutputTokens ?? body.max_output_tokens ?? 1024;
-      const result = await proxyGeminiVision(requestedModel, {
+      const visionOptions = {
         prompt: body.prompt,
         systemInstruction,
         inlineData: { mimeType: body.image_mime_type || "image/jpeg", data: body.image_base64 },
@@ -770,14 +918,17 @@ Deno.serve(async (req: Request) => {
         topP,
         topK,
         maxOutputTokens,
-      });
+      };
+      const result = requestType === "openai_vision"
+        ? await proxyOpenAIVision(requestedModel, visionOptions)
+        : await proxyGeminiVision(requestedModel, visionOptions);
       response = result.response;
       finalTokenCounts = result.tokenCounts;
     } else if (requestType === "gemini_generate" || requestType === "openrouter_generate") {
       const body = await req.json();
       const payloadError = validateGenerationPayload(body);
       if (payloadError) return payloadError;
-      reservedCreditsCost = calculateCreditsCost(requestType, requestedModel);
+      reservedCreditsCost = calculateReservationCredits(requestType, requestedModel, null, body);
       const reserveResult = await reserveUsageCredits(supabase, user.id, reservedCreditsCost);
       if (reserveResult instanceof Response) return reserveResult;
       reservation = reserveResult;
@@ -806,7 +957,7 @@ Deno.serve(async (req: Request) => {
       const body = await req.json();
       const payloadError = validateGenerationPayload(body);
       if (payloadError) return payloadError;
-      reservedCreditsCost = calculateCreditsCost(requestType, requestedModel);
+      reservedCreditsCost = calculateReservationCredits(requestType, requestedModel, null, body);
       const reserveResult = await reserveUsageCredits(supabase, user.id, reservedCreditsCost);
       if (reserveResult instanceof Response) return reserveResult;
       reservation = reserveResult;
@@ -834,6 +985,7 @@ Deno.serve(async (req: Request) => {
     // Provider errors deliver no billable value to the user. Release the
     // reservation instead of consuming monthly credits for a 4xx/5xx response.
     if (!response.ok && reservation) {
+      recordHealth("error", `HTTP_${response.status}`);
       await refundReservedCredits(supabase, user.id, reservedCreditsCost);
       reservation = null;
       return response;
@@ -841,11 +993,12 @@ Deno.serve(async (req: Request) => {
 
     // 5. LOG USAGE (fire-and-forget, don't block response)
     const elapsedSeconds = (Date.now() - startTime) / 1000;
+    recordHealth("ok");
     const durationSeconds = STT_REQUEST_TYPES.has(requestType)
       ? Math.max(1, trustedAudioDurationSeconds ?? elapsedSeconds)
       : elapsedSeconds;
 
-    const logUsage = (tokensIn: number, tokensOut: number) =>
+    const logUsage = (tokensIn: number, tokensOut: number, creditsCost: number) =>
       supabase.rpc("record_reserved_usage_v2", {
         p_user_id: user.id,
         p_request_type: requestType,
@@ -853,7 +1006,7 @@ Deno.serve(async (req: Request) => {
         p_tokens_in: tokensIn,
         p_tokens_out: tokensOut,
         p_duration_seconds: durationSeconds,
-        p_credits_cost: reservedCreditsCost,
+        p_credits_cost: creditsCost,
       });
 
     // For streaming: wait for token counts to resolve, then log.
@@ -863,10 +1016,20 @@ Deno.serve(async (req: Request) => {
         ? await Promise.race([tokenCountsPromise, tokenCountsTimeout(30_000)])
         : finalTokenCounts;
 
-      const { error: logErr } = await logUsage(counts.tokensIn, counts.tokensOut);
+      let actualCreditsCost = reservedCreditsCost;
+      if (!STT_REQUEST_TYPES.has(requestType) && (counts.tokensIn > 0 || counts.tokensOut > 0)) {
+        actualCreditsCost = Math.min(
+          reservedCreditsCost,
+          creditsForTokens(requestedModel, counts.tokensIn, counts.tokensOut),
+        );
+        const refund = Math.max(0, reservedCreditsCost - actualCreditsCost);
+        if (refund > 0) await refundReservedCredits(supabase, user.id, refund);
+      }
+
+      const { error: logErr } = await logUsage(counts.tokensIn, counts.tokensOut, actualCreditsCost);
       if (logErr) {
         console.error("Usage log failed, retrying:", logErr.message);
-        await logUsage(counts.tokensIn, counts.tokensOut).catch(
+        await logUsage(counts.tokensIn, counts.tokensOut, actualCreditsCost).catch(
           (err: Error) => console.error("Usage log retry failed:", err),
         );
       }
@@ -876,6 +1039,7 @@ Deno.serve(async (req: Request) => {
 
     return response;
   } catch (err) {
+    recordHealth("error", err instanceof Error ? err.name : "PROXY_ERROR");
     if (reservation) {
       await refundReservedCredits(supabase, user.id, reservedCreditsCost);
     }

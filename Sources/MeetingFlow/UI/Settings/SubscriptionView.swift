@@ -336,7 +336,7 @@ struct SubscriptionView: View {
                     : estimatedTimeRemaining(
                         credits: max(0, subscriptionService.creditLimit - totalUsedForRemaining)
                       )
-                Text("≈ \(remaining) remaining")
+                Text("≈ \(remaining) mixed AI usage remaining")
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(.tertiary)
             }
@@ -363,8 +363,7 @@ struct SubscriptionView: View {
     }
 
     private func estimatedTimeRemaining(credits: Int) -> String {
-        // Assumes ~5 credits/min as a reasonable average for mixed Flash/Pro usage
-        let minutes = credits / 5
+        let minutes = Int(Double(credits) / AppConfig.estimatedMixedCreditsPerMinute)
         if minutes >= 60 {
             let h = minutes / 60
             let m = minutes % 60
@@ -535,10 +534,10 @@ struct SubscriptionView: View {
         if plan.credit_limit == -1 {
             credits = "Unlimited credits"
         } else {
-            // Show credits + estimated time
-            let mins = plan.credit_limit / 5
+            // Includes STT, generated answers, occasional vision, reports, and retries.
+            let mins = Int(Double(plan.credit_limit) / AppConfig.estimatedMixedCreditsPerMinute)
             let timeStr = mins >= 60 ? "≈ \(mins / 60)h" : "≈ \(mins) min"
-            credits = "\(plan.credit_limit) credits/mo (\(timeStr))"
+            credits = "\(plan.credit_limit) credits/mo (\(timeStr) mixed use)"
         }
         let models = plan.allowed_models.count > 4 ? "All models" : "\(plan.allowed_models.count) model\(plan.allowed_models.count == 1 ? "" : "s")"
         return "\(credits) • \(models)"

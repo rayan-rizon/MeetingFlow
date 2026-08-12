@@ -36,6 +36,27 @@ export type UsagePoint = {
   signups: number;
 };
 
+export type AIUsageBreakdownRow = {
+  provider: string;
+  model: string;
+  requests: number;
+  tokens_in: number;
+  tokens_out: number;
+  audio_minutes: number;
+  credits: number;
+  estimated_cost_usd: number;
+};
+
+export type SystemHealthRow = {
+  component: string;
+  provider: string;
+  status: "ok" | "degraded" | "stale";
+  success_rate: number;
+  p95_latency_ms: number | null;
+  last_checked_at: string;
+  last_error_code: string | null;
+};
+
 export type AdminUserRow = {
   user_id: string;
   email: string;
@@ -179,6 +200,14 @@ export function getPlanBreakdown() {
 
 export function getUsageSeries(days = 30) {
   return rpc<UsagePoint[]>("admin_usage_timeseries", { p_days: days });
+}
+
+export function getAIUsageBreakdown(days = 30) {
+  return rpc<AIUsageBreakdownRow[]>("admin_ai_usage_breakdown", { p_days: days });
+}
+
+export function getSystemHealth() {
+  return rpc<SystemHealthRow[]>("admin_system_health");
 }
 
 export function listUsers(params: {

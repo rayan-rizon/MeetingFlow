@@ -63,7 +63,7 @@ public struct CodeSolution: Sendable {
 // MARK: - CodeAnalysisService
 
 /// Analyzes screenshot content for code/problems and generates solutions.
-/// Uses Gemini Vision API through the existing proxy infrastructure.
+/// Uses GPT-5.6 Luna vision through the existing authenticated proxy.
 @MainActor
 public final class CodeAnalysisService: ObservableObject {
 
@@ -89,7 +89,7 @@ public final class CodeAnalysisService: ObservableObject {
     // MARK: - Screenshot Analysis
 
     /// Analyzes a screenshot for code content and screen context.
-    /// Uses Gemini Vision (non-streaming) for fast structured analysis.
+    /// Uses GPT-5.6 Luna vision (non-streaming) for structured analysis.
     public func analyzeScreenshot(imageBase64: String) async -> CodeAnalysisResult? {
         isAnalyzing = true
         errorMessage = nil
@@ -106,7 +106,6 @@ public final class CodeAnalysisService: ObservableObject {
                 prompt: prompt,
                 imageBase64: imageBase64,
                 mimeType: "image/jpeg",
-                model: .gemini25Flash,
                 temperature: 0.1,
                 maxOutputTokens: 1024
             )

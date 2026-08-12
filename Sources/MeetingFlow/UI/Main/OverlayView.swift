@@ -385,17 +385,45 @@ struct OverlayView: View {
                     TranscriptActionButton(
                         icon: isBusy ? "camera.fill" : "camera",
                         color: isBusy ? .cyan : (meetingReady ? .secondary : .secondary),
-                        tooltip: meetingReady ? "Capture screen (⌥⌘S)" : "Start a meeting first to capture screen",
+                        tooltip: meetingReady
+                            ? (captureVM.selectedTarget == nil
+                                ? "Choose a window to capture (⌥⌘S)"
+                                : "Capture \(captureVM.selectedTarget?.applicationName ?? "selected window") (⌥⌘S)")
+                            : "Start a meeting first to capture a window",
                         isActive: isBusy,
                         action: { captureVM.captureAndAnalyze() }
                     )
                     .opacity(meetingReady || isBusy ? 1.0 : 0.35)
                     .disabled(!meetingReady && !isBusy)
+                    .popover(isPresented: $captureVM.showTargetPicker, arrowEdge: .bottom) {
+                        CaptureTargetPickerView(viewModel: captureVM)
+                    }
+
+                    if let target = captureVM.selectedTarget, !isBusy {
+                        Button {
+                            captureVM.presentTargetPicker()
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "macwindow")
+                                Text(target.applicationName)
+                                    .lineLimit(1)
+                                Image(systemName: "chevron.down")
+                                    .font(.system(size: 7, weight: .bold))
+                            }
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 8)
+                            .frame(height: 24)
+                            .background(Color.primary.opacity(0.06), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .help("Change capture window")
+                    }
                 } else {
                     TranscriptActionButton(
                         icon: "camera",
                         color: .secondary.opacity(0.4),
-                        tooltip: "Screen capture — available on Pro",
+                        tooltip: "Screen capture — available on Starter and above",
                         isActive: false,
                         action: { EventBus.shared.publish(.settingsOpenRequested(tab: "Subscription")) }
                     )

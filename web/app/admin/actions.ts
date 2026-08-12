@@ -159,12 +159,13 @@ export async function updatePlan(
   if (!id) return { status: "error", message: "Missing plan id." };
 
   const creditLimit = int(formData, "credit_limit");
+  const creditLimitBdt = int(formData, "credit_limit_bdt");
   const usageLimit = int(formData, "usage_limit_minutes");
   const usdCents = int(formData, "price_usd_cents");
   const bdtCents = int(formData, "price_bdt_cents");
 
   // -1 is the sentinel for "unlimited"; anything else negative is a typo.
-  if (creditLimit < -1 || usageLimit < 0 || usdCents < 0 || bdtCents < 0) {
+  if (creditLimit < -1 || creditLimitBdt < -1 || usageLimit < 0 || usdCents < 0 || bdtCents < 0) {
     return { status: "error", message: "Values cannot be negative." };
   }
 
@@ -176,6 +177,7 @@ export async function updatePlan(
       price_usd_cents: usdCents,
       price_bdt_cents: bdtCents,
       credit_limit: creditLimit,
+      credit_limit_bdt: creditLimitBdt,
       usage_limit_minutes: usageLimit,
       max_rpm: int(formData, "max_rpm"),
       sort_order: int(formData, "sort_order"),

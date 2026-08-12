@@ -170,8 +170,12 @@ public enum AppConfig {
     /// Credits per intent-bubble interaction (Elaborate / Example / Next Point).
     /// Uses FlashLite model — same cost tier as alternatives.
     public static let creditCostIntentBubble: Int = 1
-    /// Credits per 60s of cloud STT audio.
-    public static let creditCostSTTPerMinute: Int = 1
+    /// Buffered credits per 60s of OpenRouter Nova-3 audio. The server remains
+    /// authoritative; this is only the optimistic usage shown before refresh.
+    public static let creditCostSTTPerMinute: Double = 5.45
+    /// Conservative product estimate for one assisted meeting minute: two Flux
+    /// lanes plus amortized response generation, vision, reports, and retries.
+    public static let estimatedMixedCreditsPerMinute: Double = 17.0
 
     // MARK: - Cooldowns [indexed by plan sort_order: free=0, starter=1, pro=2, premium=3]
     /// Minimum seconds between regeneration requests per plan.

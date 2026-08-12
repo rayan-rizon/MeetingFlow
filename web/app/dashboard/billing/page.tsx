@@ -9,13 +9,14 @@ import {
   StatusPill,
 } from "@/components/ui/primitives";
 import { PlanSelector, type SelectablePlan } from "@/components/app/plan-selector";
+import { CreditPackSelector, type CreditPack } from "@/components/app/credit-pack-selector";
 import {
   formatDate,
-  formatUsd,
   getAccountSnapshot,
   subscriptionTone,
 } from "@/lib/account";
 import { createClient } from "@/lib/supabase/server";
+import { formatMoney } from "@/lib/plans";
 
 export const metadata: Metadata = {
   title: "Billing",
@@ -30,16 +31,33 @@ export default async function BillingPage() {
 
   // Currency preference is stored on the profile by the checkout flow.
   const supabase = await createClient();
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("currency")
-    .eq("id", user.id)
-    .maybeSingle();
+  const [profileResult, packsResult, packBalanceResult] = await Promise.all([
+    supabase.from("profiles").select("currency").eq("id", user.id).maybeSingle(),
+    supabase.from("credit_packs")
+      .select("id,name,credits,credits_bdt,price_usd_cents,price_bdt_cents")
+      .eq("is_active", true)
+      .order("sort_order"),
+    supabase.from("credit_pack_balances")
+      .select("available_credits")
+      .eq("user_id", user.id)
+      .maybeSingle(),
+  ]);
 
-  const currency = profile?.currency === "BDT" ? "BDT" : "USD";
+  const currency = profileResult.data?.currency === "BDT" ? "BDT" : "USD";
+  const packs = (packsResult.data ?? []) as CreditPack[];
+  const packBalance = Number(packBalanceResult.data?.available_credits ?? 0);
   const isPaid = (plan?.price_usd_cents ?? 0) > 0;
   const cancelling = Boolean(subscription?.cancel_at_period_end);
   const pastDue = subscription?.status === "past_due";
+  const effectiveCreditLimit = currency === "BDT"
+    ? (plan?.credit_limit_bdt ?? plan?.credit_limit ?? 0)
+    : (plan?.credit_limit ?? 0);
+  const monthlyRemaining = effectiveCreditLimit < 0
+    ? Number.POSITIVE_INFINITY
+    : Math.max(0, effectiveCreditLimit - (usage?.total_credits ?? 0));
+  const mixedMinutesRemaining = Number.isFinite(monthlyRemaining)
+    ? Math.floor((monthlyRemaining + packBalance) / 17)
+    : null;
 
   return (
     <div className="space-y-6">
@@ -89,7 +107,7 @@ export default async function BillingPage() {
               </h2>
               <p className="mt-1 text-sm text-ink-secondary">
                 {plan
-                  ? `${formatUsd(plan.price_usd_cents)}${plan.price_usd_cents > 0 ? " / month" : ""}`
+                  ? `${formatMoney(currency === "BDT" ? plan.price_bdt_cents : plan.price_usd_cents, currency)}${plan.price_usd_cents > 0 ? " / month" : ""}`
                   : "No charge"}
               </p>
             </div>
@@ -103,16 +121,19 @@ export default async function BillingPage() {
 
           <div className="mt-6 grid gap-5 sm:grid-cols-2">
             <Meter
-              label="AI credits"
+              label="Monthly cost-based credits"
               used={usage?.total_credits ?? 0}
-              limit={plan?.credit_limit ?? 0}
+              limit={effectiveCreditLimit}
             />
-            <Meter
-              label="Runtime minutes"
-              used={usage?.total_minutes ?? 0}
-              limit={plan?.usage_limit_minutes ?? 0}
-              unit="min"
-            />
+            <div className="rounded-xl border border-hairline-subtle bg-white/[0.02] p-4">
+              <p className="mf-eyebrow">Typical assisted time left</p>
+              <p className="tabular mt-2 text-2xl font-bold text-ink">
+                {mixedMinutesRemaining === null ? "Flexible" : `~${mixedMinutesRemaining} min`}
+              </p>
+              <p className="mt-1 text-xs text-ink-tertiary">
+                AI + two audio lanes + vision + reports · {packBalance.toFixed(1)} pack credits
+              </p>
+            </div>
           </div>
 
           <dl className="mt-6 grid gap-4 border-t border-hairline-subtle pt-6 sm:grid-cols-3">
@@ -131,9 +152,9 @@ export default async function BillingPage() {
               </dd>
             </div>
             <div>
-              <dt className="mf-eyebrow">Requests this period</dt>
+              <dt className="mf-eyebrow">Audio processed</dt>
               <dd className="tabular mt-1.5 text-[15px] text-ink">
-                {(usage?.total_requests ?? 0).toLocaleString()}
+                {(usage?.total_minutes ?? 0).toFixed(1)} min
               </dd>
             </div>
           </dl>
@@ -166,25 +187,34 @@ export default async function BillingPage() {
             </div>
             <ul className="space-y-2 text-[13px] text-ink-tertiary">
               <li className="flex justify-between gap-3">
-                <span>Fast streaming answer</span>
-                <span className="tabular text-ink-secondary">1–2</span>
+                <span>Live Flux STT</span>
+                <span className="tabular text-ink-secondary">7.8 / lane-min</span>
               </li>
               <li className="flex justify-between gap-3">
-                <span>Advanced model answer</span>
-                <span className="tabular text-ink-secondary">5</span>
+                <span>Nova fallback STT</span>
+                <span className="tabular text-ink-secondary">~4.5 / min</span>
+              </li>
+              <li className="flex justify-between gap-3">
+                <span>AI answers</span>
+                <span className="tabular text-ink-secondary">measured tokens</span>
               </li>
               <li className="flex justify-between gap-3">
                 <span>Screen understanding</span>
-                <span className="tabular text-ink-secondary">3</span>
-              </li>
-              <li className="flex justify-between gap-3">
-                <span>Speech to text</span>
-                <span className="tabular text-ink-secondary">1 / min</span>
+                <span className="tabular text-ink-secondary">5 min reserve</span>
               </li>
             </ul>
           </Card>
         </aside>
       </div>
+
+      <section id="credit-packs" className="space-y-5 scroll-mt-24">
+        <SectionHeader
+          eyebrow="Add-on balance"
+          title="Credit packs"
+          description="For a heavy week without moving to a larger monthly plan."
+        />
+        <CreditPackSelector packs={packs} currency={currency} />
+      </section>
 
       <section id="plans" className="space-y-5 scroll-mt-24">
         <SectionHeader

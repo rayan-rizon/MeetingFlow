@@ -17,6 +17,7 @@ const corsHeaders = {
 async function stripePost(
   path: string,
   params: Record<string, string>,
+  idempotencyKey?: string,
 ): Promise<any> {
   const body = new URLSearchParams(params);
   const res = await fetch(`https://api.stripe.com/v1${path}`, {
@@ -25,6 +26,7 @@ async function stripePost(
       Authorization: `Bearer ${stripeSecretKey}`,
       "Content-Type": "application/x-www-form-urlencoded",
       "Stripe-Version": stripeApiVersion,
+      ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
     },
     body: body.toString(),
   });
@@ -35,6 +37,47 @@ async function stripePost(
     );
   }
   return data;
+}
+
+async function stripeGet(path: string): Promise<any> {
+  const res = await fetch(`https://api.stripe.com/v1${path}`, {
+    headers: {
+      Authorization: `Bearer ${stripeSecretKey}`,
+      "Stripe-Version": stripeApiVersion,
+    },
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(
+      `Stripe API error (${res.status}): ${data.error?.message || JSON.stringify(data)}`,
+    );
+  }
+  return data;
+}
+
+async function ensureCreditPackPrice(
+  supabase: any,
+  pack: { id: string; name: string; price_usd_cents: number },
+): Promise<string> {
+  const product = await stripePost("/products", {
+    name: `Meeting Flow ${pack.name} Credit Pack`,
+    "metadata[purchase_type]": "credit_pack",
+    "metadata[pack_id]": pack.id,
+  }, `meeting-flow-pack-product-${pack.id}-v1`);
+  const price = await stripePost("/prices", {
+    product: product.id,
+    currency: "usd",
+    unit_amount: String(pack.price_usd_cents),
+    "metadata[purchase_type]": "credit_pack",
+    "metadata[pack_id]": pack.id,
+  }, `meeting-flow-pack-price-${pack.id}-${pack.price_usd_cents}-v1`);
+  const { error } = await supabase
+    .from("credit_packs")
+    .update({ stripe_price_id_usd: price.id, updated_at: new Date().toISOString() })
+    .eq("id", pack.id)
+    .is("stripe_price_id_usd", null);
+  if (error) throw new Error(`Could not store credit pack price: ${error.message}`);
+  return price.id;
 }
 
 // ─── Authenticate user via Supabase JWT ─────────────────────
@@ -69,18 +112,43 @@ async function authenticateUser(
   return { userId: user.id, email: user.email || "" };
 }
 
+function configuredCheckoutOrigins(): Set<string> {
+  const configured = [
+    Deno.env.get("SITE_URL") || "",
+    ...(Deno.env.get("CHECKOUT_RETURN_ORIGINS") || "").split(","),
+  ];
+
+  return new Set(
+    configured
+      .map((value) => value.trim())
+      .filter(Boolean)
+      .flatMap((value) => {
+        try {
+          return [new URL(value).origin];
+        } catch {
+          return [];
+        }
+      }),
+  );
+}
+
 function isAllowedReturnUrl(value: string): boolean {
   try {
     const url = new URL(value);
-    if (url.protocol === "meetingflow:") return true;
-    if (url.protocol === "https:") return true;
+    if (
+      url.protocol === "meetingflow:" &&
+      url.hostname === "subscription" &&
+      (url.pathname === "/success" || url.pathname === "/cancel")
+    ) {
+      return true;
+    }
     if (
       url.protocol === "http:" &&
       (url.hostname === "localhost" || url.hostname === "127.0.0.1")
     ) {
       return true;
     }
-    return false;
+    return url.protocol === "https:" && configuredCheckoutOrigins().has(url.origin);
   } catch {
     return false;
   }
@@ -104,15 +172,16 @@ Deno.serve(async (req: Request) => {
     // 2. Parse request body
     const {
       plan_id,
+      pack_id,
       currency = "USD",
       billing_interval = "monthly",
       success_url = "meetingflow://subscription/success",
       cancel_url = "meetingflow://subscription/cancel",
     } = await req.json();
 
-    if (!plan_id) {
+    if ((!plan_id && !pack_id) || (plan_id && pack_id)) {
       return new Response(
-        JSON.stringify({ error: "plan_id is required" }),
+        JSON.stringify({ error: "Provide exactly one plan_id or pack_id" }),
         {
           status: 400,
           headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -134,10 +203,14 @@ Deno.serve(async (req: Request) => {
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
     const isAnnual = billing_interval === "annual";
     const isBDT = currency.toUpperCase() === "BDT";
+    const normalizedCurrency = isBDT ? "BDT" : "USD";
+    const isPack = typeof pack_id === "string" && pack_id.length > 0;
 
     // Determine which column to read
     let priceColumn: string;
-    if (isAnnual) {
+    if (isPack) {
+      priceColumn = isBDT ? "stripe_price_id_bdt" : "stripe_price_id_usd";
+    } else if (isAnnual) {
       priceColumn = isBDT
         ? "stripe_price_id_bdt_annual"
         : "stripe_price_id_usd_annual";
@@ -145,16 +218,21 @@ Deno.serve(async (req: Request) => {
       priceColumn = isBDT ? "stripe_price_id_bdt" : "stripe_price_id_usd";
     }
 
-    const { data: plan, error: planError } = await supabase
-      .from("subscription_plans")
-      .select(`id, name, ${priceColumn}`)
-      .eq("id", plan_id)
+    const productTable = isPack ? "credit_packs" : "subscription_plans";
+    const productId = isPack ? pack_id : plan_id;
+    const selectColumns = isPack
+      ? `id, name, price_usd_cents, ${priceColumn}`
+      : `id, name, ${priceColumn}`;
+    const { data: product, error: productError } = await supabase
+      .from(productTable)
+      .select(selectColumns)
+      .eq("id", productId)
       .eq("is_active", true)
       .single();
 
-    if (planError || !plan) {
+    if (productError || !product) {
       return new Response(
-        JSON.stringify({ error: `Plan '${plan_id}' not found` }),
+        JSON.stringify({ error: `${isPack ? "Credit pack" : "Plan"} '${productId}' not found` }),
         {
           status: 404,
           headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -162,11 +240,16 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    const stripePriceId = plan[priceColumn];
+    let stripePriceId = product[priceColumn];
+    if (!stripePriceId && isPack && !isBDT) {
+      stripePriceId = await ensureCreditPackPrice(supabase, product);
+    }
     if (!stripePriceId) {
       return new Response(
         JSON.stringify({
-          error: `No Stripe price configured for plan '${plan_id}' (${currency} ${billing_interval})`,
+          error: isBDT
+            ? "Bangladesh checkout is prepared but will open after the local payment provider is connected."
+            : `No Stripe price configured for ${isPack ? "credit pack" : "plan"} '${productId}'`,
         }),
         {
           status: 400,
@@ -187,11 +270,21 @@ Deno.serve(async (req: Request) => {
       .single();
 
     if (existingSub?.stripe_customer_id) {
-      stripeCustomerId = existingSub.stripe_customer_id;
+      // Test accounts can retain a customer from a previous Stripe mode or
+      // account. Validate it against the currently configured secret instead
+      // of letting every future checkout fail with "No such customer".
+      try {
+        const customer = await stripeGet(`/customers/${existingSub.stripe_customer_id}`);
+        if (!customer.deleted) stripeCustomerId = customer.id;
+      } catch {
+        console.warn("Stored Stripe customer is unavailable; creating a replacement");
+      }
+    }
 
+    if (stripeCustomerId) {
       // If they already have an active subscription, redirect to Customer Portal to upgrade/downgrade
       // rather than creating a duplicate subscription
-      if (existingSub.stripe_subscription_id && existingSub.status === "active") {
+      if (!isPack && existingSub.stripe_subscription_id && existingSub.status === "active") {
         const portalSession = await stripePost("/billing_portal/sessions", {
           customer: stripeCustomerId!,
           return_url: cancel_url, // return to the app's cancel/settings url
@@ -238,7 +331,7 @@ Deno.serve(async (req: Request) => {
 
     // 5. Create Stripe Checkout Session
     const sessionParams: Record<string, string> = {
-      mode: "subscription",
+      mode: isPack ? "payment" : "subscription",
       customer: stripeCustomerId!,
       client_reference_id: userId, // Always set — used as primary user lookup in webhook
       "line_items[0][price]": stripePriceId,
@@ -247,8 +340,20 @@ Deno.serve(async (req: Request) => {
       cancel_url: cancel_url,
     };
 
-    // Always allow users to enter promotion codes on the checkout page
-    sessionParams["allow_promotion_codes"] = "true";
+    if (isPack) {
+      sessionParams["metadata[purchase_type]"] = "credit_pack";
+      sessionParams["metadata[pack_id]"] = pack_id;
+      sessionParams["metadata[supabase_user_id]"] = userId;
+      sessionParams["metadata[currency]"] = normalizedCurrency;
+      sessionParams["payment_intent_data[metadata][purchase_type]"] = "credit_pack";
+      sessionParams["payment_intent_data[metadata][pack_id]"] = pack_id;
+      sessionParams["payment_intent_data[metadata][supabase_user_id]"] = userId;
+    }
+
+    // Subscription discounts are supported. Pack grants use a fixed
+    // price-to-credit ratio, so accepting an unrelated promo would break the
+    // margin contract and the webhook's exact-amount verification.
+    if (!isPack) sessionParams["allow_promotion_codes"] = "true";
 
     const checkoutSession = await stripePost(
       "/checkout/sessions",

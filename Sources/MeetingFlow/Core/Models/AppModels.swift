@@ -299,12 +299,12 @@ public enum GeminiModel: String, CaseIterable, Sendable {
     /// Approximate cost per 1M input tokens in USD.
     public var inputCostPerMillionTokens: Double {
         switch self {
-        case .deepSeekV4Flash: return 0.09
-        case .gemini25Flash: return 0.075
+        case .deepSeekV4Flash: return 0.08
+        case .gemini25Flash: return 0.30
         case .gemini25Pro:   return 1.25
         case .gemini2Flash:  return 0.10
-        case .gemini25FlashLite: return 0.075
-        case .gemini3Flash:  return 0.10
+        case .gemini25FlashLite: return 0.10
+        case .gemini3Flash:  return 0.30
         case .gemini3Pro:    return 1.25
         }
     }
@@ -312,13 +312,13 @@ public enum GeminiModel: String, CaseIterable, Sendable {
     /// Approximate cost per 1M output tokens in USD.
     public var outputCostPerMillionTokens: Double {
         switch self {
-        case .deepSeekV4Flash: return 0.18
-        case .gemini25Flash: return 0.30
-        case .gemini25Pro:   return 5.00
+        case .deepSeekV4Flash: return 0.252
+        case .gemini25Flash: return 2.50
+        case .gemini25Pro:   return 10.00
         case .gemini2Flash:  return 0.40
-        case .gemini25FlashLite: return 0.30
-        case .gemini3Flash:  return 0.40
-        case .gemini3Pro:    return 5.00
+        case .gemini25FlashLite: return 0.40
+        case .gemini3Flash:  return 2.50
+        case .gemini3Pro:    return 10.00
         }
     }
 }
