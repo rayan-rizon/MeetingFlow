@@ -29,6 +29,8 @@ public sealed class SupabaseService : INotifyPropertyChanged
 
     /// <summary>Canonical proxy endpoint for AI requests (Gemini, OpenAI STT).</summary>
     public const string ProxyUrl = ProjectURL + "/functions/v1/ai-proxy";
+    /// <summary>Authenticated, metered WebSocket relay for Deepgram Flux.</summary>
+    public const string FluxRelayUrl = ProjectURL + "/functions/v1/flux-relay";
     /// <summary>Canonical REST API base URL for direct Supabase table/RPC queries.</summary>
     public const string RestUrl = ProjectURL + "/rest/v1";
 

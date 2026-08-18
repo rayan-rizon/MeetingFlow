@@ -35,19 +35,8 @@ public sealed class OpenAITranscriptionService
             throw new InvalidOperationException("Sign in to use cloud transcription.");
         }
 
-        // Wait for subscription data on first use (max 3s timeout)
-        if (!SubscriptionService.Shared.HasLoadedInitialData)
-        {
-            for (int i = 0; i < 30 && !SubscriptionService.Shared.HasLoadedInitialData; i++)
-            {
-                await Task.Delay(100);
-            }
-        }
-
-        if (!SubscriptionService.Shared.CanStartBillableRequest)
-        {
-            throw new InvalidOperationException("Monthly cloud transcription usage is exhausted for the current plan.");
-        }
+        await WaitForSubscriptionReadinessAsync();
+        EnsureKnownQuotaAllowsTranscription();
 
         var cappedSamples = samples.Length > 240_000
             ? samples[(samples.Length - 240_000)..]
@@ -83,6 +72,28 @@ public sealed class OpenAITranscriptionService
         return ParseResponse(responseBody);
     }
 
+    private static async Task WaitForSubscriptionReadinessAsync()
+    {
+        // Match macOS: wait briefly for a definitive local quota answer, then
+        // let the authenticated server remain authoritative if startup refresh
+        // is still in flight. A cold subscription fetch must not add seconds to
+        // the speaker-to-transcript path.
+        int attempts = (int)(AppConfig.SubscriptionReadinessWaitSeconds / 0.05);
+        for (int i = 0; i < attempts && !SubscriptionService.Shared.HasLoadedInitialData; i++)
+        {
+            await Task.Delay(50);
+        }
+    }
+
+    private static void EnsureKnownQuotaAllowsTranscription()
+    {
+        if (SubscriptionService.Shared.HasLoadedInitialData &&
+            !SubscriptionService.Shared.CanStartBillableRequest)
+        {
+            throw new InvalidOperationException("Monthly cloud transcription usage is exhausted for the current plan.");
+        }
+    }
+
     private static Exception BuildError(System.Net.HttpStatusCode statusCode, byte[] responseBody)
     {
         string body = Encoding.UTF8.GetString(responseBody);
@@ -98,44 +109,45 @@ public sealed class OpenAITranscriptionService
     {
         using var document = JsonDocument.Parse(data);
         JsonElement root = document.RootElement;
+        ThrowIfProxyReturnedError(root);
+        return (
+            ReadString(root, "text", string.Empty),
+            ReadConfidence(root),
+            ReadString(root, "language", "en"));
+    }
 
-        if (root.TryGetProperty("error", out JsonElement errorElement) &&
-            errorElement.ValueKind == JsonValueKind.Object &&
-            errorElement.TryGetProperty("message", out JsonElement messageElement))
+    private static void ThrowIfProxyReturnedError(JsonElement root)
+    {
+        if (!root.TryGetProperty("error", out JsonElement errorElement)) return;
+        if (errorElement.ValueKind != JsonValueKind.Object) return;
+        if (!errorElement.TryGetProperty("message", out JsonElement messageElement)) return;
+        throw new InvalidOperationException(messageElement.GetString() ?? "Cloud transcription failed.");
+    }
+
+    private static string ReadString(JsonElement root, string property, string fallback) =>
+        root.TryGetProperty(property, out JsonElement element)
+            ? element.GetString() ?? fallback
+            : fallback;
+
+    private static float ReadConfidence(JsonElement root)
+    {
+        if (!root.TryGetProperty("segments", out JsonElement segmentsElement)) return 0.95f;
+        if (segmentsElement.ValueKind != JsonValueKind.Array) return 0.95f;
+        return AverageSegmentConfidence(segmentsElement);
+    }
+
+    private static float AverageSegmentConfidence(JsonElement segments)
+    {
+        double total = 0;
+        int count = 0;
+        foreach (JsonElement segment in segments.EnumerateArray())
         {
-            throw new InvalidOperationException(messageElement.GetString() ?? "Cloud transcription failed.");
+            if (!segment.TryGetProperty("avg_logprob", out JsonElement avgLogProbElement)) continue;
+            if (avgLogProbElement.ValueKind != JsonValueKind.Number) continue;
+            total += Math.Exp(avgLogProbElement.GetDouble());
+            count += 1;
         }
-
-        string text = root.TryGetProperty("text", out JsonElement textElement)
-            ? textElement.GetString() ?? string.Empty
-            : string.Empty;
-        string language = root.TryGetProperty("language", out JsonElement languageElement)
-            ? languageElement.GetString() ?? "en"
-            : "en";
-
-        double confidence = 0.95;
-        if (root.TryGetProperty("segments", out JsonElement segmentsElement) &&
-            segmentsElement.ValueKind == JsonValueKind.Array)
-        {
-            double total = 0;
-            int count = 0;
-            foreach (JsonElement segment in segmentsElement.EnumerateArray())
-            {
-                if (segment.TryGetProperty("avg_logprob", out JsonElement avgLogProbElement) &&
-                    avgLogProbElement.ValueKind == JsonValueKind.Number)
-                {
-                    total += Math.Exp(avgLogProbElement.GetDouble());
-                    count += 1;
-                }
-            }
-
-            if (count > 0)
-            {
-                confidence = Math.Clamp(total / count, 0.0, 1.0);
-            }
-        }
-
-        return (text, (float)confidence, language);
+        return count == 0 ? 0.95f : (float)Math.Clamp(total / count, 0.0, 1.0);
     }
 
     private static byte[] BuildWav(float[] samples)

@@ -426,7 +426,8 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
 
     public void SetSelectedSTTEngineByIndex(int index)
     {
-        var value = index == 1 ? "nova_3" : "whisper";
+        if (index < 0 || index >= STTEngineOptions.Count) return;
+        var value = STTEngineOptions[index];
         if (value == AppPreferences.Shared.TranscriptionEngine) return;
         AppPreferences.Shared.TranscriptionEngine = value;
         OnPropertyChanged(nameof(ShowWhisperModelSelector));
@@ -457,12 +458,12 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     // ── STT Engine ────────────────────────────────────────────
     public List<string> STTEngineOptions { get; } =
     [
-        "whisper", "nova_3"
+        "whisper", "nova_3", "deepgram_flux"
     ];
 
     public List<string> STTEngineDisplayOptions { get; } =
     [
-        "Local Whisper Model", "GPT-4o-mini (Cloud)"
+        "Local Whisper Model", "Deepgram Nova-3", "Deepgram Flux (Live)"
     ];
 
     /// <summary>
@@ -472,8 +473,17 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     /// </summary>
     public int SelectedSTTEngineIndex
     {
-        get => string.Equals(SelectedSTTEngine, "nova_3", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
-        set => SelectedSTTEngine = value == 1 ? "nova_3" : "whisper";
+        get
+        {
+            int index = STTEngineOptions.FindIndex(value =>
+                string.Equals(value, SelectedSTTEngine, StringComparison.OrdinalIgnoreCase));
+            return index >= 0 ? index : 0;
+        }
+        set
+        {
+            if (value >= 0 && value < STTEngineOptions.Count)
+                SelectedSTTEngine = STTEngineOptions[value];
+        }
     }
 
     public string SelectedSTTEngine
@@ -495,6 +505,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     public string SelectedSTTEngineDescription => SelectedSTTEngine switch
     {
         "nova_3" => "Fast cloud transcription through OpenRouter using Deepgram Nova-3.",
+        "deepgram_flux" => "Streaming transcription with built-in end-of-turn detection for the fastest question-to-answer handoff.",
         _ => "Local high-accuracy AI transcription. Runs entirely on your device."
     };
 
@@ -502,13 +513,14 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
 
     public string SelectedSTTEngineAccuracy => SelectedSTTEngine switch
     {
-        "nova_3" => "98%",
+        "nova_3" or "deepgram_flux" => "98%",
         _ => "94%"
     };
 
     public string SelectedSTTEngineLatency => SelectedSTTEngine switch
     {
         "nova_3" => "300 ms",
+        "deepgram_flux" => "260 ms",
         _ => "120 ms (local)"
     };
 

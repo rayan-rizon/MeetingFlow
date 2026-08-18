@@ -26,12 +26,12 @@ public sealed class AppPreferences : INotifyPropertyChanged
         if (_data.SelectedModel == "deepseek/deepseek-v4-flash")
         {
             _data.SelectedModel = AppConfig.PrimaryGeminiModel;
-            Save();
+            Persist();
         }
         if (_data.TranscriptionEngine == "gpt4o_mini_transcribe")
         {
             _data.TranscriptionEngine = "nova_3";
-            Save();
+            Persist();
         }
     }
 

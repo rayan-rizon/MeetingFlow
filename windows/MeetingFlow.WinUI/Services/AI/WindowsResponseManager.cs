@@ -23,7 +23,7 @@ namespace MeetingFlow.WinUI.Services;
 /// Cache/template/live-response manager for the WinUI app.
 /// Mirrors the responsibilities of the macOS response manager.
 /// </summary>
-internal sealed class WindowsResponseManager : IDisposable
+internal sealed partial class WindowsResponseManager : IDisposable
 {
     private enum UtteranceIntent
     {
@@ -45,7 +45,12 @@ internal sealed class WindowsResponseManager : IDisposable
     }
 
     private sealed record UsageMetadata(int PromptTokens, int CandidateTokens, int TotalTokens);
-    private sealed record ProxyGenerationResult(string Text, UsageMetadata? Usage);
+    private sealed record ProxyGenerationResult(
+        string Text,
+        UsageMetadata? Usage,
+        bool FinishedCleanly = true,
+        bool TimedOut = false,
+        bool Degenerate = false);
     private sealed record ProxyRequestOptions(
         string RequestType,
         string Prompt,
@@ -91,6 +96,8 @@ internal sealed class WindowsResponseManager : IDisposable
         double BaseTemperature,
         int MaxTokens,
         AdaptiveResponsePolicy Policy);
+
+    private sealed record RefinedGenerationResult(string Text, float Confidence);
 
     private static readonly IReadOnlyDictionary<UtteranceIntent, string> IntentDisplayLabels =
         new Dictionary<UtteranceIntent, string>
@@ -166,17 +173,6 @@ internal sealed class WindowsResponseManager : IDisposable
             [UtteranceIntent.Instruction] = "Acknowledge the instruction and state the immediate next step in one short sentence.",
             [UtteranceIntent.Scheduling] = "Confirm the timing or propose the next step in one short sentence.",
             [UtteranceIntent.Statement] = "Respond to the point directly with a short natural reaction, clarification, or follow-through.",
-        };
-
-    private static readonly IReadOnlyDictionary<UtteranceIntent, string> OfflineFallbackByIntent =
-        new Dictionary<UtteranceIntent, string>
-        {
-            [UtteranceIntent.Acknowledgement] = "Sounds good.",
-            [UtteranceIntent.CheckIn] = "Yes, that works for me.",
-            [UtteranceIntent.Instruction] = "Sure, I can do that.",
-            [UtteranceIntent.Scheduling] = "That works for me. Next week is fine.",
-            [UtteranceIntent.Statement] = "That makes sense.",
-            [UtteranceIntent.Filler] = "Right.",
         };
 
     private static readonly IReadOnlyDictionary<string, string> MeetingTypeContexts =
@@ -286,6 +282,11 @@ internal sealed class WindowsResponseManager : IDisposable
 
     private CancellationTokenSource? _activeGenerationCts;
     private CancellationTokenSource? _followUpRefreshCts;
+    private CancellationTokenSource? _speculativeCts;
+    private CancellationTokenSource? _silenceSuggestionsCts;
+    private string? _speculativePartialText;
+    private ProxyGenerationResult? _speculativeResult;
+    private PrimaryGenerationRequest? _lastFailedRequest;
     private int _generationSequence;
 
     private const string ProxyUrl = SupabaseService.ProxyUrl;
@@ -318,6 +319,12 @@ internal sealed class WindowsResponseManager : IDisposable
 
     public async Task HandleTurnAsync(TranscriptionEvent evt)
     {
+        lock (_requestLock)
+        {
+            _silenceSuggestionsCts?.Cancel();
+            _silenceSuggestionsCts?.Dispose();
+            _silenceSuggestionsCts = null;
+        }
         var audioTimestamp = evt.AudioStartedAt ?? DateTime.UtcNow;
         TurnAnalysis? analysis = null;
         var category = "General";
@@ -342,7 +349,10 @@ internal sealed class WindowsResponseManager : IDisposable
             Timestamp = audioTimestamp,
             Speaker = evt.Speaker.ToSessionSpeaker(),
             Text = evt.Text,
-            Category = category
+            Confidence = evt.Confidence,
+            DetectedLanguage = evt.DetectedLanguage,
+            Category = category,
+            UtteranceIntent = IntentToString(analysis?.Intent ?? UtteranceIntent.Unknown)
         });
 
         // Keep ConversationContextManager.Shared in sync so BuildSystemInstruction/BuildPrompt
@@ -435,6 +445,7 @@ internal sealed class WindowsResponseManager : IDisposable
         _latencyCount = 0;
         _currentSessionSaved = false;
         _sessionStartedAtUtc = DateTime.UtcNow;
+        _lastFailedRequest = null;
     }
 
     public void Clear()
@@ -453,6 +464,7 @@ internal sealed class WindowsResponseManager : IDisposable
         _totalLatencyMs = 0;
         _latencyCount = 0;
         _currentSessionSaved = false;
+        _lastFailedRequest = null;
     }
 
     private async Task GenerateResponseAsync(string question, string category, string detectedLanguage, TurnAnalysis analysis)
@@ -464,18 +476,51 @@ internal sealed class WindowsResponseManager : IDisposable
         try
         {
             await GeneratePrimaryResponseAsync(generation, request);
+            lock (_requestLock)
+            {
+                if (generation.Sequence == _generationSequence)
+                {
+                    _lastFailedRequest = null;
+                }
+            }
         }
         catch (OperationCanceledException)
         {
         }
         catch (Exception ex)
         {
+            lock (_requestLock)
+            {
+                if (generation.Sequence == _generationSequence)
+                {
+                    _lastFailedRequest = request;
+                }
+            }
             EventBus.Shared.PublishError(new ErrorEvent("AI", ex.Message, ex));
         }
         finally
         {
             CompletePrimaryGeneration(generation.Sequence);
         }
+    }
+
+    public void RetryLastFailedResponse()
+    {
+        PrimaryGenerationRequest? request;
+        lock (_requestLock)
+        {
+            if (_activeGenerationCts is not null || _lastFailedRequest is null)
+            {
+                return;
+            }
+            request = _lastFailedRequest;
+        }
+
+        _ = GenerateResponseAsync(
+            request.Question,
+            request.Category,
+            request.DetectedLanguage,
+            request.Analysis);
     }
 
     private async Task GeneratePrimaryResponseAsync(
@@ -494,12 +539,14 @@ internal sealed class WindowsResponseManager : IDisposable
 
             generation.Token.ThrowIfCancellationRequested();
 
-            if (await TryPublishUnavailableFallbackAsync(setup.Context, setup.CanUseBillableAi))
+            liveGeneration = BuildLiveGenerationPlan(setup.Context);
+            if (await TryPublishSpeculativeResponseAsync(setup.Context, liveGeneration.Policy))
             {
                 return;
             }
 
-            liveGeneration = BuildLiveGenerationPlan(setup.Context);
+            EnsureLiveGenerationAvailable(setup.CanUseBillableAi);
+
             await GenerateAndPublishLiveResponseAsync(setup.Context, liveGeneration, generation.Token);
         }
         catch (HttpRequestException ex) when (IsTransientNetworkError(ex))
@@ -518,21 +565,14 @@ internal sealed class WindowsResponseManager : IDisposable
         var cacheScope = BuildCacheScope(profile, request.Analysis, request.DetectedLanguage);
         var allowFollowUps = ShouldGenerateFollowUps(request.Analysis.Intent);
         var followUpHistory = allowFollowUps ? GetRelevantFollowUpHistory() : [];
-        var fallbackFollowUps = allowFollowUps
-            ? FollowUpPredictor.Shared.Predict(
-                followUpHistory,
-                profile.Role,
-                profile.MeetingType,
-                profile.CompanyName,
-                AppConfig.PrefetchMaxConcurrent)
-            : [];
-        await WaitForInitialSubscriptionDataAsync(generation.Token);
-
+        IReadOnlyList<string> fallbackFollowUps = [];
         // Sync rate limiter to the plan's actual RPM
         _rateLimiter.SetMaxRequestsPerMinute(SubscriptionService.Shared.MaxRPM);
 
         var canUseBillableAi = SubscriptionService.Shared.CanStartBillableRequest;
-        var shouldAwaitFollowUps = allowFollowUps && _networkMonitor.IsConnected && SupabaseService.Shared.IsAuthenticated && canUseBillableAi;
+        // macOS only surfaces contextual suggestions after the explicit
+        // prolonged-silence gate; never spend or render them eagerly here.
+        var shouldAwaitFollowUps = false;
 
         return new PrimaryGenerationSetup(
             new PrimaryResponseContext(
@@ -548,19 +588,6 @@ internal sealed class WindowsResponseManager : IDisposable
                 shouldAwaitFollowUps,
                 stopwatch),
             canUseBillableAi);
-    }
-
-    private static async Task WaitForInitialSubscriptionDataAsync(CancellationToken cancellationToken)
-    {
-        if (SubscriptionService.Shared.HasLoadedInitialData)
-        {
-            return;
-        }
-
-        for (int i = 0; i < 30 && !SubscriptionService.Shared.HasLoadedInitialData; i++)
-        {
-            await Task.Delay(100, cancellationToken);
-        }
     }
 
     private void EnqueuePrimaryRetryIfPossible(LiveGenerationPlan? liveGeneration, HttpRequestException ex)
@@ -581,259 +608,6 @@ internal sealed class WindowsResponseManager : IDisposable
         }
 
         AppLogger.AI.Warning($"Transient network error, enqueued to dead letter queue: {ex.Message}");
-    }
-
-    private async Task<bool> TryPublishCachedResponseAsync(PrimaryResponseContext context)
-    {
-        if (ResponseCache.Shared.Get(context.Question, context.CacheScope) is not { } cached)
-        {
-            return false;
-        }
-
-        CacheHitsThisSession += 1;
-        await PublishCompletedResponseAsync(
-            context.ResponseId,
-            cached.Text,
-            context.Category,
-            context.Stopwatch.ElapsedMilliseconds,
-            cached.EstimatedTokens,
-            cached.EstimatedTokens,
-            cached.AlternativeTexts,
-            context.ShouldAwaitFollowUps ? [] : context.FallbackFollowUps,
-            billable: false);
-
-        if (context.ShouldAwaitFollowUps)
-        {
-            ScheduleFollowUpSuggestionRefresh(
-                context.ResponseId,
-                context.Question,
-                context.Category,
-                context.Profile,
-                context.FollowUpHistory,
-                context.FallbackFollowUps);
-        }
-
-        return true;
-    }
-
-    private async Task<bool> TryPublishUnavailableFallbackAsync(
-        PrimaryResponseContext context,
-        bool canUseBillableAi)
-    {
-        if (!_networkMonitor.IsConnected)
-        {
-            var offline = BuildOfflineFallback(context.Question, context.Analysis);
-            await PublishTemplateFallbackAsync(
-                context,
-                offline,
-                EstimateTokens(context.Question),
-                EstimateTokens(offline));
-            return true;
-        }
-
-        if (!SupabaseService.Shared.IsAuthenticated)
-        {
-            throw new InvalidOperationException("Not authenticated. Please sign in.");
-        }
-
-        if (canUseBillableAi)
-        {
-            return false;
-        }
-
-        var fallback = BuildOfflineFallback(context.Question, context.Analysis);
-        await PublishTemplateFallbackAsync(
-            context,
-            fallback,
-            EstimateTokens(context.Question, context.DetectedLanguage),
-            EstimateTokens(fallback, context.DetectedLanguage));
-        return true;
-    }
-
-    private async Task PublishTemplateFallbackAsync(
-        PrimaryResponseContext context,
-        string responseText,
-        int inputTokens,
-        int outputTokens)
-    {
-        await PublishCompletedResponseAsync(
-            context.ResponseId,
-            responseText,
-            context.Category,
-            context.Stopwatch.ElapsedMilliseconds,
-            inputTokens,
-            outputTokens,
-            followUpSuggestions: context.FallbackFollowUps,
-            isTemplate: true,
-            billable: false);
-    }
-
-    private LiveGenerationPlan BuildLiveGenerationPlan(PrimaryResponseContext context)
-    {
-        var policy = AdaptiveResponsePolicy.Resolve(
-            context.Question,
-            context.Analysis.Intent.ToString(),
-            context.Category,
-            context.Profile);
-        var systemPrompt = BuildSystemPrompt(context.Profile, context.DetectedLanguage, context.Analysis);
-        var prompt = BuildPrompt(
-            context.Question,
-            context.Category,
-            context.DetectedLanguage,
-            context.Profile,
-            context.Analysis,
-            policy);
-        var selectedModelRaw = AdaptiveModelSelector.Shared.SelectModel(
-            SubscriptionService.Shared.EffectiveModel(_preferences.SelectedModel),
-            _networkMonitor,
-            _preferences.AdaptiveModelSelection);
-        selectedModelRaw = SubscriptionService.Shared.ClampModelSelection(selectedModelRaw);
-        var baseTemp = GetTemperatureForTurn(context.Profile.MeetingType, context.Analysis.Intent);
-        return new LiveGenerationPlan(
-            prompt,
-            systemPrompt,
-            selectedModelRaw,
-            baseTemp,
-            policy.MaxOutputTokens,
-            policy);
-    }
-
-    private async Task GenerateAndPublishLiveResponseAsync(
-        PrimaryResponseContext context,
-        LiveGenerationPlan plan,
-        CancellationToken cancellationToken)
-    {
-        PrimaryRequestsThisSession += 1;
-        var streamResult = await StreamViaProxyWithFallbackAsync(plan, cancellationToken);
-
-        cancellationToken.ThrowIfCancellationRequested();
-        var responseText = CleanGeneratedResponseText(streamResult.Text, context);
-        var inputTokens = streamResult.Usage?.PromptTokens ?? EstimateTokens(plan.Prompt, context.DetectedLanguage);
-        var outputTokens = streamResult.Usage?.CandidateTokens ?? EstimateTokens(responseText, context.DetectedLanguage);
-        var alternativeTexts = await GenerateAlternativesIfNeededAsync(context, plan, cancellationToken);
-
-        CacheGeneratedResponse(context, responseText, outputTokens, alternativeTexts);
-        await PublishCompletedResponseAsync(
-            context.ResponseId,
-            responseText,
-            context.Category,
-            context.Stopwatch.ElapsedMilliseconds,
-            inputTokens,
-            outputTokens,
-            alternativeTexts,
-            context.ShouldAwaitFollowUps ? [] : context.FallbackFollowUps,
-            billingModel: plan.SelectedModelRaw);
-        ScheduleFollowUpSuggestionRefreshIfNeeded(context);
-    }
-
-    private static void CacheGeneratedResponse(
-        PrimaryResponseContext context,
-        string responseText,
-        int outputTokens,
-        List<string> alternativeTexts)
-    {
-        ResponseCache.Shared.Put(context.Question, new CachedResponse
-        {
-            Text = responseText,
-            Category = context.Category,
-            LatencyMs = context.Stopwatch.ElapsedMilliseconds,
-            EstimatedTokens = outputTokens,
-            AlternativeTexts = alternativeTexts
-        }, context.CacheScope);
-    }
-
-    private void ScheduleFollowUpSuggestionRefreshIfNeeded(PrimaryResponseContext context)
-    {
-        if (!context.ShouldAwaitFollowUps)
-        {
-            return;
-        }
-
-        ScheduleFollowUpSuggestionRefresh(
-            context.ResponseId,
-            context.Question,
-            context.Category,
-            context.Profile,
-            context.FollowUpHistory,
-            context.FallbackFollowUps);
-    }
-
-    private async Task<ProxyGenerationResult> StreamViaProxyWithFallbackAsync(
-        LiveGenerationPlan plan,
-        CancellationToken cancellationToken)
-    {
-        var request = new ProxyRequestOptions(
-            RequestTypeForModel(plan.SelectedModelRaw, streaming: true),
-            plan.Prompt,
-            plan.SystemPrompt,
-            plan.SelectedModelRaw,
-            plan.BaseTemperature,
-            plan.MaxTokens,
-            HttpCompletionOption.ResponseHeadersRead,
-            cancellationToken);
-
-        try
-        {
-            return await StreamViaProxyAsync(request);
-        }
-        catch (HttpRequestException ex) when (ShouldFallbackToConfiguredModel(ex, plan.SelectedModelRaw))
-        {
-            AppLogger.AI.Warning($"Primary model {plan.SelectedModelRaw} unavailable, falling back to {AppConfig.FallbackGeminiModel}");
-            return await StreamViaProxyAsync(request with {
-                Model = AppConfig.FallbackGeminiModel,
-                RequestType = RequestTypeForModel(AppConfig.FallbackGeminiModel, streaming: true)
-            });
-        }
-    }
-
-    private static bool ShouldFallbackToConfiguredModel(HttpRequestException ex, string selectedModelRaw)
-    {
-        if (!AppConfig.EnableModelFallback)
-        {
-            return false;
-        }
-
-        if (selectedModelRaw == AppConfig.FallbackGeminiModel)
-        {
-            return false;
-        }
-
-        var statusCode = (int)(ex.StatusCode ?? 0);
-        return statusCode == 429 || statusCode >= 500;
-    }
-
-    private string CleanGeneratedResponseText(string responseText, PrimaryResponseContext context)
-    {
-        if (string.IsNullOrWhiteSpace(responseText))
-        {
-            return BuildOfflineFallback(context.Question, context.Analysis);
-        }
-
-        return MeetingFlowCoreMethods.SanitizeResponseOutput(responseText);
-    }
-
-    private async Task<List<string>> GenerateAlternativesIfNeededAsync(
-        PrimaryResponseContext context,
-        LiveGenerationPlan plan,
-        CancellationToken cancellationToken)
-    {
-        if (!AppConfig.AutoGenerateAlternativesByDefault)
-        {
-            return [];
-        }
-
-        if (!ShouldGenerateAlternatives(context.Analysis.Intent))
-        {
-            return [];
-        }
-
-        return await GenerateAlternativesAsync(
-            plan.Prompt,
-            plan.SystemPrompt,
-            plan.SelectedModelRaw,
-            Math.Min(1.0, plan.BaseTemperature + 0.08),
-            plan.MaxTokens,
-            cancellationToken);
     }
 
     private ActiveGeneration BeginPrimaryGeneration()
@@ -892,7 +666,327 @@ internal sealed class WindowsResponseManager : IDisposable
 
             _followUpRefreshCts?.Cancel();
             _followUpRefreshCts = null;
+
+            _speculativeCts?.Cancel();
+            _speculativeCts?.Dispose();
+            _speculativeCts = null;
+            _speculativePartialText = null;
+            _speculativeResult = null;
+
+            _silenceSuggestionsCts?.Cancel();
+            _silenceSuggestionsCts?.Dispose();
+            _silenceSuggestionsCts = null;
         }
+    }
+
+    private static string RequestTypeForModel(string model, bool streaming) =>
+        model.StartsWith("deepseek/", StringComparison.OrdinalIgnoreCase)
+            ? (streaming ? "openrouter_stream" : "openrouter_generate")
+            : (streaming ? "gemini_stream" : "gemini_generate");
+
+    /// <summary>
+    /// Creates an HttpClient optimized for HTTP/2 with connection pooling,
+    /// matching macOS URLSession configuration (3 connections per host, TLS 1.3).
+    /// </summary>
+    private static HttpClient CreateOptimizedHttpClient()
+    {
+        var handler = new SocketsHttpHandler
+        {
+            EnableMultipleHttp2Connections = true,
+            MaxConnectionsPerServer = 3,
+            SslOptions = { EnabledSslProtocols = System.Security.Authentication.SslProtocols.Tls13 | System.Security.Authentication.SslProtocols.Tls12 },
+            PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+            PooledConnectionIdleTimeout = TimeSpan.FromMinutes(2),
+        };
+
+        return new HttpClient(handler)
+        {
+            Timeout = TimeSpan.FromSeconds(30),
+            DefaultRequestVersion = HttpVersion.Version20,
+            DefaultVersionPolicy = HttpVersionPolicy.RequestVersionOrLower,
+        };
+    }
+
+    private void ExtractRateLimitHeaders(HttpResponseMessage response)
+    {
+        if (response.Headers.TryGetValues("x-ratelimit-limit", out var values))
+        {
+            var raw = values.FirstOrDefault();
+            if (int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var limit) && limit > 0)
+            {
+                _rateLimiter.UpdateDetectedLimit(limit);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Returns true for transient network errors that should be queued for retry.
+    /// Matches macOS behavior: DNS, timeout, connection refused, no network.
+    /// </summary>
+    private static bool IsTransientNetworkError(HttpRequestException ex)
+    {
+        // Server errors (5xx) are transient
+        if (ex.StatusCode.HasValue && (int)ex.StatusCode.Value >= 500)
+            return true;
+
+        // Connection-level failures (no status code) are transient
+        if (!ex.StatusCode.HasValue)
+            return true;
+
+        return false;
+    }
+
+    private static double ParseRetryAfterSeconds(HttpResponseMessage response)
+    {
+        if (response.Headers.RetryAfter?.Delta is { } delta)
+        {
+            return Math.Max(1, delta.TotalSeconds);
+        }
+
+        if (response.Headers.TryGetValues("retry-after", out var values))
+        {
+            var raw = values.FirstOrDefault();
+            if (double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds) && seconds > 0)
+            {
+                return seconds;
+            }
+        }
+
+        return 60;
+    }
+
+    private static List<FollowUpSuggestionItem> ParseFollowUpSuggestions(string response)
+    {
+        var json = ExtractJsonObject(response);
+        if (json == null)
+        {
+            return [];
+        }
+
+        try
+        {
+            var envelope = JsonSerializer.Deserialize<FollowUpSuggestionEnvelope>(json, new JsonSerializerOptions
+            {
+                PropertyNameCaseInsensitive = true
+            });
+
+            return envelope?.Suggestions?
+                .Select(item => new FollowUpSuggestionItem
+                {
+                    Question = Sanitize(item.Question, 140),
+                    Answer = Sanitize(item.Answer, 280)
+                })
+                .Where(item => !string.IsNullOrWhiteSpace(item.Question))
+                .ToList() ?? [];
+        }
+        catch
+        {
+            return [];
+        }
+    }
+
+    private static string? ExtractJsonObject(string text)
+    {
+        var start = text.IndexOf('{');
+        var end = text.LastIndexOf('}');
+        if (start < 0 || end <= start)
+        {
+            return null;
+        }
+
+        return text[start..(end + 1)];
+    }
+
+    private static string Sanitize(string text, int maxLength)
+    {
+        var normalized = (text ?? string.Empty).Replace("\n", " ").Trim();
+        if (normalized.Length <= maxLength)
+        {
+            return normalized;
+        }
+
+        return normalized[..maxLength].Trim();
+    }
+
+    private static string CondenseText(string text, int maxLength)
+    {
+        var flattened = string.Join(" ", (text ?? string.Empty)
+            .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        if (flattened.Length <= maxLength)
+        {
+            return flattened;
+        }
+
+        return flattened[..maxLength].Trim();
+    }
+
+    private void AttachResponseToLatestSpeakerTurn(string responseText, string category)
+    {
+        for (int index = _sessionTurns.Count - 1; index >= 0; index--)
+        {
+            var s = _sessionTurns[index].Speaker.ToLowerInvariant();
+            if (s != "speaker" && s != "interviewer")
+            {
+                continue;
+            }
+
+            _sessionTurns[index].Category = category;
+            _sessionTurns[index].AiResponse = responseText;
+            return;
+        }
+
+        _sessionTurns.Add(new ConversationTurn
+        {
+            Timestamp = DateTime.UtcNow,
+            Speaker = "speaker",
+            Text = string.Empty,
+            Category = category,
+            AiResponse = responseText
+        });
+    }
+
+    private static string SummarizeTurns(IReadOnlyList<ConversationTurn> turns)
+    {
+        if (turns.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        var segments = new List<string>();
+
+        var categories = turns
+            .Where(turn => string.Equals(turn.Speaker, "interviewer", StringComparison.OrdinalIgnoreCase))
+            .Select(turn => turn.Category?.Trim())
+            .Where(category => !string.IsNullOrWhiteSpace(category) && !string.Equals(category, "General", StringComparison.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(3)
+            .ToList();
+        if (categories.Count > 0)
+        {
+            segments.Add($"Earlier topics: {string.Join(", ", categories)}.");
+        }
+
+        var interviewerTurns = DistinctOrdered(turns
+            .Where(turn => string.Equals(turn.Speaker, "interviewer", StringComparison.OrdinalIgnoreCase))
+            .Select(turn => ClampSummaryText(turn.Text)))
+            .TakeLast(AppConfig.HistorySummaryMaxItems)
+            .ToList();
+        if (interviewerTurns.Count > 0)
+        {
+            segments.Add("Asked before: " + string.Join(" | ", interviewerTurns) + ".");
+        }
+
+        var candidateTurns = DistinctOrdered(turns
+            .Where(turn => string.Equals(turn.Speaker, "candidate", StringComparison.OrdinalIgnoreCase))
+            .Select(turn => ClampSummaryText(turn.Text)))
+            .TakeLast(AppConfig.HistorySummaryMaxItems)
+            .ToList();
+        if (candidateTurns.Count > 0)
+        {
+            segments.Add("I already covered: " + string.Join(" | ", candidateTurns) + ".");
+        }
+
+        return string.Join("\n", segments.Take(AppConfig.HistorySummaryMaxItems));
+    }
+
+    private static List<string> DistinctOrdered(IEnumerable<string> values)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var result = new List<string>();
+
+        foreach (var value in values)
+        {
+            if (string.IsNullOrWhiteSpace(value) || !seen.Add(value))
+            {
+                continue;
+            }
+
+            result.Add(value);
+        }
+
+        return result;
+    }
+
+    private static string ClampSummaryText(string text)
+        => ClampProfileText(text, 140);
+
+    private static string ClampProfileText(string text, int maxLength)
+    {
+        var flattened = string.Join(" ", (text ?? string.Empty)
+            .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+
+        if (flattened.Length <= maxLength)
+        {
+            return flattened;
+        }
+
+        return flattened[..maxLength].TrimEnd() + "...";
+    }
+
+    private List<ConversationTurn> GetRelevantFollowUpHistory()
+        => _sessionTurns
+            .Where(turn => !string.Equals(turn.Speaker, "ai", StringComparison.OrdinalIgnoreCase))
+            .Where(turn => !string.IsNullOrWhiteSpace(turn.Text))
+            .TakeLast(AppConfig.FollowUpContextTurns)
+            .Select(turn => new ConversationTurn
+            {
+                Timestamp = turn.Timestamp,
+                Speaker = turn.Speaker,
+                Text = turn.Text,
+                Category = turn.Category,
+                AiResponse = turn.AiResponse
+            })
+            .ToList();
+
+    private int EstimateTokens(string text, string? detectedLanguage = null)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return 0;
+        }
+
+        var normalizedLanguage = NormalizeLanguageCode(detectedLanguage);
+        double divisor = normalizedLanguage switch
+        {
+            "zh" or "ja" or "ko" => 1.5,
+            "ar" or "bn" or "hi" or "ru" => 2.2,
+            _ => 4.0,
+        };
+
+        return Math.Max(1, (int)Math.Ceiling(text.Length / divisor));
+    }
+
+    private double EstimateCost(int inputTokens, int outputTokens, string model)
+    {
+        (double inputRate, double outputRate) = model.ToLowerInvariant() switch
+        {
+            var value when value.Contains("gemini-2.5-pro") || value.Contains("gemini-3.0-pro") => (1.25 / 1_000_000, 5.00 / 1_000_000),
+            var value when value.Contains("gemini-2.0-flash") => (0.10 / 1_000_000, 0.40 / 1_000_000),
+            _ => (0.075 / 1_000_000, 0.30 / 1_000_000),
+        };
+
+        return (inputTokens * inputRate) + (outputTokens * outputRate);
+    }
+
+    private static string NormalizeLanguageCode(string? language)
+    {
+        if (string.IsNullOrWhiteSpace(language))
+        {
+            return WhisperService.GetCurrentLanguageCode();
+        }
+
+        var normalized = language.Trim().ToLowerInvariant();
+        return LanguageCodeAliases.TryGetValue(normalized, out var code) ? code : normalized;
+    }
+
+    private static string ResolveBillingModel(string selectedModel)
+    {
+        var effectiveModel = SubscriptionService.Shared.ClampModelSelection(selectedModel);
+        return effectiveModel?.Trim() switch
+        {
+            null or "" => "gemini-2.5-flash-lite",
+            var value => value,
+        };
     }
 
     private async Task<List<string>> GenerateAlternativesAsync(string prompt, string systemPrompt, string model, double temperature, int maxTokens, CancellationToken cancellationToken)
@@ -922,29 +1016,7 @@ internal sealed class WindowsResponseManager : IDisposable
                 return [];
             }
 
-            var parts = alternate.Split(new[] { "---" }, StringSplitOptions.RemoveEmptyEntries)
-                                 .Select(p => p.Trim())
-                                 .Where(p => p.Length > 0)
-                                 .ToList();
-
-            if (parts.Count >= 2)
-            {
-                return parts;
-            }
-
-            if (alternate.Contains("A1:") && alternate.Contains("A2:"))
-            {
-                var a1Start = alternate.IndexOf("A1:");
-                var a2Start = alternate.IndexOf("A2:");
-                if (a1Start >= 0 && a2Start > a1Start)
-                {
-                    var a1 = alternate.Substring(a1Start + 3, a2Start - (a1Start + 3)).Trim();
-                    var a2 = alternate.Substring(a2Start + 3).Trim();
-                    return [a1, a2];
-                }
-            }
-
-            return [alternate.Trim()];
+            return MeetingFlowCoreMethods.ParseResponseAlternatives(alternate, minimumLength: 20);
         }
         catch
         {
@@ -996,6 +1068,17 @@ internal sealed class WindowsResponseManager : IDisposable
         }
 
         AttachResponseToLatestSpeakerTurn(responseText, category);
+
+        ConversationContextManager.Shared.AddTurn(new ConversationTurn
+        {
+            Speaker = "ai",
+            Text = responseText,
+            Confidence = 1.0f,
+            DetectedLanguage = WhisperService.GetCurrentLanguageCode(),
+            Category = category,
+            UtteranceIntent = "statement",
+            Timestamp = DateTime.UtcNow
+        });
 
         EventBus.Shared.PublishResponseComplete(new ResponseCompleteEvent(
             responseId,
@@ -1157,6 +1240,7 @@ internal sealed class WindowsResponseManager : IDisposable
             AlternativeTexts = []
         }, cacheScope);
     }
+
 
     private string BuildPrompt(string question, string category, string detectedLanguage, UserProfileModel profile, TurnAnalysis analysis, AdaptiveResponsePolicy? policy = null)
     {
@@ -1755,112 +1839,6 @@ Recent Conversation:
         return normalized.Length <= 160 ? normalized : normalized[..160];
     }
 
-    private string BuildOfflineFallback(string utterance, TurnAnalysis analysis)
-        => OfflineFallbackByIntent.TryGetValue(analysis.Intent, out var fallback)
-            ? fallback
-            : TemplateLibrary.FindBestMatch(utterance)?.Answer ?? TemplateLibrary.GetOfflineMessage();
-
-    private async Task<ProxyGenerationResult> StreamViaProxyAsync(ProxyRequestOptions requestOptions)
-    {
-        await _rateLimiter.WaitForAvailableSlotAsync(requestOptions.CancellationToken);
-        _rateLimiter.RecordRequest();
-
-        using var response = await SendProxyRequestAsync(requestOptions);
-
-        _rateLimiter.RecordSuccess();
-        ExtractRateLimitHeaders(response);
-        SystemPromptCache.Shared.StoreFromResponseHeaders(response.Headers, requestOptions.SystemPrompt);
-
-        var streamBuilder = new StringBuilder();
-        UsageMetadata? usage = null;
-        using var stream = await response.Content.ReadAsStreamAsync(requestOptions.CancellationToken);
-        using var reader = new StreamReader(stream);
-
-        // First-token timeout: cancel if no data line arrives within the deadline
-        var firstTokenReceived = false;
-        using var firstTokenCts = CancellationTokenSource.CreateLinkedTokenSource(requestOptions.CancellationToken);
-        firstTokenCts.CancelAfter(TimeSpan.FromSeconds(AppConfig.SseFirstTokenTimeoutSeconds));
-
-        while (await reader.ReadLineAsync(firstTokenReceived ? requestOptions.CancellationToken : firstTokenCts.Token) is { } line)
-        {
-            requestOptions.CancellationToken.ThrowIfCancellationRequested();
-
-            var action = ProcessStreamLine(line, streamBuilder, ref usage);
-            if (action == StreamLineAction.ContinueWaiting)
-            {
-                continue;
-            }
-
-            firstTokenReceived = true;
-            if (action == StreamLineAction.StopStreaming)
-            {
-                break;
-            }
-        }
-
-        return new ProxyGenerationResult(streamBuilder.ToString().Trim(), usage);
-    }
-
-    private StreamLineAction ProcessStreamLine(string line, StringBuilder streamBuilder, ref UsageMetadata? usage)
-    {
-        if (!line.StartsWith("data: ", StringComparison.Ordinal))
-        {
-            return StreamLineAction.ContinueWaiting;
-        }
-
-        return ProcessStreamDataLine(line[6..], streamBuilder, ref usage);
-    }
-
-    private StreamLineAction ProcessStreamDataLine(string jsonStr, StringBuilder streamBuilder, ref UsageMetadata? usage)
-    {
-        if (jsonStr == "[DONE]")
-        {
-            return StreamLineAction.StopStreaming;
-        }
-
-        try
-        {
-            return AppendParsedStreamChunk(jsonStr, streamBuilder, ref usage);
-        }
-        catch
-        {
-            return StreamLineAction.ContinueStreaming;
-        }
-    }
-
-    private StreamLineAction AppendParsedStreamChunk(string jsonStr, StringBuilder streamBuilder, ref UsageMetadata? usage)
-    {
-        // Keep SSE JSON parsing delegated to the shared Rust core; transport and token publishing stay native.
-        var parsed = MeetingFlowCoreMethods.ParseSseChunk(jsonStr);
-        if (parsed is null)
-        {
-            return StreamLineAction.ContinueStreaming;
-        }
-
-        if (parsed.usage is { } coreUsage)
-        {
-            usage = new UsageMetadata(
-                coreUsage.promptTokenCount,
-                coreUsage.candidatesTokenCount,
-                coreUsage.totalTokenCount);
-        }
-
-        var tokenText = parsed.text;
-        if (string.IsNullOrEmpty(tokenText))
-        {
-            return StreamLineAction.ContinueStreaming;
-        }
-
-        streamBuilder.Append(tokenText);
-        if (streamBuilder.Length > AppConfig.MaxStreamedResponseCharacters)
-        {
-            AppLogger.AI.Warning("Streamed response exceeded max size cap; truncating.");
-            return StreamLineAction.StopStreaming;
-        }
-
-        EventBus.Shared.PublishResponseToken(tokenText);
-        return StreamLineAction.ContinueStreaming;
-    }
 
     private async Task<ProxyGenerationResult> GenerateViaProxyAsync(ProxyRequestOptions requestOptions)
     {
@@ -2068,315 +2046,6 @@ Recent Conversation:
         return request;
     }
 
-    private static string RequestTypeForModel(string model, bool streaming) =>
-        model.StartsWith("deepseek/", StringComparison.OrdinalIgnoreCase)
-            ? (streaming ? "openrouter_stream" : "openrouter_generate")
-            : (streaming ? "gemini_stream" : "gemini_generate");
-
-    /// <summary>
-    /// Creates an HttpClient optimized for HTTP/2 with connection pooling,
-    /// matching macOS URLSession configuration (3 connections per host, TLS 1.3).
-    /// </summary>
-    private static HttpClient CreateOptimizedHttpClient()
-    {
-        var handler = new SocketsHttpHandler
-        {
-            EnableMultipleHttp2Connections = true,
-            MaxConnectionsPerServer = 3,
-            SslOptions = { EnabledSslProtocols = System.Security.Authentication.SslProtocols.Tls13 | System.Security.Authentication.SslProtocols.Tls12 },
-            PooledConnectionLifetime = TimeSpan.FromMinutes(5),
-            PooledConnectionIdleTimeout = TimeSpan.FromMinutes(2),
-        };
-
-        return new HttpClient(handler)
-        {
-            Timeout = TimeSpan.FromSeconds(30),
-            DefaultRequestVersion = HttpVersion.Version20,
-            DefaultVersionPolicy = HttpVersionPolicy.RequestVersionOrLower,
-        };
-    }
-
-    private void ExtractRateLimitHeaders(HttpResponseMessage response)
-    {
-        if (response.Headers.TryGetValues("x-ratelimit-limit", out var values))
-        {
-            var raw = values.FirstOrDefault();
-            if (int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var limit) && limit > 0)
-            {
-                _rateLimiter.UpdateDetectedLimit(limit);
-            }
-        }
-    }
-
-    /// <summary>
-    /// Returns true for transient network errors that should be queued for retry.
-    /// Matches macOS behavior: DNS, timeout, connection refused, no network.
-    /// </summary>
-    private static bool IsTransientNetworkError(HttpRequestException ex)
-    {
-        // Server errors (5xx) are transient
-        if (ex.StatusCode.HasValue && (int)ex.StatusCode.Value >= 500)
-            return true;
-
-        // Connection-level failures (no status code) are transient
-        if (!ex.StatusCode.HasValue)
-            return true;
-
-        return false;
-    }
-
-    private static double ParseRetryAfterSeconds(HttpResponseMessage response)
-    {
-        if (response.Headers.RetryAfter?.Delta is { } delta)
-        {
-            return Math.Max(1, delta.TotalSeconds);
-        }
-
-        if (response.Headers.TryGetValues("retry-after", out var values))
-        {
-            var raw = values.FirstOrDefault();
-            if (double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds) && seconds > 0)
-            {
-                return seconds;
-            }
-        }
-
-        return 60;
-    }
-
-    private static List<FollowUpSuggestionItem> ParseFollowUpSuggestions(string response)
-    {
-        var json = ExtractJsonObject(response);
-        if (json == null)
-        {
-            return [];
-        }
-
-        try
-        {
-            var envelope = JsonSerializer.Deserialize<FollowUpSuggestionEnvelope>(json, new JsonSerializerOptions
-            {
-                PropertyNameCaseInsensitive = true
-            });
-
-            return envelope?.Suggestions?
-                .Select(item => new FollowUpSuggestionItem
-                {
-                    Question = Sanitize(item.Question, 140),
-                    Answer = Sanitize(item.Answer, 280)
-                })
-                .Where(item => !string.IsNullOrWhiteSpace(item.Question))
-                .ToList() ?? [];
-        }
-        catch
-        {
-            return [];
-        }
-    }
-
-    private static string? ExtractJsonObject(string text)
-    {
-        var start = text.IndexOf('{');
-        var end = text.LastIndexOf('}');
-        if (start < 0 || end <= start)
-        {
-            return null;
-        }
-
-        return text[start..(end + 1)];
-    }
-
-    private static string Sanitize(string text, int maxLength)
-    {
-        var normalized = (text ?? string.Empty).Replace("\n", " ").Trim();
-        if (normalized.Length <= maxLength)
-        {
-            return normalized;
-        }
-
-        return normalized[..maxLength].Trim();
-    }
-
-    private static string CondenseText(string text, int maxLength)
-    {
-        var flattened = string.Join(" ", (text ?? string.Empty)
-            .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
-        if (flattened.Length <= maxLength)
-        {
-            return flattened;
-        }
-
-        return flattened[..maxLength].Trim();
-    }
-
-    private void AttachResponseToLatestSpeakerTurn(string responseText, string category)
-    {
-        for (int index = _sessionTurns.Count - 1; index >= 0; index--)
-        {
-            var s = _sessionTurns[index].Speaker.ToLowerInvariant();
-            if (s != "speaker" && s != "interviewer")
-            {
-                continue;
-            }
-
-            _sessionTurns[index].Category = category;
-            _sessionTurns[index].AiResponse = responseText;
-            return;
-        }
-
-        _sessionTurns.Add(new ConversationTurn
-        {
-            Timestamp = DateTime.UtcNow,
-            Speaker = "speaker",
-            Text = string.Empty,
-            Category = category,
-            AiResponse = responseText
-        });
-    }
-
-    private static string SummarizeTurns(IReadOnlyList<ConversationTurn> turns)
-    {
-        if (turns.Count == 0)
-        {
-            return string.Empty;
-        }
-
-        var segments = new List<string>();
-
-        var categories = turns
-            .Where(turn => string.Equals(turn.Speaker, "interviewer", StringComparison.OrdinalIgnoreCase))
-            .Select(turn => turn.Category?.Trim())
-            .Where(category => !string.IsNullOrWhiteSpace(category) && !string.Equals(category, "General", StringComparison.OrdinalIgnoreCase))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Take(3)
-            .ToList();
-        if (categories.Count > 0)
-        {
-            segments.Add($"Earlier topics: {string.Join(", ", categories)}.");
-        }
-
-        var interviewerTurns = DistinctOrdered(turns
-            .Where(turn => string.Equals(turn.Speaker, "interviewer", StringComparison.OrdinalIgnoreCase))
-            .Select(turn => ClampSummaryText(turn.Text)))
-            .TakeLast(AppConfig.HistorySummaryMaxItems)
-            .ToList();
-        if (interviewerTurns.Count > 0)
-        {
-            segments.Add("Asked before: " + string.Join(" | ", interviewerTurns) + ".");
-        }
-
-        var candidateTurns = DistinctOrdered(turns
-            .Where(turn => string.Equals(turn.Speaker, "candidate", StringComparison.OrdinalIgnoreCase))
-            .Select(turn => ClampSummaryText(turn.Text)))
-            .TakeLast(AppConfig.HistorySummaryMaxItems)
-            .ToList();
-        if (candidateTurns.Count > 0)
-        {
-            segments.Add("I already covered: " + string.Join(" | ", candidateTurns) + ".");
-        }
-
-        return string.Join("\n", segments.Take(AppConfig.HistorySummaryMaxItems));
-    }
-
-    private static List<string> DistinctOrdered(IEnumerable<string> values)
-    {
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var result = new List<string>();
-
-        foreach (var value in values)
-        {
-            if (string.IsNullOrWhiteSpace(value) || !seen.Add(value))
-            {
-                continue;
-            }
-
-            result.Add(value);
-        }
-
-        return result;
-    }
-
-    private static string ClampSummaryText(string text)
-        => ClampProfileText(text, 140);
-
-    private static string ClampProfileText(string text, int maxLength)
-    {
-        var flattened = string.Join(" ", (text ?? string.Empty)
-            .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
-
-        if (flattened.Length <= maxLength)
-        {
-            return flattened;
-        }
-
-        return flattened[..maxLength].TrimEnd() + "...";
-    }
-
-    private List<ConversationTurn> GetRelevantFollowUpHistory()
-        => _sessionTurns
-            .Where(turn => !string.Equals(turn.Speaker, "ai", StringComparison.OrdinalIgnoreCase))
-            .Where(turn => !string.IsNullOrWhiteSpace(turn.Text))
-            .TakeLast(AppConfig.FollowUpContextTurns)
-            .Select(turn => new ConversationTurn
-            {
-                Timestamp = turn.Timestamp,
-                Speaker = turn.Speaker,
-                Text = turn.Text,
-                Category = turn.Category,
-                AiResponse = turn.AiResponse
-            })
-            .ToList();
-
-    private int EstimateTokens(string text, string? detectedLanguage = null)
-    {
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return 0;
-        }
-
-        var normalizedLanguage = NormalizeLanguageCode(detectedLanguage);
-        double divisor = normalizedLanguage switch
-        {
-            "zh" or "ja" or "ko" => 1.5,
-            "ar" or "bn" or "hi" or "ru" => 2.2,
-            _ => 4.0,
-        };
-
-        return Math.Max(1, (int)Math.Ceiling(text.Length / divisor));
-    }
-
-    private double EstimateCost(int inputTokens, int outputTokens, string model)
-    {
-        (double inputRate, double outputRate) = model.ToLowerInvariant() switch
-        {
-            var value when value.Contains("gemini-2.5-pro") || value.Contains("gemini-3.0-pro") => (1.25 / 1_000_000, 5.00 / 1_000_000),
-            var value when value.Contains("gemini-2.0-flash") => (0.10 / 1_000_000, 0.40 / 1_000_000),
-            _ => (0.075 / 1_000_000, 0.30 / 1_000_000),
-        };
-
-        return (inputTokens * inputRate) + (outputTokens * outputRate);
-    }
-
-    private static string NormalizeLanguageCode(string? language)
-    {
-        if (string.IsNullOrWhiteSpace(language))
-        {
-            return WhisperService.GetCurrentLanguageCode();
-        }
-
-        var normalized = language.Trim().ToLowerInvariant();
-        return LanguageCodeAliases.TryGetValue(normalized, out var code) ? code : normalized;
-    }
-
-    private static string ResolveBillingModel(string selectedModel)
-    {
-        var effectiveModel = SubscriptionService.Shared.ClampModelSelection(selectedModel);
-        return effectiveModel?.Trim() switch
-        {
-            null or "" => "gemini-2.5-flash-lite",
-            var value => value,
-        };
-    }
 
     public void Dispose()
     {

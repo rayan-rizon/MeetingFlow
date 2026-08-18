@@ -10,23 +10,34 @@ public static class AppConfig
     public const int AudioSampleRate = 16_000;
     public const double AudioChunkDuration = 0.3;
     public const double SilenceDuration = 2.5;
+    public const double ProlongedSilenceSeconds = 30.0;
     public const float VadThreshold = 0.010f;
     public const int VadSilenceHangoverMs = 800;              // macOS parity: 800ms
+    public const int MaxVadSilenceHangoverMs = 1_800;
     public const int VadSpeechOnsetMs = 100;
     public const double TurnCommitDelay = 2.0;                // macOS parity: 2.0s
     public const double CloudTurnCommitDelay = 5.0;           // macOS parity: 5.0s
     public const double PostTranscriptionCommitDelay = 1.2; // macOS parity: 1.2s
+    public const double CompletedQuestionCommitDelay = 0.35;
     public const double SpeakerAttributionResolutionWindow = 1.5;
     public const double SpeakerAttributionPendingFinalWindow = 4.0;
     public const double SpeakerAttributionPollInterval = 0.15;
-    public const double MaxPartialAudioSeconds = 15.0;
+    // Partial decoding uses only a recent suffix so recognition latency stays
+    // bounded during long, uninterrupted turns. The final keeps the full 30s
+    // context below and restores text omitted from the live suffix.
+    public const double MaxPartialAudioSeconds = 8.0;
     public const double MinPartialAudioSeconds = 0.3;
 
     // STT
     public const string DefaultWhisperModel = "base.en";
     public const double MaxWhisperContextSeconds = 30.0;
     public const double StreamingInterval = 0.3;
+    public const double OnlineNovaPartialMinimumAudioSeconds = 1.0;
+    public const double OnlineNovaPartialIntervalSeconds = 2.4;
+    public const double OnlineNovaPartialWindowSeconds = 4.0;
+    public const int OnlineNovaMaximumPartialRequestsPerSegment = 4;
     public const double OpenAITranscriptionTimeoutSeconds = 10.0;
+    public const double SubscriptionReadinessWaitSeconds = 0.5;
     public const double CloudMinAudioDurationSeconds = 1.0;
     public const double CloudMinFinalAudioDurationSeconds = AudioChunkDuration;
     public const float CloudMinRmsThreshold = 0.005f;

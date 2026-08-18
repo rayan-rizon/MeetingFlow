@@ -803,6 +803,53 @@
                                 <RowDefinition Height="Auto"/>    <!-- Footer / metadata -->
                             </Grid.RowDefinitions>
 
+                    <!-- ═══ RECOVERABLE WARNING BANNER ═══ -->
+                    <Border Grid.Row="0"
+                            x:Name="WarningBanner"
+                            Visibility="{x:Bind ViewModel.HasWarning, Mode=OneWay}"
+                            CornerRadius="{StaticResource SmallCardRadius}"
+                            Padding="12,6"
+                            Margin="0,0,0,4"
+                            BorderThickness="0,1,0,0">
+                        <Border.Background>
+                            <SolidColorBrush Color="#F6A50D" Opacity="0.10"/>
+                        </Border.Background>
+                        <Border.BorderBrush>
+                            <SolidColorBrush Color="#F6A50D" Opacity="0.28"/>
+                        </Border.BorderBrush>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <FontIcon Grid.Column="0"
+                                      FontFamily="Segoe Fluent Icons"
+                                      Glyph="&#xE7BA;"
+                                      FontSize="11"
+                                      Foreground="{StaticResource AccentOrange}"
+                                      Margin="0,0,8,0"
+                                      VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="1"
+                                       Text="{x:Bind ViewModel.WarningMessage, Mode=OneWay}"
+                                       Foreground="{StaticResource TextPrimary}"
+                                       FontSize="11"
+                                       TextWrapping="Wrap"
+                                       MaxLines="2"
+                                       VerticalAlignment="Center"/>
+                            <Button Grid.Column="2"
+                                    Command="{x:Bind ViewModel.DismissWarningCommand}"
+                                    AutomationProperties.Name="Dismiss warning"
+                                    Background="Transparent"
+                                    BorderThickness="0"
+                                    Padding="4"
+                                    VerticalAlignment="Center">
+                                <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE711;" FontSize="9"
+                                          Foreground="{StaticResource TextDimmed}"/>
+                            </Button>
+                        </Grid>
+                    </Border>
+
                     <!-- ═══ ERROR BANNER ═══ -->
                     <Border Grid.Row="0"
                             x:Name="ErrorBanner"
@@ -822,6 +869,7 @@
                                 <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
                             <FontIcon Grid.Column="0"
                                       FontFamily="Segoe Fluent Icons"
@@ -838,7 +886,18 @@
                                        MaxLines="2"
                                        VerticalAlignment="Center"/>
                             <Button Grid.Column="2"
+                                    Content="Retry"
+                                    Command="{x:Bind ViewModel.RetryLastResponseCommand}"
+                                    Visibility="{x:Bind ViewModel.CanRetryLastResponse, Mode=OneWay}"
+                                    AutomationProperties.Name="Retry last AI response"
+                                    Background="Transparent"
+                                    Foreground="{StaticResource AccentRed}"
+                                    BorderThickness="0"
+                                    Padding="8,4"
+                                    VerticalAlignment="Center"/>
+                            <Button Grid.Column="3"
                                     Command="{x:Bind ViewModel.DismissErrorCommand}"
+                                    AutomationProperties.Name="Dismiss error"
                                     Background="Transparent"
                                     BorderThickness="0"
                                     Padding="4"
@@ -1823,21 +1882,20 @@
                                     </ItemsRepeater.Layout>
                                     <ItemsRepeater.ItemTemplate>
                                         <DataTemplate x:DataType="x:String">
-                                            <Button CommandParameter="{x:Bind}"
-                                                    CornerRadius="12"
+                                            <Border CornerRadius="12"
                                                     Padding="12,6"
                                                     BorderThickness="1"
                                                     MaxWidth="240">
-                                                <Button.Background>
+                                                <Border.Background>
                                                     <SolidColorBrush Color="#7C3AED" Opacity="0.08"/>
-                                                </Button.Background>
-                                                <Button.BorderBrush>
+                                                </Border.Background>
+                                                <Border.BorderBrush>
                                                     <SolidColorBrush Color="#7C3AED" Opacity="0.15"/>
-                                                </Button.BorderBrush>
+                                                </Border.BorderBrush>
                                                 <TextBlock Text="{x:Bind}" FontSize="11"
                                                            TextWrapping="Wrap"
                                                            Foreground="{StaticResource TextSecondary}"/>
-                                            </Button>
+                                            </Border>
                                         </DataTemplate>
                                     </ItemsRepeater.ItemTemplate>
                                 </ItemsRepeater>

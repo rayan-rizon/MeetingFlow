@@ -45,8 +45,20 @@ public sealed class EventBus
     /// <summary>Follow-up suggestions updated after background generation completes.</summary>
     public event Action<FollowUpSuggestionsEvent>? OnFollowUpSuggestionsUpdated;
 
+    /// <summary>User requested a retry of the last failed AI response.</summary>
+    public event Action? OnRetryLastResponseRequested;
+
+    /// <summary>The active meeting has been quiet long enough to request contextual suggestions.</summary>
+    public event Action? OnSilenceSuggestionsRequested;
+
+    /// <summary>Contextual reply/question suggestions for a prolonged-silence state.</summary>
+    public event Action<SilenceSuggestionsEvent>? OnSilenceSuggestionsUpdated;
+
     /// <summary>Error occurred in any service.</summary>
     public event Action<ErrorEvent>? OnError;
+
+    /// <summary>Recoverable degraded-mode warning from a service.</summary>
+    public event Action<WarningEvent>? OnWarning;
 
     /// <summary>Network status changed.</summary>
     public event Action<bool>? OnNetworkStatusChanged;
@@ -152,9 +164,23 @@ public sealed class EventBus
     public void PublishFollowUpSuggestionsUpdated(FollowUpSuggestionsEvent evt)
         => DispatchUI(() => OnFollowUpSuggestionsUpdated?.Invoke(evt));
 
+    /// <summary>Requests the same last failed interviewer turn again.</summary>
+    public void PublishRetryLastResponseRequested()
+        => DispatchUI(() => OnRetryLastResponseRequested?.Invoke());
+
+    public void PublishSilenceSuggestionsRequested()
+        => DispatchUI(() => OnSilenceSuggestionsRequested?.Invoke());
+
+    public void PublishSilenceSuggestionsUpdated(SilenceSuggestionsEvent evt)
+        => DispatchUI(() => OnSilenceSuggestionsUpdated?.Invoke(evt));
+
     /// <summary>Publishes an error from any subsystem.</summary>
     public void PublishError(ErrorEvent evt)
         => DispatchUI(() => OnError?.Invoke(evt));
+
+    /// <summary>Publishes a recoverable warning without presenting a fatal error state.</summary>
+    public void PublishWarning(WarningEvent evt)
+        => DispatchUI(() => OnWarning?.Invoke(evt));
 
     /// <summary>Publishes a change in network connectivity status.</summary>
     public void PublishNetworkStatus(bool isOnline)
@@ -310,11 +336,18 @@ public record FollowUpSuggestionsEvent(
     Guid ResponseId,
     IReadOnlyList<string> Suggestions);
 
+public record SilenceSuggestionsEvent(IReadOnlyList<string> Suggestions);
+
 /// <summary>An error from any service layer.</summary>
 public record ErrorEvent(
     string Source,
     string Message,
     Exception? Exception = null);
+
+/// <summary>A recoverable degraded-mode warning from a service layer.</summary>
+public record WarningEvent(
+    string Source,
+    string Message);
 
 /// <summary>VAD speech detection state change.</summary>
 public record SpeechDetectionEvent(

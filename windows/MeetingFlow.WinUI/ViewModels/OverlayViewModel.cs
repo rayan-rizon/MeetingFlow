@@ -23,6 +23,12 @@ namespace MeetingFlow.WinUI.ViewModels;
 /// </summary>
 public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 {
+    public readonly record struct SilenceGateContext(
+        bool IsListening,
+        bool IsSpeechActive,
+        bool IsAlreadyProlonged,
+        double ElapsedSilenceSeconds);
+
     private readonly List<ResponseHistoryItem> _responseHistory = [];
     private int _currentResponseIndex = -1;
     private string _streamingBuffer = string.Empty;
@@ -51,6 +57,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     private bool _isSearching = false;
     private Guid _activeResponseId = Guid.Empty;
     private string _errorMessage = string.Empty;
+    private string _warningMessage = string.Empty;
     private bool _focusMode = AppPreferences.Shared.FocusMode;
     private bool _showNewSessionConfirm;
     private bool _isShowingOnlyPinned;
@@ -61,6 +68,9 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     private string _meetingDuration = string.Empty;
     private DateTime _meetingStartTime;
     private DispatcherTimer? _meetingTimer;
+    private DispatcherTimer? _silenceTimer;
+    private DateTime _lastSpeechActivityUtc = DateTime.UtcNow;
+    private bool _isProlongedSilence;
     private string _usageRemainingText = string.Empty;
     private bool _showUsageNearLimitHint;
     private bool _showUsageApproachingLimitBanner;
@@ -79,12 +89,22 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     public OverlayViewModel()
     {
+        InitializeControlBarState();
+        InitializeCommands();
+        SubscribeToStateChanges();
+    }
+
+    private void InitializeControlBarState()
+    {
         if (_isExpanded && _isBarMinimized)
         {
             _isBarMinimized = false;
             AppPreferences.Shared.ControlBarMinimized = false;
         }
+    }
 
+    private void InitializeCommands()
+    {
         ToggleListeningCommand = new WinUIRelayCommand(ToggleListening);
         ClearHistoryCommand = new WinUIRelayCommand(RequestClearHistory);
         ConfirmNewSessionCommand = new WinUIRelayCommand(ConfirmNewSession);
@@ -114,6 +134,13 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         ToggleFocusCommand = new WinUIRelayCommand(() => FocusMode = !FocusMode);
         ToggleReasoningHintsCommand = new WinUIRelayCommand(() => ShowReasoningHints = !ShowReasoningHints);
         DismissErrorCommand = new WinUIRelayCommand(() => ErrorMessage = string.Empty);
+        RetryLastResponseCommand = new WinUIRelayCommand(() =>
+        {
+            ErrorMessage = string.Empty;
+            CanRetryLastResponse = false;
+            EventBus.Shared.PublishRetryLastResponseRequested();
+        });
+        DismissWarningCommand = new WinUIRelayCommand(() => WarningMessage = string.Empty);
         RequestScreenCaptureCommand = new WinUIRelayCommand(() => EventBus.Shared.PublishScreenCaptureRequested());
         SendFollowUpCommand = new WinUIRelayCommand<string>(text =>
         {
@@ -143,7 +170,10 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             EventBus.Shared.PublishOpenAuthRequested());
         QuitCommand = new WinUIRelayCommand(() =>
             Application.Current.Exit());
+    }
 
+    private void SubscribeToStateChanges()
+    {
         // Subscribe to EventBus
         EventBus.Shared.OnTranscriptionComplete += HandleTranscription;
         EventBus.Shared.OnPartialTranscription += HandlePartialTranscription;
@@ -151,9 +181,11 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         EventBus.Shared.OnResponseToken += HandleResponseToken;
         EventBus.Shared.OnResponseComplete += HandleResponseComplete;
         EventBus.Shared.OnFollowUpSuggestionsUpdated += HandleFollowUpSuggestionsUpdated;
+        EventBus.Shared.OnSilenceSuggestionsUpdated += HandleSilenceSuggestionsUpdated;
         EventBus.Shared.OnResponseGenerationStarted += HandleResponseStarted;
         EventBus.Shared.OnSpeechDetection += HandleSpeechDetection;
         EventBus.Shared.OnError += HandleError;
+        EventBus.Shared.OnWarning += HandleWarning;
         EventBus.Shared.OnSessionEvent += HandleSessionEvent;
         EventBus.Shared.OnNetworkStatusChanged += HandleNetworkStatusChanged;
         EventBus.Shared.OnMeetingReportReady += PresentReport;
@@ -237,6 +269,20 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         set { if (SetField(ref _errorMessage, value)) OnPropertyChanged(nameof(HasError)); }
     }
     public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
+
+    private bool _canRetryLastResponse;
+    public bool CanRetryLastResponse
+    {
+        get => _canRetryLastResponse;
+        set => SetField(ref _canRetryLastResponse, value);
+    }
+
+    public string WarningMessage
+    {
+        get => _warningMessage;
+        set { if (SetField(ref _warningMessage, value)) OnPropertyChanged(nameof(HasWarning)); }
+    }
+    public bool HasWarning => !string.IsNullOrEmpty(WarningMessage);
 
     // ── Session Confirm ──────────────────────────────────────
 
@@ -440,7 +486,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     // ── Clear Search Command ─────────────────────────────────────
 
-    public WinUIRelayCommand ClearSearchCommand { get; }
+    public WinUIRelayCommand ClearSearchCommand { get; private set; } = null!;
 
 
     // ── Response ─────────────────────────────────────────────
@@ -474,7 +520,17 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public bool HasResponse => _currentResponseIndex >= 0 || !string.IsNullOrWhiteSpace(_streamingBuffer) || IsGenerating;
     public bool HasMultipleResponses => _responseHistory.Count > 1;
     public bool HasFollowUps => FollowUpSuggestions.Count > 0;
-    public bool ShowFollowUpSection => HasFollowUps || IsLoadingFollowUps;
+    public bool ShowFollowUpSection =>
+        IsProlongedSilence && !IsGenerating && (HasFollowUps || IsLoadingFollowUps);
+    public bool IsProlongedSilence
+    {
+        get => _isProlongedSilence;
+        private set
+        {
+            if (!SetField(ref _isProlongedSilence, value)) return;
+            OnPropertyChanged(nameof(ShowFollowUpSection));
+        }
+    }
     public bool IsOnline => _isOnline;
 
     // ── Generation State ─────────────────────────────────────
@@ -492,6 +548,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             OnPropertyChanged(nameof(ActiveStreamingBuffer));
             OnPropertyChanged(nameof(CompletedResponseText));
             NotifyStatusPresentationChanged();
+            OnPropertyChanged(nameof(ShowFollowUpSection));
         }
     }
 
@@ -618,11 +675,11 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             : "SUGGESTED FOLLOW-UPS";
 
     // ── ControlBar Commands ──────────────────────────────────
-    public WinUIRelayCommand<Guid> SetActiveProfileCommand { get; }
-    public WinUIRelayCommand SignOutCommand { get; }
-    public WinUIRelayCommand OpenFullSettingsCommand { get; }
-    public WinUIRelayCommand ShowAuthGateCommand { get; }
-    public WinUIRelayCommand QuitCommand { get; }
+    public WinUIRelayCommand<Guid> SetActiveProfileCommand { get; private set; } = null!;
+    public WinUIRelayCommand SignOutCommand { get; private set; } = null!;
+    public WinUIRelayCommand OpenFullSettingsCommand { get; private set; } = null!;
+    public WinUIRelayCommand ShowAuthGateCommand { get; private set; } = null!;
+    public WinUIRelayCommand QuitCommand { get; private set; } = null!;
 
     // ── Meeting Report (macOS MeetingReportView parity) ──────
     public bool ShowMeetingReport
@@ -853,25 +910,27 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     // ── Commands ─────────────────────────────────────────────
 
-    public ICommand ToggleListeningCommand { get; }
-    public ICommand ClearHistoryCommand { get; }
-    public ICommand ConfirmNewSessionCommand { get; }
-    public ICommand CancelNewSessionCommand { get; }
-    public ICommand NextResponseCommand { get; }
-    public ICommand PrevResponseCommand { get; }
-    public ICommand ToggleExpandedCommand { get; }
-    public ICommand ToggleBarMinimizedCommand { get; }
-    public ICommand CopyResponseCommand { get; }
-    public ICommand ToggleSettingsPopupCommand { get; }
-    public ICommand TogglePinCommand { get; }
-    public ICommand ToggleSearchCommand { get; }
-    public ICommand ToggleShowOnlyPinnedCommand { get; }
-    public ICommand ToggleFocusCommand { get; }
-    public ICommand UndoClearCommand { get; }
-    public ICommand ToggleReasoningHintsCommand { get; }
-    public ICommand DismissErrorCommand { get; }
-    public ICommand RequestScreenCaptureCommand { get; }
-    public ICommand SendFollowUpCommand { get; }
+    public ICommand ToggleListeningCommand { get; private set; } = null!;
+    public ICommand ClearHistoryCommand { get; private set; } = null!;
+    public ICommand ConfirmNewSessionCommand { get; private set; } = null!;
+    public ICommand CancelNewSessionCommand { get; private set; } = null!;
+    public ICommand NextResponseCommand { get; private set; } = null!;
+    public ICommand PrevResponseCommand { get; private set; } = null!;
+    public ICommand ToggleExpandedCommand { get; private set; } = null!;
+    public ICommand ToggleBarMinimizedCommand { get; private set; } = null!;
+    public ICommand CopyResponseCommand { get; private set; } = null!;
+    public ICommand ToggleSettingsPopupCommand { get; private set; } = null!;
+    public ICommand TogglePinCommand { get; private set; } = null!;
+    public ICommand ToggleSearchCommand { get; private set; } = null!;
+    public ICommand ToggleShowOnlyPinnedCommand { get; private set; } = null!;
+    public ICommand ToggleFocusCommand { get; private set; } = null!;
+    public ICommand UndoClearCommand { get; private set; } = null!;
+    public ICommand ToggleReasoningHintsCommand { get; private set; } = null!;
+    public ICommand DismissErrorCommand { get; private set; } = null!;
+    public ICommand RetryLastResponseCommand { get; private set; } = null!;
+    public ICommand DismissWarningCommand { get; private set; } = null!;
+    public ICommand RequestScreenCaptureCommand { get; private set; } = null!;
+    public ICommand SendFollowUpCommand { get; private set; } = null!;
 
     private void ToggleOverlayExpanded()
     {
@@ -1155,10 +1214,80 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         _meetingTimer = null;
     }
 
+    private void StartSilenceTimer()
+    {
+        StopSilenceTimer();
+        _lastSpeechActivityUtc = DateTime.UtcNow;
+        IsProlongedSilence = false;
+        _silenceTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _silenceTimer.Tick += HandleSilenceTimerTick;
+        _silenceTimer.Start();
+    }
+
+    private void StopSilenceTimer()
+    {
+        if (_silenceTimer is not null)
+        {
+            _silenceTimer.Tick -= HandleSilenceTimerTick;
+            _silenceTimer.Stop();
+            _silenceTimer = null;
+        }
+        IsProlongedSilence = false;
+        IsLoadingFollowUps = false;
+        ReplaceFollowUpSuggestions([]);
+    }
+
+    private void HandleSilenceTimerTick(object? sender, object e)
+    {
+        var gate = new SilenceGateContext(
+            IsListening,
+            IsSpeechDetected || _isSpeakerSpeechActive,
+            IsProlongedSilence,
+            (DateTime.UtcNow - _lastSpeechActivityUtc).TotalSeconds);
+        if (!ShouldEnterProlongedSilence(gate))
+        {
+            return;
+        }
+
+        IsProlongedSilence = true;
+        bool hasCandidateParticipation = TranscriptItems.Any(item => item.Speaker == SpeakerLabel.Candidate);
+        if (!hasCandidateParticipation)
+        {
+            return;
+        }
+        IsLoadingFollowUps = true;
+        ReplaceFollowUpSuggestions([]);
+        EventBus.Shared.PublishSilenceSuggestionsRequested();
+    }
+
+    internal static bool ShouldEnterProlongedSilence(SilenceGateContext context) =>
+        context.IsListening &&
+        !context.IsSpeechActive &&
+        !context.IsAlreadyProlonged &&
+        context.ElapsedSilenceSeconds > AppConfig.ProlongedSilenceSeconds;
+
+    private bool IsSilenceCoachIdle =>
+        !IsProlongedSilence &&
+        !IsLoadingFollowUps &&
+        FollowUpSuggestions.Count == 0;
+
+    private void MarkSpeechActivity()
+    {
+        _lastSpeechActivityUtc = DateTime.UtcNow;
+        if (IsSilenceCoachIdle)
+        {
+            return;
+        }
+        IsProlongedSilence = false;
+        IsLoadingFollowUps = false;
+        ReplaceFollowUpSuggestions([]);
+    }
+
     // ── EventBus Handlers ────────────────────────────────────
 
     private void HandleTranscription(TranscriptionEvent evt)
     {
+        MarkSpeechActivity();
         var item = new TranscriptItem
         {
             Text = evt.Text,
@@ -1186,6 +1315,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     private void HandlePartialTranscription(PartialTranscriptionEvent evt)
     {
+        if (!string.IsNullOrWhiteSpace(evt.Text)) MarkSpeechActivity();
         if (evt.Speaker == SpeakerLabel.Interviewer)
             SpeakerPartialTranscript = evt.Text;
         else
@@ -1215,6 +1345,8 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         ReplaceFollowUpSuggestions([]);
         IsLoadingFollowUps = false;
         IsGenerating = true;
+        ErrorMessage = string.Empty;
+        CanRetryLastResponse = false;
         StatusText = "Generating response...";
         NotifyResponseChanged();
     }
@@ -1255,19 +1387,20 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         _currentResponseIndex = mainIndex;
         _streamingBuffer = string.Empty;
         IsGenerating = false;
+        CanRetryLastResponse = false;
         QuestionCategory = evt.QuestionCategory;
         LatencyText = $"{evt.LatencyMs:F0} ms";
         TokenCountText = $"{evt.EstimatedOutputTokens} tokens";
         ModelName = AppPreferences.Shared.SelectedModel;
         StatusText = "Listening...";
         _questionsAnswered++;
-        IsLoadingFollowUps = evt.FollowUpSuggestions.Count == 0 && IsOnline;
+        IsLoadingFollowUps = false;
 
         NotifyResponseChanged();
         OnPropertyChanged(nameof(CompletedResponseText));
         OnPropertyChanged(nameof(ActiveStreamingBuffer));
         OnPropertyChanged(nameof(ShowInteractionBubbles));
-        ReplaceFollowUpSuggestions(evt.FollowUpSuggestions);
+        ReplaceFollowUpSuggestions([]);
         OnPropertyChanged(nameof(QuestionsAnsweredText));
         OnPropertyChanged(nameof(ShowFooter));
 
@@ -1284,6 +1417,14 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     private void HandleFollowUpSuggestionsUpdated(FollowUpSuggestionsEvent evt)
     {
         if (evt.ResponseId != _activeResponseId) return;
+        if (!IsProlongedSilence) return;
+        IsLoadingFollowUps = false;
+        ReplaceFollowUpSuggestions(evt.Suggestions);
+    }
+
+    private void HandleSilenceSuggestionsUpdated(SilenceSuggestionsEvent evt)
+    {
+        if (!IsProlongedSilence) return;
         IsLoadingFollowUps = false;
         ReplaceFollowUpSuggestions(evt.Suggestions);
     }
@@ -1293,14 +1434,20 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         if (evt.Speaker == SpeakerLabel.Candidate)
         {
             IsSpeechDetected = evt.IsSpeechActive;
+            if (evt.IsSpeechActive) MarkSpeechActivity();
+            return;
         }
-        else if (evt.Speaker == SpeakerLabel.Interviewer)
+
+        if (evt.Speaker != SpeakerLabel.Interviewer)
         {
-            var wasActive = _isSpeakerSpeechActive;
-            _isSpeakerSpeechActive = evt.IsSpeechActive;
-            if (wasActive != _isSpeakerSpeechActive)
-                OnPropertyChanged(nameof(ShowCandidateLiveBubble));
+            return;
         }
+
+        var wasActive = _isSpeakerSpeechActive;
+        _isSpeakerSpeechActive = evt.IsSpeechActive;
+        if (wasActive != _isSpeakerSpeechActive)
+            OnPropertyChanged(nameof(ShowCandidateLiveBubble));
+        if (evt.IsSpeechActive) MarkSpeechActivity();
     }
 
     private void HandleError(ErrorEvent evt)
@@ -1308,7 +1455,18 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         IsGenerating = false;
         IsLoadingFollowUps = false;
         StatusText = $"Error: {evt.Message}";
+        WarningMessage = string.Empty;
         ErrorMessage = evt.Message;
+        CanRetryLastResponse = string.Equals(evt.Source, "AI", StringComparison.Ordinal);
+    }
+
+    private void HandleWarning(WarningEvent evt)
+    {
+        if (HasError)
+        {
+            return;
+        }
+        WarningMessage = evt.Message;
     }
 
     private void HandleSessionEvent(SessionEvent evt)
@@ -1324,6 +1482,8 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
                 IsExpanded = true;
                 StatusText = "Listening...";
                 ErrorMessage = string.Empty;
+                CanRetryLastResponse = false;
+                StartSilenceTimer();
                 break;
             case SessionEventType.Stopped:
                 IsListening = false;
@@ -1333,11 +1493,13 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
                 CandidatePartialTranscript = string.Empty;
                 SpeakerPartialTranscript = string.Empty;
                 StatusText = "Stopped";
+                StopSilenceTimer();
                 break;
             case SessionEventType.Cleared:
                 IsLoadingFollowUps = false;
                 StatusText = "New session";
                 ErrorMessage = string.Empty;
+                StopSilenceTimer();
                 break;
         }
 
@@ -1460,14 +1622,17 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public void Dispose()
     {
         StopMeetingTimer();
+        StopSilenceTimer();
         EventBus.Shared.OnTranscriptionComplete -= HandleTranscription;
         EventBus.Shared.OnPartialTranscription -= HandlePartialTranscription;
         EventBus.Shared.OnResponseToken -= HandleResponseToken;
         EventBus.Shared.OnResponseComplete -= HandleResponseComplete;
         EventBus.Shared.OnFollowUpSuggestionsUpdated -= HandleFollowUpSuggestionsUpdated;
+        EventBus.Shared.OnSilenceSuggestionsUpdated -= HandleSilenceSuggestionsUpdated;
         EventBus.Shared.OnResponseGenerationStarted -= HandleResponseStarted;
         EventBus.Shared.OnSpeechDetection -= HandleSpeechDetection;
         EventBus.Shared.OnError -= HandleError;
+        EventBus.Shared.OnWarning -= HandleWarning;
         EventBus.Shared.OnSessionEvent -= HandleSessionEvent;
         EventBus.Shared.OnNetworkStatusChanged -= HandleNetworkStatusChanged;
         EventBus.Shared.OnMeetingReportReady -= PresentReport;

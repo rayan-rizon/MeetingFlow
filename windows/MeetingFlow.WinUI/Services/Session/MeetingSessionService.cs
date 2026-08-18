@@ -52,6 +52,8 @@ public sealed class MeetingSessionService : IDisposable
         EventBus.Shared.OnPartialTranscription += HandlePartialTranscription;
         EventBus.Shared.OnResponseToken += HandleResponseToken;
         EventBus.Shared.OnResponseComplete += HandleResponseComplete;
+        EventBus.Shared.OnRetryLastResponseRequested += HandleRetryLastResponseRequested;
+        EventBus.Shared.OnSilenceSuggestionsRequested += HandleSilenceSuggestionsRequested;
         EventBus.Shared.OnError += HandleError;
         EventBus.Shared.OnSessionEvent += HandleSessionEvent;
     }
@@ -66,10 +68,11 @@ public sealed class MeetingSessionService : IDisposable
 
     public async Task InitializeAsync(Action<double>? progress = null)
     {
-        if (AppPreferences.Shared.TranscriptionEngine == "whisper")
-        {
-            await _whisper.InitializeAsync(progress);
-        }
+        // Whisper is also the native draft and safety fallback lane for Nova-3
+        // and Flux. macOS prepares Apple Speech for the same reason: a cloud
+        // socket that is still handshaking or has dropped must never turn into
+        // an empty live transcript or an unusable local fallback.
+        await _whisper.InitializeAsync(progress);
     }
 
     /// <summary>Pre-warm the Whisper model (macOS parity — Neural Engine warm-up at launch).</summary>
@@ -148,6 +151,8 @@ public sealed class MeetingSessionService : IDisposable
         EventBus.Shared.OnPartialTranscription -= HandlePartialTranscription;
         EventBus.Shared.OnResponseToken -= HandleResponseToken;
         EventBus.Shared.OnResponseComplete -= HandleResponseComplete;
+        EventBus.Shared.OnRetryLastResponseRequested -= HandleRetryLastResponseRequested;
+        EventBus.Shared.OnSilenceSuggestionsRequested -= HandleSilenceSuggestionsRequested;
         EventBus.Shared.OnError -= HandleError;
         EventBus.Shared.OnSessionEvent -= HandleSessionEvent;
 
@@ -167,6 +172,7 @@ public sealed class MeetingSessionService : IDisposable
     private void HandlePartialTranscription(PartialTranscriptionEvent evt)
     {
         OnPartialTranscription?.Invoke(evt.Text);
+        _responseManager.HandlePartialTranscription(evt);
     }
 
     private void HandleResponseToken(string token)
@@ -178,6 +184,16 @@ public sealed class MeetingSessionService : IDisposable
     {
         OnResponseComplete?.Invoke(evt.FullText);
         OnStatusChange?.Invoke("Listening...");
+    }
+
+    private void HandleRetryLastResponseRequested()
+    {
+        _responseManager.RetryLastFailedResponse();
+    }
+
+    private void HandleSilenceSuggestionsRequested()
+    {
+        _responseManager.GenerateSilenceSuggestions();
     }
 
     private void HandleError(ErrorEvent evt)

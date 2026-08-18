@@ -12,6 +12,9 @@ public sealed class PerformanceProfiler
     public static readonly PerformanceProfiler Shared = new();
 
     private readonly ConcurrentDictionary<string, OperationStats> _stats = new();
+    private readonly object _speculationGate = new();
+    private int _speculativeAttempts;
+    private int _speculativeHits;
 
     private PerformanceProfiler() { }
 
@@ -47,7 +50,45 @@ public sealed class PerformanceProfiler
         }
     }
 
-    public void Reset() => _stats.Clear();
+    public void Reset()
+    {
+        _stats.Clear();
+        lock (_speculationGate)
+        {
+            _speculativeAttempts = 0;
+            _speculativeHits = 0;
+        }
+    }
+
+    /// <summary>
+    /// Mirrors the macOS cost guard: allow a short warm-up, then stop starting
+    /// early AI calls when fewer than 40% can be reused by the final turn.
+    /// </summary>
+    public bool ShouldAllowSpeculation
+    {
+        get
+        {
+            lock (_speculationGate)
+            {
+                return _speculativeAttempts < AppConfig.SpeculativeMinAttemptsBeforeGating ||
+                    (_speculativeAttempts > 0 &&
+                     (_speculativeHits * 100.0 / _speculativeAttempts) >=
+                     AppConfig.SpeculativeMinHitRatePercent);
+            }
+        }
+    }
+
+    public void RecordSpeculativeResult(bool hit)
+    {
+        lock (_speculationGate)
+        {
+            _speculativeAttempts += 1;
+            if (hit)
+            {
+                _speculativeHits += 1;
+            }
+        }
+    }
 
     public class OperationStats
     {

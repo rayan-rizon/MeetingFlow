@@ -1,0 +1,172 @@
+using System.Text.Json;
+
+namespace MeetingFlow.WinUI.Services;
+
+internal enum FluxAudioLane
+{
+    Microphone,
+    SystemAudio
+}
+
+internal static class FluxAudioLaneExtensions
+{
+    internal static string ToWireValue(this FluxAudioLane lane) =>
+        lane == FluxAudioLane.SystemAudio ? "system-audio" : "microphone";
+}
+
+/// <summary>
+/// Converts Deepgram Flux wire frames into the small set of lifecycle events
+/// consumed by the speech pipeline. Keeping protocol parsing separate from the
+/// socket makes captured-frame behavior deterministic and directly testable.
+/// </summary>
+internal static class DeepgramFluxProtocol
+{
+    private static readonly IReadOnlyDictionary<string, DeepgramFluxEventType> LifecycleEvents =
+        new Dictionary<string, DeepgramFluxEventType>(StringComparer.Ordinal)
+        {
+            ["StartOfTurn"] = DeepgramFluxEventType.TurnStarted,
+            ["TurnResumed"] = DeepgramFluxEventType.TurnResumed
+        };
+
+    internal static DeepgramFluxEvent? Parse(string json)
+    {
+        try
+        {
+            using JsonDocument document = JsonDocument.Parse(json);
+            JsonElement root = document.RootElement;
+            if (!root.TryGetProperty("type", out JsonElement typeElement)) return null;
+            return typeElement.GetString() switch
+            {
+                "Connected" => new DeepgramFluxEvent(DeepgramFluxEventType.Connected),
+                "TurnInfo" => ParseTurnInfo(root),
+                _ => null
+            };
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    internal static string NormalizeLanguage(string language)
+    {
+        string trimmed = (language ?? string.Empty).Trim().ToLowerInvariant();
+        if (trimmed.Length == 0) return "en";
+        int separator = trimmed.IndexOfAny(['-', '_']);
+        return separator > 0 ? trimmed[..separator] : trimmed;
+    }
+
+    private static DeepgramFluxEvent? ParseTurnInfo(JsonElement root)
+    {
+        if (!root.TryGetProperty("event", out JsonElement eventElement)) return null;
+        string eventName = eventElement.GetString() ?? string.Empty;
+        if (LifecycleEvents.TryGetValue(eventName, out DeepgramFluxEventType eventType))
+        {
+            return new DeepgramFluxEvent(eventType);
+        }
+        return ParseTranscriptEvent(eventName, root);
+    }
+
+    private static DeepgramFluxEvent? ParseTranscriptEvent(string eventName, JsonElement root)
+    {
+        return eventName switch
+        {
+            "Update" => TextEvent(DeepgramFluxEventType.Draft, root),
+            "EagerEndOfTurn" => TextEvent(DeepgramFluxEventType.EagerEnd, root),
+            "EndOfTurn" => FinalEvent(root),
+            _ => null
+        };
+    }
+
+    private static DeepgramFluxEvent? TextEvent(DeepgramFluxEventType type, JsonElement root)
+    {
+        string text = Transcript(root);
+        return string.IsNullOrWhiteSpace(text) ? null : new DeepgramFluxEvent(type, Text: text);
+    }
+
+    private static DeepgramFluxEvent? FinalEvent(JsonElement root)
+    {
+        string text = Transcript(root);
+        return string.IsNullOrWhiteSpace(text)
+            ? null
+            : new DeepgramFluxEvent(
+                DeepgramFluxEventType.TurnEnded,
+                Text: text,
+                Confidence: Confidence(root));
+    }
+
+    private static string Transcript(JsonElement root)
+    {
+        string direct = DirectTranscript(root);
+        return direct.Length > 0 ? direct : WordsTranscript(root);
+    }
+
+    private static string DirectTranscript(JsonElement root)
+    {
+        if (!root.TryGetProperty("transcript", out JsonElement transcriptElement))
+        {
+            return string.Empty;
+        }
+        return transcriptElement.GetString()?.Trim() ?? string.Empty;
+    }
+
+    private static string WordsTranscript(JsonElement root)
+    {
+        if (!root.TryGetProperty("words", out JsonElement wordsElement) ||
+            wordsElement.ValueKind != JsonValueKind.Array)
+        {
+            return string.Empty;
+        }
+        return string.Join(' ', wordsElement.EnumerateArray()
+            .Select(word => word.TryGetProperty("word", out JsonElement value)
+                ? value.GetString()
+                : null)
+            .Where(word => !string.IsNullOrWhiteSpace(word)))
+            .Trim();
+    }
+
+    private static float Confidence(JsonElement root)
+    {
+        if (TryAverageWordConfidence(root, out float wordConfidence)) return wordConfidence;
+        if (TryRootConfidence(root, out float rootConfidence)) return rootConfidence;
+        // End-of-turn confidence is deliberately not word confidence.
+        return 0.95f;
+    }
+
+    private static bool TryRootConfidence(JsonElement root, out float confidence)
+    {
+        confidence = 0;
+        if (!root.TryGetProperty("confidence", out JsonElement element)) return false;
+        if (!element.TryGetDouble(out double value)) return false;
+        confidence = (float)Math.Clamp(value, 0, 1);
+        return true;
+    }
+
+    private static bool TryAverageWordConfidence(JsonElement root, out float confidence)
+    {
+        confidence = 0;
+        if (!root.TryGetProperty("words", out JsonElement wordsElement) ||
+            wordsElement.ValueKind != JsonValueKind.Array)
+        {
+            return false;
+        }
+        double sum = 0;
+        int count = 0;
+        foreach (JsonElement word in wordsElement.EnumerateArray())
+        {
+            if (!TryWordConfidence(word, out double parsed)) continue;
+            sum += parsed;
+            count++;
+        }
+        if (count == 0) return false;
+        confidence = (float)Math.Clamp(sum / count, 0, 1);
+        return true;
+    }
+
+    private static bool TryWordConfidence(JsonElement word, out double confidence)
+    {
+        confidence = 0;
+        if (!word.TryGetProperty("confidence", out JsonElement value)) return false;
+        return value.TryGetDouble(out confidence);
+    }
+}

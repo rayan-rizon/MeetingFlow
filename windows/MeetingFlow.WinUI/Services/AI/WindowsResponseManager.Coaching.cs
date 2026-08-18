@@ -1,0 +1,247 @@
+using System;
+using System.Linq;
+using System.Net;
+using System.Threading;
+using System.Threading.Tasks;
+using SpeakerLabel = MeetingFlow.WinUI.Models.SpeakerLabel;
+using uniffi.meeting_flow_core;
+
+namespace MeetingFlow.WinUI.Services;
+
+internal sealed partial class WindowsResponseManager
+{
+    /// <summary>
+    /// Starts the same bounded speculative response used by macOS when an
+    /// interviewer partial is already a plausible 12+ word question. Nothing
+    /// is shown or committed until the final transcript confirms a close match.
+    /// </summary>
+    public void HandlePartialTranscription(PartialTranscriptionEvent evt)
+    {
+        string text = evt.Text.Trim();
+        if (!CanStartSpeculation(evt, text)) return;
+
+        CancellationTokenSource cts;
+        lock (_requestLock)
+        {
+            if (_activeGenerationCts is not null ||
+                string.Equals(_speculativePartialText, text, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            _speculativeCts?.Cancel();
+            _speculativeCts?.Dispose();
+            _speculativeCts = new CancellationTokenSource();
+            _speculativePartialText = text;
+            _speculativeResult = null;
+            cts = _speculativeCts;
+        }
+
+        // EventBus delivers on the UI dispatcher, matching macOS's MainActor
+        // serialization for prompt/context reads. The HTTP await is naturally
+        // asynchronous; an extra Task.Run would only introduce data races.
+        _ = GenerateSpeculativeResponseAsync(text, cts);
+    }
+
+    private bool CanStartSpeculation(PartialTranscriptionEvent evt, string text)
+    {
+        if (evt.Speaker != SpeakerLabel.Interviewer) return false;
+        int words = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
+        if (words < AppConfig.SpeculativeMinWords || !IsLikelyQuestion(text)) return false;
+        if (!_networkMonitor.IsConnected || !SupabaseService.Shared.IsAuthenticated) return false;
+        if (!SubscriptionService.Shared.CanStartBillableRequest) return false;
+        return PerformanceProfiler.Shared.ShouldAllowSpeculation;
+    }
+
+    private async Task GenerateSpeculativeResponseAsync(string text, CancellationTokenSource cts)
+    {
+        try
+        {
+            string category = _contextManager.Classify(text).ToDisplayCategory();
+            TurnAnalysis analysis = AnalyzeTurn(text, category);
+            UserProfileModel profile = ProfileManager.Shared.ActiveProfile;
+            AdaptiveResponsePolicy policy = AdaptiveResponsePolicy.Resolve(
+                text,
+                analysis.Intent.ToString(),
+                analysis.Category,
+                profile);
+            string language = WhisperService.GetCurrentLanguageCode();
+            string prompt = BuildPrompt(text, analysis.Category, language, profile, analysis, policy);
+            string systemPrompt = BuildSystemPrompt(profile, language, analysis);
+
+            lock (_requestLock)
+            {
+                PrimaryRequestsThisSession += 1;
+            }
+            ProxyGenerationResult result = await GenerateViaProxyAsync(new ProxyRequestOptions(
+                RequestTypeForModel(AppConfig.FallbackGeminiModel, streaming: false),
+                prompt,
+                systemPrompt,
+                AppConfig.FallbackGeminiModel,
+                GetTemperatureForTurn(profile.MeetingType, analysis.Intent),
+                Math.Min(policy.MaxOutputTokens, 320),
+                HttpCompletionOption.ResponseContentRead,
+                cts.Token));
+
+            cts.Token.ThrowIfCancellationRequested();
+            lock (_requestLock)
+            {
+                if (ReferenceEquals(_speculativeCts, cts))
+                {
+                    _speculativeResult = result;
+                    AppLogger.AI.Info($"Speculative response ready ({result.Text.Length} chars)");
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            AppLogger.AI.Debug($"Speculative generation skipped: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Generates the macOS silence-coach suggestions only after the overlay's
+    /// 30-second inactivity gate fires. The prompt, parser, and deterministic
+    /// fallback all come from the shared core; only HTTP orchestration is native.
+    /// </summary>
+    public void GenerateSilenceSuggestions()
+    {
+        CancellationTokenSource cts;
+        lock (_requestLock)
+        {
+            _silenceSuggestionsCts?.Cancel();
+            _silenceSuggestionsCts?.Dispose();
+            _silenceSuggestionsCts = new CancellationTokenSource();
+            cts = _silenceSuggestionsCts;
+        }
+        _ = GenerateSilenceSuggestionsAsync(cts);
+    }
+
+    private async Task GenerateSilenceSuggestionsAsync(CancellationTokenSource owner)
+    {
+        var history = GetRelevantFollowUpHistory();
+        if (!HasCandidateParticipation(history))
+        {
+            PublishSilenceSuggestions([]);
+            ReleaseSilenceSuggestionsOwner(owner);
+            return;
+        }
+
+        var profile = ProfileManager.Shared.ActiveProfile;
+        var fallback = FollowUpPredictor.Shared.PredictSilence(
+                history,
+                profile.Role,
+                profile.MeetingType,
+                AppConfig.PrefetchMaxConcurrent)
+            .Select(suggestion => suggestion.Text)
+            .ToList();
+
+        if (!CanGenerateBillableSilenceSuggestions())
+        {
+            PublishSilenceSuggestions(fallback);
+            ReleaseSilenceSuggestionsOwner(owner);
+            return;
+        }
+
+        try
+        {
+            var generated = await GenerateSilenceSuggestionsViaAiAsync(history, profile, owner.Token);
+            PublishSilenceSuggestions(generated.Count > 0 ? generated : fallback);
+        }
+        catch (OperationCanceledException) when (!owner.Token.IsCancellationRequested)
+        {
+            PublishSilenceSuggestions(fallback);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            AppLogger.AI.Warning($"Silence suggestions fell back to local policy: {ex.Message}");
+            PublishSilenceSuggestions(fallback);
+        }
+        finally
+        {
+            ReleaseSilenceSuggestionsOwner(owner);
+        }
+    }
+
+    private static bool HasCandidateParticipation(System.Collections.Generic.IEnumerable<ConversationTurn> history) =>
+        history.Any(turn => string.Equals(
+            turn.Speaker,
+            "candidate",
+            StringComparison.OrdinalIgnoreCase));
+
+    private bool CanGenerateBillableSilenceSuggestions()
+    {
+        if (!_networkMonitor.IsConnected || !SupabaseService.Shared.IsAuthenticated) return false;
+        return SubscriptionService.Shared.CanStartBillableRequest;
+    }
+
+    private async Task<System.Collections.Generic.List<string>> GenerateSilenceSuggestionsViaAiAsync(
+        System.Collections.Generic.IReadOnlyList<ConversationTurn> history,
+        UserProfileModel profile,
+        CancellationToken ownerToken)
+    {
+        using var timeout = new CancellationTokenSource(
+            TimeSpan.FromSeconds(AppConfig.FollowUpSuggestionAITimeoutSeconds));
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ownerToken, timeout.Token);
+        var snapshot = MeetingFlowCoreMethods.BuildFollowUpSnapshot(
+            history.Select(ToCoreTurn).ToList(),
+            maxTurns: 0);
+        var coreProfile = profile.ToCoreProfile();
+        string prompt = MeetingFlowCoreMethods.BuildSilenceGenerationPrompt(
+            snapshot,
+            coreProfile,
+            maxResults: AppConfig.PrefetchMaxConcurrent);
+        string systemPrompt = MeetingFlowCoreMethods.FollowUpGenerationSystemInstruction(coreProfile);
+        var result = await GenerateViaProxyAsync(new ProxyRequestOptions(
+            RequestTypeForModel(AppConfig.FollowUpGenerationModel, streaming: false),
+            prompt,
+            systemPrompt,
+            AppConfig.FollowUpGenerationModel,
+            0.2,
+            AppConfig.FollowUpGenerationMaxOutputTokens,
+            HttpCompletionOption.ResponseContentRead,
+            linked.Token));
+        return MeetingFlowCoreMethods.ParseGeneratedSilenceSuggestions(result.Text)
+            .Select(suggestion => suggestion.text.Trim())
+            .Where(text => !string.IsNullOrWhiteSpace(text))
+            .Take(AppConfig.PrefetchMaxConcurrent)
+            .ToList();
+    }
+
+    private static void PublishSilenceSuggestions(System.Collections.Generic.IReadOnlyList<string> suggestions) =>
+        EventBus.Shared.PublishSilenceSuggestionsUpdated(new SilenceSuggestionsEvent(suggestions));
+
+    private void ReleaseSilenceSuggestionsOwner(CancellationTokenSource owner)
+    {
+        lock (_requestLock)
+        {
+            if (ReferenceEquals(_silenceSuggestionsCts, owner))
+            {
+                _silenceSuggestionsCts.Dispose();
+                _silenceSuggestionsCts = null;
+            }
+        }
+    }
+
+    private static uniffi.meeting_flow_core.ConversationTurn ToCoreTurn(ConversationTurn turn) =>
+        CoreMappings.ToCoreTurn(
+            turn.Text,
+            turn.Speaker.ToLowerInvariant() switch
+            {
+                "interviewer" or "speaker" => SpeakerLabel.Interviewer,
+                "candidate" => SpeakerLabel.Candidate,
+                "ai" => SpeakerLabel.Ai,
+                _ => SpeakerLabel.Unknown,
+            },
+            turn.Confidence,
+            turn.DetectedLanguage,
+            turn.Category ?? "unknown",
+            turn.UtteranceIntent ?? "unknown");
+
+}

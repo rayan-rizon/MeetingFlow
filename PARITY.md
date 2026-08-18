@@ -18,7 +18,6 @@ Sync workflow: `shared/build-swift-bindings.sh` (macOS) · `windows/scripts/sync
 | ResponseCache (key/eviction) | `response_cache.rs` | `Services/Response/ResponseCache.swift` | `Services/AI/ResponseCache.cs` |
 | ResponseQualityValidator (core checks) | `response_quality/` | `Services/Response/ResponseQualityValidator*.swift` | `Services/AI/ResponseQualityValidator.cs` |
 | ResponseOutputSanitizer | `response_sanitizer.rs` | `Services/Response/ResponseOutputSanitizer.swift` | via WindowsResponseManager |
-| TemplateLibrary (matcher) | `template_library.rs` | `Services/Response/TemplateLibrary.swift` | `Services/AI/TemplateLibrary.cs` |
 | QuestionClassifier | `question_classifier.rs` | `Services/STT/QuestionClassifier.swift` | `Services/AI/QuestionClassifier.cs` |
 | VAD threshold logic | `vad.rs` | `Services/Audio/VADProcessor.swift` | `Services/Audio/VADProcessor.cs` |
 | ConversationContextManager | `context_manager/` | `Services/AI/ConversationContextManager.swift` | `Services/AI/ConversationContextManager.cs` |
@@ -32,17 +31,16 @@ Sync workflow: `shared/build-swift-bindings.sh` (macOS) · `windows/scripts/sync
 | SpeechConfidenceAnalyzer *(2026-07-14)* | `speech_confidence.rs` | `Services/STT/SpeechConfidenceAnalyzer.swift` | `Services/AI/SpeechConfidenceAnalyzer.cs` |
 | FollowUpContextSnapshot/Analyzer *(2026-07-14)* | `follow_up_context.rs` | `Services/AI/FollowUpContextSnapshot.swift` | via FollowUpPredictor.cs |
 | FollowUpPredictor *(2026-07-14)* | `follow_up_predictor.rs` | `Services/AI/FollowUpPredictor.swift` | `Services/AI/FollowUpPredictor.cs` |
-| PrefetchManager (prompts+parsers) *(2026-07-14)* | `prefetch_prompts.rs` | `Services/Response/PrefetchManager.swift` | n/a (Windows orchestration pending) |
+| PrefetchManager (prompts+parsers) *(2026-07-14)* | `prefetch_prompts.rs` | `Services/Response/PrefetchManager.swift` | via `WindowsResponseManager` silence path |
 | LanguageDetectionService *(2026-07-14)* | `language_detection.rs` | via binding (unwired) | `Services/AI/LanguageDetectionService.cs` |
 | MeetingTypeNormalizer *(2026-07-14)* | `meeting_type_normalizer.rs` | via binding (unwired) | `Services/AI/MeetingTypeNormalizer.cs` |
 | ResponseAnalyzer (strategic signals) *(2026-07-14)* | `response_analyzer.rs` | via binding (unwired) | `Services/AI/ResponseAnalyzer.cs` |
-| ResponseTextProcessor *(2026-07-14)* | `response_text_processor.rs` | `Services/Response/ResponseTextProcessor.swift` | via binding (unwired) |
-| ResponseFallbackAnswerBuilder/Plan *(2026-07-14)* | `response_fallback.rs` | `Services/Response/ResponseFallbackAnswerBuilder.swift` | via binding (unwired) |
-| ResponseStreamingBudget *(2026-07-14)* | `response_streaming_budget.rs` | `Services/Response/ResponseStreamingBudget.swift` | via binding (unwired) |
-| ResponseAlternativeParser *(2026-07-14)* | `response_alternatives.rs` | `Services/Response/ResponseAlternativeParser.swift` | via binding (unwired) |
-| ResponseQualityRetryCoordinator (decisions) *(2026-07-14)* | `response_retry.rs` | `Services/Response/ResponseQualityRetryCoordinator.swift` | via binding (unwired) |
-| TurnAssembly (state machine) *(2026-07-14)* | `turn_assembly.rs` | native (platform state) | via binding (unwired) |
-| Transcript post-processing *(2026-07-14)* | `transcript_post_processing.rs` | `Services/STT/STTService+TranscriptPostProcessing.swift` | via binding (unwired) |
+| ResponseTextProcessor *(2026-07-14)* | `response_text_processor.rs` | `Services/Response/ResponseTextProcessor.swift` | via `WindowsResponseManager` |
+| ResponseStreamingBudget *(2026-07-14)* | `response_streaming_budget.rs` | `Services/Response/ResponseStreamingBudget.swift` | via `WindowsResponseManager` |
+| ResponseAlternativeParser *(2026-07-14)* | `response_alternatives.rs` | `Services/Response/ResponseAlternativeParser.swift` | via `WindowsResponseManager` |
+| ResponseQualityRetryCoordinator (decisions) *(2026-07-14)* | `response_retry.rs` | `Services/Response/ResponseQualityRetryCoordinator.swift` | via `WindowsResponseManager` |
+| TurnAssembly (state machine) *(2026-07-14)* | `turn_assembly.rs` | `Services/STT/TurnAssembly.swift` (native runtime state) | `Services/Audio/TranscriptTurnCoordinator.cs` (native ordered runtime state) |
+| Transcript post-processing *(2026-08-18)* | `transcript_post_processing.rs` | `Services/STT/STTService+TranscriptPostProcessing.swift` | `Services/Audio/WindowsSpeechPipeline.cs` |
 
 ## 🔄 Remaining porting queue
 
@@ -50,9 +48,11 @@ Sync workflow: `shared/build-swift-bindings.sh` (macOS) · `windows/scripts/sync
 2026-07-14). `ResponseStreamConsumer` and `ResponseDeliveryNormalizer`
 orchestration stays native by design (async stream plumbing + platform
 `AIResponse` type); their decision logic is fully composed from core functions
-(finalize/fit/fallback/validator). Windows adoption of the Tier-2 modules
-("via binding (unwired)" rows) is the follow-up when porting
-WindowsResponseManager's pipeline.
+(finalize/fit/validator). Windows adopted the runtime Tier-2 response decisions
+on 2026-08-18. The obsolete template/fallback-answer API was removed from the
+regenerated C# bindings because macOS now withholds unverified fallback prose.
+The shared TurnAssembly binding remains outside the shipping path because
+macOS keeps its richer platform turn state native too.
 
 ## 🚫 Stays native by design (never port)
 
@@ -61,4 +61,9 @@ ProcessDisguiser, StealthWindowModifier, hotkeys, all SwiftUI.
 Windows: SystemAudioService (WASAPI loopback), CredentialService (DPAPI),
 WindowStealthManager (DWM), HotkeyService, UrlSchemeRegistrar, all WinUI/XAML.
 Both: OAuth browser flows + token storage in SupabaseService (HTTP/session-refresh
-logic is a future split candidate), Whisper engine host bindings.
+logic is a future split candidate), Whisper engine host bindings, and the
+ordered Deepgram Flux WebSocket transport (shared relay/protocol contract,
+platform-native socket implementation).
+
+The detailed behavioral contract and remaining Windows-host release gates live
+in `docs/plans/2026-08-18-macos-windows-native-parity-design.md`.

@@ -26,6 +26,7 @@ public enum AdaptiveResponseBand
 /// </summary>
 public sealed class AdaptiveResponsePolicy
 {
+    internal CorePolicy Core { get; }
     public string UtteranceIntent { get; }
     public AdaptiveResponseBand Band { get; }
     public int MinSentences { get; }
@@ -45,6 +46,7 @@ public sealed class AdaptiveResponsePolicy
 
     private AdaptiveResponsePolicy(string utteranceIntent, CorePolicy core)
     {
+        Core = core;
         UtteranceIntent = utteranceIntent;
         Band = ToAdaptiveBand(core.band);
         MinSentences = (int)core.minSentences;
