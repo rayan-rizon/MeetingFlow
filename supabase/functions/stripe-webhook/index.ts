@@ -298,6 +298,18 @@ async function handleCheckoutCompleted(
       : null,
     cancel_at_period_end: stripeSub.cancel_at_period_end ?? false,
   });
+
+  const promoCodeId = session.metadata?.promo_code_id;
+  if (promoCodeId) {
+    const { error: redemptionError } = await supabase.rpc("record_promo_redemption", {
+      p_user_id: userId,
+      p_promo_code_id: promoCodeId,
+    });
+    if (redemptionError) {
+      throw new Error(`Promo redemption recording failed: ${redemptionError.message}`);
+    }
+    console.log("Promo redemption recorded");
+  }
 }
 
 async function handleSubscriptionCreatedOrUpdated(

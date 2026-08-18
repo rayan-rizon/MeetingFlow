@@ -17,6 +17,7 @@ public final class SubscriptionService: ObservableObject {
     @Published public var subscription: UserSubscriptionResponse?
     @Published public var usageSummary: UsageSummaryRow?
     @Published public var packCreditsAvailable: Double = 0
+    @Published public var creditPacks: [CreditPackRow] = []
     @Published public var allPlans: [PlanRow] = []
     @Published public var isLoading = false
     @Published public var hasLoadedInitialData = false
@@ -326,6 +327,12 @@ public final class SubscriptionService: ObservableObject {
         )
     ]
 
+    private let fallbackCreditPacks: [CreditPackRow] = [
+        CreditPackRow(id: "boost", name: "Boost", credits: 400, credits_bdt: 120, price_usd_cents: 499, price_bdt_cents: 19900, stripe_price_id_usd: nil, stripe_price_id_bdt: nil, sort_order: 10),
+        CreditPackRow(id: "plus", name: "Plus", credits: 1000, credits_bdt: 300, price_usd_cents: 999, price_bdt_cents: 39900, stripe_price_id_usd: nil, stripe_price_id_bdt: nil, sort_order: 20),
+        CreditPackRow(id: "power", name: "Power", credits: 2400, credits_bdt: 650, price_usd_cents: 1999, price_bdt_cents: 69900, stripe_price_id_usd: nil, stripe_price_id_bdt: nil, sort_order: 30),
+    ]
+
     // MARK: - Offline Grace Period
 
     /// Whether we're running on cached subscription data (network unavailable).
@@ -351,6 +358,7 @@ public final class SubscriptionService: ObservableObject {
         subscription = nil
         usageSummary = nil
         packCreditsAvailable = 0
+        creditPacks = []
         allPlans = []
         isLoading = false
         hasLoadedInitialData = false
@@ -374,6 +382,14 @@ public final class SubscriptionService: ObservableObject {
         } catch {
             AppLogger.network.warning("Plan fetch failed: \(error.localizedDescription) — using fallbacks")
             if allPlans.isEmpty { allPlans = fallbackPlans }
+        }
+
+        do {
+            let fetchedPacks = try await SupabaseService.shared.fetchCreditPacks()
+            creditPacks = fetchedPacks.isEmpty ? fallbackCreditPacks : fetchedPacks
+        } catch {
+            AppLogger.network.warning("Credit pack fetch failed: \(error.localizedDescription) — using fallbacks")
+            if creditPacks.isEmpty { creditPacks = fallbackCreditPacks }
         }
 
         guard SupabaseService.shared.isAuthenticated else { 
@@ -576,6 +592,29 @@ public final class SubscriptionService: ObservableObject {
         guard let url = URL(string: response.url) else {
             throw SupabaseError.invalidURL
         }
+        return url
+    }
+
+    /// Create a one-time Stripe Checkout for a non-expiring USD credit pack.
+    /// BDT packs are visible for pricing clarity but remain unavailable until
+    /// the local payment provider is connected.
+    public func createCreditPackCheckout(packId: String) async throws -> URL {
+        guard !isBangladeshi else {
+            throw SupabaseError.apiError(
+                statusCode: 400,
+                message: "Local credit-pack payments are coming soon."
+            )
+        }
+        let response: CheckoutResponse = try await SupabaseService.shared.callEdgeFunction(
+            name: "create-checkout",
+            body: [
+                "pack_id": packId,
+                "currency": "USD",
+                "success_url": "meetingflow://subscription/success",
+                "cancel_url": "meetingflow://subscription/cancel",
+            ]
+        )
+        guard let url = URL(string: response.url) else { throw SupabaseError.invalidURL }
         return url
     }
 

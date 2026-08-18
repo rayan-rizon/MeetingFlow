@@ -175,6 +175,7 @@ Deno.serve(async (req: Request) => {
       pack_id,
       currency = "USD",
       billing_interval = "monthly",
+      promo_code,
       success_url = "meetingflow://subscription/success",
       cancel_url = "meetingflow://subscription/cancel",
     } = await req.json();
@@ -205,6 +206,9 @@ Deno.serve(async (req: Request) => {
     const isBDT = currency.toUpperCase() === "BDT";
     const normalizedCurrency = isBDT ? "BDT" : "USD";
     const isPack = typeof pack_id === "string" && pack_id.length > 0;
+    const normalizedPromoCode = typeof promo_code === "string"
+      ? promo_code.trim().toUpperCase()
+      : "";
 
     // Determine which column to read
     let priceColumn: string;
@@ -256,6 +260,102 @@ Deno.serve(async (req: Request) => {
           headers: { ...corsHeaders, "Content-Type": "application/json" },
         },
       );
+    }
+
+    let promo: {
+      id: string;
+      stripe_coupon_id: string | null;
+      discount_percent: number | null;
+    } | null = null;
+
+    if (normalizedPromoCode) {
+      if (isPack) {
+        return new Response(
+          JSON.stringify({ error: "Promo codes apply to subscriptions, not credit packs." }),
+          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+        );
+      }
+
+      const { data: candidate, error: promoError } = await supabase
+        .from("promo_codes")
+        .select("id,discount_percent,valid_from,valid_until,max_redemptions,current_redemptions,applicable_plans,stripe_coupon_id,is_active")
+        .eq("code", normalizedPromoCode)
+        .eq("is_active", true)
+        .maybeSingle();
+
+      if (promoError || !candidate) {
+        return new Response(JSON.stringify({ error: "Invalid promo code." }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const now = Date.now();
+      const invalidReason = candidate.valid_from && new Date(candidate.valid_from).getTime() > now
+        ? "Promo code is not active yet."
+        : candidate.valid_until && new Date(candidate.valid_until).getTime() < now
+        ? "Promo code has expired."
+        : candidate.max_redemptions != null &&
+            Number(candidate.current_redemptions || 0) >= Number(candidate.max_redemptions)
+        ? "Promo code has been fully redeemed."
+        : Array.isArray(candidate.applicable_plans) &&
+            candidate.applicable_plans.length > 0 &&
+            !candidate.applicable_plans.includes(plan_id)
+        ? "Promo code does not apply to this plan."
+        : Number(candidate.discount_percent || 0) < 1 || Number(candidate.discount_percent || 0) > 100
+        ? "Promo code has no valid discount."
+        : null;
+
+      if (invalidReason) {
+        return new Response(JSON.stringify({ error: invalidReason }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const { data: priorRedemption } = await supabase
+        .from("promo_redemptions")
+        .select("id")
+        .eq("user_id", userId)
+        .eq("promo_code_id", candidate.id)
+        .maybeSingle();
+      if (priorRedemption) {
+        return new Response(JSON.stringify({ error: "You have already used this code." }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      let couponId = candidate.stripe_coupon_id as string | null;
+      if (couponId) {
+        try {
+          const existingCoupon = await stripeGet(`/coupons/${couponId}`);
+          if (!existingCoupon.valid) couponId = null;
+        } catch {
+          couponId = null;
+        }
+      }
+      if (!couponId) {
+        const coupon = await stripePost("/coupons", {
+          percent_off: String(candidate.discount_percent),
+          duration: "once",
+          name: `Meeting Flow ${normalizedPromoCode}`,
+          "metadata[promo_code_id]": candidate.id,
+          "metadata[admin_code]": normalizedPromoCode,
+        }, `meeting-flow-promo-${candidate.id}-${candidate.discount_percent}-v1`);
+        couponId = coupon.id;
+        const { error: couponStoreError } = await supabase
+          .from("promo_codes")
+          .update({ stripe_coupon_id: couponId })
+          .eq("id", candidate.id);
+        if (couponStoreError) throw new Error(`Could not store Stripe coupon: ${couponStoreError.message}`);
+      }
+
+      promo = {
+        id: candidate.id,
+        stripe_coupon_id: couponId,
+        discount_percent: candidate.discount_percent,
+      };
     }
 
     // 4. Find or create Stripe customer for this user
@@ -348,12 +448,17 @@ Deno.serve(async (req: Request) => {
       sessionParams["payment_intent_data[metadata][purchase_type]"] = "credit_pack";
       sessionParams["payment_intent_data[metadata][pack_id]"] = pack_id;
       sessionParams["payment_intent_data[metadata][supabase_user_id]"] = userId;
+    } else if (promo?.stripe_coupon_id) {
+      sessionParams["discounts[0][coupon]"] = promo.stripe_coupon_id;
+      sessionParams["metadata[promo_code_id]"] = promo.id;
+      sessionParams["metadata[promo_code]"] = normalizedPromoCode;
+      sessionParams["subscription_data[metadata][promo_code_id]"] = promo.id;
     }
 
     // Subscription discounts are supported. Pack grants use a fixed
     // price-to-credit ratio, so accepting an unrelated promo would break the
     // margin contract and the webhook's exact-amount verification.
-    if (!isPack) sessionParams["allow_promotion_codes"] = "true";
+    if (!isPack && !promo) sessionParams["allow_promotion_codes"] = "true";
 
     const checkoutSession = await stripePost(
       "/checkout/sessions",

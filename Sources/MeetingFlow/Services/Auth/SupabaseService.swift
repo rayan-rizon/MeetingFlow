@@ -497,6 +497,13 @@ public final class SupabaseService: ObservableObject, @unchecked Sendable {
         )
     }
 
+    public func fetchCreditPacks() async throws -> [CreditPackRow] {
+        return try await get(
+            path: "/rest/v1/credit_packs?is_active=eq.true&select=id,name,credits,credits_bdt,price_usd_cents,price_bdt_cents,stripe_price_id_usd,stripe_price_id_bdt,sort_order&order=sort_order",
+            authenticated: false
+        )
+    }
+
     public func insertUserSession(
         meetingType: String,
         questionCount: Int,
@@ -851,6 +858,18 @@ public struct PlanRow: Codable {
 
 public struct CreditPackBalanceRow: Codable {
     public let available_credits: Double
+}
+
+public struct CreditPackRow: Codable, Identifiable {
+    public let id: String
+    public let name: String
+    public let credits: Int
+    public let credits_bdt: Int
+    public let price_usd_cents: Int
+    public let price_bdt_cents: Int
+    public let stripe_price_id_usd: String?
+    public let stripe_price_id_bdt: String?
+    public let sort_order: Int
 }
 
 // MARK: - Errors

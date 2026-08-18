@@ -15,7 +15,7 @@ export function CreatePromoForm({ readOnly }: { readOnly: boolean }) {
       <SectionHeader
         eyebrow="New code"
         title="Create a promo code"
-        description="Percentage discounts only. Redemption is validated server-side at checkout."
+        description="Percentage off the first subscription payment. Validation and redemption are enforced server-side."
       />
 
       <form action={action} className="mt-5 space-y-5">

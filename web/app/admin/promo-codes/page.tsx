@@ -61,7 +61,7 @@ export default async function AdminPromoCodesPage() {
       <SectionHeader
         eyebrow="Growth"
         title="Promo codes"
-        description="Discount codes applied at Stripe checkout. Disable rather than delete so redemption history stays intact."
+        description="Codes discount the first subscription payment in Stripe Checkout. Disable rather than delete so redemption history stays intact."
       />
 
       <CreatePromoForm readOnly={readOnly} />

@@ -149,7 +149,7 @@ export function PlanEditor({
           <Field
             label="Bangladesh credits"
             htmlFor={`${plan.id}-credits-bdt`}
-            hint={`Mixed-use estimate: ~${Math.max(1, Math.floor((plan.credit_limit_bdt ?? plan.credit_limit) / 17))} min`}
+            hint={`Estimated time: ~${Math.max(1, Math.floor((plan.credit_limit_bdt ?? plan.credit_limit) / 17))} min`}
           >
             <input
               id={`${plan.id}-credits-bdt`}

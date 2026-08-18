@@ -115,13 +115,14 @@ Completed on the linked production Supabase project:
 - Configured the canonical site/return origin and ran an authenticated signed-app
   meeting through two Flux lanes. Real audio produced live text; the planned
   90-second rotation succeeded; every lease finalized from server time.
-- Published a Ready Vercel preview with the required public web configuration.
+- Promoted the verified Vercel build to production on 2026-08-18. The canonical
+  alias is `https://web-kappa-lake-37.vercel.app`.
 
 Still gated before a public release:
 
 - Complete one Stripe test-mode Checkout purchase and confirm webhook credit
   fulfillment plus idempotent replay in the signed-in billing UI.
-- Promote the verified Vercel preview to production only with explicit release
-  approval.
+- Complete signed-in admin-browser QA using the existing admin account; the
+  desktop test account is deliberately not a staff account.
 - Keep Bangladesh checkout disabled until a signed local gateway contract and
   webhook verifier replace the placeholder fee assumption.

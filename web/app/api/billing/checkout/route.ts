@@ -17,6 +17,7 @@ export async function POST(request: Request) {
     packId?: string;
     billingInterval?: "monthly" | "annual";
     currency?: "USD" | "BDT";
+    promoCode?: string;
   };
 
   if ((!body.planId && !body.packId) || (body.planId && body.packId)) {
@@ -48,6 +49,7 @@ export async function POST(request: Request) {
         pack_id: body.packId,
         currency: body.currency,
         billing_interval: body.billingInterval ?? "monthly",
+        promo_code: body.promoCode?.trim() || undefined,
         success_url: absoluteUrl("/dashboard/billing"),
         cancel_url: absoluteUrl("/dashboard/billing")
       })

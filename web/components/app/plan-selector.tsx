@@ -32,6 +32,7 @@ export function PlanSelector({
   const [billing, setBilling] = useState<Billing>("monthly");
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [promoCode, setPromoCode] = useState("");
 
   const paid = plans
     .filter((plan) => plan.price_usd_cents > 0)
@@ -44,7 +45,12 @@ export function PlanSelector({
       const response = await fetch("/api/billing/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ planId, billingInterval: billing, currency }),
+        body: JSON.stringify({
+          planId,
+          billingInterval: billing,
+          currency,
+          promoCode: promoCode.trim() || undefined,
+        }),
       });
       const payload = (await response.json()) as { url?: string; error?: string };
       if (!response.ok || !payload.url) {
@@ -131,6 +137,28 @@ export function PlanSelector({
           <AlertCircle className="size-4 shrink-0" />
           {error}
         </p>
+      ) : null}
+
+      {!hasPaidPlan ? (
+        <div className="flex flex-col gap-2 rounded-xl border border-hairline-subtle bg-white/[0.02] p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <label htmlFor="billing-promo" className="text-[13px] font-semibold text-ink">
+              Promo code
+            </label>
+            <p className="mt-0.5 text-xs text-ink-tertiary">
+              Admin-issued codes discount the first subscription payment.
+            </p>
+          </div>
+          <input
+            id="billing-promo"
+            value={promoCode}
+            onChange={(event) => setPromoCode(event.target.value.toUpperCase())}
+            placeholder="WELCOME20"
+            autoComplete="off"
+            maxLength={32}
+            className="h-10 w-full rounded-xl border border-hairline bg-black/20 px-3 font-mono text-[13px] uppercase text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-brand-400/60 sm:w-52"
+          />
+        </div>
       ) : null}
 
       <div className="grid gap-5 lg:grid-cols-3">
@@ -262,7 +290,7 @@ export function PlanSelector({
 
       <p className="text-xs text-ink-faint">
         Credits cover live transcription, AI answers, vision, retries, and
-        reports. The time shown is a mixed-use estimate, not an STT-only promise.
+        reports. Time is an estimate based on typical overall usage, not an STT-only limit.
         {currency === "BDT"
           ? " Local checkout will open when the Bangladesh payment provider is connected."
           : " Payments and invoices are handled by Stripe; we never see your card details."}

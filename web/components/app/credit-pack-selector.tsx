@@ -63,7 +63,7 @@ export function CreditPackSelector({
                 <Coins className="size-4 text-brand-300" />
               </div>
               <p className="mt-3 tabular text-3xl font-bold text-ink">{credits.toLocaleString()}</p>
-              <p className="text-xs text-ink-tertiary">non-expiring credits · about {assistedMinutes} mixed-use min</p>
+              <p className="text-xs text-ink-tertiary">non-expiring credits · estimated {assistedMinutes} min</p>
               <p className="mt-4 text-lg font-semibold text-ink">{formatMoney(price, currency)}</p>
               <button
                 type="button"

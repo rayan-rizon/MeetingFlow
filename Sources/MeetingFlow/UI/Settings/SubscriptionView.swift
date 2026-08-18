@@ -16,6 +16,7 @@ struct SubscriptionView: View {
     @State private var promoIsValid: Bool?
     @State private var isCheckingPromo = false
     @State private var upgradingPlanId: String? = nil
+    @State private var buyingPackId: String? = nil
     @State private var isAnnualBilling = false
     @State private var showSuccessBanner = false
     @State private var successPlanName: String = ""
@@ -89,6 +90,8 @@ struct SubscriptionView: View {
             planComparisonSection
 
             if auth.isAuthenticated {
+                creditPackSection
+
                 // Promo Code
                 promoCodeSection
 
@@ -336,7 +339,7 @@ struct SubscriptionView: View {
                     : estimatedTimeRemaining(
                         credits: max(0, subscriptionService.creditLimit - totalUsedForRemaining)
                       )
-                Text("≈ \(remaining) mixed AI usage remaining")
+                Text("Estimated time remaining: \(remaining)")
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(.tertiary)
             }
@@ -531,16 +534,122 @@ struct SubscriptionView: View {
 
     private func planDescription(_ plan: PlanRow) -> String {
         let credits: String
-        if plan.credit_limit == -1 {
+        let regionalCreditLimit = subscriptionService.isBangladeshi
+            ? (plan.credit_limit_bdt ?? plan.credit_limit)
+            : plan.credit_limit
+        if regionalCreditLimit == -1 {
             credits = "Unlimited credits"
         } else {
             // Includes STT, generated answers, occasional vision, reports, and retries.
-            let mins = Int(Double(plan.credit_limit) / AppConfig.estimatedMixedCreditsPerMinute)
+            let mins = Int(Double(regionalCreditLimit) / AppConfig.estimatedMixedCreditsPerMinute)
             let timeStr = mins >= 60 ? "≈ \(mins / 60)h" : "≈ \(mins) min"
-            credits = "\(plan.credit_limit) credits/mo (\(timeStr) mixed use)"
+            credits = "\(regionalCreditLimit) credits/mo (estimated \(timeStr))"
         }
         let models = plan.allowed_models.count > 4 ? "All models" : "\(plan.allowed_models.count) model\(plan.allowed_models.count == 1 ? "" : "s")"
         return "\(credits) • \(models)"
+    }
+
+    // MARK: - Credit Packs
+
+    private var creditPackSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Credit Boosts")
+                        .font(.system(size: 13, weight: .semibold))
+                    Text("Non-expiring credits used after your monthly allowance")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                if subscriptionService.packCreditsAvailable > 0 {
+                    Text("\(Int(subscriptionService.packCreditsAvailable)) available")
+                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .foregroundColor(.brandOrange)
+                }
+            }
+
+            ForEach(subscriptionService.creditPacks) { pack in
+                creditPackCard(pack)
+            }
+
+            if subscriptionService.isBangladeshi {
+                Label("Prices are ready; purchases open when the local payment provider is connected.", systemImage: "info.circle")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.secondary)
+            } else {
+                Text("Checkout is secured by Stripe. Promo codes apply to subscriptions only.")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.tertiary)
+            }
+        }
+        .padding(14)
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(.ultraThinMaterial.opacity(0.2))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12)
+                        .stroke(Color.white.opacity(0.06), lineWidth: 1)
+                )
+        )
+    }
+
+    private func creditPackCard(_ pack: CreditPackRow) -> some View {
+        let regionalCredits = subscriptionService.isBangladeshi ? pack.credits_bdt : pack.credits
+        let regionalPrice = subscriptionService.formatPrice(
+            usdCents: pack.price_usd_cents,
+            bdtCents: pack.price_bdt_cents
+        )
+        let estimatedMinutes = max(1, Int(Double(regionalCredits) / AppConfig.estimatedMixedCreditsPerMinute))
+        let localPaymentPending = subscriptionService.isBangladeshi
+
+        return HStack(spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 9)
+                    .fill(Color.brandOrange.opacity(0.12))
+                    .frame(width: 36, height: 36)
+                Image(systemName: "bolt.fill")
+                    .font(.system(size: 14))
+                    .foregroundColor(.brandOrange)
+            }
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(pack.name)
+                    .font(.system(size: 13, weight: .semibold))
+                Text("\(regionalCredits) credits · estimated \(estimatedMinutes) min")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer()
+
+            VStack(alignment: .trailing, spacing: 4) {
+                Text(regionalPrice)
+                    .font(.system(size: 13, weight: .bold))
+                Button {
+                    buyCreditPack(pack)
+                } label: {
+                    HStack(spacing: 4) {
+                        if buyingPackId == pack.id {
+                            ProgressView().controlSize(.mini).scaleEffect(0.6)
+                        }
+                        Text(localPaymentPending ? "Coming soon" : "Buy")
+                    }
+                    .font(.system(size: 10, weight: .semibold))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(localPaymentPending ? Color.white.opacity(0.08) : Color.brandOrange)
+                    .foregroundColor(localPaymentPending ? .secondary : .black)
+                    .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .disabled(localPaymentPending || buyingPackId != nil)
+                .help(localPaymentPending ? "Local payments are not connected yet" : "Buy non-expiring credits with Stripe")
+            }
+        }
+        .padding(10)
+        .background(Color.white.opacity(0.025))
+        .clipShape(RoundedRectangle(cornerRadius: 10))
     }
 
     // MARK: - Promo Code
@@ -756,6 +865,28 @@ struct SubscriptionView: View {
         }
     }
 
+    private func buyCreditPack(_ pack: CreditPackRow) {
+        guard buyingPackId == nil else { return }
+        buyingPackId = pack.id
+        Task {
+            do {
+                let url = try await subscriptionService.createCreditPackCheckout(packId: pack.id)
+                await MainActor.run {
+                    buyingPackId = nil
+                    #if canImport(AppKit)
+                    NSWorkspace.shared.open(url)
+                    #endif
+                }
+            } catch {
+                await MainActor.run {
+                    buyingPackId = nil
+                    checkoutError = friendlyCheckoutError(error)
+                    showCheckoutError = true
+                }
+            }
+        }
+    }
+
     private func friendlyCheckoutError(_ error: Error) -> String {
         let msg = error.localizedDescription.lowercased()
         if msg.contains("401") || msg.contains("unauthorized") || msg.contains("token") || msg.contains("sign in") {
@@ -777,7 +908,7 @@ struct SubscriptionView: View {
                 await MainActor.run {
                     promoIsValid = result.is_valid
                     if result.is_valid {
-                        promoMessage = "✓ \(result.discount_percent ?? 0)% discount applied!"
+                        promoMessage = "✓ \(result.discount_percent ?? 0)% off your first subscription payment"
                     } else {
                         promoMessage = result.error_message ?? "Invalid code"
                     }
