@@ -357,6 +357,9 @@ struct ControlBarView: View {
                     .foregroundStyle(.primary.opacity(isHoveringProfile ? 1.0 : 0.95))
                     .lineLimit(1)
                     .truncationMode(.tail)
+                    // The overlay has a fixed width. Keep an unusually long
+                    // profile name from pushing the trailing controls outside it.
+                    .frame(width: 140, alignment: .leading)
 
                 Image(systemName: "chevron.down")
                     .font(.system(size: 9, weight: .bold))
