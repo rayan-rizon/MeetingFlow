@@ -1,104 +1,610 @@
-import { Activity, CircleDollarSign, Gauge, HeartPulse, TriangleAlert, Zap } from "lucide-react";
-import { Card, DataTable, Panel, SectionHeader, StatTile, StatusPill, Td } from "@/components/ui/primitives";
-import { compact, getAIUsageBreakdown, getSystemHealth, requireAdmin } from "@/lib/admin";
+import type { Metadata } from "next";
+import {
+  Activity,
+  AudioWaveform,
+  Cpu,
+  HeartPulse,
+  Radio,
+  TriangleAlert,
+} from "lucide-react";
+import { StackStrip } from "@/components/console/charts";
+import {
+  AttentionRow,
+  Blank,
+  Cell,
+  Chip,
+  Deck,
+  DeckHeader,
+  Grid,
+  MICRO,
+  MUTED,
+  Meter,
+  NUM,
+  PageHead,
+  Rail,
+  RailCell,
+  Row,
+  type SignalTone,
+  Tip,
+  WindowPicker,
+  ago,
+  compact,
+  cost,
+  num,
+  pct,
+} from "@/components/console/kit";
+import {
+  getAIUsageBreakdown,
+  getFluxLaneHealth,
+  getOverviewV2,
+  getRequestMix,
+  getSystemHealth,
+  parseWindow,
+  requireAdmin,
+} from "@/lib/admin";
+import { cn } from "@/lib/utils";
 
+export const metadata: Metadata = { title: "Telemetry" };
 export const dynamic = "force-dynamic";
 
-function componentLabel(value: string): string {
-  return ({
-    database: "Database & auth",
-    "ai-proxy": "AI answers",
-    "nova-stt": "Nova fallback STT",
-    "flux-relay": "Flux live STT",
-    vision: "Screenshot vision",
-    "stripe-webhook": "Billing webhook",
-  } as Record<string, string>)[value] ?? value;
+const COMPONENT: Record<string, { label: string; blurb: string }> = {
+  database: {
+    label: "Database & auth",
+    blurb: "Supabase Postgres, RLS and session issuance",
+  },
+  "ai-proxy": {
+    label: "AI answers",
+    blurb: "The suggestion lane users actually wait on",
+  },
+  "nova-stt": {
+    label: "Nova fallback STT",
+    blurb: "Batch transcription when Flux is unavailable",
+  },
+  "flux-relay": {
+    label: "Flux live STT",
+    blurb: "Server-side relay for metered streaming transcription",
+  },
+  vision: { label: "Screenshot vision", blurb: "Screen understanding calls" },
+  "stripe-webhook": {
+    label: "Billing webhook",
+    blurb: "Subscription and credit-pack fulfilment",
+  },
+};
+
+const LANE_TONE: Record<string, SignalTone> = {
+  transcription: "info",
+  streaming: "brand",
+  generation: "ok",
+};
+
+function statusTone(status: string): SignalTone {
+  if (status === "ok") return "ok";
+  if (status === "stale") return "idle";
+  return "warn";
 }
 
-export default async function AdminHealthPage() {
+export default async function AdminHealthPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ days?: string }>;
+}) {
   await requireAdmin();
-  const [health, usage] = await Promise.all([getSystemHealth(), getAIUsageBreakdown(30)]);
-  const totalCost = usage.reduce((sum, row) => sum + Number(row.estimated_cost_usd), 0);
-  const credits = usage.reduce((sum, row) => sum + Number(row.credits), 0);
-  const requests = usage.reduce((sum, row) => sum + Number(row.requests), 0);
-  const audioMinutes = usage.reduce((sum, row) => sum + Number(row.audio_minutes), 0);
-  const degraded = health.filter((row) => row.status !== "ok").length;
+
+  const days = parseWindow((await searchParams).days);
+
+  const [health, models, mix, flux, overview] = await Promise.all([
+    getSystemHealth(),
+    getAIUsageBreakdown(days),
+    getRequestMix(days),
+    getFluxLaneHealth(days),
+    getOverviewV2(days),
+  ]);
+
+  const totalCost = models.reduce(
+    (sum, row) => sum + Number(row.estimated_cost_usd),
+    0,
+  );
+  const credits = models.reduce((sum, row) => sum + Number(row.credits), 0);
+  const requests = models.reduce((sum, row) => sum + Number(row.requests), 0);
+  const audio = models.reduce((sum, row) => sum + Number(row.audio_minutes), 0);
+  const tokens = models.reduce(
+    (sum, row) => sum + Number(row.tokens_in) + Number(row.tokens_out),
+    0,
+  );
+
+  const degraded = health.filter((row) => row.status !== "ok");
+  const modelMax = Math.max(
+    ...models.map((row) => Number(row.estimated_cost_usd)),
+    0,
+  );
+
+  const laneTotals = mix.reduce<Record<string, number>>((acc, row) => {
+    acc[row.lane] = (acc[row.lane] ?? 0) + Number(row.cost_usd);
+    return acc;
+  }, {});
+  const laneSegments = (["transcription", "streaming", "generation"] as const)
+    .filter((lane) => (laneTotals[lane] ?? 0) > 0)
+    .map((lane) => ({
+      key: lane,
+      label: lane,
+      value: laneTotals[lane],
+      tone: LANE_TONE[lane],
+    }));
+
+  const stranded = flux.reduce((sum, row) => sum + Number(row.stranded), 0);
+  const reserved = flux.reduce(
+    (sum, row) => sum + Number(row.reserved_credits),
+    0,
+  );
+  const billed = flux.reduce((sum, row) => sum + Number(row.billed_credits), 0);
+  const overallDrift = reserved > 0 ? ((reserved - billed) / reserved) * 100 : null;
 
   return (
-    <div className="space-y-6">
-      <SectionHeader
+    <div className="space-y-4">
+      <PageHead
         eyebrow="Operations"
-        title="Health & AI cost"
-        description="Passive production telemetry: availability, p95 latency, model consumption, and estimated provider COGS."
-      />
+        title="Telemetry"
+        description="Availability, latency, model consumption and estimated provider COGS. Nothing is polled — every figure comes from traffic that already happened."
+      >
+        <WindowPicker days={days} basePath="/admin/health" />
+      </PageHead>
 
-      {degraded > 0 ? (
-        <div className="flex items-start gap-3 rounded-xl border border-warn/25 bg-warn-dim p-4 text-[13px] text-warn">
-          <TriangleAlert className="mt-0.5 size-4 shrink-0" />
-          {degraded} component{degraded === 1 ? "" : "s"} need attention or have no recent traffic.
-        </div>
+      <Rail>
+        <RailCell
+          label={`Provider COGS · ${days}d`}
+          value={cost(totalCost)}
+          sub={`${cost(overview.economics.cogs_monthly_usd)} projected per month`}
+          tip="Estimated from measured tokens and audio seconds at provider list prices. Excludes tax, exchange movement and fixed infrastructure."
+        />
+        <RailCell
+          label="Credits billed"
+          value={compact(Math.round(credits))}
+          tone={
+            overview.economics.credit_burn_ratio !== null &&
+            overview.economics.credit_burn_ratio < 1
+              ? "danger"
+              : undefined
+          }
+          sub={
+            overview.economics.credit_burn_ratio === null
+              ? "no cost recorded yet"
+              : `${overview.economics.credit_burn_ratio.toFixed(2)}× cover over provider cost`
+          }
+          tip="Credits charged to users across the window. One credit is a buffered $0.001 of cost; the cover ratio is what those credits are worth against the actual bill."
+        />
+        <RailCell
+          label="AI requests"
+          value={compact(requests)}
+          sub={`${compact(tokens)} tokens moved`}
+          tip="Every billable call in the window, across all lanes."
+        />
+        <RailCell
+          label="Audio processed"
+          value={num(audio, 1)}
+          unit="min"
+          sub="Nova + Flux transcription lanes"
+          tip="Audio seconds actually transcribed. Model latency is excluded — only real audio duration counts here."
+        />
+        <RailCell
+          label="Answer p95"
+          value={
+            overview.activity.p95_latency_ms
+              ? (overview.activity.p95_latency_ms / 1000).toFixed(2)
+              : "—"
+          }
+          unit={overview.activity.p95_latency_ms ? "s" : undefined}
+          tone={
+            overview.activity.p95_latency_ms &&
+            overview.activity.p95_latency_ms > 4000
+              ? "warn"
+              : undefined
+          }
+          sub="95th percentile, generate + stream lanes"
+          tip="Whole-call duration for the slowest one in twenty answer calls — not time to first token. Transcription lanes are excluded because their duration is audio length."
+        />
+        <RailCell
+          label="Components ok"
+          value={`${health.length - degraded.length}/${health.length}`}
+          tone={degraded.length ? "warn" : "ok"}
+          sub={
+            degraded.length
+              ? `${degraded.length} degraded or silent`
+              : "all reporting healthy"
+          }
+          tip="A component is degraded below 95% success over 24 hours, and stale when it has sent no telemetry at all in that time."
+        />
+        <RailCell
+          label="Flux leases"
+          value={num(flux.reduce((sum, row) => sum + Number(row.leases), 0))}
+          tone={stranded > 0 ? "danger" : undefined}
+          sub={
+            stranded > 0
+              ? `${stranded} stranded past expiry`
+              : "none stranded past expiry"
+          }
+          tip="Streaming transcription reserves credits up front and settles on close. A stranded lease is one that expired without settling, leaving the user's balance held."
+        />
+        <RailCell
+          label="Reservation drift"
+          value={pct(overallDrift, 1)}
+          tone={
+            overallDrift !== null && overallDrift > 40
+              ? "warn"
+              : overallDrift !== null && overallDrift < 0
+                ? "danger"
+                : undefined
+          }
+          sub={`${num(reserved, 1)} reserved · ${num(billed, 1)} billed`}
+          tip="How much of the credit reserved up front was never used. High drift means we over-reserve and lock up balance users could be spending; negative means we under-reserve and risk overruns."
+        />
+      </Rail>
+
+      {degraded.length > 0 ? (
+        <Deck className="border-warn/25 bg-warn-dim">
+          <DeckHeader
+            label="Attention"
+            tone="warn"
+            title={
+              degraded.every((row) => row.status === "stale")
+                ? `${degraded.length} component${degraded.length === 1 ? " has" : "s have"} sent no telemetry`
+                : `${degraded.length} component${degraded.length === 1 ? "" : "s"} not fully healthy`
+            }
+            className="border-warn/15"
+          />
+          <div className="space-y-0.5 p-2">
+            {degraded.map((row) => (
+              <AttentionRow
+                key={row.component}
+                tone={row.status === "stale" ? "idle" : "warn"}
+                label={COMPONENT[row.component]?.label ?? row.component}
+                detail={
+                  row.status === "stale"
+                    ? `${row.provider} — no telemetry in the last 24 hours`
+                    : `${row.provider} — ${Number(row.success_rate).toFixed(1)}% success over 24h${
+                        row.last_error_code
+                          ? `, last error ${row.last_error_code}`
+                          : ""
+                      }`
+                }
+                href="/admin/health"
+              />
+            ))}
+          </div>
+        </Deck>
       ) : null}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatTile label="Provider COGS" value={`$${totalCost.toFixed(4)}`} icon={CircleDollarSign} hint="Estimated from measured tokens/audio" />
-        <StatTile label="Credits billed" value={compact(Math.round(credits))} icon={Zap} hint="One credit = $0.001 buffered cost" />
-        <StatTile label="AI requests" value={compact(requests)} icon={Activity} hint="Last 30 days" />
-        <StatTile label="Audio processed" value={audioMinutes.toFixed(1)} unit="min" icon={Gauge} hint="Nova + Flux lanes" />
-      </div>
+      <div className="grid grid-cols-12 gap-4">
+        {/* ── Components ────────────────────────────────────────────────── */}
+        <Deck className="col-span-12 overflow-hidden">
+          <DeckHeader
+            label="Last 24 hours"
+            tone={degraded.length ? "warn" : "ok"}
+            title="Component availability"
+          />
+          <Grid
+            minWidth={720}
+            columns={[
+              { key: "component", label: "Component" },
+              { key: "provider", label: "Provider" },
+              { key: "success", label: "24h success", align: "right" },
+              { key: "p95", label: "p95", align: "right" },
+              { key: "signal", label: "Last signal", align: "right" },
+              { key: "status", label: "Status", align: "right" },
+            ]}
+          >
+            {health.map((row) => {
+              const rate = Number(row.success_rate);
+              const meta = COMPONENT[row.component];
+              return (
+                <Row key={row.component}>
+                  <Cell>
+                    <span className="flex items-center gap-2.5">
+                      <HeartPulse
+                        aria-hidden="true"
+                        className={cn(
+                          "size-3.5 shrink-0",
+                          row.status === "ok" ? "text-ok" : "text-warn",
+                        )}
+                      />
+                      <span className="min-w-0">
+                        <span className="block font-semibold text-ink">
+                          {meta?.label ?? row.component}
+                        </span>
+                        <span className="block truncate text-[11px] text-ink-faint">
+                          {meta?.blurb ?? row.component}
+                        </span>
+                      </span>
+                    </span>
+                  </Cell>
+                  <Cell className="text-[11px] text-ink-faint">{row.provider}</Cell>
+                  <Cell align="right">
+                    {row.status === "stale" ? (
+                      <span className={cn(NUM, "text-ink-faint")}>no data</span>
+                    ) : (
+                      <span className="flex items-center justify-end gap-2">
+                        <span className="hidden h-1 w-14 overflow-hidden rounded-full bg-white/[0.07] sm:block">
+                          <span
+                            className={cn(
+                              "block h-full rounded-full",
+                              rate >= 95 ? "bg-ok" : "bg-warn",
+                            )}
+                            style={{ width: `${Math.max(rate, 1)}%` }}
+                          />
+                        </span>
+                        <span className={cn(NUM, "w-12 text-right text-ink")}>
+                          {rate.toFixed(1)}%
+                        </span>
+                      </span>
+                    )}
+                  </Cell>
+                  <Cell align="right" className={NUM}>
+                    {row.p95_latency_ms === null ? "—" : `${row.p95_latency_ms} ms`}
+                  </Cell>
+                  <Cell align="right" className={cn(NUM, "text-ink-faint")}>
+                    {row.last_checked_at ? ago(row.last_checked_at) : "never"}
+                  </Cell>
+                  <Cell align="right">
+                    <span className="flex justify-end">
+                      {row.last_error_code ? (
+                        <Tip content={`Last error code: ${row.last_error_code}`}>
+                          <Chip tone={statusTone(row.status)}>{row.status}</Chip>
+                        </Tip>
+                      ) : (
+                        <Chip tone={statusTone(row.status)}>{row.status}</Chip>
+                      )}
+                    </span>
+                  </Cell>
+                </Row>
+              );
+            })}
+          </Grid>
+        </Deck>
 
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {health.map((row) => (
-          <Card key={row.component} className="p-5">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <HeartPulse className={row.status === "ok" ? "size-4 text-ok" : "size-4 text-warn"} />
-                <div>
-                  <p className="text-[13px] font-semibold text-ink">{componentLabel(row.component)}</p>
-                  <p className="text-xs text-ink-faint">{row.provider}</p>
-                </div>
+        {/* ── Lanes ─────────────────────────────────────────────────────── */}
+        <Deck className="col-span-12 lg:col-span-5">
+          <DeckHeader
+            label={`Cost by lane · ${days}d`}
+            tone="danger"
+            title="Which lane spends the money"
+            note="Transcription bills per audio minute, answers per token."
+          />
+          {mix.length === 0 ? (
+            <Blank icon={Activity} title="No traffic in this window">
+              Each lane appears here with its share of provider cost.
+            </Blank>
+          ) : (
+            <div className="space-y-3 p-4">
+              {laneSegments.length > 1 ? (
+                <StackStrip segments={laneSegments} className="pb-1" />
+              ) : null}
+              <div className="space-y-1.5">
+                {mix.map((row) => (
+                  <Meter
+                    key={row.request_type}
+                    label={<span className="font-mono">{row.request_type}</span>}
+                    pct={
+                      laneSegments.length
+                        ? (Number(row.cost_usd) /
+                            Math.max(
+                              ...mix.map((r) => Number(r.cost_usd)),
+                              0.000001,
+                            )) *
+                          100
+                        : 0
+                    }
+                    tone={LANE_TONE[row.lane]}
+                    value={cost(Number(row.cost_usd))}
+                    trailing={
+                      <span className={cn(NUM, "shrink-0 text-[10px]", MUTED)}>
+                        {compact(row.requests)} ·{" "}
+                        {row.avg_latency_ms
+                          ? `${row.avg_latency_ms}ms`
+                          : `${row.audio_minutes}m audio`}
+                      </span>
+                    }
+                  />
+                ))}
               </div>
-              <StatusPill tone={row.status === "ok" ? "ok" : "warn"}>{row.status}</StatusPill>
             </div>
-            <dl className="mt-5 grid grid-cols-2 gap-4 border-t border-hairline-subtle pt-4 text-[12px]">
-              <div><dt className="text-ink-faint">24h success</dt><dd className="tabular mt-1 text-ink">{Number(row.success_rate).toFixed(1)}%</dd></div>
-              <div><dt className="text-ink-faint">p95 latency</dt><dd className="tabular mt-1 text-ink">{row.p95_latency_ms === null ? "—" : `${row.p95_latency_ms} ms`}</dd></div>
-            </dl>
-            <p className="mt-3 text-[11px] text-ink-faint">
-              {row.last_checked_at
-                ? `Last signal ${new Date(row.last_checked_at).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}`
-                : "No telemetry received in the last 24 hours"}
-            </p>
-            {row.last_error_code ? <p className="mt-3 font-mono text-[10px] text-danger">Last: {row.last_error_code}</p> : null}
-          </Card>
-        ))}
+          )}
+        </Deck>
+
+        {/* ── Flux leases ───────────────────────────────────────────────── */}
+        <Deck className="col-span-12 overflow-hidden lg:col-span-7">
+          <DeckHeader
+            label={`Streaming leases · ${days}d`}
+            tone={stranded > 0 ? "danger" : "info"}
+            title="Flux reservation accuracy"
+            note="Drift is reserved credit that was never spent."
+          />
+          {flux.length === 0 ? (
+            <Blank icon={Radio} title="No streaming sessions in this window">
+              Lanes, drift and any stranded reservations appear here once live
+              transcription is used.
+            </Blank>
+          ) : (
+            <Grid
+              minWidth={620}
+              columns={[
+                { key: "lane", label: "Lane" },
+                { key: "leases", label: "Leases", align: "right" },
+                { key: "settled", label: "Settled", align: "right" },
+                { key: "reserved", label: "Reserved", align: "right" },
+                { key: "billed", label: "Billed", align: "right" },
+                { key: "drift", label: "Drift", align: "right" },
+                { key: "audio", label: "Audio", align: "right" },
+              ]}
+            >
+              {flux.map((row) => {
+                const drift = row.drift_pct === null ? null : Number(row.drift_pct);
+                return (
+                  <Row key={`${row.lane}-${row.model}`}>
+                    <Cell>
+                      <span className="flex items-center gap-2">
+                        <AudioWaveform
+                          aria-hidden="true"
+                          className="size-3.5 shrink-0 text-info"
+                        />
+                        <span className="min-w-0">
+                          <span className="block font-semibold text-ink">
+                            {row.lane}
+                          </span>
+                          <span className={cn(NUM, "block text-[10px] text-ink-faint")}>
+                            {row.model}
+                          </span>
+                        </span>
+                      </span>
+                    </Cell>
+                    <Cell align="right" className={NUM}>
+                      {row.leases}
+                    </Cell>
+                    <Cell align="right">
+                      <span className="flex items-center justify-end gap-1.5">
+                        <span className={NUM}>{row.finalized}</span>
+                        {row.stranded > 0 ? (
+                          <Tip
+                            content={`${row.stranded} lease${row.stranded === 1 ? "" : "s"} expired without settling — the reserved credit is still held against the user's balance.`}
+                          >
+                            <Chip tone="danger">{row.stranded} stuck</Chip>
+                          </Tip>
+                        ) : null}
+                      </span>
+                    </Cell>
+                    <Cell align="right" className={NUM}>
+                      {num(Number(row.reserved_credits), 1)}
+                    </Cell>
+                    <Cell align="right" className={cn(NUM, "text-ink")}>
+                      {num(Number(row.billed_credits), 1)}
+                    </Cell>
+                    <Cell
+                      align="right"
+                      className={cn(
+                        NUM,
+                        "font-semibold",
+                        drift === null
+                          ? MUTED
+                          : drift > 40
+                            ? "text-warn"
+                            : drift < 0
+                              ? "text-danger"
+                              : "text-ok",
+                      )}
+                    >
+                      {pct(drift, 1)}
+                    </Cell>
+                    <Cell align="right" className={cn(NUM, "text-ink-faint")}>
+                      {num(Number(row.billed_minutes), 1)}m
+                    </Cell>
+                  </Row>
+                );
+              })}
+            </Grid>
+          )}
+        </Deck>
+
+        {/* ── Models ────────────────────────────────────────────────────── */}
+        <Deck className="col-span-12 overflow-hidden">
+          <DeckHeader
+            label={`Consumption by model · ${days}d`}
+            tone="brand"
+            title="Estimated COGS per model"
+            note="Provider list prices; unrated models fall back to credits billed."
+          >
+            <span className={cn(NUM, "text-[12px] font-semibold text-ink")}>
+              {cost(totalCost)}
+            </span>
+          </DeckHeader>
+          {models.length === 0 ? (
+            <Blank icon={Cpu} title="No model traffic in this window">
+              Every model the product calls is broken out here.
+            </Blank>
+          ) : (
+            <Grid
+              minWidth={760}
+              columns={[
+                { key: "model", label: "Model" },
+                { key: "provider", label: "Provider" },
+                { key: "requests", label: "Requests", align: "right" },
+                { key: "tokens", label: "Tokens", align: "right" },
+                { key: "audio", label: "Audio", align: "right" },
+                { key: "credits", label: "Credits", align: "right" },
+                { key: "cost", label: "Est. COGS", align: "right" },
+                { key: "share", label: "Share", align: "right" },
+              ]}
+            >
+              {models.map((row) => {
+                const share =
+                  totalCost > 0
+                    ? (Number(row.estimated_cost_usd) / totalCost) * 100
+                    : 0;
+                return (
+                  <Row key={`${row.provider}-${row.model}`}>
+                    <Cell className={cn(NUM, "font-semibold text-ink")}>
+                      {row.model}
+                    </Cell>
+                    <Cell>
+                      <Chip>{row.provider}</Chip>
+                    </Cell>
+                    <Cell align="right" className={NUM}>
+                      {num(Number(row.requests))}
+                    </Cell>
+                    <Cell align="right" className={NUM}>
+                      {compact(Number(row.tokens_in) + Number(row.tokens_out))}
+                    </Cell>
+                    <Cell align="right" className={NUM}>
+                      {Number(row.audio_minutes) > 0
+                        ? `${num(Number(row.audio_minutes), 1)}m`
+                        : "—"}
+                    </Cell>
+                    <Cell align="right" className={NUM}>
+                      {num(Number(row.credits), 1)}
+                    </Cell>
+                    <Cell align="right" className={cn(NUM, "text-ink")}>
+                      {cost(Number(row.estimated_cost_usd))}
+                    </Cell>
+                    <Cell align="right">
+                      <span className="flex items-center justify-end gap-2">
+                        <span className="hidden h-1 w-14 overflow-hidden rounded-full bg-white/[0.07] sm:block">
+                          <span
+                            className="block h-full rounded-full bg-brand-400"
+                            style={{
+                              width: `${
+                                modelMax > 0
+                                  ? (Number(row.estimated_cost_usd) / modelMax) *
+                                    100
+                                  : 0
+                              }%`,
+                            }}
+                          />
+                        </span>
+                        <span className={cn(NUM, "w-9 text-right")}>
+                          {share.toFixed(0)}%
+                        </span>
+                      </span>
+                    </Cell>
+                  </Row>
+                );
+              })}
+            </Grid>
+          )}
+        </Deck>
       </div>
 
-      <Panel className="overflow-hidden p-0">
-        <div className="border-b border-hairline-subtle px-6 py-5">
-          <SectionHeader eyebrow="Last 30 days" title="Usage and estimated COGS by model" description="Provider list prices; excludes tax, exchange movement, and fixed infrastructure." />
-        </div>
-        <DataTable columns={[
-          { key: "provider", label: "Provider" },
-          { key: "model", label: "Model" },
-          { key: "requests", label: "Requests", align: "right" },
-          { key: "tokens", label: "Tokens", align: "right" },
-          { key: "audio", label: "Audio min", align: "right" },
-          { key: "credits", label: "Credits", align: "right" },
-          { key: "cost", label: "Est. COGS", align: "right" },
-        ]}>
-          {usage.map((row) => (
-            <tr key={`${row.provider}-${row.model}`} className="transition-colors hover:bg-white/[0.02]">
-              <Td>{row.provider}</Td>
-              <Td className="font-mono text-[11px] text-ink">{row.model}</Td>
-              <Td align="right" className="tabular">{Number(row.requests).toLocaleString()}</Td>
-              <Td align="right" className="tabular">{compact(Number(row.tokens_in) + Number(row.tokens_out))}</Td>
-              <Td align="right" className="tabular">{Number(row.audio_minutes).toFixed(1)}</Td>
-              <Td align="right" className="tabular">{Number(row.credits).toFixed(1)}</Td>
-              <Td align="right" className="tabular text-ink">${Number(row.estimated_cost_usd).toFixed(4)}</Td>
-            </tr>
-          ))}
-        </DataTable>
-      </Panel>
+      <Deck className="flex flex-wrap items-start gap-3 px-4 py-3">
+        <TriangleAlert
+          aria-hidden="true"
+          className="mt-0.5 size-3.5 shrink-0 text-ink-faint"
+        />
+        <p className="flex-1 text-[11px] leading-relaxed text-ink-tertiary">
+          An estimate of provider cost, not an invoice: measured tokens and
+          audio at published list rates, excluding tax, committed-use discounts
+          and fixed infrastructure. Reconcile against each provider&rsquo;s own
+          billing console before acting on the margin.
+        </p>
+        <span className={cn(MICRO, MUTED, "shrink-0")}>
+          window {days}d
+        </span>
+      </Deck>
     </div>
   );
 }

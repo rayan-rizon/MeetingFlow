@@ -2,17 +2,19 @@
 
 import { useActionState, useMemo } from "react";
 import { useFormStatus } from "react-dom";
+import { Briefcase, FileText, Globe, MessagesSquare, Save } from "lucide-react";
 import {
-  AlertCircle,
-  Briefcase,
-  Check,
-  FileText,
-  Globe,
-  Loader2,
-  MessagesSquare,
-  Save,
-} from "lucide-react";
-import { Field, Panel, SectionHeader, fieldClass } from "@/components/ui/primitives";
+  Button,
+  Deck,
+  DeckHeader,
+  FIELD,
+  Field,
+  MICRO,
+  MUTED,
+  NUM,
+  Notice,
+} from "@/components/console/kit";
+import { cn } from "@/lib/utils";
 import { saveContextProfile, type ContextProfileState } from "./actions";
 import { EXPERIENCE_LEVELS, LANGUAGES, MEETING_TYPES } from "./constants";
 
@@ -48,49 +50,56 @@ export function ContextProfileForm({ profile }: { profile: ContextProfile }) {
   }, [profile]);
 
   return (
-    <form action={formAction} className="space-y-5">
+    <form action={formAction} className="space-y-4">
       {/* Completeness banner */}
-      <Panel className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+      <Deck className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <p className="text-[13px] font-semibold text-ink">
-            Profile completeness
-          </p>
-          <p className="mt-0.5 text-xs text-ink-tertiary">
+          <p className={cn(MICRO, MUTED)}>Profile completeness</p>
+          <p className="mt-1 text-[12px] text-ink-secondary">
             {completeness === 100
-              ? "Every field the model uses is filled in."
+              ? "Every field the assistant uses is filled in."
               : "Answers get sharper as you fill in role, company, job description and resume."}
           </p>
         </div>
-        <div className="flex items-center gap-3">
-          <div className="h-1.5 w-32 overflow-hidden rounded-full bg-white/[0.07]">
+        <div className="flex shrink-0 items-center gap-3">
+          <div className="h-1.5 w-28 overflow-hidden rounded-full bg-white/[0.07]">
             <div
-              className="h-full rounded-full bg-brand-400 transition-[width] duration-700 ease-out-expo"
+              className={cn(
+                "mf-grow h-full rounded-full",
+                completeness === 100 ? "bg-ok" : "bg-brand-400",
+              )}
               style={{ width: `${completeness}%` }}
             />
           </div>
-          <span className="tabular text-sm font-semibold text-ink">
+          <span
+            className={cn(
+              NUM,
+              "text-[15px] font-semibold",
+              completeness === 100 ? "text-ok" : "text-ink",
+            )}
+          >
             {completeness}%
           </span>
         </div>
-      </Panel>
+      </Deck>
 
       {/* ── Role ──────────────────────────────────────────────────────────── */}
-      <Panel className="p-5">
-        <SectionHeader
-          eyebrow="Who you are"
+      <Deck>
+        <DeckHeader
+          label="Who you are"
           title="Role and seniority"
-          description="Sets the vocabulary, depth and framing the assistant uses when it drafts an answer."
+          note="Sets the vocabulary, depth and framing the assistant uses when it drafts an answer."
         />
-        <div className="mt-5 grid gap-5 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-2 p-4">
           <Field label="Target role" htmlFor="role">
             <div className="relative">
-              <Briefcase className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-ink-faint" />
+              <Briefcase className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-ink-faint" />
               <input
                 id="role"
                 name="role"
                 defaultValue={profile.role}
                 placeholder="Senior Backend Engineer"
-                className={`${fieldClass} pl-11`}
+                className={cn(FIELD, "pl-9")}
               />
             </div>
           </Field>
@@ -100,7 +109,7 @@ export function ContextProfileForm({ profile }: { profile: ContextProfile }) {
               id="experience_level"
               name="experience_level"
               defaultValue={profile.experience_level}
-              className={fieldClass}
+              className={FIELD}
             >
               {EXPERIENCE_LEVELS.map((level) => (
                 <option key={level} value={level} className="bg-surface-overlay">
@@ -116,7 +125,7 @@ export function ContextProfileForm({ profile }: { profile: ContextProfile }) {
               name="company_name"
               defaultValue={profile.company_name}
               placeholder="Acme Corp"
-              className={fieldClass}
+              className={FIELD}
             />
           </Field>
 
@@ -132,28 +141,28 @@ export function ContextProfileForm({ profile }: { profile: ContextProfile }) {
               inputMode="url"
               defaultValue={profile.job_post_url}
               placeholder="https://…"
-              className={fieldClass}
+              className={FIELD}
             />
           </Field>
         </div>
-      </Panel>
+      </Deck>
 
       {/* ── Meeting defaults ──────────────────────────────────────────────── */}
-      <Panel className="p-5">
-        <SectionHeader
-          eyebrow="Session defaults"
+      <Deck>
+        <DeckHeader
+          label="Session defaults"
           title="Meeting type and language"
-          description="What the desktop app starts with when you open a new session."
+          note="What the desktop app starts with when you open a new session."
         />
-        <div className="mt-5 grid gap-5 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-2 p-4">
           <Field label="Default meeting type" htmlFor="meeting_type">
             <div className="relative">
-              <MessagesSquare className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-ink-faint" />
+              <MessagesSquare className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-ink-faint" />
               <select
                 id="meeting_type"
                 name="meeting_type"
                 defaultValue={profile.meeting_type}
-                className={`${fieldClass} pl-11`}
+                className={cn(FIELD, "pl-9")}
               >
                 {MEETING_TYPES.map((type) => (
                   <option key={type} value={type} className="bg-surface-overlay">
@@ -166,12 +175,12 @@ export function ContextProfileForm({ profile }: { profile: ContextProfile }) {
 
           <Field label="Language" htmlFor="interview_language">
             <div className="relative">
-              <Globe className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-ink-faint" />
+              <Globe className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-ink-faint" />
               <select
                 id="interview_language"
                 name="interview_language"
                 defaultValue={profile.interview_language}
-                className={`${fieldClass} pl-11`}
+                className={cn(FIELD, "pl-9")}
               >
                 {LANGUAGES.map((language) => (
                   <option
@@ -186,16 +195,16 @@ export function ContextProfileForm({ profile }: { profile: ContextProfile }) {
             </div>
           </Field>
         </div>
-      </Panel>
+      </Deck>
 
       {/* ── Source material ───────────────────────────────────────────────── */}
-      <Panel className="p-5">
-        <SectionHeader
-          eyebrow="Source material"
-          title="What the model reads"
-          description="Paste the real text. The assistant quotes specifics from here rather than inventing them."
+      <Deck>
+        <DeckHeader
+          label="Source material"
+          title="What the assistant reads"
+          note="Paste the real text. The assistant quotes specifics from here rather than inventing them."
         />
-        <div className="mt-5 space-y-5">
+        <div className="space-y-4 p-4">
           <Field
             label="Job description"
             htmlFor="job_description"
@@ -207,7 +216,7 @@ export function ContextProfileForm({ profile }: { profile: ContextProfile }) {
               rows={5}
               defaultValue={profile.job_description}
               placeholder="Paste the job description…"
-              className={`${fieldClass} resize-y leading-relaxed`}
+              className={cn(FIELD, "h-auto resize-y py-2 leading-relaxed")}
             />
           </Field>
 
@@ -217,14 +226,14 @@ export function ContextProfileForm({ profile }: { profile: ContextProfile }) {
             hint="Plain text. Bullet points are fine — structure matters more than formatting."
           >
             <div className="relative">
-              <FileText className="pointer-events-none absolute right-4 top-4 size-4 text-ink-faint" />
+              <FileText className="pointer-events-none absolute right-3 top-3 size-3.5 text-ink-faint" />
               <textarea
                 id="resume_text"
                 name="resume_text"
                 rows={10}
                 defaultValue={profile.resume_text}
                 placeholder="Paste your resume…"
-                className={`${fieldClass} resize-y pr-11 font-mono text-[13px] leading-relaxed`}
+                className={cn(FIELD, NUM, "h-auto resize-y py-2 pr-9 leading-relaxed")}
               />
             </div>
           </Field>
@@ -240,36 +249,26 @@ export function ContextProfileForm({ profile }: { profile: ContextProfile }) {
               rows={4}
               defaultValue={profile.extra_context}
               placeholder="Lead with the payments migration; keep answers under 90 seconds…"
-              className={`${fieldClass} resize-y leading-relaxed`}
+              className={cn(FIELD, "h-auto resize-y py-2 leading-relaxed")}
             />
           </Field>
         </div>
-      </Panel>
+      </Deck>
 
       {/* ── Save bar ──────────────────────────────────────────────────────── */}
       <div className="sticky bottom-4 z-10">
-        <div className="flex flex-col gap-3 rounded-2xl border border-hairline bg-surface-overlay/90 p-3 shadow-pop backdrop-blur-xl sm:flex-row sm:items-center sm:justify-between">
-          <p
-            role="status"
-            aria-live="polite"
-            className="flex min-h-5 items-center gap-2 px-2 text-[13px]"
-          >
+        <div className="flex flex-col gap-3 rounded-xl border border-hairline bg-surface-overlay/90 px-3 py-2.5 shadow-pop backdrop-blur-xl sm:flex-row sm:items-center sm:justify-between">
+          <div role="status" aria-live="polite" className="flex min-h-5 items-center px-1">
             {state.status === "success" ? (
-              <>
-                <Check className="size-4 shrink-0 text-ok" />
-                <span className="text-ok">{state.message}</span>
-              </>
+              <Notice status="success">{state.message}</Notice>
             ) : state.status === "error" ? (
-              <>
-                <AlertCircle className="size-4 shrink-0 text-danger" />
-                <span className="text-danger">{state.message}</span>
-              </>
+              <Notice status="error">{state.message}</Notice>
             ) : (
-              <span className="text-ink-tertiary">
+              <span className={cn(MICRO, MUTED, "normal-case tracking-[0.04em]")}>
                 Changes apply to your next session.
               </span>
             )}
-          </p>
+          </div>
           <SubmitButton />
         </div>
       </div>
@@ -281,17 +280,9 @@ function SubmitButton() {
   const { pending } = useFormStatus();
 
   return (
-    <button
-      type="submit"
-      disabled={pending}
-      className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-brand-400 px-5 text-[13px] font-bold text-brand-fg transition-colors hover:bg-brand-300 disabled:opacity-60"
-    >
-      {pending ? (
-        <Loader2 className="size-4 animate-spin" />
-      ) : (
-        <Save className="size-4" />
-      )}
+    <Button type="submit" disabled={pending} loading={pending} className="shrink-0">
+      {pending ? null : <Save aria-hidden="true" className="size-3.5" />}
       {pending ? "Saving…" : "Save profile"}
-    </button>
+    </Button>
   );
 }

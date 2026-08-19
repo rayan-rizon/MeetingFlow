@@ -1,27 +1,57 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { CalendarClock, CreditCard, Receipt, TriangleAlert } from "lucide-react";
+import { CalendarClock, TriangleAlert } from "lucide-react";
 import {
-  Card,
+  Chip,
+  Deck,
+  DeckHeader,
+  MICRO,
+  MUTED,
   Meter,
-  Panel,
-  SectionHeader,
-  StatusPill,
-} from "@/components/ui/primitives";
+  NUM,
+  PageHead,
+  Rail,
+  RailCell,
+  type SignalTone,
+  compact,
+  num,
+  pct,
+} from "@/components/console/kit";
 import { PlanSelector, type SelectablePlan } from "@/components/app/plan-selector";
 import { CreditPackSelector, type CreditPack } from "@/components/app/credit-pack-selector";
 import {
+  assistedMinutes,
   formatDate,
   getAccountSnapshot,
-  subscriptionTone,
 } from "@/lib/account";
 import { createClient } from "@/lib/supabase/server";
 import { formatMoney } from "@/lib/plans";
+import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {
   title: "Billing",
   robots: { index: false, follow: false },
 };
+
+function statusTone(status: string | null | undefined): SignalTone {
+  if (status === "past_due" || status === "unpaid") return "danger";
+  if (status === "canceled" || status === "incomplete") return "warn";
+  if (status === "trialing") return "info";
+  return "ok";
+}
+
+function Figure({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <dt className={cn(MICRO, MUTED, "normal-case tracking-[0.04em]")}>
+        {label}
+      </dt>
+      <dd className={cn(NUM, "mt-1 text-[14px] font-semibold text-ink")}>
+        {value}
+      </dd>
+    </div>
+  );
+}
 
 export default async function BillingPage() {
   const snapshot = await getAccountSnapshot();
@@ -55,160 +85,177 @@ export default async function BillingPage() {
   const monthlyRemaining = effectiveCreditLimit < 0
     ? Number.POSITIVE_INFINITY
     : Math.max(0, effectiveCreditLimit - (usage?.total_credits ?? 0));
-  const mixedMinutesRemaining = Number.isFinite(monthlyRemaining)
-    ? Math.floor((monthlyRemaining + packBalance) / 17)
-    : null;
+  const mixedMinutesRemaining = assistedMinutes(monthlyRemaining + packBalance);
+  const usedShare =
+    effectiveCreditLimit > 0
+      ? ((usage?.total_credits ?? 0) / effectiveCreditLimit) * 100
+      : 0;
 
   return (
-    <div className="space-y-6">
-      <SectionHeader
+    <div className="mf-stagger space-y-4">
+      <PageHead
         eyebrow="Account"
         title="Billing"
         description="Your plan, what you have used of it this period, and how to change it."
-      />
+      >
+        <Chip tone={statusTone(subscription?.status)}>
+          {subscription?.status ?? "active"}
+        </Chip>
+        <Chip tone="brand">{plan?.name ?? "Free"}</Chip>
+        {isPaid ? <Chip>{currency}</Chip> : null}
+      </PageHead>
 
       {/* Anything that needs the user's attention comes first. */}
       {pastDue ? (
-        <div className="flex items-start gap-3 rounded-xl border border-danger/25 bg-danger-dim p-4">
-          <TriangleAlert className="mt-0.5 size-4 shrink-0 text-danger" />
+        <Deck className="flex items-start gap-3 border-danger/25 bg-danger-dim px-4 py-3">
+          <TriangleAlert
+            aria-hidden="true"
+            className="mt-0.5 size-3.5 shrink-0 text-danger"
+          />
           <div>
-            <p className="text-[13px] font-semibold text-danger">
+            <p className="text-[12px] font-semibold text-danger">
               Payment failed
             </p>
-            <p className="mt-1 text-[13px] text-danger/85">
+            <p className="mt-0.5 text-[11px] leading-relaxed text-danger/85">
               Update your card in the Stripe portal to keep your plan active.
             </p>
           </div>
-        </div>
+        </Deck>
       ) : null}
 
       {cancelling ? (
-        <div className="flex items-start gap-3 rounded-xl border border-warn/25 bg-warn-dim p-4">
-          <CalendarClock className="mt-0.5 size-4 shrink-0 text-warn" />
+        <Deck className="flex items-start gap-3 border-warn/25 bg-warn-dim px-4 py-3">
+          <CalendarClock
+            aria-hidden="true"
+            className="mt-0.5 size-3.5 shrink-0 text-warn"
+          />
           <div>
-            <p className="text-[13px] font-semibold text-warn">
+            <p className="text-[12px] font-semibold text-warn">
               Subscription ends {formatDate(subscription?.current_period_end)}
             </p>
-            <p className="mt-1 text-[13px] text-warn/85">
+            <p className="mt-0.5 text-[11px] leading-relaxed text-warn/85">
               You keep full access until then. Resubscribe any time below.
             </p>
           </div>
-        </div>
+        </Deck>
       ) : null}
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
-        {/* Current subscription */}
-        <Panel className="p-5">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <p className="mf-eyebrow">Current plan</p>
-              <h2 className="mt-2 font-display text-3xl font-bold text-ink">
-                {plan?.name ?? "Free"}
-              </h2>
-              <p className="mt-1 text-sm text-ink-secondary">
-                {plan
-                  ? `${formatMoney(currency === "BDT" ? plan.price_bdt_cents : plan.price_usd_cents, currency)}${plan.price_usd_cents > 0 ? " / month" : ""}`
-                  : "No charge"}
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <StatusPill tone={subscriptionTone(subscription?.status)}>
-                {subscription?.status ?? "active"}
-              </StatusPill>
-              {isPaid ? <StatusPill tone="neutral">{currency}</StatusPill> : null}
-            </div>
-          </div>
+      <Rail className="lg:grid-cols-4">
+        <RailCell
+          label="Current plan"
+          value={plan?.name ?? "Free"}
+          sub={
+            plan
+              ? `${formatMoney(currency === "BDT" ? plan.price_bdt_cents : plan.price_usd_cents, currency)}${plan.price_usd_cents > 0 ? " / month" : ""}`
+              : "No charge"
+          }
+        />
+        <RailCell
+          label="Credits used"
+          value={num(Math.round(usage?.total_credits ?? 0))}
+          unit={effectiveCreditLimit > 0 ? `of ${compact(effectiveCreditLimit)}` : undefined}
+          tone={usedShare >= 95 ? "danger" : usedShare >= 80 ? "warn" : undefined}
+          sub={
+            effectiveCreditLimit > 0
+              ? `${pct(usedShare)} of this period's allowance`
+              : "unmetered on this plan"
+          }
+        />
+        <RailCell
+          label="Assisted time left"
+          value={mixedMinutesRemaining === null ? "Flexible" : `~${num(mixedMinutesRemaining)}`}
+          unit={mixedMinutesRemaining === null ? undefined : "min"}
+          sub={`monthly balance + ${num(packBalance, 1)} pack credits`}
+          tip="An estimate: answers, both audio lanes, screen understanding and reports running together."
+        />
+        <RailCell
+          label={cancelling ? "Access ends" : "Renews"}
+          value={
+            subscription?.current_period_end
+              ? formatDate(subscription.current_period_end)
+              : "—"
+          }
+          tone={cancelling ? "warn" : undefined}
+          sub={
+            subscription?.current_period_start
+              ? `period began ${formatDate(subscription.current_period_start)}`
+              : "no billing period yet"
+          }
+        />
+      </Rail>
 
-          <div className="mt-6 grid gap-5 sm:grid-cols-2">
+      <div className="grid grid-cols-12 gap-4">
+        <Deck className="col-span-12 lg:col-span-7">
+          <DeckHeader
+            label="Allowance"
+            tone="brand"
+            title="This billing period"
+            note="Pack credits are spent before your monthly allowance."
+          />
+          <div className="space-y-4 p-4">
             <Meter
-              label="Monthly cost-based credits"
-              used={usage?.total_credits ?? 0}
-              limit={effectiveCreditLimit}
+              label="Monthly credits"
+              pct={Math.min(usedShare, 100)}
+              tone={usedShare >= 95 ? "danger" : usedShare >= 80 ? "warn" : "brand"}
+              value={num(Math.round(usage?.total_credits ?? 0))}
+              trailing={
+                <span className={cn(NUM, "shrink-0 text-[10px]", MUTED)}>
+                  {effectiveCreditLimit > 0
+                    ? `of ${compact(effectiveCreditLimit)}`
+                    : "unmetered"}
+                </span>
+              }
             />
-            <div className="rounded-xl border border-hairline-subtle bg-white/[0.02] p-4">
-              <p className="mf-eyebrow">Typical assisted time left</p>
-              <p className="tabular mt-2 text-2xl font-bold text-ink">
-                {mixedMinutesRemaining === null ? "Flexible" : `~${mixedMinutesRemaining} min`}
-              </p>
-              <p className="mt-1 text-xs text-ink-tertiary">
-                AI + two audio lanes + vision + reports · {packBalance.toFixed(1)} pack credits
-              </p>
-            </div>
+            <dl className="grid gap-x-6 gap-y-3 border-t border-hairline-subtle pt-3 sm:grid-cols-3">
+              <Figure
+                label="Pack balance"
+                value={`${num(packBalance, 1)} credits`}
+              />
+              <Figure
+                label="Requests"
+                value={num(usage?.total_requests ?? 0)}
+              />
+              <Figure
+                label="Audio processed"
+                value={`${num(usage?.total_minutes ?? 0, 1)} min`}
+              />
+            </dl>
           </div>
+        </Deck>
 
-          <dl className="mt-6 grid gap-4 border-t border-hairline-subtle pt-6 sm:grid-cols-3">
-            <div>
-              <dt className="mf-eyebrow">Period started</dt>
-              <dd className="tabular mt-1.5 text-[15px] text-ink">
-                {formatDate(subscription?.current_period_start)}
-              </dd>
-            </div>
-            <div>
-              <dt className="mf-eyebrow">
-                {cancelling ? "Access ends" : "Renews"}
-              </dt>
-              <dd className="tabular mt-1.5 text-[15px] text-ink">
-                {formatDate(subscription?.current_period_end)}
-              </dd>
-            </div>
-            <div>
-              <dt className="mf-eyebrow">Audio processed</dt>
-              <dd className="tabular mt-1.5 text-[15px] text-ink">
-                {(usage?.total_minutes ?? 0).toFixed(1)} min
-              </dd>
-            </div>
-          </dl>
-        </Panel>
-
-        <aside className="space-y-5">
-          <Card className="p-5">
-            <div className="mb-4 flex items-center gap-2.5">
-              <span className="flex size-8 items-center justify-center rounded-lg border border-hairline-subtle bg-white/[0.03] text-ink-tertiary">
-                <CreditCard className="size-4" />
-              </span>
-              <p className="text-[13px] font-semibold text-ink">
-                Payment method
-              </p>
-            </div>
-            <p className="text-[13px] leading-relaxed text-ink-tertiary">
-              Cards, invoices and receipts live in the Stripe customer portal.
-              We never store card details.
-            </p>
-          </Card>
-
-          <Card className="p-5">
-            <div className="mb-4 flex items-center gap-2.5">
-              <span className="flex size-8 items-center justify-center rounded-lg border border-hairline-subtle bg-white/[0.03] text-ink-tertiary">
-                <Receipt className="size-4" />
-              </span>
-              <p className="text-[13px] font-semibold text-ink">
-                How credits are spent
-              </p>
-            </div>
-            <ul className="space-y-2 text-[13px] text-ink-tertiary">
-              <li className="flex justify-between gap-3">
-                <span>Live Flux STT</span>
-                <span className="tabular text-ink-secondary">7.8 / lane-min</span>
-              </li>
-              <li className="flex justify-between gap-3">
-                <span>Nova fallback STT</span>
-                <span className="tabular text-ink-secondary">~4.5 / min</span>
-              </li>
-              <li className="flex justify-between gap-3">
-                <span>AI answers</span>
-                <span className="tabular text-ink-secondary">measured tokens</span>
-              </li>
-              <li className="flex justify-between gap-3">
-                <span>Screen understanding</span>
-                <span className="tabular text-ink-secondary">5 min reserve</span>
-              </li>
-            </ul>
-          </Card>
-        </aside>
+        <Deck className="col-span-12 lg:col-span-5">
+          <DeckHeader
+            label="How it works"
+            title="Payment and pricing"
+            note="Cards, invoices and receipts live in the Stripe customer portal — we never store card details."
+          />
+          <div className="p-4">
+            <p className={cn(MICRO, MUTED, "mb-2.5")}>Credit cost by capability</p>
+            {/* Priced by capability, not by the engine behind it: which
+                provider serves a lane is routing we change as we tune, and
+                naming it here would read as a commitment. */}
+            <dl className="mf-stagger-tight divide-y divide-hairline-subtle">
+              {[
+                ["Live transcription", "7.8 / lane-min"],
+                ["Refined transcription", "~4.5 / min"],
+                ["AI answers", "by answer length"],
+                ["Screen understanding", "5 min reserve"],
+              ].map(([label, price]) => (
+                <div
+                  key={label}
+                  className="mf-row-nudge flex items-baseline justify-between gap-3 py-2"
+                >
+                  <dt className="text-[12px] text-ink-secondary">{label}</dt>
+                  <dd className={cn(NUM, "text-[12px] text-ink")}>{price}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </Deck>
       </div>
 
-      <section id="credit-packs" className="space-y-5 scroll-mt-24">
-        <SectionHeader
+      <section id="credit-packs" className="space-y-3 scroll-mt-24">
+        <PageHead
           eyebrow="Add-on balance"
           title="Credit packs"
           description="For a heavy week without moving to a larger monthly plan."
@@ -216,8 +263,8 @@ export default async function BillingPage() {
         <CreditPackSelector packs={packs} currency={currency} />
       </section>
 
-      <section id="plans" className="space-y-5 scroll-mt-24">
-        <SectionHeader
+      <section id="plans" className="space-y-3 scroll-mt-24">
+        <PageHead
           eyebrow="Change plan"
           title={isPaid ? "Move to another tier" : "Upgrade"}
           description="Switching takes effect immediately; the remainder of your current period is prorated by Stripe."

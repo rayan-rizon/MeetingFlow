@@ -250,3 +250,344 @@ export function compact(value: number): string {
     maximumFractionDigits: 1,
   }).format(value);
 }
+
+/* ── Analytics v2 ─────────────────────────────────────────────────────────── */
+
+/**
+ * Shapes returned by the `admin_*_v2` family (20260819120000_admin_analytics_v2).
+ *
+ * Every window figure arrives with its previous-period twin so the panel can
+ * render an honest delta rather than an unanchored number, and cost is carried
+ * alongside volume everywhere so revenue and COGS can be shown together.
+ */
+
+export type AdminOverviewV2 = {
+  window_days: number;
+  generated_at: string;
+  totals: {
+    users: number;
+    verified_users: number;
+    paying_subscribers: number;
+    trialing: number;
+    sessions_all_time: number;
+    countries: number;
+  };
+  revenue: {
+    mrr_cents: number;
+    arr_cents: number;
+    arpu_cents: number;
+    arppu_cents: number;
+    pack_cents: number;
+    pack_prev_cents: number;
+    pack_orders: number;
+  };
+  economics: {
+    cogs_usd: number;
+    cogs_prev_usd: number;
+    cogs_monthly_usd: number;
+    gross_margin_pct: number | null;
+    cost_per_active_usd: number;
+    cost_per_session_usd: number;
+    credit_burn_ratio: number | null;
+  };
+  activity: {
+    signups: number;
+    signups_prev: number;
+    active_users: number;
+    active_users_prev: number;
+    dau: number;
+    wau: number;
+    mau: number;
+    sessions: number;
+    sessions_prev: number;
+    requests: number;
+    requests_prev: number;
+    credits: number;
+    credits_prev: number;
+    audio_minutes: number;
+    audio_minutes_prev: number;
+    meeting_minutes: number;
+    avg_session_minutes: number;
+    avg_questions: number;
+    p95_latency_ms: number | null;
+  };
+  risk: {
+    past_due: number;
+    canceling: number;
+    renewing_7d: number;
+    near_credit_limit: number;
+    unverified: number;
+    dormant_paying: number;
+    stale_leases: number;
+    degraded_components: number;
+  };
+};
+
+export type FunnelStep = {
+  step_key: string;
+  label: string;
+  users: number;
+  sort_order: number;
+};
+
+export type ContextCoverage = {
+  profiles: number;
+  users: number;
+  with_resume: number;
+  with_job_post: number;
+  top_role: string | null;
+  top_language: string | null;
+};
+
+export type CohortRow = {
+  cohort: string;
+  size: number;
+  w0: number | null;
+  w1: number | null;
+  w2: number | null;
+  w3: number | null;
+};
+
+export type HourPoint = {
+  hour: number;
+  requests: number;
+  sessions: number;
+  credits: number;
+};
+
+export type MeetingTypeRow = {
+  meeting_type: string;
+  sessions: number;
+  users: number;
+  total_minutes: number;
+  avg_minutes: number;
+  avg_questions: number;
+};
+
+export type RequestMixRow = {
+  request_type: string;
+  lane: "transcription" | "streaming" | "generation";
+  requests: number;
+  users: number;
+  credits: number;
+  cost_usd: number;
+  audio_minutes: number | null;
+  avg_latency_ms: number | null;
+  tokens: number;
+};
+
+export type GeoRow = {
+  country_code: string;
+  currency: string;
+  users: number;
+  paying: number;
+  mrr_cents: number;
+};
+
+export type TopAccountRow = {
+  user_id: string;
+  email: string;
+  full_name: string | null;
+  plan_name: string;
+  requests: number;
+  credits: number;
+  cost_usd: number;
+  plan_cents: number;
+  margin_usd: number;
+  last_seen: string;
+};
+
+export type RecentSignupRow = {
+  user_id: string;
+  email: string;
+  full_name: string | null;
+  created_at: string;
+  verified: boolean;
+  country_code: string | null;
+  plan_name: string;
+  paid: boolean;
+  onboarded: boolean;
+  requests: number;
+  sessions: number;
+};
+
+export type ActionRow = {
+  key: string;
+  label: string;
+  detail: string;
+  count: number;
+  severity: "high" | "medium" | "low";
+  href: string;
+};
+
+export type FluxLaneRow = {
+  lane: string;
+  model: string;
+  leases: number;
+  finalized: number;
+  stranded: number;
+  reserved_credits: number;
+  billed_credits: number;
+  drift_pct: number | null;
+  billed_minutes: number;
+};
+
+export type PromoPerformanceRow = {
+  code: string;
+  discount_label: string;
+  redemptions: number;
+  max_redemptions: number | null;
+  is_active: boolean;
+  valid_until: string | null;
+  last_redeemed: string | null;
+  revenue_cents: number;
+};
+
+export type UsagePointV2 = UsagePoint & {
+  active_users: number;
+  cogs_usd: number;
+};
+
+export function getOverviewV2(days = 30) {
+  return rpc<AdminOverviewV2>("admin_overview_v2", { p_days: days });
+}
+
+export function getActivationFunnel() {
+  return rpc<FunnelStep[]>("admin_activation_funnel");
+}
+
+export function getContextCoverage() {
+  // A `returns table` RPC with a single row still arrives as an array.
+  return rpc<ContextCoverage[]>("admin_context_profile_coverage").then(
+    (rows) => rows[0] ?? null,
+  );
+}
+
+export function getRetentionCohorts(weeks = 12) {
+  return rpc<CohortRow[]>("admin_retention_cohorts", { p_weeks: weeks });
+}
+
+export function getHourlyActivity(days = 30) {
+  return rpc<HourPoint[]>("admin_hourly_activity", { p_days: days });
+}
+
+export function getMeetingBreakdown(days = 30) {
+  return rpc<MeetingTypeRow[]>("admin_meeting_breakdown", { p_days: days });
+}
+
+export function getRequestMix(days = 30) {
+  return rpc<RequestMixRow[]>("admin_request_mix", { p_days: days });
+}
+
+export function getGeoBreakdown() {
+  return rpc<GeoRow[]>("admin_geo_breakdown");
+}
+
+export function getTopAccounts(days = 30, limit = 8) {
+  return rpc<TopAccountRow[]>("admin_top_accounts", {
+    p_days: days,
+    p_limit: limit,
+  });
+}
+
+export function getRecentSignups(limit = 8) {
+  return rpc<RecentSignupRow[]>("admin_recent_signups", { p_limit: limit });
+}
+
+export function getActionQueue() {
+  return rpc<ActionRow[]>("admin_action_queue");
+}
+
+export function getFluxLaneHealth(days = 30) {
+  return rpc<FluxLaneRow[]>("admin_flux_lane_health", { p_days: days });
+}
+
+export function getPromoPerformance() {
+  return rpc<PromoPerformanceRow[]>("admin_promo_performance");
+}
+
+export function getUsageSeriesV2(days = 30) {
+  return rpc<UsagePointV2[]>("admin_usage_timeseries_v2", { p_days: days });
+}
+
+/**
+ * Clamp for the `?days=` query param every admin screen accepts. Anything not
+ * on the offered scale falls back to 30 rather than being passed through — the
+ * RPCs clamp too, but a URL that silently reports a different window than the
+ * one highlighted in the picker is its own kind of wrong.
+ */
+export function parseWindow(value: string | undefined, allowed = [7, 30, 90]): number {
+  const parsed = Number.parseInt(value ?? "", 10);
+  return allowed.includes(parsed) ? parsed : 30;
+}
+
+export type AdminUserRowV2 = {
+  user_id: string;
+  email: string;
+  full_name: string | null;
+  created_at: string;
+  last_sign_in_at: string | null;
+  verified: boolean;
+  country_code: string | null;
+  plan_id: string | null;
+  plan_name: string | null;
+  plan_cents: number;
+  status: string | null;
+  cancel_at_period_end: boolean | null;
+  current_period_end: string | null;
+  credits_used: number;
+  credit_limit: number;
+  minutes_used: number;
+  usage_limit_minutes: number;
+  is_staff: boolean;
+  lifetime_requests: number;
+  lifetime_sessions: number;
+  lifetime_cost_usd: number;
+  last_active_at: string | null;
+  total_count: number;
+};
+
+export type UserSort = "recent" | "cost" | "usage" | "active" | "value";
+
+export function listUsersV2(params: {
+  search?: string;
+  plan?: string;
+  status?: string;
+  sort?: UserSort;
+  limit?: number;
+  offset?: number;
+}) {
+  return rpc<AdminUserRowV2[]>("admin_list_users_v2", {
+    p_search: params.search || null,
+    p_plan: params.plan || null,
+    p_status: params.status || null,
+    p_sort: params.sort ?? "recent",
+    p_limit: params.limit ?? 25,
+    p_offset: params.offset ?? 0,
+  });
+}
+
+export type UserEconomics = {
+  /** Database clock at query time — the timebase every date here shares. */
+  generated_at: string;
+  lifetime_cost_usd: number;
+  plan_cents: number;
+  requests: number;
+  credits: number;
+  audio_minutes: number;
+  sessions: number;
+  meeting_minutes: number;
+  first_seen: string | null;
+  last_seen: string | null;
+  active_days: number;
+  requests_30d: number;
+  cost_30d: number;
+  has_context_profile: boolean;
+  pack_credits: number;
+  pack_spend_cents: number;
+  lanes: { request_type: string; requests: number; cost_usd: number }[];
+};
+
+export function getUserEconomics(userId: string) {
+  return rpc<UserEconomics>("admin_user_economics", { p_user: userId });
+}

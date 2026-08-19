@@ -59,7 +59,7 @@ function ActionChip({ icon: Icon, label }: { icon: LucideIcon; label: string }) 
 }
 
 const proofPoints = [
-  "Hybrid local + Nova-3 STT",
+  "Hybrid on-device + cloud STT",
   "Hidden from screen share",
   "Streams as it listens",
   "macOS and Windows",
@@ -323,11 +323,11 @@ export function Hero() {
                 <span className="flex shrink-0 items-center gap-1.5">
                   <span aria-hidden="true" className="size-2 rounded-full bg-ok" />
                   <span className="font-mono text-[11px] text-ink-tertiary">
-                    Hybrid STT · local live text + Nova-3 finals
+                    Hybrid STT · on-device live text + cloud finals
                   </span>
                 </span>
                 <span className="hidden truncate font-mono text-[11px] text-ink-faint sm:block">
-                  DeepSeek Flash 0731 · Gemini fallback
+                  Primary answer model · automatic fallback
                 </span>
               </div>
               <span className="shrink-0 rounded-full border border-brand-400/25 bg-brand-400/[0.06] px-3 py-1 font-mono text-[11px] font-bold text-brand-300">

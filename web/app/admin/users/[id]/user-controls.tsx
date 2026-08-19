@@ -2,48 +2,40 @@
 
 import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
-import { AlertCircle, Check, KeyRound, Loader2, ShieldHalf } from "lucide-react";
-import { Field, Panel, SectionHeader, fieldClass } from "@/components/ui/primitives";
+import { KeyRound, ShieldHalf } from "lucide-react";
+import {
+  Button,
+  Deck,
+  DeckHeader,
+  FIELD,
+  Field,
+  Notice,
+  ReadOnlyNote,
+} from "@/components/console/kit";
 import { setUserPlan, setUserRole, setUserSuspension } from "../../actions";
 import { IDLE, type ActionState } from "../../action-state";
 
-function Notice({ state }: { state: ActionState }) {
+function Result({ state }: { state: ActionState }) {
   if (state.status === "idle") return null;
-
-  const ok = state.status === "success";
   return (
-    <p
-      role="status"
-      className={`mt-3 flex items-center gap-2 text-[13px] ${
-        ok ? "text-ok" : "text-danger"
-      }`}
-    >
-      {ok ? (
-        <Check className="size-3.5 shrink-0" />
-      ) : (
-        <AlertCircle className="size-3.5 shrink-0" />
-      )}
+    <Notice status={state.status === "success" ? "success" : "error"}>
       {state.message}
-    </p>
+    </Notice>
   );
 }
 
-function Submit({ label, tone = "brand" }: { label: string; tone?: "brand" | "danger" }) {
+function Submit({
+  label,
+  tone = "brand",
+}: {
+  label: string;
+  tone?: "brand" | "danger";
+}) {
   const { pending } = useFormStatus();
-
   return (
-    <button
-      type="submit"
-      disabled={pending}
-      className={`inline-flex h-10 items-center gap-2 rounded-xl px-5 text-[13px] font-bold transition-colors disabled:opacity-60 ${
-        tone === "danger"
-          ? "border border-danger/30 bg-danger-dim text-danger hover:bg-danger/20"
-          : "bg-brand-400 text-brand-fg hover:bg-brand-300"
-      }`}
-    >
-      {pending ? <Loader2 className="size-4 animate-spin" /> : null}
+    <Button type="submit" tone={tone} disabled={pending} loading={pending}>
       {label}
-    </button>
+    </Button>
   );
 }
 
@@ -68,27 +60,32 @@ export function PlanOverrideForm({
   const [state, action] = useActionState(setUserPlan, IDLE);
 
   return (
-    <Panel className="p-5">
-      <SectionHeader
-        eyebrow="Subscription"
+    <Deck>
+      <DeckHeader
+        label="Subscription"
+        tone="brand"
         title="Override plan"
-        description="Writes the subscription record directly. Stripe is not notified — cancel or refund there separately."
+        note="Writes the subscription record directly. Stripe is not notified — cancel or refund there separately."
       />
 
-      <form action={action} className="mt-5 space-y-4">
+      <form action={action} className="space-y-3 p-4">
         <input type="hidden" name="user_id" value={userId} />
 
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Plan" htmlFor="plan_id">
             <select
               id="plan_id"
               name="plan_id"
               defaultValue={currentPlanId}
               disabled={readOnly}
-              className={fieldClass}
+              className={FIELD}
             >
               {plans.map((plan) => (
-                <option key={plan.id} value={plan.id} className="bg-surface-overlay">
+                <option
+                  key={plan.id}
+                  value={plan.id}
+                  className="bg-surface-overlay"
+                >
                   {plan.name}
                 </option>
               ))}
@@ -101,11 +98,15 @@ export function PlanOverrideForm({
               name="status"
               defaultValue={currentStatus}
               disabled={readOnly}
-              className={fieldClass}
+              className={FIELD}
             >
               {["active", "trialing", "past_due", "canceled", "incomplete"].map(
                 (status) => (
-                  <option key={status} value={status} className="bg-surface-overlay">
+                  <option
+                    key={status}
+                    value={status}
+                    className="bg-surface-overlay"
+                  >
                     {status}
                   </option>
                 ),
@@ -114,16 +115,10 @@ export function PlanOverrideForm({
           </Field>
         </div>
 
-        {readOnly ? (
-          <p className="text-[13px] text-ink-tertiary">
-            Support accounts have read-only access.
-          </p>
-        ) : (
-          <Submit label="Apply override" />
-        )}
-        <Notice state={state} />
+        {readOnly ? <ReadOnlyNote /> : <Submit label="Apply override" />}
+        <Result state={state} />
       </form>
-    </Panel>
+    </Deck>
   );
 }
 
@@ -141,14 +136,14 @@ export function RoleForm({
   const [state, action] = useActionState(setUserRole, IDLE);
 
   return (
-    <Panel className="p-5">
-      <SectionHeader
-        eyebrow="Access"
+    <Deck>
+      <DeckHeader
+        label="Access"
         title="Staff role"
-        description="Admins can change data. Support can read the panel but not modify anything."
+        note="Admins can change data. Support can read the panel but not modify anything."
       />
 
-      <form action={action} className="mt-5 space-y-4">
+      <form action={action} className="space-y-3 p-4">
         <input type="hidden" name="user_id" value={userId} />
 
         <Field label="Role" htmlFor="role">
@@ -157,7 +152,7 @@ export function RoleForm({
             name="role"
             defaultValue={currentRole ?? "none"}
             disabled={readOnly || isSelf}
-            className={fieldClass}
+            className={FIELD}
           >
             <option value="none" className="bg-surface-overlay">
               No staff access
@@ -172,21 +167,22 @@ export function RoleForm({
         </Field>
 
         {isSelf ? (
-          <p className="flex items-center gap-2 text-[13px] text-ink-tertiary">
-            <ShieldHalf className="size-3.5" />
+          <ReadOnlyNote>
+            <ShieldHalf
+              aria-hidden="true"
+              className="mr-1 inline size-3 align-[-2px]"
+            />
             You cannot change your own role — that is how an organisation locks
             itself out.
-          </p>
+          </ReadOnlyNote>
         ) : readOnly ? (
-          <p className="text-[13px] text-ink-tertiary">
-            Support accounts have read-only access.
-          </p>
+          <ReadOnlyNote />
         ) : (
           <Submit label="Update role" />
         )}
-        <Notice state={state} />
+        <Result state={state} />
       </form>
-    </Panel>
+    </Deck>
   );
 }
 
@@ -204,38 +200,40 @@ export function AccessControlForm({
   const [state, action] = useActionState(setUserSuspension, IDLE);
 
   return (
-    <Panel className="p-5">
-      <SectionHeader
-        eyebrow="Account access"
+    <Deck>
+      <DeckHeader
+        label="Account access"
+        tone={isSuspended ? "danger" : "ok"}
         title={isSuspended ? "Access suspended" : "Sign-in enabled"}
-        description={
+        note={
           isSuspended
             ? "Restore this account when it is safe for the user to sign in again."
-            : "Suspending blocks future sign-ins and revokes the user's active refreshable sessions."
+            : "Suspending blocks future sign-ins and revokes active refreshable sessions."
         }
       />
 
-      <form action={action} className="mt-5 space-y-4">
+      <form action={action} className="space-y-3 p-4">
         <input type="hidden" name="user_id" value={userId} />
         <input type="hidden" name="suspended" value={String(!isSuspended)} />
 
         {isSelf ? (
-          <p className="flex items-center gap-2 text-[13px] text-ink-tertiary">
-            <KeyRound className="size-3.5" />
+          <ReadOnlyNote>
+            <KeyRound
+              aria-hidden="true"
+              className="mr-1 inline size-3 align-[-2px]"
+            />
             You cannot suspend your own admin account.
-          </p>
+          </ReadOnlyNote>
         ) : readOnly ? (
-          <p className="text-[13px] text-ink-tertiary">
-            Support accounts have read-only access.
-          </p>
+          <ReadOnlyNote />
         ) : (
           <Submit
             label={isSuspended ? "Restore access" : "Suspend access"}
             tone={isSuspended ? "brand" : "danger"}
           />
         )}
-        <Notice state={state} />
+        <Result state={state} />
       </form>
-    </Panel>
+    </Deck>
   );
 }

@@ -21,7 +21,7 @@ export const metadata: Metadata = {
     "sales call AI assistant",
     "investor pitch assistant",
     "AI copilot for meetings",
-    "Whisper transcription app",
+    "on-device transcription app",
     "macOS meeting assistant",
     "Windows meeting assistant",
   ],

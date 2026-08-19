@@ -2,8 +2,18 @@
 
 import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
-import { AlertCircle, Check, Loader2, Plus } from "lucide-react";
-import { Field, Panel, SectionHeader, fieldClass } from "@/components/ui/primitives";
+import { Plus } from "lucide-react";
+import {
+  Button,
+  Deck,
+  DeckHeader,
+  FIELD,
+  Field,
+  NUM,
+  Notice,
+  ReadOnlyNote,
+} from "@/components/console/kit";
+import { cn } from "@/lib/utils";
 import { createPromoCode, togglePromoCode } from "../actions";
 import { IDLE } from "../action-state";
 
@@ -11,15 +21,16 @@ export function CreatePromoForm({ readOnly }: { readOnly: boolean }) {
   const [state, action] = useActionState(createPromoCode, IDLE);
 
   return (
-    <Panel className="p-5">
-      <SectionHeader
-        eyebrow="New code"
+    <Deck>
+      <DeckHeader
+        label="New code"
+        tone="brand"
         title="Create a promo code"
-        description="Percentage off the first subscription payment. Validation and redemption are enforced server-side."
+        note="Percentage off the first subscription payment. Validation and redemption are enforced server-side."
       />
 
-      <form action={action} className="mt-5 space-y-5">
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <form action={action} className="space-y-3 p-4">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Field label="Code" htmlFor="code" hint="A–Z, 0–9, dash, underscore">
             <input
               id="code"
@@ -28,7 +39,7 @@ export function CreatePromoForm({ readOnly }: { readOnly: boolean }) {
               placeholder="LAUNCH20"
               autoComplete="off"
               disabled={readOnly}
-              className={`${fieldClass} font-mono uppercase`}
+              className={cn(FIELD, NUM, "uppercase")}
             />
           </Field>
 
@@ -42,7 +53,7 @@ export function CreatePromoForm({ readOnly }: { readOnly: boolean }) {
               defaultValue={20}
               required
               disabled={readOnly}
-              className={`${fieldClass} tabular`}
+              className={cn(FIELD, NUM)}
             />
           </Field>
 
@@ -58,7 +69,7 @@ export function CreatePromoForm({ readOnly }: { readOnly: boolean }) {
               min={0}
               defaultValue={0}
               disabled={readOnly}
-              className={`${fieldClass} tabular`}
+              className={cn(FIELD, NUM)}
             />
           </Field>
 
@@ -68,57 +79,31 @@ export function CreatePromoForm({ readOnly }: { readOnly: boolean }) {
               name="valid_until"
               type="date"
               disabled={readOnly}
-              className={fieldClass}
+              className={cn(FIELD, NUM)}
             />
           </Field>
         </div>
 
-        <div className="flex flex-wrap items-center gap-4">
-          {readOnly ? (
-            <p className="text-[13px] text-ink-tertiary">
-              Support accounts have read-only access.
-            </p>
-          ) : (
-            <CreateButton />
-          )}
-
+        <div className="flex flex-wrap items-center gap-3">
+          {readOnly ? <ReadOnlyNote /> : <CreateButton />}
           {state.status !== "idle" ? (
-            <p
-              role="status"
-              className={`flex items-center gap-2 text-[13px] ${
-                state.status === "success" ? "text-ok" : "text-danger"
-              }`}
-            >
-              {state.status === "success" ? (
-                <Check className="size-3.5" />
-              ) : (
-                <AlertCircle className="size-3.5" />
-              )}
+            <Notice status={state.status === "success" ? "success" : "error"}>
               {state.message}
-            </p>
+            </Notice>
           ) : null}
         </div>
       </form>
-    </Panel>
+    </Deck>
   );
 }
 
 function CreateButton() {
   const { pending } = useFormStatus();
-
   return (
-    <button
-      type="submit"
-      disabled={pending}
-      className="inline-flex h-10 items-center gap-2 rounded-xl bg-brand-400 px-5 text-[13px] font-bold text-brand-fg transition-colors hover:bg-brand-300 disabled:opacity-60"
-    >
-      {pending ? (
-        <Loader2 className="size-4 animate-spin" />
-      ) : (
-        <Plus className="size-4" />
-      )}
+    <Button type="submit" disabled={pending} loading={pending}>
+      {pending ? null : <Plus aria-hidden="true" className="size-3.5" />}
       Create code
-    </button>
+    </Button>
   );
 }
 
@@ -156,17 +141,17 @@ function ToggleButton({
   const { pending } = useFormStatus();
 
   return (
-    <button
+    <Button
       type="submit"
+      tone="outline"
       disabled={pending || disabled}
-      className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-[12px] font-semibold transition-colors disabled:opacity-40 ${
-        isActive
-          ? "border-hairline bg-white/[0.04] text-ink-secondary hover:bg-white/[0.08]"
-          : "border-ok/25 bg-ok-dim text-ok hover:bg-ok/20"
-      }`}
+      loading={pending}
+      className={cn(
+        "h-7 px-2.5 text-[11.5px]",
+        !isActive && "border-ok/25 bg-ok-dim text-ok hover:bg-ok/20",
+      )}
     >
-      {pending ? <Loader2 className="size-3 animate-spin" /> : null}
       {isActive ? "Disable" : "Enable"}
-    </button>
+    </Button>
   );
 }

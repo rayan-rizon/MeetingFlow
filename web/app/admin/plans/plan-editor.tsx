@@ -2,13 +2,18 @@
 
 import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
-import { AlertCircle, Check, Loader2, Save } from "lucide-react";
+import { Save } from "lucide-react";
 import {
+  Button,
+  Chip,
+  Deck,
+  FIELD,
   Field,
-  Panel,
-  StatusPill,
-  fieldClass,
-} from "@/components/ui/primitives";
+  NUM,
+  Notice,
+  ReadOnlyNote,
+} from "@/components/console/kit";
+import { cn } from "@/lib/utils";
 import { updatePlan } from "../actions";
 import { IDLE } from "../action-state";
 
@@ -29,18 +34,10 @@ function SaveButton({ disabled }: { disabled: boolean }) {
   const { pending } = useFormStatus();
 
   return (
-    <button
-      type="submit"
-      disabled={pending || disabled}
-      className="inline-flex h-10 items-center gap-2 rounded-xl bg-brand-400 px-5 text-[13px] font-bold text-brand-fg transition-colors hover:bg-brand-300 disabled:opacity-50"
-    >
-      {pending ? (
-        <Loader2 className="size-4 animate-spin" />
-      ) : (
-        <Save className="size-4" />
-      )}
+    <Button type="submit" disabled={pending || disabled} loading={pending}>
+      {pending ? null : <Save aria-hidden="true" className="size-3.5" />}
       Save
-    </button>
+    </Button>
   );
 }
 
@@ -54,32 +51,32 @@ export function PlanEditor({
   const [state, action] = useActionState(updatePlan, IDLE);
 
   return (
-    <Panel className="p-5">
-      <form action={action} className="space-y-5">
+    <Deck>
+      <form action={action}>
         <input type="hidden" name="id" value={plan.id} />
 
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <h3 className="font-display text-lg font-bold text-ink">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline-subtle px-4 py-3">
+          <div className="flex items-center gap-2">
+            <h3 className="font-display text-[15px] font-bold tracking-tight text-ink">
               {plan.name}
             </h3>
-            <span className="font-mono text-[11px] text-ink-faint">
+            <span className={cn(NUM, "text-[10px] text-ink-faint")}>
               {plan.id}
             </span>
           </div>
-          <StatusPill tone={plan.is_active ? "ok" : "neutral"}>
+          <Chip tone={plan.is_active ? "ok" : "idle"}>
             {plan.is_active ? "Active" : "Hidden"}
-          </StatusPill>
+          </Chip>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
           <Field label="Display name" htmlFor={`${plan.id}-name`}>
             <input
               id={`${plan.id}-name`}
               name="name"
               defaultValue={plan.name}
               disabled={readOnly}
-              className={fieldClass}
+              className={FIELD}
             />
           </Field>
 
@@ -95,7 +92,7 @@ export function PlanEditor({
               min={0}
               defaultValue={plan.price_usd_cents}
               disabled={readOnly}
-              className={`${fieldClass} tabular`}
+              className={cn(FIELD, NUM)}
             />
           </Field>
 
@@ -111,7 +108,7 @@ export function PlanEditor({
               min={0}
               defaultValue={plan.price_bdt_cents}
               disabled={readOnly}
-              className={`${fieldClass} tabular`}
+              className={cn(FIELD, NUM)}
             />
           </Field>
 
@@ -126,7 +123,7 @@ export function PlanEditor({
               type="number"
               defaultValue={plan.sort_order ?? 0}
               disabled={readOnly}
-              className={`${fieldClass} tabular`}
+              className={cn(FIELD, NUM)}
             />
           </Field>
 
@@ -142,7 +139,7 @@ export function PlanEditor({
               min={-1}
               defaultValue={plan.credit_limit}
               disabled={readOnly}
-              className={`${fieldClass} tabular`}
+              className={cn(FIELD, NUM)}
             />
           </Field>
 
@@ -158,7 +155,7 @@ export function PlanEditor({
               min={-1}
               defaultValue={plan.credit_limit_bdt ?? plan.credit_limit}
               disabled={readOnly}
-              className={`${fieldClass} tabular`}
+              className={cn(FIELD, NUM)}
             />
           </Field>
 
@@ -170,7 +167,7 @@ export function PlanEditor({
               min={0}
               defaultValue={plan.usage_limit_minutes}
               disabled={readOnly}
-              className={`${fieldClass} tabular`}
+              className={cn(FIELD, NUM)}
             />
           </Field>
 
@@ -186,53 +183,36 @@ export function PlanEditor({
               min={0}
               defaultValue={plan.max_rpm ?? 0}
               disabled={readOnly}
-              className={`${fieldClass} tabular`}
+              className={cn(FIELD, NUM)}
             />
           </Field>
 
           <Field label="Visibility" htmlFor={`${plan.id}-active`}>
-            <label className="flex h-[46px] items-center gap-2.5 rounded-xl border border-hairline bg-white/[0.03] px-4">
+            <label className="flex h-9 items-center gap-2.5 rounded-lg border border-hairline bg-white/[0.03] px-2.5">
               <input
                 id={`${plan.id}-active`}
                 name="is_active"
                 type="checkbox"
                 defaultChecked={plan.is_active ?? false}
                 disabled={readOnly}
-                className="size-4 accent-[var(--color-brand-400)]"
+                className="size-3.5 accent-[var(--color-brand-400)]"
               />
-              <span className="text-[13px] text-ink-secondary">
+              <span className="text-[12.5px] text-ink-secondary">
                 Show on pricing
               </span>
             </label>
           </Field>
         </div>
 
-        <div className="flex flex-wrap items-center gap-4 border-t border-hairline-subtle pt-5">
-          {readOnly ? (
-            <p className="text-[13px] text-ink-tertiary">
-              Support accounts have read-only access.
-            </p>
-          ) : (
-            <SaveButton disabled={readOnly} />
-          )}
-
+        <div className="flex flex-wrap items-center gap-3 border-t border-hairline-subtle px-4 py-3">
+          {readOnly ? <ReadOnlyNote /> : <SaveButton disabled={readOnly} />}
           {state.status !== "idle" ? (
-            <p
-              role="status"
-              className={`flex items-center gap-2 text-[13px] ${
-                state.status === "success" ? "text-ok" : "text-danger"
-              }`}
-            >
-              {state.status === "success" ? (
-                <Check className="size-3.5" />
-              ) : (
-                <AlertCircle className="size-3.5" />
-              )}
+            <Notice status={state.status === "success" ? "success" : "error"}>
               {state.message}
-            </p>
+            </Notice>
           ) : null}
         </div>
       </form>
-    </Panel>
+    </Deck>
   );
 }

@@ -1,0 +1,998 @@
+import Link from "next/link";
+import type { LucideIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import { cn } from "@/lib/utils";
+
+/**
+ * Dense console vocabulary, shared by the admin panel and the account screens.
+ *
+ * Both surfaces answer the same shape of question — "what is my state, and what
+ * is it costing" — so both optimise for figures per screen:
+ * hairline rules instead of gaps between cards, mono tabular numerals so
+ * columns never jitter, 10px micro labels, and colour reserved strictly for
+ * signal. Brand amber marks *emphasis*; ok/warn/danger mark *state*. Nothing
+ * here is coloured for decoration.
+ *
+ * Everything resolves to the product's own tokens, so the same components read
+ * as Meeting Flow on the customer side and as an operations console on the
+ * staff side without a second palette.
+ *
+ * Everything in this file renders on the server. Hover affordances are pure
+ * CSS (`group/tip`), so a dense panel full of tooltips still ships zero
+ * client JavaScript.
+ */
+
+/* ── Type scale ───────────────────────────────────────────────────────────── */
+
+/** Every number in the admin area. Tabular so columns of figures align. */
+export const NUM = "font-mono tabular-nums tracking-tight";
+
+/** Meta label: the small-caps rule above a value. */
+export const MICRO =
+  "font-mono text-[10px] font-semibold uppercase tracking-[0.16em]";
+
+/** Panel/card title — legible on its own, distinct from a MICRO label. */
+export const TITLE = "text-[13px] font-semibold tracking-tight text-ink";
+
+export const MUTED = "text-ink-tertiary";
+
+/* ── Surfaces ─────────────────────────────────────────────────────────────── */
+
+/**
+ * The console surface. Flatter and squarer than the product's `mf-panel` —
+ * rounded-2xl cards floating on a page read as marketing; an operations screen
+ * should read as one continuous instrument face.
+ */
+export const DECK =
+  "rounded-xl border border-hairline-subtle bg-surface-raised";
+
+/** Inset surface inside a DECK — a meter track, a nested figure. */
+export const WELL = "bg-white/[0.035]";
+
+export function Deck({
+  className,
+  children,
+  ...props
+}: React.ComponentPropsWithoutRef<"section">) {
+  return (
+    <section className={cn(DECK, className)} {...props}>
+      {children}
+    </section>
+  );
+}
+
+/**
+ * The hairline-ruled row that names a deck and parks its controls. Pages kept
+ * hand-rolling this and drifting on padding, so it lives here.
+ */
+export function DeckHeader({
+  label,
+  title,
+  note,
+  tone = "idle",
+  children,
+  className,
+}: {
+  label?: string;
+  title?: string;
+  note?: ReactNode;
+  tone?: SignalTone;
+  children?: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      className={cn(
+        "flex items-start justify-between gap-3 border-b border-hairline-subtle px-4 py-3",
+        className,
+      )}
+    >
+      <div className="min-w-0">
+        {label ? <SectionLabel tone={tone}>{label}</SectionLabel> : null}
+        {title ? <p className={cn(TITLE, label && "mt-1.5")}>{title}</p> : null}
+        {note ? (
+          <p className="mt-0.5 text-[11px] leading-snug text-ink-tertiary">
+            {note}
+          </p>
+        ) : null}
+      </div>
+      {children ? (
+        <div className="flex shrink-0 items-center gap-1.5">{children}</div>
+      ) : null}
+    </div>
+  );
+}
+
+/* ── Signal language ──────────────────────────────────────────────────────── */
+
+export type SignalTone = "ok" | "warn" | "danger" | "info" | "brand" | "idle";
+
+export const SIGNAL_BG: Record<SignalTone, string> = {
+  ok: "bg-ok",
+  warn: "bg-warn",
+  danger: "bg-danger",
+  info: "bg-info",
+  brand: "bg-brand-400",
+  idle: "bg-ink-faint",
+};
+
+export const SIGNAL_TEXT: Record<SignalTone, string> = {
+  ok: "text-ok",
+  warn: "text-warn",
+  danger: "text-danger",
+  info: "text-info",
+  brand: "text-brand-300",
+  idle: "text-ink-tertiary",
+};
+
+const CHIP_TONE: Record<SignalTone, string> = {
+  ok: "border-ok/25 bg-ok-dim text-ok",
+  warn: "border-warn/25 bg-warn-dim text-warn",
+  danger: "border-danger/25 bg-danger-dim text-danger",
+  info: "border-info/25 bg-info-dim text-info",
+  brand: "border-brand-400/30 bg-brand-400/10 text-brand-300",
+  idle: "border-hairline bg-white/[0.04] text-ink-tertiary",
+};
+
+/**
+ * Dense status chip for table rows and list items. The product's `StatusPill`
+ * uses 0.12em tracking at 10px, which turns a four-letter word like "FREE" into
+ * an oversized lozenge inside a 28px row; this is the same weight, tighter.
+ */
+export function Chip({
+  tone = "idle",
+  className,
+  children,
+}: {
+  tone?: SignalTone;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1 rounded-full border px-2 py-px font-mono text-[10px] font-semibold uppercase leading-[1.5] tracking-wide",
+        CHIP_TONE[tone],
+        className,
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+/** Section heading with the short signal rule that marks admin sections. */
+export function SectionLabel({
+  tone = "idle",
+  className,
+  children,
+}: {
+  tone?: SignalTone;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <h3
+      className={cn(MICRO, "flex items-center gap-1.5 leading-none", MUTED, className)}
+    >
+      <span
+        aria-hidden="true"
+        className={cn("h-px w-3.5 shrink-0 rounded-full", SIGNAL_BG[tone])}
+      />
+      <span className="leading-none">{children}</span>
+    </h3>
+  );
+}
+
+/** Pulsing dot. Reserved for values that genuinely move on their own. */
+export function LiveDot({ tone = "ok" }: { tone?: SignalTone }) {
+  return (
+    <span aria-hidden="true" className="relative flex size-1.5 shrink-0">
+      <span
+        className={cn(
+          "absolute inline-flex size-full animate-ping rounded-full opacity-70",
+          SIGNAL_BG[tone],
+        )}
+      />
+      <span className={cn("relative inline-flex size-1.5 rounded-full", SIGNAL_BG[tone])} />
+    </span>
+  );
+}
+
+/* ── Tooltip ──────────────────────────────────────────────────────────────── */
+
+/**
+ * Re-exported so every admin screen keeps importing one module. It lives in
+ * its own file because it is the only client component in this kit — see the
+ * note there for why a CSS-only tooltip could not work on this panel.
+ */
+import { Tip } from "./tip";
+
+export { Tip };
+
+/* ── Delta ────────────────────────────────────────────────────────────────── */
+
+/**
+ * Period-over-period change.
+ *
+ * `invert` flips which direction is good — spend going up is not a win, and a
+ * panel that paints rising costs green is worse than one that shows no delta at
+ * all. There is deliberately no delta when the previous period was zero and the
+ * current one is not: "+∞%" is noise, so it reads "new".
+ */
+export function Delta({
+  value,
+  previous,
+  invert = false,
+  className,
+}: {
+  value: number | null | undefined;
+  previous: number | null | undefined;
+  invert?: boolean;
+  className?: string;
+}) {
+  const now = Number(value ?? 0);
+  const before = Number(previous ?? 0);
+
+  if (!before) {
+    return now > 0 ? (
+      <span className={cn(MICRO, "text-brand-300", className)}>new</span>
+    ) : (
+      <span className={cn(MICRO, MUTED, className)}>—</span>
+    );
+  }
+
+  const change = Math.round(((now - before) / before) * 100);
+  if (change === 0) {
+    return <span className={cn(MICRO, MUTED, className)}>flat</span>;
+  }
+
+  const good = invert ? change < 0 : change > 0;
+  return (
+    <span
+      className={cn(
+        NUM,
+        "inline-flex items-center gap-0.5 text-[11px] font-semibold",
+        good ? "text-ok" : "text-danger",
+        className,
+      )}
+    >
+      <span aria-hidden="true">{change > 0 ? "▲" : "▼"}</span>
+      {Math.abs(change)}%
+    </span>
+  );
+}
+
+/* ── Instrument rail ──────────────────────────────────────────────────────── */
+
+/**
+ * The signature element: KPIs as hairline-divided cells of one continuous
+ * instrument face, rather than a row of separately floating cards.
+ *
+ * A grid of cards spends roughly a third of its width on gaps and borders. At
+ * eight headline figures that is the difference between two crowded rows and
+ * one legible strip, and the shared baseline makes the values comparable at a
+ * glance in a way detached cards never are.
+ */
+export function Rail({
+  className,
+  children,
+}: {
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      className={cn(
+        DECK,
+        "grid grid-cols-2 overflow-hidden divide-x divide-y divide-hairline-subtle sm:grid-cols-3 lg:grid-cols-4",
+        className,
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
+export function RailCell({
+  label,
+  value,
+  unit,
+  sub,
+  delta,
+  spark,
+  tone,
+  live = false,
+  tip,
+  className,
+}: {
+  label: string;
+  value: ReactNode;
+  unit?: string;
+  sub?: ReactNode;
+  delta?: ReactNode;
+  spark?: ReactNode;
+  /** Colours the value itself. Use only when the number is a state. */
+  tone?: SignalTone;
+  live?: boolean;
+  tip?: ReactNode;
+  className?: string;
+}) {
+  const head = (
+    <div className="flex items-center gap-1.5">
+      {live ? <LiveDot /> : null}
+      <span className={cn(MICRO, MUTED, "truncate")}>{label}</span>
+    </div>
+  );
+
+  return (
+    <div
+      className={cn(
+        "relative min-w-0 px-4 py-3 transition-colors duration-200 hover:bg-white/[0.025]",
+        className,
+      )}
+    >
+      {tip ? <Tip content={tip}>{head}</Tip> : head}
+
+      <p className="mt-2 flex items-baseline gap-1.5">
+        <span
+          className={cn(
+            NUM,
+            "text-[22px] font-semibold leading-none",
+            tone ? SIGNAL_TEXT[tone] : "text-ink",
+          )}
+        >
+          {value}
+        </span>
+        {unit ? (
+          <span className="text-[11px] font-medium text-ink-tertiary">{unit}</span>
+        ) : null}
+        {delta}
+      </p>
+
+      {spark ? <div className="mt-2.5">{spark}</div> : null}
+
+      {sub ? (
+        <p className={cn(MICRO, MUTED, "mt-2 truncate normal-case tracking-[0.04em]")}>
+          {sub}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/* ── Meter ────────────────────────────────────────────────────────────────── */
+
+/**
+ * Horizontal bar with the label riding *inside* the track — the densest way to
+ * carry "name + share + exact value" on one line, and the reason composition
+ * panels here fit eight rows where a label-above-bar layout fits four.
+ */
+export function Meter({
+  label,
+  pct,
+  value,
+  tone = "brand",
+  trailing,
+  className,
+}: {
+  label: ReactNode;
+  pct: number;
+  value: ReactNode;
+  tone?: SignalTone;
+  trailing?: ReactNode;
+  className?: string;
+}) {
+  const width = Math.max(0, Math.min(100, Number.isFinite(pct) ? pct : 0));
+
+  return (
+    <div className={cn("flex items-center gap-2.5", className)}>
+      <div className={cn("relative h-8 flex-1 overflow-hidden rounded-md", WELL)}>
+        <div
+          className={cn(
+            "mf-grow absolute inset-y-0 left-0 rounded-md opacity-25",
+            SIGNAL_BG[tone],
+          )}
+          style={{ width: `${width}%` }}
+        />
+        <div className="relative flex h-full items-center justify-between gap-2 px-2.5">
+          <span className="truncate text-[11px] font-semibold text-ink">
+            {label}
+          </span>
+          {trailing}
+        </div>
+      </div>
+      <span
+        className={cn(NUM, "w-14 shrink-0 text-right text-[13px] font-semibold text-ink")}
+      >
+        {value}
+      </span>
+    </div>
+  );
+}
+
+/* ── Funnel ───────────────────────────────────────────────────────────────── */
+
+/**
+ * One rung of an activation funnel.
+ *
+ * Carries the drop *from the previous rung*, not just share-of-top. A
+ * share-only bar hides that a step lost 90% of everyone who reached it, which
+ * is the single number that tells an operator where to spend their week.
+ */
+export function FunnelRung({
+  label,
+  users,
+  share,
+  drop,
+  worst = false,
+  first = false,
+}: {
+  label: string;
+  users: number;
+  share: number;
+  drop: number | null;
+  worst?: boolean;
+  first?: boolean;
+}) {
+  return (
+    <div>
+      {drop !== null && drop > 0 ? (
+        <div className="flex items-center gap-1.5 pb-1 pl-1">
+          <span
+            aria-hidden="true"
+            className="h-2.5 w-px bg-hairline-strong"
+          />
+          <span className={cn(MICRO, worst ? "text-danger" : MUTED)}>
+            −{drop}% drop{worst ? " · biggest leak" : ""}
+          </span>
+        </div>
+      ) : null}
+
+      <div className="flex items-center gap-2.5">
+        <div className={cn("relative h-8 flex-1 overflow-hidden rounded-md", WELL)}>
+          <div
+            className={cn(
+              "mf-grow absolute inset-y-0 left-0 rounded-md",
+              worst ? "bg-danger/20" : "bg-brand-400/20",
+            )}
+            style={{ width: `${Math.max(share, 2)}%` }}
+          />
+          <div className="relative flex h-full items-center justify-between gap-2 px-2.5">
+            <span className="truncate text-[11px] font-semibold text-ink">
+              {label}
+            </span>
+            <span className={cn(NUM, "shrink-0 text-[10px] font-semibold", MUTED)}>
+              {share.toFixed(0)}%
+            </span>
+          </div>
+        </div>
+        <div className="w-12 shrink-0 text-right">
+          <p className={cn(NUM, "text-[13px] font-semibold leading-none text-ink")}>
+            {users.toLocaleString()}
+          </p>
+          {!first ? (
+            // "−0%" reads as a measurement that came out to zero rather than
+            // as "nobody dropped here", which is what it actually means.
+            <p className={cn(MICRO, MUTED, "mt-1 leading-none")}>
+              {drop === null ? "—" : drop === 0 ? "held" : `−${drop}%`}
+            </p>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ── Attention row ────────────────────────────────────────────────────────── */
+
+/**
+ * One "this needs a human" line. Always a link: an alert nobody can act on is
+ * just decoration, so the queue only ever contains things with a destination.
+ */
+export function AttentionRow({
+  tone = "warn",
+  count,
+  label,
+  detail,
+  href,
+}: {
+  tone?: SignalTone;
+  /** Omit when the row is about one named thing rather than a quantity. */
+  count?: number;
+  label: string;
+  detail: string;
+  href: string;
+}) {
+  return (
+    <Link
+      href={href}
+      className="group flex items-start gap-2.5 rounded-lg px-2.5 py-2 transition-colors hover:bg-white/[0.03]"
+    >
+      <span
+        aria-hidden="true"
+        className={cn("mt-1 h-6 w-0.5 shrink-0 rounded-full", SIGNAL_BG[tone])}
+      />
+      <span className="min-w-0 flex-1">
+        <span className="flex items-baseline gap-1.5">
+          {count === undefined ? null : (
+            <span className={cn(NUM, "text-[15px] font-semibold text-ink")}>
+              {count.toLocaleString()}
+            </span>
+          )}
+          <span
+            className={cn(
+              "truncate font-semibold leading-tight",
+              count === undefined
+                ? "text-[13px] text-ink"
+                : "text-[12px] text-ink-secondary",
+            )}
+          >
+            {label}
+          </span>
+        </span>
+        <span className="mt-0.5 block truncate text-[11px] leading-snug text-ink-tertiary">
+          {detail}
+        </span>
+      </span>
+      <span
+        aria-hidden="true"
+        className="mt-1 shrink-0 text-ink-faint transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-ink-tertiary"
+      >
+        ›
+      </span>
+    </Link>
+  );
+}
+
+/* ── Empty state ──────────────────────────────────────────────────────────── */
+
+/**
+ * Honest empty state. A panel must never let "no data yet" read as "this panel
+ * is broken", so this always says what would appear here and what has to happen
+ * first.
+ */
+export function Blank({
+  icon: Icon,
+  title,
+  children,
+  className,
+}: {
+  icon?: LucideIcon;
+  title?: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      className={cn(
+        "flex flex-col items-center gap-1.5 px-6 py-10 text-center",
+        className,
+      )}
+    >
+      {Icon ? (
+        <Icon className="size-5 text-ink-faint" strokeWidth={1.75} aria-hidden="true" />
+      ) : null}
+      {title ? (
+        <p className="text-[12px] font-semibold text-ink-secondary">{title}</p>
+      ) : null}
+      <p className="max-w-xs text-[11px] leading-relaxed text-ink-faint">
+        {children}
+      </p>
+    </div>
+  );
+}
+
+/* ── Dense table ──────────────────────────────────────────────────────────── */
+
+export function Grid({
+  columns,
+  children,
+  className,
+  minWidth = 640,
+}: {
+  columns: {
+    key: string;
+    label: string;
+    align?: "left" | "right";
+    className?: string;
+  }[];
+  children: ReactNode;
+  className?: string;
+  minWidth?: number;
+}) {
+  return (
+    <div className={cn("overflow-x-auto", className)}>
+      <table
+        className="w-full border-collapse text-left"
+        style={{ minWidth: `${minWidth}px` }}
+      >
+        <thead>
+          <tr className="border-b border-hairline-subtle">
+            {columns.map((col) => (
+              <th
+                key={col.key}
+                scope="col"
+                className={cn(
+                  MICRO,
+                  MUTED,
+                  "px-3 py-2 font-semibold",
+                  col.align === "right" && "text-right",
+                  col.className,
+                )}
+              >
+                {col.label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-hairline-subtle">{children}</tbody>
+      </table>
+    </div>
+  );
+}
+
+export function Cell({
+  align,
+  className,
+  children,
+  ...props
+}: React.ComponentPropsWithoutRef<"td"> & { align?: "left" | "right" }) {
+  return (
+    <td
+      className={cn(
+        "px-3 py-2 text-[12px] text-ink-secondary",
+        align === "right" && "text-right",
+        className,
+      )}
+      {...props}
+    >
+      {children}
+    </td>
+  );
+}
+
+/** Table row with the standard hover. */
+export function Row({
+  className,
+  children,
+  ...props
+}: React.ComponentPropsWithoutRef<"tr">) {
+  return (
+    <tr
+      className={cn("transition-colors hover:bg-white/[0.02]", className)}
+      {...props}
+    >
+      {children}
+    </tr>
+  );
+}
+
+/* ── Page header ──────────────────────────────────────────────────────────── */
+
+export function PageHead({
+  eyebrow,
+  title,
+  description,
+  children,
+}: {
+  eyebrow?: string;
+  title: string;
+  description?: string;
+  children?: ReactNode;
+}) {
+  return (
+    <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <div className="min-w-0">
+        {eyebrow ? <SectionLabel tone="brand">{eyebrow}</SectionLabel> : null}
+        <h1 className="mt-2 font-display text-[26px] font-bold leading-none tracking-tight text-ink">
+          {title}
+        </h1>
+        {description ? (
+          <p className="mt-2 max-w-2xl text-[12px] leading-relaxed text-ink-tertiary">
+            {description}
+          </p>
+        ) : null}
+      </div>
+      {children ? (
+        <div className="flex shrink-0 items-center gap-2">{children}</div>
+      ) : null}
+    </header>
+  );
+}
+
+/* ── Window selector ──────────────────────────────────────────────────────── */
+
+/**
+ * Segmented 7/30/90-day control. A set of links rather than a `<select>`, so
+ * the whole panel stays a server component and each window is a shareable URL.
+ */
+export function WindowPicker({
+  days,
+  basePath,
+  options = [7, 30, 90],
+}: {
+  days: number;
+  basePath: string;
+  options?: number[];
+}) {
+  return (
+    <div
+      className={cn(
+        "inline-flex items-center gap-0.5 rounded-lg border border-hairline-subtle bg-surface-sunken p-0.5",
+      )}
+      role="group"
+      aria-label="Reporting window"
+    >
+      {options.map((option) => {
+        const active = option === days;
+        return (
+          <Link
+            key={option}
+            href={option === 30 ? basePath : `${basePath}?days=${option}`}
+            aria-current={active ? "true" : undefined}
+            className={cn(
+              MICRO,
+              "rounded-md px-2.5 py-1.5 transition-colors",
+              active
+                ? "bg-white/[0.07] text-ink"
+                : "text-ink-tertiary hover:text-ink-secondary",
+            )}
+          >
+            {option}d
+          </Link>
+        );
+      })}
+    </div>
+  );
+}
+
+/* ── Forms ────────────────────────────────────────────────────────────────── */
+
+/**
+ * Control sizing for both panels. Sized so a whole editor fits beside a table
+ * rather than to the proportions of a signup form.
+ */
+export const FIELD =
+  "h-9 w-full rounded-lg border border-hairline bg-white/[0.03] px-2.5 text-[12.5px] text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-brand-400/50 focus:bg-white/[0.05] disabled:cursor-not-allowed disabled:opacity-60";
+
+export function Field({
+  label,
+  hint,
+  htmlFor,
+  children,
+  className,
+}: {
+  label: string;
+  hint?: string;
+  htmlFor?: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={cn("space-y-1.5", className)}>
+      <label htmlFor={htmlFor} className={cn(MICRO, MUTED, "block")}>
+        {label}
+      </label>
+      {children}
+      {hint ? (
+        <p className="text-[11px] leading-snug text-ink-faint">{hint}</p>
+      ) : null}
+    </div>
+  );
+}
+
+const BUTTON_TONE = {
+  brand: "bg-brand-400 text-brand-fg hover:bg-brand-300",
+  outline:
+    "border border-hairline bg-white/[0.04] text-ink hover:bg-white/[0.08]",
+  danger:
+    "border border-danger/30 bg-danger-dim text-danger hover:bg-danger/20",
+} as const;
+
+/**
+ * Admin-scoped button. The product's primary button is a 44px brand-amber pill
+ * sized for a landing page; these sit inside dense panels, so they keep the
+ * brand fill but drop to the panel's own scale.
+ */
+export function Button({
+  tone = "brand",
+  loading,
+  className,
+  children,
+  ...props
+}: React.ComponentPropsWithoutRef<"button"> & {
+  tone?: keyof typeof BUTTON_TONE;
+  loading?: boolean;
+}) {
+  return (
+    <button
+      className={cn(
+        "inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-3.5 text-[12.5px] font-semibold transition-colors active:scale-[0.98] disabled:pointer-events-none disabled:opacity-60",
+        BUTTON_TONE[tone],
+        className,
+      )}
+      {...props}
+    >
+      {loading ? (
+        <span
+          aria-hidden="true"
+          className="size-3.5 animate-spin rounded-full border-[1.5px] border-current border-t-transparent"
+        />
+      ) : null}
+      {children}
+    </button>
+  );
+}
+
+/** Inline result of a server action. */
+export function Notice({
+  status,
+  children,
+}: {
+  status: "success" | "error";
+  children: ReactNode;
+}) {
+  return (
+    <p
+      role="status"
+      className={cn(
+        "flex items-start gap-1.5 text-[11.5px] leading-snug",
+        status === "success" ? "text-ok" : "text-danger",
+      )}
+    >
+      <span aria-hidden="true" className="mt-px shrink-0">
+        {status === "success" ? "✓" : "!"}
+      </span>
+      {children}
+    </p>
+  );
+}
+
+/** The line a support-role viewer sees where a control would be. */
+export function ReadOnlyNote({ children }: { children?: ReactNode }) {
+  return (
+    <p className={cn(MICRO, MUTED, "normal-case tracking-[0.04em]")}>
+      {children ?? "Support accounts have read-only access."}
+    </p>
+  );
+}
+
+/* ── Pagination ───────────────────────────────────────────────────────────── */
+
+/**
+ * Footer pager for the long tables. Lived twice, hand-rolled, in the sessions
+ * and users pages; the two had already drifted apart on disabled styling.
+ */
+export function Pagination({
+  page,
+  pageCount,
+  hrefFor,
+  total,
+  unit = "rows",
+}: {
+  page: number;
+  pageCount: number;
+  hrefFor: (page: number) => string;
+  total?: number;
+  unit?: string;
+}) {
+  if (pageCount <= 1) return null;
+
+  const step = (target: number, label: string, glyph: string) => {
+    const disabled = target < 1 || target > pageCount;
+    const base =
+      "grid size-7 place-items-center rounded-md border border-hairline bg-white/[0.03] text-[13px] text-ink-secondary transition-colors";
+
+    return disabled ? (
+      <span
+        aria-disabled="true"
+        aria-label={label}
+        className={cn(base, "pointer-events-none opacity-40")}
+      >
+        {glyph}
+      </span>
+    ) : (
+      <Link
+        href={hrefFor(target)}
+        aria-label={label}
+        className={cn(base, "hover:bg-white/[0.08] hover:text-ink")}
+      >
+        {glyph}
+      </Link>
+    );
+  };
+
+  return (
+    <div className="flex items-center justify-between gap-3 border-t border-hairline-subtle px-4 py-2.5">
+      <p className={cn(MICRO, MUTED)}>
+        Page <span className={NUM}>{page}</span> of{" "}
+        <span className={NUM}>{pageCount}</span>
+        {total !== undefined ? (
+          <>
+            {" · "}
+            <span className={NUM}>{total.toLocaleString()}</span> {unit}
+          </>
+        ) : null}
+      </p>
+      <div className="flex items-center gap-1.5">
+        {step(page - 1, "Previous page", "‹")}
+        {step(page + 1, "Next page", "›")}
+      </div>
+    </div>
+  );
+}
+
+/* ── Formatting ───────────────────────────────────────────────────────────── */
+
+/** Money, from cents, without trailing `.00` on whole dollars. */
+export function money(cents: number): string {
+  const dollars = Number(cents ?? 0) / 100;
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: Number.isInteger(dollars) ? 0 : 2,
+    maximumFractionDigits: 2,
+  }).format(dollars);
+}
+
+/**
+ * Sub-dollar USD amounts, which most COGS figures are. `$0.00` is useless on a
+ * cost panel, so anything under a cent keeps enough precision to stay non-zero.
+ */
+export function cost(usd: number): string {
+  const value = Number(usd ?? 0);
+  if (value === 0) return "$0";
+  if (value < 0.01) return `$${value.toFixed(4)}`;
+  if (value < 10) return `$${value.toFixed(3)}`;
+  return `$${value.toFixed(2)}`;
+}
+
+export function num(value: number, decimals = 0): string {
+  return Number(value ?? 0).toLocaleString("en-US", {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  });
+}
+
+/** Thousands/millions shorthand for figures that only need magnitude. */
+export function compact(value: number): string {
+  const n = Number(value ?? 0);
+  if (Math.abs(n) < 1000) return n.toLocaleString();
+  return new Intl.NumberFormat("en-US", {
+    notation: "compact",
+    maximumFractionDigits: 1,
+  }).format(n);
+}
+
+export function pct(value: number | null | undefined, decimals = 0): string {
+  if (value === null || value === undefined || !Number.isFinite(Number(value))) {
+    return "—";
+  }
+  return `${Number(value).toFixed(decimals)}%`;
+}
+
+export function ago(iso: string | null | undefined): string {
+  if (!iso) return "never";
+  const then = new Date(iso).getTime();
+  if (Number.isNaN(then)) return "never";
+
+  const seconds = Math.round((Date.now() - then) / 1000);
+  if (seconds < 60) return "just now";
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.round(hours / 24);
+  if (days < 30) return `${days}d ago`;
+  const months = Math.round(days / 30);
+  if (months < 12) return `${months}mo ago`;
+  return `${Math.round(months / 12)}y ago`;
+}
+
+export function shortDate(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}

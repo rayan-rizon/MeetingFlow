@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { SectionHeader } from "@/components/ui/primitives";
+import { PageHead } from "@/components/console/kit";
 import { getAccountSnapshot } from "@/lib/account";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -41,8 +41,8 @@ export default async function SetupPage() {
   const profile: ContextProfile = { ...EMPTY, ...(data ?? {}) };
 
   return (
-    <div className="space-y-6">
-      <SectionHeader
+    <div className="mf-stagger space-y-4">
+      <PageHead
         eyebrow="Configuration"
         title="Context profile"
         description="Everything the assistant knows about you before a meeting starts. The desktop app pulls this profile at the start of each session."

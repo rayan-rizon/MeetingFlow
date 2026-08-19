@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
   ArrowUpRight,
+  Check,
   History,
   MessageSquareText,
   MonitorDown,
@@ -11,17 +12,16 @@ import {
   Timer,
   Zap,
 } from "lucide-react";
+import { AllowanceGauge } from "@/components/app/allowance-gauge";
 import {
   Card,
   EmptyState,
-  Meter,
   Panel,
   SectionHeader,
-  StatTile,
   StatusPill,
 } from "@/components/ui/primitives";
-import { AppleIcon, WindowsIcon } from "@/components/ui/platform-icons";
 import {
+  assistedMinutes,
   displayName,
   formatDate,
   formatRelative,
@@ -30,7 +30,7 @@ import {
   type SessionRow,
 } from "@/lib/account";
 import { createClient } from "@/lib/supabase/server";
-import { getReleases } from "@/lib/downloads";
+import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {
   title: "Overview",
@@ -44,55 +44,128 @@ export default async function DashboardOverviewPage() {
   const { user, plan, subscription, usage, currency, packCredits } = snapshot;
   const supabase = await createClient();
 
-  const { data: sessionRows } = await supabase
-    .from("user_sessions")
-    .select(
-      "id,meeting_type,question_count,duration_minutes,started_at,ended_at,created_at,summary",
-    )
-    .eq("user_id", user.id)
-    .order("created_at", { ascending: false })
-    .limit(5);
+  const [{ data: sessionRows, count: sessionCount }, { count: profileCount }] =
+    await Promise.all([
+      supabase
+        .from("user_sessions")
+        .select(
+          "id,meeting_type,question_count,duration_minutes,started_at,ended_at,created_at,summary",
+          { count: "exact" },
+        )
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: false })
+        .limit(5),
+      supabase
+        .from("user_setup_profiles")
+        .select("user_id", { count: "exact", head: true })
+        .eq("user_id", user.id),
+    ]);
 
   const sessions = (sessionRows ?? []) as SessionRow[];
-  const releases = getReleases();
 
   const creditsUsed = usage?.total_credits ?? 0;
   const requests = usage?.total_requests ?? 0;
-  const creditLimit = currency === "BDT"
-    ? (plan?.credit_limit_bdt ?? plan?.credit_limit ?? 0)
-    : (plan?.credit_limit ?? 0);
+  const creditLimit =
+    currency === "BDT"
+      ? (plan?.credit_limit_bdt ?? plan?.credit_limit ?? 0)
+      : (plan?.credit_limit ?? 0);
 
   const creditsLeft =
-    creditLimit < 0 ? Infinity : Math.max(creditLimit - creditsUsed, 0) + packCredits;
-  const nearLimit = creditLimit > 0 && creditsUsed / creditLimit >= 0.8;
-  const assistedMinutesLeft = Number.isFinite(creditsLeft)
-    ? Math.floor(creditsLeft / 17)
-    : null;
+    creditLimit < 0
+      ? Infinity
+      : Math.max(creditLimit - creditsUsed, 0) + packCredits;
+  const usedShare = creditLimit > 0 ? creditsUsed / creditLimit : 0;
+  const nearLimit = creditLimit > 0 && usedShare >= 0.8;
+  const minutesLeft = assistedMinutes(creditsLeft);
 
+  const totalSessions = sessionCount ?? 0;
   const totalMeetingMinutes = sessions.reduce(
     (sum, s) => sum + (s.duration_minutes ?? 0),
     0,
   );
 
+  /* ── Activation state ──────────────────────────────────────────────────
+     A brand-new account has nothing to report, so reporting it in four
+     zeroed tiles wastes the screen at exactly the moment the customer most
+     needs telling what to do. These three steps drive the layout below, and
+     the whole band disappears once they are done. */
+  const hasProfile = (profileCount ?? 0) > 0;
+  const hasSession = totalSessions > 0;
+  const hasUsage = requests > 0 || creditsUsed > 0;
+  // Sessions can only be produced by the desktop app, so either signal proves
+  // it is installed — there is nothing else to detect it with.
+  const hasApp = hasSession || hasUsage;
+
+  const steps: {
+    key: string;
+    done: boolean;
+    href: string | null;
+    icon: React.ComponentType<{ className?: string }>;
+    title: string;
+    body: string;
+  }[] = [
+    {
+      key: "app",
+      done: hasApp,
+      href: "/download",
+      icon: MonitorDown,
+      title: "Install the desktop app",
+      body: "The assistant runs natively on macOS and Windows.",
+    },
+    {
+      key: "profile",
+      done: hasProfile,
+      href: "/dashboard/setup",
+      icon: SlidersHorizontal,
+      title: "Build your context profile",
+      body: "Your resume, role and job description shape every answer.",
+    },
+    {
+      key: "meeting",
+      done: hasSession,
+      // No href: this one is done in the desktop app, not on the web. Linking
+      // it to /download would be the third install prompt on one screen.
+      href: null,
+      icon: MessageSquareText,
+      title: "Run your first meeting",
+      body: "Start a session in the app; the summary lands here.",
+    },
+  ];
+
+  const doneCount = steps.filter((step) => step.done).length;
+
+  /*
+   * Shown to new accounts only.
+   *
+   * Gating on "all three steps done" meant a long-standing customer who never
+   * filled in a context profile kept being shown a getting-started checklist
+   * for the rest of their life. The test is instead whether the account has
+   * ever actually used the product — a completed meeting, or any request at
+   * all. Past that point it is not getting started, whatever is still
+   * unticked, and the profile nudge moves to the aside where it does not imply
+   * the product is unfinished.
+   */
+  const showGettingStarted = !hasSession && !hasUsage;
+
   return (
-    <div className="space-y-8">
+    <div className="mf-stagger space-y-6">
       {/* ── Header ──────────────────────────────────────────────────────── */}
       <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="mf-eyebrow">
-            {new Date().toLocaleDateString("en-US", {
-              weekday: "long",
-              month: "long",
-              day: "numeric",
-            })}
+            {subscription?.current_period_end
+              ? `Resets ${formatDate(subscription.current_period_end)}`
+              : "Resets each billing period"}
           </p>
           <h1 className="mt-2 font-display text-3xl font-bold tracking-tight text-ink">
             Welcome back, {displayName(user).split(" ")[0]}
           </h1>
           <p className="mt-1.5 text-sm text-ink-secondary">
-            {subscription?.current_period_end
-              ? `Your ${plan?.name ?? "Free"} allowance resets ${formatDate(subscription.current_period_end)}.`
-              : "Your allowance resets at the start of each billing period."}
+            {hasSession
+              ? `You have run ${totalSessions.toLocaleString()} ${totalSessions === 1 ? "meeting" : "meetings"} with Meeting Flow.`
+              : hasUsage
+                ? "Your allowance and recent activity are below."
+                : "A couple of things left before your first assisted meeting."}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -103,97 +176,185 @@ export default async function DashboardOverviewPage() {
         </div>
       </div>
 
-      {/* ── At a glance ─────────────────────────────────────────────────── */}
-      <section
-        aria-label="Usage at a glance"
-        className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
-      >
-        <StatTile
-          label="Credits left"
-          value={creditLimit < 0 ? "∞" : Math.round(creditsLeft).toLocaleString()}
-          unit={creditLimit < 0 ? undefined : `of ${creditLimit.toLocaleString()}`}
-          icon={Zap}
-          hint={nearLimit ? "Running low this cycle" : "This billing period"}
-        />
-        <StatTile
-          label="Typical assisted time left"
-          value={assistedMinutesLeft === null ? "Flexible" : `~${assistedMinutesLeft}`}
-          unit="min"
-          icon={Timer}
-          hint="AI + two audio lanes + vision + reports"
-        />
-        <StatTile
-          label="AI requests"
-          value={requests.toLocaleString()}
-          icon={MessageSquareText}
-          hint="This billing period"
-        />
-        <StatTile
-          label="Recent meetings"
-          value={sessions.length}
-          icon={History}
-          hint={
-            totalMeetingMinutes > 0
-              ? `${totalMeetingMinutes} min captured`
-              : "No sessions yet"
-          }
-        />
-      </section>
-
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="space-y-5">
-          {/* ── Allowance ─────────────────────────────────────────────── */}
-          <Panel className="p-5">
-            <SectionHeader
-              eyebrow="Allowance"
-              title="This billing period"
-              description="Credits follow provider cost across transcription, answers, vision, reports, and retries."
-              action={
-                <Link
-                  href="/dashboard/usage"
-                  className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-brand-300 transition-colors hover:text-brand-200"
-                >
-                  Usage detail
-                  <ArrowUpRight className="size-3.5" />
-                </Link>
-              }
-            />
-            <div className="mt-7 grid gap-5 sm:grid-cols-2">
-              <Meter
-                label="AI credits"
-                used={creditsUsed}
-                limit={creditLimit}
-                icon={Zap}
-              />
-              <div className="rounded-xl border border-hairline-subtle bg-white/[0.02] p-4">
-                <p className="mf-eyebrow">Add-on balance</p>
-                <p className="tabular mt-2 text-2xl font-bold text-ink">{packCredits.toFixed(1)}</p>
-                <p className="mt-1 text-xs text-ink-tertiary">Non-expiring pack credits</p>
+      {/* ── Getting started. Present only until it is finished. ──────────── */}
+      {showGettingStarted ? (
+        <Panel className="overflow-hidden p-0">
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-hairline-subtle px-5 py-4">
+            <div>
+              <p className="mf-eyebrow">Getting started</p>
+              <p className="mt-1.5 font-display text-lg font-bold text-ink">
+                {doneCount} of {steps.length} done
+              </p>
+            </div>
+            <div className="flex flex-1 items-center gap-3 sm:max-w-xs">
+              <div
+                className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/[0.07]"
+                role="progressbar"
+                aria-valuenow={doneCount}
+                aria-valuemin={0}
+                aria-valuemax={steps.length}
+                aria-label="Setup progress"
+              >
+                <div
+                  className="mf-grow h-full rounded-full bg-brand-400"
+                  style={{ width: `${(doneCount / steps.length) * 100}%` }}
+                />
               </div>
             </div>
+          </div>
 
-            {nearLimit ? (
-              <div className="mt-5 flex flex-col gap-3 rounded-xl border border-warn/25 bg-warn-dim p-4 sm:flex-row sm:items-center sm:justify-between">
-                <p className="text-[13px] text-warn">
-                  You have used {Math.round((creditsUsed / creditLimit) * 100)}%
-                  of your credits. Sessions stop when the allowance runs out.
-                </p>
-                <Link
-                  href="/dashboard/billing"
-                  className="inline-flex h-9 shrink-0 items-center justify-center rounded-lg bg-warn px-4 text-xs font-bold text-surface-base transition-opacity hover:opacity-90"
+          <ul className="mf-stagger-tight grid sm:grid-cols-3">
+            {steps.map((step, index) => {
+              const Icon = step.icon;
+              return (
+                <li
+                  key={step.key}
+                  className={cn(
+                    "border-hairline-subtle",
+                    index > 0 && "border-t sm:border-l sm:border-t-0",
+                  )}
                 >
-                  Increase limit
-                </Link>
-              </div>
-            ) : null}
-          </Panel>
+                  {step.done ? (
+                    <div className="flex h-full items-start gap-3 px-5 py-4 opacity-60">
+                      <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border border-ok/30 bg-ok-dim text-ok">
+                        <Check className="size-4" />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-[13px] font-semibold text-ink line-through decoration-ink-faint">
+                          {step.title}
+                        </span>
+                        <span className="mt-0.5 block text-xs text-ink-tertiary">
+                          Done
+                        </span>
+                      </span>
+                    </div>
+                  ) : step.href ? (
+                    <Link
+                      href={step.href}
+                      className="group flex h-full items-start gap-3 px-5 py-4 transition-colors hover:bg-white/[0.03]"
+                    >
+                      <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border border-hairline-subtle bg-white/[0.03] text-ink-tertiary transition-colors group-hover:border-brand-400/40 group-hover:text-brand-300">
+                        <Icon className="size-4" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center gap-1.5 text-[13px] font-semibold text-ink">
+                          {step.title}
+                          <ArrowUpRight className="size-3.5 shrink-0 text-ink-faint transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+                        </span>
+                        <span className="mt-0.5 block text-xs leading-relaxed text-ink-tertiary">
+                          {step.body}
+                        </span>
+                      </span>
+                    </Link>
+                  ) : (
+                    <div className="flex h-full items-start gap-3 px-5 py-4">
+                      <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border border-hairline-subtle bg-white/[0.03] text-ink-faint">
+                        <Icon className="size-4" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[13px] font-semibold text-ink">
+                          {step.title}
+                        </span>
+                        <span className="mt-0.5 block text-xs leading-relaxed text-ink-tertiary">
+                          {step.body}
+                        </span>
+                      </span>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </Panel>
+      ) : null}
 
-          {/* ── Recent sessions ───────────────────────────────────────── */}
-          <Panel className="p-5">
-            <SectionHeader
-              eyebrow="History"
-              title="Recent sessions"
-              action={
+      {/* ── Allowance. The gauge is the answer; the rows are the detail. ── */}
+      <Panel className="p-5 sm:p-6">
+        <SectionHeader
+          eyebrow="Allowance"
+          title="This billing period"
+          description="Credits follow provider cost across transcription, answers, vision, reports, and retries."
+          action={
+            <Link
+              href="/dashboard/usage"
+              className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-brand-300 transition-colors hover:text-brand-200"
+            >
+              Usage detail
+              <ArrowUpRight className="size-3.5" />
+            </Link>
+          }
+        />
+
+        <div className="mt-6 flex flex-col items-center gap-8 lg:flex-row lg:items-center lg:gap-10">
+          <AllowanceGauge
+            used={creditsUsed}
+            limit={creditLimit}
+            packCredits={packCredits}
+          />
+
+          <dl className="mf-stagger-tight grid w-full flex-1 gap-x-8 gap-y-5 sm:grid-cols-2">
+            <Figure
+              icon={Timer}
+              label="Typical assisted time left"
+              value={minutesLeft === null ? "Flexible" : `~${minutesLeft.toLocaleString()}`}
+              unit={minutesLeft === null ? undefined : "min"}
+              hint="AI, two audio lanes, vision and reports together"
+            />
+            <Figure
+              icon={Zap}
+              label="Credits used"
+              value={Math.round(creditsUsed).toLocaleString()}
+              unit={creditLimit < 0 ? undefined : `of ${creditLimit.toLocaleString()}`}
+              hint={
+                creditLimit > 0
+                  ? `${Math.round(usedShare * 100)}% of this period's allowance`
+                  : "Unmetered on this plan"
+              }
+            />
+            <Figure
+              icon={MessageSquareText}
+              label="AI requests"
+              value={requests.toLocaleString()}
+              hint="This billing period"
+            />
+            <Figure
+              icon={Sparkles}
+              label="Add-on balance"
+              value={packCredits.toFixed(1)}
+              hint="Non-expiring pack credits, spent first"
+            />
+          </dl>
+        </div>
+
+        {nearLimit ? (
+          <div className="mt-6 flex flex-col gap-3 rounded-xl border border-warn/25 bg-warn-dim p-4 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-[13px] text-warn">
+              You have used {Math.round(usedShare * 100)}% of your credits.
+              Sessions stop when the allowance runs out.
+            </p>
+            <Link
+              href="/dashboard/billing"
+              className="inline-flex h-9 shrink-0 items-center justify-center rounded-lg bg-warn px-4 text-xs font-bold text-surface-base transition-opacity hover:opacity-90"
+            >
+              Increase limit
+            </Link>
+          </div>
+        ) : null}
+      </Panel>
+
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
+        {/* ── Recent sessions ───────────────────────────────────────────── */}
+        <Panel className="p-5">
+          <SectionHeader
+            eyebrow="History"
+            title="Recent sessions"
+            description={
+              totalSessions > sessions.length
+                ? `Newest ${sessions.length} of ${totalSessions.toLocaleString()}.`
+                : undefined
+            }
+            action={
+              totalSessions > 0 ? (
                 <Link
                   href="/dashboard/sessions"
                   className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-brand-300 transition-colors hover:text-brand-200"
@@ -201,31 +362,24 @@ export default async function DashboardOverviewPage() {
                   View all
                   <ArrowUpRight className="size-3.5" />
                 </Link>
-              }
-            />
+              ) : undefined
+            }
+          />
 
-            <div className="mt-5">
-              {sessions.length === 0 ? (
-                <EmptyState
-                  icon={History}
-                  title="No sessions recorded yet"
-                  description="Start a meeting in the desktop app. Once it ends, the session summary appears here."
-                  action={
-                    <Link
-                      href="/download"
-                      className="inline-flex h-10 items-center gap-2 rounded-full bg-brand-400 px-5 text-[13px] font-bold text-brand-fg transition-colors hover:bg-brand-300"
-                    >
-                      <MonitorDown className="size-4" />
-                      Get the desktop app
-                    </Link>
-                  }
-                />
-              ) : (
-                <ul className="divide-y divide-white/[0.05]">
+          <div className="mt-5">
+            {sessions.length === 0 ? (
+              <EmptyState
+                icon={History}
+                title="No sessions recorded yet"
+                description="When a meeting ends in the desktop app, its length, question count and summary appear here."
+              />
+            ) : (
+              <>
+                <ul className="mf-stagger-tight divide-y divide-white/[0.05]">
                   {sessions.map((session) => (
                     <li
                       key={session.id}
-                      className="flex items-center gap-4 py-3.5 first:pt-0 last:pb-0"
+                      className="mf-row-nudge -mx-2 flex items-center gap-4 rounded-lg px-2 py-3.5 hover:bg-white/[0.02]"
                     >
                       <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-hairline-subtle bg-white/[0.03] text-ink-tertiary">
                         <MessageSquareText className="size-4" />
@@ -251,79 +405,22 @@ export default async function DashboardOverviewPage() {
                     </li>
                   ))}
                 </ul>
-              )}
-            </div>
-          </Panel>
-        </div>
+                {totalMeetingMinutes > 0 ? (
+                  <p className="mt-4 border-t border-hairline-subtle pt-3 text-xs text-ink-faint">
+                    <span className="tabular text-ink-tertiary">
+                      {totalMeetingMinutes}
+                    </span>{" "}
+                    minutes across these {sessions.length} sessions.
+                  </p>
+                ) : null}
+              </>
+            )}
+          </div>
+        </Panel>
 
         {/* ── Aside ─────────────────────────────────────────────────────── */}
         <aside className="space-y-5">
-          {/* Next steps, not an ad: what this account still needs configured. */}
-          <Card className="overflow-hidden p-0">
-            <div className="border-b border-hairline-subtle bg-white/[0.02] px-5 py-4">
-              <p className="mf-eyebrow">Get set up</p>
-            </div>
-            <ul className="divide-y divide-white/[0.05]">
-              <SetupRow
-                href="/download"
-                icon={<MonitorDown className="size-4" />}
-                title="Install the desktop app"
-                body="The assistant runs natively on macOS and Windows."
-              />
-              <SetupRow
-                href="/dashboard/setup"
-                icon={<SlidersHorizontal className="size-4" />}
-                title="Build your context profile"
-                body="Resume, role and job description shape every answer."
-              />
-              <SetupRow
-                href="/dashboard/billing"
-                icon={<Sparkles className="size-4" />}
-                title="Review your plan"
-                body="Credits, runtime and model access per tier."
-              />
-            </ul>
-          </Card>
-
-          {/* Downloads */}
-          <Card className="p-5">
-            <p className="mf-eyebrow mb-4">Desktop builds</p>
-            <div className="space-y-2">
-              {releases
-                .filter((release) => release.id !== "linux")
-                .map((release) => {
-                  const Icon = release.id === "mac" ? AppleIcon : WindowsIcon;
-                  const live = release.status === "live";
-
-                  return live ? (
-                    <a
-                      key={release.id}
-                      href={release.href}
-                      className="flex items-center gap-3 rounded-xl border border-hairline-subtle bg-white/[0.02] px-4 py-3 transition-colors hover:border-hairline hover:bg-white/[0.05]"
-                    >
-                      <Icon className="size-4 shrink-0 text-ink-secondary" />
-                      <span className="flex-1 text-[13px] font-semibold text-ink">
-                        {release.name}
-                      </span>
-                      <StatusPill tone="ok">Live</StatusPill>
-                    </a>
-                  ) : (
-                    <div
-                      key={release.id}
-                      className="flex items-center gap-3 rounded-xl border border-hairline-subtle bg-white/[0.01] px-4 py-3 opacity-60"
-                    >
-                      <Icon className="size-4 shrink-0 text-ink-faint" />
-                      <span className="flex-1 text-[13px] font-semibold text-ink-tertiary">
-                        {release.name}
-                      </span>
-                      <StatusPill tone="neutral">Soon</StatusPill>
-                    </div>
-                  );
-                })}
-            </div>
-          </Card>
-
-          {/* Plan summary */}
+          {/* Plan first: it is the thing most likely to be acted on. */}
           <Card className="p-5">
             <p className="mf-eyebrow mb-4">Plan</p>
             <div className="flex items-baseline justify-between gap-3">
@@ -345,7 +442,11 @@ export default async function DashboardOverviewPage() {
               />
               <PlanRow
                 label="Typical assisted time"
-                value={creditLimit < 0 ? "Flexible" : `~${Math.floor(creditLimit / 17).toLocaleString()} min`}
+                value={
+                  creditLimit < 0
+                    ? "Flexible"
+                    : `~${(assistedMinutes(creditLimit) ?? 0).toLocaleString()} min`
+                }
               />
               {plan?.max_languages ? (
                 <PlanRow label="Languages" value={String(plan.max_languages)} />
@@ -364,41 +465,65 @@ export default async function DashboardOverviewPage() {
               {plan && plan.price_usd_cents > 0 ? "Manage plan" : "Compare plans"}
             </Link>
           </Card>
+
+          {/* A shortcut for established accounts; a nag for new ones, who are
+              already being asked for this in the checklist above. */}
+          {!showGettingStarted ? (
+            <Card className="p-5">
+              <p className="mf-eyebrow mb-4">Tune your answers</p>
+              <p className="text-[13px] leading-relaxed text-ink-tertiary">
+                {hasProfile
+                  ? "Answers are grounded in your context profile. Keeping the role and job description current is the biggest lever on answer quality."
+                  : "You have not built a context profile yet. Adding your resume, role and job description is the biggest lever on answer quality."}
+              </p>
+              <Link
+                href="/dashboard/setup"
+                className="mt-4 flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-hairline bg-white/[0.04] text-[13px] font-semibold text-ink transition-colors hover:bg-white/[0.08]"
+              >
+                <SlidersHorizontal className="size-4" />
+                Edit context profile
+              </Link>
+            </Card>
+          ) : null}
         </aside>
       </div>
     </div>
   );
 }
 
-function SetupRow({
-  href,
-  icon,
-  title,
-  body,
+function Figure({
+  icon: Icon,
+  label,
+  value,
+  unit,
+  hint,
 }: {
-  href: string;
-  icon: React.ReactNode;
-  title: string;
-  body: string;
+  icon: React.ComponentType<{ className?: string }>;
+  label: string;
+  value: string;
+  unit?: string;
+  hint: string;
 }) {
   return (
-    <li>
-      <Link
-        href={href}
-        className="group flex items-start gap-3 px-5 py-4 transition-colors hover:bg-white/[0.03]"
-      >
-        <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border border-hairline-subtle bg-white/[0.03] text-ink-tertiary transition-colors group-hover:text-brand-300">
-          {icon}
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-[13px] font-semibold text-ink">{title}</span>
-          <span className="mt-0.5 block text-xs leading-relaxed text-ink-tertiary">
-            {body}
+    <div>
+      <dt className="flex items-center gap-2">
+        <Icon className="size-3.5 shrink-0 text-ink-faint" />
+        <span className="mf-eyebrow">{label}</span>
+      </dt>
+      <dd className="mt-2">
+        <span className="flex items-baseline gap-1.5">
+          <span className="tabular text-2xl font-semibold text-ink">
+            {value}
           </span>
+          {unit ? (
+            <span className="text-[13px] font-medium text-ink-tertiary">
+              {unit}
+            </span>
+          ) : null}
         </span>
-        <ArrowUpRight className="mt-1 size-3.5 shrink-0 text-ink-faint transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
-      </Link>
-    </li>
+        <span className="mt-1 block text-xs text-ink-tertiary">{hint}</span>
+      </dd>
+    </div>
   );
 }
 

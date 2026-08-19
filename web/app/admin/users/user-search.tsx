@@ -3,7 +3,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { Loader2, Search, X } from "lucide-react";
-import { fieldClass } from "@/components/ui/primitives";
+import { FIELD } from "@/components/console/kit";
 import { cn } from "@/lib/utils";
 
 /**
@@ -56,18 +56,21 @@ export function UserSearch({
   return (
     <div className="flex flex-col gap-3 sm:flex-row">
       <div className="relative flex-1">
-        <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-ink-faint" />
+        <Search
+          aria-hidden="true"
+          className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-ink-faint"
+        />
         <input
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Search by email or name"
           aria-label="Search users"
-          className={cn(fieldClass, "pl-11 pr-11")}
+          className={cn(FIELD, "pl-9 pr-9")}
         />
-        <span className="absolute right-4 top-1/2 -translate-y-1/2">
+        <span className="absolute right-3 top-1/2 -translate-y-1/2">
           {pending ? (
-            <Loader2 className="size-4 animate-spin text-ink-faint" />
+            <Loader2 aria-hidden="true" className="size-3.5 animate-spin text-ink-faint" />
           ) : query ? (
             <button
               type="button"
@@ -75,7 +78,7 @@ export function UserSearch({
               aria-label="Clear search"
               className="text-ink-faint transition-colors hover:text-ink-secondary"
             >
-              <X className="size-4" />
+              <X className="size-3.5" />
             </button>
           ) : null}
         </span>
@@ -85,7 +88,7 @@ export function UserSearch({
         value={plan}
         onChange={(event) => push({ plan: event.target.value })}
         aria-label="Filter by plan"
-        className={cn(fieldClass, "sm:w-52")}
+        className={cn(FIELD, "sm:w-48")}
       >
         <option value="" className="bg-surface-overlay">
           All plans

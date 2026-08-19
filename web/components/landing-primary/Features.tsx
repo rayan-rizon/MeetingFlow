@@ -94,10 +94,10 @@ export function Features() {
               Local speed. Cloud-level final accuracy.
             </h3>
             <p className="mt-2.5 max-w-md text-[14px] leading-relaxed text-ink-secondary">
-              Local Whisper keeps partial words appearing while you speak.
-              Deepgram Nova-3 can refine completed lines through OpenRouter, and
-              local-only transcription remains available whenever privacy matters
-              more than cloud accuracy.
+              On-device transcription keeps partial words appearing while you
+              speak, and an optional cloud pass refines completed lines.
+              On-device-only transcription remains available whenever privacy
+              matters more than cloud accuracy.
             </p>
 
             {/* Waveform: a static, decorative reading of the idea above. */}

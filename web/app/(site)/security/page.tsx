@@ -29,7 +29,7 @@ export default function SecurityPage() {
       <h2 id="audio">Audio handling</h2>
       <ul>
         <li>
-          Transcription runs on your device using a local Whisper model. Audio
+          Transcription runs on your device using an on-device speech model. Audio
           frames are processed in memory and discarded — nothing is written to
           disk or transmitted.
         </li>

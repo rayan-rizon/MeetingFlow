@@ -3,18 +3,25 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import {
-  AlertCircle,
-  Check,
   KeyRound,
-  Loader2,
   LogOut,
   Mail,
   ShieldCheck,
   Trash2,
   UserRound,
 } from "lucide-react";
-import { Field, Panel, SectionHeader, fieldClass } from "@/components/ui/primitives";
+import {
+  Button,
+  Deck,
+  DeckHeader,
+  FIELD,
+  Field,
+  MUTED,
+  NUM,
+  Notice as InlineNotice,
+} from "@/components/console/kit";
 import { createClient } from "@/lib/supabase/client";
+import { cn } from "@/lib/utils";
 
 type Notice = { tone: "ok" | "danger"; text: string } | null;
 
@@ -111,31 +118,29 @@ export function AccountForm({
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {/* ── Identity ──────────────────────────────────────────────────────── */}
-      <Panel className="p-5">
-        <SectionHeader eyebrow="Profile" title="Your details" />
+      <Deck>
+        <DeckHeader label="Profile" title="Your details" />
 
-        <div className="mt-5 flex flex-col gap-5 sm:flex-row sm:items-start">
-          <div className="flex flex-col items-center gap-3">
-            <span
-              aria-hidden="true"
-              className="flex size-20 items-center justify-center rounded-2xl bg-brand-400 font-mono text-2xl font-bold text-brand-fg shadow-glow-brand"
-            >
-              {initials}
-            </span>
-          </div>
+        <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-start">
+          <span
+            aria-hidden="true"
+            className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-brand-400 font-mono text-[15px] font-bold text-brand-fg shadow-glow-brand"
+          >
+            {initials}
+          </span>
 
-          <div className="flex-1 space-y-5">
+          <div className="flex-1 space-y-3">
             <Field label="Display name" htmlFor="full_name">
               <div className="relative">
-                <UserRound className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-ink-faint" />
+                <UserRound className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-ink-faint" />
                 <input
                   id="full_name"
                   value={name}
                   onChange={(event) => setName(event.target.value)}
                   placeholder="Your name"
-                  className={`${fieldClass} pl-11`}
+                  className={cn(FIELD, "pl-9")}
                 />
               </div>
             </Field>
@@ -146,121 +151,102 @@ export function AccountForm({
               hint="Contact support to change the address on the account."
             >
               <div className="relative">
-                <Mail className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-ink-faint" />
+                <Mail className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-ink-faint" />
                 <input
                   id="email"
                   value={email}
                   readOnly
-                  className={`${fieldClass} cursor-not-allowed pl-11 pr-11 text-ink-tertiary`}
+                  className={cn(FIELD, "cursor-not-allowed pl-9 pr-9 text-ink-tertiary")}
                 />
                 {emailVerified ? (
                   <ShieldCheck
                     aria-label="Verified"
-                    className="absolute right-4 top-1/2 size-4 -translate-y-1/2 text-ok"
+                    className="absolute right-3 top-1/2 size-3.5 -translate-y-1/2 text-ok"
                   />
                 ) : null}
               </div>
             </Field>
 
-            <div className="flex items-center gap-3">
-              <button
+            <div className="flex flex-wrap items-center gap-3">
+              <Button
                 type="button"
                 onClick={saveProfile}
                 disabled={saving || !dirty}
-                className="inline-flex h-10 items-center gap-2 rounded-xl bg-brand-400 px-5 text-[13px] font-bold text-brand-fg transition-colors hover:bg-brand-300 disabled:opacity-45"
+                loading={saving}
               >
-                {saving ? <Loader2 className="size-4 animate-spin" /> : null}
                 Save changes
-              </button>
+              </Button>
               {notice ? (
-                <p
-                  role="status"
-                  className={`flex items-center gap-1.5 text-[13px] ${
-                    notice.tone === "ok" ? "text-ok" : "text-danger"
-                  }`}
+                <InlineNotice
+                  status={notice.tone === "ok" ? "success" : "error"}
                 >
-                  {notice.tone === "ok" ? (
-                    <Check className="size-3.5" />
-                  ) : (
-                    <AlertCircle className="size-3.5" />
-                  )}
                   {notice.text}
-                </p>
+                </InlineNotice>
               ) : null}
             </div>
           </div>
         </div>
-      </Panel>
+      </Deck>
 
       {/* ── Security ──────────────────────────────────────────────────────── */}
-      <Panel className="p-5">
-        <SectionHeader
-          eyebrow="Security"
+      <Deck>
+        <DeckHeader
+          label="Security"
           title="Password"
-          description="We email a one-time link rather than asking for your current password here."
+          note="We email a one-time link rather than asking for your current password here."
         />
-        <div className="mt-5 flex flex-wrap items-center gap-3">
-          <button
+        <div className="flex flex-wrap items-center gap-3 p-4">
+          <Button
             type="button"
+            tone="outline"
             onClick={sendReset}
             disabled={resetting}
-            className="inline-flex h-10 items-center gap-2 rounded-xl border border-hairline bg-white/[0.04] px-5 text-[13px] font-semibold text-ink transition-colors hover:bg-white/[0.08] disabled:opacity-60"
+            loading={resetting}
           >
-            {resetting ? (
-              <Loader2 className="size-4 animate-spin" />
-            ) : (
-              <KeyRound className="size-4" />
+            {resetting ? null : (
+              <KeyRound aria-hidden="true" className="size-3.5" />
             )}
             Send reset link
-          </button>
+          </Button>
           {resetNotice ? (
-            <p
-              role="status"
-              className={`text-[13px] ${
-                resetNotice.tone === "ok" ? "text-ok" : "text-danger"
-              }`}
+            <InlineNotice
+              status={resetNotice.tone === "ok" ? "success" : "error"}
             >
               {resetNotice.text}
-            </p>
+            </InlineNotice>
           ) : null}
         </div>
-      </Panel>
+      </Deck>
 
       {/* ── Session ───────────────────────────────────────────────────────── */}
-      <Panel className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+      <Deck className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="text-[13px] font-semibold text-ink">Sign out</p>
-          <p className="mt-1 text-[13px] text-ink-tertiary">
+          <p className="text-[12.5px] font-semibold text-ink">Sign out</p>
+          <p className={cn("mt-0.5 text-[11px]", MUTED)}>
             Ends this browser session. The desktop app stays signed in.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={signOut}
-          className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl border border-hairline bg-white/[0.04] px-5 text-[13px] font-semibold text-ink transition-colors hover:bg-white/[0.08]"
-        >
-          <LogOut className="size-4" />
+        <Button type="button" tone="outline" onClick={signOut} className="shrink-0">
+          <LogOut aria-hidden="true" className="size-3.5" />
           Sign out
-        </button>
-      </Panel>
+        </Button>
+      </Deck>
 
       {/* ── Danger zone ───────────────────────────────────────────────────── */}
-      <div className="rounded-2xl border border-danger/20 bg-danger/[0.03] p-5">
-        <p className="mf-eyebrow text-danger/80">Danger zone</p>
-        <h3 className="mt-2 font-display text-lg font-bold text-ink">
-          Delete this account
-        </h3>
-        <p className="mt-1.5 max-w-xl text-[13px] leading-relaxed text-ink-tertiary">
-          Permanently removes your profile, context profile, session history and
-          usage records. Any active subscription must be cancelled separately in
-          the Stripe portal. This cannot be undone.
-        </p>
-
-        <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-end">
-          <div className="w-full max-w-xs">
+      <Deck className="border-danger/20 bg-danger/[0.03]">
+        <DeckHeader
+          label="Danger zone"
+          tone="danger"
+          title="Delete this account"
+          note="Permanently removes your profile, context profile, session history and usage records. Any active subscription must be cancelled separately in the Stripe portal. This cannot be undone."
+          className="border-danger/15"
+        />
+        <div className="space-y-2 p-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
             <Field
               label="Type DELETE to confirm"
               htmlFor="confirm_delete"
+              className="w-full max-w-xs"
             >
               <input
                 id="confirm_delete"
@@ -268,31 +254,28 @@ export function AccountForm({
                 onChange={(event) => setConfirmText(event.target.value)}
                 placeholder="DELETE"
                 autoComplete="off"
-                className={fieldClass}
+                className={cn(FIELD, NUM)}
               />
             </Field>
+            <Button
+              type="button"
+              tone="danger"
+              onClick={deleteAccount}
+              disabled={confirmText !== "DELETE" || deleting}
+              loading={deleting}
+              className="shrink-0"
+            >
+              {deleting ? null : (
+                <Trash2 aria-hidden="true" className="size-3.5" />
+              )}
+              Delete account
+            </Button>
           </div>
-          <button
-            type="button"
-            onClick={deleteAccount}
-            disabled={confirmText !== "DELETE" || deleting}
-            className="inline-flex h-11 shrink-0 items-center gap-2 rounded-xl border border-danger/30 bg-danger-dim px-5 text-[13px] font-bold text-danger transition-colors hover:bg-danger/20 disabled:opacity-40"
-          >
-            {deleting ? (
-              <Loader2 className="size-4 animate-spin" />
-            ) : (
-              <Trash2 className="size-4" />
-            )}
-            Delete account
-          </button>
+          {deleteNotice ? (
+            <InlineNotice status="error">{deleteNotice.text}</InlineNotice>
+          ) : null}
         </div>
-
-        {deleteNotice ? (
-          <p role="alert" className="mt-3 text-[13px] text-danger">
-            {deleteNotice.text}
-          </p>
-        ) : null}
-      </div>
+      </Deck>
     </div>
   );
 }

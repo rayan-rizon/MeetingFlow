@@ -50,7 +50,7 @@ const requirements = [
   {
     icon: HardDrive,
     label: "Disk",
-    value: "~1.5 GB, including the local Whisper model",
+    value: "~1.5 GB, including the on-device speech model",
   },
   {
     icon: Mic,
@@ -120,7 +120,7 @@ export default async function DownloadPage() {
           </h1>
           <p className="mx-auto mt-6 max-w-2xl text-[15px] leading-relaxed text-ink-secondary md:text-base">
             Meeting Flow captures system audio directly, transcribes it locally
-            with Whisper, and floats an overlay that screen-share and recording
+            on your device, and floats an overlay that screen-share and recording
             software cannot see.
           </p>
         </div>
@@ -262,7 +262,7 @@ export default async function DownloadPage() {
               </h2>
               <ul className="mt-5 space-y-3 text-[13px] leading-relaxed">
                 {[
-                  "Transcription runs locally with Whisper — raw audio never uploads by default.",
+                  "Transcription runs on your device — raw audio never uploads by default.",
                   "Only the transcript text and your context profile go to the answer model.",
                   "Switching to a cloud transcription model is an explicit, per-session choice.",
                   "The overlay is excluded from screen capture, so it stays out of recordings.",

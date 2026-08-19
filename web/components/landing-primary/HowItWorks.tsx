@@ -14,7 +14,7 @@ const steps = [
   {
     icon: Mic,
     title: "Start the meeting",
-    body: "The app captures system audio and your microphone. Local Whisper keeps live text moving while Nova-3 can refine the final line.",
+    body: "The app captures system audio and your microphone. On-device transcription keeps live text moving while an optional cloud pass refines the final line.",
   },
   {
     icon: Brain,

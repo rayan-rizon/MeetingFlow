@@ -46,7 +46,7 @@ export function SectionHeader({
   return (
     <div
       className={cn(
-        "flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between",
+        "flex flex-col gap-2.5 sm:flex-row sm:items-end sm:justify-between",
         className,
       )}
     >
@@ -56,7 +56,7 @@ export function SectionHeader({
           {title}
         </h2>
         {description ? (
-          <p className="mt-1 max-w-2xl text-[13px] leading-relaxed text-ink-secondary">
+          <p className="mt-1 max-w-2xl text-[12.5px] leading-relaxed text-ink-secondary">
             {description}
           </p>
         ) : null}
@@ -110,63 +110,6 @@ export function StatusPill({
       ) : null}
       {children}
     </span>
-  );
-}
-
-/* ── Stat tile ────────────────────────────────────────────────────────────── */
-
-export function StatTile({
-  label,
-  value,
-  unit,
-  hint,
-  icon: Icon,
-  trend,
-  className,
-}: {
-  label: string;
-  value: ReactNode;
-  unit?: string;
-  hint?: ReactNode;
-  icon?: LucideIcon;
-  trend?: { direction: "up" | "down" | "flat"; label: string };
-  className?: string;
-}) {
-  const trendTone =
-    trend?.direction === "up"
-      ? "text-ok"
-      : trend?.direction === "down"
-        ? "text-danger"
-        : "text-ink-tertiary";
-
-  return (
-    <Card className={cn("p-4", className)}>
-      <div className="flex items-start justify-between gap-3">
-        <p className="mf-eyebrow">{label}</p>
-        {Icon ? <Icon className="size-4 shrink-0 text-ink-faint" /> : null}
-      </div>
-      <p className="mt-2.5 flex items-baseline gap-1.5">
-        <span className="tabular text-2xl font-semibold text-ink">{value}</span>
-        {unit ? (
-          <span className="text-sm font-medium text-ink-tertiary">{unit}</span>
-        ) : null}
-      </p>
-      {hint || trend ? (
-        <p className="mt-1.5 flex items-center gap-2 text-xs text-ink-tertiary">
-          {trend ? (
-            <span className={cn("font-mono font-semibold", trendTone)}>
-              {trend.direction === "up"
-                ? "▲"
-                : trend.direction === "down"
-                  ? "▼"
-                  : "■"}{" "}
-              {trend.label}
-            </span>
-          ) : null}
-          {hint}
-        </p>
-      ) : null}
-    </Card>
   );
 }
 
@@ -227,10 +170,7 @@ export function Meter({
         aria-label={label}
       >
         <div
-          className={cn(
-            "h-full rounded-full transition-[width] duration-700 ease-out-expo",
-            tone,
-          )}
+          className={cn("mf-grow h-full rounded-full", tone)}
           style={{ width: `${unlimited ? 100 : pct}%` }}
         />
       </div>
@@ -256,83 +196,23 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        "flex flex-col items-center justify-center rounded-2xl border border-dashed border-hairline px-6 py-10 text-center",
+        "flex flex-col items-center justify-center rounded-2xl border border-dashed border-hairline px-6 py-8 text-center",
         className,
       )}
     >
       <div className="mb-3 flex size-10 items-center justify-center rounded-xl border border-hairline bg-white/[0.03] text-ink-tertiary">
         <Icon className="size-[18px]" />
       </div>
-      <p className="font-display text-[15px] font-semibold text-ink">{title}</p>
-      <p className="mt-1.5 max-w-sm text-[13px] leading-relaxed text-ink-tertiary">
+      <p className="font-display text-[14px] font-semibold text-ink">{title}</p>
+      <p className="mt-1.5 max-w-sm text-[12.5px] leading-relaxed text-ink-tertiary">
         {description}
       </p>
-      {action ? <div className="mt-5">{action}</div> : null}
+      {action ? <div className="mt-4">{action}</div> : null}
     </div>
-  );
-}
-
-/* ── Data table ───────────────────────────────────────────────────────────── */
-
-export function DataTable({
-  columns,
-  children,
-  className,
-}: {
-  columns: { key: string; label: string; align?: "left" | "right"; className?: string }[];
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <div className={cn("overflow-x-auto", className)}>
-      <table className="w-full min-w-[640px] border-collapse text-left">
-        <thead>
-          <tr className="border-b border-hairline">
-            {columns.map((col) => (
-              <th
-                key={col.key}
-                scope="col"
-                className={cn(
-                  "px-3.5 py-2.5 font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-tertiary",
-                  col.align === "right" && "text-right",
-                  col.className,
-                )}
-              >
-                {col.label}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-white/[0.05]">{children}</tbody>
-      </table>
-    </div>
-  );
-}
-
-export function Td({
-  align,
-  className,
-  children,
-  ...props
-}: React.ComponentPropsWithoutRef<"td"> & { align?: "left" | "right" }) {
-  return (
-    <td
-      className={cn(
-        "px-3.5 py-2.5 text-[13px] text-ink-secondary",
-        align === "right" && "text-right",
-        className,
-      )}
-      {...props}
-    >
-      {children}
-    </td>
   );
 }
 
 /* ── Field ────────────────────────────────────────────────────────────────── */
-
-export const fieldClass =
-  "w-full rounded-xl border border-hairline bg-white/[0.03] px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-faint outline-none transition-colors duration-200 focus:border-brand-400/50 focus:bg-white/[0.05] disabled:cursor-not-allowed disabled:opacity-60";
 
 export function Field({
   label,
@@ -351,7 +231,7 @@ export function Field({
     <div className={cn("space-y-1.5", className)}>
       <label
         htmlFor={htmlFor}
-        className="block font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-tertiary"
+        className="block font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-tertiary"
       >
         {label}
       </label>

@@ -69,7 +69,7 @@ export default function PrivacyPage() {
 
       <h2 id="audio">Audio and transcripts</h2>
       <p>
-        By default the desktop app runs a Whisper model on your own hardware.
+        By default the desktop app runs a speech-to-text model on your own hardware.
         Audio frames are processed in memory and discarded; nothing is written to
         disk or sent over the network.
       </p>

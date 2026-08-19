@@ -14,7 +14,7 @@ const highlights = [
   {
     icon: Mic,
     title: "On-device transcription",
-    body: "Whisper runs locally by default. Audio only leaves your machine if you explicitly switch to a cloud model.",
+    body: "Transcription runs on your device by default. Audio only leaves your machine if you explicitly switch to cloud transcription.",
   },
   {
     icon: Sparkles,

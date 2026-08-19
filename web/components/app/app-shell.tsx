@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Activity,
@@ -13,6 +13,8 @@ import {
   LogOut,
   Menu,
   MonitorDown,
+  PanelLeftClose,
+  PanelLeftOpen,
   ShieldHalf,
   SlidersHorizontal,
   UserRound,
@@ -57,6 +59,40 @@ const accountNav: NavItem[] = [
   { name: "Account", href: "/dashboard/profile", icon: UserRound },
 ];
 
+const COLLAPSE_KEY = "mf.app.sidebar-collapsed";
+const WIDTH_OPEN = "264px";
+const WIDTH_COLLAPSED = "60px";
+
+/**
+ * Collapsed state lives in a tiny external store rather than component state:
+ * the preference is in localStorage, which the server cannot see, so rendering
+ * from it directly would be a hydration mismatch and reading it in an effect
+ * would be a setState-during-effect. Mirrors the admin shell deliberately —
+ * the two panels should behave identically here.
+ */
+let collapsedCache: boolean | null = null;
+const collapsedListeners = new Set<() => void>();
+
+function readCollapsed(): boolean {
+  if (collapsedCache === null) {
+    collapsedCache = window.localStorage.getItem(COLLAPSE_KEY) === "1";
+  }
+  return collapsedCache;
+}
+
+function subscribeCollapsed(onChange: () => void) {
+  collapsedListeners.add(onChange);
+  return () => {
+    collapsedListeners.delete(onChange);
+  };
+}
+
+function writeCollapsed(next: boolean) {
+  collapsedCache = next;
+  window.localStorage.setItem(COLLAPSE_KEY, next ? "1" : "0");
+  for (const listener of collapsedListeners) listener();
+}
+
 /** Human label for the current route, used by the topbar and document title. */
 function useCrumb(pathname: string) {
   return useMemo(() => {
@@ -73,10 +109,12 @@ function useCrumb(pathname: string) {
 function NavLink({
   item,
   pathname,
+  rail = false,
   onNavigate,
 }: {
   item: NavItem;
   pathname: string;
+  rail?: boolean;
   onNavigate?: () => void;
 }) {
   const active = item.exact
@@ -90,7 +128,8 @@ function NavLink({
       onClick={onNavigate}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-medium transition-colors duration-200",
+        "group relative flex items-center rounded-xl text-[13px] font-medium transition-colors duration-200",
+        rail ? "size-9 justify-center" : "gap-3 px-3 py-2.5",
         active
           ? "text-ink"
           : "text-ink-tertiary hover:bg-white/[0.04] hover:text-ink-secondary",
@@ -98,7 +137,7 @@ function NavLink({
     >
       {active ? (
         <motion.span
-          layoutId="app-nav-active"
+          layoutId={`app-nav-active-${rail ? "rail" : "wide"}`}
           className="absolute inset-0 rounded-xl border border-hairline bg-white/[0.06]"
           transition={{ type: "spring", stiffness: 420, damping: 34 }}
         />
@@ -113,7 +152,11 @@ function NavLink({
           active ? "text-brand-400" : "text-ink-faint group-hover:text-ink-tertiary",
         )}
       />
-      <span className="relative truncate">{item.name}</span>
+      {rail ? (
+        <span className="sr-only">{item.name}</span>
+      ) : (
+        <span className="relative truncate">{item.name}</span>
+      )}
     </Link>
   );
 }
@@ -122,41 +165,65 @@ function SidebarContent({
   pathname,
   plan,
   isAdmin,
+  user,
+  rail = false,
+  onToggleRail,
+  onSignOut,
   onNavigate,
 }: {
   pathname: string;
   plan: ShellPlan;
   isAdmin: boolean;
+  user: ShellUser;
+  rail?: boolean;
+  onToggleRail?: () => void;
+  onSignOut: () => void;
   onNavigate?: () => void;
 }) {
   return (
-    <div className="flex h-full flex-col gap-5 p-4">
+    <div className={cn("flex h-full flex-col gap-4", rail ? "p-2" : "p-3")}>
       <BrandLogo
         href="/dashboard"
-        className="group flex items-center gap-2.5 px-2 py-1"
-        iconClassName="size-7 transition-transform duration-300 group-hover:scale-105"
-        textClassName="font-display text-[15px] font-bold tracking-tight text-ink"
+        className={cn(
+          "group flex min-w-0 items-center gap-2.5",
+          rail ? "justify-center py-1.5" : "px-2 py-1.5",
+        )}
+        iconClassName="size-6 transition-transform duration-300 group-hover:scale-105"
+        textClassName={cn(
+          "font-display text-[14px] font-bold tracking-tight text-ink",
+          rail && "hidden",
+        )}
       />
 
       <nav aria-label="Workspace" className="space-y-1">
-        <p className="mf-eyebrow px-3 pb-2">Workspace</p>
+        {rail ? (
+          <span aria-hidden="true" className="mx-auto block h-px w-5 bg-hairline" />
+        ) : (
+          <p className="mf-eyebrow px-2 pb-1">Workspace</p>
+        )}
         {workspaceNav.map((item) => (
           <NavLink
             key={item.href}
             item={item}
             pathname={pathname}
+            rail={rail}
             onNavigate={onNavigate}
           />
         ))}
       </nav>
 
       <nav aria-label="Account" className="space-y-1">
-        <p className="mf-eyebrow px-3 pb-2">Account</p>
+        {rail ? (
+          <span aria-hidden="true" className="mx-auto block h-px w-5 bg-hairline" />
+        ) : (
+          <p className="mf-eyebrow px-2 pb-1">Account</p>
+        )}
         {accountNav.map((item) => (
           <NavLink
             key={item.href}
             item={item}
             pathname={pathname}
+            rail={rail}
             onNavigate={onNavigate}
           />
         ))}
@@ -164,38 +231,135 @@ function SidebarContent({
           <Link
             href="/admin"
             onClick={onNavigate}
-            className="group flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-medium text-ink-tertiary transition-colors hover:bg-white/[0.04] hover:text-ink-secondary"
+            className={cn(
+              "group flex items-center rounded-xl text-[13px] font-medium text-ink-tertiary transition-colors hover:bg-white/[0.04] hover:text-ink-secondary",
+              rail ? "size-9 justify-center" : "gap-3 px-3 py-2.5",
+            )}
           >
             <ShieldHalf className="size-4 shrink-0 text-ink-faint group-hover:text-ink-tertiary" />
-            <span className="truncate">Admin panel</span>
-            <ChevronRight className="ml-auto size-3.5 text-ink-faint transition-transform group-hover:translate-x-0.5" />
+            {rail ? (
+              <span className="sr-only">Admin panel</span>
+            ) : (
+              <>
+                <span className="truncate">Admin panel</span>
+                <ChevronRight className="ml-auto size-3.5 text-ink-faint transition-transform group-hover:translate-x-0.5" />
+              </>
+            )}
           </Link>
         ) : null}
       </nav>
 
-      <div className="mt-auto space-y-3">
-        {/* Plan card: current tier and how much of it is left, always visible. */}
-        <div className="rounded-2xl border border-hairline-subtle bg-white/[0.02] p-4">
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <span className="font-display text-[13px] font-bold text-ink">
-              {plan.name}
-            </span>
-            <span className="rounded-full border border-hairline bg-white/[0.04] px-2 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-[0.14em] text-ink-tertiary">
-              {plan.isPaid ? "Paid" : "Free"}
-            </span>
-          </div>
-          <Meter
-            label="Credits"
-            used={plan.creditsUsed}
-            limit={plan.creditLimit}
-          />
+      <div className="mt-auto space-y-2">
+        {/* Plan card: current tier and how much of it is left, always visible.
+            In the rail there is no room for a meter, so it collapses to the
+            one thing worth an icon — the way to change plan. */}
+        {rail ? (
           <Link
             href="/dashboard/billing"
             onClick={onNavigate}
-            className="mt-4 flex h-9 w-full items-center justify-center rounded-lg bg-brand-400 text-xs font-bold text-brand-fg transition-colors hover:bg-brand-300"
+            className="grid size-9 place-items-center rounded-xl bg-brand-400 font-mono text-[10px] font-bold text-brand-fg transition-colors hover:bg-brand-300"
           >
-            {plan.isPaid ? "Manage plan" : "Upgrade"}
+            <CreditCard className="size-4" />
+            <span className="sr-only">
+              {plan.isPaid ? "Manage plan" : "Upgrade"}
+            </span>
           </Link>
+        ) : (
+          <div className="rounded-xl border border-hairline-subtle bg-white/[0.02] p-3">
+            <div className="mb-2.5 flex items-center justify-between gap-2">
+              <span className="font-display text-[13px] font-bold text-ink">
+                {plan.name}
+              </span>
+              <span className="rounded-full border border-hairline bg-white/[0.04] px-2 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-[0.14em] text-ink-tertiary">
+                {plan.isPaid ? "Paid" : "Free"}
+              </span>
+            </div>
+            <Meter
+              label="Credits"
+              used={plan.creditsUsed}
+              limit={plan.creditLimit}
+            />
+            <Link
+              href="/dashboard/billing"
+              onClick={onNavigate}
+              className="mt-3 flex h-8 w-full items-center justify-center rounded-lg bg-brand-400 text-[12px] font-bold text-brand-fg transition-colors hover:bg-brand-300"
+            >
+              {plan.isPaid ? "Manage plan" : "Upgrade"}
+            </Link>
+          </div>
+        )}
+
+        <div className="space-y-1 border-t border-hairline-subtle pt-2">
+          {/* Whose session this is, so "Sign out" below is unambiguous on a
+              shared machine. */}
+          {rail ? (
+            <span
+              aria-hidden="true"
+              className="mx-auto grid size-9 place-items-center rounded-xl bg-white/[0.06] font-mono text-[10px] font-bold text-ink-secondary"
+            >
+              {user.initials}
+            </span>
+          ) : (
+            <div className="flex items-center gap-2.5 px-3 py-1.5">
+              <span
+                aria-hidden="true"
+                className="grid size-7 shrink-0 place-items-center rounded-lg bg-white/[0.06] font-mono text-[10px] font-bold text-ink-secondary"
+              >
+                {user.initials}
+              </span>
+              <span className="min-w-0">
+                <span className="block truncate text-[12px] font-semibold text-ink">
+                  {user.name}
+                </span>
+                <span className="block truncate text-[10px] text-ink-faint">
+                  {user.email}
+                </span>
+              </span>
+            </div>
+          )}
+
+          {/* Sign out lives here as well as in the avatar menu: the menu is a
+              discoverability problem on a screen where every other destination
+              is a visible row in this list. */}
+          <button
+            type="button"
+            onClick={onSignOut}
+            className={cn(
+              "group flex items-center rounded-xl text-[13px] font-medium text-ink-tertiary transition-colors hover:bg-danger-dim hover:text-danger",
+              rail ? "size-9 justify-center" : "w-full gap-3 px-3 py-2.5",
+            )}
+          >
+            <LogOut className="size-4 shrink-0 text-ink-faint transition-colors group-hover:text-danger" />
+            {rail ? (
+              <span className="sr-only">Sign out</span>
+            ) : (
+              <span className="truncate">Sign out</span>
+            )}
+          </button>
+
+          {onToggleRail ? (
+            <button
+              type="button"
+              onClick={onToggleRail}
+              aria-label={rail ? "Expand sidebar" : "Collapse sidebar"}
+              aria-expanded={!rail}
+              className={cn(
+                "hidden items-center rounded-xl text-[13px] font-medium text-ink-tertiary transition-colors hover:bg-white/[0.04] hover:text-ink-secondary lg:flex",
+                rail ? "size-9 justify-center" : "w-full gap-3 px-3 py-2.5",
+              )}
+            >
+              {rail ? (
+                <PanelLeftOpen aria-hidden="true" className="size-4 text-ink-faint" />
+              ) : (
+                <PanelLeftClose aria-hidden="true" className="size-4 text-ink-faint" />
+              )}
+              {rail ? (
+                <span className="sr-only">Expand sidebar</span>
+              ) : (
+                <span className="truncate">Collapse</span>
+              )}
+            </button>
+          ) : null}
         </div>
       </div>
     </div>
@@ -221,6 +385,13 @@ export function AppShell({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
 
+  const collapsed = useSyncExternalStore(
+    subscribeCollapsed,
+    readCollapsed,
+    () => false,
+  );
+  const toggleCollapsed = () => writeCollapsed(!collapsed);
+
   // The drawer closes from each link's own onNavigate rather than from a
   // pathname effect, so no state is written during an effect body.
   useEffect(() => {
@@ -238,10 +409,25 @@ export function AppShell({
   }
 
   return (
-    <div className="min-h-screen bg-surface-base">
+    <div
+      className="min-h-screen bg-surface-base"
+      style={
+        {
+          "--sidebar-width": collapsed ? WIDTH_COLLAPSED : WIDTH_OPEN,
+        } as React.CSSProperties
+      }
+    >
       {/* ── Desktop sidebar ─────────────────────────────────────────────── */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-(--sidebar-width) border-r border-hairline-subtle bg-surface-sunken lg:block">
-        <SidebarContent pathname={pathname} plan={plan} isAdmin={isAdmin} />
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-(--sidebar-width) border-r border-hairline-subtle bg-surface-sunken transition-[width] duration-200 ease-out-expo lg:block">
+        <SidebarContent
+          pathname={pathname}
+          plan={plan}
+          isAdmin={isAdmin}
+          user={user}
+          rail={collapsed}
+          onToggleRail={toggleCollapsed}
+          onSignOut={signOut}
+        />
       </aside>
 
       {/* ── Mobile drawer ───────────────────────────────────────────────── */}
@@ -260,12 +446,15 @@ export function AppShell({
               animate={{ x: 0 }}
               exit={{ x: "-100%" }}
               transition={{ type: "spring", stiffness: 420, damping: 40 }}
-              className="fixed inset-y-0 left-0 z-50 w-(--sidebar-width) border-r border-hairline bg-surface-sunken lg:hidden"
+              style={{ width: WIDTH_OPEN }}
+              className="fixed inset-y-0 left-0 z-50 border-r border-hairline bg-surface-sunken lg:hidden"
             >
               <SidebarContent
                 pathname={pathname}
                 plan={plan}
                 isAdmin={isAdmin}
+                user={user}
+                onSignOut={signOut}
                 onNavigate={() => setDrawerOpen(false)}
               />
             </motion.aside>
@@ -275,7 +464,7 @@ export function AppShell({
 
       {/* ── Content column ──────────────────────────────────────────────── */}
       <div className="lg:pl-(--sidebar-width)">
-        <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-hairline-subtle bg-surface-base/85 px-4 backdrop-blur-xl md:px-6">
+        <header className="sticky top-0 z-20 flex h-12 items-center gap-3 border-b border-hairline-subtle bg-surface-base/85 px-4 backdrop-blur-xl md:px-6">
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
@@ -390,7 +579,7 @@ export function AppShell({
           </div>
         </header>
 
-        <main id="main" className="mx-auto max-w-content px-4 py-6 md:px-6 md:py-10">
+        <main id="main" className="mx-auto max-w-[1440px] px-4 py-5 md:px-6 md:py-7">
           {children}
         </main>
       </div>

@@ -1,262 +1,929 @@
 import Link from "next/link";
 import {
   Activity,
-  ArrowUpRight,
-  CircleDollarSign,
   Clock,
-  TriangleAlert,
-  UserPlus,
+  Globe2,
+  Layers,
+  ShieldCheck,
+  Sparkles,
   Users,
-  Zap,
 } from "lucide-react";
-import { BarChart, type BarPoint } from "@/components/ui/bar-chart";
 import {
-  Card,
-  DataTable,
-  Panel,
-  SectionHeader,
-  StatTile,
-  StatusPill,
-  Td,
-} from "@/components/ui/primitives";
+  CohortGrid,
+  DualTrend,
+  HourLoad,
+  Spark,
+  StackStrip,
+} from "@/components/console/charts";
 import {
+  AttentionRow,
+  Blank,
+  Cell,
+  Chip,
+  Deck,
+  DeckHeader,
+  Delta,
+  FunnelRung,
+  Grid,
+  LiveDot,
+  MICRO,
+  MUTED,
+  Meter,
+  NUM,
+  PageHead,
+  Rail,
+  RailCell,
+  Row,
+  type SignalTone,
+  Tip,
+  WindowPicker,
+  ago,
   compact,
-  getOverview,
+  cost,
+  money,
+  num,
+  pct,
+  shortDate,
+} from "@/components/console/kit";
+import {
+  getActionQueue,
+  getActivationFunnel,
+  getContextCoverage,
+  getGeoBreakdown,
+  getHourlyActivity,
+  getMeetingBreakdown,
+  getOverviewV2,
   getPlanBreakdown,
-  getUsageSeries,
+  getRecentSignups,
+  getRequestMix,
+  getRetentionCohorts,
+  getSystemHealth,
+  getTopAccounts,
+  getUsageSeriesV2,
+  parseWindow,
   requireAdmin,
-  usd,
 } from "@/lib/admin";
+import { cn } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
-function shortLabel(iso: string): string {
-  return new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-  });
+const SEVERITY_TONE: Record<string, SignalTone> = {
+  high: "danger",
+  medium: "warn",
+  low: "idle",
+};
+
+const LANE_TONE: Record<string, SignalTone> = {
+  transcription: "info",
+  streaming: "brand",
+  generation: "ok",
+};
+
+const COMPONENT_LABEL: Record<string, string> = {
+  database: "Database",
+  "ai-proxy": "AI answers",
+  "nova-stt": "Nova STT",
+  "flux-relay": "Flux STT",
+  vision: "Vision",
+  "stripe-webhook": "Billing",
+};
+
+/** Margin is the one figure on this page that should shout when it is bad. */
+function marginTone(margin: number | null): SignalTone | undefined {
+  if (margin === null) return undefined;
+  if (margin < 0) return "danger";
+  if (margin < 50) return "warn";
+  return "ok";
 }
 
-export default async function AdminOverviewPage() {
+export default async function AdminOverviewPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ days?: string }>;
+}) {
   await requireAdmin();
 
-  const [overview, plans, series] = await Promise.all([
-    getOverview(),
+  const days = parseWindow((await searchParams).days);
+
+  const [
+    overview,
+    series,
+    actions,
+    funnel,
+    context,
+    cohorts,
+    hourly,
+    meetings,
+    mix,
+    geo,
+    topAccounts,
+    recent,
+    plans,
+    health,
+  ] = await Promise.all([
+    getOverviewV2(days),
+    getUsageSeriesV2(days),
+    getActionQueue(),
+    getActivationFunnel(),
+    getContextCoverage(),
+    getRetentionCohorts(12),
+    getHourlyActivity(days),
+    getMeetingBreakdown(days),
+    getRequestMix(days),
+    getGeoBreakdown(),
+    getTopAccounts(days, 6),
+    getRecentSignups(6),
     getPlanBreakdown(),
-    getUsageSeries(30),
+    getSystemHealth(),
   ]);
 
-  const signups: BarPoint[] = series.map((point) => ({
-    label: shortLabel(point.day),
-    value: Number(point.signups),
-  }));
-  const credits: BarPoint[] = series.map((point) => ({
-    label: shortLabel(point.day),
-    value: Math.round(Number(point.credits) * 10) / 10,
-  }));
-  const sessions: BarPoint[] = series.map((point) => ({
-    label: shortLabel(point.day),
-    value: Number(point.sessions),
+  const { totals, revenue, economics, activity } = overview;
+
+  /* ── Derived series ──────────────────────────────────────────────────── */
+
+  const trend = series.map((point) => ({
+    day: shortDate(point.day),
+    primary: Number(point.requests),
+    secondary: Number(point.cogs_usd),
   }));
 
-  const needsAttention = overview.past_due > 0 || overview.canceling > 0;
-  const conversion =
-    overview.total_users > 0
-      ? (overview.paying_subscribers / overview.total_users) * 100
+  const sparkRequests = series.map((p) => Number(p.requests));
+  const sparkCost = series.map((p) => Number(p.cogs_usd));
+  const sparkSessions = series.map((p) => Number(p.sessions));
+  const sparkActive = series.map((p) => Number(p.active_users));
+
+  /* ── Funnel geometry ─────────────────────────────────────────────────── */
+
+  const funnelTop = funnel[0]?.users || 1;
+  const rungs = funnel.map((step, index) => {
+    const previous = index === 0 ? null : funnel[index - 1].users;
+    const drop =
+      previous === null || previous === 0
+        ? null
+        : Math.round(((previous - step.users) / previous) * 100);
+    return { ...step, drop, share: (step.users / funnelTop) * 100 };
+  });
+  // Only interior rungs can be "the leak" — the last one dropping to zero is a
+  // conversion rate, not a broken step in onboarding.
+  const worstDrop = Math.max(
+    ...rungs.slice(1, -1).map((rung) => rung.drop ?? 0),
+    0,
+  );
+
+  /* ── Composition ─────────────────────────────────────────────────────── */
+
+  const laneTotals = mix.reduce<Record<string, number>>((acc, row) => {
+    acc[row.lane] = (acc[row.lane] ?? 0) + Number(row.cost_usd);
+    return acc;
+  }, {});
+  const laneSegments = (["transcription", "streaming", "generation"] as const)
+    .filter((lane) => (laneTotals[lane] ?? 0) > 0)
+    .map((lane) => ({
+      key: lane,
+      label: lane,
+      value: laneTotals[lane],
+      tone: LANE_TONE[lane],
+    }));
+
+  const mixMaxCost = Math.max(...mix.map((row) => Number(row.cost_usd)), 0);
+  const meetingMax = Math.max(...meetings.map((row) => Number(row.sessions)), 0);
+  const geoMax = Math.max(...geo.map((row) => Number(row.users)), 0);
+  const accountMax = Math.max(
+    ...topAccounts.map((row) => Number(row.cost_usd)),
+    0,
+  );
+
+  const degraded = health.filter((row) => row.status !== "ok");
+  const margin = economics.gross_margin_pct;
+  const contextCoverage =
+    context && context.users > 0
+      ? Math.round((context.profiles / context.users) * 100)
       : 0;
 
   return (
-    <div className="space-y-6">
-      <SectionHeader
-        eyebrow="Last 30 days"
+    <div className="space-y-4">
+      <PageHead
+        eyebrow={`Mission control · last ${days} days`}
         title="Overview"
-        description="Revenue, growth and consumption across every account."
-        action={
-          <Link
-            href="/admin/users"
-            className="inline-flex h-10 items-center gap-2 rounded-xl border border-hairline bg-white/[0.04] px-4 text-[13px] font-semibold text-ink transition-colors hover:bg-white/[0.08]"
-          >
-            <Users className="size-4" />
-            User directory
-          </Link>
-        }
-      />
-
-      {needsAttention ? (
-        <div className="flex flex-wrap items-center gap-4 rounded-xl border border-warn/25 bg-warn-dim p-4">
-          <TriangleAlert className="size-4 shrink-0 text-warn" />
-          <p className="flex-1 text-[13px] text-warn">
-            {overview.past_due > 0
-              ? `${overview.past_due} subscription${overview.past_due === 1 ? "" : "s"} past due`
-              : null}
-            {overview.past_due > 0 && overview.canceling > 0 ? " · " : null}
-            {overview.canceling > 0
-              ? `${overview.canceling} set to cancel at period end`
-              : null}
-          </p>
-          <Link
-            href="/admin/users"
-            className="text-[13px] font-semibold text-warn underline-offset-4 hover:underline"
-          >
-            Review
-          </Link>
-        </div>
-      ) : null}
-
-      {/* ── Headline KPIs ───────────────────────────────────────────────── */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatTile
-          label="MRR"
-          value={usd(overview.mrr_cents)}
-          icon={CircleDollarSign}
-          hint={`${overview.paying_subscribers} paying`}
-        />
-        <StatTile
-          label="Total users"
-          value={compact(overview.total_users)}
-          icon={Users}
-          hint={`${conversion.toFixed(1)}% on a paid plan`}
-        />
-        <StatTile
-          label="New this week"
-          value={compact(overview.new_users_7d)}
-          icon={UserPlus}
-          hint={`${compact(overview.new_users_30d)} in 30 days`}
-        />
-        <StatTile
-          label="Active users"
-          value={compact(overview.active_users_30d)}
-          icon={Activity}
-          hint="made at least one request"
-        />
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatTile
-          label="Credits consumed"
-          value={compact(Math.round(overview.credits_30d))}
-          icon={Zap}
-        />
-        <StatTile
-          label="AI requests"
-          value={compact(overview.requests_30d)}
-          icon={Activity}
-        />
-        <StatTile
-          label="Minutes transcribed"
-          value={compact(Math.round(overview.minutes_30d))}
-          unit="min"
-          icon={Clock}
-        />
-        <StatTile
-          label="Sessions"
-          value={compact(overview.sessions_30d)}
-          icon={Activity}
-        />
-      </div>
-
-      {/* ── Trends. One measure per chart — no second y-axis anywhere. ──── */}
-      <div className="grid gap-5 lg:grid-cols-3">
-        <Panel className="p-5">
-          <BarChart title="Signups per day" data={signups} unit="users" tone="ok" />
-        </Panel>
-        <Panel className="p-5">
-          <BarChart
-            title="Credits per day"
-            data={credits}
-            unit="credits"
-            decimals={1}
-          />
-        </Panel>
-        <Panel className="p-5">
-          <BarChart
-            title="Sessions per day"
-            data={sessions}
-            unit="sessions"
-            tone="info"
-          />
-        </Panel>
-      </div>
-
-      {/* ── Plan mix ────────────────────────────────────────────────────── */}
-      <Panel className="overflow-hidden p-0">
-        <div className="flex items-center justify-between gap-4 border-b border-hairline-subtle px-6 py-5">
-          <SectionHeader
-            eyebrow="Revenue"
-            title="Plan mix"
-            description="Active and trialing subscriptions, valued at list price."
-          />
-          <Link
-            href="/admin/plans"
-            className="inline-flex shrink-0 items-center gap-1.5 text-[13px] font-semibold text-brand-300 transition-colors hover:text-brand-200"
-          >
-            Edit plans
-            <ArrowUpRight className="size-3.5" />
-          </Link>
-        </div>
-
-        <DataTable
-          columns={[
-            { key: "plan", label: "Plan" },
-            { key: "price", label: "List price", align: "right" },
-            { key: "subs", label: "Subscribers", align: "right" },
-            { key: "mrr", label: "MRR", align: "right" },
-            { key: "share", label: "Share of MRR", align: "right" },
-          ]}
+        description="Revenue, unit economics and consumption across every account, against the preceding period of the same length."
+      >
+        <WindowPicker days={days} basePath="/admin" />
+        <Link
+          href="/admin/users"
+          className="inline-flex h-9 items-center gap-2 rounded-lg border border-hairline bg-white/[0.04] px-3 text-[12px] font-semibold text-ink transition-colors hover:bg-white/[0.08]"
         >
-          {plans.map((plan) => {
-            const share =
-              overview.mrr_cents > 0
-                ? (Number(plan.mrr_cents) / overview.mrr_cents) * 100
-                : 0;
+          <Users className="size-3.5" />
+          Directory
+        </Link>
+      </PageHead>
 
-            return (
-              <tr
-                key={plan.plan_id}
-                className="transition-colors hover:bg-white/[0.02]"
-              >
-                <Td className="font-semibold text-ink">
-                  {plan.plan_name}
-                  <span className="ml-2 font-mono text-[11px] text-ink-faint">
-                    {plan.plan_id}
+      {/* ── Service strip. Six components, one line, always visible. ─────── */}
+      <Deck className="flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-2.5">
+        <span className="flex items-center gap-1.5">
+          <LiveDot tone={degraded.length ? "warn" : "ok"} />
+          <span className={cn(MICRO, MUTED)}>
+            {degraded.length ? `${degraded.length} degraded` : "All systems ok"}
+          </span>
+        </span>
+        {health.map((row) => {
+          const tone: SignalTone =
+            row.status === "ok" ? "ok" : row.status === "stale" ? "idle" : "warn";
+          return (
+            <Tip
+              key={row.component}
+              content={
+                <>
+                  <span className="block font-semibold text-ink">
+                    {COMPONENT_LABEL[row.component] ?? row.component} · {row.provider}
                   </span>
-                </Td>
-                <Td align="right" className="tabular">
-                  {plan.price_usd_cents === 0 ? "Free" : usd(plan.price_usd_cents)}
-                </Td>
-                <Td align="right" className="tabular">
-                  {Number(plan.subscribers).toLocaleString()}
-                </Td>
-                <Td align="right" className="tabular text-ink">
-                  {usd(Number(plan.mrr_cents))}
-                </Td>
-                <Td align="right">
-                  <span className="flex items-center justify-end gap-2">
-                    <span className="h-1 w-16 overflow-hidden rounded-full bg-white/[0.07]">
-                      <span
-                        className="block h-full rounded-full bg-brand-400"
-                        style={{ width: `${share}%` }}
-                      />
-                    </span>
-                    <span className="tabular w-9 text-right">
-                      {share.toFixed(0)}%
-                    </span>
+                  <span className="block">
+                    {row.status === "stale"
+                      ? "No telemetry in the last 24 hours"
+                      : `${Number(row.success_rate).toFixed(1)}% success over 24h`}
+                    {row.p95_latency_ms ? ` · p95 ${row.p95_latency_ms}ms` : ""}
                   </span>
-                </Td>
-              </tr>
-            );
-          })}
-        </DataTable>
-      </Panel>
+                  {row.last_error_code ? (
+                    <span className="block text-danger">
+                      Last error: {row.last_error_code}
+                    </span>
+                  ) : null}
+                </>
+              }
+            >
+              <span className="flex items-center gap-1.5">
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "size-1.5 rounded-full",
+                    tone === "ok"
+                      ? "bg-ok"
+                      : tone === "warn"
+                        ? "bg-warn"
+                        : "bg-ink-faint",
+                  )}
+                />
+                <span className={cn(MICRO, MUTED, "normal-case tracking-[0.04em]")}>
+                  {COMPONENT_LABEL[row.component] ?? row.component}
+                </span>
+              </span>
+            </Tip>
+          );
+        })}
+        <Link
+          href="/admin/health"
+          className={cn(MICRO, "ml-auto text-brand-300 hover:text-brand-200")}
+        >
+          Telemetry →
+        </Link>
+      </Deck>
 
-      <Card className="flex flex-wrap items-center gap-4 p-5">
-        <StatusPill tone="neutral">Note</StatusPill>
-        <p className="flex-1 text-[13px] leading-relaxed text-ink-tertiary">
-          MRR is computed from the list price of each active plan, not from
-          Stripe invoices — discounts, proration and taxes are not reflected
-          here. Use the Stripe dashboard for accounting figures.
-        </p>
-      </Card>
+      {/* ── Instrument rail. Eight headline figures on one face. ─────────── */}
+      <Rail>
+        <RailCell
+          label="MRR"
+          value={money(revenue.mrr_cents)}
+          sub={`${money(revenue.arr_cents)} ARR · ${totals.paying_subscribers} paying`}
+          tip="Monthly recurring revenue from the list price of every active or trialing plan. Discounts, proration and tax are not reflected — use Stripe for accounting figures."
+        />
+        <RailCell
+          label="Gross margin"
+          value={pct(margin, 1)}
+          tone={marginTone(margin)}
+          sub={`${money(revenue.mrr_cents)} in · ${cost(economics.cogs_monthly_usd)}/mo AI out`}
+          tip="MRR minus the window's provider cost normalised to 30 days, as a share of MRR. Infrastructure, Stripe fees and salaries are not included."
+        />
+        <RailCell
+          label={`AI cost · ${days}d`}
+          value={cost(economics.cogs_usd)}
+          delta={
+            <Delta
+              value={economics.cogs_usd}
+              previous={economics.cogs_prev_usd}
+              invert
+            />
+          }
+          spark={<Spark data={sparkCost} tone="danger" />}
+          sub={`${cost(economics.cost_per_active_usd)} per active user`}
+          tip="Estimated provider COGS from measured tokens and audio seconds, at list prices. Rising cost is shown in red even though the arrow points up."
+        />
+        <RailCell
+          label="Credit cover"
+          value={
+            economics.credit_burn_ratio === null
+              ? "—"
+              : `${economics.credit_burn_ratio.toFixed(2)}×`
+          }
+          tone={
+            economics.credit_burn_ratio === null
+              ? undefined
+              : economics.credit_burn_ratio < 1
+                ? "danger"
+                : economics.credit_burn_ratio < 1.5
+                  ? "warn"
+                  : "ok"
+          }
+          sub={`${num(activity.credits, 0)} credits billed`}
+          tip="Credits billed to users, in dollar terms, over what the providers actually charged. Below 1.0× means credit pricing is not covering the bill."
+        />
+
+        <RailCell
+          label="Active users"
+          value={compact(activity.active_users)}
+          live
+          delta={
+            <Delta
+              value={activity.active_users}
+              previous={activity.active_users_prev}
+            />
+          }
+          spark={<Spark data={sparkActive} tone="ok" />}
+          sub={`${activity.dau} today · ${activity.wau} week · ${activity.mau} month`}
+          tip="Distinct accounts that made at least one AI request in the window."
+        />
+        <RailCell
+          label={`Requests · ${days}d`}
+          value={compact(activity.requests)}
+          delta={
+            <Delta value={activity.requests} previous={activity.requests_prev} />
+          }
+          spark={<Spark data={sparkRequests} />}
+          sub={
+            activity.p95_latency_ms
+              ? `p95 ${(activity.p95_latency_ms / 1000).toFixed(1)}s per answer call`
+              : "no latency samples yet"
+          }
+          tip="Every billable call across the answer, streaming and transcription lanes."
+        />
+        <RailCell
+          label={`Meetings · ${days}d`}
+          value={compact(activity.sessions)}
+          delta={
+            <Delta value={activity.sessions} previous={activity.sessions_prev} />
+          }
+          spark={<Spark data={sparkSessions} tone="info" />}
+          sub={`${activity.avg_session_minutes} min avg · ${activity.avg_questions} questions each`}
+          tip="Completed meetings. Transcript content is never stored — only these counters."
+        />
+        <RailCell
+          label={`Signups · ${days}d`}
+          value={compact(activity.signups)}
+          delta={
+            <Delta value={activity.signups} previous={activity.signups_prev} />
+          }
+          sub={`${compact(totals.users)} total · ${totals.countries} ${
+            totals.countries === 1 ? "country" : "countries"
+          }`}
+          tip="New accounts created in the window, against the same length of time before it."
+        />
+      </Rail>
+
+      {/* ── Row A · what needs a human, and the shape of the window ──────── */}
+      <div className="grid grid-cols-12 gap-4">
+        <Deck className="col-span-12 flex flex-col lg:col-span-4">
+          <DeckHeader
+            label="Needs you"
+            tone={actions.length ? "warn" : "ok"}
+            title="Action queue"
+          >
+            <span className={cn(NUM, "text-[12px] font-semibold", MUTED)}>
+              {actions.length}
+            </span>
+          </DeckHeader>
+          {actions.length === 0 ? (
+            <Blank icon={ShieldCheck} title="Nothing waiting on you">
+              Failed payments, degraded providers, stranded leases and churn
+              risks surface here the moment they appear.
+            </Blank>
+          ) : (
+            <div className="flex-1 space-y-0.5 p-2">
+              {actions.map((action) => (
+                <AttentionRow
+                  key={action.key}
+                  tone={SEVERITY_TONE[action.severity]}
+                  count={action.count}
+                  label={action.label}
+                  detail={action.detail}
+                  href={action.href}
+                />
+              ))}
+            </div>
+          )}
+        </Deck>
+
+        <Deck className="col-span-12 lg:col-span-8">
+          <DeckHeader
+            label={`Volume against spend · ${days}d`}
+            tone="brand"
+            title="Do requests and cost move together?"
+            note="Where the cost line pulls above the request area, each call got more expensive."
+          />
+          <div className="p-4">
+            <DualTrend
+              data={trend}
+              primaryLabel="AI requests"
+              secondaryLabel="Provider cost"
+              formatPrimary={(value) => `${num(value)} requests`}
+              formatSecondary={(value) => cost(value)}
+            />
+          </div>
+        </Deck>
+
+        {/* ── Row B · activation, retention, grounding ──────────────────── */}
+        <Deck className="col-span-12 lg:col-span-5">
+          <DeckHeader
+            label="Activation · all time"
+            tone="ok"
+            title="Where signups stop"
+            note="Each rung adds one condition to the one above it."
+          />
+          <div className="space-y-2.5 p-4">
+            {rungs.map((rung, index) => (
+              <FunnelRung
+                key={rung.step_key}
+                label={rung.label}
+                users={rung.users}
+                share={rung.share}
+                drop={rung.drop}
+                first={index === 0}
+                worst={
+                  index > 0 &&
+                  index < rungs.length - 1 &&
+                  worstDrop > 0 &&
+                  rung.drop === worstDrop
+                }
+              />
+            ))}
+          </div>
+        </Deck>
+
+        <Deck className="col-span-12 md:col-span-7 lg:col-span-4">
+          <DeckHeader
+            label="Retention · 12 weeks"
+            title="Who comes back"
+            note="Share of each cohort that ran a request that week."
+          />
+          <div className="p-4">
+            {cohorts.length === 0 ? (
+              <Blank icon={Clock} title="No cohorts yet">
+                Cohorts appear once accounts sign up inside the last twelve
+                weeks. Unlived weeks show a dash, never a zero.
+              </Blank>
+            ) : (
+              <CohortGrid rows={cohorts} />
+            )}
+          </div>
+        </Deck>
+
+        <Deck className="col-span-12 md:col-span-5 lg:col-span-3">
+          <DeckHeader
+            label="Grounding"
+            tone="info"
+            title="Context profiles"
+          />
+          <div className="space-y-4 p-4">
+            <div>
+              <p className="flex items-baseline gap-2">
+                <span className={cn(NUM, "text-[22px] font-semibold text-ink")}>
+                  {pct(contextCoverage)}
+                </span>
+                <span className={cn(MICRO, MUTED)}>of accounts</span>
+              </p>
+              <p className={cn(MICRO, MUTED, "mt-1.5 normal-case tracking-[0.04em]")}>
+                {context?.profiles ?? 0} of {context?.users ?? 0} have built one
+              </p>
+            </div>
+            <dl className="space-y-2 border-t border-hairline-subtle pt-3">
+              {[
+                ["Resume attached", context?.with_resume ?? 0],
+                ["Job description", context?.with_job_post ?? 0],
+              ].map(([label, value]) => (
+                <div key={String(label)} className="flex items-baseline justify-between gap-2">
+                  <dt className={cn(MICRO, MUTED, "normal-case tracking-[0.04em]")}>
+                    {label}
+                  </dt>
+                  <dd className={cn(NUM, "text-[13px] font-semibold text-ink")}>
+                    {String(value)}
+                  </dd>
+                </div>
+              ))}
+              <div className="flex items-baseline justify-between gap-2">
+                <dt className={cn(MICRO, MUTED, "normal-case tracking-[0.04em]")}>
+                  Most common role
+                </dt>
+                <dd className="truncate text-[12px] font-semibold text-ink">
+                  {context?.top_role ?? "—"}
+                </dd>
+              </div>
+            </dl>
+          </div>
+        </Deck>
+
+        {/* ── Row C · when the load lands, and which lane pays for it ───── */}
+        <Deck className="col-span-12 lg:col-span-5">
+          <DeckHeader
+            label={`Load by hour · ${days}d`}
+            title="When the product is used"
+            note="Request volume by hour, UTC. The amber column is the peak."
+          />
+          <div className="p-4">
+            {activity.requests === 0 ? (
+              <Blank icon={Activity} title="No traffic in this window">
+                Hourly load appears as soon as accounts start making requests.
+              </Blank>
+            ) : (
+              <HourLoad data={hourly} />
+            )}
+          </div>
+        </Deck>
+
+        <Deck className="col-span-12 lg:col-span-7">
+          <DeckHeader
+            label={`Cost by lane · ${days}d`}
+            tone="danger"
+            title="Where the AI bill goes"
+          >
+            <Link
+              href="/admin/health"
+              className={cn(MICRO, "text-brand-300 hover:text-brand-200")}
+            >
+              By model →
+            </Link>
+          </DeckHeader>
+          {mix.length === 0 ? (
+            <Blank icon={Sparkles} title="No requests in this window">
+              Once traffic arrives, every lane is broken out here with its share
+              of provider cost.
+            </Blank>
+          ) : (
+            <div className="space-y-3 p-4">
+              {laneSegments.length > 1 ? (
+                <StackStrip segments={laneSegments} className="pb-1" />
+              ) : null}
+              <div className="space-y-1.5">
+                {mix.map((row) => (
+                  <Meter
+                    key={row.request_type}
+                    label={
+                      <span className="flex items-center gap-1.5">
+                        <span className="font-mono">{row.request_type}</span>
+                        <Chip tone={LANE_TONE[row.lane]}>{row.lane}</Chip>
+                      </span>
+                    }
+                    pct={
+                      mixMaxCost > 0
+                        ? (Number(row.cost_usd) / mixMaxCost) * 100
+                        : 0
+                    }
+                    tone={LANE_TONE[row.lane]}
+                    value={cost(Number(row.cost_usd))}
+                    trailing={
+                      <span className={cn(NUM, "shrink-0 text-[10px]", MUTED)}>
+                        {compact(row.requests)} calls
+                        {row.avg_latency_ms
+                          ? ` · ${row.avg_latency_ms}ms avg`
+                          : row.audio_minutes
+                            ? ` · ${row.audio_minutes} min audio`
+                            : ""}
+                      </span>
+                    }
+                  />
+                ))}
+              </div>
+            </div>
+          )}
+        </Deck>
+
+        {/* ── Row D · plan mix and what people meet about ───────────────── */}
+        <Deck className="col-span-12 overflow-hidden lg:col-span-7">
+          <DeckHeader
+            label="Revenue"
+            tone="brand"
+            title="Plan mix"
+            note="Active and trialing subscriptions, valued at list price."
+          >
+            <Link
+              href="/admin/plans"
+              className={cn(MICRO, "text-brand-300 hover:text-brand-200")}
+            >
+              Edit →
+            </Link>
+          </DeckHeader>
+          <Grid
+            minWidth={520}
+            columns={[
+              { key: "plan", label: "Plan" },
+              { key: "price", label: "Price", align: "right" },
+              { key: "subs", label: "Subs", align: "right" },
+              { key: "mrr", label: "MRR", align: "right" },
+              { key: "share", label: "Share", align: "right" },
+            ]}
+          >
+            {plans.map((plan) => {
+              const share =
+                revenue.mrr_cents > 0
+                  ? (Number(plan.mrr_cents) / revenue.mrr_cents) * 100
+                  : 0;
+              return (
+                <Row key={plan.plan_id}>
+                  <Cell className="font-semibold text-ink">
+                    {plan.plan_name}
+                    <span className={cn(NUM, "ml-2 text-[10px] text-ink-faint")}>
+                      {plan.plan_id}
+                    </span>
+                  </Cell>
+                  <Cell align="right" className={NUM}>
+                    {plan.price_usd_cents === 0
+                      ? "Free"
+                      : money(plan.price_usd_cents)}
+                  </Cell>
+                  <Cell align="right" className={NUM}>
+                    {num(Number(plan.subscribers))}
+                  </Cell>
+                  <Cell align="right" className={cn(NUM, "text-ink")}>
+                    {money(Number(plan.mrr_cents))}
+                  </Cell>
+                  <Cell align="right">
+                    <span className="flex items-center justify-end gap-2">
+                      <span className="h-1 w-12 overflow-hidden rounded-full bg-white/[0.07]">
+                        <span
+                          className="block h-full rounded-full bg-brand-400"
+                          style={{ width: `${share}%` }}
+                        />
+                      </span>
+                      <span className={cn(NUM, "w-8 text-right")}>
+                        {share.toFixed(0)}%
+                      </span>
+                    </span>
+                  </Cell>
+                </Row>
+              );
+            })}
+          </Grid>
+        </Deck>
+
+        <Deck className="col-span-12 lg:col-span-5">
+          <DeckHeader
+            label={`Meeting types · ${days}d`}
+            tone="info"
+            title="What people prepare for"
+          >
+            <Link
+              href="/admin/sessions"
+              className={cn(MICRO, "text-brand-300 hover:text-brand-200")}
+            >
+              All →
+            </Link>
+          </DeckHeader>
+          {meetings.length === 0 ? (
+            <Blank icon={Layers} title="No meetings in this window">
+              Every meeting is tagged with its type — interview, sales call,
+              standup — and the mix appears here.
+            </Blank>
+          ) : (
+            <div className="space-y-1.5 p-4">
+              {meetings.slice(0, 7).map((row) => (
+                <Meter
+                  key={row.meeting_type}
+                  label={row.meeting_type}
+                  pct={
+                    meetingMax > 0 ? (Number(row.sessions) / meetingMax) * 100 : 0
+                  }
+                  tone="info"
+                  value={num(Number(row.sessions))}
+                  trailing={
+                    <span className={cn(NUM, "shrink-0 text-[10px]", MUTED)}>
+                      {row.users} {row.users === 1 ? "user" : "users"} ·{" "}
+                      {row.avg_minutes}m avg
+                    </span>
+                  }
+                />
+              ))}
+            </div>
+          )}
+        </Deck>
+
+        {/* ── Row E · the accounts behind the numbers ───────────────────── */}
+        <Deck className="col-span-12 overflow-hidden lg:col-span-8">
+          <DeckHeader
+            label={`Heaviest accounts · ${days}d`}
+            tone="warn"
+            title="Who is consuming the bill"
+            note="Margin is one month of plan value minus this window's cost."
+          />
+          {topAccounts.length === 0 ? (
+            <Blank icon={Users} title="No consumption in this window">
+              Accounts rank here by provider spend, so one burning more than its
+              plan is visible before the invoice is.
+            </Blank>
+          ) : (
+            <Grid
+              minWidth={620}
+              columns={[
+                { key: "account", label: "Account" },
+                { key: "plan", label: "Plan" },
+                { key: "requests", label: "Requests", align: "right" },
+                { key: "cost", label: "AI cost", align: "right" },
+                { key: "margin", label: "Margin", align: "right" },
+                { key: "seen", label: "Last seen", align: "right" },
+              ]}
+            >
+              {topAccounts.map((account) => (
+                <Row key={account.user_id}>
+                  <Cell className="max-w-[220px]">
+                    <Link
+                      href={`/admin/users/${account.user_id}`}
+                      className="block truncate font-semibold text-ink hover:text-brand-300"
+                    >
+                      {account.full_name || account.email}
+                    </Link>
+                    <span className="block truncate text-[11px] text-ink-faint">
+                      {account.email}
+                    </span>
+                  </Cell>
+                  <Cell>
+                    <Chip tone={account.plan_cents > 0 ? "brand" : "idle"}>
+                      {account.plan_name}
+                    </Chip>
+                  </Cell>
+                  <Cell align="right" className={NUM}>
+                    {compact(Number(account.requests))}
+                  </Cell>
+                  <Cell align="right">
+                    <span className="flex items-center justify-end gap-2">
+                      <span className="hidden h-1 w-10 overflow-hidden rounded-full bg-white/[0.07] sm:block">
+                        <span
+                          className="block h-full rounded-full bg-danger"
+                          style={{
+                            width: `${
+                              accountMax > 0
+                                ? (Number(account.cost_usd) / accountMax) * 100
+                                : 0
+                            }%`,
+                          }}
+                        />
+                      </span>
+                      <span className={cn(NUM, "text-ink")}>
+                        {cost(Number(account.cost_usd))}
+                      </span>
+                    </span>
+                  </Cell>
+                  <Cell
+                    align="right"
+                    className={cn(
+                      NUM,
+                      "font-semibold",
+                      Number(account.margin_usd) < 0 ? "text-danger" : "text-ok",
+                    )}
+                  >
+                    {Number(account.margin_usd) < 0 ? "−" : ""}
+                    {cost(Math.abs(Number(account.margin_usd)))}
+                  </Cell>
+                  <Cell align="right" className={cn(NUM, "text-ink-faint")}>
+                    {ago(account.last_seen)}
+                  </Cell>
+                </Row>
+              ))}
+            </Grid>
+          )}
+        </Deck>
+
+        <Deck className="col-span-12 lg:col-span-4">
+          <DeckHeader label="Latest signups" title="Newest accounts" />
+          {recent.length === 0 ? (
+            <Blank icon={Users} title="No accounts yet">
+              New signups land here with whether they verified, built a context
+              profile, and got as far as a first request.
+            </Blank>
+          ) : (
+            <ul className="divide-y divide-hairline-subtle">
+              {recent.map((user) => (
+                <li key={user.user_id}>
+                  <Link
+                    href={`/admin/users/${user.user_id}`}
+                    className="flex items-center gap-2.5 px-4 py-2.5 transition-colors hover:bg-white/[0.02]"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        NUM,
+                        "grid size-6 shrink-0 place-items-center rounded-md bg-white/[0.06] text-[10px] font-semibold text-ink-secondary",
+                      )}
+                    >
+                      {(user.full_name || user.email || "?")
+                        .charAt(0)
+                        .toUpperCase()}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center gap-1.5">
+                        <span className="truncate text-[12px] font-semibold text-ink">
+                          {user.full_name || user.email.split("@")[0]}
+                        </span>
+                        {user.paid ? <Chip tone="brand">{user.plan_name}</Chip> : null}
+                      </span>
+                      <span className={cn(MICRO, MUTED, "mt-0.5 block normal-case tracking-[0.04em]")}>
+                        {user.requests > 0
+                          ? `${compact(user.requests)} requests · ${user.sessions} meetings`
+                          : user.verified
+                            ? "Verified, never activated"
+                            : "Not verified"}
+                      </span>
+                    </span>
+                    <span className={cn(NUM, "shrink-0 text-[10px] text-ink-faint")}>
+                      {shortDate(user.created_at)}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Deck>
+
+        {/* ── Row F · geography and the one-off revenue MRR misses ──────── */}
+        <Deck className="col-span-12 md:col-span-6">
+          <DeckHeader
+            label="Geography"
+            title="Where accounts are"
+          />
+          {geo.length === 0 ? (
+            <Blank icon={Globe2} title="No country data yet">
+              Country is captured on the profile at signup and drives which
+              currency an account is billed in.
+            </Blank>
+          ) : (
+            <div className="space-y-1.5 p-4">
+              {geo.slice(0, 6).map((row) => (
+                <Meter
+                  key={`${row.country_code}-${row.currency}`}
+                  label={
+                    <span className="flex items-center gap-1.5">
+                      {row.country_code}
+                      <span className={cn(MICRO, MUTED)}>
+                        {row.currency.toUpperCase()}
+                      </span>
+                    </span>
+                  }
+                  pct={geoMax > 0 ? (Number(row.users) / geoMax) * 100 : 0}
+                  value={num(Number(row.users))}
+                  trailing={
+                    Number(row.paying) > 0 ? (
+                      <span className={cn(NUM, "shrink-0 text-[10px] text-ok")}>
+                        {row.paying} paying · {money(Number(row.mrr_cents))}
+                      </span>
+                    ) : null
+                  }
+                />
+              ))}
+            </div>
+          )}
+        </Deck>
+
+        <Deck className="col-span-12 md:col-span-6">
+          <DeckHeader
+            label={`Credit packs · ${days}d`}
+            tone="ok"
+            title="One-off revenue"
+            note="Non-expiring credit purchases — real cash, deliberately outside MRR."
+          />
+          <div className="space-y-4 p-4">
+            <p className="flex items-baseline gap-2">
+              <span className={cn(NUM, "text-[22px] font-semibold text-ink")}>
+                {money(revenue.pack_cents)}
+              </span>
+              <Delta
+                value={revenue.pack_cents}
+                previous={revenue.pack_prev_cents}
+              />
+            </p>
+            <dl className="space-y-2 border-t border-hairline-subtle pt-3">
+              <div className="flex items-baseline justify-between gap-2">
+                <dt className={cn(MICRO, MUTED, "normal-case tracking-[0.04em]")}>
+                  Orders in window
+                </dt>
+                <dd className={cn(NUM, "text-[13px] font-semibold text-ink")}>
+                  {revenue.pack_orders}
+                </dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-2">
+                <dt className={cn(MICRO, MUTED, "normal-case tracking-[0.04em]")}>
+                  Revenue per paying user
+                </dt>
+                <dd className={cn(NUM, "text-[13px] font-semibold text-ink")}>
+                  {money(revenue.arppu_cents)}
+                </dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-2">
+                <dt className={cn(MICRO, MUTED, "normal-case tracking-[0.04em]")}>
+                  Revenue per account
+                </dt>
+                <dd className={cn(NUM, "text-[13px] font-semibold text-ink")}>
+                  {money(revenue.arpu_cents)}
+                </dd>
+              </div>
+            </dl>
+          </div>
+        </Deck>
+
+      </div>
     </div>
   );
 }

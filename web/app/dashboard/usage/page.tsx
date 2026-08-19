@@ -1,19 +1,30 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Activity, Cpu, Mic, Zap } from "lucide-react";
-import { BarChart, type BarPoint } from "@/components/ui/bar-chart";
+import { DualTrend } from "@/components/console/charts";
 import {
-  Card,
-  DataTable,
-  EmptyState,
+  Blank,
+  Cell,
+  Deck,
+  DeckHeader,
+  Grid,
+  MICRO,
+  MUTED,
   Meter,
-  Panel,
-  SectionHeader,
-  StatTile,
-  Td,
-} from "@/components/ui/primitives";
-import { formatRelative, getAccountSnapshot } from "@/lib/account";
+  NUM,
+  PageHead,
+  Rail,
+  RailCell,
+  Row,
+  type SignalTone,
+  ago,
+  compact,
+  num,
+  pct,
+} from "@/components/console/kit";
+import { getAccountSnapshot } from "@/lib/account";
 import { createClient } from "@/lib/supabase/server";
+import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {
   title: "Usage",
@@ -24,8 +35,6 @@ const WINDOW_DAYS = 30;
 
 type UsageLog = {
   request_type: string;
-  model_used: string | null;
-  ai_model: string | null;
   credit_cost: number | null;
   duration_seconds: number | null;
   tokens_in: number | null;
@@ -33,20 +42,39 @@ type UsageLog = {
   created_at: string | null;
 };
 
-const REQUEST_LABELS: Record<string, string> = {
-  gemini_stream: "Streaming answer",
-  gemini_generate: "Generated answer",
-  openai_stt: "Speech to text",
-  openrouter_stt: "Nova fallback STT",
-  deepgram_flux: "Flux live STT",
-  openrouter_stream: "DeepSeek live answer",
-  openrouter_generate: "DeepSeek answer",
-  openai_vision: "Screenshot understanding",
+/**
+ * What each request lane did, in the customer's terms.
+ *
+ * Deliberately says nothing about which provider or model served the call.
+ * Which engine answers is an implementation detail that changes as we tune
+ * routing and fallbacks; surfacing it would turn an internal decision into an
+ * apparent promise, and it is not information a customer can act on. The
+ * mapping is many-to-one for exactly that reason — primary and fallback lanes
+ * are the same capability from the outside.
+ */
+const CAPABILITY: Record<string, { label: string; tone: SignalTone }> = {
+  gemini_stream: { label: "Live answers", tone: "brand" },
+  openrouter_stream: { label: "Live answers", tone: "brand" },
+  gemini_generate: { label: "Answers", tone: "ok" },
+  openrouter_generate: { label: "Answers", tone: "ok" },
+  deepgram_flux: { label: "Live transcription", tone: "info" },
+  openai_stt: { label: "Transcription", tone: "info" },
+  openrouter_stt: { label: "Transcription", tone: "info" },
+  openai_vision: { label: "Screen understanding", tone: "warn" },
 };
+
+const OTHER = { label: "Other", tone: "idle" as SignalTone };
+
+function capabilityOf(requestType: string) {
+  return CAPABILITY[requestType] ?? OTHER;
+}
 
 /** Local calendar days, oldest first — one bucket per day so gaps stay visible. */
 function buildDayBuckets(days: number) {
-  const buckets = new Map<string, { credits: number; minutes: number; requests: number }>();
+  const buckets = new Map<
+    string,
+    { credits: number; minutes: number; requests: number }
+  >();
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
@@ -74,9 +102,11 @@ export default async function UsagePage() {
   if (!snapshot) redirect("/sign-in?next=/dashboard/usage");
 
   const { user, plan, usage, currency, packCredits } = snapshot;
-  const effectiveCreditLimit = currency === "BDT"
-    ? (plan?.credit_limit_bdt ?? plan?.credit_limit ?? 0)
-    : (plan?.credit_limit ?? 0);
+  const creditLimit =
+    currency === "BDT"
+      ? (plan?.credit_limit_bdt ?? plan?.credit_limit ?? 0)
+      : (plan?.credit_limit ?? 0);
+
   const since = new Date();
   since.setDate(since.getDate() - (WINDOW_DAYS - 1));
   since.setHours(0, 0, 0, 0);
@@ -85,7 +115,7 @@ export default async function UsagePage() {
   const { data } = await supabase
     .from("usage_logs")
     .select(
-      "request_type,model_used,ai_model,credit_cost,duration_seconds,tokens_in,tokens_out,created_at",
+      "request_type,credit_cost,duration_seconds,tokens_in,tokens_out,created_at",
     )
     .eq("user_id", user.id)
     .gte("created_at", since.toISOString())
@@ -93,221 +123,356 @@ export default async function UsagePage() {
 
   const logs = (data ?? []) as UsageLog[];
 
-  // Aggregate once, three ways: by day, by request type, by model.
+  /* ── Aggregate once: by day, by hour, and by capability. ─────────────── */
   const buckets = buildDayBuckets(WINDOW_DAYS);
-  const byType = new Map<string, { count: number; credits: number }>();
-  const byModel = new Map<string, { count: number; credits: number }>();
-
+  const byCapability = new Map<
+    string,
+    { count: number; credits: number; tone: SignalTone; last: string | null }
+  >();
   for (const log of logs) {
     if (!log.created_at) continue;
-    const key = new Date(log.created_at).toISOString().slice(0, 10);
-    const bucket = buckets.get(key);
+    const at = new Date(log.created_at);
+
+    const bucket = buckets.get(at.toISOString().slice(0, 10));
     if (bucket) {
       bucket.credits += log.credit_cost ?? 0;
       bucket.minutes += (log.duration_seconds ?? 0) / 60;
       bucket.requests += 1;
     }
 
-    const typeKey = log.request_type;
-    const typeEntry = byType.get(typeKey) ?? { count: 0, credits: 0 };
-    typeEntry.count += 1;
-    typeEntry.credits += log.credit_cost ?? 0;
-    byType.set(typeKey, typeEntry);
-
-    const modelKey = log.ai_model || log.model_used || "unknown";
-    const modelEntry = byModel.get(modelKey) ?? { count: 0, credits: 0 };
-    modelEntry.count += 1;
-    modelEntry.credits += log.credit_cost ?? 0;
-    byModel.set(modelKey, modelEntry);
+    const capability = capabilityOf(log.request_type);
+    const entry = byCapability.get(capability.label) ?? {
+      count: 0,
+      credits: 0,
+      tone: capability.tone,
+      last: null,
+    };
+    entry.count += 1;
+    entry.credits += log.credit_cost ?? 0;
+    if (!entry.last || log.created_at > entry.last) entry.last = log.created_at;
+    byCapability.set(capability.label, entry);
   }
 
-  const creditSeries: BarPoint[] = [...buckets].map(([iso, value]) => ({
-    label: shortLabel(iso),
-    value: Math.round(value.credits * 10) / 10,
-  }));
-  const minuteSeries: BarPoint[] = [...buckets].map(([iso, value]) => ({
-    label: shortLabel(iso),
-    value: Math.round(value.minutes * 10) / 10,
+  const capabilities = [...byCapability.entries()].sort(
+    (a, b) => b[1].credits - a[1].credits,
+  );
+  const capabilityMax = Math.max(
+    ...capabilities.map(([, stats]) => stats.credits),
+    0,
+  );
+
+  const trend = [...buckets].map(([iso, value]) => ({
+    day: shortLabel(iso),
+    primary: Math.round(value.credits * 10) / 10,
+    secondary: Math.round(value.minutes * 10) / 10,
   }));
 
   const windowCredits = logs.reduce((sum, l) => sum + (l.credit_cost ?? 0), 0);
   const windowMinutes =
     logs.reduce((sum, l) => sum + (l.duration_seconds ?? 0), 0) / 60;
   const tokensOut = logs.reduce((sum, l) => sum + (l.tokens_out ?? 0), 0);
+  const activeDays = [...buckets.values()].filter((b) => b.requests > 0).length;
 
-  const models = [...byModel.entries()].sort((a, b) => b[1].count - a[1].count);
+  const periodUsed = usage?.total_credits ?? 0;
+  const periodShare = creditLimit > 0 ? (periodUsed / creditLimit) * 100 : 0;
 
   return (
-    <div className="space-y-6">
-      <SectionHeader
+    <div className="mf-stagger space-y-4">
+      <PageHead
         eyebrow={`Last ${WINDOW_DAYS} days`}
         title="Usage"
         description="Every AI request and transcription minute charged to your account, straight from the usage log."
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatTile
-          label="Credits spent"
-          value={windowCredits.toFixed(1)}
-          icon={Zap}
-          hint={`across ${logs.length.toLocaleString()} requests`}
+      <Rail>
+        <RailCell
+          label={`Credits spent · ${WINDOW_DAYS}d`}
+          value={num(windowCredits, 1)}
+          sub={`across ${compact(logs.length)} requests`}
+          tip="Credits follow provider cost across transcription, answers, screen understanding and retries."
         />
-        <StatTile
+        <RailCell
+          label="This billing period"
+          value={num(Math.round(periodUsed))}
+          unit={creditLimit > 0 ? `of ${compact(creditLimit)}` : undefined}
+          tone={
+            periodShare >= 95 ? "danger" : periodShare >= 80 ? "warn" : undefined
+          }
+          sub={
+            creditLimit > 0
+              ? `${pct(periodShare)} of your allowance`
+              : "unmetered on this plan"
+          }
+        />
+        <RailCell
           label="Transcribed"
-          value={windowMinutes.toFixed(1)}
+          value={num(windowMinutes, 1)}
           unit="min"
-          icon={Mic}
+          sub="audio through the speech lanes"
+          tip="Real audio duration. Time the assistant spent thinking is not counted here."
         />
-        <StatTile
+        <RailCell
+          label="Add-on balance"
+          value={num(packCredits, 1)}
+          sub="non-expiring pack credits, spent first"
+        />
+
+        <RailCell
           label="Requests"
-          value={logs.length.toLocaleString()}
-          icon={Activity}
+          value={compact(logs.length)}
+          sub={
+            activeDays
+              ? `${num(logs.length / activeDays, 1)} on an average active day`
+              : "none in this window"
+          }
         />
-        <StatTile
-          label="Tokens generated"
-          value={tokensOut.toLocaleString()}
-          icon={Cpu}
+        <RailCell
+          label="Active days"
+          value={num(activeDays)}
+          unit={`of ${WINDOW_DAYS}`}
+          sub={logs[0] ? `last used ${ago(logs[0].created_at)}` : "not used yet"}
         />
-      </div>
+        <RailCell
+          label="Words generated"
+          value={compact(Math.round(tokensOut * 0.75))}
+          sub="approximate, from written answers"
+          tip="An estimate from the length of the answers written for you."
+        />
+        <RailCell
+          label="Capabilities used"
+          value={num(capabilities.length)}
+          sub={capabilities[0]?.[0] ?? "none yet"}
+        />
+      </Rail>
 
-      {/* Two measures on different scales get two charts, never two y-axes. */}
-      <div className="grid gap-5 lg:grid-cols-2">
-        <Panel className="p-5">
-          <BarChart
-            title="Credits per day"
-            data={creditSeries}
-            unit="credits"
-            decimals={1}
+      <div className="grid grid-cols-12 gap-4">
+        <Deck className="col-span-12 lg:col-span-8">
+          <DeckHeader
+            label={`Consumption · ${WINDOW_DAYS}d`}
+            tone="brand"
+            title="Credits and transcription per day"
+            note="Each series is scaled to its own peak, so the shapes are comparable even though the units are not."
           />
-        </Panel>
-        <Panel className="p-5">
-          <BarChart
-            title="Transcription minutes per day"
-            data={minuteSeries}
-            unit="min"
-            tone="info"
-            decimals={1}
-          />
-        </Panel>
-      </div>
-
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <Panel className="overflow-hidden p-0">
-          <div className="border-b border-hairline-subtle px-6 py-5">
-            <SectionHeader
-              eyebrow="Breakdown"
-              title="By model"
-              description="Which model answered, and what it cost you."
+          <div className="p-4">
+            <DualTrend
+              data={trend}
+              primaryLabel="Credits"
+              secondaryLabel="Transcribed minutes"
+              formatPrimary={(value) => `${num(value, 1)} credits`}
+              formatSecondary={(value) => `${num(value, 1)} min`}
             />
           </div>
-          {models.length === 0 ? (
-            <div className="p-5">
-              <EmptyState
-                icon={Activity}
-                title="No requests in this window"
-                description="Once you run a session in the desktop app, every request shows up here within seconds."
-              />
-            </div>
+        </Deck>
+
+        <Deck className="col-span-12 lg:col-span-4">
+          <DeckHeader
+            label="Allowance"
+            title="This billing period"
+            note="Pack credits are spent before your monthly allowance."
+          />
+          <div className="space-y-4 p-4">
+            <Meter
+              label="Monthly credits"
+              pct={Math.min(periodShare, 100)}
+              tone={
+                periodShare >= 95 ? "danger" : periodShare >= 80 ? "warn" : "brand"
+              }
+              value={
+                creditLimit > 0
+                  ? `${Math.round(periodUsed)}`
+                  : num(Math.round(periodUsed))
+              }
+              trailing={
+                <span className={cn(NUM, "shrink-0 text-[10px]", MUTED)}>
+                  {creditLimit > 0 ? `of ${compact(creditLimit)}` : "unmetered"}
+                </span>
+              }
+            />
+            <dl className="space-y-2 border-t border-hairline-subtle pt-3">
+              <div className="flex items-baseline justify-between gap-2">
+                <dt className={cn(MICRO, MUTED, "normal-case tracking-[0.04em]")}>
+                  Pack balance
+                </dt>
+                <dd className={cn(NUM, "text-[13px] font-semibold text-ink")}>
+                  {num(packCredits, 1)}
+                </dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-2">
+                <dt className={cn(MICRO, MUTED, "normal-case tracking-[0.04em]")}>
+                  Requests this period
+                </dt>
+                <dd className={cn(NUM, "text-[13px] font-semibold text-ink")}>
+                  {num(usage?.total_requests ?? 0)}
+                </dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-2">
+                <dt className={cn(MICRO, MUTED, "normal-case tracking-[0.04em]")}>
+                  Plan
+                </dt>
+                <dd className="text-[13px] font-semibold text-ink">
+                  {plan?.name ?? "Free"}
+                </dd>
+              </div>
+            </dl>
+          </div>
+        </Deck>
+
+        <Deck className="col-span-12 overflow-hidden lg:col-span-7">
+          <DeckHeader
+            label="Breakdown"
+            tone="ok"
+            title="Where your credits went"
+            note="What each part of the assistant cost you over this window."
+          >
+            <span className={cn(NUM, "text-[12px] font-semibold text-ink")}>
+              {num(windowCredits, 1)}
+            </span>
+          </DeckHeader>
+          {capabilities.length === 0 ? (
+            <Blank icon={Activity} title="No requests in this window">
+              Once you run a session in the desktop app, every request shows up
+              here within seconds.
+            </Blank>
           ) : (
-            <DataTable
+            <Grid
+              minWidth={560}
               columns={[
-                { key: "model", label: "Model" },
+                { key: "capability", label: "Capability" },
                 { key: "requests", label: "Requests", align: "right" },
                 { key: "credits", label: "Credits", align: "right" },
                 { key: "share", label: "Share", align: "right" },
+                { key: "last", label: "Last used", align: "right" },
               ]}
             >
-              {models.map(([model, stats]) => {
+              {capabilities.map(([label, stats]) => {
                 const share =
-                  windowCredits > 0
-                    ? (stats.credits / windowCredits) * 100
-                    : 0;
+                  windowCredits > 0 ? (stats.credits / windowCredits) * 100 : 0;
                 return (
-                  <tr key={model} className="transition-colors hover:bg-white/[0.02]">
-                    <Td className="font-mono text-[12px] text-ink">{model}</Td>
-                    <Td align="right" className="tabular">
-                      {stats.count.toLocaleString()}
-                    </Td>
-                    <Td align="right" className="tabular">
-                      {stats.credits.toFixed(1)}
-                    </Td>
-                    <Td align="right" className="tabular">
-                      {share.toFixed(0)}%
-                    </Td>
-                  </tr>
+                  <Row key={label} className="mf-row-nudge">
+                    <Cell className="font-semibold text-ink">
+                      <span className="flex items-center gap-2">
+                        <span
+                          aria-hidden="true"
+                          className={cn(
+                            "size-1.5 shrink-0 rounded-full",
+                            stats.tone === "brand"
+                              ? "bg-brand-400"
+                              : stats.tone === "ok"
+                                ? "bg-ok"
+                                : stats.tone === "info"
+                                  ? "bg-info"
+                                  : stats.tone === "warn"
+                                    ? "bg-warn"
+                                    : "bg-ink-faint",
+                          )}
+                        />
+                        {label}
+                      </span>
+                    </Cell>
+                    <Cell align="right" className={NUM}>
+                      {compact(stats.count)}
+                    </Cell>
+                    <Cell align="right" className={cn(NUM, "text-ink")}>
+                      {num(stats.credits, 1)}
+                    </Cell>
+                    <Cell align="right">
+                      <span className="flex items-center justify-end gap-2">
+                        <span className="hidden h-1 w-14 overflow-hidden rounded-full bg-white/[0.07] sm:block">
+                          <span
+                            className="mf-grow block h-full rounded-full bg-brand-400"
+                            style={{
+                              width: `${
+                                capabilityMax > 0
+                                  ? (stats.credits / capabilityMax) * 100
+                                  : 0
+                              }%`,
+                            }}
+                          />
+                        </span>
+                        <span className={cn(NUM, "w-9 text-right")}>
+                          {share.toFixed(0)}%
+                        </span>
+                      </span>
+                    </Cell>
+                    <Cell align="right" className={cn(NUM, "text-ink-faint")}>
+                      {ago(stats.last)}
+                    </Cell>
+                  </Row>
                 );
               })}
-            </DataTable>
+            </Grid>
           )}
-        </Panel>
+        </Deck>
 
-        <aside className="space-y-5">
-          <Card className="p-5">
-            <p className="mf-eyebrow mb-5">Current period</p>
-            <div className="space-y-5">
-              <Meter
-                label="Monthly cost-based credits"
-                used={usage?.total_credits ?? 0}
-                limit={effectiveCreditLimit}
-                icon={Zap}
-              />
-              <div className="rounded-xl border border-hairline-subtle bg-white/[0.02] p-4">
-                <p className="mf-eyebrow">Pack balance</p>
-                <p className="tabular mt-2 text-xl font-bold text-ink">{packCredits.toFixed(1)} credits</p>
-                <p className="mt-1 text-xs text-ink-tertiary">Used after the monthly allowance</p>
-              </div>
-            </div>
-          </Card>
-
-          <Card className="p-5">
-            <p className="mf-eyebrow mb-4">By request type</p>
-            <ul className="space-y-3">
-              {[...byType.entries()]
-                .sort((a, b) => b[1].count - a[1].count)
-                .map(([type, stats]) => (
-                  <li key={type} className="flex items-center justify-between gap-3">
-                    <span className="text-[13px] text-ink-secondary">
-                      {REQUEST_LABELS[type] ?? type}
+        <Deck className="col-span-12 lg:col-span-5">
+          <DeckHeader
+            label="Most recent"
+            tone="info"
+            title="Latest requests"
+            note="The last twelve calls charged to your account."
+          />
+          {logs.length === 0 ? (
+            <Blank icon={Mic} title="Nothing recorded yet">
+              Individual requests appear here as soon as you use the assistant.
+            </Blank>
+          ) : (
+            <ul className="mf-stagger-tight divide-y divide-hairline-subtle">
+              {logs.slice(0, 12).map((log, index) => {
+                const capability = capabilityOf(log.request_type);
+                return (
+                  <li
+                    key={`${log.created_at}-${index}`}
+                    className="mf-row-nudge flex items-center justify-between gap-3 px-4 py-2 hover:bg-white/[0.02]"
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "size-1.5 shrink-0 rounded-full",
+                          capability.tone === "brand"
+                            ? "bg-brand-400"
+                            : capability.tone === "ok"
+                              ? "bg-ok"
+                              : capability.tone === "info"
+                                ? "bg-info"
+                                : capability.tone === "warn"
+                                  ? "bg-warn"
+                                  : "bg-ink-faint",
+                        )}
+                      />
+                      <span className="truncate text-[12px] font-medium text-ink-secondary">
+                        {capability.label}
+                      </span>
                     </span>
-                    <span className="tabular text-[13px] text-ink">
-                      {stats.count.toLocaleString()}
-                      <span className="text-ink-faint">
-                        {" · "}
-                        {stats.credits.toFixed(1)} cr
+                    <span className="flex shrink-0 items-center gap-3">
+                      <span className={cn(NUM, "text-[11px] text-ink-tertiary")}>
+                        {num(log.credit_cost ?? 0, 1)} cr
+                      </span>
+                      <span className={cn(NUM, "text-[10px] text-ink-faint")}>
+                        {ago(log.created_at)}
                       </span>
                     </span>
                   </li>
-                ))}
-              {byType.size === 0 ? (
-                <li className="text-[13px] text-ink-faint">
-                  Nothing recorded in this window.
-                </li>
-              ) : null}
+                );
+              })}
             </ul>
-          </Card>
-
-          {logs.length > 0 ? (
-            <Card className="p-5">
-              <p className="mf-eyebrow mb-4">Most recent</p>
-              <ul className="space-y-2.5">
-                {logs.slice(0, 6).map((log, i) => (
-                  <li
-                    key={`${log.created_at}-${i}`}
-                    className="flex items-center justify-between gap-3 text-[13px]"
-                  >
-                    <span className="truncate text-ink-secondary">
-                      {REQUEST_LABELS[log.request_type] ?? log.request_type}
-                    </span>
-                    <span className="shrink-0 text-xs text-ink-faint">
-                      {formatRelative(log.created_at)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </Card>
-          ) : null}
-        </aside>
+          )}
+        </Deck>
       </div>
+
+      <Deck className="flex flex-wrap items-start gap-3 px-4 py-3">
+        <Zap aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-ink-faint" />
+        <p className="flex-1 text-[11px] leading-relaxed text-ink-tertiary">
+          Credits track what a request actually cost to serve, so a long meeting
+          with heavy transcription spends more than a short one. Nothing is
+          rounded up front — you are charged for measured audio and answer
+          length, not per session.
+        </p>
+        <span className={cn(MICRO, MUTED, "shrink-0")}>
+          <Cpu aria-hidden="true" className="mr-1 inline size-3 align-[-2px]" />
+          window {WINDOW_DAYS}d
+        </span>
+      </Deck>
     </div>
   );
 }

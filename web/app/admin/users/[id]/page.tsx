@@ -1,19 +1,38 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Clock, MessageSquareText, Zap } from "lucide-react";
+import { ArrowLeft, History, Receipt, Sparkles } from "lucide-react";
+import { Lifespan, Spark, StackStrip } from "@/components/console/charts";
 import {
-  Card,
-  DataTable,
-  Panel,
-  SectionHeader,
-  StatTile,
-  StatusPill,
-  Td,
-} from "@/components/ui/primitives";
-import { formatDate, formatRelative, subscriptionTone } from "@/lib/account";
-import { getUserAccessState, getUserDetail, requireAdmin } from "@/lib/admin";
+  Blank,
+  Cell,
+  Chip,
+  Deck,
+  DeckHeader,
+  Grid,
+  MICRO,
+  MUTED,
+  Meter,
+  NUM,
+  Rail,
+  RailCell,
+  Row,
+  type SignalTone,
+  ago,
+  compact,
+  cost,
+  money,
+  num,
+} from "@/components/console/kit";
+import { formatDate } from "@/lib/account";
+import {
+  getUserAccessState,
+  getUserDetail,
+  getUserEconomics,
+  requireAdmin,
+} from "@/lib/admin";
 import { createClient } from "@/lib/supabase/server";
+import { cn } from "@/lib/utils";
 import { AccessControlForm, PlanOverrideForm, RoleForm } from "./user-controls";
 
 export const metadata: Metadata = { title: "User" };
@@ -28,6 +47,93 @@ type Subscription = {
   stripe_subscription_id?: string;
 };
 
+const LANE_TONE: Record<string, SignalTone> = {
+  deepgram_flux: "info",
+  openrouter_stt: "info",
+  openai_stt: "info",
+  gemini_stream: "brand",
+  openrouter_stream: "brand",
+  gemini_generate: "ok",
+  openrouter_generate: "ok",
+};
+
+function statusTone(status: string | undefined): SignalTone {
+  if (status === "past_due" || status === "unpaid") return "danger";
+  if (status === "canceled" || status === "incomplete") return "warn";
+  if (status === "trialing") return "info";
+  if (!status) return "idle";
+  return "ok";
+}
+
+/**
+ * The one-sentence answer the page exists to give.
+ *
+ * Every other figure here is an input to "is this account worth keeping"; a
+ * dossier that makes the reader assemble that conclusion themselves has done
+ * only half the job. Each branch is a genuinely different situation, so none
+ * of them share a template.
+ */
+function verdict(
+  planCents: number,
+  cost30d: number,
+  requests: number,
+  activeDays: number,
+): { tone: SignalTone; headline: string; detail: string } {
+  if (requests === 0) {
+    return {
+      tone: "warn",
+      headline: "Never activated",
+      detail:
+        "This account has not made a single billable request since it signed up.",
+    };
+  }
+
+  if (planCents === 0) {
+    return cost30d > 1
+      ? {
+          tone: "danger",
+          headline: `${cost(cost30d)} a month, unpaid`,
+          detail:
+            "A free account consuming real provider spend. Worth a conversion nudge, or a limit.",
+        }
+      : {
+          tone: "idle",
+          headline: "Free, and cheap to serve",
+          detail: `${cost(cost30d)} of provider cost over the last 30 days.`,
+        };
+  }
+
+  const monthly = planCents / 100;
+  if (cost30d <= 0) {
+    return {
+      tone: "ok",
+      headline: `${money(planCents)} a month, no cost`,
+      detail: `Paying but dormant — no requests in the last 30 days across ${activeDays} lifetime active days.`,
+    };
+  }
+
+  const ratio = monthly / cost30d;
+  if (ratio < 1) {
+    return {
+      tone: "danger",
+      headline: `Costs ${(1 / ratio).toFixed(1)}× what it pays`,
+      detail: `${money(planCents)} a month against ${cost(cost30d)} of provider spend. Underwater at this rate.`,
+    };
+  }
+  if (ratio < 3) {
+    return {
+      tone: "warn",
+      headline: `Returns ${ratio.toFixed(1)}× its cost`,
+      detail: `${money(planCents)} a month against ${cost(cost30d)} of provider spend. Thin, but positive.`,
+    };
+  }
+  return {
+    tone: "ok",
+    headline: `Returns ${ratio.toFixed(ratio >= 10 ? 0 : 1)}× its cost`,
+    detail: `${money(planCents)} a month against ${cost(cost30d)} of provider spend over 30 days.`,
+  };
+}
+
 export default async function AdminUserDetailPage({
   params,
 }: {
@@ -37,9 +143,10 @@ export default async function AdminUserDetailPage({
   const { id } = await params;
 
   const supabase = await createClient();
-  const [detail, access, { data: planRows }] = await Promise.all([
+  const [detail, access, economics, { data: planRows }] = await Promise.all([
     getUserDetail(id),
     getUserAccessState(id),
+    getUserEconomics(id),
     supabase.from("subscription_plans").select("id,name").order("sort_order"),
   ]);
 
@@ -49,74 +156,230 @@ export default async function AdminUserDetailPage({
   const subscription = (detail.subscription ?? {}) as Subscription;
   const current = usage[0];
   const readOnly = session.role !== "admin";
+  // The database clock, not this process's: it is the timebase first_seen and
+  // last_seen were measured on, so the lifespan track stays internally
+  // consistent (and reading Date.now() during render would not be pure).
+  const now = new Date(economics.generated_at).getTime();
+
+  const planName =
+    planRows?.find((plan) => plan.id === subscription.plan_id)?.name ?? "Free";
+
+  const call = verdict(
+    economics.plan_cents,
+    economics.cost_30d,
+    economics.requests,
+    economics.active_days,
+  );
+  const monthlyMargin = economics.plan_cents / 100 - economics.cost_30d;
+
+  // Every lane, not the top few: the shares underneath have to add to the
+  // total cost printed above them, or the strip is quietly lying.
+  const laneSegments = economics.lanes
+    .filter((lane) => Number(lane.cost_usd) > 0)
+    .map((lane) => ({
+      key: lane.request_type,
+      label: lane.request_type.replace(/_/g, " "),
+      value: Number(lane.cost_usd),
+      tone: LANE_TONE[lane.request_type] ?? "idle",
+    }));
+
+  const laneMax = Math.max(
+    ...economics.lanes.map((lane) => Number(lane.cost_usd)),
+    0,
+  );
+
+  // Oldest period first, so the sparkline reads left to right in time.
+  const usageTrend = [...usage]
+    .reverse()
+    .map((row) => Number(row.total_credits ?? 0));
+
+  const VERDICT_RING: Record<string, string> = {
+    ok: "from-ok/[0.12]",
+    warn: "from-warn/[0.12]",
+    danger: "from-danger/[0.12]",
+    idle: "from-white/[0.05]",
+    brand: "from-brand-400/[0.12]",
+    info: "from-info/[0.12]",
+  };
 
   return (
-    <div className="space-y-6">
-      <div>
+    <div className="mf-stagger space-y-4">
+      {/* ── Dossier header ─────────────────────────────────────────────────
+          Identity and verdict share one band. The account's whole life runs
+          along the bottom of it, which is the thing a per-account page can
+          show that a directory row never can. */}
+      <Deck
+        className={cn(
+          "relative overflow-hidden bg-gradient-to-br to-surface-raised",
+          VERDICT_RING[call.tone],
+        )}
+      >
         <Link
           href="/admin/users"
-          className="inline-flex items-center gap-2 text-[13px] font-medium text-ink-tertiary transition-colors hover:text-ink-secondary"
+          className={cn(
+            MICRO,
+            "absolute left-4 top-3.5 z-10 inline-flex items-center gap-1.5 text-ink-tertiary transition-colors hover:text-ink-secondary",
+          )}
         >
-          <ArrowLeft className="size-3.5" />
+          <ArrowLeft aria-hidden="true" className="size-3" />
           All users
         </Link>
 
-        <div className="mt-5 flex flex-wrap items-start justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <span className="flex size-12 items-center justify-center rounded-xl bg-white/[0.06] font-mono text-sm font-bold text-ink-secondary">
+        <div className="flex flex-col gap-6 px-4 pb-4 pt-11 lg:flex-row lg:items-start lg:justify-between lg:gap-10">
+          <div className="flex min-w-0 items-center gap-3.5">
+            <span
+              aria-hidden="true"
+              className={cn(
+                NUM,
+                "mf-settle grid size-12 shrink-0 place-items-center rounded-xl border border-hairline bg-white/[0.06] text-[14px] font-semibold text-ink-secondary",
+              )}
+            >
               {(user.full_name || user.email).slice(0, 2).toUpperCase()}
             </span>
             <div className="min-w-0">
-              <h1 className="font-display text-2xl font-bold text-ink">
+              <h1 className="truncate font-display text-[26px] font-bold leading-none tracking-tight text-ink">
                 {user.full_name || user.email}
               </h1>
-              <p className="mt-0.5 text-[13px] text-ink-tertiary">
-                {user.email}
+              <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-ink-tertiary">
+                <span className="truncate">{user.email}</span>
+                {user.country_code ? (
+                  <>
+                    <span aria-hidden="true" className="text-ink-faint">
+                      ·
+                    </span>
+                    <span className={NUM}>{user.country_code}</span>
+                  </>
+                ) : null}
+                <span aria-hidden="true" className="text-ink-faint">
+                  ·
+                </span>
+                <span className={NUM}>{(user.currency ?? "usd").toUpperCase()}</span>
               </p>
+              <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                {role ? <Chip tone="brand">{role}</Chip> : null}
+                <Chip tone={statusTone(subscription.status)}>
+                  {planName} · {subscription.status ?? "free"}
+                </Chip>
+                {subscription.cancel_at_period_end ? (
+                  <Chip tone="warn">ending</Chip>
+                ) : null}
+                {access.is_suspended ? <Chip tone="danger">suspended</Chip> : null}
+                {!user.email_confirmed_at ? (
+                  <Chip tone="warn">unverified</Chip>
+                ) : null}
+                {economics.has_context_profile ? null : (
+                  <Chip tone="idle">no context profile</Chip>
+                )}
+              </div>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {role ? <StatusPill tone="brand">{role}</StatusPill> : null}
-            <StatusPill tone={subscriptionTone(subscription.status)}>
-              {subscription.status ?? "free"}
-            </StatusPill>
-            {user.email_confirmed_at ? (
-              <StatusPill tone="ok">verified</StatusPill>
-            ) : (
-              <StatusPill tone="warn">unverified</StatusPill>
-            )}
+          {/* The verdict. Deliberately the largest thing on the page. */}
+          <div className="mf-settle shrink-0 lg:max-w-xs lg:text-right">
+            <p className={cn(MICRO, MUTED)}>Standing</p>
+            <p
+              className={cn(
+                "mt-2 font-display text-[28px] font-bold leading-[1.1] tracking-tight",
+                call.tone === "ok"
+                  ? "text-ok"
+                  : call.tone === "warn"
+                    ? "text-warn"
+                    : call.tone === "danger"
+                      ? "text-danger"
+                      : "text-ink",
+              )}
+            >
+              {call.headline}
+            </p>
+            <p className="mt-2 text-[12px] leading-relaxed text-ink-tertiary">
+              {call.detail}
+            </p>
           </div>
         </div>
-      </div>
 
-      {/* ── Snapshot ────────────────────────────────────────────────────── */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatTile
+        <div className="border-t border-hairline-subtle px-4 py-3.5">
+          <p className={cn(MICRO, MUTED, "mb-3")}>Lifespan</p>
+          <Lifespan
+            joined={user.created_at}
+            firstSeen={economics.first_seen}
+            lastSeen={economics.last_seen}
+            now={now}
+          />
+        </div>
+      </Deck>
+
+      {/* ── Counters ───────────────────────────────────────────────────── */}
+      <Rail>
+        <RailCell
           label="Credits this period"
-          value={Math.round(current?.total_credits ?? 0).toLocaleString()}
-          icon={Zap}
+          value={num(Math.round(current?.total_credits ?? 0))}
+          spark={usageTrend.length > 1 ? <Spark data={usageTrend} /> : undefined}
+          sub={`${num(economics.credits, 0)} lifetime`}
+          tip="Credits charged against this account in the current billing period. The sparkline is the last six periods."
         />
-        <StatTile
-          label="Runtime this period"
-          value={(current?.total_minutes ?? 0).toFixed(1)}
-          unit="min"
-          icon={Clock}
+        <RailCell
+          label="AI cost · 30d"
+          value={cost(economics.cost_30d)}
+          sub={`${cost(economics.lifetime_cost_usd)} lifetime`}
+          tip="Estimated provider cost of everything this account has run, at list prices."
         />
-        <StatTile
-          label="Requests this period"
-          value={(current?.total_requests ?? 0).toLocaleString()}
-          icon={MessageSquareText}
+        <RailCell
+          label="Monthly margin"
+          value={`${monthlyMargin < 0 ? "−" : ""}${cost(Math.abs(monthlyMargin))}`}
+          tone={
+            monthlyMargin < 0
+              ? "danger"
+              : economics.plan_cents > 0
+                ? "ok"
+                : "idle"
+          }
+          sub={`${money(economics.plan_cents)}/mo plan · ${cost(economics.cost_30d)} cost`}
+          tip="What this account pays per month, minus what it cost to serve over the last 30 days."
         />
-        <StatTile
-          label="Sessions recorded"
-          value={sessions.length.toLocaleString()}
-          hint="most recent 10"
+        <RailCell
+          label="Active days"
+          value={num(economics.active_days)}
+          tone={economics.active_days === 0 ? "warn" : undefined}
+          sub={
+            economics.last_seen
+              ? `last request ${ago(economics.last_seen)}`
+              : "never made a request"
+          }
+          tip="Distinct calendar days with at least one request — a habit, rather than time since signup."
         />
-      </div>
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="space-y-5">
+        <RailCell
+          label="Requests"
+          value={compact(economics.requests)}
+          sub={`${compact(economics.requests_30d)} in the last 30 days`}
+        />
+        <RailCell
+          label="Meetings"
+          value={num(economics.sessions)}
+          sub={`${num(economics.meeting_minutes)} min assisted`}
+          tip="Meetings the desktop app reported as finished, and the wall-clock time inside them."
+        />
+        <RailCell
+          label="Audio transcribed"
+          value={num(economics.audio_minutes, 1)}
+          unit="min"
+          sub="lifetime, STT lanes only"
+          tip="Real audio duration through the transcription lanes. This is not comparable to the runtime figure in usage history, which counts every request's duration including model latency."
+        />
+        <RailCell
+          label="Credit packs"
+          value={num(economics.pack_credits, 0)}
+          sub={
+            economics.pack_spend_cents > 0
+              ? `${money(economics.pack_spend_cents)} spent on packs`
+              : "no packs purchased"
+          }
+          tip="Non-expiring credits bought outside the subscription. These are spent before plan credits."
+        />
+      </Rail>
+
+      <div className="grid grid-cols-12 gap-4">
+        <div className="col-span-12 space-y-4 lg:col-span-8">
           <PlanOverrideForm
             userId={id}
             currentPlanId={subscription.plan_id ?? "free"}
@@ -125,110 +388,195 @@ export default async function AdminUserDetailPage({
             readOnly={readOnly}
           />
 
-          {/* ── Usage history ───────────────────────────────────────────── */}
-          <Panel className="overflow-hidden p-0">
-            <div className="border-b border-hairline-subtle px-6 py-5">
-              <SectionHeader eyebrow="Billing periods" title="Usage history" />
-            </div>
-            {usage.length === 0 ? (
-              <p className="p-5 text-[13px] text-ink-tertiary">
-                No usage recorded yet.
-              </p>
+          <Deck className="overflow-hidden">
+            <DeckHeader
+              label="Lifetime"
+              tone="danger"
+              title="Where this account's cost goes"
+            >
+              <span className={cn(NUM, "text-[12px] font-semibold text-ink")}>
+                {cost(economics.lifetime_cost_usd)}
+              </span>
+            </DeckHeader>
+            {economics.lanes.length === 0 ? (
+              <Blank icon={Sparkles} title="Nothing consumed yet">
+                This account has never made a billable request, so there is no
+                cost to attribute.
+              </Blank>
             ) : (
-              <DataTable
+              <div className="space-y-3 p-4">
+                {laneSegments.length > 1 ? (
+                  <StackStrip segments={laneSegments} className="pb-1" />
+                ) : null}
+                <div className="mf-stagger-tight space-y-1.5">
+                  {economics.lanes.map((lane) => (
+                    <Meter
+                      key={lane.request_type}
+                      label={
+                        <span className="font-mono">{lane.request_type}</span>
+                      }
+                      pct={
+                        laneMax > 0 ? (Number(lane.cost_usd) / laneMax) * 100 : 0
+                      }
+                      tone={LANE_TONE[lane.request_type] ?? "idle"}
+                      value={cost(Number(lane.cost_usd))}
+                      trailing={
+                        <span className={cn(NUM, "shrink-0 text-[10px]", MUTED)}>
+                          {compact(lane.requests)} calls
+                        </span>
+                      }
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+          </Deck>
+
+          <Deck className="overflow-hidden">
+            <DeckHeader
+              label="Billing periods"
+              title="Usage history"
+              note="Runtime counts every request's duration, model latency included — not just audio."
+            />
+            {usage.length === 0 ? (
+              <Blank icon={Receipt} title="No usage recorded">
+                Each billing period is summarised here once the account starts
+                consuming credits.
+              </Blank>
+            ) : (
+              <Grid
+                minWidth={480}
                 columns={[
                   { key: "period", label: "Period" },
                   { key: "credits", label: "Credits", align: "right" },
-                  { key: "minutes", label: "Minutes", align: "right" },
+                  { key: "runtime", label: "Runtime", align: "right" },
                   { key: "requests", label: "Requests", align: "right" },
                 ]}
               >
-                {usage.map((row) => (
-                  <tr key={row.period_start}>
-                    <Td className="text-ink">{formatDate(row.period_start)}</Td>
-                    <Td align="right" className="tabular">
-                      {Math.round(row.total_credits ?? 0).toLocaleString()}
-                    </Td>
-                    <Td align="right" className="tabular">
-                      {(row.total_minutes ?? 0).toFixed(1)}
-                    </Td>
-                    <Td align="right" className="tabular">
-                      {(row.total_requests ?? 0).toLocaleString()}
-                    </Td>
-                  </tr>
+                {usage.map((row, index) => (
+                  <Row key={row.period_start} className="mf-row-nudge">
+                    <Cell className="text-ink">
+                      {formatDate(row.period_start)}
+                      {index === 0 ? (
+                        <Chip tone="brand" className="ml-2">
+                          current
+                        </Chip>
+                      ) : null}
+                    </Cell>
+                    <Cell align="right" className={NUM}>
+                      {num(Math.round(row.total_credits ?? 0))}
+                    </Cell>
+                    <Cell align="right" className={NUM}>
+                      {num(row.total_minutes ?? 0, 1)} min
+                    </Cell>
+                    <Cell align="right" className={NUM}>
+                      {num(row.total_requests ?? 0)}
+                    </Cell>
+                  </Row>
                 ))}
-              </DataTable>
+              </Grid>
             )}
-          </Panel>
+          </Deck>
 
-          {/* ── Recent requests ─────────────────────────────────────────── */}
-          <Panel className="overflow-hidden p-0">
-            <div className="border-b border-hairline-subtle px-6 py-5">
-              <SectionHeader
-                eyebrow="Diagnostics"
-                title="Recent requests"
-                description="The last 15 AI calls charged to this account."
-              />
-            </div>
+          <Deck className="overflow-hidden">
+            <DeckHeader
+              label="Diagnostics"
+              title="Recent requests"
+              note="The last 15 AI calls charged to this account."
+            />
             {requests.length === 0 ? (
-              <p className="p-5 text-[13px] text-ink-tertiary">
-                No requests recorded.
-              </p>
+              <Blank icon={Sparkles} title="No requests recorded">
+                Individual calls appear here as soon as the account uses the
+                assistant.
+              </Blank>
             ) : (
-              <DataTable
+              <Grid
+                minWidth={520}
                 columns={[
-                  { key: "type", label: "Type" },
+                  { key: "type", label: "Lane" },
                   { key: "model", label: "Model" },
                   { key: "cost", label: "Credits", align: "right" },
                   { key: "when", label: "When", align: "right" },
                 ]}
               >
-                {requests.map((request, i) => (
-                  <tr key={`${request.created_at}-${i}`}>
-                    <Td className="text-ink">{request.request_type}</Td>
-                    <Td className="font-mono text-[12px]">
+                {requests.map((request, index) => (
+                  <Row
+                    key={`${request.created_at}-${index}`}
+                    className="mf-row-nudge"
+                  >
+                    <Cell>
+                      <span className="flex items-center gap-2">
+                        <span
+                          aria-hidden="true"
+                          className={cn(
+                            "size-1.5 shrink-0 rounded-full",
+                            LANE_TONE[request.request_type] === "info"
+                              ? "bg-info"
+                              : LANE_TONE[request.request_type] === "ok"
+                                ? "bg-ok"
+                                : LANE_TONE[request.request_type] === "brand"
+                                  ? "bg-brand-400"
+                                  : "bg-ink-faint",
+                          )}
+                        />
+                        <span className={cn(NUM, "text-ink")}>
+                          {request.request_type}
+                        </span>
+                      </span>
+                    </Cell>
+                    <Cell className={cn(NUM, "text-[11px] text-ink-faint")}>
                       {request.model_used ?? "—"}
-                    </Td>
-                    <Td align="right" className="tabular">
-                      {(request.credit_cost ?? 0).toFixed(1)}
-                    </Td>
-                    <Td align="right">{formatRelative(request.created_at)}</Td>
-                  </tr>
+                    </Cell>
+                    <Cell align="right" className={NUM}>
+                      {num(request.credit_cost ?? 0, 1)}
+                    </Cell>
+                    <Cell align="right" className={cn(NUM, "text-ink-faint")}>
+                      {ago(request.created_at)}
+                    </Cell>
+                  </Row>
                 ))}
-              </DataTable>
+              </Grid>
             )}
-          </Panel>
+          </Deck>
         </div>
 
-        <aside className="space-y-5">
-          <Card className="p-5">
-            <p className="mf-eyebrow mb-4">Account</p>
-            <dl className="space-y-3 text-[13px]">
-              <Row label="Joined" value={formatDate(user.created_at)} />
-              <Row label="Last sign-in" value={formatRelative(user.last_sign_in_at)} />
-              <Row label="Country" value={user.country_code ?? "—"} />
-              <Row label="Currency" value={user.currency ?? "USD"} />
-              <Row
+        <aside className="col-span-12 space-y-4 lg:col-span-4">
+          <Deck>
+            <DeckHeader label="Account" title="Identity and billing" />
+            <dl className="divide-y divide-hairline-subtle">
+              <Field label="Signed up" value={formatDate(user.created_at)} />
+              <Field label="Last sign-in" value={ago(user.last_sign_in_at)} />
+              <Field
+                label="Context profile"
+                value={economics.has_context_profile ? "built" : "not set up"}
+                tone={economics.has_context_profile ? undefined : "warn"}
+              />
+              <Field
+                label="Renews"
+                value={
+                  subscription.current_period_end
+                    ? formatDate(subscription.current_period_end)
+                    : "—"
+                }
+              />
+              <Field
+                label="Cancels at period end"
+                value={subscription.cancel_at_period_end ? "yes" : "no"}
+                tone={subscription.cancel_at_period_end ? "warn" : undefined}
+              />
+              <Field
                 label="Stripe customer"
                 value={user.stripe_customer_id ?? "none"}
                 mono
               />
-              <Row
+              <Field
                 label="Subscription"
                 value={subscription.stripe_subscription_id ?? "none"}
                 mono
               />
-              <Row
-                label="Period ends"
-                value={formatDate(subscription.current_period_end ?? null)}
-              />
-              <Row
-                label="Cancels at period end"
-                value={subscription.cancel_at_period_end ? "yes" : "no"}
-              />
-              <Row label="User id" value={user.id} mono />
+              <Field label="User id" value={user.id} mono />
             </dl>
-          </Card>
+          </Deck>
 
           <RoleForm
             userId={id}
@@ -244,51 +592,85 @@ export default async function AdminUserDetailPage({
             readOnly={readOnly}
           />
 
-          <Card className="p-5">
-            <p className="mf-eyebrow mb-4">Recent sessions</p>
+          <Deck>
+            <DeckHeader
+              label="Recent meetings"
+              title="Last sessions"
+              note={
+                economics.sessions > sessions.length
+                  ? `Newest ${sessions.length} of ${economics.sessions}.`
+                  : undefined
+              }
+            />
             {sessions.length === 0 ? (
-              <p className="text-[13px] text-ink-tertiary">None recorded.</p>
+              <Blank icon={History} title="None recorded">
+                Meetings appear once the desktop app reports a finished session.
+              </Blank>
             ) : (
-              <ul className="space-y-2.5">
+              <ul className="mf-stagger-tight divide-y divide-hairline-subtle">
                 {sessions.slice(0, 6).map((item) => (
                   <li
                     key={item.id}
-                    className="flex items-center justify-between gap-3 text-[13px]"
+                    className="mf-row-nudge flex items-center justify-between gap-3 px-4 py-2.5 hover:bg-white/[0.02]"
                   >
-                    <span className="truncate text-ink-secondary">
-                      {item.meeting_type || "General"}
+                    <span className="min-w-0">
+                      <span className="block truncate text-[12px] font-semibold text-ink">
+                        {item.meeting_type || "General"}
+                      </span>
+                      <span
+                        className={cn(
+                          MICRO,
+                          MUTED,
+                          "normal-case tracking-[0.04em]",
+                        )}
+                      >
+                        {item.question_count}{" "}
+                        {item.question_count === 1 ? "question" : "questions"}
+                      </span>
                     </span>
-                    <span className="tabular shrink-0 text-xs text-ink-faint">
-                      {item.duration_minutes}m · {formatRelative(item.created_at)}
+                    <span className={cn(NUM, "shrink-0 text-right text-[11px]")}>
+                      <span className="block text-ink-secondary">
+                        {item.duration_minutes}m
+                      </span>
+                      <span className="block text-ink-faint">
+                        {ago(item.created_at)}
+                      </span>
                     </span>
                   </li>
                 ))}
               </ul>
             )}
-          </Card>
+          </Deck>
         </aside>
       </div>
     </div>
   );
 }
 
-function Row({
+function Field({
   label,
   value,
   mono,
+  tone,
 }: {
   label: string;
   value: string;
   mono?: boolean;
+  tone?: SignalTone;
 }) {
   return (
-    <div className="flex items-baseline justify-between gap-3">
-      <dt className="shrink-0 text-ink-tertiary">{label}</dt>
+    <div className="mf-row-nudge flex items-baseline justify-between gap-3 px-4 py-2 hover:bg-white/[0.02]">
+      <dt className={cn(MICRO, MUTED, "shrink-0")}>{label}</dt>
+      {/* `title` rather than the styled Tip: a wrapper element between <dl>
+          and <dd> is invalid markup, and these are opaque ids where the only
+          thing anyone wants on hover is the untruncated string. */}
       <dd
-        className={`min-w-0 truncate text-right text-ink-secondary ${
-          mono ? "font-mono text-[11px]" : ""
-        }`}
-        title={value}
+        title={mono ? value : undefined}
+        className={cn(
+          "min-w-0 truncate text-right text-[12px]",
+          mono ? cn(NUM, "text-[11px] text-ink-faint") : "text-ink-secondary",
+          tone === "warn" && "text-warn",
+        )}
       >
         {value}
       </dd>

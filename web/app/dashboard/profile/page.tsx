@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { SectionHeader } from "@/components/ui/primitives";
+import { PageHead } from "@/components/console/kit";
 import { displayName, getAccountSnapshot, initialsFor } from "@/lib/account";
 import { AccountForm } from "./account-form";
 
@@ -16,8 +16,8 @@ export default async function ProfilePage() {
   const { user } = snapshot;
 
   return (
-    <div className="max-w-3xl space-y-6">
-      <SectionHeader
+    <div className="mf-stagger max-w-3xl space-y-4">
+      <PageHead
         eyebrow="Settings"
         title="Account"
         description="Your identity, password and the controls for closing the account."
