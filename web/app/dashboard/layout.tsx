@@ -5,14 +5,17 @@ import {
   getAccountSnapshot,
   initialsFor,
 } from "@/lib/account";
-import { getPrimaryDownloadHref } from "@/lib/downloads";
+import { getDownloadCta } from "@/lib/platform";
 
 export default async function DashboardLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const snapshot = await getAccountSnapshot();
+  const [snapshot, downloadCta] = await Promise.all([
+    getAccountSnapshot(),
+    getDownloadCta(),
+  ]);
 
   if (!snapshot) {
     redirect("/sign-in?next=/dashboard");
@@ -35,7 +38,7 @@ export default async function DashboardLayout({
         creditLimit: plan?.credit_limit ?? 0,
       }}
       isAdmin={isAdmin}
-      downloadHref={getPrimaryDownloadHref()}
+      downloadCta={downloadCta}
     >
       {children}
     </AppShell>

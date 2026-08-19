@@ -114,10 +114,11 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
               )}
             >
               {plan.badge ? (
-                <span className="absolute -top-2.5 left-6">
-                  <StatusPill tone={plan.featured ? "brand" : "neutral"}>
+                <span className="absolute -top-3 left-6 z-10">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-400/40 bg-surface-base px-3 py-1 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-brand-300 shadow-[0_4px_12px_rgba(0,0,0,0.8)] ring-1 ring-brand-400/20">
+                    <span className="size-1.5 rounded-full bg-brand-400 animate-pulse" />
                     {plan.badge}
-                  </StatusPill>
+                  </span>
                 </span>
               ) : null}
 

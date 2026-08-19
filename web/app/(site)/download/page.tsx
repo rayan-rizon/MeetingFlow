@@ -20,11 +20,7 @@ import {
   SectionHeader,
   StatusPill,
 } from "@/components/ui/primitives";
-import {
-  AppleIcon,
-  LinuxIcon,
-  WindowsIcon,
-} from "@/components/ui/platform-icons";
+import { AppleIcon, WindowsIcon } from "@/components/ui/platform-icons";
 import { detectPlatform, getReleases, type PlatformId } from "@/lib/downloads";
 
 export const metadata: Metadata = {
@@ -37,7 +33,6 @@ export const metadata: Metadata = {
 const platformIcon: Record<PlatformId, typeof AppleIcon> = {
   mac: AppleIcon,
   windows: WindowsIcon,
-  linux: LinuxIcon,
 };
 
 const requirements = [

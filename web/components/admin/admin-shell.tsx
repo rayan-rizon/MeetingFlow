@@ -12,9 +12,8 @@ import {
   Layers,
   LayoutGrid,
   Menu,
-  PanelLeftClose,
-  PanelLeftOpen,
-  ShieldHalf,
+  PanelLeft,
+  ShieldCheck,
   Users,
   X,
   type LucideIcon,
@@ -176,7 +175,7 @@ export function AdminShell({
         <div
           className="grid size-9 place-items-center self-center rounded-lg border border-brand-400/20 bg-brand-400/[0.05]"
         >
-          <ShieldHalf aria-hidden="true" className="size-3.5 text-brand-300" />
+          <ShieldCheck aria-hidden="true" className="size-3.5 text-brand-300" />
           <span className="sr-only">
             {role === "admin" ? "Admin" : "Support, read only"} — {email}
           </span>
@@ -184,7 +183,7 @@ export function AdminShell({
       ) : (
         <div className="rounded-lg border border-brand-400/20 bg-brand-400/[0.05] px-2.5 py-2">
           <div className="flex items-center gap-1.5">
-            <ShieldHalf aria-hidden="true" className="size-3 text-brand-300" />
+            <ShieldCheck aria-hidden="true" className="size-3 text-brand-300" />
             <span className={cn(MICRO, "text-brand-300")}>
               {role === "admin" ? "Admin" : "Support · read only"}
             </span>
@@ -274,10 +273,30 @@ export function AdminShell({
       {/* Collapse sits at the foot of the rail, with "Back to app": both are
           things you reach for on the way out, and neither should compete with
           the logo for the top of the panel. */}
-      <div className={cn("space-y-1 border-t border-hairline-subtle pt-2")}>
+      <div className={cn("mt-auto space-y-1 border-t border-hairline-subtle pt-2")}>
+        <button
+          type="button"
+          onClick={toggleCollapsed}
+          aria-label={rail ? "Expand sidebar" : "Collapse sidebar"}
+          title={rail ? "Expand sidebar" : "Collapse sidebar"}
+          aria-expanded={!rail}
+          className={cn(
+            "group hidden items-center justify-center rounded-lg text-ink-tertiary transition-colors hover:bg-white/[0.03] hover:text-ink lg:flex",
+            rail ? "size-9 justify-center" : "h-8 w-full py-1.5",
+          )}
+        >
+          <PanelLeft
+            aria-hidden="true"
+            className="size-3.5 text-ink-tertiary transition-colors group-hover:text-ink"
+          />
+          <span className="sr-only">
+            {rail ? "Expand sidebar" : "Collapse sidebar"}
+          </span>
+        </button>
+
         <Link
           href="/dashboard"
-            className={cn(
+          className={cn(
             "flex items-center rounded-lg text-[12.5px] font-medium text-ink-tertiary transition-colors hover:bg-white/[0.03] hover:text-ink-secondary",
             rail ? "size-9 justify-center" : "gap-2.5 px-2.5 py-2",
           )}
@@ -285,28 +304,6 @@ export function AdminShell({
           <ArrowLeft aria-hidden="true" className="size-3.5 text-ink-faint" />
           {rail ? <span className="sr-only">Back to app</span> : "Back to app"}
         </Link>
-
-        <button
-          type="button"
-          onClick={toggleCollapsed}
-          aria-label={rail ? "Expand sidebar" : "Collapse sidebar"}
-          aria-expanded={!rail}
-          className={cn(
-            "hidden w-full items-center rounded-lg text-[12.5px] font-medium text-ink-tertiary transition-colors hover:bg-white/[0.03] hover:text-ink-secondary lg:flex",
-            rail ? "size-9 justify-center" : "gap-2.5 px-2.5 py-2",
-          )}
-        >
-          {rail ? (
-            <PanelLeftOpen aria-hidden="true" className="size-3.5 text-ink-faint" />
-          ) : (
-            <PanelLeftClose aria-hidden="true" className="size-3.5 text-ink-faint" />
-          )}
-          {rail ? (
-            <span className="sr-only">Expand sidebar</span>
-          ) : (
-            "Collapse"
-          )}
-        </button>
       </div>
     </div>
   );

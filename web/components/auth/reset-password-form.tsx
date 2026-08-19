@@ -7,10 +7,10 @@ import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
 const shell =
-  "group flex items-center gap-2.5 rounded-xl border border-hairline bg-white/[0.03] px-3.5 transition-colors duration-200 focus-within:border-brand-400/60 focus-within:bg-white/[0.05] hover:border-hairline-strong";
+  "group flex h-11 items-center gap-2.5 rounded-xl border border-white/[0.08] bg-black/25 px-3.5 transition-all duration-200 focus-within:border-brand-400/70 focus-within:bg-black/40 focus-within:ring-2 focus-within:ring-brand-400/15 hover:border-white/[0.16]";
 
 const input =
-  "w-full bg-transparent py-2.5 text-sm text-ink caret-brand-400 outline-none placeholder:text-ink-faint";
+  "w-full bg-transparent text-[13.5px] text-ink caret-brand-400 outline-none placeholder:text-ink-faint";
 
 function PasswordField({
   id,
@@ -51,7 +51,7 @@ function PasswordField({
           onClick={() => setVisible((v) => !v)}
           aria-label={visible ? "Hide password" : "Show password"}
           aria-pressed={visible}
-          className="shrink-0 rounded p-0.5 text-ink-faint transition-colors hover:text-ink-secondary"
+          className="shrink-0 rounded-md p-1 text-ink-faint transition-colors hover:bg-white/[0.06] hover:text-ink cursor-pointer"
         >
           {visible ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
         </button>
@@ -118,14 +118,24 @@ export function ResetPasswordForm() {
   }
 
   return (
-    <div className="mf-panel p-6">
-      <p className="mf-eyebrow">Account recovery</p>
-      <h1 className="mt-2 font-display text-xl font-bold tracking-tight text-ink">
-        Choose a new password
-      </h1>
-      <p className="mt-1.5 text-[13px] leading-relaxed text-ink-tertiary">
-        Signing in on other devices will still work until those sessions expire.
-      </p>
+    <div className="mf-panel relative overflow-hidden border border-white/[0.1] bg-surface-overlay/95 p-6 sm:p-7 shadow-2xl backdrop-blur-xl">
+      {/* Ambient glow accent inside panel */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 size-48 rounded-full bg-brand-400/12 blur-3xl"
+      />
+
+      <div className="space-y-1">
+        <p className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.16em] text-brand-300">
+          Account Recovery
+        </p>
+        <h1 className="font-display text-xl font-bold tracking-tight text-ink">
+          Choose a new password
+        </h1>
+        <p className="text-[13px] leading-relaxed text-ink-tertiary">
+          Signing in on other devices will still work until those sessions expire.
+        </p>
+      </div>
 
       <form onSubmit={onSubmit} className="mt-6 space-y-4">
         <PasswordField
@@ -160,8 +170,8 @@ export function ResetPasswordForm() {
           type="submit"
           disabled={busy}
           className={cn(
-            "flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand-400 text-[13px] font-bold text-brand-fg",
-            "transition-colors duration-200 hover:bg-brand-300 disabled:opacity-60",
+            "group relative flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand-400 text-xs font-bold uppercase tracking-wider text-brand-fg",
+            "transition-all duration-200 hover:bg-brand-300 hover:shadow-[0_0_24px_rgba(246,165,13,0.35)] active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer",
           )}
         >
           {busy ? <Loader2 className="size-4 animate-spin" /> : "Update password"}

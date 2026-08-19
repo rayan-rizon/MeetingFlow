@@ -1,6 +1,6 @@
 import { appConfig } from "@/lib/config";
 
-export type PlatformId = "mac" | "windows" | "linux";
+export type PlatformId = "mac" | "windows";
 export type ReleaseStatus = "live" | "soon";
 
 export type PlatformRelease = {
@@ -18,6 +18,12 @@ export type PlatformRelease = {
  * A platform is only "live" when an actual artifact URL is configured. This is
  * derived rather than hard-coded so the site can never advertise a download
  * that resolves to `#`.
+ *
+ * Only the two platforms we actually build for are listed. Linux used to sit
+ * here as "planned", which put a third card on the download page and let a
+ * Linux visitor be told their build was "coming soon" — a roadmap commitment
+ * nobody had made. An unrecognised platform now falls through to the generic
+ * call to action instead.
  */
 export function getReleases(): PlatformRelease[] {
   const mac = appConfig.downloads.mac;
@@ -37,16 +43,10 @@ export function getReleases(): PlatformRelease[] {
       name: "Windows",
       requirement: "Windows 11 · x64 and ARM64",
       href: windows,
-      status: windows !== "#" ? "live" : "soon",
+      // Gated on the explicit ship switch as well as the URL: see
+      // appConfig.downloads.windowsReady.
+      status: windows !== "#" && appConfig.downloads.windowsReady ? "live" : "soon",
       match: /win/i,
-    },
-    {
-      id: "linux",
-      name: "Linux",
-      requirement: "Planned — AppImage and .deb",
-      href: "#",
-      status: "soon",
-      match: /linux|x11/i,
     },
   ];
 }
@@ -66,4 +66,58 @@ export function getPrimaryDownloadHref(): string {
 
 export function detectPlatform(userAgent: string): PlatformId | null {
   return getReleases().find((r) => r.match.test(userAgent))?.id ?? null;
+}
+
+/**
+ * What the single "get the app" call to action should say and do for one
+ * visitor, resolved from their platform.
+ *
+ * The app used to show both platform marks side by side everywhere, which
+ * asks the reader to identify their own operating system before they can act
+ * — and worse, offered a Windows build that does not exist yet. This resolves
+ * the question once, on the server, from the User-Agent header: a Mac visitor
+ * gets a real download, a Windows visitor is told plainly that their build is
+ * coming, and anyone we cannot place is sent to the download page to choose.
+ */
+export type DownloadCta = {
+  platform: PlatformId | null;
+  /** False when there is nothing to hand this visitor yet. */
+  available: boolean;
+  label: string;
+  /** Short line for surfaces with room for one. */
+  detail: string;
+  href: string;
+};
+
+export function buildDownloadCta(userAgent: string): DownloadCta {
+  const platform = detectPlatform(userAgent);
+  const release = getReleases().find((item) => item.id === platform) ?? null;
+
+  if (release && release.status === "live") {
+    return {
+      platform: release.id,
+      available: true,
+      label: `Download for ${release.name}`,
+      detail: release.requirement,
+      href: release.href,
+    };
+  }
+
+  if (release) {
+    return {
+      platform: release.id,
+      available: false,
+      label: `${release.name} — coming soon`,
+      detail: `We are still building the ${release.name} app — there is nothing to download yet.`,
+      href: "/download",
+    };
+  }
+
+  return {
+    platform: null,
+    available: Boolean(getPrimaryRelease()),
+    label: "Get the desktop app",
+    detail: "Available for macOS. Windows is on the way.",
+    href: "/download",
+  };
 }

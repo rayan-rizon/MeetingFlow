@@ -163,12 +163,14 @@ export default async function AdminOverviewPage({
         : Math.round(((previous - step.users) / previous) * 100);
     return { ...step, drop, share: (step.users / funnelTop) * 100 };
   });
-  // Only interior rungs can be "the leak" — the last one dropping to zero is a
-  // conversion rate, not a broken step in onboarding.
   const worstDrop = Math.max(
     ...rungs.slice(1, -1).map((rung) => rung.drop ?? 0),
     0,
   );
+  const rungsWithWorst = rungs.map((rung) => ({
+    ...rung,
+    worst: rung.drop !== null && rung.drop === worstDrop && rung.drop > 0,
+  }));
 
   /* ── Composition ─────────────────────────────────────────────────────── */
 
@@ -416,6 +418,7 @@ export default async function AdminOverviewPage({
             tone="brand"
             title="Do requests and cost move together?"
             note="Where the cost line pulls above the request area, each call got more expensive."
+            tip="Compares total AI request volume (amber area) against provider cost (blue dashed line). Hover over any day on the timeline to inspect exact figures and per-call unit cost."
           />
           <div className="p-4">
             <DualTrend
@@ -435,23 +438,45 @@ export default async function AdminOverviewPage({
             tone="ok"
             title="Where signups stop"
             note="Each rung adds one condition to the one above it."
+            tip="Measures conversion across onboarding milestones. Dropoff indicates where users churn before completing setup or running their first meeting."
           />
           <div className="space-y-2.5 p-4">
-            {rungs.map((rung, index) => (
-              <FunnelRung
+            {rungsWithWorst.map((rung, index) => (
+              <Tip
                 key={rung.step_key}
-                label={rung.label}
-                users={rung.users}
-                share={rung.share}
-                drop={rung.drop}
-                first={index === 0}
-                worst={
-                  index > 0 &&
-                  index < rungs.length - 1 &&
-                  worstDrop > 0 &&
-                  rung.drop === worstDrop
+                className="block w-full"
+                content={
+                  <>
+                    <span className="block font-semibold text-ink">
+                      {rung.label}
+                    </span>
+                    <span className="block text-ink-secondary">
+                      {rung.users.toLocaleString()} accounts ({rung.share.toFixed(1)}% of signups)
+                    </span>
+                    {rung.drop !== null && rung.drop > 0 ? (
+                      <span className={cn("block", rung.worst ? "text-danger" : "text-ink-tertiary")}>
+                        −{rung.drop}% drop from previous step{rung.worst ? " · biggest leak" : ""}
+                      </span>
+                    ) : (
+                      <span className="block text-ok">Initial signup milestone</span>
+                    )}
+                  </>
                 }
-              />
+              >
+                <FunnelRung
+                  label={rung.label}
+                  users={rung.users}
+                  share={rung.share}
+                  drop={rung.drop}
+                  first={index === 0}
+                  worst={
+                    index > 0 &&
+                    index < rungs.length - 1 &&
+                    worstDrop > 0 &&
+                    rung.drop === worstDrop
+                  }
+                />
+              </Tip>
             ))}
           </div>
         </Deck>
@@ -541,6 +566,7 @@ export default async function AdminOverviewPage({
             label={`Cost by lane · ${days}d`}
             tone="danger"
             title="Where the AI bill goes"
+            tip="Breakdown of AI infrastructure costs across transcription (STT), real-time streaming, and generation (LLM/answers)."
           >
             <Link
               href="/admin/health"
@@ -561,32 +587,56 @@ export default async function AdminOverviewPage({
               ) : null}
               <div className="space-y-1.5">
                 {mix.map((row) => (
-                  <Meter
+                  <Tip
                     key={row.request_type}
-                    label={
-                      <span className="flex items-center gap-1.5">
-                        <span className="font-mono">{row.request_type}</span>
-                        <Chip tone={LANE_TONE[row.lane]}>{row.lane}</Chip>
-                      </span>
+                    className="block w-full"
+                    content={
+                      <>
+                        <span className="block font-semibold text-ink">
+                          {row.request_type} · {row.lane} lane
+                        </span>
+                        <span className="block text-ink-secondary">
+                          Total spend: {cost(Number(row.cost_usd))} ({compact(row.requests)} calls)
+                        </span>
+                        {row.avg_latency_ms ? (
+                          <span className="block text-ink-tertiary">
+                            Average latency: {row.avg_latency_ms}ms
+                          </span>
+                        ) : null}
+                        {row.audio_minutes ? (
+                          <span className="block text-ink-tertiary">
+                            Audio processed: {row.audio_minutes} minutes
+                          </span>
+                        ) : null}
+                      </>
                     }
-                    pct={
-                      mixMaxCost > 0
-                        ? (Number(row.cost_usd) / mixMaxCost) * 100
-                        : 0
-                    }
-                    tone={LANE_TONE[row.lane]}
-                    value={cost(Number(row.cost_usd))}
-                    trailing={
-                      <span className={cn(NUM, "shrink-0 text-[10px]", MUTED)}>
-                        {compact(row.requests)} calls
-                        {row.avg_latency_ms
-                          ? ` · ${row.avg_latency_ms}ms avg`
-                          : row.audio_minutes
-                            ? ` · ${row.audio_minutes} min audio`
-                            : ""}
-                      </span>
-                    }
-                  />
+                  >
+                    <Meter
+                      label={
+                        <span className="flex items-center gap-1.5">
+                          <span className="font-mono">{row.request_type}</span>
+                          <Chip tone={LANE_TONE[row.lane]}>{row.lane}</Chip>
+                        </span>
+                      }
+                      pct={
+                        mixMaxCost > 0
+                          ? (Number(row.cost_usd) / mixMaxCost) * 100
+                          : 0
+                      }
+                      tone={LANE_TONE[row.lane]}
+                      value={cost(Number(row.cost_usd))}
+                      trailing={
+                        <span className={cn(NUM, "shrink-0 text-[10px]", MUTED)}>
+                          {compact(row.requests)} calls
+                          {row.avg_latency_ms
+                            ? ` · ${row.avg_latency_ms}ms avg`
+                            : row.audio_minutes
+                              ? ` · ${row.audio_minutes} min audio`
+                              : ""}
+                        </span>
+                      }
+                    />
+                  </Tip>
                 ))}
               </div>
             </div>

@@ -69,6 +69,7 @@ export function DeckHeader({
   label,
   title,
   note,
+  tip,
   tone = "idle",
   children,
   className,
@@ -76,10 +77,23 @@ export function DeckHeader({
   label?: string;
   title?: string;
   note?: ReactNode;
+  tip?: ReactNode;
   tone?: SignalTone;
   children?: ReactNode;
   className?: string;
 }) {
+  const content = (
+    <div className="min-w-0">
+      {label ? <SectionLabel tone={tone}>{label}</SectionLabel> : null}
+      {title ? <p className={cn(TITLE, label && "mt-1.5")}>{title}</p> : null}
+      {note ? (
+        <p className="mt-0.5 text-[11px] leading-snug text-ink-tertiary">
+          {note}
+        </p>
+      ) : null}
+    </div>
+  );
+
   return (
     <div
       className={cn(
@@ -87,15 +101,7 @@ export function DeckHeader({
         className,
       )}
     >
-      <div className="min-w-0">
-        {label ? <SectionLabel tone={tone}>{label}</SectionLabel> : null}
-        {title ? <p className={cn(TITLE, label && "mt-1.5")}>{title}</p> : null}
-        {note ? (
-          <p className="mt-0.5 text-[11px] leading-snug text-ink-tertiary">
-            {note}
-          </p>
-        ) : null}
-      </div>
+      {tip ? <Tip content={tip}>{content}</Tip> : content}
       {children ? (
         <div className="flex shrink-0 items-center gap-1.5">{children}</div>
       ) : null}

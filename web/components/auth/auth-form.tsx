@@ -35,10 +35,10 @@ function GoogleIcon({ className }: { className?: string }) {
    One wrapper for every input so focus, hover and icon-tint behave identically
    across the form. */
 const shell =
-  "group flex items-center gap-2.5 rounded-xl border border-hairline bg-white/[0.03] px-3.5 transition-colors duration-200 focus-within:border-brand-400/60 focus-within:bg-white/[0.05] hover:border-hairline-strong";
+  "group flex h-11 items-center gap-2.5 rounded-xl border border-white/[0.08] bg-black/25 px-3.5 transition-all duration-200 focus-within:border-brand-400/70 focus-within:bg-black/40 focus-within:ring-2 focus-within:ring-brand-400/15 hover:border-white/[0.16]";
 
 const input =
-  "w-full bg-transparent py-2.5 text-sm text-ink caret-brand-400 outline-none placeholder:text-ink-faint";
+  "w-full bg-transparent text-[13.5px] text-ink caret-brand-400 outline-none placeholder:text-ink-faint";
 
 const iconCls =
   "size-4 shrink-0 text-ink-faint transition-colors duration-200 group-focus-within:text-brand-400";
@@ -66,12 +66,16 @@ function PasswordField({
   onChange,
   placeholder,
   autoComplete,
+  disabled,
+  required = true,
 }: {
   id: string;
   value: string;
   onChange: (next: string) => void;
   placeholder: string;
   autoComplete: "current-password" | "new-password";
+  disabled?: boolean;
+  required?: boolean;
 }) {
   const [visible, setVisible] = useState(false);
 
@@ -86,16 +90,18 @@ function PasswordField({
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
         autoComplete={autoComplete}
-        required
+        required={required}
+        disabled={disabled}
         minLength={8}
         className={input}
       />
       <button
         type="button"
+        disabled={disabled}
         onClick={() => setVisible((v) => !v)}
         aria-label={visible ? "Hide password" : "Show password"}
         aria-pressed={visible}
-        className="shrink-0 rounded p-0.5 text-ink-faint transition-colors hover:text-ink-secondary"
+        className="shrink-0 rounded-md p-1 text-ink-faint transition-colors hover:bg-white/[0.06] hover:text-ink cursor-pointer disabled:opacity-50"
       >
         {visible ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
       </button>
@@ -226,79 +232,105 @@ export function AuthForm() {
   }
 
   return (
-    <div className="mf-panel overflow-hidden">
-      {/* ── Mode switch ─────────────────────────────────────────────────── */}
+    <div className="mf-panel relative overflow-hidden border border-white/[0.1] bg-surface-overlay/95 shadow-2xl backdrop-blur-xl">
+      {/* Ambient glow accent inside panel */}
       <div
-        role="tablist"
-        aria-label="Authentication mode"
-        className="grid grid-cols-2 border-b border-hairline-subtle"
-      >
-        {(["signin", "signup"] as Mode[]).map((value) => {
-          const active = mode === value;
-          return (
-            <button
-              key={value}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => switchMode(value)}
-              className={cn(
-                "relative py-3.5 text-[13px] font-semibold transition-colors duration-200",
-                active
-                  ? "text-ink"
-                  : "text-ink-tertiary hover:text-ink-secondary",
-              )}
-            >
-              {value === "signin" ? "Sign in" : "Create account"}
-              {/* Underline marks the active tab — the one place colour is spent here. */}
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "absolute inset-x-0 bottom-0 h-0.5 origin-center bg-brand-400 transition-transform duration-300 ease-out-quint",
-                  active ? "scale-x-100" : "scale-x-0",
-                )}
-              />
-            </button>
-          );
-        })}
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 size-48 rounded-full bg-brand-400/12 blur-3xl"
+      />
+
+      {/* ── Mode switch (Segmented pill control with animated sliding highlight) ──── */}
+      <div className="border-b border-hairline-subtle/80 bg-white/[0.015] p-2.5">
+        <div
+          role="tablist"
+          aria-label="Authentication mode"
+          className="relative grid grid-cols-2 rounded-xl border border-white/[0.05] bg-black/40 p-1"
+        >
+          {/* Animated sliding highlight */}
+          <div
+            aria-hidden="true"
+            className={cn(
+              "absolute inset-y-1 w-[calc(50%-4px)] rounded-lg border border-white/[0.08] bg-white/[0.09] shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]",
+              mode === "signin" ? "left-1 translate-x-0" : "left-1 translate-x-full",
+            )}
+          />
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === "signin"}
+            onClick={() => switchMode("signin")}
+            className={cn(
+              "relative z-10 rounded-lg py-2 text-xs font-semibold tracking-tight transition-colors duration-200 cursor-pointer select-none",
+              mode === "signin"
+                ? "text-white"
+                : "text-ink-tertiary hover:text-ink-secondary",
+            )}
+          >
+            Sign In
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === "signup"}
+            onClick={() => switchMode("signup")}
+            className={cn(
+              "relative z-10 rounded-lg py-2 text-xs font-semibold tracking-tight transition-colors duration-200 cursor-pointer select-none",
+              mode === "signup"
+                ? "text-white"
+                : "text-ink-tertiary hover:text-ink-secondary",
+            )}
+          >
+            Create Account
+          </button>
+        </div>
       </div>
 
-      <div className="p-6">
-        <p className="mf-eyebrow">
-          {isSignup ? "Get started" : "Welcome back"}
-        </p>
-        <h2 className="mt-2 font-display text-xl font-bold tracking-tight text-ink">
-          {isSignup ? "Create your account" : "Sign in to Meeting Flow"}
-        </h2>
-        <p className="mt-1.5 text-[13px] leading-relaxed text-ink-tertiary">
-          {isSignup
-            ? "Free to start — enough credits to run a couple of real meetings."
-            : "Manage your plan, context profile and desktop downloads."}
-        </p>
+      <div className="p-6 sm:p-7">
+        <div className="space-y-1">
+          <p className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.16em] text-brand-300 transition-colors duration-200">
+            {isSignup ? "Get Started" : "Welcome Back"}
+          </p>
+          <h2 className="font-display text-xl font-bold tracking-tight text-ink transition-all duration-200">
+            {isSignup ? "Create your account" : "Sign in to Meeting Flow"}
+          </h2>
+          <p className="text-[13px] leading-relaxed text-ink-tertiary transition-all duration-200">
+            {isSignup
+              ? "Free to start — get instant access to live meeting assistance."
+              : "Enter your credentials to access your workspace and downloads."}
+          </p>
+        </div>
 
         {/* ── OAuth ─────────────────────────────────────────────────────── */}
         <button
           type="button"
           onClick={signInWithGoogle}
           disabled={busy}
-          className="group mt-6 flex w-full items-center justify-center gap-2.5 rounded-xl border border-hairline bg-white/[0.04] px-4 py-3 text-[13px] font-semibold text-ink transition-colors duration-200 hover:bg-white/[0.08] disabled:opacity-50"
+          className="group mt-5 flex h-11 w-full items-center justify-center gap-2.5 rounded-xl border border-white/[0.09] bg-white/[0.035] px-4 text-[13px] font-medium text-ink transition-all duration-200 hover:border-white/[0.18] hover:bg-white/[0.07] active:scale-[0.99] disabled:opacity-50 cursor-pointer"
         >
-          <GoogleIcon className="size-4 shrink-0" />
-          Continue with Google
+          <GoogleIcon className="size-4 shrink-0 transition-transform duration-200 group-hover:scale-110" />
+          <span>Continue with Google</span>
         </button>
 
         <div className="my-5 flex items-center gap-3">
           <span className="h-px flex-1 bg-hairline-subtle" />
-          <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-ink-faint">
+          <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-ink-faint">
             or with email
           </span>
           <span className="h-px flex-1 bg-hairline-subtle" />
         </div>
 
         {/* ── Credentials ───────────────────────────────────────────────── */}
-        <form onSubmit={onSubmit} className="space-y-4" noValidate={false}>
-          {isSignup ? (
-            <div className="space-y-1.5">
+        <form onSubmit={onSubmit} className="space-y-3.5" noValidate={false}>
+          {/* Full name field (Sign Up only) */}
+          <div
+            className={cn(
+              "grid transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]",
+              isSignup
+                ? "grid-rows-[1fr] opacity-100"
+                : "grid-rows-[0fr] opacity-0 pointer-events-none",
+            )}
+          >
+            <div className="overflow-hidden space-y-1.5">
               <label
                 htmlFor={`${uid}-name`}
                 className="block text-xs font-medium text-ink-secondary"
@@ -314,12 +346,13 @@ export function AuthForm() {
                   onChange={(event) => setFullName(event.target.value)}
                   placeholder="Alex Morgan"
                   autoComplete="name"
-                  required
+                  disabled={!isSignup}
+                  required={isSignup}
                   className={input}
                 />
               </div>
             </div>
-          ) : null}
+          </div>
 
           <div className="space-y-1.5">
             <label
@@ -358,7 +391,7 @@ export function AuthForm() {
                   type="button"
                   onClick={sendReset}
                   disabled={resetBusy}
-                  className="text-xs font-semibold text-brand-300 transition-colors hover:text-brand-200 disabled:opacity-50"
+                  className="text-xs font-semibold text-brand-300 transition-colors hover:text-brand-200 disabled:opacity-50 cursor-pointer"
                 >
                   {resetBusy ? "Sending…" : "Forgot?"}
                 </button>
@@ -373,43 +406,60 @@ export function AuthForm() {
             />
 
             {/* Strength meter: only while typing a new password. */}
-            {isSignup && password.length > 0 ? (
-              <div className="flex items-center gap-2 pt-0.5">
-                <div className="flex flex-1 gap-1">
-                  {[1, 2, 3].map((step) => (
-                    <span
-                      key={step}
-                      className={cn(
-                        "h-0.5 flex-1 rounded-full transition-colors duration-300",
-                        strength.score >= step
-                          ? strength.score === 1
-                            ? "bg-danger"
-                            : strength.score === 2
-                              ? "bg-warn"
-                              : "bg-ok"
-                          : "bg-white/[0.08]",
-                      )}
-                    />
-                  ))}
+            <div
+              className={cn(
+                "grid transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]",
+                isSignup && password.length > 0
+                  ? "grid-rows-[1fr] opacity-100 pt-0.5"
+                  : "grid-rows-[0fr] opacity-0 pointer-events-none",
+              )}
+            >
+              <div className="overflow-hidden">
+                <div className="flex items-center gap-2 pt-1">
+                  <div className="flex flex-1 gap-1">
+                    {[1, 2, 3].map((step) => (
+                      <span
+                        key={step}
+                        className={cn(
+                          "h-1 flex-1 rounded-full transition-colors duration-300",
+                          strength.score >= step
+                            ? strength.score === 1
+                              ? "bg-danger"
+                              : strength.score === 2
+                                ? "bg-warn"
+                                : "bg-ok"
+                            : "bg-white/[0.08]",
+                        )}
+                      />
+                    ))}
+                  </div>
+                  <span
+                    className={cn(
+                      "font-mono text-[10px] font-semibold uppercase tracking-[0.1em]",
+                      strength.score === 0 || strength.score === 1
+                        ? "text-danger"
+                        : strength.score === 2
+                          ? "text-warn"
+                          : "text-ok",
+                    )}
+                  >
+                    {strength.label}
+                  </span>
                 </div>
-                <span
-                  className={cn(
-                    "font-mono text-[10px] uppercase tracking-[0.1em]",
-                    strength.score === 0 || strength.score === 1
-                      ? "text-danger"
-                      : strength.score === 2
-                        ? "text-warn"
-                        : "text-ok",
-                  )}
-                >
-                  {strength.label}
-                </span>
               </div>
-            ) : null}
+            </div>
           </div>
 
-          {isSignup ? (
-            <div className="space-y-1.5">
+          {/* Confirm password field (Sign Up only) */}
+          <div
+            className={cn(
+              "grid transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]",
+              isSignup
+                ? "grid-rows-[1fr] opacity-100"
+                : "grid-rows-[0fr] opacity-0 pointer-events-none",
+            )}
+          >
+            <div className="overflow-hidden space-y-1.5">
               <label
                 htmlFor={`${uid}-confirm`}
                 className="block text-xs font-medium text-ink-secondary"
@@ -422,12 +472,14 @@ export function AuthForm() {
                 onChange={setConfirm}
                 placeholder="Repeat your password"
                 autoComplete="new-password"
+                disabled={!isSignup}
+                required={isSignup}
               />
               {confirm.length > 0 && confirm !== password ? (
-                <p className="text-xs text-danger">Passwords do not match.</p>
+                <p className="text-xs text-danger pt-0.5">Passwords do not match.</p>
               ) : null}
             </div>
-          ) : null}
+          </div>
 
           {/* ── Feedback ────────────────────────────────────────────────── */}
           <div aria-live="polite" aria-atomic="true">
@@ -448,13 +500,13 @@ export function AuthForm() {
           <button
             type="submit"
             disabled={busy}
-            className="group flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand-400 text-[13px] font-bold text-brand-fg transition-colors duration-200 hover:bg-brand-300 disabled:opacity-60"
+            className="group relative mt-1 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand-400 text-xs font-bold uppercase tracking-wider text-brand-fg transition-all duration-200 hover:bg-brand-300 hover:shadow-[0_0_24px_rgba(246,165,13,0.35)] active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
           >
             {busy ? (
               <Loader2 className="size-4 animate-spin" />
             ) : (
               <>
-                {isSignup ? "Create free account" : "Sign in"}
+                <span>{isSignup ? "Create Free Account" : "Sign In"}</span>
                 <ArrowRight className="size-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
               </>
             )}
@@ -462,29 +514,37 @@ export function AuthForm() {
         </form>
 
         <p className="mt-5 text-center text-xs text-ink-tertiary">
-          {isSignup ? "Already have an account? " : "New to Meeting Flow? "}
+          <span>{isSignup ? "Already have an account? " : "New to Meeting Flow? "}</span>
           <button
             type="button"
             onClick={() => switchMode(isSignup ? "signin" : "signup")}
-            className="font-semibold text-brand-300 transition-colors hover:text-brand-200"
+            className="font-semibold text-brand-300 transition-colors hover:text-brand-200 cursor-pointer"
           >
             {isSignup ? "Sign in" : "Create one free"}
           </button>
         </p>
 
-        {isSignup ? (
-          <p className="mt-3 text-center text-[11px] leading-relaxed text-ink-faint">
+        {/* Legal terms (Sign Up only) */}
+        <div
+          className={cn(
+            "grid transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]",
+            isSignup
+              ? "grid-rows-[1fr] opacity-100"
+              : "grid-rows-[0fr] opacity-0 pointer-events-none",
+          )}
+        >
+          <div className="overflow-hidden pt-3 text-center text-[11px] leading-relaxed text-ink-faint">
             By creating an account you agree to our{" "}
-            <a href="/terms" className="underline underline-offset-2 hover:text-ink-tertiary">
+            <a href="/terms" className="underline underline-offset-2 hover:text-ink-tertiary cursor-pointer">
               Terms
             </a>{" "}
             and{" "}
-            <a href="/privacy" className="underline underline-offset-2 hover:text-ink-tertiary">
+            <a href="/privacy" className="underline underline-offset-2 hover:text-ink-tertiary cursor-pointer">
               Privacy Policy
             </a>
             .
-          </p>
-        ) : null}
+          </div>
+        </div>
       </div>
     </div>
   );

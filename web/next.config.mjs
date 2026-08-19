@@ -6,6 +6,7 @@ const webRoot = path.dirname(fileURLToPath(import.meta.url));
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  devIndicators: false,
   outputFileTracingRoot: webRoot,
   transpilePackages: ["lucide-react", "framer-motion"],
 

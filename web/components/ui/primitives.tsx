@@ -71,12 +71,12 @@ export function SectionHeader({
 export type StatusTone = "ok" | "warn" | "danger" | "info" | "brand" | "neutral";
 
 const toneStyles: Record<StatusTone, string> = {
-  ok: "border-ok/25 bg-ok-dim text-ok",
-  warn: "border-warn/25 bg-warn-dim text-warn",
-  danger: "border-danger/25 bg-danger-dim text-danger",
-  info: "border-info/25 bg-info-dim text-info",
-  brand: "border-brand-400/30 bg-brand-400/10 text-brand-300",
-  neutral: "border-hairline bg-white/[0.04] text-ink-secondary",
+  ok: "border-ok/30 bg-surface-base text-ok shadow-sm",
+  warn: "border-warn/30 bg-surface-base text-warn shadow-sm",
+  danger: "border-danger/30 bg-surface-base text-danger shadow-sm",
+  info: "border-info/30 bg-surface-base text-info shadow-sm",
+  brand: "border-brand-400/40 bg-surface-base text-brand-300 shadow-sm",
+  neutral: "border-hairline bg-surface-base text-ink-secondary shadow-sm",
 };
 
 export function StatusPill({

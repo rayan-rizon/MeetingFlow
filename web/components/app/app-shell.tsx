@@ -12,16 +12,15 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
-  MonitorDown,
-  PanelLeftClose,
-  PanelLeftOpen,
-  ShieldHalf,
-  SlidersHorizontal,
+  PanelLeft,
+  ShieldCheck,
   UserRound,
   type LucideIcon,
 } from "lucide-react";
 import { BrandLogo } from "@/components/brand-logo";
+import { GetAppButton } from "@/components/app/get-app-button";
 import { Meter } from "@/components/ui/primitives";
+import type { DownloadCta } from "@/lib/downloads";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
@@ -47,10 +46,12 @@ type NavItem = {
   exact?: boolean;
 };
 
+// The context profile is edited in the desktop app, where it is read: keeping
+// a second editor on the web meant two places to change the same record and no
+// signal about which one the app had actually loaded.
 const workspaceNav: NavItem[] = [
   { name: "Overview", href: "/dashboard", icon: LayoutDashboard, exact: true },
   { name: "Sessions", href: "/dashboard/sessions", icon: History },
-  { name: "Context profile", href: "/dashboard/setup", icon: SlidersHorizontal },
   { name: "Usage", href: "/dashboard/usage", icon: Activity },
 ];
 
@@ -236,7 +237,7 @@ function SidebarContent({
               rail ? "size-9 justify-center" : "gap-3 px-3 py-2.5",
             )}
           >
-            <ShieldHalf className="size-4 shrink-0 text-ink-faint group-hover:text-ink-tertiary" />
+            <ShieldCheck className="size-4 shrink-0 text-ink-faint group-hover:text-ink-tertiary" />
             {rail ? (
               <span className="sr-only">Admin panel</span>
             ) : (
@@ -250,6 +251,28 @@ function SidebarContent({
       </nav>
 
       <div className="mt-auto space-y-2">
+        {onToggleRail ? (
+          <button
+            type="button"
+            onClick={onToggleRail}
+            aria-label={rail ? "Expand sidebar" : "Collapse sidebar"}
+            title={rail ? "Expand sidebar" : "Collapse sidebar"}
+            aria-expanded={!rail}
+            className={cn(
+              "group hidden items-center justify-center rounded-xl text-ink-tertiary transition-colors hover:bg-white/[0.04] hover:text-ink lg:flex",
+              rail ? "mx-auto size-9" : "h-8 w-full py-1.5",
+            )}
+          >
+            <PanelLeft
+              aria-hidden="true"
+              className="size-4 text-ink-tertiary transition-colors group-hover:text-ink"
+            />
+            <span className="sr-only">
+              {rail ? "Expand sidebar" : "Collapse sidebar"}
+            </span>
+          </button>
+        ) : null}
+
         {/* Plan card: current tier and how much of it is left, always visible.
             In the rail there is no room for a meter, so it collapses to the
             one thing worth an icon — the way to change plan. */}
@@ -290,32 +313,38 @@ function SidebarContent({
         )}
 
         <div className="space-y-1 border-t border-hairline-subtle pt-2">
-          {/* Whose session this is, so "Sign out" below is unambiguous on a
-              shared machine. */}
+          {/* Clicking profile takes to /dashboard/profile (Account page) */}
           {rail ? (
-            <span
-              aria-hidden="true"
-              className="mx-auto grid size-9 place-items-center rounded-xl bg-white/[0.06] font-mono text-[10px] font-bold text-ink-secondary"
+            <Link
+              href="/dashboard/profile"
+              onClick={onNavigate}
+              title="Account settings"
+              className="mx-auto grid size-9 place-items-center rounded-xl bg-white/[0.06] font-mono text-[10px] font-bold text-ink-secondary transition-colors hover:bg-white/[0.12] hover:text-ink"
             >
               {user.initials}
-            </span>
+              <span className="sr-only">Account settings</span>
+            </Link>
           ) : (
-            <div className="flex items-center gap-2.5 px-3 py-1.5">
+            <Link
+              href="/dashboard/profile"
+              onClick={onNavigate}
+              className="group flex items-center gap-2.5 rounded-xl px-3 py-2 transition-colors hover:bg-white/[0.04]"
+            >
               <span
                 aria-hidden="true"
-                className="grid size-7 shrink-0 place-items-center rounded-lg bg-white/[0.06] font-mono text-[10px] font-bold text-ink-secondary"
+                className="grid size-7 shrink-0 place-items-center rounded-lg bg-white/[0.06] font-mono text-[10px] font-bold text-ink-secondary transition-colors group-hover:bg-white/[0.1] group-hover:text-ink"
               >
                 {user.initials}
               </span>
-              <span className="min-w-0">
-                <span className="block truncate text-[12px] font-semibold text-ink">
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[12px] font-semibold text-ink transition-colors group-hover:text-brand-300">
                   {user.name}
                 </span>
                 <span className="block truncate text-[10px] text-ink-faint">
                   {user.email}
                 </span>
               </span>
-            </div>
+            </Link>
           )}
 
           {/* Sign out lives here as well as in the avatar menu: the menu is a
@@ -336,30 +365,6 @@ function SidebarContent({
               <span className="truncate">Sign out</span>
             )}
           </button>
-
-          {onToggleRail ? (
-            <button
-              type="button"
-              onClick={onToggleRail}
-              aria-label={rail ? "Expand sidebar" : "Collapse sidebar"}
-              aria-expanded={!rail}
-              className={cn(
-                "hidden items-center rounded-xl text-[13px] font-medium text-ink-tertiary transition-colors hover:bg-white/[0.04] hover:text-ink-secondary lg:flex",
-                rail ? "size-9 justify-center" : "w-full gap-3 px-3 py-2.5",
-              )}
-            >
-              {rail ? (
-                <PanelLeftOpen aria-hidden="true" className="size-4 text-ink-faint" />
-              ) : (
-                <PanelLeftClose aria-hidden="true" className="size-4 text-ink-faint" />
-              )}
-              {rail ? (
-                <span className="sr-only">Expand sidebar</span>
-              ) : (
-                <span className="truncate">Collapse</span>
-              )}
-            </button>
-          ) : null}
         </div>
       </div>
     </div>
@@ -370,13 +375,13 @@ export function AppShell({
   user,
   plan,
   isAdmin,
-  downloadHref,
+  downloadCta,
   children,
 }: {
   user: ShellUser;
   plan: ShellPlan;
   isAdmin: boolean;
-  downloadHref: string;
+  downloadCta: DownloadCta;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -486,16 +491,7 @@ export function AppShell({
             </ol>
           </nav>
 
-          <a
-            href={downloadHref}
-            {...(downloadHref.startsWith("http")
-              ? { target: "_blank", rel: "noreferrer" }
-              : {})}
-            className="hidden h-9 items-center gap-2 rounded-lg border border-hairline bg-white/[0.04] px-3.5 text-[13px] font-medium text-ink-secondary transition-colors hover:bg-white/[0.08] hover:text-ink sm:inline-flex"
-          >
-            <MonitorDown className="size-4" />
-            Get the app
-          </a>
+          <GetAppButton cta={downloadCta} />
 
           {/* User menu */}
           <div className="relative">
@@ -559,7 +555,7 @@ export function AppShell({
                         role="menuitem"
                         className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] text-ink-secondary transition-colors hover:bg-white/[0.06] hover:text-ink"
                       >
-                        <ShieldHalf className="size-4 text-ink-faint" />
+                        <ShieldCheck className="size-4 text-ink-faint" />
                         Admin panel
                       </Link>
                     ) : null}

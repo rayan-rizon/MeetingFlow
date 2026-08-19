@@ -4,7 +4,6 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import {
   KeyRound,
-  LogOut,
   Mail,
   ShieldCheck,
   Trash2,
@@ -16,7 +15,6 @@ import {
   DeckHeader,
   FIELD,
   Field,
-  MUTED,
   NUM,
   Notice as InlineNotice,
 } from "@/components/console/kit";
@@ -108,13 +106,6 @@ export function AccountForm({
             : "Could not delete the account.",
       });
     }
-  }
-
-  async function signOut() {
-    const supabase = createClient();
-    await supabase.auth.signOut();
-    router.push("/");
-    router.refresh();
   }
 
   return (
@@ -216,20 +207,6 @@ export function AccountForm({
             </InlineNotice>
           ) : null}
         </div>
-      </Deck>
-
-      {/* ── Session ───────────────────────────────────────────────────────── */}
-      <Deck className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="text-[12.5px] font-semibold text-ink">Sign out</p>
-          <p className={cn("mt-0.5 text-[11px]", MUTED)}>
-            Ends this browser session. The desktop app stays signed in.
-          </p>
-        </div>
-        <Button type="button" tone="outline" onClick={signOut} className="shrink-0">
-          <LogOut aria-hidden="true" className="size-3.5" />
-          Sign out
-        </Button>
       </Deck>
 
       {/* ── Danger zone ───────────────────────────────────────────────────── */}

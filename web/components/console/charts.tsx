@@ -209,24 +209,97 @@ export function DualTrend({
         {/* Hover columns. Separate from the SVG so each day gets a real hit
             target regardless of how tightly the polyline is packed. */}
         <div className="absolute inset-0 flex">
-          {data.map((point) => (
-            <div
-              key={point.day}
-              className="group/col relative flex-1 border-r border-transparent transition-colors last:border-r-0 hover:bg-white/[0.03]"
-            >
-              <span className="pointer-events-none absolute bottom-2 left-1/2 z-20 hidden w-max -translate-x-1/2 rounded-lg border border-hairline bg-surface-elevated px-2.5 py-1.5 opacity-0 shadow-pop transition-opacity duration-150 group-hover/col:opacity-100 sm:block">
-                <span className={cn(MICRO, MUTED, "block")}>{point.day}</span>
+          {data.map((point, i) => {
+            const N = data.length;
+            const pctX = N > 1 ? (i / (N - 1)) * 100 : 50;
+            const ratioX = N > 1 ? i / (N - 1) : 0.5;
+            const yPrimary = yFor(point.primary, maxPrimary);
+            const ySecondary = yFor(point.secondary, maxSecondary);
+
+            const isCurrency = formatSecondary(1).includes("$");
+            let unitCostText: string | null = null;
+            if (point.primary > 0 && point.secondary > 0) {
+              const unitRatio = point.secondary / point.primary;
+              if (isCurrency) {
+                unitCostText =
+                  unitRatio < 0.01
+                    ? `$${(unitRatio * 1000).toFixed(2)} / 1k`
+                    : `$${unitRatio.toFixed(3)} / call`;
+              } else {
+                unitCostText = `${unitRatio.toFixed(2)} / unit`;
+              }
+            }
+
+            return (
+              <div
+                key={point.day}
+                className="group/col flex-1 transition-colors hover:bg-white/[0.015]"
+              >
+                {/* Vertical crosshair guideline at exact data X */}
+                <div
+                  style={{ left: `${pctX}%` }}
+                  className="pointer-events-none absolute inset-y-0 z-10 w-px -translate-x-1/2 bg-gradient-to-b from-brand-400/50 via-white/20 to-transparent opacity-0 transition-opacity duration-150 group-hover/col:opacity-100"
+                />
+
+                {/* X-axis highlighted date badge at bottom */}
                 <span
-                  className={cn(NUM, "mt-0.5 block text-[12px] font-semibold text-ink")}
+                  style={{ left: `${pctX}%` }}
+                  className="pointer-events-none absolute -bottom-5 z-20 -translate-x-1/2 rounded border border-hairline-strong bg-surface-elevated px-1.5 py-0.5 text-[9px] font-mono font-semibold text-brand-300 opacity-0 shadow-sm transition-opacity duration-150 group-hover/col:opacity-100"
                 >
-                  {formatPrimary(point.primary)}
+                  {point.day}
                 </span>
-                <span className={cn(NUM, "block text-[11px] font-medium text-info")}>
-                  {formatSecondary(point.secondary)}
-                </span>
-              </span>
-            </div>
-          ))}
+
+                {/* Primary target dot (AI Requests / Amber) */}
+                <span
+                  style={{ left: `${pctX}%`, top: `${yPrimary}px` }}
+                  className="pointer-events-none absolute z-20 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-brand-400 opacity-0 ring-4 ring-brand-400/30 transition-all duration-150 shadow-[0_0_8px_var(--color-brand-400)] group-hover/col:scale-110 group-hover/col:opacity-100"
+                />
+
+                {/* Secondary target dot (Provider Cost / Blue) */}
+                <span
+                  style={{ left: `${pctX}%`, top: `${ySecondary}px` }}
+                  className="pointer-events-none absolute z-20 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-info opacity-0 ring-4 ring-info/30 transition-all duration-150 shadow-[0_0_8px_var(--color-info)] group-hover/col:scale-110 group-hover/col:opacity-100"
+                />
+
+                {/* Compact Sleek Micro-Pill Floating Readout */}
+                <div
+                  className={cn(
+                    "pointer-events-none absolute -top-7 z-30 flex items-center gap-2 whitespace-nowrap rounded-md border border-hairline bg-surface-overlay px-2 py-1 text-[10.5px] font-mono shadow-pop opacity-0 transition-all duration-150 group-hover/col:opacity-100 group-hover/col:scale-100 scale-95",
+                    ratioX < 0.2
+                      ? "left-0 translate-x-0"
+                      : ratioX > 0.8
+                        ? "right-0 translate-x-0"
+                        : "-translate-x-1/2"
+                  )}
+                  style={
+                    ratioX >= 0.2 && ratioX <= 0.8
+                      ? { left: `${pctX}%` }
+                      : undefined
+                  }
+                >
+                  <span className="font-bold text-ink">{point.day}</span>
+                  <span className="text-ink-faint">·</span>
+                  <span className="flex items-center gap-1 text-ink-secondary">
+                    <span className="size-1.5 rounded-full bg-brand-400" />
+                    {formatPrimary(point.primary)}
+                  </span>
+                  <span className="text-ink-faint">·</span>
+                  <span className="flex items-center gap-1 font-semibold text-info">
+                    <span className="size-1.5 rounded-full bg-info" />
+                    {formatSecondary(point.secondary)}
+                  </span>
+                  {unitCostText ? (
+                    <>
+                      <span className="text-ink-faint">·</span>
+                      <span className="text-[9.5px] text-brand-300">
+                        {unitCostText}
+                      </span>
+                    </>
+                  ) : null}
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
 

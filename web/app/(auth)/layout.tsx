@@ -29,7 +29,7 @@ export default function AuthLayout({
         />
         <Link
           href="/"
-          className="inline-flex items-center gap-2 rounded-full border border-hairline bg-white/[0.03] px-4 py-2 text-[13px] font-medium text-ink-secondary transition-colors hover:bg-white/[0.07] hover:text-ink"
+          className="inline-flex items-center gap-2 rounded-full border border-hairline bg-white/[0.03] px-4 py-2 text-[13px] font-medium text-ink-secondary transition-colors hover:bg-white/[0.07] hover:text-ink cursor-pointer"
         >
           <ArrowLeft className="size-3.5" />
           Back to site
@@ -43,11 +43,11 @@ export default function AuthLayout({
       <footer className="px-6 py-6 text-center text-xs text-ink-faint md:px-10">
         <span>© {new Date().getFullYear()} Meeting Flow</span>
         <span className="mx-2 text-ink-faint/50">·</span>
-        <Link href="/privacy" className="transition-colors hover:text-ink-secondary">
+        <Link href="/privacy" className="transition-colors hover:text-ink-secondary cursor-pointer">
           Privacy
         </Link>
         <span className="mx-2 text-ink-faint/50">·</span>
-        <Link href="/terms" className="transition-colors hover:text-ink-secondary">
+        <Link href="/terms" className="transition-colors hover:text-ink-secondary cursor-pointer">
           Terms
         </Link>
       </footer>

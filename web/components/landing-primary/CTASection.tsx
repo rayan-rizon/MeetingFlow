@@ -4,7 +4,7 @@ import { AppleIcon, WindowsIcon } from "@/components/ui/platform-icons";
 import { getReleases } from "@/lib/downloads";
 
 export function CTASection() {
-  const releases = getReleases().filter((release) => release.id !== "linux");
+  const releases = getReleases();
 
   return (
     <section className="relative isolate overflow-hidden bg-grain px-6 py-28 md:px-10">
@@ -44,7 +44,7 @@ export function CTASection() {
                 className="inline-flex h-12 cursor-default items-center gap-2.5 rounded-full border border-hairline bg-white/[0.03] px-6 text-[14px] font-semibold text-ink-faint"
               >
                 <Icon size={17} />
-                {release.name} soon
+                {release.name} coming soon
               </span>
             );
           })}

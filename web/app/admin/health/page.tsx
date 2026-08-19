@@ -367,6 +367,7 @@ export default async function AdminHealthPage({
             tone="danger"
             title="Which lane spends the money"
             note="Transcription bills per audio minute, answers per token."
+            tip="Breakdown of AI infrastructure costs across transcription (STT), real-time streaming, and generation (LLM/answers)."
           />
           {mix.length === 0 ? (
             <Blank icon={Activity} title="No traffic in this window">
@@ -379,30 +380,54 @@ export default async function AdminHealthPage({
               ) : null}
               <div className="space-y-1.5">
                 {mix.map((row) => (
-                  <Meter
+                  <Tip
                     key={row.request_type}
-                    label={<span className="font-mono">{row.request_type}</span>}
-                    pct={
-                      laneSegments.length
-                        ? (Number(row.cost_usd) /
-                            Math.max(
-                              ...mix.map((r) => Number(r.cost_usd)),
-                              0.000001,
-                            )) *
-                          100
-                        : 0
+                    className="block w-full"
+                    content={
+                      <>
+                        <span className="block font-semibold text-ink">
+                          {row.request_type} · {row.lane} lane
+                        </span>
+                        <span className="block text-ink-secondary">
+                          Total spend: {cost(Number(row.cost_usd))} ({compact(row.requests)} calls)
+                        </span>
+                        {row.avg_latency_ms ? (
+                          <span className="block text-ink-tertiary">
+                            Average latency: {row.avg_latency_ms}ms
+                          </span>
+                        ) : null}
+                        {row.audio_minutes ? (
+                          <span className="block text-ink-tertiary">
+                            Audio processed: {row.audio_minutes} minutes
+                          </span>
+                        ) : null}
+                      </>
                     }
-                    tone={LANE_TONE[row.lane]}
-                    value={cost(Number(row.cost_usd))}
-                    trailing={
-                      <span className={cn(NUM, "shrink-0 text-[10px]", MUTED)}>
-                        {compact(row.requests)} ·{" "}
-                        {row.avg_latency_ms
-                          ? `${row.avg_latency_ms}ms`
-                          : `${row.audio_minutes}m audio`}
-                      </span>
-                    }
-                  />
+                  >
+                    <Meter
+                      label={<span className="font-mono">{row.request_type}</span>}
+                      pct={
+                        laneSegments.length
+                          ? (Number(row.cost_usd) /
+                              Math.max(
+                                ...mix.map((r) => Number(r.cost_usd)),
+                                0.000001,
+                              )) *
+                            100
+                          : 0
+                      }
+                      tone={LANE_TONE[row.lane]}
+                      value={cost(Number(row.cost_usd))}
+                      trailing={
+                        <span className={cn(NUM, "shrink-0 text-[10px]", MUTED)}>
+                          {compact(row.requests)} ·{" "}
+                          {row.avg_latency_ms
+                            ? `${row.avg_latency_ms}ms`
+                            : `${row.audio_minutes}m audio`}
+                        </span>
+                      }
+                    />
+                  </Tip>
                 ))}
               </div>
             </div>

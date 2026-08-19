@@ -13,6 +13,13 @@ export const appConfig = {
   downloads: {
     mac: process.env.NEXT_PUBLIC_DESKTOP_DOWNLOAD_MAC ?? "#",
     windows: process.env.NEXT_PUBLIC_DESKTOP_DOWNLOAD_WINDOWS ?? "#",
+    /**
+     * A configured Windows URL is not the same as a shipped Windows build —
+     * the artifact can exist in storage long before it is ready to hand out.
+     * Ship-readiness is an explicit decision, so it gets its own switch and
+     * defaults to closed; set this to "true" on the day it launches.
+     */
+    windowsReady: process.env.NEXT_PUBLIC_DESKTOP_WINDOWS_READY === "true",
   },
 } as const;
 

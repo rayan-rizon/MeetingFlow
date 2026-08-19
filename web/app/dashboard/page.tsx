@@ -6,13 +6,12 @@ import {
   Check,
   History,
   MessageSquareText,
-  MonitorDown,
   Sparkles,
-  SlidersHorizontal,
   Timer,
   Zap,
 } from "lucide-react";
 import { AllowanceGauge } from "@/components/app/allowance-gauge";
+import { GetAppStep } from "@/components/app/get-app-button";
 import {
   Card,
   EmptyState,
@@ -29,8 +28,8 @@ import {
   subscriptionTone,
   type SessionRow,
 } from "@/lib/account";
+import { getDownloadCta } from "@/lib/platform";
 import { createClient } from "@/lib/supabase/server";
-import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {
   title: "Overview",
@@ -44,22 +43,29 @@ export default async function DashboardOverviewPage() {
   const { user, plan, subscription, usage, currency, packCredits } = snapshot;
   const supabase = await createClient();
 
-  const [{ data: sessionRows, count: sessionCount }, { count: profileCount }] =
-    await Promise.all([
-      supabase
-        .from("user_sessions")
-        .select(
-          "id,meeting_type,question_count,duration_minutes,started_at,ended_at,created_at,summary",
-          { count: "exact" },
-        )
-        .eq("user_id", user.id)
-        .order("created_at", { ascending: false })
-        .limit(5),
-      supabase
-        .from("user_setup_profiles")
-        .select("user_id", { count: "exact", head: true })
-        .eq("user_id", user.id),
-    ]);
+  const [
+    { data: sessionRows, count: sessionCount },
+    { count: lifetimeRequestCount },
+    downloadCta,
+  ] = await Promise.all([
+    supabase
+      .from("user_sessions")
+      .select(
+        "id,meeting_type,question_count,duration_minutes,started_at,ended_at,created_at,summary",
+        { count: "exact" },
+      )
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false })
+      .limit(5),
+    // Lifetime, not this period. `usage` is the newest billing summary only, so
+    // gating on it made the getting-started checklist reappear for anyone who
+    // used the app last month and not this one.
+    supabase
+      .from("usage_logs")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", user.id),
+    getDownloadCta(),
+  ]);
 
   const sessions = (sessionRows ?? []) as SessionRow[];
 
@@ -89,61 +95,32 @@ export default async function DashboardOverviewPage() {
      zeroed tiles wastes the screen at exactly the moment the customer most
      needs telling what to do. These three steps drive the layout below, and
      the whole band disappears once they are done. */
-  const hasProfile = (profileCount ?? 0) > 0;
   const hasSession = totalSessions > 0;
-  const hasUsage = requests > 0 || creditsUsed > 0;
-  // Sessions can only be produced by the desktop app, so either signal proves
-  // it is installed — there is nothing else to detect it with.
+  const hasUsage = (lifetimeRequestCount ?? 0) > 0;
+  // Sessions and requests can only be produced by the desktop app, so either
+  // signal proves it is installed — there is nothing else to detect it with.
   const hasApp = hasSession || hasUsage;
 
-  const steps: {
-    key: string;
-    done: boolean;
-    href: string | null;
-    icon: React.ComponentType<{ className?: string }>;
-    title: string;
-    body: string;
-  }[] = [
-    {
-      key: "app",
-      done: hasApp,
-      href: "/download",
-      icon: MonitorDown,
-      title: "Install the desktop app",
-      body: "The assistant runs natively on macOS and Windows.",
-    },
-    {
-      key: "profile",
-      done: hasProfile,
-      href: "/dashboard/setup",
-      icon: SlidersHorizontal,
-      title: "Build your context profile",
-      body: "Your resume, role and job description shape every answer.",
-    },
-    {
-      key: "meeting",
-      done: hasSession,
-      // No href: this one is done in the desktop app, not on the web. Linking
-      // it to /download would be the third install prompt on one screen.
-      href: null,
-      icon: MessageSquareText,
-      title: "Run your first meeting",
-      body: "Start a session in the app; the summary lands here.",
-    },
+  /*
+   * Two steps, both of which happen off the web.
+   *
+   * The context profile used to be a third rung pointing at a web editor; it
+   * is now built in the desktop app where it is read, so the checklist stops
+   * at "install" and "run one meeting".
+   */
+  const steps = [
+    { key: "app", done: hasApp },
+    { key: "meeting", done: hasSession },
   ];
-
   const doneCount = steps.filter((step) => step.done).length;
 
   /*
    * Shown to new accounts only.
    *
-   * Gating on "all three steps done" meant a long-standing customer who never
-   * filled in a context profile kept being shown a getting-started checklist
-   * for the rest of their life. The test is instead whether the account has
-   * ever actually used the product — a completed meeting, or any request at
-   * all. Past that point it is not getting started, whatever is still
-   * unticked, and the profile nudge moves to the aside where it does not imply
-   * the product is unfinished.
+   * The test is whether the account has ever actually used the product — a
+   * completed meeting, or any request at all, over its whole life rather than
+   * this billing period. Past that point it is not getting started, whatever
+   * is still unticked.
    */
   const showGettingStarted = !hasSession && !hasUsage;
 
@@ -203,67 +180,34 @@ export default async function DashboardOverviewPage() {
             </div>
           </div>
 
-          <ul className="mf-stagger-tight grid sm:grid-cols-3">
-            {steps.map((step, index) => {
-              const Icon = step.icon;
-              return (
-                <li
-                  key={step.key}
-                  className={cn(
-                    "border-hairline-subtle",
-                    index > 0 && "border-t sm:border-l sm:border-t-0",
-                  )}
-                >
-                  {step.done ? (
-                    <div className="flex h-full items-start gap-3 px-5 py-4 opacity-60">
-                      <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border border-ok/30 bg-ok-dim text-ok">
-                        <Check className="size-4" />
-                      </span>
-                      <span className="min-w-0">
-                        <span className="block text-[13px] font-semibold text-ink line-through decoration-ink-faint">
-                          {step.title}
-                        </span>
-                        <span className="mt-0.5 block text-xs text-ink-tertiary">
-                          Done
-                        </span>
-                      </span>
-                    </div>
-                  ) : step.href ? (
-                    <Link
-                      href={step.href}
-                      className="group flex h-full items-start gap-3 px-5 py-4 transition-colors hover:bg-white/[0.03]"
-                    >
-                      <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border border-hairline-subtle bg-white/[0.03] text-ink-tertiary transition-colors group-hover:border-brand-400/40 group-hover:text-brand-300">
-                        <Icon className="size-4" />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-center gap-1.5 text-[13px] font-semibold text-ink">
-                          {step.title}
-                          <ArrowUpRight className="size-3.5 shrink-0 text-ink-faint transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
-                        </span>
-                        <span className="mt-0.5 block text-xs leading-relaxed text-ink-tertiary">
-                          {step.body}
-                        </span>
-                      </span>
-                    </Link>
-                  ) : (
-                    <div className="flex h-full items-start gap-3 px-5 py-4">
-                      <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border border-hairline-subtle bg-white/[0.03] text-ink-faint">
-                        <Icon className="size-4" />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-[13px] font-semibold text-ink">
-                          {step.title}
-                        </span>
-                        <span className="mt-0.5 block text-xs leading-relaxed text-ink-tertiary">
-                          {step.body}
-                        </span>
-                      </span>
-                    </div>
-                  )}
-                </li>
-              );
-            })}
+          <ul className="mf-stagger-tight grid sm:grid-cols-2">
+            <li className="border-hairline-subtle">
+              {hasApp ? (
+                <DoneStep title="Install the desktop app" />
+              ) : (
+                <GetAppStep cta={downloadCta} />
+              )}
+            </li>
+            <li className="border-t border-hairline-subtle sm:border-l sm:border-t-0">
+              {hasSession ? (
+                <DoneStep title="Run your first meeting" />
+              ) : (
+                <div className="flex h-full items-start gap-3 px-5 py-4">
+                  <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border border-hairline-subtle bg-white/[0.03] text-ink-faint">
+                    <MessageSquareText className="size-4" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[13px] font-semibold text-ink">
+                      Run your first meeting
+                    </span>
+                    <span className="mt-0.5 block text-xs leading-relaxed text-ink-tertiary">
+                      Start a session in the app. Your context profile and the
+                      summary both live there.
+                    </span>
+                  </span>
+                </div>
+              )}
+            </li>
           </ul>
         </Panel>
       ) : null}
@@ -466,27 +410,24 @@ export default async function DashboardOverviewPage() {
             </Link>
           </Card>
 
-          {/* A shortcut for established accounts; a nag for new ones, who are
-              already being asked for this in the checklist above. */}
-          {!showGettingStarted ? (
-            <Card className="p-5">
-              <p className="mf-eyebrow mb-4">Tune your answers</p>
-              <p className="text-[13px] leading-relaxed text-ink-tertiary">
-                {hasProfile
-                  ? "Answers are grounded in your context profile. Keeping the role and job description current is the biggest lever on answer quality."
-                  : "You have not built a context profile yet. Adding your resume, role and job description is the biggest lever on answer quality."}
-              </p>
-              <Link
-                href="/dashboard/setup"
-                className="mt-4 flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-hairline bg-white/[0.04] text-[13px] font-semibold text-ink transition-colors hover:bg-white/[0.08]"
-              >
-                <SlidersHorizontal className="size-4" />
-                Edit context profile
-              </Link>
-            </Card>
-          ) : null}
         </aside>
       </div>
+    </div>
+  );
+}
+
+function DoneStep({ title }: { title: string }) {
+  return (
+    <div className="flex h-full items-start gap-3 px-5 py-4 opacity-60">
+      <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border border-ok/30 bg-ok-dim text-ok">
+        <Check className="size-4" />
+      </span>
+      <span className="min-w-0">
+        <span className="block text-[13px] font-semibold text-ink line-through decoration-ink-faint">
+          {title}
+        </span>
+        <span className="mt-0.5 block text-xs text-ink-tertiary">Done</span>
+      </span>
     </div>
   );
 }
