@@ -19,7 +19,7 @@ const surfaces = [
 export function LogoBar() {
   return (
     <section className="border-y border-hairline-subtle bg-surface-sunken py-10">
-      <h2 className="mb-7 text-center font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-ink-faint">
+      <h2 className="mf-enter-soft mb-7 text-center font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-ink-faint">
         Hears any call — no bot joins the meeting
       </h2>
 

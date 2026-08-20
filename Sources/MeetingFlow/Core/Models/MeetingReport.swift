@@ -20,6 +20,50 @@ public struct ReportQuestion: Codable, Identifiable, Sendable, Hashable {
     }
 }
 
+// MARK: - ReportCapture
+
+/// One screen capture analysed during a session, with the solution it produced.
+///
+/// Captures used to be discarded entirely when a meeting ended — and a session
+/// with captures but no speech produced no report at all, throwing away work
+/// that never depended on speech in the first place.
+public struct ReportCapture: Codable, Identifiable, Sendable, Hashable {
+    public let id: UUID
+    public let capturedAt: Date
+    /// Short description of what was on screen, as written by the analysis pass.
+    public let screenContext: String
+    /// `CodeProblemType.displayName`, e.g. "Algorithm".
+    public let problemType: String
+    /// Detected source language, empty when the capture held no code.
+    public let language: String
+    public let problemText: String
+    public let containsCode: Bool
+    public let solutionApproach: String?
+    public let solutionCode: String?
+
+    public init(
+        id: UUID = UUID(),
+        capturedAt: Date,
+        screenContext: String,
+        problemType: String,
+        language: String,
+        problemText: String,
+        containsCode: Bool,
+        solutionApproach: String? = nil,
+        solutionCode: String? = nil
+    ) {
+        self.id = id
+        self.capturedAt = capturedAt
+        self.screenContext = screenContext
+        self.problemType = problemType
+        self.language = language
+        self.problemText = problemText
+        self.containsCode = containsCode
+        self.solutionApproach = solutionApproach
+        self.solutionCode = solutionCode
+    }
+}
+
 // MARK: - MeetingReport
 
 /// A locally-computed post-meeting report generated from in-memory session data.
@@ -74,8 +118,19 @@ public struct MeetingReport: Codable, Identifiable, Sendable, Hashable {
     /// artifact for reviewing a session, and free to compute.
     public let questionsAsked: [ReportQuestion]
 
+    /// Screen captures analysed during the session, oldest first. Optional so
+    /// reports persisted before this field existed still decode.
+    public var captures: [ReportCapture]?
+
     // Optional AI-generated insights (paid users only)
     public var aiInsights: String?
+
+    /// Whether the session produced anything worth showing. A capture-only
+    /// session is a real session; only a session with neither speech nor
+    /// captures is empty.
+    public var hasContent: Bool {
+        totalTurns > 0 || !(captures ?? []).isEmpty
+    }
 
     /// Share of spoken words contributed by the candidate (0.0–1.0).
     public var candidateTalkRatio: Double {
@@ -145,6 +200,7 @@ public struct MeetingReport: Codable, Identifiable, Sendable, Hashable {
         inputTokens: Int,
         outputTokens: Int,
         sessionStartedAt: Date? = nil,
+        captures: [ReportCapture] = [],
         generatedAt: Date = Date()
     ) -> MeetingReport {
         let sessionId = UUID()
@@ -157,6 +213,9 @@ public struct MeetingReport: Codable, Identifiable, Sendable, Hashable {
         if let sessionStartedAt {
             duration = max(0, generatedAt.timeIntervalSince(sessionStartedAt))
         } else if let first = turns.first?.timestamp, let last = turns.last?.timestamp {
+            duration = max(0, last.timeIntervalSince(first))
+        } else if let first = captures.first?.capturedAt, let last = captures.last?.capturedAt {
+            // A capture-only session still has a real span.
             duration = max(0, last.timeIntervalSince(first))
         } else {
             duration = 0
@@ -220,6 +279,7 @@ public struct MeetingReport: Codable, Identifiable, Sendable, Hashable {
             longestAnswerWords: candidateWordCounts.max() ?? 0,
             shortestAnswerWords: candidateWordCounts.min() ?? 0,
             questionsAsked: questions,
+            captures: captures,
             aiInsights: nil
         )
     }

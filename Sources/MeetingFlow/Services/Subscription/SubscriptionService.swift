@@ -679,22 +679,32 @@ public final class SubscriptionService: ObservableObject {
             }
 
             let amount = Int(Double(actualBdtCents) / 100.0)
-            return "৳\(toBanglaDigits(amount))"
+            return "৳\(Self.groupedDigits(amount))"
         } else {
             let amount = Double(usdCents) / 100.0
             return String(format: "$%.2f", amount)
         }
     }
 
-    private func toBanglaDigits(_ number: Int) -> String {
-        let englishDigits = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
-        let banglaDigits = ["০", "১", "২", "৩", "৪", "৫", "৬", "৭", "৮", "৯"]
-        
-        var result = String(number)
-        for (index, digit) in englishDigits.enumerated() {
-            result = result.replacingOccurrences(of: digit, with: banglaDigits[index])
-        }
-        return result
+    /// Format a taka amount with a thousands separator, in Latin digits.
+    ///
+    /// Prices used to be converted to Bengali-Indic numerals inside an otherwise
+    /// entirely English panel ("credits/mo", "Upgrade", "/month"). Two problems:
+    /// mixed scripts in one price table are hard to scan, and ৪/৭ are close
+    /// enough to Latin 8/9 that ৳৪৯৯ reads as ৳899 — a price 80% higher than the
+    /// real one. Grouping was also missing, so ৳4,999 rendered as ৳৪৯৯৯.
+    ///
+    /// If Bengali numerals are wanted later, the whole panel should localise
+    /// together rather than the digits alone.
+    nonisolated static func groupedDigits(_ number: Int) -> String {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        formatter.groupingSeparator = ","
+        formatter.usesGroupingSeparator = true
+        // Pin the numbering system — a device set to a Bengali locale would
+        // otherwise reintroduce the very digits this replaces.
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        return formatter.string(from: NSNumber(value: number)) ?? String(number)
     }
 
     // MARK: - Annual Pricing (exact cents matching Stripe prices)

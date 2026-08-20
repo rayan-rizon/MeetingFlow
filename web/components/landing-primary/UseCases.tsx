@@ -38,8 +38,8 @@ export function UseCases() {
       className="scroll-mt-24 border-b border-hairline-subtle px-6 py-24 md:px-10"
     >
       <div className="mx-auto max-w-content">
-        <div className="max-w-2xl">
-          <p className="mf-eyebrow">Use cases</p>
+        <div className="mf-enter max-w-2xl">
+          <p className="mf-eyebrow mf-eyebrow-rule">Use cases</p>
           <h2 className="mt-4 font-display text-[clamp(1.9rem,4vw,2.75rem)] font-extrabold tracking-tight text-ink">
             Where the pause costs you something
           </h2>
@@ -50,11 +50,11 @@ export function UseCases() {
           </p>
         </div>
 
-        <div className="mt-14 grid gap-4 md:grid-cols-2">
+        <div className="mf-cascade mt-14 grid gap-4 md:grid-cols-2">
           {cases.map(({ icon: Icon, title, prompt, answer }) => (
             <article
               key={title}
-              className="group rounded-2xl border border-hairline-subtle bg-surface-raised p-6 transition-colors duration-300 hover:border-hairline"
+              className="mf-sweep mf-lit group relative overflow-hidden rounded-2xl border border-hairline-subtle bg-surface-raised p-6 transition-all duration-300 hover:-translate-y-0.5 hover:border-hairline"
             >
               <div className="flex items-center gap-3">
                 <span className="flex size-9 items-center justify-center rounded-lg border border-hairline-subtle bg-white/[0.03] text-ink-secondary transition-colors duration-300 group-hover:border-brand-400/30 group-hover:text-brand-300">

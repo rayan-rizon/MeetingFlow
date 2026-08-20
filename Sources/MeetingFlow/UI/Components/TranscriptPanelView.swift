@@ -142,6 +142,14 @@ struct TranscriptPanelView: View {
     @Binding var isSearching: Bool
 
     @AppStorage("transcriptFontSize") private var transcriptFontSize: Double = 13.0
+    /// Focus Mode is a whole-overlay setting, not a response-panel setting. The
+    /// response side already applied this bump; the transcript did not, so
+    /// "Enlarge text" visibly enlarged only half the screen.
+    @AppStorage("isFocusMode") private var isFocusMode: Bool = false
+
+    private var effectiveFontSize: CGFloat {
+        CGFloat(transcriptFontSize) + (isFocusMode ? 8.0 : 0.0)
+    }
     @Environment(\.colorScheme) private var colorScheme
 
     @State private var showingOnlyPinned = false
@@ -327,7 +335,7 @@ struct TranscriptPanelView: View {
                 case .committed(let turn):
                     TranscriptRow(
                         turn: turn,
-                        fontSize: CGFloat(transcriptFontSize),
+                        fontSize: effectiveFontSize,
                         isPinned: contextManager.pinnedTurnIDs.contains(turn.id),
                         searchHighlight: isSearching ? searchQuery : nil,
                         onTogglePin: { contextManager.togglePin(turn.id) }
@@ -341,7 +349,7 @@ struct TranscriptPanelView: View {
                         // blanks the partial between chunks and the row
                         // must not flash empty while it is still shown.
                         text: presence.speaker.text,
-                        fontSize: CGFloat(transcriptFontSize),
+                        fontSize: effectiveFontSize,
                         level: sttService.systemAudioLevel,
                         isModelLoading: sttService.isModelLoading,
                         isCloudProcessing: sttService.isSystemCloudTranscribing || sttService.isSystemTranscribing
@@ -353,7 +361,7 @@ struct TranscriptPanelView: View {
                     LiveTranscriptRow(
                         speaker: .candidate,
                         text: presence.candidate.text,
-                        fontSize: CGFloat(transcriptFontSize),
+                        fontSize: effectiveFontSize,
                         level: sttService.micLevel,
                         isModelLoading: sttService.isModelLoading,
                         isCloudProcessing: sttService.isMicCloudTranscribing || sttService.isMicTranscribing,

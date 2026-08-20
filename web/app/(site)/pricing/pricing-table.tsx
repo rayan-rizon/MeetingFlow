@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Check, ChevronDown, MapPin, Minus, Sparkles } from "lucide-react";
-import { StatusPill } from "@/components/ui/primitives";
 import {
   ALL_PLAN_COPY,
   PRICING_FAQ,

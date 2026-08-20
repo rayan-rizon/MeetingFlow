@@ -25,6 +25,8 @@ struct OverlayView: View {
     @ObservedObject private var reportService    = MeetingReportService.shared
     @ObservedObject private var whisperState     = WhisperState.shared
     @ObservedObject private var systemAudioStatus = SystemAudioStatus.shared
+    @ObservedObject private var liveAssist       = LiveAssistService.shared
+    @ObservedObject private var muteMonitor      = MicrophoneMuteMonitor.shared
     @State private var copyConfirm   = false
     @State private var clearConfirm  = false
     @State private var showUndoToast = false
@@ -32,6 +34,7 @@ struct OverlayView: View {
     @State private var undoDismissTask: DispatchWorkItem? = nil
     @State private var hovering      = false
     @State private var showReasoningHints = false
+    @State private var showCaptureUpgradePrompt = false
     @State private var cachedFollowUps: [SilenceSuggestion] = []
     @State private var isLoadingFollowUps = false
     @State private var followUpRequestID = UUID()
@@ -44,6 +47,15 @@ struct OverlayView: View {
     @AppStorage("isTeleprompterMode")       private var isTeleprompterMode: Bool = false
     @AppStorage("isMetronomeEnabled")       private var isMetronomeEnabled: Bool = true
     @AppStorage("isFocusMode")              private var isFocusMode: Bool = false
+    @AppStorage("isGlanceMode")             private var isGlanceMode: Bool = false
+
+    /// Glance mode compresses the answer to fragments for reading while you
+    /// speak — which is the wrong trade when you're muted and can read properly.
+    /// Muted is a reliable signal in one direction only (see
+    /// `MicrophoneMuteMonitor`), so it may only ever *expand* what's shown.
+    private var showGlanceBullets: Bool {
+        isGlanceMode && !muteMonitor.isMuted && !liveAssist.glanceBullets.isEmpty
+    }
     @Environment(\.colorScheme) var colorScheme
     
     @State private var teleprompterTimer: Timer?
@@ -78,6 +90,17 @@ struct OverlayView: View {
     // Whether there is any content to clear
     private var hasTranscriptContent: Bool {
         hasPersistentHistory || hasTranscript || hasInterviewerTranscript || hasResponse || responseManager.currentResponse != nil
+    }
+
+    /// Whether there is anything at all to draw in the main content area.
+    ///
+    /// Deliberately does NOT include `isListening`. Keying the content area on
+    /// "a meeting is running" meant that starting a meeting swapped the empty
+    /// state for a `TranscriptPanelView` that had no turns yet and therefore
+    /// drew nothing — several hundred points of blank glass at exactly the
+    /// moment the user needs to know the app is hearing them.
+    private var hasAnyContent: Bool {
+        hasPersistentHistory || hasTranscript || hasInterviewerTranscript || hasResponse
     }
     private var streamingText: String {
         responseManager.streamingText
@@ -198,10 +221,10 @@ struct OverlayView: View {
                         .animation(.spring(response: 0.5, dampingFraction: 0.8), value: reportService.currentReport != nil)
                 } else {
                     // ── Main Content Area (Side-by-Side) ──────────────
-                    if hasPersistentHistory || hasTranscript || hasInterviewerTranscript || sttService.isListening || hasResponse {
+                    if hasAnyContent {
                         HStack(alignment: .top, spacing: 0) {
                             // ── Live Transcript Panel ─────────────────────────
-                            if hasPersistentHistory || hasTranscript || hasInterviewerTranscript || sttService.isListening {
+                            if hasPersistentHistory || hasTranscript || hasInterviewerTranscript {
                                 TranscriptPanelView(
                                     sttService: sttService,
                                     contextManager: contextManager,
@@ -217,7 +240,7 @@ struct OverlayView: View {
                             }
 
                             // ── Divider ───────────────────────────────────────
-                            if (hasPersistentHistory || hasTranscript || hasInterviewerTranscript || sttService.isListening) && hasResponse {
+                            if (hasPersistentHistory || hasTranscript || hasInterviewerTranscript) && hasResponse {
                                 Divider()
                                     .opacity(0.12)
                                     .padding(.vertical, 12)
@@ -243,7 +266,9 @@ struct OverlayView: View {
                     reasoningHintsSection
 
                     // ── Empty State ───────────────────────────────────
-                    if !hasPersistentHistory && !hasTranscript && !hasInterviewerTranscript && !hasResponse && !sttService.isListening && !captureVM.showCodePanel {
+                    // Also covers "listening, nothing said yet" — `emptyState`
+                    // already carries the copy for it.
+                    if !hasAnyContent && !captureVM.showCodePanel {
                         emptyState
                             .frame(maxHeight: .infinity)
                     }
@@ -262,17 +287,31 @@ struct OverlayView: View {
                     Spacer(minLength: 0)
                 }
 
+                // ── Live Facts ─────────────────────────────────────
+                // Directly above the footer so it stays in the same place all
+                // meeting — this is a glance target, and a glance target that
+                // moves is no use.
+                if sttService.isListening && !liveAssist.liveFacts.isEmpty {
+                    LiveFactsStrip(facts: liveAssist.liveFacts)
+                        .padding(.bottom, 4)
+                        .transition(.opacity)
+                }
+
                 // ── Silence Coach ──────────────────────────────────
                 silenceCoachSection
 
                 // ── Footer ────────────────────────────────────────
-                if responseManager.currentResponse != nil || responseManager.isGenerating {
+                // `currentResponse` survives the end of a meeting, so without the
+                // report check the category chip and "Generate alternates" button
+                // stayed on screen underneath the session report — leftover chrome
+                // from a screen the user had already left.
+                if (responseManager.currentResponse != nil || responseManager.isGenerating)
+                    && reportService.currentReport == nil {
                     Divider().opacity(0.05).padding(.horizontal, 12)
                     footerBar
                         .padding(.horizontal, 14)
                         .padding(.bottom, 8)
                         .padding(.top, 4)
-                        .opacity(0.8)
                 }
             }
         // The window controller owns the panel's size; the overlay only asks not
@@ -339,6 +378,24 @@ struct OverlayView: View {
                     .transition(.opacity.combined(with: .scale))
             }
 
+            // Muted chip. Worth showing on its own — people talk into a muted
+            // mic constantly — and it explains why the answer panel just became
+            // more verbose.
+            if muteMonitor.isMuted && sttService.isListening {
+                HStack(spacing: 4) {
+                    Image(systemName: "mic.slash.fill")
+                        .font(.system(size: 9, weight: .bold))
+                    Text("Muted")
+                        .font(.system(size: 10, weight: .semibold, design: .rounded))
+                }
+                .foregroundStyle(.orange)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3)
+                .background(Color.orange.opacity(0.12), in: Capsule())
+                .transition(.opacity.combined(with: .scale))
+                .help("Your microphone is muted at the system level — the answer panel is showing full detail.")
+            }
+
             Spacer()
 
             HStack(spacing: 8) {
@@ -349,6 +406,16 @@ struct OverlayView: View {
                                      action: {
                                          withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) {
                                              isFocusMode.toggle()
+                                         }
+                                     })
+
+                TranscriptActionButton(icon: isGlanceMode ? "list.bullet.rectangle.fill" : "list.bullet.rectangle",
+                                     color: isGlanceMode ? .blue : .secondary,
+                                     tooltip: "Glance Mode (key points instead of full prose)",
+                                     isActive: isGlanceMode,
+                                     action: {
+                                         withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) {
+                                             isGlanceMode.toggle()
                                          }
                                      })
 
@@ -420,17 +487,29 @@ struct OverlayView: View {
                         .help("Change capture window")
                     }
                 } else {
+                    // Locked state reads as locked *before* the click. Previously
+                    // this was a slightly dimmer camera that threw the whole
+                    // Settings window over a live meeting with no explanation.
                     TranscriptActionButton(
                         icon: "camera",
-                        color: .secondary.opacity(0.4),
+                        color: .secondary,
                         tooltip: "Screen capture — available on Starter and above",
                         isActive: false,
-                        action: { EventBus.shared.publish(.settingsOpenRequested(tab: "Subscription")) }
+                        badge: "lock.fill",
+                        action: {
+                            withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                                showCaptureUpgradePrompt = true
+                            }
+                        }
                     )
+                    .popover(isPresented: $showCaptureUpgradePrompt, arrowEdge: .bottom) {
+                        CaptureUpgradePrompt(isPresented: $showCaptureUpgradePrompt)
+                    }
                 }
 
-                // Capture status badge
-                if !captureVM.captureStatus.isEmpty {
+                // Capture status badge — only when the code panel isn't already
+                // carrying the same text a few points below it.
+                if !captureVM.captureStatus.isEmpty && !captureVM.showCodePanel {
                     CaptureStatusBadge(
                         status: captureVM.captureStatus,
                         isBusy: captureVM.isCapturing || captureVM.isAnalyzing || captureVM.isSolving
@@ -648,6 +727,22 @@ struct OverlayView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // Scroll indicators alone are easy to miss on a dark translucent
+                // panel, and Focus Mode makes overflow far more likely — an
+                // enlarged answer clipped mid-sentence read as the whole answer.
+                // A fade on the bottom edge says "there is more" without adding
+                // chrome.
+                .mask(
+                    LinearGradient(
+                        stops: [
+                            .init(color: .black, location: 0),
+                            .init(color: .black, location: 0.94),
+                            .init(color: .black.opacity(0.12), location: 1.0)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
             }
             .animation(.easeInOut(duration: 0.3), value: streamingText.isEmpty)
         }
@@ -743,11 +838,19 @@ struct OverlayView: View {
 
     /// Extracted into a separate struct so SwiftUI only re-evaluates this body
     /// on each streaming token change — the rest of OverlayView is untouched.
+    @ViewBuilder
     private var activeResponseBlock: some View {
-        StreamingResponseView(
-            responseManager: responseManager,
-            fontSize: CGFloat(transcriptFontSize) + (isFocusMode ? 8.0 : 0.0)
-        )
+        if showGlanceBullets && !responseManager.isGenerating {
+            GlanceBulletsView(
+                bullets: liveAssist.glanceBullets,
+                fontSize: CGFloat(transcriptFontSize) + (isFocusMode ? 8.0 : 2.0)
+            )
+        } else {
+            StreamingResponseView(
+                responseManager: responseManager,
+                fontSize: CGFloat(transcriptFontSize) + (isFocusMode ? 8.0 : 0.0)
+            )
+        }
     }
 
     // ── Reasoning Hints ───────────────────────────────────────────────
@@ -960,21 +1063,27 @@ struct OverlayView: View {
                 BreathingMicIcon(isListening: sttService.isListening)
             }
             
+            // The overlay sits on a user-adjustable translucent backdrop that can
+            // go down to 50% — whatever is behind the window reads straight
+            // through it. Text alpha and backdrop alpha multiply, so sub-60%
+            // styling on 10–11pt type left this copy genuinely unreadable over a
+            // busy desktop. These now sit on `.primary`/`.secondary` at full
+            // strength and rely on weight and size for hierarchy instead.
             VStack(spacing: 4) {
-                Text(sttService.isListening ? "Listening for your question..." : "Ready to start")
+                Text(sttService.isListening ? "Listening for your question…" : "Ready to start")
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.primary.opacity(0.7))
+                    .foregroundStyle(.primary)
 
                 Text(sttService.isListening ? "Speak naturally to generate real-time AI answers" : "Click 'Start Meeting' above to begin transcription")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary.opacity(0.6))
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 40)
 
                 if !sttService.isListening {
                     Text("Tip: Use ⌥Space to show or hide the transcript panel")
-                        .font(.system(size: 10, design: .rounded))
-                        .foregroundStyle(.secondary.opacity(0.4))
+                        .font(.system(size: 10.5, weight: .medium, design: .rounded))
+                        .foregroundStyle(.secondary)
                         .padding(.top, 4)
                 }
             }
@@ -992,9 +1101,11 @@ struct OverlayView: View {
         var body: some View {
             Image(systemName: "waveform.and.mic")
                 .font(.system(size: 24))
-                .foregroundStyle(isListening ? .orange : .secondary.opacity(0.3))
+                .foregroundStyle(isListening ? .orange : .secondary)
                 .scaleEffect(breathe ? 1.15 : 1.0)
-                .opacity(breathe ? 0.8 : 0.6)
+                // Was 0.6–0.8 on top of an already-faded colour, which left the
+                // glyph invisible on a translucent backdrop.
+                .opacity(breathe ? 1.0 : 0.85)
                 .onAppear { setBreathing(isListening) }
                 // The animation used to latch on first appear and never restart.
                 // The overlay is normally already on screen showing "Ready to
@@ -1134,15 +1245,10 @@ struct OverlayView: View {
                     .buttonStyle(.plain)
                 }
             } else if responseManager.isGenerating {
-                HStack(spacing: 6) {
-                    ProgressView()
-                        .controlSize(.mini)
-                        .scaleEffect(0.6)
-                        .tint(.blue)
-                    Text("Architecting answer…")
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
-                        .foregroundStyle(.secondary.opacity(0.8))
-                }
+                // Intentionally silent. The header already says "Generating
+                // response" and the response panel already says "Composing…";
+                // a third label here made one operation look like three
+                // different things happening at once.
                 Spacer()
             } else if streamingText.isEmpty && hasTranscript {
                 HStack(spacing: 4) {
@@ -1279,27 +1385,158 @@ struct TranscriptActionButton: View {
     let color: Color
     let tooltip: String
     let isActive: Bool
+    /// Optional corner glyph, e.g. a padlock on a plan-gated action. Makes the
+    /// gate visible before the click rather than only after it.
+    var badge: String? = nil
     let action: () -> Void
-    
+
     @State private var isHovered = false
     @Environment(\.colorScheme) var colorScheme
-    
+
     var body: some View {
         Button(action: action) {
             ZStack {
                 Circle()
                     .fill(isActive ? color.opacity(0.25) : (isHovered ? color.opacity(0.15) : (colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.05))))
                     .frame(width: 28, height: 28)
-                
+
                 Image(systemName: icon)
                     .font(.system(size: 12, weight: isActive ? .bold : .medium))
                     .foregroundStyle(isActive ? color : (isHovered ? color : (colorScheme == .dark ? Color.white.opacity(0.7) : Color.black.opacity(0.6))))
+
+                if let badge {
+                    Image(systemName: badge)
+                        .font(.system(size: 7, weight: .black))
+                        .foregroundStyle(Color.brandOrange)
+                        .padding(2)
+                        .background(
+                            Circle().fill(colorScheme == .dark ? Color.black : Color.white)
+                        )
+                        .offset(x: 9, y: 8)
+                }
             }
         }
         .buttonStyle(TranscriptActionButtonStyle(color: color, isHovered: isHovered, isActive: isActive))
         .help(tooltip)
         .accessibilityLabel(tooltip)
         .onHover { isHovered = $0 }
+    }
+}
+
+// MARK: - Glance Bullets
+
+/// The answer reduced to the few words per point that carry it.
+///
+/// Full prose is unreadable while you are the one speaking, so this trades
+/// completeness for something that can be taken in at a glance. The prose is
+/// always one toggle away — this replaces the reading, not the answer.
+struct GlanceBulletsView: View {
+    let bullets: [String]
+    let fontSize: CGFloat
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(Array(bullets.enumerated()), id: \.offset) { _, bullet in
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Circle()
+                        .fill(Color.brandOrange)
+                        .frame(width: 5, height: 5)
+                        .offset(y: -2)
+                    Text(bullet)
+                        .font(.system(size: fontSize, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.primary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityLabel("Key points: \(bullets.joined(separator: ". "))")
+    }
+}
+
+// MARK: - Live Facts Strip
+
+/// Numbers, names, dates and terms from the last minute of conversation.
+///
+/// The most frequent thing a person loses mid-meeting is not the argument, it's
+/// a figure or a name from thirty seconds ago — and scrolling the transcript to
+/// find it is not something anyone can do while talking. Pinning them costs
+/// nothing: they are extracted from the transcript that already exists.
+struct LiveFactsStrip: View {
+    let facts: [LiveAssistService.LiveFactItem]
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(facts) { fact in
+                    HStack(spacing: 4) {
+                        Image(systemName: fact.kind.iconName)
+                            .font(.system(size: 8, weight: .bold))
+                            .foregroundStyle(.secondary)
+                        Text(fact.text)
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(
+                        Capsule().fill(.thinMaterial)
+                    )
+                    .overlay(
+                        Capsule().strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.5)
+                    )
+                    .textSelection(.enabled)
+                }
+            }
+            .padding(.horizontal, 14)
+        }
+        .frame(height: 28)
+        .accessibilityLabel("Mentioned recently: \(facts.map(\.text).joined(separator: ", "))")
+    }
+}
+
+// MARK: - Capture Upgrade Prompt
+
+/// Explains the screen-capture plan gate in place.
+///
+/// Clicking the locked camera used to publish `.settingsOpenRequested` directly,
+/// which threw the full Settings window over a live meeting with no sentence
+/// anywhere saying what had happened. Opening Settings is still available — it's
+/// just now a choice the user makes after reading why.
+struct CaptureUpgradePrompt: View {
+    @Binding var isPresented: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 9) {
+                Image(systemName: "camera.viewfinder")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Color.brandOrange)
+                Text("Screen capture is a paid feature")
+                    .font(.system(size: 13, weight: .semibold))
+            }
+
+            Text("Capture a window during a meeting and Meeting Flow reads the problem on screen, then works the solution out with you. Available on Starter and above.")
+                .font(.system(size: 11.5))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            HStack(spacing: 8) {
+                Spacer()
+                Button("Not now") { isPresented = false }
+                    .buttonStyle(.bordered)
+                Button("See plans") {
+                    isPresented = false
+                    EventBus.shared.publish(.settingsOpenRequested(tab: "Subscription"))
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(Color.brandOrange)
+            }
+        }
+        .padding(16)
+        .frame(width: 320)
     }
 }
 

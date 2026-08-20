@@ -36,9 +36,12 @@ public final class MeetingReportService: ObservableObject {
         sessionCost: Double,
         inputTokens: Int,
         outputTokens: Int,
-        sessionStartedAt: Date? = nil
+        sessionStartedAt: Date? = nil,
+        captures: [ReportCapture] = []
     ) {
-        guard !turns.isEmpty else { return }
+        // A session with captures but no speech is still a session — the
+        // extracted problems and generated solutions never depended on audio.
+        guard !turns.isEmpty || !captures.isEmpty else { return }
 
         let report = MeetingReport.build(
             turns: turns,
@@ -47,15 +50,17 @@ public final class MeetingReportService: ObservableObject {
             sessionCost: sessionCost,
             inputTokens: inputTokens,
             outputTokens: outputTokens,
-            sessionStartedAt: sessionStartedAt
+            sessionStartedAt: sessionStartedAt,
+            captures: captures
         )
 
         currentReport = report
         EventBus.shared.publish(.meetingReportReady(report))
         AppLogger.app.info("MeetingReportService: report generated — \(report.interviewerQuestions) questions, \(report.formattedDuration)")
 
-        // Auto-generate AI insights for paid users
-        if SubscriptionService.shared.planId != "free" {
+        // Auto-generate AI insights for paid users. Needs a transcript to say
+        // anything useful — a capture-only session has nothing to reflect on.
+        if SubscriptionService.shared.planId != "free" && !turns.isEmpty {
             generateAIInsights(for: report, turns: turns, responses: responses)
         }
     }

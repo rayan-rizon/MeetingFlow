@@ -18,7 +18,7 @@ const destinations = [
     href: "/download",
     icon: MonitorDown,
     title: "Download",
-    body: "Get the desktop app for macOS or Windows.",
+    body: "Get the desktop app for macOS. Windows is on the way.",
   },
   {
     href: "/pricing",

@@ -66,9 +66,9 @@ export function SiteFooter() {
               textClassName="font-display text-[17px] font-bold tracking-tight text-ink"
             />
             <p className="mt-4 text-sm leading-relaxed text-ink-tertiary">
-              A real-time meeting copilot for macOS and Windows. It listens,
-              turns calls into live text, and drafts answers grounded in your
-              own context — before the moment passes.
+              A real-time meeting copilot for macOS, with Windows on the way.
+              It listens, turns calls into live text, and drafts answers
+              grounded in your own context — before the moment passes.
             </p>
             <Link
               href={downloadHref}

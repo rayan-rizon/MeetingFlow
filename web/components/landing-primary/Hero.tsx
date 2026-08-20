@@ -62,7 +62,7 @@ const proofPoints = [
   "Hybrid on-device + cloud STT",
   "Hidden from screen share",
   "Streams as it listens",
-  "macOS and Windows",
+  "macOS today, Windows next",
 ];
 
 export function Hero() {

@@ -71,6 +71,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         subscribeToMinimize()
         subscribeToBannerVisibility()
         subscribeToReportPresentation()
+        subscribeToContentSizeChanges()
     }
 
     required init?(coder: NSCoder) {
@@ -260,14 +261,41 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
             : OverlayWindowLayout.defaultWidth
     }
 
+    /// Whether the transcript/response area currently has anything to draw.
+    /// Mirrors `OverlayView.hasAnyContent` — an idle or just-started session has
+    /// only the empty state, which needs a fraction of the full panel.
+    private var hasTranscriptContent: Bool {
+        let context = ConversationContextManager.shared
+        let stt = STTService.shared
+        let responses = ResponseManager.shared
+        return context.history.contains { $0.speaker == .candidate || $0.speaker == .interviewer }
+            || !stt.partialTranscript.isEmpty
+            || !stt.speakerPartialTranscript.isEmpty
+            || !responses.streamingText.isEmpty
+            || responses.isGenerating
+            || !responses.responseHistory.isEmpty
+    }
+
+    /// Height follows content instead of always claiming the maximum.
+    ///
+    /// The panel used to be a flat 580 (or 860 with the code panel) whatever was
+    /// in it, so an idle overlay was a mostly-blank rectangle over the user's
+    /// meeting, and a capture with no transcript yet left roughly 400 points of
+    /// void above the code panel with its content jammed against the bottom edge.
     private var currentExpandedHeight: CGFloat {
         let base: CGFloat
         if MeetingReportService.shared.currentReport != nil {
             base = ReportWindowLayout.preferredHeight
         } else if isCodePanelVisible {
-            base = OverlayWindowLayout.codeExpandedHeight
-        } else {
+            // With no transcript above it, the code panel doesn't need the full
+            // stacked height — it just needs room to be readable on its own.
+            base = hasTranscriptContent
+                ? OverlayWindowLayout.codeExpandedHeight
+                : OverlayWindowLayout.codeOnlyHeight
+        } else if hasTranscriptContent {
             base = OverlayWindowLayout.defaultHeight
+        } else {
+            base = OverlayWindowLayout.idleHeight
         }
         return base + (isBannerVisible ? OverlayWindowLayout.bannerHeight : 0)
     }
@@ -420,6 +448,27 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
             .store(in: &cancellables)
     }
 
+    /// Grow the panel out of its idle height the moment real content arrives,
+    /// and shrink it back when a session is cleared. Without this the
+    /// content-aware height in `currentExpandedHeight` would only ever be
+    /// sampled on an unrelated event.
+    private func subscribeToContentSizeChanges() {
+        let contentChanged = Publishers.Merge3(
+            ConversationContextManager.shared.$history.map { _ in () },
+            ResponseManager.shared.$responseHistory.map { _ in () },
+            ResponseManager.shared.$isGenerating.map { _ in () }
+        )
+
+        contentChanged
+            .map { [weak self] _ in self?.hasTranscriptContent ?? false }
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                self?.reconcilePanelFrame()
+            }
+            .store(in: &cancellables)
+    }
+
     // MARK: - Hotkeys
 
     private func setupGlobalHotkey() {
@@ -448,20 +497,55 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         }
         InstallEventHandler(GetApplicationEventTarget(), handler, 1, &eventType, nil, &eventHandlerRef)
 
-        let optionModifiers = UInt32(optionKey)
         let moveModifiers = UInt32(optionKey | cmdKey)
-        let toggleID = EventHotKeyID(signature: 0x4D464831, id: 1)
         let leftID = EventHotKeyID(signature: 0x4D4F5633, id: 3)
         let rightID = EventHotKeyID(signature: 0x4D4F5634, id: 4)
         let upID = EventHotKeyID(signature: 0x4D4F5635, id: 5)
         let downID = EventHotKeyID(signature: 0x4D4F5636, id: 6)
         let captureID = EventHotKeyID(signature: 0x4D465343, id: 7)
-        RegisterEventHotKey(UInt32(kVK_Space), optionModifiers, toggleID, GetApplicationEventTarget(), 0, &hotKeyRef1)
         RegisterEventHotKey(UInt32(123), moveModifiers, leftID, GetApplicationEventTarget(), 0, &hotKeyRefLeft)
         RegisterEventHotKey(UInt32(124), moveModifiers, rightID, GetApplicationEventTarget(), 0, &hotKeyRefRight)
         RegisterEventHotKey(UInt32(126), moveModifiers, upID, GetApplicationEventTarget(), 0, &hotKeyRefUp)
         RegisterEventHotKey(UInt32(125), moveModifiers, downID, GetApplicationEventTarget(), 0, &hotKeyRefDown)
         RegisterEventHotKey(UInt32(1), moveModifiers, captureID, GetApplicationEventTarget(), 0, &hotKeyRefCapture)
+
+        registerToggleHotkey()
+    }
+
+    /// (Re-)register the show/hide shortcut from the user's current choice.
+    ///
+    /// The default, ⌥Space, is contested territory — Raycast, Alfred and several
+    /// AI assistants claim it, and Carbon happily lets every one of them register
+    /// it, so both handlers fire and the collision is invisible. Making the
+    /// binding a setting is the only reliable fix: the OS will not tell us
+    /// someone else got there first.
+    func registerToggleHotkey() {
+        if let existing = hotKeyRef1 {
+            UnregisterEventHotKey(existing)
+            hotKeyRef1 = nil
+        }
+
+        let binding = ToggleHotkeyBinding.current
+        let toggleID = EventHotKeyID(signature: 0x4D464831, id: 1)
+        let status = RegisterEventHotKey(
+            binding.keyCode,
+            binding.carbonModifiers,
+            toggleID,
+            GetApplicationEventTarget(),
+            0,
+            &hotKeyRef1
+        )
+
+        if status == noErr {
+            AppLogger.ui.info("Toggle hotkey registered: \(binding.displayName, privacy: .public)")
+        } else {
+            // A non-zero status means the combination is genuinely unavailable
+            // (typically reserved by the system), which is worth surfacing —
+            // unlike a silent double-registration, which is not detectable here.
+            AppLogger.ui.error("Toggle hotkey \(binding.displayName, privacy: .public) rejected by the system (status \(status))")
+            STTService.shared.warningMessage =
+                "The \(binding.displayName) shortcut is unavailable — another app or macOS is using it. Pick a different one in Settings › Appearance."
+        }
     }
 
     private func moveOverlay(direction: UInt32) {
@@ -502,6 +586,11 @@ enum OverlayWindowLayout {
     static let defaultWidth: CGFloat = 900
     static let defaultHeight: CGFloat = 580
     static let codeExpandedHeight: CGFloat = 860
+    /// Transcript open but nothing said yet — enough for the empty state and no
+    /// more, so an idle overlay isn't a large blank pane over the user's meeting.
+    static let idleHeight: CGFloat = 300
+    /// Code panel with no transcript above it.
+    static let codeOnlyHeight: CGFloat = 620
     static let minWidth: CGFloat = 900
     static let maxWidth: CGFloat = 1_200
     static let minHeight: CGFloat = 320

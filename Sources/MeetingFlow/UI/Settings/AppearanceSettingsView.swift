@@ -13,13 +13,89 @@ public struct AppearanceSettingsView: View {
     @AppStorage("isTeleprompterMode")       private var isTeleprompterMode: Bool = false
     @AppStorage("isMetronomeEnabled")       private var isMetronomeEnabled: Bool = true
     @AppStorage("enableProcessDisguise")    private var enableProcessDisguise: Bool = false
-    
-    
+
+    // Shortcuts
+    @AppStorage(ToggleHotkeyBinding.defaultsKey)
+    private var toggleHotkeyRaw: String = ToggleHotkeyBinding.optionSpace.rawValue
+
+    // In-meeting assistance
+    @AppStorage("answerReadyChime")         private var answerReadyChime: Bool = false
+    @AppStorage("isGlanceMode")             private var isGlanceMode: Bool = false
+
+
     public init() {}
     
     public var body: some View {
         VStack(alignment: .leading, spacing: 32) {
             
+            // --- SECTION 0: SHORTCUTS ---
+            ModernSettingsSection("Shortcut", icon: "command") {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Show / Hide Overlay")
+                                .font(.system(size: 13, weight: .medium))
+                            Text("macOS lets several apps claim the same global shortcut, and every one of them receives it. If pressing this also triggers another app, choose a different combination.")
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 16)
+                        Picker("", selection: $toggleHotkeyRaw) {
+                            ForEach(ToggleHotkeyBinding.allCases) { binding in
+                                Text(binding.displayName).tag(binding.rawValue)
+                            }
+                        }
+                        .labelsHidden()
+                        .frame(width: 130)
+                    }
+
+                    if let note = ToggleHotkeyBinding(rawValue: toggleHotkeyRaw)?.note {
+                        Text(note)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .onChange(of: toggleHotkeyRaw) { _, _ in
+                    UnifiedWindowController.shared.registerToggleHotkey()
+                }
+            }
+
+            // --- SECTION 0b: IN-MEETING ASSISTANCE ---
+            ModernSettingsSection("During a Meeting", icon: "person.wave.2") {
+                VStack(alignment: .leading, spacing: 18) {
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Glance Mode")
+                                .font(.system(size: 13, weight: .medium))
+                            Text("Show answers as a few key points instead of full prose. Easier to read while you are the one speaking; the full text is one tap away.")
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 16)
+                        Toggle("", isOn: $isGlanceMode)
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                    }
+
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Play a Sound When an Answer Is Ready")
+                                .font(.system(size: 13, weight: .medium))
+                            Text("Only while the overlay is hidden. Off by default — the sound plays through your output device, which is not always headphones.")
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 16)
+                        Toggle("", isOn: $answerReadyChime)
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                    }
+                }
+            }
+
             // --- SECTION 1: OVERLAY APPEARANCE ---
             ModernSettingsSection("Transcript Panel", icon: "macwindow") {
                 VStack(alignment: .leading, spacing: 20) {

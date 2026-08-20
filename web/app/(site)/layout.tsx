@@ -1,7 +1,7 @@
 import { SiteHeader } from "@/components/site/site-header";
 import { SiteFooter } from "@/components/site/site-footer";
 import { createClient } from "@/lib/supabase/server";
-import { getPrimaryDownloadHref } from "@/lib/downloads";
+import { getDownloadCta } from "@/lib/platform";
 
 /**
  * Public marketing chrome. The app shell (`/dashboard`) and admin panel
@@ -13,16 +13,16 @@ export default async function SiteLayout({
   children: React.ReactNode;
 }) {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const [
+    {
+      data: { user },
+    },
+    cta,
+  ] = await Promise.all([supabase.auth.getUser(), getDownloadCta()]);
 
   return (
     <div className="flex min-h-screen flex-col">
-      <SiteHeader
-        isAuthenticated={Boolean(user)}
-        downloadHref={getPrimaryDownloadHref()}
-      />
+      <SiteHeader isAuthenticated={Boolean(user)} cta={cta} />
       <main id="main" className="flex-1">
         {children}
       </main>

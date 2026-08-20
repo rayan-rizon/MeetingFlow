@@ -145,7 +145,7 @@ public final class CodeAnalysisService: ObservableObject {
         let prompt = MeetingFlowCore.buildCodeSolutionPrompt(analysis: analysis.toRust())
         let systemInstruction = MeetingFlowCore.buildCodeSolutionSystemInstruction(role: profile.role)
 
-        solveTask = Task {
+        let task = Task { @MainActor in
             do {
                 let model = SubscriptionService.shared.effectiveModel(from: "gemini-2.5-flash")
                 let response = try await apiClient.generateResponse(
@@ -173,6 +173,18 @@ public final class CodeAnalysisService: ObservableObject {
                 AppLogger.logError(appError, context: "CodeAnalysisService.solve", logger: AppLogger.ai)
             }
         }
+        solveTask = task
+
+        // Await the work before returning. This method is `async`, so callers
+        // reasonably assume `await generateSolution(...)` means the solution has
+        // landed — but the task used to be fire-and-forget, so
+        // `ScreenCaptureViewModel` read `solution` while it was still nil. The
+        // Solution tab therefore never auto-selected, and the status flipped to
+        // "Done" while generation was still running.
+        //
+        // `solveTask` is still stored so a newer capture can cancel this one; a
+        // cancelled task resolves here rather than throwing to the caller.
+        await task.value
     }
 
     // MARK: - Reset

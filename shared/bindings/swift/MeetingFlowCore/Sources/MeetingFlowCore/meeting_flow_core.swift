@@ -4333,6 +4333,78 @@ public func FfiConverterTypeGeminiTokenUsage_lower(_ value: GeminiTokenUsage) ->
 }
 
 
+public struct LiveFact {
+    public var kind: LiveFactKind
+    /**
+     * The text exactly as it was spoken.
+     */
+    public var text: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(kind: LiveFactKind, 
+        /**
+         * The text exactly as it was spoken.
+         */text: String) {
+        self.kind = kind
+        self.text = text
+    }
+}
+
+
+
+extension LiveFact: Equatable, Hashable {
+    public static func ==(lhs: LiveFact, rhs: LiveFact) -> Bool {
+        if lhs.kind != rhs.kind {
+            return false
+        }
+        if lhs.text != rhs.text {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(kind)
+        hasher.combine(text)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLiveFact: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LiveFact {
+        return
+            try LiveFact(
+                kind: FfiConverterTypeLiveFactKind.read(from: &buf), 
+                text: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LiveFact, into buf: inout [UInt8]) {
+        FfiConverterTypeLiveFactKind.write(value.kind, into: &buf)
+        FfiConverterString.write(value.text, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLiveFact_lift(_ buf: RustBuffer) throws -> LiveFact {
+    return try FfiConverterTypeLiveFact.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLiveFact_lower(_ value: LiveFact) -> RustBuffer {
+    return FfiConverterTypeLiveFact.lower(value)
+}
+
+
 /**
  * Extracted profile fields. `None` when the field was absent or blank.
  */
@@ -6065,6 +6137,99 @@ extension GeminiModel: Equatable, Hashable {}
 
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * What kind of thing a fact is, so the UI can group and icon them.
+ */
+
+public enum LiveFactKind {
+    
+    /**
+     * Money, percentages, counts, versions, durations.
+     */
+    case figure
+    /**
+     * A date or a point in time.
+     */
+    case date
+    /**
+     * A capitalised name — person, company, product.
+     */
+    case name
+    /**
+     * An acronym or piece of domain jargon.
+     */
+    case term
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLiveFactKind: FfiConverterRustBuffer {
+    typealias SwiftType = LiveFactKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LiveFactKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .figure
+        
+        case 2: return .date
+        
+        case 3: return .name
+        
+        case 4: return .term
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: LiveFactKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .figure:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .date:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .name:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .term:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLiveFactKind_lift(_ buf: RustBuffer) throws -> LiveFactKind {
+    return try FfiConverterTypeLiveFactKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLiveFactKind_lower(_ value: LiveFactKind) -> RustBuffer {
+    return FfiConverterTypeLiveFactKind.lower(value)
+}
+
+
+
+extension LiveFactKind: Equatable, Hashable {}
+
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 
 public enum MeetingType {
     
@@ -7781,6 +7946,31 @@ fileprivate struct FfiConverterSequenceTypeFollowUpGenerationItem: FfiConverterR
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeLiveFact: FfiConverterRustBuffer {
+    typealias SwiftType = [LiveFact]
+
+    public static func write(_ value: [LiveFact], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeLiveFact.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [LiveFact] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [LiveFact]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeLiveFact.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeSilenceSuggestion: FfiConverterRustBuffer {
     typealias SwiftType = [SilenceSuggestion]
 
@@ -8100,6 +8290,21 @@ public func estimateTokenCount(text: String) -> Int32 {
 })
 }
 /**
+ * Extract recall-worthy items from a window of transcript text.
+ *
+ * `max_facts` caps the result; the newest text should be passed last, and the
+ * most specific kinds win when spans overlap. Order of the returned vector is
+ * the order the items appear in the text.
+ */
+public func extractLiveFacts(text: String, maxFacts: UInt32) -> [LiveFact] {
+    return try!  FfiConverterSequenceTypeLiveFact.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_extract_live_facts(
+        FfiConverterString.lower(text),
+        FfiConverterUInt32.lower(maxFacts),$0
+    )
+})
+}
+/**
  * Sanitize + validate + apply meeting/profile footprints to generated text.
  */
 public func finalizeResponseText(generatedText: String, turn: ConversationTurn, profile: UserProfile, priorResponse: String?) -> String {
@@ -8143,6 +8348,20 @@ public func followUpGenerationSystemInstruction(profile: UserProfile) -> String 
     return try!  FfiConverterString.lift(try! rustCall() {
     uniffi_meeting_flow_core_fn_func_follow_up_generation_system_instruction(
         FfiConverterTypeUserProfile.lower(profile),$0
+    )
+})
+}
+/**
+ * Compress `text` into at most `max_bullets` short fragments.
+ *
+ * Returns an empty vector when there is nothing worth compressing — the caller
+ * should fall back to showing the prose rather than an empty panel.
+ */
+public func glanceBullets(text: String, maxBullets: UInt32) -> [String] {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_glance_bullets(
+        FfiConverterString.lower(text),
+        FfiConverterUInt32.lower(maxBullets),$0
     )
 })
 }
@@ -8857,6 +9076,9 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_estimate_token_count() != 45208) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_func_extract_live_facts() != 59932) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_func_finalize_response_text() != 56281) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -8867,6 +9089,9 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_follow_up_generation_system_instruction() != 59265) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_glance_bullets() != 25577) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_has_follow_up_potential() != 2885) {

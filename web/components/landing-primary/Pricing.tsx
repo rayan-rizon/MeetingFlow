@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { ArrowRight, Check, MapPin } from "lucide-react";
-import { StatusPill } from "@/components/ui/primitives";
 import { ALL_PLAN_COPY, formatMoney } from "@/lib/plans";
 import { useRegionCurrency } from "@/lib/use-region-currency";
 import { cn } from "@/lib/utils";
@@ -22,12 +21,12 @@ export function Pricing() {
   return (
     <section
       id="pricing"
-      className="scroll-mt-24 border-b border-hairline-subtle bg-surface-sunken px-6 py-24 md:px-10"
+      className="mf-seam scroll-mt-24 border-b border-hairline-subtle bg-surface-sunken px-6 py-24 md:px-10"
     >
       <div className="mx-auto max-w-content">
-        <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="mf-enter flex flex-wrap items-end justify-between gap-4">
           <div className="max-w-2xl">
-            <p className="mf-eyebrow">Pricing</p>
+            <p className="mf-eyebrow mf-eyebrow-rule">Pricing</p>
             <h2 className="mt-4 font-display text-[clamp(1.9rem,4vw,2.75rem)] font-extrabold tracking-tight text-ink">
               Start free, upgrade only if a week gets heavy
             </h2>
@@ -45,7 +44,7 @@ export function Pricing() {
           ) : null}
         </div>
 
-        <div className="mt-14 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+        <div className="mf-cascade mt-14 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
           {ALL_PLAN_COPY.map((plan) => {
             const free = plan.fallbackUsdCents === 0;
             const cents =

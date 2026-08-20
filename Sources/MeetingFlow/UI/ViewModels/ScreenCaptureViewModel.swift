@@ -37,6 +37,14 @@ public final class ScreenCaptureViewModel: ObservableObject {
     /// Mirrors STTService.isListening so UI can gate the capture button.
     @Published public var isMeetingActive: Bool = false
 
+    /// Every capture analysed during the current meeting, oldest first.
+    ///
+    /// `analysisResult` and `solution` only ever hold the most recent capture,
+    /// so without this the session report had nothing to record. Cleared with
+    /// the rest of the capture state when a meeting ends — `finishMeeting()`
+    /// reads it before tearing the pipeline down.
+    @Published public private(set) var sessionCaptures: [ReportCapture] = []
+
     public enum CodeTab: String, CaseIterable {
         case problem = "Problem"
         case solution = "Solution"
@@ -91,9 +99,21 @@ public final class ScreenCaptureViewModel: ObservableObject {
             .receive(on: DispatchQueue.main)
             .assign(to: &$isSolving)
 
+        // Reveal the answer the moment it exists, rather than only at the end of
+        // `captureAndAnalyze`. That covers regeneration and any future caller,
+        // and means a solution can never land silently behind the Problem tab.
         analysisService.$solution
             .receive(on: DispatchQueue.main)
-            .assign(to: &$solution)
+            .sink { [weak self] newSolution in
+                guard let self else { return }
+                self.solution = newSolution
+                guard let newSolution else { return }
+                self.recordSolutionOnLatestCapture(newSolution)
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    self.selectedTab = .solution
+                }
+            }
+            .store(in: &cancellables)
 
         analysisService.$errorMessage
             .receive(on: DispatchQueue.main)
@@ -209,6 +229,7 @@ public final class ScreenCaptureViewModel: ObservableObject {
             }
 
             analysisResult = result
+            recordCapture(result)
             await SubscriptionService.shared.refresh()
             screenContext = result.screenContext
 
@@ -223,16 +244,14 @@ public final class ScreenCaptureViewModel: ObservableObject {
             // Publish analysis completion
             EventBus.shared.publish(.codeAnalysisComplete(containsCode: result.containsCode))
 
-            // 3. If code detected, auto-generate solution
+            // 3. If code detected, auto-generate solution.
+            //    `generateSolution` now awaits its own work, so by the time this
+            //    returns the solution has either landed or failed — the status
+            //    below is no longer set while generation is still running.
+            //    The tab switch itself is driven by the `$solution` subscription.
             if result.containsCode {
                 captureStatus = "Generating solution…"
-
-                // Auto-solve
                 await analysisService.generateSolution(for: result)
-                if analysisService.solution != nil {
-                    // Auto-switch to solution tab if generation succeeded
-                    selectedTab = .solution
-                }
             }
             // No-code path: panel STAYS open showing the saved screen context.
             // (Previously auto-closed after a delay — users saw "Analyzing…" then the
@@ -245,6 +264,44 @@ public final class ScreenCaptureViewModel: ObservableObject {
                 if self?.captureStatus == doneStatus { self?.captureStatus = "" }
             }
         }
+    }
+
+    // MARK: - Session Capture Log
+
+    /// Append a freshly analysed capture to the session log.
+    private func recordCapture(_ result: CodeAnalysisResult) {
+        sessionCaptures.append(
+            ReportCapture(
+                capturedAt: Date(),
+                screenContext: result.screenContext,
+                problemType: result.problemType.displayName,
+                language: result.language,
+                problemText: result.problemStatement.isEmpty
+                    ? result.screenContext
+                    : result.problemStatement,
+                containsCode: result.containsCode
+            )
+        )
+    }
+
+    /// Attach a generated solution to the capture it belongs to.
+    ///
+    /// Regeneration replaces the stored solution rather than adding a row — the
+    /// report should show what the user ended up with, not every attempt.
+    private func recordSolutionOnLatestCapture(_ solution: CodeSolution) {
+        guard let index = sessionCaptures.indices.last else { return }
+        let existing = sessionCaptures[index]
+        sessionCaptures[index] = ReportCapture(
+            id: existing.id,
+            capturedAt: existing.capturedAt,
+            screenContext: existing.screenContext,
+            problemType: existing.problemType,
+            language: existing.language,
+            problemText: existing.problemText,
+            containsCode: existing.containsCode,
+            solutionApproach: solution.approach,
+            solutionCode: solution.code
+        )
     }
 
     // MARK: - Solution Regeneration
@@ -284,6 +341,10 @@ public final class ScreenCaptureViewModel: ObservableObject {
         screenContext = ""
         captureThumbnail = nil
         captureStatus = ""
+        // Captures are session-scoped and hold screen content, so they go with
+        // the rest of the sensitive state. `finishMeeting()` snapshots them into
+        // the report before it stops the pipeline, which is what triggers this.
+        sessionCaptures = []
         ConversationContextManager.shared.screenContext = ""
         analysisService.reset()
         captureService.clearSensitiveState()

@@ -51,7 +51,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // Subscribe to auth state changes
         subscribeToAuthState()
+        observeSessionRestoreCompletion()
         observeScreenRecordingPermissionGrant()
+
+        // Touch the in-meeting assistance service so its subscriptions exist
+        // before the first session — it is otherwise lazily created and would
+        // miss the events it needs to observe.
+        _ = LiveAssistService.shared
 
         // Always launch the main app (Control Bar) immediately
         self.launchMainApp()
@@ -144,11 +150,31 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     /// No-ops while onboarding is running. Onboarding has its own `.auth` step,
     /// so on a first launch both this gate and the onboarding window used to
     /// open at once — two sign-in UIs stacked on top of each other.
+    ///
+    /// Also no-ops while a stored session is still being restored. `isAuthenticated`
+    /// is a `@Published` that starts at `false`, so the auth-state sink fires with
+    /// that initial value before `restoreSession()` has made its first network call.
+    /// Presenting on it showed a returning, already-signed-in user a full sign-in
+    /// window on every cold launch — and, because the gate switches the activation
+    /// policy to `.regular` and calls `activate(ignoringOtherApps:)`, stole their
+    /// focus while doing it. `isLoading` is exactly "a restore is in flight"; the
+    /// gate belongs only on a restore that has finished and failed.
+    /// `observeSessionRestoreCompletion()` re-checks once it clears.
     func showAuthGate() {
         let onboardingActive = onboardingWindow != nil
             || !UserDefaults.standard.bool(forKey: "onboardingComplete")
         guard !onboardingActive else {
             AppLogger.app.debug("Auth gate suppressed — onboarding owns sign-in")
+            return
+        }
+
+        guard !SupabaseService.shared.isLoading else {
+            AppLogger.app.debug("Auth gate deferred — session restore still in flight")
+            return
+        }
+
+        guard !SupabaseService.shared.isAuthenticated else {
+            AppLogger.app.debug("Auth gate suppressed — already signed in")
             return
         }
 
@@ -260,14 +286,39 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
 
                 if isAuth {
-                    self.authWindow?.close()
-                    self.authWindow = nil
-                    
-                    // Revert to background app behavior
-                    NSApp.setActivationPolicy(.accessory)
+                    self.dismissAuthGate()
                 }
             }
             .store(in: &cancellables)
+    }
+
+    /// Present the gate only once a restore attempt has actually finished and
+    /// failed. `showAuthGate()` returns early while `isLoading` is true, so
+    /// without this the launch-time attempt would be dropped and never retried
+    /// for a user whose stored session turns out to be invalid.
+    private func observeSessionRestoreCompletion() {
+        SupabaseService.shared.$isLoading
+            .removeDuplicates()
+            .filter { !$0 }
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self else { return }
+                if SupabaseService.shared.isAuthenticated {
+                    self.dismissAuthGate()
+                } else {
+                    self.showAuthGate()
+                }
+            }
+            .store(in: &cancellables)
+    }
+
+    /// Close the sign-in window and drop back to being a background utility.
+    /// Called from every path that can end with an authenticated session, so a
+    /// gate opened during a slow restore never outlives the restore.
+    private func dismissAuthGate() {
+        authWindow?.close()
+        authWindow = nil
+        NSApp.setActivationPolicy(.accessory)
     }
 
     nonisolated static func shouldResetSettings(
@@ -518,6 +569,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                 return false
             }
             STTService.shared.startListening()
+            MicrophoneMuteMonitor.shared.start()
             AppLogger.audio.info("✅ Audio pipeline started — isCapturing=\(capture.isCapturing) isListening=\(STTService.shared.isListening)")
             return true
         } catch {
@@ -577,8 +629,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     public func finishMeeting() {
         let stt = STTService.shared
         let turns = stt.reportSnapshot(merging: ConversationContextManager.shared.history)
+        // Snapshot before `stopAudioPipeline()` — stopping clears the capture
+        // state, and a capture-only session is still a session worth reporting.
+        let captures = ScreenCaptureViewModel.shared.sessionCaptures
 
-        if !turns.isEmpty {
+        if !turns.isEmpty || !captures.isEmpty {
             MeetingReportService.shared.generateReport(
                 turns: turns,
                 responses: ResponseManager.shared.responseHistory,
@@ -586,7 +641,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                 sessionCost: ResponseManager.shared.sessionCost,
                 inputTokens: ResponseManager.shared.inputTokensThisSession,
                 outputTokens: ResponseManager.shared.outputTokensThisSession,
-                sessionStartedAt: stt.listeningStartedAt
+                sessionStartedAt: stt.listeningStartedAt,
+                captures: captures
             )
         }
 
@@ -596,10 +652,14 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
         stopAudioPipeline()
 
-        if turns.isEmpty {
+        if turns.isEmpty && captures.isEmpty {
             // Silence here reads as a broken app: the meeting just ends and the
             // panel collapses with nothing to show for it.
             stt.warningMessage = "No speech was captured, so there is no session report. Check the microphone and speaker sources in Settings."
+        } else if turns.isEmpty {
+            // Captures alone still produce a report; say why it has no transcript
+            // rather than letting the empty talk-balance read as a bug.
+            stt.warningMessage = "No speech was captured — this report covers your screen captures only. Check the microphone and speaker sources in Settings."
         }
     }
 
@@ -609,6 +669,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     /// half on its own, for sign-out and other involuntary ends.
     public func stopAudioPipeline() {
         STTService.shared.stopListening()
+        MicrophoneMuteMonitor.shared.stop()
         STTService.shared.errorMessage = nil
         STTService.shared.warningMessage = nil
         audioCaptureService?.stopCapture()

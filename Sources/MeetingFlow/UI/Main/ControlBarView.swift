@@ -9,6 +9,7 @@ struct ControlBarView: View {
     @ObservedObject private var sttService = STTService.shared
     @ObservedObject private var authService = SupabaseService.shared
     @ObservedObject private var profileManager = ProfileManager.shared
+    @ObservedObject private var liveAssist = LiveAssistService.shared
     @Environment(\.colorScheme) var colorScheme
     @State private var showProfilePopover = false
     @State private var showSettingsPopover = false
@@ -40,14 +41,43 @@ struct ControlBarView: View {
             // App logo — also the window's drag handle.
             DraggableLogoView(size: 16)
 
-            // Live recording indicator (only visible during active meeting)
+            // Live recording indicator (only visible during active meeting).
+            // Turns brand-orange when an answer is waiting, so the collapsed
+            // pill can carry the answer-ready cue on its own.
             if sttService.isListening {
                 Circle()
-                    .fill(Color.red)
+                    .fill(liveAssist.hasUnseenAnswer ? Color.brandOrange : Color.red)
                     .frame(width: 6, height: 6)
-                    .shadow(color: .red.opacity(0.8), radius: 3)
+                    .shadow(
+                        color: (liveAssist.hasUnseenAnswer ? Color.brandOrange : Color.red).opacity(0.8),
+                        radius: 3
+                    )
                     .symbolEffect(.pulse, isActive: true)
                     .transition(.scale.combined(with: .opacity))
+                    .animation(.easeInOut(duration: 0.25), value: liveAssist.hasUnseenAnswer)
+                    .help(liveAssist.hasUnseenAnswer ? "An AI answer is ready" : "Recording")
+
+                // Elapsed time and a stop control stay reachable while minimized.
+                // Collapsing the bar used to remove both — leaving a red dot that
+                // told you a recording was running but gave you no way to end it,
+                // and no idea how long it had been going.
+                if let startedAt = sttService.listeningStartedAt {
+                    MeetingElapsedLabel(startedAt: startedAt)
+                        .transition(.opacity)
+                }
+
+                Button(action: stopMeetingFromPill) {
+                    Image(systemName: "stop.fill")
+                        .font(.system(size: 8, weight: .black))
+                        .foregroundStyle(.white)
+                        .frame(width: 18, height: 18)
+                        .background(Circle().fill(Color.red))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Stop meeting")
+                .accessibilityLabel("Stop meeting")
+                .transition(.scale.combined(with: .opacity))
             }
 
             // Expand button. The arrow points the way the bar will grow and stays
@@ -67,7 +97,26 @@ struct ControlBarView: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 4)
+        // Leading-aligned, exactly like `expandedBar`. The panel cannot shrink
+        // below transcript width while the transcript is open, so without this
+        // the pill centred itself in a 900pt strip and "minimize" visibly did
+        // nothing. Flush left it sits over the transcript's own leading edge and
+        // reads as a deliberate collapse.
+        .frame(
+            maxWidth: .infinity,
+            minHeight: OverlayWindowLayout.visibleBarHeight(isMinimized: true),
+            maxHeight: OverlayWindowLayout.visibleBarHeight(isMinimized: true),
+            alignment: .leading
+        )
         .transition(.opacity.combined(with: .scale(scale: 0.92)))
+    }
+
+    /// Stop from the minimized pill. Routes through the same `finishMeeting()`
+    /// as every other stop entry point so the report is still produced.
+    private func stopMeetingFromPill() {
+        guard let appDelegate = NSApp.delegate as? AppDelegate else { return }
+        appDelegate.finishMeeting()
+        meetingStartedAt = nil
     }
 
     // MARK: - Expanded Bar
@@ -204,9 +253,12 @@ struct ControlBarView: View {
                     .transition(.opacity.combined(with: .move(edge: .leading)))
             }
 
+            // 0.2 was invisible on the glass, so the leading/trailing split
+            // this is meant to describe never read — the bar just looked like it
+            // had a hole in the middle.
             Divider()
                 .frame(height: 20)
-                .opacity(0.2)
+                .opacity(0.55)
             
             // Clear Transcript
             controlButton(
@@ -224,13 +276,32 @@ struct ControlBarView: View {
             }
             
             // Transcript visibility
-            controlButton(
-                title: isTranscriptVisible ? "Hide Transcript" : "Show Transcript",
-                icon: isTranscriptVisible ? "text.bubble.fill" : "text.bubble",
-                helpText: "\(isTranscriptVisible ? "Hide" : "Show") the live transcript and AI answers (⌥ Space)"
-            ) {
-                NotificationCenter.default.post(name: .toggleTranscript, object: nil)
+            ZStack(alignment: .topTrailing) {
+                controlButton(
+                    title: isTranscriptVisible ? "Hide Transcript" : "Show Transcript",
+                    icon: isTranscriptVisible ? "text.bubble.fill" : "text.bubble",
+                    helpText: "\(isTranscriptVisible ? "Hide" : "Show") the live transcript and AI answers (\(ToggleHotkeyBinding.current.displayName))"
+                ) {
+                    NotificationCenter.default.post(name: .toggleTranscript, object: nil)
+                }
+
+                // Answer-ready cue. An answer takes ten to twenty seconds, and
+                // watching a blank panel for that is worse than not looking at
+                // all — so the overlay can stay closed and this says when there
+                // is something in it.
+                if liveAssist.hasUnseenAnswer && !isTranscriptVisible {
+                    Circle()
+                        .fill(Color.brandOrange)
+                        .frame(width: 7, height: 7)
+                        .overlay(
+                            Circle().stroke(Color.brandOrange.opacity(0.35), lineWidth: 3)
+                        )
+                        .offset(x: 2, y: 2)
+                        .transition(.scale.combined(with: .opacity))
+                        .accessibilityLabel("An AI answer is ready")
+                }
             }
+            .animation(.spring(response: 0.32, dampingFraction: 0.7), value: liveAssist.hasUnseenAnswer)
 
             // Collapses to its 12pt minimum when the bar is sized to its content
             // (the pill state), and only opens up once the panel is stretched to
@@ -238,9 +309,12 @@ struct ControlBarView: View {
             // expected shape rather than a hole.
             Spacer(minLength: 12)
 
+            // 0.2 was invisible on the glass, so the leading/trailing split
+            // this is meant to describe never read — the bar just looked like it
+            // had a hole in the middle.
             Divider()
                 .frame(height: 20)
-                .opacity(0.2)
+                .opacity(0.55)
 
             profileChipButton
                 .buttonStyle(.plain)
@@ -357,9 +431,12 @@ struct ControlBarView: View {
                     .foregroundStyle(.primary.opacity(isHoveringProfile ? 1.0 : 0.95))
                     .lineLimit(1)
                     .truncationMode(.tail)
-                    // The overlay has a fixed width. Keep an unusually long
-                    // profile name from pushing the trailing controls outside it.
-                    .frame(width: 140, alignment: .leading)
+                    // Cap, don't fix. A hard 140pt frame still reserved the full
+                    // width for a short name like "Default Profile", padding the
+                    // chip with dead space and widening the gap in the middle of
+                    // the bar. The cap is what actually keeps an unusually long
+                    // name from pushing the trailing controls off the panel.
+                    .frame(maxWidth: 140, alignment: .leading)
 
                 Image(systemName: "chevron.down")
                     .font(.system(size: 9, weight: .bold))

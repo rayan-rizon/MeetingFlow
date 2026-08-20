@@ -515,47 +515,46 @@ enum LengthSupportMode {
 }
 
 impl LengthSupportMode {
-    fn sentences(&self, turn: &ConversationTurn, profile: &UserProfile) -> Vec<String> {
-        let topic = topic_phrase(&turn.text);
+    /// Sentences appended when a generated answer lands under the word floor.
+    ///
+    /// These used to open with `format!("For {topic}, …")`, where `topic` was
+    /// the first five non-stopword tokens of the question joined with spaces —
+    /// a bag of keywords, not a noun phrase. It shipped sentences like
+    /// "For debug really difficult production issue, I would also explain…"
+    /// straight into the answer panel.
+    ///
+    /// The interpolation is gone rather than repaired. Extracting a noun phrase
+    /// needs to know which words are nouns; a stopword list cannot, and every
+    /// near-miss is another ungrammatical sentence in front of someone who is
+    /// mid-interview. "How do you handle database migration rollbacks?" yields
+    /// the contiguous run "handle database migration rollbacks", which is a verb
+    /// phrase and reads just as badly. These sentences carry the same meaning
+    /// without naming the topic, and are correct for every possible question.
+    ///
+    /// Worth revisiting: the padding is filler by construction. Asking the model
+    /// to extend its own answer — it has the actual context — would beat
+    /// concatenating boilerplate, and dropping the floors entirely would let a
+    /// good short answer simply be short.
+    fn sentences(&self, _turn: &ConversationTurn, profile: &UserProfile) -> Vec<String> {
         let role = if profile.role.is_empty() {
             "this role".to_string()
         } else {
             profile.role.clone()
         };
+
         match self {
             LengthSupportMode::Detailed => vec![
-                format!("For {topic}, I would also explain the trade-off I chose, the risk I was managing, and the signal I used to know the work was successful."),
+                "I would also explain the trade-off I chose, the risk I was managing, and the signal I used to know the work was successful.".to_string(),
                 format!("In a {role} context, that keeps the answer practical instead of sounding abstract."),
             ],
             LengthSupportMode::Comprehensive => vec![
-                format!("For {topic}, I would start with the immediate decision, then explain the system or team constraint that made the decision important."),
+                "I would start with the immediate decision, then explain the system or team constraint that made the decision important.".to_string(),
                 "I would cover the alternative I rejected, because that shows judgment rather than just listing a solution.".to_string(),
                 "I would also define the operating metrics, such as reliability, response time, adoption, defect rate, customer impact, cost, or delivery confidence, depending on the situation.".to_string(),
                 "At a senior level, I would include how I communicated the decision, how I reduced rollout risk, and how I would revisit the outcome after real usage data came in.".to_string(),
                 "That makes the answer specific enough for an interviewer or meeting participant to evaluate the reasoning, not just the final recommendation.".to_string(),
             ],
         }
-    }
-}
-
-const TOPIC_EXCLUSIONS: [&str; 25] = [
-    "about", "with", "that", "this", "there", "their", "would", "could", "should", "what",
-    "when", "where", "which", "your", "you", "tell", "walk", "through", "time", "thing",
-    "things", "question", "answer", "approach", "experience",
-];
-
-fn topic_phrase(text: &str) -> String {
-    let keywords: Vec<String> = text
-        .to_lowercase()
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|w| w.chars().count() >= 4 && !TOPIC_EXCLUSIONS.contains(w))
-        .take(5)
-        .map(|w| w.to_string())
-        .collect();
-    if keywords.is_empty() {
-        "the topic".to_string()
-    } else {
-        keywords.join(" ")
     }
 }
 
@@ -574,6 +573,52 @@ mod tests {
         t.utterance_intent = UtteranceIntent::Question;
         t.question_category = category;
         t
+    }
+
+    /// Length-support padding must never quote the question back at the user.
+    ///
+    /// Regression test for the shipped sentence "For debug really difficult
+    /// production issue, I would also explain…" — the keyword-soup topic phrase.
+    #[test]
+    fn length_support_sentences_never_interpolate_the_question() {
+        let profile = UserProfile::default();
+        let questions = [
+            "So tell me about a time when you had to debug a really difficult production issue. \
+             Walk me through how you approached it.",
+            "How do you handle database migration rollbacks?",
+            "What about you?",
+            "",
+        ];
+
+        for text in questions {
+            let t = turn(text, QuestionCategory::Behavioral);
+            for mode in [LengthSupportMode::Detailed, LengthSupportMode::Comprehensive] {
+                for sentence in mode.sentences(&t, &profile) {
+                    let lowered = sentence.to_lowercase();
+                    for word in ["debug", "rollbacks", "migration", "production"] {
+                        assert!(
+                            !lowered.contains(word),
+                            "padding echoed the question word {word:?}: {sentence}"
+                        );
+                    }
+                    assert!(!sentence.contains("  "), "double space in: {sentence}");
+                    assert!(!sentence.contains(" ,"), "space before comma in: {sentence}");
+                    assert!(sentence.ends_with('.'), "unterminated: {sentence}");
+                }
+            }
+        }
+    }
+
+    /// The padding is identical whatever the question is, which is precisely
+    /// what makes it safe — there is no input that can make it ungrammatical.
+    #[test]
+    fn length_support_sentences_are_question_independent() {
+        let profile = UserProfile::default();
+        let a = LengthSupportMode::Detailed
+            .sentences(&turn("Tell me about a hard bug.", QuestionCategory::Behavioral), &profile);
+        let b = LengthSupportMode::Detailed
+            .sentences(&turn("Why microservices?", QuestionCategory::Technical), &profile);
+        assert_eq!(a, b);
     }
 
     #[test]

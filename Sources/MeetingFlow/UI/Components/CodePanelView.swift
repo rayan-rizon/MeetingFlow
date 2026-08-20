@@ -240,12 +240,18 @@ struct CodePanelView: View {
                      } else {
                          noCodeFoundView
                      }
+                } else if viewModel.errorMessage != nil {
+                     // Must be checked before the in-flight branch below.
+                     // `captureThumbnail` is not cleared when analysis fails, so
+                     // testing it first left this tab on a permanent
+                     // "Waiting for analysis…" spinner with the real error
+                     // sitting one tab away. `problemTab` already ordered these
+                     // correctly; the two tabs simply disagreed.
+                     errorMessageView
                 } else if viewModel.isCapturing || viewModel.isAnalyzing || viewModel.captureThumbnail != nil {
                     // Capture/analysis still in flight (incl. the brief gap before
                     // isAnalyzing flips on, detected via the thumbnail being set).
                     loadingView(text: "Waiting for analysis...")
-                } else if viewModel.errorMessage != nil {
-                     errorMessageView
                 } else {
                     emptyStateView(icon: "lightbulb.slash", title: "No Solution Yet", message: "A solution will be generated after capturing code.")
                 }

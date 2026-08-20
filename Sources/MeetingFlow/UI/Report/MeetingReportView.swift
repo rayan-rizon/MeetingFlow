@@ -32,6 +32,7 @@ struct MeetingReportView: View {
                     statsGrid
                     conversationBalanceSection
                     questionsAskedSection
+                    capturesSection
                     categorySection
                     aiInsightsSection
                     performanceSection
@@ -289,6 +290,97 @@ struct MeetingReportView: View {
     /// The literal questions from the session. Previously the report could tell
     /// you that six behavioural questions were asked but not *what* they were,
     /// which is the thing worth re-reading afterwards.
+    // MARK: - Captures
+
+    /// Screen captures and the solutions they produced.
+    ///
+    /// These used to be discarded when the meeting ended — and a session with
+    /// captures but no speech produced no report at all, throwing away work that
+    /// never depended on speech. They are usually the most reusable thing a
+    /// session produces, so they belong in the artefact you keep.
+    @ViewBuilder
+    private var capturesSection: some View {
+        let captures = report.captures ?? []
+        if !captures.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                sectionHeader(
+                    title: "SCREEN CAPTURES",
+                    icon: "camera.viewfinder",
+                    color: .cyan
+                )
+
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(captures) { capture in
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 5) {
+                                Text(capture.problemType.uppercased())
+                                    .font(.system(size: 8, weight: .bold, design: .rounded))
+                                    .foregroundStyle(.cyan)
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 1)
+                                    .background(Capsule().fill(Color.cyan.opacity(0.12)))
+
+                                if !capture.language.isEmpty {
+                                    Text(capture.language.capitalized)
+                                        .font(.system(size: 8, weight: .bold, design: .monospaced))
+                                        .foregroundStyle(Color.brandOrange)
+                                        .padding(.horizontal, 5)
+                                        .padding(.vertical, 1)
+                                        .background(Capsule().fill(Color.brandOrange.opacity(0.12)))
+                                }
+
+                                Spacer()
+
+                                Text(capture.capturedAt, style: .time)
+                                    .font(.system(size: 9, design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                            }
+
+                            Text(capture.problemText)
+                                .font(.system(size: 11, weight: .medium, design: .rounded))
+                                .foregroundStyle(.primary.opacity(0.88))
+                                .fixedSize(horizontal: false, vertical: true)
+                                .lineSpacing(2)
+                                .textSelection(.enabled)
+
+                            if let approach = capture.solutionApproach, !approach.isEmpty {
+                                Text(approach)
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .textSelection(.enabled)
+                            }
+
+                            if let code = capture.solutionCode, !code.isEmpty {
+                                Text(code)
+                                    .font(.system(size: 9.5, design: .monospaced))
+                                    .foregroundStyle(.primary.opacity(0.85))
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .textSelection(.enabled)
+                                    .padding(8)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 6)
+                                            .fill(Color.primary.opacity(0.05))
+                                    )
+                            } else if capture.containsCode {
+                                Text("No solution was generated for this capture.")
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8)
+                                .fill(Color.primary.opacity(0.035))
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     @ViewBuilder
     private var questionsAskedSection: some View {
         if !report.questionsAsked.isEmpty {

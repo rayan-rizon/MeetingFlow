@@ -9,11 +9,11 @@ export function CTASection() {
   return (
     <section className="relative isolate overflow-hidden bg-grain px-6 py-28 md:px-10">
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
-        <div className="absolute left-1/2 top-1/2 h-[460px] w-[900px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgb(246_165_13/0.16),transparent_68%)]" />
+        <div className="mf-aurora absolute left-1/2 top-1/2 h-[460px] w-[900px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgb(246_165_13/0.16),transparent_68%)]" />
         <div className="absolute inset-0 bg-lattice-brand opacity-40" />
       </div>
 
-      <div className="mx-auto flex max-w-2xl flex-col items-center text-center">
+      <div className="mf-cascade mx-auto flex max-w-2xl flex-col items-center text-center">
         <h2 className="font-display text-[clamp(2rem,5vw,3.25rem)] leading-[1.06] font-extrabold tracking-tight text-ink">
           Your next meeting is
           <br />

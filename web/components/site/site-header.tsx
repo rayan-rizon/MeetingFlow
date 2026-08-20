@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { LayoutDashboard, Menu, MonitorDown, X } from "lucide-react";
+import { ArrowRight, Download, LayoutDashboard, Menu, X } from "lucide-react";
 import { BrandLogo } from "@/components/brand-logo";
-import { SmartButton } from "@/components/ui/button";
+import { AppleIcon, WindowsIcon } from "@/components/ui/platform-icons";
+import type { DownloadCta } from "@/lib/downloads";
 import { cn } from "@/lib/utils";
 
 type NavItem = { name: string; href: string };
@@ -19,29 +20,102 @@ const navItems: NavItem[] = [
   { name: "Download", href: "/download" },
 ];
 
+/** The visitor's own platform mark, so nobody has to match an icon to their OS. */
+function PlatformMark({
+  platform,
+  size = 15,
+}: {
+  platform: DownloadCta["platform"];
+  size?: number;
+}) {
+  if (platform === "mac") return <AppleIcon size={size} />;
+  if (platform === "windows") return <WindowsIcon size={size} />;
+  return <Download style={{ width: size, height: size }} />;
+}
+
+/**
+ * The header's primary action, resolved for one visitor rather than showing
+ * every platform at once. A Windows visitor gets an honest disabled state
+ * instead of a button that pretends a build exists.
+ */
+function HeaderCta({ cta, size }: { cta: DownloadCta; size: "sm" | "lg" }) {
+  const lg = size === "lg";
+
+  if (!cta.available) {
+    return (
+      <span
+        className={cn(
+          "inline-flex cursor-default items-center justify-center gap-2 rounded-full border border-hairline bg-white/[0.03] font-semibold text-ink-tertiary",
+          lg ? "h-12 w-full text-sm" : "h-10 px-4 text-[13px]",
+        )}
+      >
+        <PlatformMark platform={cta.platform} size={lg ? 17 : 15} />
+        {cta.label}
+      </span>
+    );
+  }
+
+  const external = cta.href.startsWith("http");
+
+  return (
+    <Link
+      href={cta.href}
+      {...(external ? { target: "_blank", rel: "noreferrer" } : {})}
+      className={cn(
+        "group inline-flex items-center justify-center gap-2 rounded-full bg-brand-400 font-bold text-brand-fg transition-all duration-300 hover:bg-brand-300 hover:shadow-glow-brand active:scale-[0.98]",
+        lg ? "h-12 w-full text-sm" : "h-10 px-4 text-[13px]",
+      )}
+    >
+      <PlatformMark platform={cta.platform} size={lg ? 17 : 15} />
+      {cta.label}
+      <ArrowRight className="size-3.5 transition-transform duration-300 group-hover:translate-x-0.5" />
+    </Link>
+  );
+}
+
 export function SiteHeader({
   isAuthenticated,
-  downloadHref,
+  cta,
 }: {
   isAuthenticated: boolean;
-  downloadHref: string;
+  cta: DownloadCta;
 }) {
   const pathname = usePathname();
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [observedSection, setObservedSection] = useState("");
+  const progressRef = useRef<HTMLSpanElement>(null);
 
   // Anchors only exist on the home page, so scroll-spy state is scoped to it
   // by derivation rather than by resetting state from an effect.
   const activeSection = pathname === "/" ? observedSection : "";
 
-  // Scroll state drives the header's material: transparent over the hero,
-  // frosted once content passes beneath it.
+  /**
+   * One scroll listener drives two things: the header's material (transparent
+   * over the hero, frosted once content passes beneath it) and the read
+   * progress bar. The bar is written straight to the DOM as a transform rather
+   * than through state — it changes every frame, and re-rendering the whole
+   * header at 60fps to move a 2px line is not a trade worth making.
+   */
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 12);
+    const onScroll = () => {
+      const y = window.scrollY;
+      setScrolled(y > 12);
+
+      const track = document.documentElement.scrollHeight - window.innerHeight;
+      const ratio = track > 0 ? Math.min(y / track, 1) : 0;
+      if (progressRef.current) {
+        progressRef.current.style.transform = `scaleX(${ratio})`;
+      }
+    };
+
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
+    window.addEventListener("resize", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
   }, []);
 
   // Lock the page while the mobile sheet is open.
@@ -107,12 +181,31 @@ export function SiteHeader({
       <header className="fixed inset-x-0 top-0 z-50 px-4 pt-3 md:px-6">
         <div
           className={cn(
-            "mx-auto flex h-(--nav-height) max-w-content items-center justify-between gap-3 rounded-2xl px-3 transition-all duration-300 ease-out-quint md:px-4",
+            "relative mx-auto flex h-(--nav-height) max-w-content items-center justify-between gap-3 overflow-hidden rounded-2xl px-3 transition-all duration-300 ease-out-quint md:px-4",
             scrolled
               ? "border border-hairline bg-surface-sunken/85 shadow-panel backdrop-blur-2xl"
               : "border border-transparent bg-transparent",
           )}
         >
+          {/*
+            Read progress. Only meaningful once the header has something behind
+            it, so it fades in with the frosted material rather than sitting on
+            the hero as an unexplained line.
+          */}
+          <span
+            aria-hidden="true"
+            className={cn(
+              "pointer-events-none absolute inset-x-0 bottom-0 h-px transition-opacity duration-300",
+              scrolled ? "opacity-100" : "opacity-0",
+            )}
+          >
+            <span
+              ref={progressRef}
+              className="block h-full origin-left bg-gradient-to-r from-brand-500 via-brand-400 to-brand-200"
+              style={{ transform: "scaleX(0)" }}
+            />
+          </span>
+
           <BrandLogo
             href="/"
             className="group flex min-w-0 shrink-0 items-center gap-2.5"
@@ -134,9 +227,7 @@ export function SiteHeader({
                   aria-current={active ? "page" : undefined}
                   className={cn(
                     "relative rounded-full px-3.5 py-2 text-[13px] font-medium transition-colors duration-200",
-                    active
-                      ? "text-ink"
-                      : "text-ink-secondary hover:text-ink",
+                    active ? "text-ink" : "text-ink-secondary hover:text-ink",
                   )}
                 >
                   {active ? (
@@ -170,14 +261,9 @@ export function SiteHeader({
               </Link>
             )}
 
-            <SmartButton
-              href={downloadHref}
-              size="sm"
-              className="hidden sm:inline-flex"
-            >
-              <MonitorDown className="size-4" />
-              Download
-            </SmartButton>
+            <span className="hidden sm:inline-flex">
+              <HeaderCta cta={cta} size="sm" />
+            </span>
 
             <button
               type="button"
@@ -209,7 +295,7 @@ export function SiteHeader({
           >
             <nav
               aria-label="Mobile"
-              className="flex h-full flex-col gap-1 overflow-y-auto px-6 pt-[calc(var(--nav-height)+2rem)] pb-10"
+              className="mx-auto flex h-full max-w-content flex-col gap-1 overflow-y-auto px-6 pt-[calc(var(--nav-height)+2rem)] pb-10"
             >
               {navItems.map((item, i) => (
                 <motion.div
@@ -232,10 +318,12 @@ export function SiteHeader({
               ))}
 
               <div className="mt-8 grid gap-3">
-                <SmartButton href={downloadHref} size="lg">
-                  <MonitorDown className="size-4" />
-                  Download Meeting Flow
-                </SmartButton>
+                <HeaderCta cta={cta} size="lg" />
+                {cta.detail ? (
+                  <p className="text-center text-xs text-ink-tertiary">
+                    {cta.detail}
+                  </p>
+                ) : null}
                 <Link
                   href={isAuthenticated ? "/dashboard" : "/sign-in"}
                   className="flex h-12 items-center justify-center rounded-full border border-hairline bg-white/[0.04] text-sm font-semibold text-ink"

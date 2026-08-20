@@ -16,9 +16,22 @@ public final class ScreenCaptureService: ObservableObject {
         public let applicationName: String
         public let windowTitle: String
         public let bundleIdentifier: String
+        public let windowSize: CGSize
+        /// Set when another eligible window shares this one's display name, so
+        /// two untitled windows of the same app don't both read as just the app
+        /// name — which made the choice a coin flip.
+        public var duplicateIndex: Int?
 
         public var displayName: String {
             windowTitle.isEmpty ? applicationName : windowTitle
+        }
+
+        /// Second line in the picker: the app, plus whatever it takes to tell
+        /// this window apart from its siblings.
+        public var detail: String {
+            let dimensions = "\(Int(windowSize.width))×\(Int(windowSize.height))"
+            guard let duplicateIndex else { return applicationName }
+            return "\(applicationName) · Window \(duplicateIndex) · \(dimensions)"
         }
     }
 
@@ -205,7 +218,8 @@ public final class ScreenCaptureService: ObservableObject {
                     id: window.windowID,
                     applicationName: app.applicationName,
                     windowTitle: window.title ?? "",
-                    bundleIdentifier: app.bundleIdentifier
+                    bundleIdentifier: app.bundleIdentifier,
+                    windowSize: window.frame.size
                 )
             }
             .sorted {
@@ -214,6 +228,8 @@ public final class ScreenCaptureService: ObservableObject {
                 }
                 return $0.applicationName.localizedCaseInsensitiveCompare($1.applicationName) == .orderedAscending
             }
+
+            availableTargets = Self.numberingDuplicates(in: availableTargets)
 
             if let selectedTarget,
                !availableTargets.contains(where: { $0.id == selectedTarget.id }) {
@@ -229,11 +245,44 @@ public final class ScreenCaptureService: ObservableObject {
         }
     }
 
+    /// Number windows that share a display name, so the picker never shows two
+    /// rows a user cannot tell apart. Windows with a unique name are untouched.
+    nonisolated static func numberingDuplicates(in targets: [CaptureTarget]) -> [CaptureTarget] {
+        var counts: [String: Int] = [:]
+        for target in targets {
+            counts[target.displayName, default: 0] += 1
+        }
+
+        var seen: [String: Int] = [:]
+        return targets.map { target in
+            guard counts[target.displayName, default: 0] > 1 else { return target }
+            let next = seen[target.displayName, default: 0] + 1
+            seen[target.displayName] = next
+            var numbered = target
+            numbered.duplicateIndex = next
+            return numbered
+        }
+    }
+
     public func selectTarget(_ target: CaptureTarget) {
         guard availableTargets.contains(where: { $0.id == target.id }) else { return }
         selectedTarget = target
         errorMessage = nil
     }
+
+    /// System chrome that is never a useful capture target. The Dock in
+    /// particular passes the size test and showed up in the picker alongside
+    /// real windows.
+    nonisolated static let excludedBundleIdentifiers: Set<String> = [
+        "com.apple.dock",
+        "com.apple.notificationcenterui",
+        "com.apple.controlcenter",
+        "com.apple.systemuiserver",
+        "com.apple.Spotlight",
+        "com.apple.wallpaper.agent",
+        "com.apple.WindowManager",
+        "com.apple.screencaptureui"
+    ]
 
     nonisolated static func isEligibleWindow(
         frame: CGRect,
@@ -243,6 +292,7 @@ public final class ScreenCaptureService: ObservableObject {
     ) -> Bool {
         isOnScreen
             && ownerBundleIdentifier != currentBundleIdentifier
+            && !excludedBundleIdentifiers.contains(ownerBundleIdentifier)
             && frame.width >= 240
             && frame.height >= 160
     }

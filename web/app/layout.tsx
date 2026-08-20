@@ -65,7 +65,7 @@ const softwareJsonLd = {
   "@type": "SoftwareApplication",
   name: appConfig.name,
   applicationCategory: "BusinessApplication",
-  operatingSystem: "macOS, Windows",
+  operatingSystem: "macOS",
   description:
     "Real-time AI meeting assistant with live transcription, contextual response suggestions, account management, billing, and desktop downloads.",
   url: appConfig.siteUrl,
