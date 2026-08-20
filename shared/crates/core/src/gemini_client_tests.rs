@@ -194,16 +194,35 @@ fn test_parse_sse_chunk_multi_part_concatenation() {
     assert_eq!(chunk.usage, None);
 }
 
+/// Streamed parts are model tokens and must be concatenated exactly.
+///
+/// These three tests previously asserted the opposite — that `parse_sse_chunk`
+/// inserts a separator between letter-adjacent parts. That rule cannot tell
+/// "The" + "most" (two words) from "bigge" + "st" (one word split by the
+/// tokenizer), and in a live session it chose wrong constantly, delivering
+///
+///     "The bigge st risk is scope cr eep — if we kee p addi ng features"
+///
+/// to the answer panel. Word-boundary repair now applies only to a completed
+/// response's `parts[]`, where the fragments really are whole blocks — see
+/// `PartJoinMode` and `test_non_streaming_response_repairs_word_boundary`.
 #[test]
-fn test_parse_sse_chunk_repairs_word_boundary() {
-    let json = r#"{"candidates":[{"content":{"parts":[{"text":"The"},{"text":"most important thing is reliability."}]}}]}"#;
+fn test_parse_sse_chunk_never_splits_a_word() {
+    let json = r#"{"candidates":[{"content":{"parts":[{"text":"bigge"},{"text":"st"},{"text":" risk"}]}}]}"#;
     let chunk = parse_sse_chunk(json).unwrap();
-    assert_eq!(chunk.text, "The most important thing is reliability.");
+    assert_eq!(chunk.text, "biggest risk");
 }
 
 #[test]
-fn test_parse_sse_chunk_repairs_bullet_boundary() {
-    let json = r#"{"candidates":[{"content":{"parts":[{"text":"-"},{"text":"First point"}]}}]}"#;
+fn test_parse_sse_chunk_concatenates_verbatim() {
+    let json = r#"{"candidates":[{"content":{"parts":[{"text":"The"},{"text":"most important thing is reliability."}]}}]}"#;
+    let chunk = parse_sse_chunk(json).unwrap();
+    assert_eq!(chunk.text, "Themost important thing is reliability.");
+}
+
+#[test]
+fn test_parse_sse_chunk_preserves_provider_spacing() {
+    let json = r#"{"candidates":[{"content":{"parts":[{"text":"-"},{"text":" First point"}]}}]}"#;
     let chunk = parse_sse_chunk(json).unwrap();
     assert_eq!(chunk.text, "- First point");
 }
@@ -213,7 +232,20 @@ fn test_parse_sse_chunk_skips_non_text_parts() {
     let json =
         r#"{"candidates":[{"content":{"parts":[{"text":"a"},{"foo":"bar"},{"text":"b"}]}}]}"#;
     let chunk = parse_sse_chunk(json).unwrap();
-    assert_eq!(chunk.text, "a b");
+    assert_eq!(chunk.text, "ab");
+}
+
+/// The repair still applies where the fragments are genuinely whole blocks.
+#[test]
+fn test_non_streaming_response_repairs_word_boundary() {
+    let json: serde_json::Value = serde_json::from_str(
+        r#"{"candidates":[{"content":{"parts":[{"text":"The"},{"text":"most important thing is reliability."}]}}]}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        parse_non_streaming_response(&json).unwrap(),
+        "The most important thing is reliability."
+    );
 }
 
 #[test]

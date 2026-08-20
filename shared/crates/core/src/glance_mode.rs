@@ -54,6 +54,10 @@ const TRAILING_TRIM: [&str; 34] = [
 
 static WHITESPACE: Lazy<Regex> = Lazy::new(|| Regex::new(r"\s+").expect("static whitespace regex"));
 
+/// A dash used as a clause separator, with space on both sides.
+static DANGLING_DASH: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"\s+[—–-]\s+").expect("static dangling dash regex"));
+
 /// Inline markdown emphasis, code ticks and heading/list markers.
 ///
 /// Generated answers carry markdown that the prose renderer turns into styling.
@@ -109,9 +113,26 @@ pub fn glance_bullets(text: String, max_bullets: u32) -> Vec<String> {
     bullets
 }
 
-/// Longest fragment length, in words. Past roughly eight words a bullet stops
-/// being glanceable and becomes something you have to read.
-const MAX_FRAGMENT_WORDS: usize = 8;
+/// Preferred fragment length. A bullet this long or shorter is genuinely
+/// glanceable.
+const SOFT_MAX_WORDS: usize = 10;
+
+/// Absolute ceiling. A sentence longer than this is only kept whole when it
+/// offers no safe place to cut — see `condense_sentence`.
+const HARD_MAX_WORDS: usize = 16;
+
+/// Below this a fragment carries no meaning ("We decided to").
+const MIN_FRAGMENT_WORDS: usize = 3;
+
+/// Punctuation that marks a real clause boundary in the author's own text.
+const CLAUSE_PUNCTUATION: [char; 5] = [',', ';', ':', '—', '–'];
+
+/// Conjunctions that begin a subordinate clause. Cutting immediately *before*
+/// one of these leaves a complete thought behind.
+const CLAUSE_CONJUNCTIONS: [&str; 14] = [
+    "because", "which", "that", "so", "but", "although", "while", "whereas", "since", "when",
+    "after", "before", "unless", "however",
+];
 
 /// Split into sentences, treating a terminator as a boundary only when the
 /// character after it is whitespace or the end of the text.
@@ -152,74 +173,136 @@ fn split_sentences(text: &str) -> Vec<String> {
 }
 
 /// Reduce one sentence to its load-bearing words.
+///
+/// The rule that matters: **cut only where the sentence itself offers a break.**
+/// An earlier version simply took the first N words, which produced fragments
+/// that stopped mid-phrase — "Turned out a cached response object was holding"
+/// (the finding gone) and "We decided to delay the launch by two" (reads
+/// complete, isn't, and drops the reason). A bullet that is confidently wrong is
+/// worse in a live meeting than one that is a little long, so when there is no
+/// safe boundary the whole sentence is kept.
 fn condense_sentence(sentence: &str) -> String {
     let cleaned = WHITESPACE.replace_all(sentence, " ").trim().to_string();
+    // A free-standing dash is a clause break, but it tokenises as its own word
+    // and the alphanumeric filter below then drops it — destroying the boundary
+    // before it can be used, so "…under heavy load — we'd see the pod restart"
+    // ran together as one 27-word bullet. Fold it onto the preceding word as a
+    // comma, which is both a boundary the cutter recognises and grammatical.
+    let cleaned = DANGLING_DASH.replace_all(&cleaned, ", ").to_string();
     let stripped = strip_lead_ins(&cleaned);
 
-    // Where a sentence has a clear pivot ("… because X", "… so that Y"), the
-    // clause before it is usually the point and the rest is justification.
-    let core = stripped
-        .split(" because ")
-        .next()
-        .unwrap_or(&stripped)
-        .split(" which ")
-        .next()
-        .unwrap_or(&stripped);
-
-    let words: Vec<&str> = core
+    let words: Vec<&str> = stripped
         .split_whitespace()
         .filter(|w| !w.trim_matches(|c: char| !c.is_alphanumeric()).is_empty())
         .collect();
 
-    if words.is_empty() {
+    if words.len() < MIN_FRAGMENT_WORDS {
         return String::new();
     }
 
-    let mut fragment: Vec<String> = words
-        .iter()
-        .take(MAX_FRAGMENT_WORDS)
-        .map(|w| w.to_string())
-        .collect();
+    let kept = choose_cut(&words);
+    let mut fragment: Vec<String> = kept.iter().map(|w| w.to_string()).collect();
 
-    // A fragment ends on a word, not on the punctuation that used to join it to
-    // the rest of the sentence.
+    // Strip the punctuation that used to join this clause to the next.
     if let Some(last) = fragment.last_mut() {
-        let trimmed = last.trim_end_matches([',', ';', ':', '.', '!', '?', '—', '-']);
-        *last = trimmed.to_string();
+        *last = last
+            .trim_end_matches([',', ';', ':', '.', '!', '?', '—', '–', '-'])
+            .to_string();
     }
 
-    // Drop trailing function words left behind by the word limit — a bullet
-    // ending "… analytics with" reads as truncated rather than as a summary.
+    // A cut before a conjunction can still leave a dangling function word.
     while fragment.last().is_some_and(|word| {
         let bare = word
             .trim_matches(|c: char| !c.is_alphanumeric())
             .to_lowercase();
         TRAILING_TRIM.contains(&bare.as_str())
-    }) {
+    }) && fragment.len() > MIN_FRAGMENT_WORDS
+    {
         fragment.pop();
     }
 
-    // Re-trim punctuation exposed by the pop above.
     if let Some(last) = fragment.last_mut() {
-        let trimmed = last.trim_end_matches([',', ';', ':', '.', '!', '?', '—', '-']);
-        *last = trimmed.to_string();
+        *last = last
+            .trim_end_matches([',', ';', ':', '.', '!', '?', '—', '–', '-'])
+            .to_string();
+    }
+
+    if fragment.len() < MIN_FRAGMENT_WORDS {
+        return String::new();
     }
 
     let mut result = fragment.join(" ");
 
-    // Capitalise, since the fragment may have started mid-sentence after a
-    // lead-in was stripped.
+    // Capitalise — the fragment may start mid-sentence after a lead-in was cut.
     let mut chars = result.chars();
     if let Some(first) = chars.next() {
         result = first.to_uppercase().collect::<String>() + chars.as_str();
     }
 
-    // A single short word is not a bullet.
-    if result.split_whitespace().count() < 2 {
-        return String::new();
+    result
+}
+
+/// Pick how much of a sentence to keep, cutting only where the author wrote a
+/// break.
+///
+/// Candidate boundaries are clause punctuation and subordinate conjunctions.
+/// Among those, the one closest to `SOFT_MAX_WORDS` without exceeding it wins;
+/// if every boundary sits past it, the earliest one does. When a sentence offers
+/// no boundary at all it is kept whole — deliberately, because there is no
+/// arbitrary-word-index branch anywhere in this function, and that is what stops
+/// a fragment ending mid-phrase.
+fn choose_cut<'a>(words: &[&'a str]) -> Vec<&'a str> {
+    if words.len() <= SOFT_MAX_WORDS {
+        return words.to_vec();
     }
 
-    result
+    let mut candidates: Vec<usize> = Vec::new();
+
+    // Clause punctuation: keep through the word carrying the mark.
+    for (index, word) in words.iter().enumerate() {
+        if index + 1 > HARD_MAX_WORDS {
+            break;
+        }
+        let ends_clause = word
+            .chars()
+            .last()
+            .is_some_and(|c| CLAUSE_PUNCTUATION.contains(&c));
+        if ends_clause && index + 1 >= MIN_FRAGMENT_WORDS && index + 1 < words.len() {
+            candidates.push(index + 1);
+        }
+    }
+
+    // Subordinate conjunctions: keep everything *before* the conjunction.
+    for (index, word) in words.iter().enumerate() {
+        if index > HARD_MAX_WORDS {
+            break;
+        }
+        let bare = word
+            .trim_matches(|c: char| !c.is_alphanumeric())
+            .to_lowercase();
+        if CLAUSE_CONJUNCTIONS.contains(&bare.as_str()) && index >= MIN_FRAGMENT_WORDS {
+            candidates.push(index);
+        }
+    }
+
+    if candidates.is_empty() {
+        // No seam to cut on. A long bullet is a lesser failure than a fragment
+        // that stops mid-phrase and reads as if it were complete.
+        return words.to_vec();
+    }
+
+    candidates.sort_unstable();
+    candidates.dedup();
+
+    let best = candidates
+        .iter()
+        .rev()
+        .find(|count| **count <= SOFT_MAX_WORDS)
+        .or_else(|| candidates.first())
+        .copied()
+        .unwrap_or(words.len());
+
+    words[..best.min(words.len())].to_vec()
 }
 
 fn strip_lead_ins(sentence: &str) -> String {
@@ -273,7 +356,7 @@ mod tests {
         for bullet in glance_bullets(ANSWER.to_string(), 5) {
             let words = bullet.split_whitespace().count();
             assert!(words >= 2, "too short to be useful: {bullet}");
-            assert!(words <= MAX_FRAGMENT_WORDS, "too long to glance at: {bullet}");
+            assert!(words <= HARD_MAX_WORDS, "too long to glance at: {bullet}");
         }
     }
 
@@ -330,6 +413,91 @@ mod tests {
     #[test]
     fn zero_max_is_treated_as_one_rather_than_panicking() {
         assert_eq!(glance_bullets(ANSWER.to_string(), 0).len(), 1);
+    }
+
+    /// Regression: cutting at a fixed word index produced "We decided to delay
+    /// the launch by two" — which reads as a complete statement, is not one, and
+    /// drops the entire reason. The sentence must be cut before "because", or
+    /// not at all.
+    #[test]
+    fn never_cuts_mid_phrase_on_a_long_sentence() {
+        let bullets = glance_bullets(
+            "We decided to delay the launch by two weeks because the onboarding flow was \
+             converting at under two percent and shipping it would have burned the launch traffic."
+                .to_string(),
+            3,
+        );
+        assert_eq!(bullets.len(), 1, "{bullets:?}");
+        assert_eq!(bullets[0], "We decided to delay the launch by two weeks");
+    }
+
+    /// Regression: "Turned out a cached response object was holding" cut away the
+    /// object of the verb — the entire finding. With no seam before the word
+    /// limit, the sentence is kept whole instead.
+    #[test]
+    fn keeps_a_sentence_whole_when_it_offers_no_seam() {
+        let bullets = glance_bullets(
+            "Turned out a cached response object was holding references to the entire request \
+             context."
+                .to_string(),
+            3,
+        );
+        assert_eq!(bullets.len(), 1, "{bullets:?}");
+        assert!(
+            bullets[0].contains("references to the entire request context"),
+            "lost the finding: {bullets:?}"
+        );
+    }
+
+    /// Regression: a free-standing em-dash was dropped by the word filter, so two
+    /// clauses ran together into a 27-word bullet reading "…under heavy load we'd
+    /// see the pod restart…".
+    #[test]
+    fn a_free_standing_dash_is_treated_as_a_clause_break() {
+        let bullets = glance_bullets(
+            "The worst one was a memory leak in our payment service — we'd see the pod restart \
+             right around peak traffic."
+                .to_string(),
+            3,
+        );
+        assert_eq!(bullets.len(), 1, "{bullets:?}");
+        assert!(
+            !bullets[0].contains("load we'd") && !bullets[0].contains("service we'd"),
+            "clauses ran together: {bullets:?}"
+        );
+        assert!(bullets[0].split_whitespace().count() <= HARD_MAX_WORDS);
+    }
+
+    /// The load-bearing invariant: a bullet is always a grammatical prefix of a
+    /// sentence the answer actually contained, cut at a break the author wrote.
+    #[test]
+    fn every_bullet_ends_at_a_real_boundary() {
+        let sources = [
+            ANSWER,
+            "I'd focus on retention first.",
+            "Three things matter here. First, we cut onboarding friction. Second, pricing \
+             converts at 1.2%.",
+            "We shipped it on Tuesday, then rolled it back on Wednesday because the error \
+             budget was gone.",
+        ];
+        for source in sources {
+            for bullet in glance_bullets(source.to_string(), 5) {
+                let last = bullet
+                    .split_whitespace()
+                    .last()
+                    .unwrap()
+                    .trim_matches(|c: char| !c.is_alphanumeric())
+                    .to_lowercase();
+                assert!(
+                    !TRAILING_TRIM.contains(&last.as_str()),
+                    "ends on a dangling word: {bullet}"
+                );
+                assert!(
+                    bullet.split_whitespace().count() >= MIN_FRAGMENT_WORDS,
+                    "too short to mean anything: {bullet}"
+                );
+            }
+        }
     }
 
     /// Regression: bullets rendered "I'd prioritize **scaling reliability**"

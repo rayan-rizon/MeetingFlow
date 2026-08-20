@@ -390,7 +390,9 @@ fn validate_http_status(status: u16) -> Result<(), AppError> {
 pub fn parse_sse_chunk(json_string: &str) -> Option<GeminiParsedChunk> {
     let json: serde_json::Value = serde_json::from_str(json_string).ok()?;
     let usage = extract_usage_metadata(&json);
-    let text = extract_joined_text(&json).unwrap_or_default();
+    // Streaming parts are model *tokens*, which split words at arbitrary points.
+    // They must be concatenated exactly as received.
+    let text = extract_joined_text(&json, PartJoinMode::Verbatim).unwrap_or_default();
     Some(GeminiParsedChunk { text, usage })
 }
 
@@ -399,7 +401,22 @@ pub fn parse_sse_chunk(json_string: &str) -> Option<GeminiParsedChunk> {
 /// Port of `GeminiAPIClient.extractJoinedText(from:)` + `joinTextParts(_:)`
 /// Returns `None` when the structure is absent or the joined text is empty
 /// (mirrors `text.isEmpty ? nil : text`).
-fn extract_joined_text(json: &serde_json::Value) -> Option<String> {
+/// How to combine `parts[]`, which differs by entry point.
+///
+/// The two cases are indistinguishable at any single boundary — "The" + "most"
+/// needs a space, "bigge" + "st" must not have one, and both are
+/// letter-meets-letter. They are perfectly distinguishable by *where the parts
+/// came from*, which is what this encodes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PartJoinMode {
+    /// Concatenate exactly. For streamed token deltas.
+    Verbatim,
+    /// Insert a separator where one is clearly missing. For a completed
+    /// response's `parts[]`.
+    RepairWordBoundaries,
+}
+
+fn extract_joined_text(json: &serde_json::Value, mode: PartJoinMode) -> Option<String> {
     let parts = json
         .get("candidates")?
         .as_array()?
@@ -412,6 +429,7 @@ fn extract_joined_text(json: &serde_json::Value) -> Option<String> {
         parts
             .iter()
             .filter_map(|p| p.get("text").and_then(|t| t.as_str())),
+        mode,
     );
 
     if text.is_empty() {
@@ -421,11 +439,14 @@ fn extract_joined_text(json: &serde_json::Value) -> Option<String> {
     }
 }
 
-fn join_text_parts<'a>(fragments: impl IntoIterator<Item = &'a str>) -> String {
+fn join_text_parts<'a>(
+    fragments: impl IntoIterator<Item = &'a str>,
+    mode: PartJoinMode,
+) -> String {
     let mut text = String::new();
 
     for fragment in fragments {
-        if should_insert_space(&text, fragment) {
+        if mode == PartJoinMode::RepairWordBoundaries && should_insert_space(&text, fragment) {
             text.push(' ');
         }
 
@@ -486,6 +507,14 @@ impl<'a> FragmentBoundary<'a> {
             && !attaches_to_next(self.last)
     }
 
+    /// Letter meets letter — two whole words that lost their separator.
+    ///
+    /// Only ever consulted under `PartJoinMode::RepairWordBoundaries`. Applying
+    /// it to a token stream shipped "The bigge st risk is scope cr eep — if we
+    /// kee p addi ng features" into the answer panel, because letter-meets-letter
+    /// is the *normal* case at a tokenizer boundary ("bigge|st", "cr|eep",
+    /// "addi|ng", "a|nd"). Each fragment looks fine on its own; the damage only
+    /// appears in the assembled text.
     fn is_word_boundary(&self) -> bool {
         self.last.is_alphanumeric() && self.first.is_alphanumeric()
     }
@@ -571,7 +600,9 @@ fn int_value(value: Option<&serde_json::Value>) -> Option<i32> {
 }
 
 fn parse_non_streaming_response(json: &serde_json::Value) -> Result<String, AppError> {
-    extract_joined_text(json).ok_or(AppError::ApiResponseMalformed)
+    // A completed response's `parts[]` are whole blocks, not token deltas, and
+    // some providers omit the separator between them — so the repair applies here.
+    extract_joined_text(json, PartJoinMode::RepairWordBoundaries).ok_or(AppError::ApiResponseMalformed)
 }
 
 // ─────────────────────────────────────────────

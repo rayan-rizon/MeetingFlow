@@ -72,7 +72,31 @@ public final class SupabaseService: ObservableObject, @unchecked Sendable {
     // MARK: - Init
 
     private init() {
+        startSessionRestoreWatchdog()
         restorePersistedSessionAsynchronously()
+    }
+
+    /// Longest the app may sit in its "Connecting…" state before it gives up and
+    /// offers sign-in.
+    ///
+    /// `isLoading` gates the sign-in window, so a restore that never resolves
+    /// strands the user on a control bar reading "Connecting…" with no way in.
+    /// That is reachable in practice — `SecItemCopyMatching` can wait on
+    /// securityd indefinitely after a rebuild or a keychain ACL change, which is
+    /// the same hazard `restorePersistedSessionAsynchronously` was written for.
+    ///
+    /// Armed from `init`, ahead of any credential read, because a watchdog that
+    /// lives inside the blocked path never gets scheduled.
+    private static let sessionRestoreTimeout: DispatchTimeInterval = .seconds(10)
+
+    private func startSessionRestoreWatchdog() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.sessionRestoreTimeout) { [weak self] in
+            guard let self, self.isLoading else { return }
+            AppLogger.app.warning("Session restore timed out — presenting sign-in")
+            self.currentUser = nil
+            self.isAuthenticated = false
+            self.isLoading = false
+        }
     }
 
     /// `SecItemCopyMatching` can wait on securityd for a long time after a

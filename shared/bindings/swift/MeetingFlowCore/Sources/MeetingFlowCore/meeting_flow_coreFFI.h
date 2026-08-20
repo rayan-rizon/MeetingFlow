@@ -871,7 +871,7 @@ double uniffi_meeting_flow_core_fn_func_first_token_timeout_seconds(RustBuffer m
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_FIT_RESPONSE_TO_POLICY
 #define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_FIT_RESPONSE_TO_POLICY
-RustBuffer uniffi_meeting_flow_core_fn_func_fit_response_to_policy(RustBuffer text, RustBuffer turn, RustBuffer profile, RustBuffer policy, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_meeting_flow_core_fn_func_fit_response_to_policy(RustBuffer text, RustBuffer _turn, RustBuffer profile, RustBuffer policy, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_FOLLOW_UP_GENERATION_SYSTEM_INSTRUCTION

@@ -62,7 +62,9 @@ fn is_substantive_question(turn: &ConversationTurn) -> bool {
 #[uniffi::export]
 pub fn fit_response_to_policy(
     text: String,
-    turn: ConversationTurn,
+    // Kept for FFI stability and because the padding that used it may return in
+    // a form that can actually use the question — see the "Length floors" note.
+    _turn: ConversationTurn,
     profile: UserProfile,
     policy: AdaptiveResponsePolicy,
 ) -> String {
@@ -71,11 +73,11 @@ pub fn fit_response_to_policy(
     let max_words = policy.max_words as usize;
     let min_words = policy.min_words as usize;
 
+    // Over-length answers are trimmed to a sentence boundary, which is safe.
+    // Under-length answers are returned untouched: the floor used to be met by
+    // appending canned text the user could not say out loud.
     let fitted = if words > max_words {
         compact_to_target(&trimmed, max_words.max(min_words), min_words)
-    } else if words < min_words {
-        let mode = length_support_mode(&profile);
-        append_length_support(&trimmed, min_words, mode.sentences(&turn, &profile))
     } else {
         trimmed
     };
@@ -221,14 +223,14 @@ fn ensure_profile_length(text: &str, turn: &ConversationTurn, profile: &UserProf
         }
         ResponseLength::Detailed => {
             if words < 100 {
-                append_length_support(&trimmed, 100, LengthSupportMode::Detailed.sentences(turn, profile))
+                trimmed.clone()
             } else {
                 trimmed
             }
         }
         ResponseLength::Comprehensive => {
             if words < 230 {
-                append_length_support(&trimmed, 230, LengthSupportMode::Comprehensive.sentences(turn, profile))
+                trimmed.clone()
             } else {
                 trimmed
             }
@@ -263,7 +265,7 @@ fn ensure_meeting_type_footprint(
         }
         MeetingGroup::Presentation => {
             if word_count(&trimmed) < 100 {
-                append_length_support(&trimmed, 110, LengthSupportMode::Detailed.sentences(turn, profile))
+                trimmed.clone()
             } else {
                 trimmed
             }
@@ -298,14 +300,14 @@ fn ensure_experience_depth(text: &str, turn: &ConversationTurn, profile: &UserPr
         }
         "Mid-Level" => {
             if word_count(&trimmed) < 105 {
-                append_length_support(&trimmed, 105, LengthSupportMode::Detailed.sentences(turn, profile))
+                trimmed.clone()
             } else {
                 trimmed
             }
         }
         "Senior" => {
             if word_count(&trimmed) < 155 {
-                append_length_support(&trimmed, 165, LengthSupportMode::Comprehensive.sentences(turn, profile))
+                trimmed.clone()
             } else {
                 trimmed
             }
@@ -347,25 +349,7 @@ fn compact_to_target(text: &str, max_words: usize, minimum_words: usize) -> Stri
     }
 }
 
-fn append_length_support(text: &str, minimum_words: usize, sentences: Vec<String>) -> String {
-    let mut output = text.to_string();
-    for sentence in sentences {
-        if word_count(&output) >= minimum_words {
-            break;
-        }
-        output.push(' ');
-        output.push_str(&sentence);
-    }
-    output
-}
 
-fn length_support_mode(profile: &UserProfile) -> LengthSupportMode {
-    if profile.length == ResponseLength::Comprehensive {
-        LengthSupportMode::Comprehensive
-    } else {
-        LengthSupportMode::Detailed
-    }
-}
 
 fn ensure_post_policy_footprint(text: &str, profile: &UserProfile) -> String {
     if meeting_group(profile.meeting_type) != MeetingGroup::Brainstorming {
@@ -505,58 +489,31 @@ fn word_count(text: &str) -> usize {
 }
 
 // ─────────────────────────────────────────────
-// MARK: - Length-support sentences
+// MARK: - Length floors (padding removed)
 // ─────────────────────────────────────────────
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum LengthSupportMode {
-    Detailed,
-    Comprehensive,
-}
-
-impl LengthSupportMode {
-    /// Sentences appended when a generated answer lands under the word floor.
-    ///
-    /// These used to open with `format!("For {topic}, …")`, where `topic` was
-    /// the first five non-stopword tokens of the question joined with spaces —
-    /// a bag of keywords, not a noun phrase. It shipped sentences like
-    /// "For debug really difficult production issue, I would also explain…"
-    /// straight into the answer panel.
-    ///
-    /// The interpolation is gone rather than repaired. Extracting a noun phrase
-    /// needs to know which words are nouns; a stopword list cannot, and every
-    /// near-miss is another ungrammatical sentence in front of someone who is
-    /// mid-interview. "How do you handle database migration rollbacks?" yields
-    /// the contiguous run "handle database migration rollbacks", which is a verb
-    /// phrase and reads just as badly. These sentences carry the same meaning
-    /// without naming the topic, and are correct for every possible question.
-    ///
-    /// Worth revisiting: the padding is filler by construction. Asking the model
-    /// to extend its own answer — it has the actual context — would beat
-    /// concatenating boilerplate, and dropping the floors entirely would let a
-    /// good short answer simply be short.
-    fn sentences(&self, _turn: &ConversationTurn, profile: &UserProfile) -> Vec<String> {
-        let role = if profile.role.is_empty() {
-            "this role".to_string()
-        } else {
-            profile.role.clone()
-        };
-
-        match self {
-            LengthSupportMode::Detailed => vec![
-                "I would also explain the trade-off I chose, the risk I was managing, and the signal I used to know the work was successful.".to_string(),
-                format!("In a {role} context, that keeps the answer practical instead of sounding abstract."),
-            ],
-            LengthSupportMode::Comprehensive => vec![
-                "I would start with the immediate decision, then explain the system or team constraint that made the decision important.".to_string(),
-                "I would cover the alternative I rejected, because that shows judgment rather than just listing a solution.".to_string(),
-                "I would also define the operating metrics, such as reliability, response time, adoption, defect rate, customer impact, cost, or delivery confidence, depending on the situation.".to_string(),
-                "At a senior level, I would include how I communicated the decision, how I reduced rollout risk, and how I would revisit the outcome after real usage data came in.".to_string(),
-                "That makes the answer specific enough for an interviewer or meeting participant to evaluate the reasoning, not just the final recommendation.".to_string(),
-            ],
-        }
-    }
-}
+//
+// `LengthSupportMode` used to append canned sentences whenever a generated
+// answer came in under a word floor. It is gone, and the floors are no longer
+// enforced by concatenation, because what it appended was not an answer:
+//
+//     "I would also explain the trade-off I chose, the risk I was managing, and
+//      the signal I used to know the work was successful. In a Product Manager
+//      context, that keeps the answer practical instead of sounding abstract."
+//
+// These are words the user is meant to *say out loud* in a live meeting. The
+// first sentence is meta-commentary about answering rather than an answer; the
+// second is coaching addressed to the user, rendered as if it were part of their
+// reply. Neither is speakable. A concise answer padded with unspeakable text is
+// strictly worse than a concise answer.
+//
+// An earlier pass fixed only the visible half of this: the padding interpolated
+// a keyword-soup "topic phrase" and produced "For debug really difficult
+// production issue, I would also explain…". Repairing that grammar left the real
+// defect untouched.
+//
+// If short answers are a genuine problem, the lever is the prompt — ask the model
+// for more depth, since it has the actual context. Post-hoc concatenation cannot
+// know what the answer was about.
 
 // ─────────────────────────────────────────────
 // MARK: - Tests
@@ -575,50 +532,39 @@ mod tests {
         t
     }
 
-    /// Length-support padding must never quote the question back at the user.
+    /// A short answer must come back exactly as written.
     ///
-    /// Regression test for the shipped sentence "For debug really difficult
-    /// production issue, I would also explain…" — the keyword-soup topic phrase.
+    /// Regression for the length-support padding, which appended unspeakable
+    /// meta-commentary ("I would also explain the trade-off I chose…", "In a
+    /// Product Manager context, that keeps the answer practical…") to any answer
+    /// under the word floor.
     #[test]
-    fn length_support_sentences_never_interpolate_the_question() {
-        let profile = UserProfile::default();
-        let questions = [
-            "So tell me about a time when you had to debug a really difficult production issue. \
-             Walk me through how you approached it.",
-            "How do you handle database migration rollbacks?",
-            "What about you?",
-            "",
-        ];
+    fn short_answers_are_not_padded() {
+        let t = turn(
+            "Tell me about a time you had to debug a really difficult production issue.",
+            QuestionCategory::Behavioral,
+        );
+        let mut profile = UserProfile::default();
+        profile.role = "Product Manager".to_string();
+        profile.length = ResponseLength::Detailed;
 
-        for text in questions {
-            let t = turn(text, QuestionCategory::Behavioral);
-            for mode in [LengthSupportMode::Detailed, LengthSupportMode::Comprehensive] {
-                for sentence in mode.sentences(&t, &profile) {
-                    let lowered = sentence.to_lowercase();
-                    for word in ["debug", "rollbacks", "migration", "production"] {
-                        assert!(
-                            !lowered.contains(word),
-                            "padding echoed the question word {word:?}: {sentence}"
-                        );
-                    }
-                    assert!(!sentence.contains("  "), "double space in: {sentence}");
-                    assert!(!sentence.contains(" ,"), "space before comma in: {sentence}");
-                    assert!(sentence.ends_with('.'), "unterminated: {sentence}");
-                }
-            }
+        let short = "We had a memory leak in the payment service. I traced it to a cache \
+holding the whole request context and scoped the entries down.";
+        let policy = resolve_adaptive_policy(t.clone(), profile.clone(), "en-US".to_string());
+        assert!(
+            word_count(short) < policy.min_words as usize,
+            "test needs an answer below the floor"
+        );
+
+        let out = fit_response_to_policy(short.to_string(), t, profile, policy);
+        assert_eq!(out.trim(), short.trim(), "answer was padded");
+        for banned in [
+            "I would also explain",
+            "keeps the answer practical",
+            "That makes the answer specific enough",
+        ] {
+            assert!(!out.contains(banned), "padding leaked in: {out}");
         }
-    }
-
-    /// The padding is identical whatever the question is, which is precisely
-    /// what makes it safe — there is no input that can make it ungrammatical.
-    #[test]
-    fn length_support_sentences_are_question_independent() {
-        let profile = UserProfile::default();
-        let a = LengthSupportMode::Detailed
-            .sentences(&turn("Tell me about a hard bug.", QuestionCategory::Behavioral), &profile);
-        let b = LengthSupportMode::Detailed
-            .sentences(&turn("Why microservices?", QuestionCategory::Technical), &profile);
-        assert_eq!(a, b);
     }
 
     #[test]
@@ -708,15 +654,37 @@ mod tests {
         assert!(output.contains("kubernetes"));
     }
 
+    /// A thin answer still gains a sentence of depth — but only speakable text.
+    ///
+    /// This used to assert `>= 55` words, which the canned length-support
+    /// padding satisfied by appending meta-commentary the user could not say out
+    /// loud. The word count was never the goal; usable text was. A short answer
+    /// that is entirely speakable now beats a long one that is not.
     #[test]
-    fn interview_short_answer_gains_depth() {
+    fn interview_short_answer_gains_speakable_depth() {
+        let input = "I would use a cache.";
         let output = finalize_response_text(
-            "I would use a cache.".to_string(),
+            input.to_string(),
             turn("How would you speed up the dashboard queries for analysts?", QuestionCategory::Technical),
             UserProfile::default(),
             None,
         );
-        assert!(word_count(&output) >= 55);
+
+        assert!(
+            word_count(&output) > word_count(input),
+            "no depth was added: {output}"
+        );
+        for banned in [
+            "I would also explain",
+            "keeps the answer practical",
+            "That makes the answer specific enough",
+            "for an interviewer or meeting participant to evaluate",
+        ] {
+            assert!(
+                !output.contains(banned),
+                "unspeakable padding leaked in: {output}"
+            );
+        }
     }
 
     #[test]

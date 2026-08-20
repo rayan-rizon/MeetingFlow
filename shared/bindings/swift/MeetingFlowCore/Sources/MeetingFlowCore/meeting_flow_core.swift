@@ -9085,7 +9085,7 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_first_token_timeout_seconds() != 61290) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_meeting_flow_core_checksum_func_fit_response_to_policy() != 18190) {
+    if (uniffi_meeting_flow_core_checksum_func_fit_response_to_policy() != 31185) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_follow_up_generation_system_instruction() != 59265) {
