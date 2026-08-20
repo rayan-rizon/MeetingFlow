@@ -133,7 +133,7 @@ export function Stealth() {
       className="relative isolate scroll-mt-24 overflow-hidden border-b border-hairline-subtle px-6 py-24 md:px-10"
     >
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
-        <div className="mf-aurora absolute left-1/2 top-0 h-[380px] w-[880px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgb(246_165_13/0.09),transparent_70%)]" />
+        <div className="mf-aurora absolute left-1/2 top-0 h-[380px] w-[880px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgb(255_194_0/0.09),transparent_70%)]" />
         <div className="absolute inset-0 bg-lattice opacity-30" />
       </div>
 

@@ -38,7 +38,7 @@ export default function NotFound() {
   return (
     <div className="relative isolate flex min-h-screen flex-col items-center justify-center overflow-hidden px-6 py-24">
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
-        <div className="absolute -top-40 left-1/2 h-[460px] w-[820px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgb(246_165_13/0.12),transparent_68%)]" />
+        <div className="absolute -top-40 left-1/2 h-[460px] w-[820px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgb(255_194_0/0.12),transparent_68%)]" />
         <div className="absolute inset-0 bg-lattice opacity-60" />
       </div>
 

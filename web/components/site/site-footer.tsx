@@ -1,27 +1,39 @@
+"use client";
+
 import Link from "next/link";
+import { ArrowRight, ChevronRight, Download, Radio, Shield, Sparkles } from "lucide-react";
 import { BrandLogo } from "@/components/brand-logo";
+import { AppleIcon, WindowsIcon } from "@/components/ui/platform-icons";
 import { StatusPill } from "@/components/ui/primitives";
 import { getPrimaryDownloadHref } from "@/lib/downloads";
+import { cn } from "@/lib/utils";
 
-type FooterLink = { label: string; href: string; external?: boolean };
+type FooterLink = {
+  label: string;
+  href: string;
+  badge?: string;
+  badgeTone?: "brand" | "neutral" | "ok";
+  external?: boolean;
+};
 
-const columns: { title: string; links: FooterLink[] }[] = [
+const navigation: { title: string; links: FooterLink[] }[] = [
   {
     title: "Product",
     links: [
       { label: "How it works", href: "/#how-it-works" },
       { label: "Features", href: "/#features" },
+      { label: "Live Copilot", href: "/#features" },
       { label: "Use cases", href: "/#use-cases" },
       { label: "Pricing", href: "/pricing" },
-      { label: "Changelog", href: "/changelog" },
+      { label: "Changelog", href: "/changelog", badge: "v1.2", badgeTone: "brand" },
     ],
   },
   {
     title: "Download",
     links: [
       { label: "All platforms", href: "/download" },
-      { label: "macOS", href: "/download#mac" },
-      { label: "Windows", href: "/download#windows" },
+      { label: "macOS App", href: "/download#mac", badge: "Universal", badgeTone: "neutral" },
+      { label: "Windows App", href: "/download#windows", badge: "Soon", badgeTone: "neutral" },
       { label: "System requirements", href: "/download#requirements" },
     ],
   },
@@ -30,77 +42,196 @@ const columns: { title: string; links: FooterLink[] }[] = [
     links: [
       { label: "Sign in", href: "/sign-in" },
       { label: "Dashboard", href: "/dashboard" },
-      { label: "Billing", href: "/dashboard/billing" },
+      { label: "Usage & Billing", href: "/dashboard/billing" },
       { label: "Reset password", href: "/reset-password" },
     ],
   },
   {
     title: "Company",
     links: [
-      { label: "Contact", href: "/contact" },
-      { label: "Security", href: "/security" },
-      { label: "Privacy", href: "/privacy" },
-      { label: "Terms", href: "/terms" },
+      { label: "Contact support", href: "/contact" },
+      { label: "Security & Stealth", href: "/security" },
+      { label: "Privacy policy", href: "/privacy" },
+      { label: "Terms of service", href: "/terms" },
     ],
   },
 ];
+
+function SocialIconLink({
+  href,
+  label,
+  children,
+}: {
+  href: string;
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      aria-label={label}
+      className="flex size-8 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03] text-ink-tertiary transition-all duration-200 hover:border-white/[0.18] hover:bg-white/[0.08] hover:text-white active:scale-95"
+    >
+      {children}
+    </a>
+  );
+}
 
 export function SiteFooter() {
   const downloadHref = getPrimaryDownloadHref();
   const year = new Date().getFullYear();
 
   return (
-    <footer className="relative overflow-hidden border-t border-hairline-subtle bg-surface-sunken">
+    <footer className="relative isolate overflow-hidden border-t border-white/[0.08] bg-gradient-to-b from-[#090D14] via-[#06080D] to-[#030407] text-ink">
+      {/* ── Ambient lighting top seam ────────────────────────────────────── */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-brand-400/35 to-transparent"
+        className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-brand-400/40 to-transparent"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute left-1/2 -top-40 -z-10 h-72 w-[600px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgb(255_194_0/0.07),transparent_70%)]"
       />
 
-      <div className="mx-auto max-w-content px-6 py-16 md:px-10">
-        <div className="grid gap-12 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,2fr)]">
-          {/* Brand + CTA */}
-          <div className="max-w-sm">
-            <BrandLogo
-              className="flex items-center gap-2.5"
-              iconClassName="size-8"
-              textClassName="font-display text-[17px] font-bold tracking-tight text-ink"
-            />
-            <p className="mt-4 text-sm leading-relaxed text-ink-tertiary">
-              A real-time meeting copilot for macOS, with Windows on the way.
-              It listens, turns calls into live text, and drafts answers
-              grounded in your own context — before the moment passes.
+      <div className="mx-auto max-w-content px-6 pt-10 pb-6 md:pt-12 md:pb-7 md:px-10">
+        {/* ── Main Top Grid ──────────────────────────────────────────────── */}
+        <div className="grid gap-8 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,2fr)] lg:gap-12">
+          {/* Brand & Value Proposition Column */}
+          <div className="flex flex-col items-start">
+            <div className="flex items-center gap-2.5">
+              <BrandLogo
+                href="/"
+                className="group flex items-center gap-2"
+                iconClassName="h-6.5 w-6.5 shrink-0 transition-transform duration-300 group-hover:scale-105"
+                textClassName="font-display text-[16px] font-bold tracking-tight text-ink group-hover:text-white transition-colors"
+              />
+              <span className="inline-flex items-center gap-1 rounded-full border border-brand-400/25 bg-brand-400/[0.08] px-2 py-0.5 font-mono text-[9.5px] font-semibold text-brand-300">
+                <Sparkles className="size-2.5" />
+                Copilot
+              </span>
+            </div>
+
+            <p className="mt-3 max-w-sm text-[13px] leading-relaxed text-ink-secondary">
+              Real-time meeting intelligence for high-stakes calls. On-device
+              hybrid STT and stealth AI replies grounded in your context before
+              the pause happens.
             </p>
-            <Link
-              href={downloadHref}
-              className="mt-6 inline-flex h-11 items-center gap-2 rounded-full bg-brand-400 px-5 text-sm font-semibold text-brand-fg transition-colors hover:bg-brand-300"
-            >
-              Get Meeting Flow
-            </Link>
+
+            {/* Quick CTA button & Social row */}
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              <Link
+                href={downloadHref}
+                className="group relative inline-flex h-8 items-center gap-1.5 overflow-hidden rounded-full bg-brand-400 px-3.5 text-[12px] font-bold text-brand-fg shadow-[0_1px_10px_rgba(255,194,0,0.22)] transition-all duration-200 hover:bg-brand-300 hover:shadow-glow-brand hover:scale-[1.02] active:scale-[0.98]"
+              >
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 -translate-x-full rounded-full bg-gradient-to-r from-transparent via-white/30 to-transparent transition-transform duration-500 group-hover:translate-x-full"
+                />
+                <AppleIcon size={13} />
+                <span>Get Meeting Flow</span>
+                <ArrowRight className="size-2.5 transition-transform duration-200 group-hover:translate-x-0.5" />
+              </Link>
+
+              {/* Social Icons */}
+              <div className="flex items-center gap-1.5">
+                {/* GitHub */}
+                <SocialIconLink href="https://github.com" label="GitHub">
+                  <svg
+                    viewBox="0 0 24 24"
+                    width="14"
+                    height="14"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z" />
+                  </svg>
+                </SocialIconLink>
+
+                {/* X / Twitter */}
+                <SocialIconLink href="https://x.com" label="X (formerly Twitter)">
+                  <svg
+                    viewBox="0 0 24 24"
+                    width="12"
+                    height="12"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+                  </svg>
+                </SocialIconLink>
+
+                {/* Contact */}
+                <SocialIconLink href="/contact" label="Contact">
+                  <svg
+                    viewBox="0 0 24 24"
+                    width="13"
+                    height="13"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <rect width="20" height="16" x="2" y="4" rx="2" />
+                    <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+                  </svg>
+                </SocialIconLink>
+              </div>
+            </div>
           </div>
 
-          {/* Link columns */}
-          <div className="grid grid-cols-2 gap-8 sm:grid-cols-4">
-            {columns.map((column) => (
-              <nav key={column.title} aria-label={column.title}>
-                <h2 className="mf-eyebrow mb-4">{column.title}</h2>
-                <ul className="space-y-2.5">
-                  {column.links.map((link) => (
-                    <li key={`${column.title}-${link.label}`}>
+          {/* Nav Links Grid */}
+          <div className="grid grid-cols-2 gap-6 sm:grid-cols-4 lg:gap-7">
+            {navigation.map((group) => (
+              <nav key={group.title} aria-label={group.title} className="flex flex-col">
+                <h3 className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.16em] text-white/90">
+                  {group.title}
+                </h3>
+                <ul className="mt-3 space-y-2">
+                  {group.links.map((link) => (
+                    <li key={`${group.title}-${link.label}`}>
                       {link.external ? (
                         <a
                           href={link.href}
                           target="_blank"
                           rel="noreferrer"
-                          className="text-[13px] text-ink-tertiary transition-colors hover:text-brand-300"
+                          className="group inline-flex items-center gap-1.5 text-[12.5px] text-ink-tertiary transition-colors duration-150 hover:text-white"
                         >
-                          {link.label}
+                          <span>{link.label}</span>
+                          {link.badge ? (
+                            <span
+                              className={cn(
+                                "rounded px-1.5 py-0.2 font-mono text-[8.5px] font-semibold uppercase tracking-wider",
+                                link.badgeTone === "brand"
+                                  ? "border border-brand-400/30 bg-brand-400/10 text-brand-300"
+                                  : "border border-white/[0.08] bg-white/[0.04] text-ink-tertiary",
+                              )}
+                            >
+                              {link.badge}
+                            </span>
+                          ) : null}
                         </a>
                       ) : (
                         <Link
                           href={link.href}
-                          className="text-[13px] text-ink-tertiary transition-colors hover:text-brand-300"
+                          className="group inline-flex items-center gap-1.5 text-[12.5px] text-ink-tertiary transition-colors duration-150 hover:text-white"
                         >
-                          {link.label}
+                          <span>{link.label}</span>
+                          {link.badge ? (
+                            <span
+                              className={cn(
+                                "rounded px-1.5 py-0.2 font-mono text-[8.5px] font-semibold uppercase tracking-wider",
+                                link.badgeTone === "brand"
+                                  ? "border border-brand-400/30 bg-brand-400/10 text-brand-300"
+                                  : "border border-white/[0.08] bg-white/[0.04] text-ink-tertiary",
+                              )}
+                            >
+                              {link.badge}
+                            </span>
+                          ) : null}
                         </Link>
                       )}
                     </li>
@@ -111,11 +242,39 @@ export function SiteFooter() {
           </div>
         </div>
 
-        <div className="mt-14 flex flex-col items-center justify-between gap-4 border-t border-hairline-subtle pt-8 sm:flex-row">
-          <p className="text-[13px] text-ink-faint">
-            © {year} Meeting Flow. All rights reserved.
-          </p>
-          <div className="flex items-center gap-3">
+        {/* ── Large Unified Watermark ────────────────────────────────────── */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none mt-8 mb-1 flex select-none items-center justify-center overflow-hidden"
+        >
+          <span className="font-display text-[clamp(3.2rem,12.5vw,9.5rem)] font-black tracking-[-0.04em] bg-gradient-to-b from-white/[0.07] via-white/[0.04] to-transparent bg-clip-text text-transparent leading-none whitespace-nowrap">
+            MEETING FLOW
+          </span>
+        </div>
+
+        {/* ── Bottom Bar ─────────────────────────────────────────────────── */}
+        <div className="flex flex-col items-center justify-between gap-3 border-t border-white/[0.06] pt-4 sm:flex-row">
+          <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-center sm:text-left">
+            <p className="text-[12px] text-ink-tertiary">
+              © {year} Meeting Flow, Inc. All rights reserved.
+            </p>
+            <div className="hidden items-center gap-2.5 text-[11.5px] text-ink-faint sm:flex">
+              <span>·</span>
+              <Link href="/privacy" className="hover:text-white transition-colors">
+                Privacy
+              </Link>
+              <span>·</span>
+              <Link href="/terms" className="hover:text-white transition-colors">
+                Terms
+              </Link>
+              <span>·</span>
+              <Link href="/security" className="hover:text-white transition-colors">
+                Security
+              </Link>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5">
             <StatusPill tone="ok" pulse>
               All systems operational
             </StatusPill>
@@ -125,3 +284,4 @@ export function SiteFooter() {
     </footer>
   );
 }
+

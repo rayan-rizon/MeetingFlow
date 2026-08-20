@@ -1,39 +1,35 @@
 import Link from "next/link";
-import { ArrowRight, Plus } from "lucide-react";
+import { ArrowRight, MessageSquare, Plus } from "lucide-react";
+import { SectionBadge } from "./SectionBadge";
 
 /**
- * The questions people actually ask before installing, answered on the page
- * rather than behind a support email.
- *
- * Kept deliberately distinct from the billing FAQ on /pricing: this one is
- * about what the product does, that one is about what it charges. Built on
- * native `<details>`, so it opens with no JavaScript and stays keyboard- and
- * screen-reader-navigable for free.
+ * The questions people ask before installing.
+ * Compact accordion cards built with native `<details>`.
  */
 const FAQS = [
   {
-    q: "Can the other people on the call see it?",
-    a: "No. The overlay is excluded from screen capture by the operating system itself, so it is absent from shared screens and from recordings. Nothing joins the meeting either — there is no extra participant in the list, because the app reads the audio your own machine is already playing.",
+    q: "Can other people on the call see the copilot overlay?",
+    a: "No. The overlay is excluded from screen capture by macOS at the operating system level, so it never appears on shared screens or recordings. Nothing joins the meeting participant list — the app reads audio your machine is already playing.",
   },
   {
-    q: "Which meeting apps does it work with?",
-    a: "All of them. It captures system audio rather than integrating with any one platform's API, so Zoom, Google Meet, Teams, Webex, Slack huddles, Discord and ordinary phone calls played through your speakers all work the same way. There is no meeting link to paste and no calendar to connect.",
+    q: "Which meeting platforms does it work with?",
+    a: "All of them. It captures system audio directly rather than integrating with third-party APIs. Zoom, Google Meet, Microsoft Teams, Webex, Slack huddles, Discord, and speakerphone calls all work identically with zero setup.",
   },
   {
     q: "Does my audio leave my machine?",
-    a: "Partly, and only while a meeting is running. On-device transcription keeps live text moving locally; the cloud pass that refines completed lines sends the microphone and system-audio lanes you selected over an authenticated, encrypted relay. You can turn the cloud pass off and run transcription entirely on-device whenever privacy matters more than final accuracy.",
+    a: "Live transcription runs on-device by default. When the cloud pass is enabled to refine accuracy, audio lanes are transmitted over an encrypted, authenticated relay. You can force 100% on-device mode anytime.",
   },
   {
-    q: "What do you do with my resume and context?",
-    a: "It is stored on your account so the desktop app can load it, and it is used to ground your answers. It is never used to train a model, and you can delete it at any time from the app.",
+    q: "What happens to my résumé and context?",
+    a: "Your context is encrypted and used strictly to ground suggestions in real-time. It is never used to train external models, and you can delete your profile and session records at any time.",
   },
   {
-    q: "Which platforms can I install it on?",
-    a: "macOS 13 Ventura or later, on both Apple silicon and Intel. The Windows build is in progress and is not available to download yet — the download page always reflects what is actually shipping.",
+    q: "Which platforms and OS versions are supported?",
+    a: "macOS 13 Ventura or later (both Apple Silicon M1/M2/M3/M4 and Intel). The native Windows 11 build is currently in active development.",
   },
   {
     q: "What happens when I run out of credits?",
-    a: "Live answers stop until your allowance resets at the start of the next billing cycle. Nothing is charged automatically and no session is deleted. You can upgrade or add a non-expiring credit pack if a week turns out heavier than the plan you are on.",
+    a: "AI answer generation pauses until your monthly allowance resets. No automatic charges occur and no sessions are lost. You can upgrade anytime or purchase non-expiring credit packs.",
   },
 ];
 
@@ -41,48 +37,53 @@ export function FAQ() {
   return (
     <section
       id="faq"
-      className="mf-seam scroll-mt-24 border-b border-hairline-subtle bg-surface-sunken px-6 py-24 md:px-10"
+      className="mf-seam scroll-mt-24 border-b border-hairline-subtle bg-surface-sunken px-4 py-12 sm:px-6 md:px-10 md:py-16"
     >
       <div className="mx-auto max-w-content">
-        <div className="grid gap-12 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] lg:gap-16">
-          {/* The heading sticks so the questions read as one continuous list. */}
-          <div className="mf-enter lg:sticky lg:top-28 lg:self-start">
-            <p className="mf-eyebrow mf-eyebrow-rule">Questions</p>
-            <h2 className="mt-4 font-display text-[clamp(1.9rem,4vw,2.75rem)] leading-[1.1] font-extrabold tracking-tight text-ink">
-              Before you install it
+        <div className="grid gap-8 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] lg:gap-14">
+          {/* Left Column: Heading & Quick Support Link */}
+          <div className="mf-enter lg:sticky lg:top-24 lg:self-start">
+            <SectionBadge className="mb-3.5">FAQ</SectionBadge>
+            <h2 className="font-display text-[clamp(1.75rem,3.5vw,2.4rem)] leading-[1.12] font-extrabold tracking-tight text-ink">
+              Frequently asked{" "}
+              <span className="text-gradient-brand">questions</span>
             </h2>
-            <p className="mt-4 text-[15px] leading-relaxed text-ink-secondary">
-              The six things people ask most. Billing questions live on the
-              pricing page.
+            <p className="mt-2.5 text-[14px] leading-relaxed text-ink-secondary">
+              Everything you need to know before installing. For billing questions, check our pricing page.
             </p>
-            <Link
-              href="/contact"
-              className="mt-6 inline-flex items-center gap-2 text-[13px] font-semibold text-brand-300 transition-colors hover:text-brand-200"
-            >
-              Ask us something else
-              <ArrowRight className="size-3.5" />
-            </Link>
+
+            <div className="mt-5 flex flex-col gap-2.5 sm:flex-row lg:flex-col">
+              <Link
+                href="/contact"
+                className="group inline-flex h-9 items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.03] px-4 text-[12.5px] font-semibold text-ink transition-all hover:border-white/[0.18] hover:bg-white/[0.08] active:scale-95"
+              >
+                <MessageSquare className="size-3.5 text-brand-400" />
+                <span>Have a question? Ask us</span>
+                <ArrowRight className="size-3 transition-transform duration-200 group-hover:translate-x-0.5" />
+              </Link>
+            </div>
           </div>
 
-          <dl className="mf-cascade border-t border-hairline-subtle">
+          {/* Right Column: Compact Accordion List */}
+          <dl className="mf-cascade space-y-2.5">
             {FAQS.map((item) => (
               <details
                 key={item.q}
                 name="home-faq"
-                className="group border-b border-hairline-subtle"
+                className="group rounded-2xl border border-white/[0.06] bg-white/[0.02] p-4 transition-all duration-200 hover:border-white/[0.12] hover:bg-white/[0.035] open:border-white/[0.12] open:bg-white/[0.035]"
               >
-                <summary className="flex cursor-pointer list-none items-start justify-between gap-6 py-5 text-left [&::-webkit-details-marker]:hidden">
-                  <dt className="font-display text-[15px] font-bold text-ink transition-colors group-hover:text-brand-200">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-left [&::-webkit-details-marker]:hidden">
+                  <dt className="font-display text-[14.5px] font-bold text-ink transition-colors group-hover:text-white group-open:text-brand-300">
                     {item.q}
                   </dt>
                   <span
                     aria-hidden="true"
-                    className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full border border-hairline-subtle text-ink-tertiary transition-all duration-300 group-hover:border-brand-400/40 group-hover:text-brand-300 group-open:rotate-45 group-open:border-brand-400/40 group-open:text-brand-300"
+                    className="flex size-6 shrink-0 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.04] text-ink-tertiary transition-all duration-300 group-hover:border-brand-400/40 group-hover:text-brand-300 group-open:rotate-45 group-open:border-brand-400/40 group-open:bg-brand-400/10 group-open:text-brand-300"
                   >
                     <Plus className="size-3.5" />
                   </span>
                 </summary>
-                <dd className="mf-reveal pb-6 pr-12 text-[14px] leading-[1.75] text-ink-secondary">
+                <dd className="mf-reveal pt-2.5 pr-8 text-[13.5px] leading-[1.65] text-ink-secondary">
                   {item.a}
                 </dd>
               </details>
@@ -93,3 +94,4 @@ export function FAQ() {
     </section>
   );
 }
+

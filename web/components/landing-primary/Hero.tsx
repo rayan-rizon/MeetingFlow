@@ -79,7 +79,7 @@ export function Hero() {
     <section className="relative isolate overflow-hidden bg-grain px-6 pt-36 pb-24 md:px-10">
       {/* ── Atmosphere ───────────────────────────────────────────────────── */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
-        <div className="absolute -top-44 left-1/2 h-[560px] w-[900px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgb(246_165_13/0.17),transparent_68%)]" />
+        <div className="absolute -top-44 left-1/2 h-[560px] w-[900px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgb(255_194_0/0.17),transparent_68%)]" />
         <div className="absolute inset-0 bg-lattice-brand opacity-40" />
         <div className="absolute inset-x-0 bottom-0 h-56 bg-gradient-to-t from-surface-base to-transparent" />
       </div>
@@ -113,7 +113,7 @@ export function Hero() {
             {primary ? (
               <a
                 href={primary.href}
-                className="group relative inline-flex h-12 items-center gap-2.5 overflow-hidden rounded-full bg-brand-400 px-6 text-[14px] font-bold text-brand-fg shadow-[0_12px_40px_-14px_rgb(246_165_13/0.7)] transition-transform duration-300 hover:scale-[1.02] active:scale-[0.98]"
+                className="group relative inline-flex h-12 items-center gap-2.5 overflow-hidden rounded-full bg-brand-400 px-6 text-[14px] font-bold text-brand-fg shadow-[0_12px_40px_-14px_rgb(255_194_0/0.7)] transition-transform duration-300 hover:scale-[1.02] active:scale-[0.98]"
               >
                 <span
                   aria-hidden="true"
