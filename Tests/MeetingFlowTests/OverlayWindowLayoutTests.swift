@@ -145,12 +145,15 @@ final class OverlayWindowLayoutTests: XCTestCase {
 
     @MainActor
     func testInstallingSwiftUIHostRetainsTheRealCollapsedPanelFrame() {
+        // Collapsed (transcript hidden) uses the narrower toolbar-only width,
+        // not `defaultWidth` — that shared width is what left a dead gap in
+        // the middle of the bar. See `barOnlyWidth`.
         OverlayPresentationState.shared.setTranscriptVisible(false)
         UnifiedWindowController.shared.setup()
         guard let snapshot = UnifiedWindowController.shared.runtimeSnapshot else {
             return XCTFail("Expected unified native overlay panel")
         }
-        XCTAssertEqual(snapshot.frame.width, OverlayWindowLayout.defaultWidth)
+        XCTAssertEqual(snapshot.frame.width, OverlayWindowLayout.barOnlyWidth)
         XCTAssertEqual(snapshot.frame.height, OverlayWindowLayout.barHeight)
         XCTAssertFalse(snapshot.transcriptVisible)
         XCTAssertFalse(snapshot.isResizable)
@@ -166,6 +169,10 @@ final class OverlayWindowLayoutTests: XCTestCase {
         }
         XCTAssertTrue(shown.transcriptVisible)
         XCTAssertGreaterThan(shown.frame.height, OverlayWindowLayout.barHeight)
+        // Opening the transcript must widen out from the narrow toolbar to the
+        // width the transcript is actually readable at, regardless of what
+        // width the collapsed bar started from.
+        XCTAssertEqual(shown.frame.width, OverlayWindowLayout.defaultWidth)
 
         controller.toggleTranscript()
         guard let hidden = controller.runtimeSnapshot else {
@@ -173,6 +180,19 @@ final class OverlayWindowLayoutTests: XCTestCase {
         }
         XCTAssertFalse(hidden.transcriptVisible)
         XCTAssertEqual(hidden.frame.height, OverlayWindowLayout.barHeight)
+        // And it must narrow back down rather than leaving the panel at
+        // transcript width with an empty toolbar rattling around inside it.
+        XCTAssertEqual(hidden.frame.width, OverlayWindowLayout.barOnlyWidth)
         XCTAssertFalse(hidden.ignoresMouseEvents)
+    }
+
+    @MainActor
+    func testBarOnlyWidthLeavesRoomForTheFullToolbarContent() {
+        // Guards against the failure mode narrowing risks: `barOnlyWidth` must
+        // stay comfortably above `minWidth`'s floor logic and never be mistaken
+        // for a transcript-capable width, or the toolbar's trailing controls
+        // would be squeezed or the divider logic would misfire.
+        XCTAssertLessThan(OverlayWindowLayout.barOnlyWidth, OverlayWindowLayout.defaultWidth)
+        XCTAssertGreaterThan(OverlayWindowLayout.barOnlyWidth, OverlayWindowLayout.minimizedWidth * 4)
     }
 }

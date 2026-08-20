@@ -41,33 +41,43 @@ public final class StatusBarController {
         let menu = NSMenu()
         menu.autoenablesItems = false
 
-        // App title header (disabled, just informational)
-        let title = NSMenuItem(title: "Meeting Flow", action: nil, keyEquivalent: "")
-        title.isEnabled = false
-        title.attributedTitle = NSAttributedString(
-            string: "Meeting Flow",
-            attributes: [
-                .font: NSFont.systemFont(ofSize: 13, weight: .semibold),
-                .foregroundColor: NSColor.labelColor
-            ]
-        )
-        menu.addItem(title)
-
-        // Live usage stats (Custom SwiftUI View for Premium look)
-        let statsItem = NSMenuItem()
-        statsItem.isEnabled = false
-        
-        let hostingView = NSHostingView(rootView: MenuUsageStatsWrapper())
-        // Standard menu width is around 220-250. This fits well.
-        hostingView.frame = NSRect(x: 0, y: 0, width: 230, height: 52)
-        
-        statsItem.view = hostingView
-        self.statsMenuItem = statsItem
-        menu.addItem(statsItem)
+        // Identity + usage in one card, instead of a plain text title sitting
+        // above a separately-boxed stats row. Two disabled items reading as one
+        // block was dead weight; merging them removes an item and reads as a
+        // single considered header rather than two.
+        //
+        // Sized via `.intrinsicContentSize` rather than a guessed fixed frame —
+        // a fixed 230×52 frame is exactly what was truncating "ACCOUNT USAGE"
+        // and the credit count: the row needs more than 230pt at these font
+        // sizes, and 52pt was too short for the label + bar + upsell line
+        // together, so the fixed frame was clipping content on two axes at
+        // once. Intrinsic sizing asks SwiftUI for the size the content actually
+        // needs instead of asserting one.
+        let headerItem = NSMenuItem()
+        headerItem.isEnabled = false
+        let headerView = NSHostingView(rootView: MenuHeaderWrapper())
+        headerView.sizingOptions = [.intrinsicContentSize]
+        // `.intrinsicContentSize` keeps the view sized to its content as that
+        // content changes, but it does not give the view an initial size —
+        // left at the default zero frame, NSMenu rendered the item as nothing
+        // at all rather than as an oversized placeholder, so the header simply
+        // didn't appear. `fittingSize` asks SwiftUI to compute its actual ideal
+        // size right now, once, at menu-build time; this is a single snapshot
+        // read, not a live measurement fed back into anything, so it carries
+        // none of the resize-loop risk documented on the native panel width.
+        headerView.frame = NSRect(origin: .zero, size: headerView.fittingSize)
+        headerItem.view = headerView
+        self.statsMenuItem = headerItem
+        menu.addItem(headerItem)
 
         menu.addItem(.separator())
 
-        // Start/Stop Meeting (dynamically updated)
+        // Only the two controls that genuinely need to live here: starting a
+        // meeting, and recovering the overlay if it's been dismissed. "New
+        // Session" used to sit here too — it's real, but it's reachable from
+        // the always-visible control bar the moment the overlay is showing,
+        // and if the overlay isn't showing, "Show/Hide Transcript" is the
+        // thing that actually gets the user unstuck, not a session reset.
         let meetingItem = NSMenuItem(
             title: STTService.shared.isListening ? "Stop Meeting" : "Start Meeting",
             action: #selector(toggleInterview),
@@ -77,7 +87,6 @@ public final class StatusBarController {
         menu.addItem(meetingItem)
         self.meetingMenuItem = meetingItem
 
-        // Show/Hide the floating overlay (mirrors the ⌥Space global hotkey)
         let overlayItem = NSMenuItem(
             title: "Show/Hide Transcript",
             action: #selector(toggleOverlay),
@@ -87,18 +96,17 @@ public final class StatusBarController {
         overlayItem.target = self
         menu.addItem(overlayItem)
 
-        // New Session
-        let newSessionItem = NSMenuItem(
-            title: "New Session",
-            action: #selector(newSession),
-            keyEquivalent: ""
-        )
-        newSessionItem.target = self
-        menu.addItem(newSessionItem)
-
         menu.addItem(.separator())
 
-        // Settings — open via AppDelegate
+        // Configuration: who you are, then how the app behaves — in that
+        // order, since profile is the more frequently changed of the two.
+        let profileMenuItem = NSMenuItem(title: "Active Profile", action: nil, keyEquivalent: "")
+        let profileMenu = NSMenu()
+        rebuildProfileMenu(profileMenu)
+        profileMenuItem.submenu = profileMenu
+        self.profileMenu = profileMenu
+        menu.addItem(profileMenuItem)
+
         let settingsItem = NSMenuItem(
             title: "Settings…",
             action: #selector(openSettings),
@@ -109,18 +117,10 @@ public final class StatusBarController {
         menu.addItem(settingsItem)
 
         menu.addItem(.separator())
-        
-        // Profile Quick-Switch Menu
-        let profileMenuItem = NSMenuItem(title: "Active Profile", action: nil, keyEquivalent: "")
-        let profileMenu = NSMenu()
-        rebuildProfileMenu(profileMenu)
-        profileMenuItem.submenu = profileMenu
-        self.profileMenu = profileMenu
-        menu.addItem(profileMenuItem)
-        
-        menu.addItem(.separator())
 
-        // Sign-in / Sign-out (dynamically updated)
+        // Account, then Quit — kept on their own trailing block since both
+        // end the current session in different ways and neither belongs
+        // grouped with the working controls above.
         let authItem = NSMenuItem(
             title: SupabaseService.shared.isAuthenticated ? "Sign Out" : "Sign In…",
             action: #selector(toggleAuth),
@@ -132,7 +132,6 @@ public final class StatusBarController {
 
         menu.addItem(.separator())
 
-        // Quit
         let quitItem = NSMenuItem(
             title: "Quit Meeting Flow",
             action: #selector(quit),
@@ -215,17 +214,6 @@ public final class StatusBarController {
         EventBus.shared.publish(.overlayToggleRequested)
     }
 
-    /// Start a new session (clears history + cost).
-    @objc private func newSession() {
-        ResponseManager.shared.startNewSession()
-        updateSessionStats()
-        // Brief visual confirmation via status bar tooltip
-        statusItem?.button?.toolTip = "New session started!"
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
-            self?.statusItem?.button?.toolTip = "Meeting Flow — ⌥Space to show or hide transcript"
-        }
-    }
-
     /// Open the Settings window.
     @objc private func openSettings() {
         guard let appDelegate = NSApp.delegate as? AppDelegate else { return }
@@ -269,60 +257,99 @@ public final class StatusBarController {
 
 // MARK: - Menu Components
 
-/// Wraps the usage stats to apply stealth mode at the menu-window level.
-struct MenuUsageStatsWrapper: View {
+/// Wraps the header card to apply stealth mode at the menu-window level.
+struct MenuHeaderWrapper: View {
     @AppStorage("isStealthMode") private var isStealthMode: Bool = true
-    
+
     var body: some View {
-        MenuUsageStatsView()
+        MenuHeaderView()
             .stealthModeWindow(isStealthMode: isStealthMode)
     }
 }
 
-/// A premium, compact usage dashboard for the status bar menu.
-struct MenuUsageStatsView: View {
+/// Identity and usage as one card at the top of the status-bar menu.
+///
+/// The label and the credit count used to share a single row, fighting each
+/// other for space inside a fixed 230pt frame — "ACCOUNT USAGE" is nine bold,
+/// tracked capitals, and the count is monospaced digits that also need to fit
+/// in full; at these sizes together they simply didn't. The label now sits on
+/// its own line above the number, so there is nothing left for either to
+/// compete with, at any credit count or plan name.
+///
+/// No `GeometryReader` for the progress bar's width either: the old version
+/// used it to compute a fill width, but a `GeometryReader` reports whatever
+/// size its *parent* offers rather than the row's true width — inside a
+/// `.intrinsicContentSize`-sized hosting view, that parent size is exactly
+/// what this view is trying to determine, so it could never converge. A
+/// capsule sized by `.frame` proportional to the row's own `idealWidth`
+/// avoids the circularity entirely.
+struct MenuHeaderView: View {
     @ObservedObject var ss = SubscriptionService.shared
-    
+
+    /// Width the usage row lays out at. Fixed rather than measured, for the
+    /// same circularity reason noted above — this is a menu, not a resizable
+    /// window, so a considered constant is the right tool here.
+    private static let rowWidth: CGFloat = 240
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("ACCOUNT USAGE")
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(.secondary)
-                    .kerning(0.8)
-                
-                Spacer()
-                
-                Text(usageText)
-                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(.primary)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "waveform.circle.fill")
+                    .font(.system(size: 20))
+                    .foregroundStyle(Color.brandOrange.gradient)
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Meeting Flow")
+                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.primary)
+                    Text(ss.isPro ? "Pro plan" : "Free plan")
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(.secondary)
+                }
+
+                Spacer(minLength: 0)
             }
-            
-            // Premium Gradient Progress Bar
-            GeometryReader { geo in
+
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("ACCOUNT USAGE")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(.secondary)
+                        .kerning(0.7)
+
+                    Spacer(minLength: 8)
+
+                    Text(usageText)
+                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+
                 ZStack(alignment: .leading) {
                     Capsule()
                         .fill(Color.primary.opacity(0.08))
-                        .frame(height: 5)
-                    
+                        .frame(width: Self.rowWidth, height: 5)
+
                     Capsule()
                         .fill(usageColor.gradient)
-                        .frame(width: max(2, geo.size.width * min(max(ss.usagePercent, 0), 1)), height: 5)
+                        .frame(width: max(2, Self.rowWidth * min(max(ss.usagePercent, 0), 1)), height: 5)
                         .animation(.spring(response: 0.6, dampingFraction: 0.8), value: ss.usagePercent)
                 }
-            }
-            .frame(height: 5)
-            
-            if ss.usagePercent > 0.85 && !ss.isPro {
-                Text("Near limit — upgrade to Pro in Settings")
-                    .font(.system(size: 9, weight: .medium))
-                    .foregroundStyle(.brandOrange)
+
+                if ss.usagePercent > 0.85 && !ss.isPro {
+                    Text("Near limit — upgrade to Pro in Settings")
+                        .font(.system(size: 9, weight: .medium))
+                        .foregroundStyle(.brandOrange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
-        .padding(.horizontal, 22)
+        .padding(.horizontal, 16)
         .padding(.vertical, 12)
+        .fixedSize(horizontal: false, vertical: true)
     }
-    
+
     private var usageText: String {
         let used = Int(ss.creditsUsed)
         let limit = ss.creditLimit
@@ -332,7 +359,7 @@ struct MenuUsageStatsView: View {
             return "\(used) / \(limit) cr"
         }
     }
-    
+
     private var usageColor: Color {
         let percent = ss.usagePercent
         if percent > 0.9 { return .red }

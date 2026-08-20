@@ -256,9 +256,18 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
     /// the 900-point panel in place while only drawing a small SwiftUI pill
     /// created an invisible, click-blocking strip across other apps.
     private var currentBarWidth: CGFloat {
-        UserDefaults.standard.bool(forKey: "isControlBarMinimized")
-            ? OverlayWindowLayout.minimizedWidth
-            : OverlayWindowLayout.defaultWidth
+        if UserDefaults.standard.bool(forKey: "isControlBarMinimized") {
+            return OverlayWindowLayout.minimizedWidth
+        }
+        // The transcript panel needs `defaultWidth` to stay readable; the bare
+        // toolbar does not, and forcing it to the transcript's width is what
+        // produced the dead gap in the middle of the bar. Every call site below
+        // passes this value explicitly rather than trusting a stored frame's
+        // width, so switching it here needs no other plumbing — see
+        // `OverlayWindowLayout.barOnlyWidth`.
+        return presentation.isTranscriptVisible
+            ? OverlayWindowLayout.defaultWidth
+            : OverlayWindowLayout.barOnlyWidth
     }
 
     /// Whether the transcript/response area currently has anything to draw.
@@ -584,6 +593,24 @@ enum OverlayWindowLayout {
     static let minimizedWidth: CGFloat = 96
     static let bannerHeight: CGFloat = 64
     static let defaultWidth: CGFloat = 900
+    /// Width of the collapsed toolbar when the transcript is hidden.
+    ///
+    /// The toolbar and the transcript panel used to share one width constant
+    /// (`defaultWidth`/`minWidth`, both 900). The transcript genuinely needs
+    /// that width to be readable; the bare toolbar's real content — logo,
+    /// primary action, session controls, profile, settings — is roughly 800pt
+    /// including its own padding. Forcing it into a 900pt native panel put all
+    /// ~100pt of slack into the toolbar's one flexible spacer, which read as a
+    /// broken gap between "Show Transcript" and the profile chip.
+    ///
+    /// This is a fixed constant, not a measurement of the live view: an earlier
+    /// revision measured the SwiftUI content and fed that width back into the
+    /// panel size, which fed back into the next layout pass and made the bar
+    /// visibly flicker. A constant carries no such risk — see `currentBarWidth`.
+    /// Chosen with margin above the estimated content width so the trailing
+    /// controls are never pushed past the panel edge; verified by screenshot,
+    /// not just arithmetic.
+    static let barOnlyWidth: CGFloat = 840
     static let defaultHeight: CGFloat = 580
     static let codeExpandedHeight: CGFloat = 860
     /// Transcript open but nothing said yet — enough for the empty state and no
