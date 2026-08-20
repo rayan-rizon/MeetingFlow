@@ -33,10 +33,17 @@ export const metadata: Metadata = {
     index: true,
     follow: true,
   },
-  // Favicons come from the file convention (app/icon.png, app/apple-icon.png),
-  // which Next fingerprints and serves at the right size. They are deliberately
-  // NOT pointed at /public/icon.png — that file is ~3MB and was being sent to
-  // every visitor as a tab icon.
+  icons: {
+    icon: [
+      { url: "/favicon.svg", type: "image/svg+xml" },
+      { url: "/icon.png", sizes: "32x32", type: "image/png" },
+    ],
+    shortcut: "/favicon.ico",
+    apple: [
+      { url: "/apple-icon.png", sizes: "180x180", type: "image/png" },
+    ],
+  },
+  manifest: "/site.webmanifest",
   openGraph: {
     title: "Meeting Flow | Real-Time AI Meeting Assistant",
     description:

@@ -28,10 +28,24 @@ public final class LocalWebServer: ObservableObject {
 
     // MARK: - Private
 
+    private struct PendingConnection {
+        let connection: NWConnection
+        let timeout: DispatchWorkItem
+    }
+
     private var listener: NWListener?
     private var wsConnections: [NWConnection] = []
+    private var webSocketUpgradeReservations = 0
+    private var pendingConnections: [ObjectIdentifier: PendingConnection] = [:]
     private var cancellables = Set<AnyCancellable>()
     private var companionHTML: String?
+
+    // Keep the unauthenticated HTTP/upgrade surface bounded. These limits are
+    // deliberately generous for a companion device while preventing a LAN
+    // peer from pinning an unbounded number of sockets or handshake tasks.
+    nonisolated static let maxPendingConnections = 32
+    nonisolated static let maxWebSocketConnections = 8
+    nonisolated static let handshakeTimeoutNanoseconds: UInt64 = 5_000_000_000
 
     // Heartbeat: detect dead connections faster than TCP timeout
     private var heartbeatTimer: Timer?
@@ -106,8 +120,14 @@ public final class LocalWebServer: ObservableObject {
         pairingKeyData = nil
         pairingKey = nil
         pairingChallenge = nil
+        pendingConnections.values.forEach { pending in
+            pending.timeout.cancel()
+            pending.connection.cancel()
+        }
+        pendingConnections.removeAll()
         wsConnections.forEach { $0.cancel() }
         wsConnections.removeAll()
+        webSocketUpgradeReservations = 0
         listener?.cancel()
         listener = nil
         isRunning = false
@@ -120,34 +140,94 @@ public final class LocalWebServer: ObservableObject {
     // MARK: - New Connection Handler
 
     private func handleNewConnection(_ connection: NWConnection) {
+        guard isRunning || listener != nil else {
+            connection.cancel()
+            return
+        }
+        guard Self.canAcceptPendingConnection(pendingConnections.count) else {
+            AppLogger.app.warning("LocalWebServer: Pending connection limit reached")
+            connection.cancel()
+            return
+        }
+
+        let connectionID = ObjectIdentifier(connection)
+        let timeout = DispatchWorkItem { [weak self, weak connection] in
+            guard let connection else { return }
+            Task { @MainActor [weak self] in
+                self?.expirePendingConnection(connection)
+            }
+        }
+        pendingConnections[connectionID] = PendingConnection(connection: connection, timeout: timeout)
         connection.start(queue: DispatchQueue.global(qos: .utility))
         let pairingKeyData = self.pairingKeyData
         let pairingChallenge = self.pairingChallenge
+        DispatchQueue.global(qos: .utility).asyncAfter(
+            deadline: .now() + .nanoseconds(Int(Self.handshakeTimeoutNanoseconds)),
+            execute: timeout,
+        )
 
         // Read the HTTP request
         connection.receive(minimumIncompleteLength: 1, maximumLength: 4096) { [weak self] data, _, isComplete, error in
-            guard let self, let data, error == nil else {
-                connection.cancel()
-                return
-            }
-
-            let requestStr = String(data: data, encoding: .utf8) ?? ""
-            // Safari / mobile browsers send "GET / HTTP/1.1" or "GET /favicon.ico ..."
-            // WebSocket upgrades always contain the Upgrade header
-            if requestStr.contains("Upgrade: websocket") || requestStr.contains("upgrade: websocket") {
-                guard Self.isAuthorizedWebSocket(requestStr, pairingKeyData: pairingKeyData, challenge: pairingChallenge) else {
-                    Task { @MainActor in self.sendForbiddenResponse(to: connection) }
+            Task { @MainActor [weak self] in
+                guard let self,
+                      self.pendingConnections[ObjectIdentifier(connection)] != nil,
+                      let data,
+                      error == nil else {
+                    self?.closePendingConnection(connection)
                     return
                 }
-                Task { @MainActor in self.upgradeToWebSocket(connection, requestStr: requestStr) }
-            } else if requestStr.hasPrefix("GET") {
-                // Serve companion HTML for ANY GET request (handles /, /favicon.ico, etc.)
-                Task { @MainActor in self.serveHTML(to: connection) }
-            } else {
-                // Non-GET, non-WS: close cleanly
-                connection.cancel()
+                self.finishPendingConnection(connection)
+
+                let requestStr = String(data: data, encoding: .utf8) ?? ""
+                // Safari / mobile browsers send "GET / HTTP/1.1" or
+                // "GET /favicon.ico ...". WebSocket upgrades always contain
+                // the Upgrade header.
+                if requestStr.contains("Upgrade: websocket") || requestStr.contains("upgrade: websocket") {
+                    guard Self.isAuthorizedWebSocket(requestStr, pairingKeyData: pairingKeyData, challenge: pairingChallenge) else {
+                        self.sendForbiddenResponse(to: connection)
+                        return
+                    }
+                    self.upgradeToWebSocket(connection, requestStr: requestStr)
+                } else if requestStr.hasPrefix("GET") {
+                    // Serve companion HTML for ANY GET request (handles /,
+                    // /favicon.ico, etc.).
+                    self.serveHTML(to: connection)
+                } else {
+                    // Non-GET, non-WS: close cleanly.
+                    connection.cancel()
+                }
             }
         }
+    }
+
+    nonisolated static func canAcceptPendingConnection(_ pendingCount: Int) -> Bool {
+        pendingCount >= 0 && pendingCount < maxPendingConnections
+    }
+
+    nonisolated static func canAcceptWebSocketConnection(
+        _ activeCount: Int,
+        reservedCount: Int = 0,
+    ) -> Bool {
+        activeCount >= 0
+            && reservedCount >= 0
+            && activeCount + reservedCount < maxWebSocketConnections
+    }
+
+    private func finishPendingConnection(_ connection: NWConnection) {
+        let connectionID = ObjectIdentifier(connection)
+        guard let pending = pendingConnections.removeValue(forKey: connectionID) else { return }
+        pending.timeout.cancel()
+    }
+
+    private func closePendingConnection(_ connection: NWConnection) {
+        finishPendingConnection(connection)
+        connection.cancel()
+    }
+
+    private func expirePendingConnection(_ connection: NWConnection) {
+        guard pendingConnections[ObjectIdentifier(connection)] != nil else { return }
+        AppLogger.app.debug("LocalWebServer: HTTP handshake timed out")
+        closePendingConnection(connection)
     }
 
     // MARK: - HTTP: Serve Companion HTML
@@ -199,6 +279,14 @@ public final class LocalWebServer: ObservableObject {
             connection.cancel()
             return
         }
+        guard Self.canAcceptWebSocketConnection(
+            wsConnections.count,
+            reservedCount: webSocketUpgradeReservations,
+        ) else {
+            sendBusyResponse(to: connection)
+            return
+        }
+        webSocketUpgradeReservations += 1
 
         let responseProtocol = Self.webSocketProtocol(from: requestStr)
         let protocolHeader = responseProtocol.map { "Sec-WebSocket-Protocol: \($0)\r\n" } ?? ""
@@ -207,6 +295,7 @@ public final class LocalWebServer: ObservableObject {
             connection.send(content: data, completion: .contentProcessed { [weak self] error in
                 if error == nil {
                     Task { @MainActor in
+                        self?.webSocketUpgradeReservations = max(0, (self?.webSocketUpgradeReservations ?? 1) - 1)
                         self?.wsConnections.append(connection)
                         self?.connectedDevices = self?.wsConnections.count ?? 0
                         AppLogger.app.info("LocalWebServer: WebSocket connected. Total: \(self?.connectedDevices ?? 0, privacy: .public)")
@@ -215,10 +304,30 @@ public final class LocalWebServer: ObservableObject {
                         self?.startReceivingWebSocket(connection)
                     }
                 } else {
+                    Task { @MainActor [weak self] in
+                        self?.webSocketUpgradeReservations = max(0, (self?.webSocketUpgradeReservations ?? 1) - 1)
+                    }
                     connection.cancel()
                 }
             })
         }
+    }
+
+    private func sendBusyResponse(to connection: NWConnection) {
+        let body = "Too many connections"
+        let response = [
+            "HTTP/1.1 503 Service Unavailable",
+            "Content-Type: text/plain; charset=utf-8",
+            "Content-Length: \(body.utf8.count)",
+            "Connection: close",
+            "Retry-After: 5",
+            "",
+            body
+        ].joined(separator: "\r\n")
+
+        connection.send(content: response.data(using: .utf8), completion: .contentProcessed { _ in
+            connection.cancel()
+        })
     }
 
     private func startReceivingWebSocket(_ connection: NWConnection) {

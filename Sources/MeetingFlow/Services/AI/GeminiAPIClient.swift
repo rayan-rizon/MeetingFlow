@@ -800,14 +800,17 @@ public actor GeminiAPIClient {
         }
 
         let usage = extractUsageMetadata(from: json)
-        let text = Self.extractJoinedText(from: json) ?? ""
+        // A streamed chunk's parts are token deltas — concatenate exactly.
+        let text = Self.extractJoinedText(from: json, mode: .verbatim) ?? ""
 
         return GeminiParsedChunk(text: text, usage: usage)
     }
 
     func parseNonStreamingResponse(_ data: Data) throws -> GeminiParsedResponse {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let extracted = Self.extractJoinedText(from: json)
+              // A completed response's parts are whole blocks, where a missing
+              // separator is a real defect worth repairing.
+              let extracted = Self.extractJoinedText(from: json, mode: .repairWordBoundaries)
         else {
             throw AppError.apiResponseMalformed
         }
@@ -865,7 +868,24 @@ public actor GeminiAPIClient {
         }
     }
 
-    nonisolated private static func extractJoinedText(from json: [String: Any]) -> String? {
+    /// How to combine a response's `parts[]`, which differs by entry point.
+    ///
+    /// The two cases are indistinguishable at any single character boundary but
+    /// perfectly distinguishable by provenance, so the decision is made by the
+    /// caller rather than guessed at from the text. Mirrors `PartJoinMode` in
+    /// the shared Rust core.
+    nonisolated enum PartJoinMode {
+        /// Concatenate exactly. For streamed token deltas.
+        case verbatim
+        /// Insert a separator where one is clearly missing. For a completed
+        /// response's `parts[]`, which are whole blocks rather than deltas.
+        case repairWordBoundaries
+    }
+
+    nonisolated private static func extractJoinedText(
+        from json: [String: Any],
+        mode: PartJoinMode
+    ) -> String? {
         guard let candidates = json["candidates"] as? [[String: Any]],
               let first = candidates.first,
               let content = first["content"] as? [String: Any],
@@ -874,14 +894,15 @@ public actor GeminiAPIClient {
             return nil
         }
 
-        let text = joinTextParts(parts.compactMap { $0["text"] as? String })
+        let text = joinTextParts(parts.compactMap { $0["text"] as? String }, mode: mode)
 
         return text.isEmpty ? nil : text
     }
 
-    nonisolated private static func joinTextParts(_ fragments: [String]) -> String {
+    nonisolated static func joinTextParts(_ fragments: [String], mode: PartJoinMode) -> String {
         fragments.reduce(into: "") { accumulated, fragment in
-            if shouldInsertSpace(between: accumulated, and: fragment) {
+            if mode == .repairWordBoundaries,
+               shouldInsertSpace(between: accumulated, and: fragment) {
                 accumulated.append(" ")
             }
 

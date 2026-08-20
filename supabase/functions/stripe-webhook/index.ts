@@ -301,15 +301,38 @@ async function handleCheckoutCompleted(
 
   const promoCodeId = session.metadata?.promo_code_id;
   if (promoCodeId) {
-    const { error: redemptionError } = await supabase.rpc("record_promo_redemption", {
-      p_user_id: userId,
-      p_promo_code_id: promoCodeId,
-    });
+    const reservationId = session.metadata?.promo_reservation_id || null;
+    const { data: finalized, error: redemptionError } = await supabase.rpc(
+      "finalize_promo_redemption",
+      {
+        p_user_id: userId,
+        p_promo_code_id: promoCodeId,
+        p_plan_id: planId,
+        p_reservation_id: reservationId,
+        p_checkout_session_id: session.id,
+      },
+    );
     if (redemptionError) {
-      throw new Error(`Promo redemption recording failed: ${redemptionError.message}`);
+      throw new Error(`Promo redemption finalization failed: ${redemptionError.message}`);
     }
-    console.log("Promo redemption recorded");
+    console.log(finalized ? "Promo redemption recorded" : "Promo redemption already recorded or rejected");
   }
+}
+
+async function releaseCheckoutPromoReservation(
+  supabase: ReturnType<typeof createClient>,
+  session: any,
+): Promise<void> {
+  const reservationId = session.metadata?.promo_reservation_id;
+  if (!reservationId) return;
+
+  const { error } = await supabase.rpc("release_promo_redemption_reservation", {
+    p_reservation_id: reservationId,
+  });
+  if (error) {
+    throw new Error(`Promo reservation release failed: ${error.message}`);
+  }
+  console.log("Promo redemption reservation released");
 }
 
 async function handleSubscriptionCreatedOrUpdated(
@@ -484,6 +507,11 @@ Deno.serve(async (req: Request) => {
     switch (eventType) {
       case "checkout.session.completed":
         await handleCheckoutCompleted(supabase, event.data.object);
+        break;
+
+      case "checkout.session.expired":
+      case "checkout.session.async_payment_failed":
+        await releaseCheckoutPromoReservation(supabase, event.data.object);
         break;
 
       case "customer.subscription.created":

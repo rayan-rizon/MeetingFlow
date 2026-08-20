@@ -3,6 +3,18 @@ import CryptoKit
 @testable import MeetingFlow
 
 final class LocalWebServerSecurityTests: XCTestCase {
+    func testConnectionAdmissionBudgetsPendingAndActiveSockets() {
+        XCTAssertTrue(LocalWebServer.canAcceptPendingConnection(0))
+        XCTAssertFalse(LocalWebServer.canAcceptPendingConnection(LocalWebServer.maxPendingConnections))
+        XCTAssertTrue(LocalWebServer.canAcceptWebSocketConnection(0))
+        XCTAssertFalse(LocalWebServer.canAcceptWebSocketConnection(LocalWebServer.maxWebSocketConnections))
+        XCTAssertFalse(LocalWebServer.canAcceptWebSocketConnection(
+            LocalWebServer.maxWebSocketConnections - 1,
+            reservedCount: 1
+        ))
+        XCTAssertEqual(LocalWebServer.handshakeTimeoutNanoseconds, 5_000_000_000)
+    }
+
     func testConnectionURLKeepsPairingKeyInFragmentNotQuery() throws {
         let url = try XCTUnwrap(LocalWebServer.buildScopedURL(
             host: "192.168.1.20",

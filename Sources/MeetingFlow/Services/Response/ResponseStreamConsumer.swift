@@ -180,33 +180,35 @@ struct ResponseStreamConsumer {
         }
     }
 
+    /// Append one streamed delta to the accumulated answer, exactly as received.
+    ///
+    /// This used to insert a space whenever the previous character and the next
+    /// one were both letters or digits, and again whenever the previous
+    /// character was punctuation followed by a letter. Both tests describe the
+    /// *normal* case at a model's token boundary, not a missing space, so the
+    /// answer arrived shredded:
+    ///
+    ///     "I' ve spent th e last 12 years in product managemen t, mostly in
+    ///      tech, b uilding everything from B2B Saa S pla tforms"
+    ///
+    /// Those splits are token boundaries — `th|e`, `managemen|t`, `pla|tforms`,
+    /// `I'|ve` — and the deltas already carry their own leading whitespace, so
+    /// every inserted space was damage. There is no signal at a single boundary
+    /// that distinguishes "the tokenizer split a word here" from "a space
+    /// belongs here", because the two are identical: letter, then letter. The
+    /// only thing that separates them is provenance, and by this point the text
+    /// is a stream of deltas, which means the answer is always "concatenate".
+    ///
+    /// See `GeminiClient`'s `PartJoinMode` in the shared Rust core for the same
+    /// distinction drawn at the other entry point: a completed response's
+    /// `parts[]` are whole blocks and may need repair; streamed deltas never do.
     private static func appendToken(_ token: StreamToken, to accumulated: inout String) {
-        guard !token.text.isEmpty else { return }
-
-        if let lastChar = accumulated.last,
-           let firstChar = token.text.first,
-           shouldInsertBoundarySpace(TokenBoundary(previous: lastChar, next: firstChar)) {
-            accumulated.append(" ")
-        }
-
         accumulated.append(token.text)
     }
 
-    private static func shouldInsertBoundarySpace(_ boundary: TokenBoundary) -> Bool {
-        guard !boundary.previous.isWhitespace, !boundary.next.isWhitespace else { return false }
-        return isWordBoundary(boundary) || isPunctuationWordBoundary(boundary)
-    }
-
-    private static func isWordBoundary(_ boundary: TokenBoundary) -> Bool {
-        (boundary.previous.isLetter || boundary.previous.isNumber) &&
-            (boundary.next.isLetter || boundary.next.isNumber)
-    }
-
-    private static func isPunctuationWordBoundary(_ boundary: TokenBoundary) -> Bool {
-        guard let scalar = boundary.previous.unicodeScalars.first else { return false }
-        let isPunctuation = CharacterSet.punctuationCharacters.contains(scalar)
-        let isClosingBrace = [")", "]", "}", "\""].contains(boundary.previous)
-        return isPunctuation && !isClosingBrace && (boundary.next.isLetter || boundary.next.isNumber)
+    /// Test seam for `appendToken`, whose types are private to this file.
+    static func appendTokenForTesting(_ text: String, to accumulated: inout String) {
+        appendToken(StreamToken(text: text), to: &accumulated)
     }
 
     private struct StreamBuffer {
@@ -228,11 +230,6 @@ struct ResponseStreamConsumer {
 
     private struct StreamToken {
         let text: String
-    }
-
-    private struct TokenBoundary {
-        let previous: Character
-        let next: Character
     }
 
     private enum StreamTimeoutReason {

@@ -202,6 +202,7 @@ Deno.serve(async (req: Request) => {
 
     // 3. Look up the stripe price ID from subscription_plans table
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
+    let promoReservationId: string | null = null;
     const isAnnual = billing_interval === "annual";
     const isBDT = currency.toUpperCase() === "BDT";
     const normalizedCurrency = isBDT ? "BDT" : "USD";
@@ -429,6 +430,34 @@ Deno.serve(async (req: Request) => {
       }
     }
 
+    // Reserve the promo slot immediately before creating the Stripe session.
+    // The earlier catalog reads are only advisory and can race with another
+    // checkout; the RPC locks the promo row and counts live reservations.
+    if (!isPack && promo) {
+      const { data: reservationId, error: reservationError } = await supabase.rpc(
+        "reserve_promo_redemption",
+        {
+          p_user_id: userId,
+          p_promo_code_id: promo.id,
+          p_plan_id: plan_id,
+        },
+      );
+      if (reservationError) {
+        console.error("Promo reservation failed:", reservationError.message);
+        return new Response(JSON.stringify({ error: "Promo redemption is temporarily unavailable." }), {
+          status: 503,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      if (typeof reservationId !== "string" || reservationId.length === 0) {
+        return new Response(JSON.stringify({ error: "Promo code is no longer available." }), {
+          status: 409,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      promoReservationId = reservationId;
+    }
+
     // 5. Create Stripe Checkout Session
     const sessionParams: Record<string, string> = {
       mode: isPack ? "payment" : "subscription",
@@ -452,6 +481,7 @@ Deno.serve(async (req: Request) => {
       sessionParams["discounts[0][coupon]"] = promo.stripe_coupon_id;
       sessionParams["metadata[promo_code_id]"] = promo.id;
       sessionParams["metadata[promo_code]"] = normalizedPromoCode;
+      sessionParams["metadata[promo_reservation_id]"] = promoReservationId!;
       sessionParams["subscription_data[metadata][promo_code_id]"] = promo.id;
     }
 
@@ -464,6 +494,10 @@ Deno.serve(async (req: Request) => {
       "/checkout/sessions",
       sessionParams,
     );
+    // The Stripe session now owns the reservation via metadata. Keep the
+    // reservation if the response path fails after Stripe accepts the
+    // request; a transport error can be ambiguous and the expiry webhook (or
+    // the next reservation attempt) will release it safely.
 
     // 6. Return session URL
     return new Response(

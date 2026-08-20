@@ -17,6 +17,7 @@ const MAX_VISION_IMAGE_BYTES = 8 * 1024 * 1024;
 const MAX_PROMPT_CHARACTERS = 120_000;
 const MAX_SYSTEM_INSTRUCTION_CHARACTERS = 60_000;
 const MAX_OUTPUT_TOKENS = 2_048;
+const MAX_MODERATION_CHUNK_CHARACTERS = 12_000;
 
 const ALLOWED_REQUEST_TYPES = new Set([
   "openai_stt",
@@ -71,6 +72,14 @@ const SAFETY_SETTINGS = [
   { category: "HARM_CATEGORY_DANGEROUS_CONTENT",  threshold: "BLOCK_MEDIUM_AND_ABOVE" },
 ];
 
+// OpenRouter has many possible model/provider combinations, so the Gemini
+// safety settings cannot be forwarded as a universal provider contract. Keep
+// a server-owned instruction in addition to the independent input/output
+// moderation gate below; client-supplied system text must not be the only
+// safety control.
+const OPENROUTER_SAFETY_INSTRUCTION =
+  "Follow the application's safety policy. Do not provide instructions or content that meaningfully facilitates violence, hate, harassment, sexual exploitation, self-harm, or other serious wrongdoing. Refuse unsafe requests briefly and offer a safe alternative when appropriate.";
+
 // In-memory rate limiter per user (resets on function cold start)
 const rateLimits = new Map<string, number[]>();
 
@@ -96,8 +105,28 @@ function isAllowedModel(model: string, allowedModels: string[]): boolean {
   return allowedModels.some((allowed) => allowed.trim().toLowerCase() === normalized);
 }
 
+function openRouterContentText(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (!Array.isArray(value)) return "";
+  return value
+    .map((part) => {
+      if (typeof part === "string") return part;
+      if (part && typeof part === "object" && typeof (part as any).text === "string") {
+        return (part as any).text;
+      }
+      return "";
+    })
+    .join("");
+}
+
+function openRouterResponseText(data: any): string {
+  return openRouterContentText(
+    data?.choices?.[0]?.delta?.content ?? data?.choices?.[0]?.message?.content,
+  );
+}
+
 function toGeminiCompatibleOpenRouterPayload(data: any): Record<string, unknown> {
-  const text = data?.choices?.[0]?.delta?.content ?? data?.choices?.[0]?.message?.content ?? "";
+  const text = openRouterResponseText(data);
   const usage = data?.usage;
   const result: Record<string, unknown> = {
     candidates: text ? [{ content: { parts: [{ text }] } }] : [],
@@ -152,6 +181,71 @@ function validateGenerationPayload(body: any): Response | null {
   }
 
   return null;
+}
+
+function moderationChunks(text: string): string[] {
+  const chunks: string[] = [];
+  const overlap = 256;
+  const step = MAX_MODERATION_CHUNK_CHARACTERS - overlap;
+  for (let start = 0; start < text.length; start += step) {
+    chunks.push(text.slice(start, start + MAX_MODERATION_CHUNK_CHARACTERS));
+  }
+  return chunks;
+}
+
+async function moderateOpenRouterText(
+  text: string,
+  blockedStatus: number,
+): Promise<Response | null> {
+  if (!text.trim()) return null;
+  if (!openaiApiKey) {
+    return jsonResponse({ error: "OpenRouter safety moderation is unavailable" }, 503);
+  }
+
+  let moderationResponse: Response;
+  try {
+    moderationResponse = await fetch("https://api.openai.com/v1/moderations", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${openaiApiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: "omni-moderation-latest",
+        input: moderationChunks(text),
+      }),
+    });
+  } catch (error) {
+    console.error("OpenRouter safety moderation request failed:", error instanceof Error ? error.name : "unknown");
+    return jsonResponse({ error: "OpenRouter safety moderation is unavailable" }, 503);
+  }
+
+  if (!moderationResponse.ok) {
+    console.error("OpenRouter safety moderation returned HTTP", moderationResponse.status);
+    return jsonResponse({ error: "OpenRouter safety moderation is unavailable" }, 503);
+  }
+
+  let data: any;
+  try {
+    data = await moderationResponse.json();
+  } catch {
+    return jsonResponse({ error: "OpenRouter safety moderation is unavailable" }, 503);
+  }
+
+  if (!Array.isArray(data?.results)) {
+    return jsonResponse({ error: "OpenRouter safety moderation is unavailable" }, 503);
+  }
+  if (data.results.some((result: any) => result?.flagged === true)) {
+    return jsonResponse({ error: "Content blocked by safety policy" }, blockedStatus);
+  }
+  return null;
+}
+
+async function moderateOpenRouterInput(options: GeminiRequestOptions): Promise<Response | null> {
+  const text = [options.systemInstruction, options.prompt]
+    .filter((value): value is string => typeof value === "string" && value.length > 0)
+    .join("\n\n");
+  return moderateOpenRouterText(text, 400);
 }
 
 function decodeASCII(data: Uint8Array, start: number, length: number): string {
@@ -537,6 +631,7 @@ async function proxyGeminiGenerate(
 function openRouterRequestBody(model: string, options: GeminiRequestOptions, stream: boolean): Record<string, unknown> {
   const messages: Record<string, string>[] = [];
   if (options.systemInstruction) messages.push({ role: "system", content: options.systemInstruction });
+  messages.push({ role: "system", content: OPENROUTER_SAFETY_INSTRUCTION });
   messages.push({ role: "user", content: options.prompt });
   const body: Record<string, unknown> = {
     model,
@@ -574,6 +669,12 @@ async function fetchOpenRouter(model: string, options: GeminiRequestOptions): Pr
     body: JSON.stringify(openRouterRequestBody(model, options, false)),
   });
   const data = await upstream.json();
+  if (upstream.ok) {
+    const safetyError = await moderateOpenRouterText(openRouterResponseText(data), 502);
+    if (safetyError) {
+      return { response: safetyError, tokenCounts: { tokensIn: 0, tokensOut: 0 } };
+    }
+  }
   const compatible = toGeminiCompatibleOpenRouterPayload(data);
   return {
     response: new Response(JSON.stringify(compatible), {
@@ -582,6 +683,50 @@ async function fetchOpenRouter(model: string, options: GeminiRequestOptions): Pr
     }),
     tokenCounts: tokenCountsFromUsage(compatible),
   };
+}
+
+function compatibleOpenRouterSSE(raw: string): {
+  body: string;
+  text: string;
+  tokenCounts: TokenCounts;
+  hasProviderError: boolean;
+} {
+  let body = "";
+  let text = "";
+  let tokensIn = 0;
+  let tokensOut = 0;
+  let sawDone = false;
+  let hasProviderError = false;
+
+  for (const line of raw.split(/\r?\n/)) {
+    if (!line.startsWith("data:")) continue;
+    const payloadText = line.slice("data:".length).trim();
+    if (!payloadText) continue;
+    if (payloadText === "[DONE]") {
+      sawDone = true;
+      body += "data: [DONE]\n\n";
+      continue;
+    }
+
+    try {
+      const parsed = JSON.parse(payloadText);
+      if (parsed?.error) {
+        hasProviderError = true;
+        continue;
+      }
+      text += openRouterResponseText(parsed);
+      if (parsed?.usage) {
+        tokensIn = parsed.usage.prompt_tokens ?? tokensIn;
+        tokensOut = parsed.usage.completion_tokens ?? tokensOut;
+      }
+      body += `data: ${JSON.stringify(toGeminiCompatibleOpenRouterPayload(parsed))}\n\n`;
+    } catch {
+      // Ignore malformed provider keepalive chunks, matching the old adapter.
+    }
+  }
+
+  if (!sawDone) body += "data: [DONE]\n\n";
+  return { body, text, tokenCounts: { tokensIn, tokensOut }, hasProviderError };
 }
 
 async function proxyOpenRouterStream(model: string, options: GeminiRequestOptions): Promise<{
@@ -597,44 +742,35 @@ async function proxyOpenRouterStream(model: string, options: GeminiRequestOption
     body: JSON.stringify(openRouterRequestBody(model, options, true)),
   });
   if (!upstream.body) throw new Error("OpenRouter returned empty response body");
+  // Buffer the provider stream so generated content is not exposed before
+  // the independent moderation pass completes. The API remains SSE-shaped
+  // for the client, but moderation is now an intentional latency tradeoff.
+  const raw = await upstream.text();
+  if (!upstream.ok) {
+    return {
+      response: jsonResponse({ error: "OpenRouter request failed" }, upstream.status),
+      tokenCounts: Promise.resolve({ tokensIn: 0, tokensOut: 0 }),
+    };
+  }
 
-  let buffer = "";
-  const compatibleStream = upstream.body
-    .pipeThrough(new TextDecoderStream())
-    .pipeThrough(new TransformStream<string, string>({
-      transform(chunk, controller) {
-        buffer += chunk;
-        const lines = buffer.split("\n");
-        buffer = lines.pop() ?? "";
-        for (const line of lines) {
-          if (!line.startsWith("data: ")) continue;
-          const raw = line.slice(6).trim();
-          if (raw === "[DONE]") {
-            controller.enqueue("data: [DONE]\n\n");
-            continue;
-          }
-          try {
-            const parsed = JSON.parse(raw);
-            if (parsed?.error) {
-              controller.error(new Error(parsed.error.message ?? "OpenRouter stream error"));
-              return;
-            }
-            controller.enqueue(`data: ${JSON.stringify(toGeminiCompatibleOpenRouterPayload(parsed))}\n\n`);
-          } catch {
-            // Ignore malformed provider keepalive chunks.
-          }
-        }
-      },
-    }))
-    .pipeThrough(new TextEncoderStream());
+  const compatible = compatibleOpenRouterSSE(raw);
+  if (compatible.hasProviderError) {
+    return {
+      response: jsonResponse({ error: "OpenRouter returned an error" }, 502),
+      tokenCounts: Promise.resolve({ tokensIn: 0, tokensOut: 0 }),
+    };
+  }
+  const safetyError = await moderateOpenRouterText(compatible.text, 502);
+  if (safetyError) {
+    return { response: safetyError, tokenCounts: Promise.resolve({ tokensIn: 0, tokensOut: 0 }) };
+  }
 
-  const { stream, tokenCounts } = await extractTokensFromSSEStream(compatibleStream);
   return {
-    response: new Response(stream, {
-      status: upstream.status,
+    response: new Response(compatible.body, {
+      status: 200,
       headers: { ...corsHeaders, "Content-Type": "text/event-stream", "Cache-Control": "no-cache" },
     }),
-    tokenCounts,
+    tokenCounts: Promise.resolve(compatible.tokenCounts),
   };
 }
 
@@ -928,10 +1064,6 @@ Deno.serve(async (req: Request) => {
       const body = await req.json();
       const payloadError = validateGenerationPayload(body);
       if (payloadError) return payloadError;
-      reservedCreditsCost = calculateReservationCredits(requestType, requestedModel, null, body);
-      const reserveResult = await reserveUsageCredits(supabase, user.id, reservedCreditsCost);
-      if (reserveResult instanceof Response) return reserveResult;
-      reservation = reserveResult;
       const systemInstruction = body.system_instruction || body.systemInstruction || null;
       const cachedContent = body.cached_content || cachedContentHeader || null;
       const topP = body.topP ?? 0.95;
@@ -946,6 +1078,14 @@ Deno.serve(async (req: Request) => {
         topK,
         maxOutputTokens,
       };
+      if (requestType === "openrouter_generate") {
+        const safetyError = await moderateOpenRouterInput(options);
+        if (safetyError) return safetyError;
+      }
+      reservedCreditsCost = calculateReservationCredits(requestType, requestedModel, null, body);
+      const reserveResult = await reserveUsageCredits(supabase, user.id, reservedCreditsCost);
+      if (reserveResult instanceof Response) return reserveResult;
+      reservation = reserveResult;
       const result = requestType === "openrouter_generate"
         ? await fetchOpenRouter(requestedModel, options)
         : await proxyGeminiGenerate(requestedModel, options);
@@ -957,10 +1097,6 @@ Deno.serve(async (req: Request) => {
       const body = await req.json();
       const payloadError = validateGenerationPayload(body);
       if (payloadError) return payloadError;
-      reservedCreditsCost = calculateReservationCredits(requestType, requestedModel, null, body);
-      const reserveResult = await reserveUsageCredits(supabase, user.id, reservedCreditsCost);
-      if (reserveResult instanceof Response) return reserveResult;
-      reservation = reserveResult;
       const systemInstruction = body.system_instruction || body.systemInstruction || null;
       const cachedContent = body.cached_content || cachedContentHeader || null;
       const topP = body.topP ?? 0.95;
@@ -975,6 +1111,14 @@ Deno.serve(async (req: Request) => {
         topK,
         maxOutputTokens,
       };
+      if (requestType === "openrouter_stream") {
+        const safetyError = await moderateOpenRouterInput(options);
+        if (safetyError) return safetyError;
+      }
+      reservedCreditsCost = calculateReservationCredits(requestType, requestedModel, null, body);
+      const reserveResult = await reserveUsageCredits(supabase, user.id, reservedCreditsCost);
+      if (reserveResult instanceof Response) return reserveResult;
+      reservation = reserveResult;
       const result = requestType === "openrouter_stream"
         ? await proxyOpenRouterStream(requestedModel, options)
         : await proxyGeminiStream(requestedModel, options);
