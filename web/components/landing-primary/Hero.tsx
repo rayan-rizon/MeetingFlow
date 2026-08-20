@@ -119,7 +119,7 @@ export function Hero() {
                   aria-hidden="true"
                   className="absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/25 to-transparent transition-transform duration-700 group-hover:translate-x-full"
                 />
-                <PrimaryIcon size={17} className="relative z-10" />
+                <PrimaryIcon size={17} className="relative z-10 -mt-0.5 shrink-0" />
                 <span className="relative z-10">
                   Download for {primary.name}
                 </span>

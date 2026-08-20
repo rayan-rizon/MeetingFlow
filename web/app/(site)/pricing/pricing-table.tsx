@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Check, ChevronDown, MapPin, Minus, Sparkles } from "lucide-react";
+import { motion } from "framer-motion";
+import { Check, ChevronDown, Sparkles } from "lucide-react";
 import {
   ALL_PLAN_COPY,
   PRICING_FAQ,
@@ -58,42 +59,57 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
         <div
           role="radiogroup"
           aria-label="Billing interval"
-          className="inline-flex rounded-full border border-hairline bg-white/[0.03] p-1"
+          className="relative inline-flex items-center rounded-full border border-white/[0.08] bg-surface-sunken p-1 shadow-[0_2px_12px_rgba(0,0,0,0.6)]"
         >
-          {(["monthly", "annual"] as const).map((option) => (
-            <button
-              key={option}
-              type="button"
-              role="radio"
-              aria-checked={billing === option}
-              onClick={() => setBilling(option)}
-              className={cn(
-                "rounded-full px-5 py-2 text-[13px] font-semibold capitalize transition-colors",
-                billing === option
-                  ? "bg-brand-400 text-brand-fg"
-                  : "text-ink-secondary hover:text-ink",
-              )}
-            >
-              {option}
-              {option === "annual" ? (
-                <span className="ml-1.5 font-mono text-[10px] opacity-80">
-                  −20%
-                </span>
-              ) : null}
-            </button>
-          ))}
+          {(["monthly", "annual"] as const).map((option) => {
+            const isSelected = billing === option;
+            return (
+              <button
+                key={option}
+                type="button"
+                role="radio"
+                aria-checked={isSelected}
+                onClick={() => setBilling(option)}
+                className={cn(
+                  "relative z-10 flex items-center justify-center gap-2 rounded-full px-5 py-2 text-[13px] font-semibold capitalize transition-colors duration-200 cursor-pointer select-none",
+                  isSelected
+                    ? "text-brand-fg font-bold"
+                    : "text-ink-secondary hover:text-ink",
+                )}
+              >
+                {isSelected && (
+                  <motion.div
+                    layoutId="activeBillingPill"
+                    className="absolute inset-0 rounded-full bg-brand-400 shadow-[0_2px_14px_rgba(255,194,0,0.35)]"
+                    transition={{
+                      type: "spring",
+                      stiffness: 500,
+                      damping: 35,
+                      mass: 0.8,
+                    }}
+                  />
+                )}
+                <span className="relative z-10">{option}</span>
+                {option === "annual" ? (
+                  <span
+                    className={cn(
+                      "relative z-10 inline-flex items-center rounded-full px-2.5 py-0.5 font-mono text-[10.5px] font-bold tracking-tight transition-all duration-200",
+                      isSelected
+                        ? "bg-black text-brand-400 shadow-[0_1px_4px_rgba(0,0,0,0.3)] ring-1 ring-black/20"
+                        : "bg-brand-400/15 text-brand-300 ring-1 ring-brand-400/35 shadow-[0_0_12px_rgba(255,194,0,0.18)]",
+                    )}
+                  >
+                    −20%
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
         </div>
-
-        {currency === "BDT" ? (
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-hairline bg-white/[0.03] px-3.5 py-2 font-mono text-[12px] font-semibold text-ink-secondary">
-            <MapPin className="size-3.5 text-brand-400" />
-            Bangladesh pricing preview · BDT
-          </span>
-        ) : null}
       </div>
 
       {/* ── Plan cards ──────────────────────────────────────────────────── */}
-      <div className="mx-auto mt-12 grid max-w-content gap-5 px-6 md:px-10 lg:grid-cols-4">
+      <div className="mx-auto mt-10 grid max-w-[1360px] gap-4.5 px-4 md:px-6 lg:grid-cols-4">
         {plans.map((plan) => {
           const base = currency === "BDT" ? plan.bdtCents : plan.usdCents;
           const shown =
@@ -101,89 +117,97 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
           const free = plan.usdCents === 0;
           const credits = currency === "BDT" ? plan.bdtCredits : plan.usdCredits;
           const assistedMinutes = credits < 0 ? null : Math.max(1, Math.floor(credits / 17));
+          const includedFeatures = plan.features.filter((f) => f.included);
 
           return (
             <article
               key={plan.id}
               className={cn(
-                "relative flex flex-col rounded-2xl border p-6 transition-colors duration-300",
+                "relative flex flex-col justify-between rounded-2xl p-5 md:p-5.5 transition-all duration-300 backdrop-blur-md",
                 plan.featured
-                  ? "border-brand-400/40 bg-brand-400/[0.06] shadow-glow-brand lg:-mt-4 lg:mb-4"
-                  : "border-hairline-subtle bg-white/[0.02] hover:border-hairline",
+                  ? "border border-brand-400/35 bg-gradient-to-b from-brand-400/[0.06] via-[#100f0c]/90 to-[#0c0d12]/90 shadow-[0_4px_24px_rgba(255,194,0,0.12)]"
+                  : "border border-white/[0.08] bg-[#0c0d12]/80 hover:border-white/[0.14] hover:bg-[#111218]/90 shadow-card",
               )}
             >
-              {plan.badge ? (
-                <span className="absolute -top-3 left-6 z-10">
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-400/40 bg-surface-base px-3 py-1 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-brand-300 shadow-[0_4px_12px_rgba(0,0,0,0.8)] ring-1 ring-brand-400/20">
-                    <span className="size-1.5 rounded-full bg-brand-400 animate-pulse" />
-                    {plan.badge}
-                  </span>
-                </span>
-              ) : null}
-
-              <h3 className="font-display text-lg font-bold text-ink">
-                {plan.name}
-              </h3>
-              <p className="mt-2 min-h-12 text-[13px] leading-relaxed text-ink-tertiary">
-                {plan.tagline}
-              </p>
-
-              <p className="mt-5 flex items-baseline gap-1.5">
-                <span className="tabular text-4xl font-bold text-ink">
-                  {formatMoney(shown, currency)}
-                </span>
-                {!free ? (
-                  <span className="text-[13px] text-ink-tertiary">/ mo</span>
+              <div>
+                {plan.badge ? (
+                  <div className="absolute -top-3 left-1/2 -translate-x-1/2 z-10 whitespace-nowrap pointer-events-none">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-400/35 bg-[#0d0d12] px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-brand-300 shadow-[0_2px_8px_rgba(0,0,0,0.8)] whitespace-nowrap">
+                      <span className="size-1.5 shrink-0 rounded-full bg-brand-400 shadow-[0_0_6px_#ffc200] animate-pulse" />
+                      <span>{plan.badge}</span>
+                    </span>
+                  </div>
                 ) : null}
-              </p>
-              <p className="mt-1 h-4 text-xs text-ink-faint">
-                {free
-                  ? "No card required"
-                  : billing === "annual"
-                    ? `${formatMoney(shown * 12, currency)} billed yearly`
-                    : "Billed monthly"}
-              </p>
 
-              <dl className="mt-5 grid grid-cols-2 gap-3 rounded-xl border border-hairline-subtle bg-white/[0.02] p-3">
-                <div>
-                  <dt className="mf-eyebrow">Cost credits</dt>
-                  <dd className="tabular mt-1 text-[15px] font-semibold text-ink">
-                    {credits < 0 ? "∞" : credits.toLocaleString()}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="mf-eyebrow">Typical use</dt>
-                  <dd className="tabular mt-1 text-[15px] font-semibold text-ink">
-                    {assistedMinutes === null ? "Flexible" : `~${assistedMinutes}`}
-                    <span className="ml-1 font-sans text-xs font-normal text-ink-tertiary">
-                      {assistedMinutes === null ? "" : " min"}
+                {/* Plan Title & Tagline */}
+                <h3 className="font-display text-lg font-bold text-white">
+                  {plan.name}
+                </h3>
+
+                <p className="mt-1.5 min-h-[34px] text-[12.5px] leading-snug text-ink-secondary">
+                  {plan.tagline}
+                </p>
+
+                {/* Price Display */}
+                <div className="mt-3.5 border-t border-white/[0.06] pt-3.5">
+                  <div className="flex items-baseline gap-1.5">
+                    <span className="tabular text-3xl lg:text-[2.2rem] font-extrabold text-white tracking-tight">
+                      {formatMoney(shown, currency)}
                     </span>
-                  </dd>
+                    {!free ? (
+                      <span className="text-[12.5px] font-medium text-ink-tertiary">/ mo</span>
+                    ) : null}
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-ink-tertiary">
+                    {free
+                      ? "Free forever · No card required"
+                      : billing === "annual"
+                        ? `${formatMoney(shown * 12, currency)} billed yearly`
+                        : "Billed monthly"}
+                  </p>
                 </div>
-              </dl>
 
-              <ul className="mt-5 flex-1 space-y-2.5">
-                {plan.features.map((feature) => (
-                  <li
-                    key={feature.label}
-                    className="flex items-start gap-2.5 text-[13px]"
-                  >
-                    {feature.included ? (
-                      <Check className="mt-0.5 size-3.5 shrink-0 text-brand-400" />
-                    ) : (
-                      <Minus className="mt-0.5 size-3.5 shrink-0 text-ink-faint" />
-                    )}
-                    <span
-                      className={
-                        feature.included ? "text-ink-secondary" : "text-ink-faint"
-                      }
-                    >
-                      {feature.label}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+                {/* Unified Allowance Banner */}
+                <div className="mt-3.5 flex items-center justify-between rounded-xl border border-white/[0.06] bg-white/[0.025] px-3 py-2">
+                  <div>
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-tertiary">
+                      Credits
+                    </p>
+                    <p className="tabular mt-0.5 font-mono text-[13px] font-bold text-white">
+                      {credits < 0 ? "Unlimited" : credits.toLocaleString()}
+                    </p>
+                  </div>
+                  <div className="h-5 w-px bg-white/[0.08]" />
+                  <div className="text-right">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-tertiary">
+                      Typical Use
+                    </p>
+                    <p className="tabular mt-0.5 font-mono text-[13px] font-bold text-white">
+                      {assistedMinutes === null ? "Flexible" : `~${assistedMinutes} min`}
+                    </p>
+                  </div>
+                </div>
 
+                {/* Feature Bullet List */}
+                <div className="mt-4 border-t border-white/[0.06] pt-3.5">
+                  <p className="text-[10.5px] font-semibold uppercase tracking-wider text-ink-tertiary">
+                    Included
+                  </p>
+                  <ul className="mt-2.5 space-y-2">
+                    {includedFeatures.map((feature) => (
+                      <li
+                        key={feature.label}
+                        className="flex items-start gap-2 text-[12.5px] leading-snug text-ink-secondary"
+                      >
+                        <Check className="mt-0.5 size-3.5 shrink-0 text-brand-400" />
+                        <span>{feature.label}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+
+              {/* Action Button */}
               <Link
                 href={
                   free
@@ -191,10 +215,10 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
                     : `/sign-in?next=/dashboard/billing&plan=${plan.id}`
                 }
                 className={cn(
-                  "mt-6 inline-flex h-11 items-center justify-center rounded-xl text-[13px] font-bold transition-colors",
+                  "mt-6 inline-flex h-10 w-full items-center justify-center rounded-xl text-[13px] font-bold transition-all duration-200 cursor-pointer",
                   plan.featured
-                    ? "bg-brand-400 text-brand-fg hover:bg-brand-300"
-                    : "border border-hairline bg-white/[0.05] text-ink hover:bg-white/[0.1]",
+                    ? "bg-brand-400 text-brand-fg shadow-[0_2px_12px_rgba(255,194,0,0.25)] hover:bg-brand-300 hover:scale-[1.01] active:scale-[0.99]"
+                    : "border border-white/[0.1] bg-white/[0.04] text-white hover:bg-white/[0.09] hover:border-white/[0.2] hover:scale-[1.01] active:scale-[0.99]",
                 )}
               >
                 {plan.cta}

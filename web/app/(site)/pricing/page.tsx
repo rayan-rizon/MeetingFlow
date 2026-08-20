@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { ArrowRight } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { PRICING_FAQ } from "@/lib/plans";
 import { PricingTable, type DbPlan } from "./pricing-table";
+import { CTASection } from "@/components/landing-primary/CTASection";
 
 export const metadata: Metadata = {
   title: "Pricing",
@@ -63,24 +62,17 @@ export default async function PricingPage() {
 
       <PricingTable dbPlans={(data ?? []) as DbPlan[]} />
 
-      <section className="mx-auto my-24 max-w-content px-6 md:px-10">
-        <div className="flex flex-col items-center gap-5 rounded-4xl border border-hairline bg-white/[0.02] px-8 py-14 text-center">
-          <h2 className="font-display text-2xl font-bold text-ink">
-            Try it on a real meeting first
-          </h2>
-          <p className="max-w-md text-[13px] leading-relaxed text-ink-tertiary">
-            The free tier is enough to run a couple of full sessions. Judge it on
-            your own call, not on a demo video.
-          </p>
-          <Link
-            href="/download"
-            className="mt-2 inline-flex h-11 items-center gap-2 rounded-full bg-brand-400 px-6 text-[13px] font-bold text-brand-fg transition-colors hover:bg-brand-300"
-          >
-            Download Meeting Flow
-            <ArrowRight className="size-4" />
-          </Link>
-        </div>
-      </section>
+      <CTASection
+        badge="Try it first"
+        title={
+          <>
+            Try it on a{" "}
+            <span className="text-gradient-brand">real meeting first.</span>
+          </>
+        }
+        description="The free tier is enough to run a couple of full sessions. Judge it on your own call, not on a demo video."
+        showCompareLink={false}
+      />
     </>
   );
 }

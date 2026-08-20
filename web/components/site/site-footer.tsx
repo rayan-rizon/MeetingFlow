@@ -1,10 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, ChevronRight, Download, Radio, Shield, Sparkles } from "lucide-react";
+import { ArrowRight, Sparkles } from "lucide-react";
 import { BrandLogo } from "@/components/brand-logo";
-import { AppleIcon, WindowsIcon } from "@/components/ui/platform-icons";
-import { StatusPill } from "@/components/ui/primitives";
+import { AppleIcon } from "@/components/ui/platform-icons";
 import { getPrimaryDownloadHref } from "@/lib/downloads";
 import { cn } from "@/lib/utils";
 
@@ -242,18 +241,21 @@ export function SiteFooter() {
           </div>
         </div>
 
-        {/* ── Large Unified Watermark ────────────────────────────────────── */}
+        {/* ── Large Unified Watermark with Dark Glowing Breathing Motion ── */}
         <div
           aria-hidden="true"
-          className="pointer-events-none mt-8 mb-1 flex select-none items-center justify-center overflow-hidden"
+          className="pointer-events-none mt-2 mb-0 flex select-none items-center justify-center overflow-hidden"
         >
-          <span className="font-display text-[clamp(3.2rem,12.5vw,9.5rem)] font-black tracking-[-0.04em] bg-gradient-to-b from-white/[0.07] via-white/[0.04] to-transparent bg-clip-text text-transparent leading-none whitespace-nowrap">
+          {/* Subtle dark watermark typography with slow breathing dark glow */}
+          <span
+            className="relative font-display text-[clamp(3.2rem,12.5vw,9.5rem)] font-black tracking-[-0.04em] bg-gradient-to-b from-white/[0.12] via-white/[0.05] to-transparent bg-clip-text text-transparent leading-none whitespace-nowrap will-change-transform motion-safe:animate-glow-breathe"
+          >
             MEETING FLOW
           </span>
         </div>
 
         {/* ── Bottom Bar ─────────────────────────────────────────────────── */}
-        <div className="flex flex-col items-center justify-between gap-3 border-t border-white/[0.06] pt-4 sm:flex-row">
+        <div className="flex flex-col items-center justify-between gap-3 border-t border-white/[0.06] pt-3 sm:flex-row">
           <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-center sm:text-left">
             <p className="text-[12px] text-ink-tertiary">
               © {year} Meeting Flow, Inc. All rights reserved.
@@ -272,12 +274,6 @@ export function SiteFooter() {
                 Security
               </Link>
             </div>
-          </div>
-
-          <div className="flex items-center gap-2.5">
-            <StatusPill tone="ok" pulse>
-              All systems operational
-            </StatusPill>
           </div>
         </div>
       </div>
