@@ -12,6 +12,19 @@ struct CodePanelView: View {
     @AppStorage("codePanelHeight") private var codePanelHeight: Double = 420
     @State private var isResizeHovered = false
 
+    /// Height of the screen tab's content, and of the box it has to fit in.
+    ///
+    /// Needed because the panel shares vertical space with the transcript: with
+    /// the transcript open the panel compresses, and the Ask and Watch callouts
+    /// — the two most useful lines — end up below the fold. The content still
+    /// scrolls, but nothing on screen said so, so they read as missing.
+    @State private var screenContentHeight: CGFloat = 0
+    @State private var screenViewportHeight: CGFloat = 0
+
+    private var screenTabOverflows: Bool {
+        screenViewportHeight > 0 && screenContentHeight > screenViewportHeight + 1
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             // Drag-to-resize handle
@@ -28,8 +41,8 @@ struct CodePanelView: View {
             // panel doesn't render as a large mostly-empty box.
             Group {
                 switch viewModel.selectedTab {
-                case .problem:
-                    problemTab
+                case .screen:
+                    screenTab
                 case .solution:
                     solutionTab
                 }
@@ -39,11 +52,27 @@ struct CodePanelView: View {
                    maxHeight: hasScrollableContent ? codePanelHeight : 260)
         }
         .background(Material.ultraThinMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
         .overlay(
-            RoundedRectangle(cornerRadius: 10)
-                .stroke(Color.primary.opacity(0.08), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 14)
+                .strokeBorder(Color.adaptiveStroke, lineWidth: 1)
         )
+        // A hairline of the kind's colour along the top edge. It is the only
+        // always-visible signal of what the panel is currently about, and it
+        // survives the panel being scrolled or compressed.
+        .overlay(alignment: .top) {
+            if let kind = viewModel.screenAnalysis?.kind {
+                LinearGradient(
+                    colors: [.clear, kind.accent.opacity(0.9), kind.accent.opacity(0.35), .clear],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+                .frame(height: 1.5)
+                .allowsHitTesting(false)
+            }
+        }
+        .shadow(color: .black.opacity(0.22), radius: 18, y: 6)
+        .animation(.easeInOut(duration: 0.25), value: viewModel.screenAnalysis?.kind)
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 
@@ -54,8 +83,8 @@ struct CodePanelView: View {
     /// transient/empty states stay compact, real content gets the resizable area.
     private var hasScrollableContent: Bool {
         switch viewModel.selectedTab {
-        case .problem:
-            return viewModel.analysisResult?.containsCode == true
+        case .screen:
+            return viewModel.screenAnalysis?.hasInsight == true
         case .solution:
             return viewModel.solution != nil
         }
@@ -92,137 +121,409 @@ struct CodePanelView: View {
 
     private var codeHeader: some View {
         HStack(spacing: 8) {
-            // Problem type badge
-            if let result = viewModel.analysisResult {
-                HStack(spacing: 4) {
-                    Image(systemName: result.problemType.icon)
-                        .font(.system(size: 9, weight: .bold))
-                    Text(result.problemType.displayName)
-                        .font(.system(size: 9, weight: .semibold, design: .rounded))
-                }
-                .foregroundStyle(.cyan)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 3)
-                .background(Color.cyan.opacity(0.12))
-                .clipShape(Capsule())
-            }
-
-            // Language badge
-            if let lang = viewModel.analysisResult?.language, !lang.isEmpty {
-                Text(lang.capitalized)
-                    .font(.system(size: 9, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(.brandOrange)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
-                    .background(Color.brandOrange.opacity(0.12))
-                    .clipShape(Capsule())
-            }
-
-            Spacer()
-
-            // Tab picker
-            HStack(spacing: 2) {
-                ForEach(ScreenCaptureViewModel.CodeTab.allCases, id: \.self) { tab in
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.15)) {
-                            viewModel.selectedTab = tab
+            // Tabs sit first because they are the only control here that
+            // changes what you are looking at. A single-tab picker is not a
+            // choice, so it is hidden rather than shown permanently selected.
+            if viewModel.visibleTabs.count > 1 {
+                HStack(spacing: 2) {
+                    ForEach(viewModel.visibleTabs, id: \.self) { tab in
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.18)) {
+                                viewModel.selectedTab = tab
+                            }
+                        } label: {
+                            Text(tab.rawValue)
+                                .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                                .foregroundStyle(viewModel.selectedTab == tab ? Color.primary : .secondary)
+                                .padding(.horizontal, 11)
+                                .padding(.vertical, 4.5)
+                                .background {
+                                    if viewModel.selectedTab == tab {
+                                        Capsule().fill(Color.adaptiveHighlight)
+                                            .overlay(Capsule().strokeBorder(Color.adaptiveStroke, lineWidth: 0.5))
+                                    }
+                                }
                         }
-                    } label: {
-                        Text(tab.rawValue)
-                            .font(.system(size: 10, weight: viewModel.selectedTab == tab ? .bold : .medium, design: .rounded))
-                            .foregroundStyle(viewModel.selectedTab == tab ? .white : .secondary)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 4)
-                            .background(viewModel.selectedTab == tab ? Color.cyan.opacity(0.35) : Color.clear)
-                            .clipShape(Capsule())
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
+                .padding(2)
+                .background(Capsule().fill(Color.primary.opacity(0.05)))
             }
-            .padding(2)
-            .background(Color.primary.opacity(0.06))
-            .clipShape(Capsule())
 
-            // Status indicator
+            Spacer(minLength: 8)
+
             if !viewModel.captureStatus.isEmpty {
                 Text(viewModel.captureStatus)
-                    .font(.system(size: 9, weight: .semibold, design: .rounded))
+                    .font(.system(size: 9.5, weight: .semibold, design: .rounded))
                     .foregroundStyle(.secondary)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
-                    .background(Color.primary.opacity(0.06))
-                    .clipShape(Capsule())
-                    .transition(.opacity)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3.5)
+                    .background(Capsule().fill(Color.primary.opacity(0.06)))
+                    .transition(.opacity.combined(with: .scale(scale: 0.94)))
             }
 
-            // Regenerate button (solution tab only)
             if viewModel.selectedTab == .solution, viewModel.solution != nil {
-                Button {
-                    viewModel.regenerateSolution()
-                } label: {
-                    Image(systemName: "arrow.trianglehead.2.counterclockwise")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
-                .help("Regenerate solution")
+                headerIconButton(
+                    systemName: "arrow.trianglehead.2.counterclockwise",
+                    help: "Regenerate solution",
+                    action: viewModel.regenerateSolution
+                )
             }
 
-            // Dismiss
-            Button {
-                withAnimation(.easeInOut(duration: 0.2)) {
-                    viewModel.dismiss()
-                }
-            } label: {
-                HStack(spacing: 4) {
-                    Text("Close")
-                        .font(.system(size: 9, weight: .bold))
-                    Image(systemName: "xmark")
-                        .font(.system(size: 9, weight: .bold))
-                }
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(Color.primary.opacity(0.06))
-                .clipShape(Capsule())
+            headerIconButton(systemName: "xmark", help: "Close capture panel") {
+                withAnimation(.easeInOut(duration: 0.2)) { viewModel.dismiss() }
             }
-            .buttonStyle(.plain)
-            .help("Close code panel")
         }
-        .padding(.horizontal, 12)
-        .padding(.top, 0)
-        .padding(.bottom, 4)
+        .animation(.easeInOut(duration: 0.18), value: viewModel.captureStatus)
+        .padding(.horizontal, 14)
+        .padding(.bottom, 6)
     }
 
-    // MARK: - Problem Tab
+    /// Uniform circular control for the header, so Close and Regenerate stop
+    /// being two differently-shaped affordances sitting next to each other.
+    private func headerIconButton(
+        systemName: String,
+        help: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 9, weight: .bold))
+                .foregroundStyle(.secondary)
+                .frame(width: 21, height: 21)
+                .background(Circle().fill(Color.primary.opacity(0.06)))
+        }
+        .buttonStyle(.plain)
+        .help(help)
+    }
 
-    private var problemTab: some View {
+    // MARK: - Screen Tab
+
+    /// What was read off the shared window, whatever kind of window it was.
+    private var screenTab: some View {
         ScrollView(.vertical, showsIndicators: true) {
             VStack(alignment: .leading, spacing: 12) {
                 if viewModel.isCapturing {
                     capturingView
                 } else if viewModel.isAnalyzing {
                     analyzingView
-                } else if let result = viewModel.analysisResult {
-                    if result.containsCode {
-                        problemDetailsView(result: result)
+                } else if let analysis = viewModel.screenAnalysis {
+                    if analysis.kind == .code, analysis.code.containsCode {
+                        // A coding problem still gets the code-shaped treatment;
+                        // the insight fields sit above it.
+                        VStack(alignment: .leading, spacing: 12) {
+                            insightView(analysis)
+                            problemDetailsView(result: analysis.code)
+                        }
+                    } else if analysis.hasInsight {
+                        insightView(analysis)
                     } else {
-                        noCodeFoundView
+                        unreadableScreenView
                     }
                 } else if viewModel.errorMessage != nil {
                     errorMessageView
                 } else if viewModel.captureThumbnail != nil {
                     // Capture finished but analysis hasn't flipped on yet — keep the
-                    // analyzing state instead of flashing the empty "No Code Found".
+                    // analyzing state instead of flashing an empty state.
                     analyzingView
                 } else {
-                    emptyStateView(icon: "doc.text.magnifyingglass", title: "No Code Found", message: "Take a screenshot to begin.")
+                    emptyStateView(icon: "doc.text.magnifyingglass", title: "Nothing Captured", message: "Capture a window to read it.")
                 }
             }
-            .padding(.horizontal, 14)
-            .padding(.top, 4)
-            .padding(.bottom, 12)
+            .padding(.horizontal, 16)
+            .padding(.top, 6)
+            .padding(.bottom, 14)
+            .background(
+                GeometryReader { proxy in
+                    Color.clear.preference(key: ScreenTabContentHeightKey.self, value: proxy.size.height)
+                }
+            )
         }
+        .background(
+            GeometryReader { proxy in
+                Color.clear.preference(key: ScreenTabViewportHeightKey.self, value: proxy.size.height)
+            }
+        )
+        .onPreferenceChange(ScreenTabContentHeightKey.self) { screenContentHeight = $0 }
+        .onPreferenceChange(ScreenTabViewportHeightKey.self) { screenViewportHeight = $0 }
+        .overlay(alignment: .bottom) {
+            if screenTabOverflows { moreBelowCue }
+        }
+    }
+
+    /// Fade plus chevron along the bottom edge when the reading runs past the
+    /// visible area. Shown only when the content actually overflows — a
+    /// permanent fade would claim there is more to read when there is not.
+    private var moreBelowCue: some View {
+        VStack(spacing: 0) {
+            LinearGradient(
+                colors: [Color.clear, Color.black.opacity(0.28)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: 22)
+            .allowsHitTesting(false)
+
+            Image(systemName: "chevron.compact.down")
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(.secondary)
+                .padding(.bottom, 2)
+                .allowsHitTesting(false)
+        }
+        .transition(.opacity)
+    }
+
+    // MARK: - Insight
+
+    /// The kind-agnostic reading: headline, the facts, the question to ask, the risk.
+    ///
+    /// Ordered by what a person mid-meeting needs first. The headline is the
+    /// hero — it is the one line worth reading if you only get one — so it runs
+    /// full width at the top. The screenshot is demoted to a small proof chip:
+    /// it matters that you can confirm *which* window was read, not that you can
+    /// read the window again from a thumbnail.
+    private func insightView(_ analysis: ScreenAnalysis) -> some View {
+        let accent = analysis.kind.accent
+
+        return VStack(alignment: .leading, spacing: 14) {
+            sourceRow(analysis, accent: accent)
+
+            if !analysis.headline.isEmpty {
+                Text(analysis.headline)
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.primary)
+                    .lineSpacing(3.5)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            if !analysis.keyPoints.isEmpty {
+                VStack(alignment: .leading, spacing: 9) {
+                    ForEach(Array(analysis.keyPoints.enumerated()), id: \.offset) { _, point in
+                        factRow(point, accent: accent)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            if !analysis.ask.isEmpty {
+                insightCallout(
+                    icon: "questionmark.bubble.fill",
+                    label: "Ask",
+                    text: analysis.ask,
+                    tint: accent,
+                    copyable: true
+                )
+            }
+
+            if !analysis.watchOut.isEmpty {
+                insightCallout(
+                    icon: "exclamationmark.triangle.fill",
+                    label: "Watch",
+                    text: analysis.watchOut,
+                    tint: .brandOrange,
+                    copyable: false
+                )
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Kind badge on the left, the window that was read on the right.
+    ///
+    /// Naming the source window matters more than it looks: the panel is
+    /// answering questions about something off to the side of the screen, and
+    /// "which window is this about" was previously unanswerable from the panel.
+    private func sourceRow(_ analysis: ScreenAnalysis, accent: Color) -> some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: analysis.kind == .code ? analysis.code.problemType.icon : analysis.kind.icon)
+                    .font(.system(size: 9.5, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 18, height: 18)
+                    .background(RoundedRectangle(cornerRadius: 5.5).fill(analysis.kind.accentGradient))
+                    .shadow(color: accent.opacity(0.45), radius: 4, y: 1)
+
+                Text(analysis.kind == .code ? analysis.code.problemType.displayName : analysis.kind.displayName)
+                    .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                    .foregroundStyle(accent)
+
+                if analysis.kind == .code, !analysis.code.language.isEmpty {
+                    Text(analysis.code.language.capitalized)
+                        .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1.5)
+                        .background(Capsule().fill(Color.primary.opacity(0.07)))
+                }
+            }
+
+            Spacer(minLength: 8)
+
+            if let target = viewModel.selectedTarget {
+                Text(target.displayName)
+                    .font(.system(size: 9.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .frame(maxWidth: 130, alignment: .trailing)
+            }
+
+            if let thumbnail = viewModel.captureThumbnail {
+                Image(nsImage: thumbnail)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: 40, height: 26)
+                    .clipShape(RoundedRectangle(cornerRadius: 5))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 5)
+                            .strokeBorder(Color.adaptiveStroke, lineWidth: 0.5)
+                    )
+                    .help("The window that was read")
+            }
+        }
+    }
+
+    /// One fact, marked with an accent rail rather than a bullet dot.
+    ///
+    /// A 4pt dot next to an 11pt line was invisible against the panel's
+    /// material; a full-height rail also shows where a wrapped fact begins and
+    /// ends, which the dot could not.
+    private func factRow(_ text: String, accent: Color) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Capsule()
+                .fill(accent.opacity(0.55))
+                .frame(width: 2.5)
+
+            Text(text)
+                .font(.system(size: 12.5))
+                .foregroundStyle(.primary.opacity(0.92))
+                .lineSpacing(3.5)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Spacer(minLength: 0)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// A labelled callout. `Ask` is copyable because the user may want to paste
+    /// it into chat rather than say it.
+    private func insightCallout(
+        icon: String,
+        label: String,
+        text: String,
+        tint: Color,
+        copyable: Bool
+    ) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: icon)
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(tint)
+                .frame(width: 22, height: 22)
+                .background(Circle().fill(tint.opacity(0.16)))
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(label.uppercased())
+                    .font(.system(size: 8.5, weight: .black, design: .rounded))
+                    .tracking(1.1)
+                    .foregroundStyle(tint)
+
+                Text(text)
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(.primary.opacity(0.95))
+                    .lineSpacing(3.5)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.top, 1)
+
+            Spacer(minLength: 0)
+
+            if copyable {
+                copyButton(text: text, copied: $copiedProblem)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(tint.opacity(0.10))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12)
+                        .strokeBorder(tint.opacity(0.22), lineWidth: 0.75)
+                )
+        )
+    }
+
+    /// Shown when the model returned nothing usable about the window.
+    ///
+    /// Deliberately distinct from the "context saved" success state: a screen
+    /// that could not be read must not look like one that was understood.
+    private var unreadableScreenView: some View {
+        VStack(spacing: 12) {
+            HStack(alignment: .top, spacing: 12) {
+                if let thumbnail = viewModel.captureThumbnail {
+                    Image(nsImage: thumbnail)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(maxHeight: 96)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .opacity(0.7)
+                }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "eye.slash")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                        Text("Couldn't read that window")
+                            .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    }
+
+                    Text("Nothing legible was on screen. Try the window that has the content, or bring it to the front first.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    HStack(spacing: 8) {
+                        Button {
+                            viewModel.presentTargetPicker()
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "macwindow")
+                                Text("Pick window")
+                            }
+                            .font(.system(size: 10, weight: .semibold, design: .rounded))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(Color.cyan.opacity(0.15))
+                            .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            viewModel.captureAndAnalyze()
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "camera")
+                                Text("Recapture")
+                            }
+                            .font(.system(size: 10, weight: .semibold, design: .rounded))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(Color.primary.opacity(0.06))
+                            .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.top, 2)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 130, alignment: .top)
+        .padding(.vertical, 12)
     }
 
     // MARK: - Solution Tab
@@ -234,18 +535,20 @@ struct CodePanelView: View {
                     solutionDetailsView(sol: sol)
                 } else if viewModel.isSolving {
                     loadingView(text: "Generating solution...")
-                } else if let result = viewModel.analysisResult {
-                     if result.containsCode {
+                } else if let analysis = viewModel.screenAnalysis {
+                     if analysis.warrantsSolutionCall {
                          loadingView(text: "Starting generation...")
                      } else {
-                         noCodeFoundView
+                         // The tab is not offered in this case; this only renders
+                         // during the brief window before `visibleTabs` updates.
+                         emptyStateView(icon: "lightbulb.slash", title: "Nothing to Solve", message: "This screen doesn't pose a problem.")
                      }
                 } else if viewModel.errorMessage != nil {
                      // Must be checked before the in-flight branch below.
                      // `captureThumbnail` is not cleared when analysis fails, so
                      // testing it first left this tab on a permanent
                      // "Waiting for analysis…" spinner with the real error
-                     // sitting one tab away. `problemTab` already ordered these
+                     // sitting one tab away. `screenTab` already ordered these
                      // correctly; the two tabs simply disagreed.
                      errorMessageView
                 } else if viewModel.isCapturing || viewModel.isAnalyzing || viewModel.captureThumbnail != nil {
@@ -290,18 +593,9 @@ struct CodePanelView: View {
     }
 
     private var analyzingView: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 16) {
             if let thumbnail = viewModel.captureThumbnail {
-                Image(nsImage: thumbnail)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(maxHeight: 140)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8)
-                            .stroke(Color.primary.opacity(0.1), lineWidth: 1)
-                    )
-                    .shadow(color: .black.opacity(0.15), radius: 8, y: 4)
+                ScanningThumbnail(image: thumbnail)
             } else {
                 ZStack {
                     Circle()
@@ -313,102 +607,14 @@ struct CodePanelView: View {
                 }
             }
 
-            HStack(spacing: 8) {
-                ProgressView()
-                    .scaleEffect(0.6)
-                Text("Analyzing capture…")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.secondary)
-            }
+            // No spinner. The scan sweeping the capture already says work is
+            // happening, and says it about the thing being worked on.
+            Text("Reading your screen…")
+                .font(.system(size: 12, weight: .medium, design: .rounded))
+                .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, minHeight: 150)
-        .padding(.vertical, 14)
-    }
-
-    private var noCodeFoundView: some View {
-        VStack(spacing: 12) {
-            HStack(alignment: .top, spacing: 12) {
-                if let thumbnail = viewModel.captureThumbnail {
-                    Image(nsImage: thumbnail)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(maxHeight: 110)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
-                        .opacity(0.85)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 8)
-                                .stroke(Color.primary.opacity(0.1), lineWidth: 1)
-                        )
-                }
-
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 13))
-                            .foregroundStyle(.green)
-                        Text("Screen Context Saved")
-                            .font(.system(size: 12, weight: .semibold, design: .rounded))
-                            .foregroundStyle(.primary)
-                    }
-
-                    Text("No coding problem detected. The AI will use this context in its next answers.")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    // What the AI actually saw — so "saved context" isn't a black box.
-                    if !viewModel.screenContext.isEmpty {
-                        Text(viewModel.screenContext)
-                            .font(.system(size: 11))
-                            .foregroundStyle(.primary.opacity(0.8))
-                            .lineSpacing(3)
-                            .lineLimit(4)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 8)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Color.primary.opacity(0.05))
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
-                    }
-
-                    HStack(spacing: 8) {
-                        Button {
-                            viewModel.captureAndAnalyze()
-                        } label: {
-                            HStack(spacing: 4) {
-                                Image(systemName: "camera")
-                                Text("Recapture")
-                            }
-                            .font(.system(size: 10, weight: .semibold, design: .rounded))
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(Color.cyan.opacity(0.15))
-                            .clipShape(Capsule())
-                        }
-                        .buttonStyle(.plain)
-
-                        Button {
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                viewModel.dismiss()
-                            }
-                        } label: {
-                            Text("Close")
-                                .font(.system(size: 10, weight: .semibold, design: .rounded))
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 5)
-                                .background(Color.primary.opacity(0.06))
-                                .clipShape(Capsule())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    .padding(.top, 2)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
-        .frame(maxWidth: .infinity, minHeight: 150, alignment: .top)
-        .padding(.vertical, 14)
-        .padding(.horizontal, 4)
+        .padding(.vertical, 16)
     }
 
     private var errorMessageView: some View {
@@ -511,34 +717,35 @@ struct CodePanelView: View {
     }
 
     private func solutionDetailsView(sol: CodeSolution) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            // Approach
+        let accent = ScreenKind.code.accent
+
+        return VStack(alignment: .leading, spacing: 16) {
+            // The approach is what the user says out loud, so it leads and it
+            // gets the largest type on the tab — the code is for pasting.
             if !sol.approach.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    sectionLabel("APPROACH")
+                VStack(alignment: .leading, spacing: 6) {
+                    sectionLabel("APPROACH", accent: accent)
                     Text(sol.approach)
-                        .font(.system(size: 13, weight: .regular))
-                        .foregroundStyle(.primary.opacity(0.9))
-                        .lineSpacing(4)
+                        .font(.system(size: 13.5))
+                        .foregroundStyle(.primary.opacity(0.92))
+                        .lineSpacing(4.5)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
 
-            // Complexity badges
             HStack(spacing: 8) {
                 if !sol.timeComplexity.isEmpty {
-                    complexityBadge(label: "Time", value: sol.timeComplexity, color: .green)
+                    complexityBadge(label: "TIME", value: sol.timeComplexity, color: Color(red: 0.24, green: 0.80, blue: 0.55))
                 }
                 if !sol.spaceComplexity.isEmpty {
-                    complexityBadge(label: "Space", value: sol.spaceComplexity, color: .blue)
+                    complexityBadge(label: "SPACE", value: sol.spaceComplexity, color: Color(red: 0.36, green: 0.68, blue: 0.92))
                 }
             }
 
-            // Solution code
             if !sol.code.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 8) {
                     HStack {
-                        sectionLabel("SOLUTION")
+                        sectionLabel("SOLUTION", accent: accent)
                         Spacer()
                         copyButton(text: sol.code, copied: $copiedSolution)
                     }
@@ -547,13 +754,22 @@ struct CodePanelView: View {
                         code: sol.code,
                         language: sol.language
                     )
+                    .padding(.vertical, 2)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10)
+                            .fill(Color.primary.opacity(0.05))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 10)
+                                    .strokeBorder(Color.adaptiveStroke, lineWidth: 0.5)
+                            )
+                    )
                 }
             }
 
             // Explanation
             if !sol.explanation.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    sectionLabel("EXPLANATION")
+                VStack(alignment: .leading, spacing: 6) {
+                    sectionLabel("EXPLANATION", accent: accent)
                     Text(sol.explanation)
                         .font(.system(size: 12, weight: .regular))
                         .foregroundStyle(.primary.opacity(0.85))
@@ -579,11 +795,20 @@ struct CodePanelView: View {
 
     // MARK: - Helpers
 
-    private func sectionLabel(_ title: String) -> some View {
-        Text(title)
-            .font(.system(size: 10, weight: .bold, design: .rounded))
-            .foregroundStyle(.secondary)
-            .tracking(0.8)
+    /// A section header, marked with a short accent tick.
+    ///
+    /// The tick is what makes a run of small grey capitals scan as structure
+    /// rather than as more body text.
+    private func sectionLabel(_ title: String, accent: Color = .cyan) -> some View {
+        HStack(spacing: 6) {
+            Capsule()
+                .fill(accent.opacity(0.8))
+                .frame(width: 8, height: 2)
+            Text(title)
+                .font(.system(size: 9.5, weight: .black, design: .rounded))
+                .foregroundStyle(.secondary)
+                .tracking(1.1)
+        }
     }
 
     private func emptyStateView(icon: String, title: String, message: String) -> some View {
@@ -631,18 +856,22 @@ struct CodePanelView: View {
     }
 
     private func complexityBadge(label: String, value: String, color: Color) -> some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 5) {
             Text(label)
-                .font(.system(size: 8, weight: .bold, design: .rounded))
+                .font(.system(size: 8, weight: .black, design: .rounded))
+                .tracking(0.8)
                 .foregroundStyle(.secondary)
             Text(value)
-                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
                 .foregroundStyle(color)
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .background(color.opacity(0.1))
-        .clipShape(Capsule())
+        .padding(.horizontal, 9)
+        .padding(.vertical, 5)
+        .background(
+            Capsule()
+                .fill(color.opacity(0.12))
+                .overlay(Capsule().strokeBorder(color.opacity(0.25), lineWidth: 0.75))
+        )
     }
 
     private func loadingView(text: String) -> some View {
@@ -662,6 +891,73 @@ struct CodePanelView: View {
             }
         }
         .padding(.vertical, 8)
+    }
+}
+
+// MARK: - Scanning Thumbnail
+
+/// The captured window with a light bar sweeping down it while the model reads.
+///
+/// Replaces a generic spinner. A spinner says "something is loading"; this says
+/// "this window, right now" — the wait is attached to the thing being waited on,
+/// which is the difference between the panel feeling inert and feeling alive.
+private struct ScanningThumbnail: View {
+    let image: NSImage
+
+    @State private var sweep: CGFloat = -0.35
+
+    var body: some View {
+        Image(nsImage: image)
+            .resizable()
+            .scaledToFit()
+            .frame(maxHeight: 132)
+            .overlay {
+                GeometryReader { proxy in
+                    let height = proxy.size.height
+                    LinearGradient(
+                        colors: [
+                            .clear,
+                            Color.cyan.opacity(0.18),
+                            Color.cyan.opacity(0.55),
+                            Color.cyan.opacity(0.18),
+                            .clear,
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .frame(height: max(height * 0.28, 18))
+                    .offset(y: sweep * height)
+                    .blendMode(.plusLighter)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .overlay(
+                RoundedRectangle(cornerRadius: 10)
+                    .strokeBorder(Color.cyan.opacity(0.35), lineWidth: 1)
+            )
+            .shadow(color: .black.opacity(0.2), radius: 10, y: 4)
+            .onAppear {
+                withAnimation(.easeInOut(duration: 1.5).repeatForever(autoreverses: true)) {
+                    sweep = 1.05
+                }
+            }
+            .accessibilityLabel("Reading the captured window")
+    }
+}
+
+// MARK: - Screen Tab Overflow Measurement
+
+private struct ScreenTabContentHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+
+private struct ScreenTabViewportHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
     }
 }
 

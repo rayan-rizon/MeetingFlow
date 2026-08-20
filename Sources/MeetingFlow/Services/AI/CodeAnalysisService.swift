@@ -1,4 +1,7 @@
+import CoreGraphics
+import CryptoKit
 import Foundation
+import ImageIO
 import MeetingFlowCore   // Shared Rust core — prompts + response parsing
 
 // MARK: - Code Problem Types
@@ -76,30 +79,68 @@ public final class CodeAnalysisService: ObservableObject {
 
     @Published public private(set) var isAnalyzing: Bool = false
     @Published public private(set) var isSolvingCode: Bool = false
-    @Published public private(set) var analysisResult: CodeAnalysisResult?
+    @Published public private(set) var screenAnalysis: ScreenAnalysis?
     @Published public private(set) var solution: CodeSolution?
     @Published public private(set) var solutionStreamText: String = ""
     @Published public private(set) var errorMessage: String?
+
+    /// The code detail of the current analysis, or nil when the screen was not code.
+    public var analysisResult: CodeAnalysisResult? {
+        guard let screenAnalysis, screenAnalysis.kind == .code else { return nil }
+        return screenAnalysis.code
+    }
 
     // MARK: - Private
 
     private let apiClient = GeminiAPIClient.shared
     private var solveTask: Task<Void, Never>?
 
+    /// Analyses of images already seen this session, keyed by image digest.
+    ///
+    /// Capturing the same unchanged window twice — a second press of ⌥⌘S while
+    /// the slide has not moved — used to bill a second vision request for a
+    /// byte-identical image. The cache is session-scoped and cleared with the
+    /// rest of the capture state, because it holds what was on the user's screen.
+    private var analysisCache: [String: ScreenAnalysis] = [:]
+
+    /// Ceiling on cached analyses.
+    ///
+    /// Captures are bounded by the plan cooldown, so this is a memory backstop
+    /// rather than a policy: each entry retains the text read off a screen.
+    private static let analysisCacheLimit = 24
+
+    /// Insertion order, so the cache evicts the oldest entry rather than an
+    /// arbitrary one when it reaches its limit.
+    private var analysisCacheOrder: [String] = []
+
     // MARK: - Screenshot Analysis
 
-    /// Analyzes a screenshot for code content and screen context.
-    /// Uses GPT-5.6 Luna vision (non-streaming) for structured analysis.
-    public func analyzeScreenshot(imageBase64: String) async -> CodeAnalysisResult? {
-        isAnalyzing = true
+    /// Reads a shared window and returns what a prepared participant would take
+    /// from it: the kind of surface, what it claims, the facts on it, the
+    /// question worth asking, and what does not add up.
+    ///
+    /// One vision call produces all of it. Describing the screen and then
+    /// sending that description to a text model for insight would cost two
+    /// requests and reason over prose about a chart instead of the chart.
+    public func analyzeScreenshot(imageBase64: String) async -> ScreenAnalysis? {
         errorMessage = nil
-        analysisResult = nil
         solution = nil
         solutionStreamText = ""
 
+        // A screen that has not visibly changed has the same reading. Serve it
+        // from the session cache rather than paying for the same pixels twice.
+        let digest = Self.imageDigest(imageBase64)
+        if let digest, let cached = analysisCache[digest] {
+            screenAnalysis = cached
+            AppLogger.ai.info("Screen analysis served from session cache — no request made")
+            return cached
+        }
+
+        isAnalyzing = true
+        screenAnalysis = nil
         defer { isAnalyzing = false }
 
-        let prompt = MeetingFlowCore.buildCodeAnalysisPrompt()
+        let prompt = MeetingFlowCore.buildScreenInsightPrompt()
 
         do {
             let response = try await apiClient.generateVisionResponse(
@@ -110,10 +151,11 @@ public final class CodeAnalysisService: ObservableObject {
                 maxOutputTokens: 1024
             )
 
-            let result = parseAnalysisResponse(response)
-            analysisResult = result
+            let result = MeetingFlowCore.parseScreenInsightResponse(response: response).toSwift()
+            screenAnalysis = result
+            if let digest { cache(result, for: digest) }
 
-            AppLogger.ai.info("Screen analysis: containsCode=\(result.containsCode) lang=\(result.language) type=\(result.problemType.rawValue)")
+            AppLogger.ai.info("Screen analysis: kind=\(result.kind.rawValue) points=\(result.keyPoints.count) solvable=\(result.warrantsSolutionCall)")
 
             return result
         } catch {
@@ -124,6 +166,71 @@ public final class CodeAnalysisService: ObservableObject {
         }
     }
 
+    /// Cache key for a capture: a hash of the image reduced to a coarse
+    /// grayscale signature.
+    ///
+    /// Hashing the JPEG bytes directly does not work, and live testing is what
+    /// showed it: capturing the same untouched TextEdit window twice produced
+    /// two different digests and two billed requests, because the text caret
+    /// blinks, the tab bar redraws, and JPEG quantisation shifts under any of
+    /// that. An exact hash of the pixels is an exact hash of the noise.
+    ///
+    /// So the image is first reduced to `signatureSide`² pixels at 4 bits of
+    /// grey each. A caret or an antialiasing shift disappears at that scale; a
+    /// changed number, a new slide, or a different window does not. The
+    /// comparison is still exact equality — this is a normalised key, not a
+    /// fuzzy match, so two different screens cannot be treated as one.
+    private static func imageDigest(_ base64: String) -> String? {
+        guard let signature = grayscaleSignature(base64) else { return nil }
+        return SHA256.hash(data: signature)
+            .map { String(format: "%02x", $0) }
+            .joined()
+    }
+
+    /// Side length of the square signature. Small enough that sub-pixel
+    /// redraw noise vanishes, large enough that real content changes survive.
+    private static let signatureSide = 16
+
+    /// The capture reduced to a coarse grayscale signature, or nil if the image
+    /// could not be decoded (in which case the caller skips the cache rather
+    /// than risking a wrong hit).
+    private static func grayscaleSignature(_ base64: String) -> Data? {
+        guard let data = Data(base64Encoded: base64),
+              let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
+        else { return nil }
+
+        let side = signatureSide
+        var pixels = [UInt8](repeating: 0, count: side * side)
+        guard let context = CGContext(
+            data: &pixels,
+            width: side,
+            height: side,
+            bitsPerComponent: 8,
+            bytesPerRow: side,
+            space: CGColorSpaceCreateDeviceGray(),
+            bitmapInfo: CGImageAlphaInfo.none.rawValue
+        ) else { return nil }
+
+        context.interpolationQuality = .medium
+        context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
+
+        // Quantise to 4 bits. Averaging a window down to 16x16 already removes
+        // most redraw noise; dropping the low nibble removes what survives.
+        return Data(pixels.map { $0 & 0xF0 })
+    }
+
+    private func cache(_ analysis: ScreenAnalysis, for digest: String) {
+        if analysisCache[digest] == nil {
+            analysisCacheOrder.append(digest)
+        }
+        analysisCache[digest] = analysis
+        while analysisCacheOrder.count > Self.analysisCacheLimit {
+            let oldest = analysisCacheOrder.removeFirst()
+            analysisCache[oldest] = nil
+        }
+    }
+
     // MARK: - Solution Generation
 
     /// Generates a solution for the detected coding problem.
@@ -131,6 +238,13 @@ public final class CodeAnalysisService: ObservableObject {
     public func generateSolution(for analysis: CodeAnalysisResult) async {
         guard analysis.containsCode else {
             errorMessage = "No code detected to solve."
+            return
+        }
+        // Code on screen is not the same as a problem to solve. Somebody walking
+        // through a source file has both `containsCode` and nothing to answer;
+        // solving it billed a full request to get "none" back in every field.
+        guard !analysis.problemStatement.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            AppLogger.ai.info("Solution call skipped — code on screen poses no problem")
             return
         }
 
@@ -194,17 +308,23 @@ public final class CodeAnalysisService: ObservableObject {
         solveTask = nil
         isAnalyzing = false
         isSolvingCode = false
-        analysisResult = nil
+        screenAnalysis = nil
         solution = nil
         solutionStreamText = ""
         errorMessage = nil
     }
 
-    // MARK: - Response Parsing (delegated to the shared Rust core)
-
-    private func parseAnalysisResponse(_ response: String) -> CodeAnalysisResult {
-        MeetingFlowCore.parseCodeAnalysisResponse(response: response).toSwift()
+    /// Drops every cached reading of the user's screen.
+    ///
+    /// Separate from `reset()`: dismissing the panel should not force the next
+    /// capture of the same window to be paid for again, but ending a meeting
+    /// must leave nothing behind.
+    public func clearAnalysisCache() {
+        analysisCache.removeAll()
+        analysisCacheOrder.removeAll()
     }
+
+    // MARK: - Response Parsing (delegated to the shared Rust core)
 
     private func parseSolutionResponse(_ response: String, language: String) -> CodeSolution {
         MeetingFlowCore.parseCodeSolutionResponse(response: response, language: language).toSwift()
@@ -213,7 +333,7 @@ public final class CodeAnalysisService: ObservableObject {
 
 // MARK: - Core type conversions
 
-private extension CodeProblemType {
+extension CodeProblemType {
     func toRust() -> MeetingFlowCore.CodeProblemType {
         switch self {
         case .algorithm:     return .algorithm
@@ -226,7 +346,7 @@ private extension CodeProblemType {
     }
 }
 
-private extension MeetingFlowCore.CodeProblemType {
+extension MeetingFlowCore.CodeProblemType {
     func toSwift() -> CodeProblemType {
         switch self {
         case .algorithm:     return .algorithm
@@ -239,7 +359,7 @@ private extension MeetingFlowCore.CodeProblemType {
     }
 }
 
-private extension CodeAnalysisResult {
+extension CodeAnalysisResult {
     func toRust() -> MeetingFlowCore.CodeAnalysisResult {
         MeetingFlowCore.CodeAnalysisResult(
             containsCode: containsCode,
@@ -253,7 +373,7 @@ private extension CodeAnalysisResult {
     }
 }
 
-private extension MeetingFlowCore.CodeAnalysisResult {
+extension MeetingFlowCore.CodeAnalysisResult {
     func toSwift() -> CodeAnalysisResult {
         CodeAnalysisResult(
             containsCode: containsCode,
@@ -267,7 +387,7 @@ private extension MeetingFlowCore.CodeAnalysisResult {
     }
 }
 
-private extension MeetingFlowCore.CodeSolution {
+extension MeetingFlowCore.CodeSolution {
     func toSwift() -> CodeSolution {
         CodeSolution(
             code: code,

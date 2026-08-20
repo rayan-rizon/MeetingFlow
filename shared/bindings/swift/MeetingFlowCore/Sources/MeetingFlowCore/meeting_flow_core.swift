@@ -4705,6 +4705,151 @@ public func FfiConverterTypeResponseQualityScore_lower(_ value: ResponseQualityS
 }
 
 
+/**
+ * Everything one vision call returns about a shared window.
+ */
+public struct ScreenAnalysis {
+    public var kind: ScreenKind
+    /**
+     * One line: what the screen is *saying*, not what it is.
+     */
+    public var headline: String
+    /**
+     * The specific facts on screen — numbers, names, dates, verbatim.
+     */
+    public var keyPoints: [String]
+    /**
+     * A question worth asking about this screen. Empty when there isn't one.
+     */
+    public var ask: String
+    /**
+     * The risk, gap, or inconsistency. Empty when nothing stands out.
+     */
+    public var watchOut: String
+    /**
+     * Compact prose form, for the conversation context the answer model reads.
+     */
+    public var screenContext: String
+    /**
+     * Code-path detail. Populated only when `kind == Code`.
+     */
+    public var code: CodeAnalysisResult
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(kind: ScreenKind, 
+        /**
+         * One line: what the screen is *saying*, not what it is.
+         */headline: String, 
+        /**
+         * The specific facts on screen — numbers, names, dates, verbatim.
+         */keyPoints: [String], 
+        /**
+         * A question worth asking about this screen. Empty when there isn't one.
+         */ask: String, 
+        /**
+         * The risk, gap, or inconsistency. Empty when nothing stands out.
+         */watchOut: String, 
+        /**
+         * Compact prose form, for the conversation context the answer model reads.
+         */screenContext: String, 
+        /**
+         * Code-path detail. Populated only when `kind == Code`.
+         */code: CodeAnalysisResult) {
+        self.kind = kind
+        self.headline = headline
+        self.keyPoints = keyPoints
+        self.ask = ask
+        self.watchOut = watchOut
+        self.screenContext = screenContext
+        self.code = code
+    }
+}
+
+
+
+extension ScreenAnalysis: Equatable, Hashable {
+    public static func ==(lhs: ScreenAnalysis, rhs: ScreenAnalysis) -> Bool {
+        if lhs.kind != rhs.kind {
+            return false
+        }
+        if lhs.headline != rhs.headline {
+            return false
+        }
+        if lhs.keyPoints != rhs.keyPoints {
+            return false
+        }
+        if lhs.ask != rhs.ask {
+            return false
+        }
+        if lhs.watchOut != rhs.watchOut {
+            return false
+        }
+        if lhs.screenContext != rhs.screenContext {
+            return false
+        }
+        if lhs.code != rhs.code {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(kind)
+        hasher.combine(headline)
+        hasher.combine(keyPoints)
+        hasher.combine(ask)
+        hasher.combine(watchOut)
+        hasher.combine(screenContext)
+        hasher.combine(code)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeScreenAnalysis: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ScreenAnalysis {
+        return
+            try ScreenAnalysis(
+                kind: FfiConverterTypeScreenKind.read(from: &buf), 
+                headline: FfiConverterString.read(from: &buf), 
+                keyPoints: FfiConverterSequenceString.read(from: &buf), 
+                ask: FfiConverterString.read(from: &buf), 
+                watchOut: FfiConverterString.read(from: &buf), 
+                screenContext: FfiConverterString.read(from: &buf), 
+                code: FfiConverterTypeCodeAnalysisResult.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ScreenAnalysis, into buf: inout [UInt8]) {
+        FfiConverterTypeScreenKind.write(value.kind, into: &buf)
+        FfiConverterString.write(value.headline, into: &buf)
+        FfiConverterSequenceString.write(value.keyPoints, into: &buf)
+        FfiConverterString.write(value.ask, into: &buf)
+        FfiConverterString.write(value.watchOut, into: &buf)
+        FfiConverterString.write(value.screenContext, into: &buf)
+        FfiConverterTypeCodeAnalysisResult.write(value.code, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeScreenAnalysis_lift(_ buf: RustBuffer) throws -> ScreenAnalysis {
+    return try FfiConverterTypeScreenAnalysis.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeScreenAnalysis_lower(_ value: ScreenAnalysis) -> RustBuffer {
+    return FfiConverterTypeScreenAnalysis.lower(value)
+}
+
+
 public struct SilenceSuggestion {
     public var text: String
     public var kind: SilenceSuggestionKind
@@ -6881,6 +7026,143 @@ extension ResumeParsingError: Foundation.LocalizedError {
 
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * What kind of surface is being shared.
+ *
+ * Deliberately coarse. The kind selects how the app presents the result and
+ * whether a second call is worth making; finer taxonomy would cost prompt
+ * tokens to define and buy nothing downstream.
+ */
+
+public enum ScreenKind {
+    
+    /**
+     * Source code, a coding problem, an editor, a terminal with code.
+     */
+    case code
+    /**
+     * A presentation slide or deck.
+     */
+    case slide
+    /**
+     * A spreadsheet, table, or chart — anything whose content is numbers.
+     */
+    case data
+    /**
+     * Prose: a document, spec, contract, ticket, email, PDF.
+     */
+    case document
+    /**
+     * A mockup, prototype, or design tool canvas.
+     */
+    case design
+    /**
+     * Live metrics, monitoring, analytics.
+     */
+    case dashboard
+    /**
+     * Something broken: a stack trace, failing test, error dialog, log.
+     */
+    case diagnostic
+    /**
+     * Recognisable content that fits none of the above.
+     */
+    case other
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeScreenKind: FfiConverterRustBuffer {
+    typealias SwiftType = ScreenKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ScreenKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .code
+        
+        case 2: return .slide
+        
+        case 3: return .data
+        
+        case 4: return .document
+        
+        case 5: return .design
+        
+        case 6: return .dashboard
+        
+        case 7: return .diagnostic
+        
+        case 8: return .other
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: ScreenKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .code:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .slide:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .data:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .document:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .design:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .dashboard:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .diagnostic:
+            writeInt(&buf, Int32(7))
+        
+        
+        case .other:
+            writeInt(&buf, Int32(8))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeScreenKind_lift(_ buf: RustBuffer) throws -> ScreenKind {
+    return try FfiConverterTypeScreenKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeScreenKind_lower(_ value: ScreenKind) -> RustBuffer {
+    return FfiConverterTypeScreenKind.lower(value)
+}
+
+
+
+extension ScreenKind: Equatable, Hashable {}
+
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 
 public enum SilenceSuggestionKind {
     
@@ -8084,6 +8366,14 @@ public func buildCodeSolutionPrompt(analysis: CodeAnalysisResult) -> String {
 }
 /**
  * System instruction for solution generation. `role` may be empty.
+ *
+ * Deliberately not interview-specific. The same screen-capture path now serves
+ * design reviews, incident calls, and pairing sessions, where "coding interview
+ * coach" produced answers pitched at an interviewer who is not in the room. The
+ * explanation is written to be *said*, because that is what the user does with
+ * it — see the length-floor note in
+ * [`response_text_processor`](crate::response_text_processor) for the same
+ * principle applied to spoken answers.
  */
 public func buildCodeSolutionSystemInstruction(role: String) -> String {
     return try!  FfiConverterString.lift(try! rustCall() {
@@ -8135,6 +8425,25 @@ public func buildResumeParsingPrompt(text: String) -> String {
     return try!  FfiConverterString.lift(try! rustCall() {
     uniffi_meeting_flow_core_fn_func_build_resume_parsing_prompt(
         FfiConverterString.lower(text),$0
+    )
+})
+}
+/**
+ * The single vision prompt for any shared window.
+ *
+ * Written to be terse on purpose. Every field is capped in words because
+ * output tokens are the part of a vision call the prompt can actually control
+ * — the image cost is fixed once the pixels are chosen.
+ *
+ * `ASK` and `WATCH` are asymmetric on purpose. An unqualified `or "none"` is an
+ * easy out, and the two fields should not be equally easy to skip: a screen
+ * carrying a claim or a number almost always has a question worth asking,
+ * whereas a forced `WATCH` invites the model to invent a concern to fill the
+ * field. So `ASK` is pushed for and `WATCH` keeps the escape hatch.
+ */
+public func buildScreenInsightPrompt() -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_build_screen_insight_prompt($0
     )
 })
 }
@@ -8607,6 +8916,20 @@ public func parseResumeProfile(raw: String)throws  -> ParsedProfileData {
 })
 }
 /**
+ * Parse the unified screen-insight response.
+ *
+ * Tolerant by design: a missing optional section yields an empty field rather
+ * than a failure, because a partial read of a screen is still useful mid-meeting
+ * and there is no second chance to re-ask without spending another call.
+ */
+public func parseScreenInsightResponse(response: String) -> ScreenAnalysis {
+    return try!  FfiConverterTypeScreenAnalysis.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_parse_screen_insight_response(
+        FfiConverterString.lower(response),$0
+    )
+})
+}
+/**
  * Parse one SSE `data:` payload into text + usage metadata.
  *
  * Byte-exact port of `GeminiAPIClient.parseSSEChunk(_:)`. Returns `None` only
@@ -8839,6 +9162,37 @@ public func scopedKey(normalizedQuestion: String, categoryRaw: String, policyKey
     )
 })
 }
+public func screenAnalysisHasInsight(analysis: ScreenAnalysis) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_screen_analysis_has_insight(
+        FfiConverterTypeScreenAnalysis.lower(analysis),$0
+    )
+})
+}
+/**
+ * Free function mirrors of the inherent methods, for the FFI surface.
+ */
+public func screenAnalysisWarrantsSolutionCall(analysis: ScreenAnalysis) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_screen_analysis_warrants_solution_call(
+        FfiConverterTypeScreenAnalysis.lower(analysis),$0
+    )
+})
+}
+public func screenKindDisplayName(kind: ScreenKind) -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_screen_kind_display_name(
+        FfiConverterTypeScreenKind.lower(kind),$0
+    )
+})
+}
+public func screenKindIconName(kind: ScreenKind) -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_screen_kind_icon_name(
+        FfiConverterTypeScreenKind.lower(kind),$0
+    )
+})
+}
 /**
  * Pick the cached-content name out of a response's headers.
  *
@@ -9019,7 +9373,7 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_build_code_solution_prompt() != 52643) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_meeting_flow_core_checksum_func_build_code_solution_system_instruction() != 2781) {
+    if (uniffi_meeting_flow_core_checksum_func_build_code_solution_system_instruction() != 17079) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_build_follow_up_generation_prompt() != 62596) {
@@ -9032,6 +9386,9 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_build_resume_parsing_prompt() != 41379) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_build_screen_insight_prompt() != 17210) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_build_silence_generation_prompt() != 30826) {
@@ -9160,6 +9517,9 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_parse_resume_profile() != 41975) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_func_parse_screen_insight_response() != 56826) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_func_parse_sse_chunk() != 4271) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -9221,6 +9581,18 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_scoped_key() != 32872) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_screen_analysis_has_insight() != 12500) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_screen_analysis_warrants_solution_call() != 28752) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_screen_kind_display_name() != 7964) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_screen_kind_icon_name() != 42548) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_select_cached_content_header() != 58606) {

@@ -234,7 +234,10 @@ public final class ConversationContextManager: ObservableObject {
         }
 
         // New or changed screen context — include full content (delimited to prevent injection)
-        return "\n[SCREEN CONTEXT — The interviewer is currently showing the following on their screen. Use this to inform your responses:]\n<screen_content>\n\(screenContext)\n</screen_content>\n"
+        // Framing is deliberately neutral: this same section carries a slide, a
+        // dashboard, or a stack trace, and "the interviewer is showing" told the
+        // model it was in an interview no matter what meeting the user was in.
+        return "\n[SHARED SCREEN — someone in this meeting is showing the following. Ground your answer in it, and quote its numbers and names exactly rather than paraphrasing them:]\n<screen_content>\n\(screenContext)\n</screen_content>\n"
     }
 
     // MARK: - Private Helpers

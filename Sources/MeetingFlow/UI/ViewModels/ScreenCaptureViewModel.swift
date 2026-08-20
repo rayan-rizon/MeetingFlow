@@ -18,7 +18,13 @@ public final class ScreenCaptureViewModel: ObservableObject {
     @Published public var isCapturing: Bool = false
     @Published public var isAnalyzing: Bool = false
     @Published public var isSolving: Bool = false
-    @Published public var analysisResult: CodeAnalysisResult?
+    @Published public var screenAnalysis: ScreenAnalysis?
+
+    /// Code detail of the current analysis, or nil when the screen was not code.
+    public var analysisResult: CodeAnalysisResult? {
+        guard let screenAnalysis, screenAnalysis.kind == .code else { return nil }
+        return screenAnalysis.code
+    }
     @Published public var solution: CodeSolution?
     @Published public var screenContext: String = ""
     @Published public var captureThumbnail: NSImage?
@@ -30,7 +36,7 @@ public final class ScreenCaptureViewModel: ObservableObject {
             }
         }
     }
-    @Published public var selectedTab: CodeTab = .problem
+    @Published public var selectedTab: CodeTab = .screen
     @Published public var captureStatus: String = ""
     @Published public var showTargetPicker: Bool = false
 
@@ -45,9 +51,19 @@ public final class ScreenCaptureViewModel: ObservableObject {
     /// reads it before tearing the pipeline down.
     @Published public private(set) var sessionCaptures: [ReportCapture] = []
 
+    /// Panel tabs.
+    ///
+    /// `screen` is the tab every capture lands on, whatever kind of surface it
+    /// was; `solution` exists only for a code screen that actually poses a
+    /// problem, so the panel never shows a tab that can only ever be empty.
     public enum CodeTab: String, CaseIterable {
-        case problem = "Problem"
+        case screen = "Screen"
         case solution = "Solution"
+    }
+
+    /// Tabs to render for the current analysis.
+    public var visibleTabs: [CodeTab] {
+        (screenAnalysis?.warrantsSolutionCall ?? false) ? [.screen, .solution] : [.screen]
     }
 
     // MARK: - Private
@@ -195,7 +211,7 @@ public final class ScreenCaptureViewModel: ObservableObject {
 
         isCapturing = true
         errorMessage = nil
-        analysisResult = nil
+        screenAnalysis = nil
         solution = nil
         screenContext = ""
         captureThumbnail = nil
@@ -203,7 +219,7 @@ public final class ScreenCaptureViewModel: ObservableObject {
 
         // Immediately show code panel to preview capture
         showCodePanel = true
-        selectedTab = .problem
+        selectedTab = .screen
 
         Task {
             // 1. Capture screen
@@ -217,21 +233,25 @@ public final class ScreenCaptureViewModel: ObservableObject {
             if let data = Data(base64Encoded: base64) {
                 self.captureThumbnail = NSImage(data: data)
             }
-            
+
             isCapturing = false // Display thumbnail immediately by exiting capturing state
 
-            // 2. Analyze for context + code
-            captureStatus = "Analyzing…"
+            // 2. Read the screen — one vision call, whatever kind of surface it is
+            captureStatus = "Reading screen…"
             guard let result = await analysisService.analyzeScreenshot(imageBase64: base64) else {
-                errorMessage = analysisService.errorMessage ?? "Analysis failed."
+                errorMessage = analysisService.errorMessage ?? "Could not read that window."
                 captureStatus = ""
                 return
             }
 
-            analysisResult = result
+            screenAnalysis = result
             recordCapture(result)
-            await SubscriptionService.shared.refresh()
             screenContext = result.screenContext
+
+            // Credit balance is display-only here, and the capture is already
+            // paid for. Awaiting it added a network round-trip between the
+            // analysis landing and the panel showing it.
+            Task { await SubscriptionService.shared.refresh() }
 
             // Sync screen context to ConversationContextManager for AI response enrichment
             ConversationContextManager.shared.screenContext = result.screenContext
@@ -242,23 +262,22 @@ public final class ScreenCaptureViewModel: ObservableObject {
             }
 
             // Publish analysis completion
-            EventBus.shared.publish(.codeAnalysisComplete(containsCode: result.containsCode))
+            EventBus.shared.publish(.codeAnalysisComplete(containsCode: result.code.containsCode))
 
-            // 3. If code detected, auto-generate solution.
-            //    `generateSolution` now awaits its own work, so by the time this
-            //    returns the solution has either landed or failed — the status
-            //    below is no longer set while generation is still running.
-            //    The tab switch itself is driven by the `$solution` subscription.
-            if result.containsCode {
-                captureStatus = "Generating solution…"
-                await analysisService.generateSolution(for: result)
+            // 3. Escalate to a solution only when the screen poses a problem.
+            //    Code merely being visible is not enough — see
+            //    `ScreenAnalysis.warrantsSolutionCall`.
+            //    `generateSolution` awaits its own work, so by the time this
+            //    returns the solution has either landed or failed. The tab switch
+            //    itself is driven by the `$solution` subscription.
+            if result.warrantsSolutionCall {
+                captureStatus = "Working out the answer…"
+                await analysisService.generateSolution(for: result.code)
             }
-            // No-code path: panel STAYS open showing the saved screen context.
-            // (Previously auto-closed after a delay — users saw "Analyzing…" then the
-            // panel vanish with nothing shown. The user closes it explicitly now.)
+            // Every other kind: the panel stays open showing what was read.
 
             // Show brief completion status then auto-clear
-            let doneStatus = result.containsCode ? "Done" : "Context saved"
+            let doneStatus = Self.completionStatus(for: result)
             captureStatus = doneStatus
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
                 if self?.captureStatus == doneStatus { self?.captureStatus = "" }
@@ -266,22 +285,48 @@ public final class ScreenCaptureViewModel: ObservableObject {
         }
     }
 
+    /// The one-word outcome shown under the capture button.
+    ///
+    /// Reports what happened rather than a generic "Done": a screen the model
+    /// could not read must not look the same as one it understood.
+    static func completionStatus(for analysis: ScreenAnalysis) -> String {
+        guard analysis.hasInsight else { return "Couldn't read that" }
+        if analysis.warrantsSolutionCall { return "Answer ready" }
+        return "\(analysis.kind.displayName) read"
+    }
+
     // MARK: - Session Capture Log
 
     /// Append a freshly analysed capture to the session log.
-    private func recordCapture(_ result: CodeAnalysisResult) {
+    ///
+    /// The report now records what the screen said, not just that a screenshot
+    /// happened: a slide contributes its headline and figures the same way a
+    /// coding problem contributes its statement.
+    private func recordCapture(_ analysis: ScreenAnalysis) {
         sessionCaptures.append(
             ReportCapture(
                 capturedAt: Date(),
-                screenContext: result.screenContext,
-                problemType: result.problemType.displayName,
-                language: result.language,
-                problemText: result.problemStatement.isEmpty
-                    ? result.screenContext
-                    : result.problemStatement,
-                containsCode: result.containsCode
+                screenContext: analysis.screenContext,
+                problemType: analysis.kind == .code
+                    ? analysis.code.problemType.displayName
+                    : analysis.kind.displayName,
+                language: analysis.code.language,
+                problemText: Self.reportText(for: analysis),
+                containsCode: analysis.code.containsCode
             )
         )
+    }
+
+    /// What the report shows as the body of a capture.
+    static func reportText(for analysis: ScreenAnalysis) -> String {
+        if !analysis.code.problemStatement.isEmpty {
+            return analysis.code.problemStatement
+        }
+        var lines: [String] = []
+        if !analysis.headline.isEmpty { lines.append(analysis.headline) }
+        lines.append(contentsOf: analysis.keyPoints.map { "• \($0)" })
+        if !analysis.watchOut.isEmpty { lines.append("Watch: \(analysis.watchOut)") }
+        return lines.isEmpty ? analysis.screenContext : lines.joined(separator: "\n")
     }
 
     /// Attach a generated solution to the capture it belongs to.
@@ -308,7 +353,8 @@ public final class ScreenCaptureViewModel: ObservableObject {
 
     /// Regenerates the solution for the current problem.
     public func regenerateSolution() {
-        guard let result = analysisResult, result.containsCode else { return }
+        guard let analysis = screenAnalysis, analysis.warrantsSolutionCall else { return }
+        let result = analysis.code
         solution = nil
         selectedTab = .solution
 
@@ -322,7 +368,7 @@ public final class ScreenCaptureViewModel: ObservableObject {
     /// Dismisses the code panel and clears state.
     public func dismiss() {
         showCodePanel = false
-        analysisResult = nil
+        screenAnalysis = nil
         solution = nil
         screenContext = ""
         captureThumbnail = nil
@@ -336,7 +382,7 @@ public final class ScreenCaptureViewModel: ObservableObject {
     private func clearSensitiveCaptureState() {
         showTargetPicker = false
         showCodePanel = false
-        analysisResult = nil
+        screenAnalysis = nil
         solution = nil
         screenContext = ""
         captureThumbnail = nil
@@ -347,6 +393,9 @@ public final class ScreenCaptureViewModel: ObservableObject {
         sessionCaptures = []
         ConversationContextManager.shared.screenContext = ""
         analysisService.reset()
+        // The dedup cache holds readings of the user's screen, so it ends with
+        // the meeting rather than with the panel.
+        analysisService.clearAnalysisCache()
         captureService.clearSensitiveState()
     }
 

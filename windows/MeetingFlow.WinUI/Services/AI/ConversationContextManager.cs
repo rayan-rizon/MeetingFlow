@@ -951,7 +951,7 @@ public sealed class ConversationContextManager
         if (prevHash == currentHash && _previousScreenContextHash.HasValue)
             return "\n[Screen context unchanged from previous turn]\n";
 
-        return $"\n[SCREEN CONTEXT — The interviewer is currently showing the following on their screen. Use this to inform your responses:]\n<screen_content>\n{_screenContext}\n</screen_content>\n";
+        return $"\n[SHARED SCREEN — someone in this meeting is showing the following. Ground your answer in it, and quote its numbers and names exactly rather than paraphrasing them:]\n<screen_content>\n{_screenContext}\n</screen_content>\n";
     }
 
     // ── Prompt cues ───────────────────────────────────────────────────────

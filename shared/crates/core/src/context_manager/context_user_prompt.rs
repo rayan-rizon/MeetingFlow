@@ -77,8 +77,12 @@ fn build_screen_section(state: &mut ContextState, screen_context: &str) -> Strin
     }
 
     state.previous_screen_context = Some(screen_context.to_string());
+    // Neutral framing on purpose. This section now carries a slide, a
+    // dashboard, or a stack trace as often as it carries an interviewer's
+    // editor, and "the interviewer is showing" told the model it was in an
+    // interview whatever meeting the user was actually in.
     format!(
-        "\n[SCREEN CONTEXT — The interviewer is currently showing the following on their screen. Use this to inform your responses:]\n<screen_content>\n{}\n</screen_content>\n",
+        "\n[SHARED SCREEN — someone in this meeting is showing the following. Ground your answer in it, and quote its numbers and names exactly rather than paraphrasing them:]\n<screen_content>\n{}\n</screen_content>\n",
         screen_context
     )
 }

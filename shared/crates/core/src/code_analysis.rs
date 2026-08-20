@@ -113,7 +113,7 @@ pub fn build_code_solution_prompt(analysis: CodeAnalysisResult) -> String {
     };
 
     format!(
-        r#"You are an expert programmer helping in a coding interview. Solve the following problem.
+        r#"Solve the problem currently on the user's screen.
 
 **Problem:** {}
 
@@ -138,17 +138,26 @@ CODE:
 }
 
 /// System instruction for solution generation. `role` may be empty.
+///
+/// Deliberately not interview-specific. The same screen-capture path now serves
+/// design reviews, incident calls, and pairing sessions, where "coding interview
+/// coach" produced answers pitched at an interviewer who is not in the room. The
+/// explanation is written to be *said*, because that is what the user does with
+/// it — see the length-floor note in
+/// [`response_text_processor`](crate::response_text_processor) for the same
+/// principle applied to spoken answers.
 #[uniffi::export]
 pub fn build_code_solution_system_instruction(role: String) -> String {
     let role_line = if role.is_empty() {
         String::new()
     } else {
-        format!("The candidate is a {role}.")
+        format!("You are helping a {role}.")
     };
     format!(
-        "You are an expert competitive programmer and coding interview coach. \
-         Write clean, optimized, production-ready code. \
-         Use the candidate's preferred language. Keep explanations concise but clear. {role_line}"
+        "You are an expert programmer helping someone who is live in a meeting. \
+         Write correct, clean, production-ready code in the language already in use. \
+         Explain the approach in plain language the user could say out loud, in one or two sentences. \
+         Name the real trade-off you are making instead of claiming the solution is optimal. {role_line}"
     )
     .trim_end()
     .to_string()
@@ -460,8 +469,12 @@ def two_sum(nums, target):
     #[test]
     fn system_instruction_embeds_role() {
         let with_role = build_code_solution_system_instruction("Data Engineer".to_string());
-        assert!(with_role.contains("The candidate is a Data Engineer."));
+        assert!(with_role.contains("You are helping a Data Engineer."));
         let without = build_code_solution_system_instruction(String::new());
-        assert!(!without.contains("candidate is a"));
+        assert!(!without.contains("helping a"));
+        // The instruction no longer assumes the user is in an interview — the
+        // same path now serves design reviews and incident calls.
+        assert!(!with_role.to_lowercase().contains("interview"));
+        assert!(!with_role.to_lowercase().contains("candidate"));
     }
 }

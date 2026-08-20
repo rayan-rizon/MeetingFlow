@@ -1646,7 +1646,7 @@ This turn is a **Standard reply** for a live spoken conversation.
 
 === Start of Interview ===
 
-[SCREEN CONTEXT — The interviewer is currently showing the following on their screen. Use this to inform your responses:]
+[SHARED SCREEN — someone in this meeting is showing the following. Ground your answer in it, and quote its numbers and names exactly rather than paraphrasing them:]
 <screen_content>
 def two_sum(nums, target):
     seen = {}
@@ -1772,7 +1772,7 @@ PINNED KEY MOMENTS (reference these when relevant):
 [Interviewer] Where did the latency regression come from?
 </pinned_context>
 
-[SCREEN CONTEXT — The interviewer is currently showing the following on their screen. Use this to inform your responses:]
+[SHARED SCREEN — someone in this meeting is showing the following. Ground your answer in it, and quote its numbers and names exactly rather than paraphrasing them:]
 <screen_content>
 p95 latency: 820ms (was 140ms)
 slow query: SELECT * FROM orders WHERE user_id = ?

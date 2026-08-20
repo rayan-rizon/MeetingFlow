@@ -43,6 +43,7 @@ pub mod response_sanitizer;
 pub mod response_streaming_budget;
 pub mod response_text_processor;
 pub mod resume_parsing;
+pub mod screen_insight;
 pub mod speech_confidence;
 pub mod system_prompt_cache;
 pub mod transcript_post_processing;
@@ -62,6 +63,7 @@ pub use glance_mode::glance_bullets;
 pub use live_facts::{extract_live_facts, LiveFact, LiveFactKind};
 pub use models::*;
 pub use question_classifier::classify_question;
+pub use screen_insight::{parse_screen_insight_response, ScreenAnalysis, ScreenKind};
 pub use system_prompt_cache::{select_cached_content_header, CacheHeaderEntry, SystemPromptCache};
 
 // UniFFI scaffolding — generates the FFI glue code
