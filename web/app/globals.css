@@ -3,7 +3,7 @@
 /* ==========================================================================
    Meeting Flow — design tokens (Tailwind v4, CSS-first config)
    Single source of truth for colour, type, elevation and motion.
-   The desktop app's `Color.brandOrange` (#f6a50d) is the one accent in the
+   The brand accent color (#ffc200) is the one accent in the
    entire product; everything else is a warm neutral ramp or a status colour.
    Every token below also generates its Tailwind utility (`bg-brand-400`,
    `text-ink-secondary`, `shadow-panel`, `font-display`, …).
@@ -21,17 +21,17 @@
   --text-2xs--letter-spacing: 0.04em;
 
   /* ── Brand ramp ───────────────────────────────────────────────────────── */
-  --color-brand-50: #fff8ea;
-  --color-brand-100: #ffedc9;
-  --color-brand-200: #fdd88b;
-  --color-brand-300: #fbc04a;
-  --color-brand-400: #f6a50d; /* canonical — matches macOS Color.brandOrange */
-  --color-brand-500: #d98a06;
-  --color-brand-600: #b06d05;
-  --color-brand-700: #8a5404;
-  --color-brand-800: #5c3803;
+  --color-brand-50: #fffbeb;
+  --color-brand-100: #fef3c7;
+  --color-brand-200: #fde68a;
+  --color-brand-300: #fcd34d;
+  --color-brand-400: #ffc200; /* canonical — matches logo color */
+  --color-brand-500: #e5ad00;
+  --color-brand-600: #b88600;
+  --color-brand-700: #8a6200;
+  --color-brand-800: #5c3f00;
   --color-brand: var(--color-brand-400);
-  --color-brand-fg: #1a1000; /* text that sits on top of a brand fill */
+  --color-brand-fg: #000000; /* text that sits on top of a brand fill */
 
   /* ── Surfaces: warm-tinted near-blacks so amber sits naturally on them ─── */
   --color-surface-base: #07070a;
@@ -78,8 +78,8 @@
     0 24px 60px -24px rgb(0 0 0 / 0.9);
   --shadow-pop: 0 1px 0 0 rgb(255 255 255 / 0.06) inset,
     0 40px 100px -32px rgb(0 0 0 / 0.95);
-  --shadow-glow-brand: 0 0 0 1px rgb(246 165 13 / 0.28),
-    0 12px 40px -12px rgb(246 165 13 / 0.45);
+  --shadow-glow-brand: 0 0 0 1px rgb(255 194 0 / 0.28),
+    0 12px 40px -12px rgb(255 194 0 / 0.45);
   --shadow-halo: 0 0 0 1px rgb(255 255 255 / 0.05),
     0 25px 60px -15px rgb(0 0 0 / 0.6);
 
@@ -179,8 +179,8 @@
 /* Non-utility custom properties: layout metrics and raw channel values that
    are consumed inside colour-mix()/rgb() expressions rather than as classes. */
 :root {
-  --brand-rgb: 246 165 13;
-  --nav-height: 68px;
+  --brand-rgb: 255 194 0;
+  --nav-height: 50px;
   --sidebar-width: 264px;
   --dur-fast: 140ms;
   --dur-base: 240ms;
@@ -195,7 +195,7 @@
   html {
     color-scheme: dark;
     scroll-behavior: smooth;
-    scroll-padding-top: calc(var(--nav-height) + 2rem);
+    scroll-padding-top: calc(var(--nav-height) + 1.5rem);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     scrollbar-color: rgb(255 255 255 / 0.14) transparent;
@@ -438,7 +438,7 @@
     background: linear-gradient(
       to right,
       transparent,
-      rgb(246 165 13 / 0.42),
+      rgb(255 194 0 / 0.42),
       transparent
     );
   }
@@ -620,7 +620,7 @@
     opacity: 0;
     background: radial-gradient(
       420px circle at var(--sweep-x, 50%) var(--sweep-y, 0%),
-      rgb(246 165 13 / 0.09),
+      rgb(255 194 0 / 0.09),
       transparent 62%
     );
     transition: opacity var(--dur-base) ease;

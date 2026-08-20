@@ -23,7 +23,7 @@ const navItems: NavItem[] = [
 /** The visitor's own platform mark, so nobody has to match an icon to their OS. */
 function PlatformMark({
   platform,
-  size = 15,
+  size = 12,
 }: {
   platform: DownloadCta["platform"];
   size?: number;
@@ -35,8 +35,7 @@ function PlatformMark({
 
 /**
  * The header's primary action, resolved for one visitor rather than showing
- * every platform at once. A Windows visitor gets an honest disabled state
- * instead of a button that pretends a build exists.
+ * every platform at once.
  */
 function HeaderCta({ cta, size }: { cta: DownloadCta; size: "sm" | "lg" }) {
   const lg = size === "lg";
@@ -44,13 +43,14 @@ function HeaderCta({ cta, size }: { cta: DownloadCta; size: "sm" | "lg" }) {
   if (!cta.available) {
     return (
       <span
+        style={{ borderRadius: "9999px" }}
         className={cn(
-          "inline-flex cursor-default items-center justify-center gap-2 rounded-full border border-hairline bg-white/[0.03] font-semibold text-ink-tertiary",
-          lg ? "h-12 w-full text-sm" : "h-10 px-4 text-[13px]",
+          "inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-hairline bg-white/[0.03] font-semibold text-ink-tertiary",
+          lg ? "h-11 w-full text-sm" : "h-8 px-3.5 text-[12px]",
         )}
       >
-        <PlatformMark platform={cta.platform} size={lg ? 17 : 15} />
-        {cta.label}
+        <PlatformMark platform={cta.platform} size={lg ? 15 : 13} />
+        <span>{cta.label}</span>
       </span>
     );
   }
@@ -61,14 +61,20 @@ function HeaderCta({ cta, size }: { cta: DownloadCta; size: "sm" | "lg" }) {
     <Link
       href={cta.href}
       {...(external ? { target: "_blank", rel: "noreferrer" } : {})}
+      style={{ borderRadius: "9999px" }}
       className={cn(
-        "group inline-flex items-center justify-center gap-2 rounded-full bg-brand-400 font-bold text-brand-fg transition-all duration-300 hover:bg-brand-300 hover:shadow-glow-brand active:scale-[0.98]",
-        lg ? "h-12 w-full text-sm" : "h-10 px-4 text-[13px]",
+        "group relative inline-flex shrink-0 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-full bg-brand-400 font-bold text-brand-fg shadow-[0_1px_10px_rgba(255,194,0,0.22)] transition-all duration-200 hover:bg-brand-300 hover:shadow-glow-brand hover:scale-[1.02] active:scale-[0.98]",
+        lg ? "h-11 w-full text-sm" : "h-8 px-3.5 text-[12px]",
       )}
     >
-      <PlatformMark platform={cta.platform} size={lg ? 17 : 15} />
-      {cta.label}
-      <ArrowRight className="size-3.5 transition-transform duration-300 group-hover:translate-x-0.5" />
+      {/* Subtle shine sweep on hover */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 -translate-x-full rounded-full bg-gradient-to-r from-transparent via-white/30 to-transparent transition-transform duration-500 group-hover:translate-x-full"
+      />
+      <PlatformMark platform={cta.platform} size={lg ? 15 : 13} />
+      <span>{cta.label}</span>
+      <ArrowRight className="size-3 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5" />
     </Link>
   );
 }
@@ -83,24 +89,21 @@ export function SiteHeader({
   const pathname = usePathname();
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [hoveredHref, setHoveredHref] = useState<string | null>(null);
   const [observedSection, setObservedSection] = useState("");
   const progressRef = useRef<HTMLSpanElement>(null);
 
   // Anchors only exist on the home page, so scroll-spy state is scoped to it
-  // by derivation rather than by resetting state from an effect.
   const activeSection = pathname === "/" ? observedSection : "";
 
   /**
-   * One scroll listener drives two things: the header's material (transparent
-   * over the hero, frosted once content passes beneath it) and the read
-   * progress bar. The bar is written straight to the DOM as a transform rather
-   * than through state — it changes every frame, and re-rendering the whole
-   * header at 60fps to move a 2px line is not a trade worth making.
+   * One scroll listener drives the frosted material change and the read
+   * progress bar.
    */
   useEffect(() => {
     const onScroll = () => {
       const y = window.scrollY;
-      setScrolled(y > 12);
+      setScrolled(y > 10);
 
       const track = document.documentElement.scrollHeight - window.innerHeight;
       const ratio = track > 0 ? Math.min(y / track, 1) : 0;
@@ -118,7 +121,7 @@ export function SiteHeader({
     };
   }, []);
 
-  // Lock the page while the mobile sheet is open.
+  // Lock the page while the mobile menu is open.
   useEffect(() => {
     document.body.style.overflow = mobileOpen ? "hidden" : "";
     return () => {
@@ -126,10 +129,17 @@ export function SiteHeader({
     };
   }, [mobileOpen]);
 
+  // Close mobile menu on Esc key
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileOpen(false);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
+
   /**
-   * Scroll-spy for the in-page anchors. IntersectionObserver rather than a
-   * scroll handler so it stays off the main thread, and `hashchange` alone
-   * would never fire for ordinary scrolling.
+   * Scroll-spy for in-page anchors with IntersectionObserver.
    */
   useEffect(() => {
     if (pathname !== "/") return;
@@ -144,9 +154,6 @@ export function SiteHeader({
 
     if (sections.length === 0) return;
 
-    // Track the full intersecting set rather than reacting to each callback:
-    // scrolling back above the first section must clear the highlight, not
-    // leave the last-seen link stuck on.
     const intersecting = new Map<string, number>();
 
     const observer = new IntersectionObserver(
@@ -178,161 +185,239 @@ export function SiteHeader({
 
   return (
     <>
-      <header className="fixed inset-x-0 top-0 z-50 px-4 pt-3 md:px-6">
+      <header className="fixed inset-x-0 top-0 z-50 pointer-events-none px-3 pt-2.5 sm:px-6 sm:pt-3 flex justify-center">
         <div
+          style={{ borderRadius: "9999px" }}
           className={cn(
-            "relative mx-auto flex h-(--nav-height) max-w-content items-center justify-between gap-3 overflow-hidden rounded-2xl px-3 transition-all duration-300 ease-out-quint md:px-4",
+            "relative mx-auto flex h-(--nav-height) w-full max-w-5xl items-center justify-between gap-3 sm:gap-6 rounded-full px-3 sm:px-4 pointer-events-auto transition-all duration-300",
+            "after:pointer-events-none after:absolute after:inset-x-8 after:top-0 after:h-px after:bg-gradient-to-r after:from-transparent after:via-white/20 after:to-transparent",
             scrolled
-              ? "border border-hairline bg-surface-sunken/85 shadow-panel backdrop-blur-2xl"
-              : "border border-transparent bg-transparent",
+              ? "border border-white/[0.12] bg-[#090D14]/85 shadow-[0_8px_32px_-4px_rgba(0,0,0,0.6),0_0_0_1px_rgba(255,255,255,0.06)] backdrop-blur-2xl"
+              : "border border-white/[0.08] bg-[#090D14]/50 shadow-[0_4px_20px_-2px_rgba(0,0,0,0.3)] backdrop-blur-xl hover:border-white/[0.12] hover:bg-[#090D14]/70",
           )}
         >
-          {/*
-            Read progress. Only meaningful once the header has something behind
-            it, so it fades in with the frosted material rather than sitting on
-            the hero as an unexplained line.
-          */}
+          {/* Read progress bar at bottom of the capsule */}
           <span
             aria-hidden="true"
             className={cn(
-              "pointer-events-none absolute inset-x-0 bottom-0 h-px transition-opacity duration-300",
+              "pointer-events-none absolute inset-x-6 bottom-0 h-[1.5px] overflow-hidden rounded-full transition-opacity duration-300",
               scrolled ? "opacity-100" : "opacity-0",
             )}
           >
             <span
               ref={progressRef}
-              className="block h-full origin-left bg-gradient-to-r from-brand-500 via-brand-400 to-brand-200"
+              className="block h-full origin-left bg-gradient-to-r from-brand-500 via-brand-400 to-brand-200 shadow-[0_0_8px_rgba(255,194,0,0.8)]"
               style={{ transform: "scaleX(0)" }}
             />
           </span>
 
+          {/* Logo */}
           <BrandLogo
             href="/"
-            className="group flex min-w-0 shrink-0 items-center gap-2.5"
-            iconClassName="size-8 shrink-0 transition-transform duration-300 group-hover:scale-105"
-            textClassName="font-display text-[17px] font-bold tracking-tight text-ink"
+            className="group flex min-w-0 shrink-0 items-center gap-2 pr-0.5"
+            iconClassName="h-7 w-7 shrink-0 transition-transform duration-300 group-hover:scale-105"
+            textClassName="font-display text-[15px] font-bold tracking-tight text-ink transition-colors group-hover:text-white whitespace-nowrap"
           />
 
+          {/* Desktop Navigation with Smooth Magnetic Sliding Hover Indicator */}
           <nav
             aria-label="Primary"
             className="hidden items-center gap-0.5 lg:flex"
+            onMouseLeave={() => setHoveredHref(null)}
           >
             {navItems.map((item) => {
               const active = isActive(item.href);
+              const isHovered = hoveredHref === item.href;
+
               return (
                 <Link
                   key={item.href}
                   href={item.href}
+                  onMouseEnter={() => setHoveredHref(item.href)}
                   onClick={() => setMobileOpen(false)}
                   aria-current={active ? "page" : undefined}
+                  style={{ borderRadius: "9999px" }}
                   className={cn(
-                    "relative rounded-full px-3.5 py-2 text-[13px] font-medium transition-colors duration-200",
-                    active ? "text-ink" : "text-ink-secondary hover:text-ink",
+                    "relative rounded-full px-3 py-1.5 text-[13px] font-medium transition-colors duration-150 whitespace-nowrap",
+                    active
+                      ? "text-ink font-semibold"
+                      : isHovered
+                        ? "text-ink"
+                        : "text-ink-secondary hover:text-ink",
                   )}
                 >
-                  {active ? (
+                  {/* Sliding Hover Pill */}
+                  {isHovered ? (
                     <motion.span
-                      layoutId="site-nav-pill"
-                      className="absolute inset-0 rounded-full bg-white/[0.07]"
-                      transition={{ type: "spring", stiffness: 380, damping: 32 }}
+                      layoutId="site-nav-hover-pill"
+                      style={{ borderRadius: "9999px" }}
+                      className="absolute inset-0 rounded-full bg-white/[0.08]"
+                      transition={{ type: "spring", stiffness: 450, damping: 32 }}
                     />
                   ) : null}
-                  <span className="relative">{item.name}</span>
+
+                  {/* Active Page Indicator */}
+                  {active && !isHovered ? (
+                    <motion.span
+                      layoutId="site-nav-active-pill"
+                      style={{ borderRadius: "9999px" }}
+                      className="absolute inset-0 rounded-full border border-white/[0.06] bg-white/[0.05]"
+                      transition={{ type: "spring", stiffness: 450, damping: 32 }}
+                    />
+                  ) : null}
+
+                  <span className="relative z-10 flex items-center gap-1.5">
+                    {item.name}
+                    {active ? (
+                      <span className="size-1 rounded-full bg-brand-400 shadow-[0_0_6px_rgba(255,194,0,0.8)]" />
+                    ) : null}
+                  </span>
                 </Link>
               );
             })}
           </nav>
 
-          <div className="flex items-center gap-2">
+          {/* Action buttons */}
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             {isAuthenticated ? (
               <Link
                 href="/dashboard"
-                className="hidden h-10 items-center gap-2 rounded-full border border-hairline bg-white/[0.04] px-4 text-[13px] font-semibold text-ink transition-colors hover:bg-white/[0.08] sm:inline-flex"
+                style={{ borderRadius: "9999px" }}
+                className="hidden h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/[0.08] bg-white/[0.04] px-3.5 text-[12px] font-semibold text-ink transition-all duration-200 hover:border-white/[0.18] hover:bg-white/[0.08] active:scale-95 sm:inline-flex"
               >
-                <LayoutDashboard className="size-4" />
-                Dashboard
+                <LayoutDashboard className="size-3.5 text-brand-400" />
+                <span>Dashboard</span>
               </Link>
             ) : (
               <Link
                 href="/sign-in"
-                className="hidden h-10 items-center rounded-full px-3.5 text-[13px] font-semibold text-ink-secondary transition-colors hover:text-ink sm:inline-flex"
+                className="hidden h-8 shrink-0 items-center justify-center whitespace-nowrap rounded-full px-3.5 text-[13px] font-semibold text-ink-secondary transition-colors duration-200 hover:text-ink sm:inline-flex"
               >
                 Sign in
               </Link>
             )}
 
-            <span className="hidden sm:inline-flex">
+            <span className="hidden shrink-0 sm:inline-flex">
               <HeaderCta cta={cta} size="sm" />
             </span>
 
+            {/* Mobile menu toggle */}
             <button
               type="button"
               onClick={() => setMobileOpen((open) => !open)}
               aria-expanded={mobileOpen}
               aria-controls="site-mobile-nav"
               aria-label={mobileOpen ? "Close menu" : "Open menu"}
-              className="flex size-10 items-center justify-center rounded-full border border-hairline bg-white/[0.05] text-ink transition-colors hover:bg-white/[0.1] lg:hidden"
+              style={{ borderRadius: "9999px" }}
+              className="flex size-8 shrink-0 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.04] text-ink transition-all duration-200 hover:border-white/[0.16] hover:bg-white/[0.08] active:scale-90 lg:hidden"
             >
-              {mobileOpen ? (
-                <X className="size-[18px]" />
-              ) : (
-                <Menu className="size-[18px]" />
-              )}
+              <AnimatePresence mode="wait" initial={false}>
+                {mobileOpen ? (
+                  <motion.span
+                    key="close"
+                    initial={{ rotate: -90, opacity: 0 }}
+                    animate={{ rotate: 0, opacity: 1 }}
+                    exit={{ rotate: 90, opacity: 0 }}
+                    transition={{ duration: 0.15 }}
+                    className="flex items-center justify-center"
+                  >
+                    <X className="size-3.5" />
+                  </motion.span>
+                ) : (
+                  <motion.span
+                    key="menu"
+                    initial={{ rotate: 90, opacity: 0 }}
+                    animate={{ rotate: 0, opacity: 1 }}
+                    exit={{ rotate: -90, opacity: 0 }}
+                    transition={{ duration: 0.15 }}
+                    className="flex items-center justify-center"
+                  >
+                    <Menu className="size-3.5" />
+                  </motion.span>
+                )}
+              </AnimatePresence>
             </button>
           </div>
         </div>
       </header>
 
+      {/* Floating Animated Mobile Menu */}
       <AnimatePresence>
         {mobileOpen ? (
-          <motion.div
-            id="site-mobile-nav"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.18 }}
-            className="fixed inset-0 z-40 bg-surface-sunken/95 backdrop-blur-xl lg:hidden"
-          >
-            <nav
-              aria-label="Mobile"
-              className="mx-auto flex h-full max-w-content flex-col gap-1 overflow-y-auto px-6 pt-[calc(var(--nav-height)+2rem)] pb-10"
-            >
-              {navItems.map((item, i) => (
-                <motion.div
-                  key={item.href}
-                  initial={{ opacity: 0, y: 12 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.04 * i, duration: 0.3 }}
-                >
-                  <Link
-                    href={item.href}
-                    onClick={() => setMobileOpen(false)}
-                    className="flex items-center justify-between border-b border-hairline-subtle py-4 font-display text-xl font-semibold text-ink"
-                  >
-                    {item.name}
-                    <span className="font-mono text-xs text-ink-faint">
-                      {String(i + 1).padStart(2, "0")}
-                    </span>
-                  </Link>
-                </motion.div>
-              ))}
+          <>
+            {/* Backdrop */}
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              onClick={() => setMobileOpen(false)}
+              className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm lg:hidden pointer-events-auto"
+            />
 
-              <div className="mt-8 grid gap-3">
-                <HeaderCta cta={cta} size="lg" />
-                {cta.detail ? (
-                  <p className="text-center text-xs text-ink-tertiary">
-                    {cta.detail}
-                  </p>
-                ) : null}
-                <Link
-                  href={isAuthenticated ? "/dashboard" : "/sign-in"}
-                  className="flex h-12 items-center justify-center rounded-full border border-hairline bg-white/[0.04] text-sm font-semibold text-ink"
-                >
-                  {isAuthenticated ? "Open dashboard" : "Sign in"}
-                </Link>
-              </div>
-            </nav>
-          </motion.div>
+            {/* Floating Glass Dropdown Card */}
+            <motion.div
+              id="site-mobile-nav"
+              initial={{ opacity: 0, y: -12, scale: 0.97 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -12, scale: 0.97 }}
+              transition={{ type: "spring", stiffness: 420, damping: 32 }}
+              className="fixed inset-x-3 top-[calc(var(--nav-height)+1rem)] z-50 mx-auto max-w-sm overflow-hidden rounded-3xl border border-white/[0.1] bg-[#090D14]/95 p-3.5 shadow-[0_24px_60px_-12px_rgba(0,0,0,0.9),0_0_0_1px_rgba(255,255,255,0.08)] backdrop-blur-2xl lg:hidden pointer-events-auto"
+            >
+              <nav aria-label="Mobile" className="flex flex-col gap-1">
+                {navItems.map((item, i) => {
+                  const active = isActive(item.href);
+
+                  return (
+                    <motion.div
+                      key={item.href}
+                      initial={{ opacity: 0, x: -8 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      transition={{ delay: 0.03 * i + 0.04, duration: 0.25 }}
+                    >
+                      <Link
+                        href={item.href}
+                        onClick={() => setMobileOpen(false)}
+                        className={cn(
+                          "group flex items-center justify-between rounded-xl px-3.5 py-2.5 text-[13.5px] font-medium transition-all duration-200 active:scale-[0.99]",
+                          active
+                            ? "bg-white/[0.08] text-ink font-semibold"
+                            : "text-ink-secondary hover:bg-white/[0.05] hover:text-ink",
+                        )}
+                      >
+                        <span className="flex items-center gap-2">
+                          {active ? (
+                            <span className="size-1.5 rounded-full bg-brand-400 shadow-[0_0_8px_rgba(255,194,0,0.9)]" />
+                          ) : null}
+                          {item.name}
+                        </span>
+                        <span className="font-mono text-[10px] text-ink-faint transition-colors group-hover:text-ink-tertiary">
+                          {String(i + 1).padStart(2, "0")}
+                        </span>
+                      </Link>
+                    </motion.div>
+                  );
+                })}
+
+                <div className="mt-2.5 flex flex-col gap-2 border-t border-hairline-subtle pt-2.5">
+                  <HeaderCta cta={cta} size="lg" />
+                  {cta.detail ? (
+                    <p className="text-center text-[10.5px] text-ink-tertiary">
+                      {cta.detail}
+                    </p>
+                  ) : null}
+                  <Link
+                    href={isAuthenticated ? "/dashboard" : "/sign-in"}
+                    onClick={() => setMobileOpen(false)}
+                    style={{ borderRadius: "9999px" }}
+                    className="flex h-9 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.04] text-[12px] font-semibold text-ink transition-all hover:bg-white/[0.08] active:scale-[0.98]"
+                  >
+                    {isAuthenticated ? "Open dashboard" : "Sign in"}
+                  </Link>
+                </div>
+              </nav>
+            </motion.div>
+          </>
         ) : null}
       </AnimatePresence>
     </>

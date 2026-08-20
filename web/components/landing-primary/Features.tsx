@@ -108,7 +108,7 @@ export function Features() {
           <Tile className="md:col-span-4 md:row-span-2">
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute -right-24 -top-24 size-64 rounded-full bg-[radial-gradient(circle,rgb(246_165_13/0.12),transparent_70%)]"
+              className="pointer-events-none absolute -right-24 -top-24 size-64 rounded-full bg-[radial-gradient(circle,rgb(255_194_0/0.12),transparent_70%)]"
             />
             <TileIcon icon={Radio} tone="lead" />
             <h3 className="mt-5 font-display text-xl font-bold text-ink">
