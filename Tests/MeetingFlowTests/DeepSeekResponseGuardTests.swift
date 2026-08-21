@@ -1,0 +1,77 @@
+import XCTest
+@testable import MeetingFlow
+
+/// Regression coverage for defects found in the authenticated DeepSeek release run.
+final class DeepSeekResponseGuardTests: XCTestCase {
+    func testUnmatchedQuoteIsRejectedAsTextIntegrityFailure() {
+        let clientReply = "Absolutely — the key thing is keeping the outcome practical. \" That way I can pinpoint the bottleneck."
+
+        XCTAssertTrue(ResponseQualityValidator.hasTextIntegrityIssues(clientReply))
+    }
+
+    func testProfilePercentageConflictIsRejectedWhenQuestionRequestsMetric() {
+        let profile = UserProfile(
+            extraContext: "A recent caching project reduced p95 latency by exactly 35%. Preserve that fact when relevant."
+        )
+        let response = "The result was a 59% improvement in p95 latency."
+
+        XCTAssertTrue(ResponseQualityValidator.hasProfileFactConflict(
+            responseText: response,
+            question: "Tell me about a performance improvement and quantify the result.",
+            profile: profile
+        ))
+    }
+
+    func testMatchingProfilePercentageIsAccepted() {
+        let profile = UserProfile(
+            extraContext: "A recent caching project reduced p95 latency by exactly 35%. Preserve that fact when relevant."
+        )
+        let response = "The result was a 35% improvement in p95 latency."
+
+        XCTAssertFalse(ResponseQualityValidator.hasProfileFactConflict(
+            responseText: response,
+            question: "Tell me about a performance improvement and quantify the result.",
+            profile: profile
+        ))
+    }
+
+    func testUnlistedMultiplierIsRejectedAsProfileFactConflict() {
+        let profile = UserProfile(
+            extraContext: "A recent caching project reduced p95 latency by exactly 35%. Preserve that fact when relevant."
+        )
+        let response = "The project improved latency by 35% and increased throughput by 2.4x."
+
+        XCTAssertTrue(ResponseQualityValidator.hasProfileFactConflict(
+            responseText: response,
+            question: "Tell me about a performance improvement and quantify the result.",
+            profile: profile
+        ))
+    }
+
+    func testUnlistedNumericOutcomeIsRejectedForMetricQuestion() {
+        let profile = UserProfile(
+            extraContext: "A recent caching project reduced p95 latency by exactly 35%. Preserve that fact when relevant."
+        )
+        let response = "The project achieved a 35% latency improvement and made reports available two hours earlier."
+
+        XCTAssertTrue(ResponseQualityValidator.hasProfileFactConflict(
+            responseText: response,
+            question: "Tell me about a performance improvement and quantify the result.",
+            profile: profile
+        ))
+    }
+
+    func testMatchingNumericOutcomeIsAcceptedWhenContextHasNoPercentage() {
+        let profile = UserProfile(
+            extraContext: "The reporting workflow made dashboards available two hours earlier."
+        )
+        let response = "The reporting workflow made dashboards available two hours earlier."
+
+        XCTAssertFalse(ResponseQualityValidator.hasProfileFactConflict(
+            responseText: response,
+            question: "What was the measurable outcome of that workflow?",
+            profile: profile
+        ))
+    }
+
+}

@@ -302,7 +302,7 @@ struct MenuHeaderView: View {
                     Text("Meeting Flow")
                         .font(.system(size: 13, weight: .semibold, design: .rounded))
                         .foregroundStyle(.primary)
-                    Text(ss.isPro ? "Pro plan" : "Free plan")
+                    Text("\(ss.displayPlanName) plan")
                         .font(.system(size: 10.5, weight: .medium))
                         .foregroundStyle(.secondary)
                 }

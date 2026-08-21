@@ -2,8 +2,8 @@ import XCTest
 @testable import MeetingFlow
 
 /// Small, opt-in production-backed matrix for the final macOS settings release gate.
-/// Six unique scenarios cover every release-selectable answer model, all response tones,
-/// all response lengths, both formatting toggles, and representative meeting types.
+/// Five DeepSeek scenarios cover the release model across all response tones,
+/// all response lengths, both formatting toggles, multiple languages, and representative meeting types.
 @MainActor
 final class ReleaseSettingsAIEvaluationTests: XCTestCase {
     private struct Scenario {
@@ -14,22 +14,17 @@ final class ReleaseSettingsAIEvaluationTests: XCTestCase {
         let intent: UtteranceIntent
         let model: GeminiModel
         let requiredFragment: String?
+        let forbiddenFragments: [String]
+        let minimumWords: Int
+        let maximumWords: Int?
     }
 
     func testBoundedSettingsAndModelMatrix() throws {
         guard ProcessInfo.processInfo.environment["RUN_RELEASE_AI_EVALUATION"] == "1" else {
-            throw XCTSkip("Set RUN_RELEASE_AI_EVALUATION=1 to spend credits on the eight-call release matrix.")
+            throw XCTSkip("Set RUN_RELEASE_AI_EVALUATION=1 to spend credits on the bounded DeepSeek release matrix.")
         }
 
         waitForRestoredSession()
-        if !SupabaseService.shared.isAuthenticated,
-           let accessToken = ProcessInfo.processInfo.environment["TEST_SUPABASE_ACCESS_TOKEN"],
-           !accessToken.isEmpty {
-            installEphemeralSession(
-                accessToken: accessToken,
-                refreshToken: ProcessInfo.processInfo.environment["TEST_SUPABASE_REFRESH_TOKEN"]
-            )
-        }
         guard SupabaseService.shared.isAuthenticated else {
             throw XCTSkip("No existing authenticated Meeting Flow session is available in Keychain.")
         }
@@ -67,6 +62,14 @@ final class ReleaseSettingsAIEvaluationTests: XCTestCase {
             if let fragment = scenario.requiredFragment {
                 XCTAssertTrue(result.response.localizedCaseInsensitiveContains(fragment), "\(scenario.name) ignored required context: \(fragment)")
             }
+            for fragment in scenario.forbiddenFragments {
+                XCTAssertFalse(result.response.localizedCaseInsensitiveContains(fragment), "\(scenario.name) changed or contradicted exact context: \(fragment)")
+            }
+            let wordCount = result.response.split { $0.isWhitespace || $0.isNewline }.count
+            XCTAssertGreaterThanOrEqual(wordCount, scenario.minimumWords, "\(scenario.name) was too short for its selected mode")
+            if let maximumWords = scenario.maximumWords {
+                XCTAssertLessThanOrEqual(wordCount, maximumWords, "\(scenario.name) exceeded its selected mode")
+            }
         }
 
         let outputDirectory = FileManager.default.temporaryDirectory
@@ -76,8 +79,8 @@ final class ReleaseSettingsAIEvaluationTests: XCTestCase {
             print("RELEASE_AI_JSON=\(exportURL.path)")
         }
 
-        XCTAssertEqual(results.count, 6, "The paid release gate must remain capped at six scenarios")
-        XCTAssertEqual(Set(results.map(\.metadata.model)).count, 2, "Every release-selectable primary model must return once")
+        XCTAssertEqual(results.count, 5, "The paid release gate must remain capped at five DeepSeek scenarios")
+        XCTAssertEqual(Set(results.map(\.metadata.model)), Set([GeminiModel.deepSeekV4Flash.rawValue]), "The live gate must exercise the selected DeepSeek model")
     }
 
     private func waitForRestoredSession() {
@@ -90,18 +93,6 @@ final class ReleaseSettingsAIEvaluationTests: XCTestCase {
             expectation.fulfill()
         }
         wait(for: [expectation], timeout: 13)
-    }
-
-    private func installEphemeralSession(accessToken: String, refreshToken: String?) {
-        let expectation = XCTestExpectation(description: "Install ephemeral authenticated session")
-        Task {
-            await SupabaseService.shared.installEphemeralTestSession(
-                accessToken: accessToken,
-                refreshToken: refreshToken
-            )
-            expectation.fulfill()
-        }
-        wait(for: [expectation], timeout: 15)
     }
 
     private func execute(_ scenario: Scenario, using harness: ResponseTestHarness) -> ResponseTestResult {
@@ -147,12 +138,11 @@ final class ReleaseSettingsAIEvaluationTests: XCTestCase {
         }
 
         return [
-            Scenario(name: "flash-formal-concise-context", profile: profile("formal", meetingType: .interview, tone: .formal, length: .concise, bullets: true, simple: false, extraContext: "A recent caching project reduced p95 latency by exactly 35%. Use that fact when relevant."), question: "Tell me about a time you improved a slow production system.", category: .behavioral, intent: .question, model: .gemini25Flash, requiredFragment: "35%"),
-            Scenario(name: "flash-casual-comprehensive-simple-spanish", profile: profile("brainstorm", meetingType: .brainstorming, tone: .casual, length: .comprehensive, bullets: false, simple: true, language: "es"), question: "Ayúdanos a proponer formas prácticas de hacer útiles las notas compartidas después de una reunión.", category: .caseStudy, intent: .question, model: .gemini25Flash, requiredFragment: nil),
-            Scenario(name: "flash-client-executive-override", profile: profile("client", meetingType: .clientCall, tone: .executive, length: .detailed, bullets: true, simple: false), question: "A customer says our last update broke their workflow. How should I respond on the call?", category: .roleplay, intent: .question, model: .gemini25Flash, requiredFragment: nil),
-            Scenario(name: "flash-technical-presentation", profile: profile("presentation", meetingType: .presentation, tone: .technical, length: .detailed, bullets: false, simple: false), question: "Explain hybrid vector and keyword search to an engineering audience.", category: .technical, intent: .instruction, model: .gemini25Flash, requiredFragment: nil),
-            Scenario(name: "flash-lite-balanced-concise", profile: profile("meeting", meetingType: .meeting, tone: .balanced, length: .concise, bullets: true, simple: true), question: "Can we move the release review to Thursday afternoon?", category: .unknown, intent: .scheduling, model: .gemini25FlashLite, requiredFragment: nil),
-            Scenario(name: "flash-system-design", profile: profile("system", meetingType: .interview, tone: .technical, length: .detailed, bullets: false, simple: false), question: "Design a multi-tenant notification service that handles retries without sending duplicates.", category: .systemDesign, intent: .question, model: .gemini25Flash, requiredFragment: nil)
+            Scenario(name: "deepseek-formal-concise-context", profile: profile("formal", meetingType: .interview, tone: .formal, length: .concise, bullets: true, simple: false, extraContext: "A recent caching project reduced p95 latency by exactly 35%. Use that fact when relevant."), question: "Tell me about a time you improved a slow production system.", category: .behavioral, intent: .question, model: .deepSeekV4Flash, requiredFragment: "35%", forbiddenFragments: ["37%"], minimumWords: 20, maximumWords: 130),
+            Scenario(name: "deepseek-client-executive-detailed", profile: profile("client", meetingType: .clientCall, tone: .executive, length: .detailed, bullets: true, simple: false), question: "A customer says our last update broke their workflow. How should I respond on the call?", category: .roleplay, intent: .question, model: .deepSeekV4Flash, requiredFragment: nil, forbiddenFragments: [], minimumWords: 24, maximumWords: 180),
+            Scenario(name: "deepseek-presentation-technical-detailed", profile: profile("presentation", meetingType: .presentation, tone: .technical, length: .detailed, bullets: false, simple: false), question: "Explain hybrid vector and keyword search to an engineering audience.", category: .technical, intent: .instruction, model: .deepSeekV4Flash, requiredFragment: nil, forbiddenFragments: [], minimumWords: 24, maximumWords: 180),
+            Scenario(name: "deepseek-brainstorm-casual-comprehensive-spanish", profile: profile("brainstorm", meetingType: .brainstorming, tone: .casual, length: .comprehensive, bullets: false, simple: true, language: "es"), question: "Ayúdanos a proponer formas prácticas de hacer útiles las notas compartidas después de una reunión.", category: .caseStudy, intent: .question, model: .deepSeekV4Flash, requiredFragment: nil, forbiddenFragments: [], minimumWords: 80, maximumWords: 380),
+            Scenario(name: "deepseek-meeting-balanced-concise", profile: profile("meeting", meetingType: .meeting, tone: .balanced, length: .concise, bullets: true, simple: true), question: "What trade-off should we make first when planning a reliable release?", category: .systemDesign, intent: .question, model: .deepSeekV4Flash, requiredFragment: nil, forbiddenFragments: [], minimumWords: 20, maximumWords: 130)
         ]
     }
 }

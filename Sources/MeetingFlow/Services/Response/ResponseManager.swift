@@ -1094,6 +1094,7 @@ public final class ResponseManager: ObservableObject {
         fullText = await retryClientCallResponseIfNeeded(fullText, request: request)
         fullText = applyDeterministicFinalGuards(fullText, request: request)
         fullText = await retryTextIntegrityIfNeeded(fullText, request: request)
+        fullText = await retryProfileFactConflictIfNeeded(fullText, request: request)
         guard let rescuedText = finalRescuedTextIfNeeded(fullText, request: request) else {
             return nil
         }
@@ -1118,6 +1119,11 @@ public final class ResponseManager: ObservableObject {
         let mustRescue = ResponseTextProcessor.isInvalidGeneratedOutput(ResponseText(trimmed)) ||
             ResponseQualityValidator.isLikelyCutOff(trimmed, minimumWordsForSignal: max(4, request.policy.minWords / 3)) ||
             isBelowRequiredMeetingDepth(trimmed, request: request) ||
+            ResponseQualityValidator.hasProfileFactConflict(
+                responseText: trimmed,
+                question: request.turn.text,
+                profile: request.profile
+            ) ||
             quality.requiresReplacement ||
             ResponseQualityValidator.isLikelyGenericOffTopic(
                 trimmed,
@@ -1340,6 +1346,34 @@ public final class ResponseManager: ObservableObject {
         return ResponseQualityValidator.hasTextIntegrityIssues(sanitizedRetry) ? initialText : sanitizedRetry
     }
 
+    private func retryProfileFactConflictIfNeeded(
+        _ initialText: String,
+        request: StreamingGenerationRequest
+    ) async -> String {
+        guard ResponseQualityValidator.hasProfileFactConflict(
+            responseText: initialText,
+            question: request.turn.text,
+            profile: request.profile
+        ) else {
+            return initialText
+        }
+
+        AppLogger.ai.warning("Response contradicted an exact profile metric. Attempting fact-accuracy retry.")
+        guard let retried = await qualityRetry(
+            request: request,
+            forceRelevance: true,
+            forceTextCleanup: true
+        ) else {
+            return initialText
+        }
+
+        return ResponseQualityValidator.hasProfileFactConflict(
+            responseText: retried,
+            question: request.turn.text,
+            profile: request.profile
+        ) ? initialText : retried
+    }
+
     private func recoverIncompleteStream(
         prompt: String,
         systemInstruction: String,
@@ -1444,10 +1478,15 @@ public final class ResponseManager: ObservableObject {
         guard !ResponseTextProcessor.isInvalidGeneratedOutput(ResponseText(finalized)) else {
             return nil
         }
+        guard !ResponseQualityValidator.hasProfileFactConflict(
+            responseText: finalized,
+            question: turn.text,
+            profile: profile
+        ) else {
+            return nil
+        }
         return finalized
     }
-
-
 
     private func deliver(response: AIResponse, streaming: Bool) async {
         let response = normalizedResponseForDelivery(response)

@@ -16,7 +16,7 @@ public struct AudioModelSettingsView: View {
     @AppStorage("enableSystemAudio")      private var enableSystemAudio: Bool = true
     
     // AI Model settings
-    @AppStorage("selectedModel")          private var selectedModel = GeminiModel.gemini25Flash.rawValue
+    @AppStorage("selectedModel")          private var selectedModel = GeminiModel.deepSeekV4Flash.rawValue
     @AppStorage("adaptiveModelSelection") private var adaptiveModelSelection = false
 
     public init() {}
@@ -301,7 +301,7 @@ public struct AudioModelSettingsView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Primary Answer Model")
                                 .font(.system(size: 13, weight: .semibold))
-                            Text("Used for substantive answers; brief prompts may use a faster model automatically.")
+                            Text("Used for substantive answers; DeepSeek handles the primary coaching path.")
                                 .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
                         }
@@ -327,7 +327,7 @@ public struct AudioModelSettingsView: View {
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(.primary.opacity(0.9))
 
-                        Text("Tip: Use Flash Lite for the lowest latency and Flash for stronger reasoning and more detailed answers.")
+                        Text("Tip: DeepSeek is the default balance of speed and answer quality. Use Flash Lite for the lowest latency or Flash for longer reasoning.")
                             .font(.system(size: 10))
                             .foregroundStyle(.secondary)
                             .lineSpacing(2)
@@ -341,7 +341,7 @@ public struct AudioModelSettingsView: View {
                         VStack(alignment: .leading, spacing: 0) {
                             Text("Adaptive Routing")
                                 .font(.system(size: 13, weight: .medium))
-                            Text("May choose Flash Lite for simple prompts, poor networks, or sustained latency.")
+                            Text(adaptiveRoutingDescription)
                                 .font(.system(size: 10))
                                 .foregroundStyle(.secondary)
                         }
@@ -350,6 +350,7 @@ public struct AudioModelSettingsView: View {
                             .toggleStyle(.switch)
                             .labelsHidden()
                             .controlSize(.small)
+                            .disabled(activeGeminiModel == .deepSeekV4Flash)
                     }
                 }
             }
@@ -548,9 +549,17 @@ public struct AudioModelSettingsView: View {
 
     private var allModelOptions: [GeminiModel] {
         [
+            .deepSeekV4Flash,
             .gemini25FlashLite,
             .gemini25Flash,
         ]
+    }
+
+    private var adaptiveRoutingDescription: String {
+        if activeGeminiModel == .deepSeekV4Flash {
+            return "DeepSeek stays selected while OpenRouter handles provider-level latency routing."
+        }
+        return "May choose Flash Lite for simple prompts, poor networks, or sustained latency."
     }
 
     private func isModelSelectable(_ model: GeminiModel) -> Bool {

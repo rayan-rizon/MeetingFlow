@@ -59,6 +59,16 @@ extension ResponseQualityValidator {
             return true
         }
 
+        // A streamed answer can end up with a dangling quote when the model
+        // resumes after a sentence boundary. It is visibly clipped even when
+        // the final character is a normal period, so reject it for retry.
+        if responseText.value.filter({ $0 == "\"" }).count % 2 != 0 {
+            return true
+        }
+        if responseText.value.filter({ $0 == "“" }).count != responseText.value.filter({ $0 == "”" }).count {
+            return true
+        }
+
         if responseText.value.range(of: #"(^|\n)[\-•\*][A-Za-z]"#, options: .regularExpression) != nil {
             return true
         }

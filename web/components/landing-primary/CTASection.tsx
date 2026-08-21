@@ -24,7 +24,7 @@ export function CTASection({
     <section className="relative isolate px-4 py-8 md:px-8 md:py-10">
       <div className="mx-auto max-w-4xl">
         {/* ── Compact Glassmorphic Hero Card ────────────────────────────── */}
-        <div className="relative overflow-hidden rounded-3xl border border-white/[0.1] bg-gradient-to-b from-[#131722]/90 via-[#0a0d14]/95 to-[#05070a]/98 px-6 py-7 text-center shadow-[0_24px_60px_-12px_rgba(0,0,0,0.85),0_0_0_1px_rgba(255,255,255,0.04)] backdrop-blur-2xl sm:px-10 sm:py-8 md:py-9">
+        <div className="relative overflow-hidden rounded-3xl border border-[#2b2722]/90 bg-gradient-to-b from-[#16141a]/95 via-[#0e0d11]/98 to-[#070709] px-6 py-7 text-center shadow-[0_24px_60px_-12px_rgba(0,0,0,0.95),0_0_0_1px_rgba(255,194,0,0.06)] backdrop-blur-2xl sm:px-10 sm:py-8 md:py-9">
           {/* Top specular glow & ambient radial lighting */}
           <div
             aria-hidden="true"

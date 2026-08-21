@@ -31,6 +31,36 @@ public final class SubscriptionService: ObservableObject {
     public var isFreePlan: Bool { planId == "free" }
     public var isPro: Bool { planId == "pro" || planId == "unlimited" }
 
+    /// Canonical user-facing name for a plan ID.
+    ///
+    /// The backend keeps `unlimited` as the legacy ID for the Premium tier.
+    /// Callers must not infer a display label from `isPro`, because that
+    /// capability flag intentionally includes both Pro and Premium.
+    nonisolated public static func displayName(forPlanID planID: String, storedName: String? = nil) -> String {
+        switch planID.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "free":
+            return "Free"
+        case "starter":
+            return "Starter"
+        case "pro":
+            return "Pro"
+        case "premium", "unlimited":
+            return "Premium"
+        default:
+            let trimmedStoredName = storedName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if !trimmedStoredName.isEmpty {
+                return trimmedStoredName
+            }
+            let trimmedPlanID = planID.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmedPlanID.isEmpty ? "Free" : trimmedPlanID.capitalized
+        }
+    }
+
+    /// One label shared by status-bar/menu and Settings subscription surfaces.
+    public var displayPlanName: String {
+        Self.displayName(forPlanID: planId, storedName: currentPlan?.name)
+    }
+
     /// Whether the subscription has a payment failure (past_due or unpaid status from Stripe).
     public var hasPaymentFailure: Bool {
         guard let status = subscription?.status else { return false }

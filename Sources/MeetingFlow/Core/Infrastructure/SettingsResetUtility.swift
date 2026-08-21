@@ -10,18 +10,17 @@ public enum SettingsResetUtility {
     @MainActor
     public static func migrateLegacySettings() {
         let defaults = UserDefaults.standard
-        if defaults.string(forKey: "selectedModel") == movingDeepSeekModelAlias ||
-            defaults.string(forKey: "selectedModel") == GeminiModel.deepSeekV4Flash.rawValue {
-            defaults.set(GeminiModel.gemini25Flash.rawValue, forKey: "selectedModel")
-            AppLogger.app.info("Migrated the release model preference from DeepSeek to Flash")
+        if defaults.string(forKey: "selectedModel") == movingDeepSeekModelAlias {
+            defaults.set(GeminiModel.deepSeekV4Flash.rawValue, forKey: "selectedModel")
+            AppLogger.app.info("Migrated the release model preference to the current DeepSeek slug")
         }
         if defaults.string(forKey: "transcriptionEngine") == "gpt4o_mini_transcribe" {
             defaults.set(TranscriptionEngine.nova3.rawValue, forKey: "transcriptionEngine")
             AppLogger.app.info("Migrated cloud transcription preference to Nova-3")
         }
         if defaults.string(forKey: "selectedModel") == GeminiModel.gemini25Pro.rawValue {
-            defaults.set(GeminiModel.gemini25Flash.rawValue, forKey: "selectedModel")
-            AppLogger.app.info("Migrated the release model preference from Pro to Flash")
+            defaults.set(GeminiModel.deepSeekV4Flash.rawValue, forKey: "selectedModel")
+            AppLogger.app.info("Migrated the retired Pro preference to DeepSeek")
         }
     }
     
@@ -45,7 +44,7 @@ public enum SettingsResetUtility {
         defaults.set("whisper", forKey: "transcriptionEngine")
         defaults.removeObject(forKey: "selectedWhisper")
         defaults.set(true, forKey: "enableSystemAudio")
-        defaults.set(GeminiModel.gemini25Flash.rawValue, forKey: "selectedModel")
+        defaults.set(GeminiModel.deepSeekV4Flash.rawValue, forKey: "selectedModel")
         defaults.set(false, forKey: "adaptiveModelSelection")
         
         // --- Onboarding & Profile Settings ---

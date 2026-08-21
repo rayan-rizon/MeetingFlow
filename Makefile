@@ -160,7 +160,7 @@ test-unit:
 	@swift test \
 		--skip 'ModelLatencyBenchmarkTests|SmokeTest|RoleSpecificResponseTests|SettingsImpactTests|ContextRelevanceTests|ComprehensiveAIEvaluationTests|AllModelsQualityTests|NaturalnessValidationTests' 2>&1
 
-## Run the bounded six-scenario production-backed AI settings release gate.
+## Run the bounded five-scenario DeepSeek production-backed AI settings release gate.
 test-release-ai:
 	@RUN_RELEASE_AI_EVALUATION=1 swift test --filter ReleaseSettingsAIEvaluationTests/testBoundedSettingsAndModelMatrix 2>&1
 

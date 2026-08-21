@@ -225,7 +225,7 @@ struct SubscriptionView: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
-                        Text(subscriptionService.currentPlan?.name ?? "Free")
+                        Text(subscriptionService.displayPlanName)
                             .font(.system(size: 17, weight: .bold))
 
                         planBadge

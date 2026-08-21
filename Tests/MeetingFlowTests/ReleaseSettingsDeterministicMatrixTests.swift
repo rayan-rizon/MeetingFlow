@@ -1,0 +1,89 @@
+import XCTest
+@testable import MeetingFlow
+
+/// Exhaustive, zero-credit coverage for the settings that shape every answer.
+/// Live provider calls are intentionally kept in ReleaseSettingsAIEvaluationTests;
+/// this matrix proves that every local combination reaches the prompt contract.
+@MainActor
+final class ReleaseSettingsDeterministicMatrixTests: XCTestCase {
+    func testEveryMeetingToneAndLengthReachesPromptContract() {
+        let profileManager = ProfileManager.shared
+        let context = ConversationContextManager.shared
+        let originalProfile = profileManager.activeProfile
+        defer {
+            profileManager.saveProfile(originalProfile)
+            context.clear()
+            context.invalidateSystemPromptCache()
+        }
+
+        var combinations = 0
+        for meetingType in MeetingType.allCases {
+            for tone in ResponseTone.allCases {
+                for length in ResponseLength.allCases {
+                    var profile = originalProfile
+                    profile.profileName = "Deterministic Settings Matrix"
+                    profile.meetingType = meetingType
+                    profile.tone = tone
+                    profile.length = length
+                    profile.useBulletPoints = combinations.isMultiple(of: 2)
+                    profile.simpleLanguage = combinations.isMultiple(of: 3)
+                    profile.companyName = "Matrix Labs"
+                    profile.extraContext = "The exact launch metric is 35%; preserve it when relevant."
+                    profileManager.saveProfile(profile)
+                    context.clear()
+                    context.invalidateSystemPromptCache()
+
+                    let system = context.buildSystemInstruction()
+                    XCTAssertTrue(system.contains(meetingType.displayName), "Missing meeting type: \(meetingType)")
+                    XCTAssertTrue(system.contains(toneMarker(for: tone)), "Missing tone guidance: \(tone)")
+                    XCTAssertTrue(system.contains(lengthMarker(for: length)), "Missing length guidance: \(length)")
+                    XCTAssertTrue(system.contains("Matrix Labs"))
+                    XCTAssertTrue(system.contains("exact launch metric is 35%"))
+
+                    let turn = ConversationTurn(
+                        speaker: .interviewer,
+                        text: "Explain the most important trade-off in planning a reliable release.",
+                        confidence: 0.98,
+                        questionCategory: .systemDesign,
+                        utteranceIntent: .question
+                    )
+                    let policy = AdaptiveResponsePolicy.resolve(for: turn, profile: profile)
+                    XCTAssertGreaterThan(policy.maxOutputTokens, 0)
+                    XCTAssertGreaterThanOrEqual(policy.maxWords, policy.minWords)
+
+                    let prompt = context.buildPrompt(for: turn, policy: policy)
+                    XCTAssertTrue(prompt.contains("CURRENT RESPONSE MODE:"))
+                    XCTAssertTrue(prompt.contains("reliable release"))
+                    XCTAssertTrue(prompt.contains(policy.band.displayName))
+                    combinations += 1
+                }
+            }
+        }
+
+        XCTAssertEqual(combinations, MeetingType.allCases.count * ResponseTone.allCases.count * ResponseLength.allCases.count)
+    }
+
+    func testDeepSeekIsConfiguredAsPrimaryAndUsesTheCurrentSlug() {
+        XCTAssertEqual(AppConfig.primaryGeminiModel, .deepSeekV4Flash)
+        XCTAssertEqual(GeminiModel.deepSeekV4Flash.rawValue, "deepseek/deepseek-v4-flash-0731")
+        XCTAssertTrue(GeminiModel.allCases.contains(.deepSeekV4Flash))
+    }
+
+    private func toneMarker(for tone: ResponseTone) -> String {
+        switch tone {
+        case .formal: return "no contractions whatsoever"
+        case .casual: return "Contractions are natural"
+        case .technical: return "technical and precise"
+        case .executive: return "business impact"
+        case .balanced: return "You adapt naturally to the conversation"
+        }
+    }
+
+    private func lengthMarker(for length: ResponseLength) -> String {
+        switch length {
+        case .concise: return "2–3 complete sentences"
+        case .detailed: return "full answer with a concrete example"
+        case .comprehensive: return "minimum 300 words"
+        }
+    }
+}
