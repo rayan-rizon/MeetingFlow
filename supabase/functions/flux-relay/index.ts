@@ -65,8 +65,23 @@ Deno.serve(async (request) => {
   });
   const lease = leaseRows?.[0];
   if (leaseError) {
+    // Verification is enforced inside the reservation the lease takes out, so
+    // it surfaces here as well as on the AI proxy. Keep it distinguishable —
+    // "confirm your email" and "you're out of credits" need different UI.
+    if (leaseError.code === "P0002" || /not verified/i.test(leaseError.message ?? "")) {
+      return json({
+        error: "Confirm your email address to start live transcription.",
+        verification_required: true,
+      }, 403);
+    }
     const conflict = leaseError.message?.includes("already active");
-    return json({ error: conflict ? "This audio lane is already active" : "Usage reservation failed" }, conflict ? 409 : 503);
+    return json({
+      error: conflict ? "This audio lane is already active" : "Usage reservation failed",
+      // A lane resuming from idle suspension can briefly race its own
+      // finalization. Tell the client this is worth retrying rather than a
+      // reason to fall back to the batch engine.
+      retryable: conflict,
+    }, conflict ? 409 : 503);
   }
   if (!lease?.allowed || !lease?.lease_id) {
     return json({

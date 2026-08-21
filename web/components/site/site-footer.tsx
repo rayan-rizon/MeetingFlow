@@ -48,10 +48,12 @@ const navigation: { title: string; links: FooterLink[] }[] = [
   {
     title: "Company",
     links: [
+      { label: "Help & troubleshooting", href: "/help" },
       { label: "Contact support", href: "/contact" },
       { label: "Security & Stealth", href: "/security" },
       { label: "Privacy policy", href: "/privacy" },
       { label: "Terms of service", href: "/terms" },
+      { label: "Refund policy", href: "/refunds" },
     ],
   },
 ];
@@ -113,9 +115,9 @@ export function SiteFooter() {
             </div>
 
             <p className="mt-3 max-w-sm text-[13px] leading-relaxed text-ink-secondary">
-              Real-time meeting intelligence for high-stakes calls. On-device
-              hybrid STT and stealth AI replies grounded in your context before
-              the pause happens.
+              Real-time meeting intelligence for high-stakes calls. Streaming
+              transcription with an on-device option, and stealth AI replies
+              grounded in your context before the pause happens.
             </p>
 
             {/* Quick CTA button & Social row */}

@@ -264,7 +264,11 @@ public final class ResponseManager: ObservableObject {
                     systemInstruction: systemInstruction,
                     model: AppConfig.fallbackGeminiModel, // Use cheaper model for speculation
                     temperature: temperature,
-                    maxOutputTokens: min(policy.maxOutputTokens, 320) // Cap speculative output
+                    maxOutputTokens: min(policy.maxOutputTokens, 320), // Cap speculative output
+                    // Speculation is a bet on what the speaker is about to
+                    // finish saying. It is the first thing that should stop
+                    // when the account is under rate pressure.
+                    priority: .background
                 )
                 guard !Task.isCancelled else { return }
                 await MainActor.run {
@@ -1559,8 +1563,8 @@ public final class ResponseManager: ObservableObject {
         streamingText = ""
         SubscriptionService.shared.recordAction("intentBubble")
         SubscriptionService.shared.recordIntentBubbleTap()
-        SubscriptionService.shared.addPendingCredits(Double(AppConfig.creditCostIntentBubble))
-        SubscriptionService.shared.recordSessionUsage(credits: Double(AppConfig.creditCostIntentBubble))
+        SubscriptionService.shared.addPendingCredits(AppConfig.creditCostIntentBubble)
+        SubscriptionService.shared.recordSessionUsage(credits: AppConfig.creditCostIntentBubble)
 
         let responseId = UUID()
         let profile = ProfileManager.shared.activeProfile

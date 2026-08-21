@@ -808,6 +808,11 @@ public struct PlanRow: Codable {
     public let max_languages: Int
     public let max_history_sessions: Int
     public let features: [String: Bool]?
+    /// Which multimodal path this plan reaches: "none", "basic" (Gemini vision)
+    /// or "advanced" (Gemini plus the sharper OpenAI model). The server enforces
+    /// it; this copy exists so the UI can disable a control rather than let the
+    /// user press it and receive a 403.
+    public let vision_tier: String
     public let stripe_price_id_usd: String?
     public let stripe_price_id_bdt: String?
     public let stripe_price_id_usd_annual: String?
@@ -827,6 +832,11 @@ public struct PlanRow: Codable {
         max_languages               = try c.decode(Int.self,      forKey: .max_languages)
         max_history_sessions        = try c.decode(Int.self,      forKey: .max_history_sessions)
         features                    = try c.decodeIfPresent([String: Bool].self, forKey: .features)
+        // Absent on a database that predates multimodal tiering. Defaulting to
+        // "none" fails closed: the worst outcome is a paid user seeing the
+        // upgrade prompt until the column lands, not a free user reaching a
+        // paid model.
+        vision_tier                 = try c.decodeIfPresent(String.self, forKey: .vision_tier) ?? "none"
         stripe_price_id_usd         = try c.decodeIfPresent(String.self, forKey: .stripe_price_id_usd)
         stripe_price_id_bdt         = try c.decodeIfPresent(String.self, forKey: .stripe_price_id_bdt)
         stripe_price_id_usd_annual  = try c.decodeIfPresent(String.self, forKey: .stripe_price_id_usd_annual)
@@ -856,6 +866,7 @@ public struct PlanRow: Codable {
         max_rpm: Int, allowed_models: [String],
         max_languages: Int, max_history_sessions: Int,
         features: [String: Bool]?,
+        vision_tier: String = "none",
         stripe_price_id_usd: String?, stripe_price_id_bdt: String?,
         stripe_price_id_usd_annual: String?, stripe_price_id_bdt_annual: String?,
         sort_order: Int
@@ -866,6 +877,7 @@ public struct PlanRow: Codable {
         self.max_rpm = max_rpm; self.allowed_models = allowed_models
         self.max_languages = max_languages; self.max_history_sessions = max_history_sessions
         self.features = features
+        self.vision_tier = vision_tier
         self.stripe_price_id_usd = stripe_price_id_usd; self.stripe_price_id_bdt = stripe_price_id_bdt
         self.stripe_price_id_usd_annual = stripe_price_id_usd_annual; self.stripe_price_id_bdt_annual = stripe_price_id_bdt_annual
         self.sort_order = sort_order

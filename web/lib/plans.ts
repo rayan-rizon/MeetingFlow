@@ -10,6 +10,28 @@
 
 export type Currency = "USD" | "BDT";
 
+/**
+ * Credits consumed by one minute of a fully assisted meeting.
+ *
+ * A credit is a buffered $0.001 of provider cost, and an assisted minute here
+ * means the pessimistic case: two live audio lanes plus answer generation,
+ * screen analysis and report passes on top. Idle lanes now disconnect
+ * automatically, so a real meeting usually costs less than this — which is the
+ * direction an estimate shown next to a price should err in.
+ *
+ * This lives here, in the one module both the marketing site and the dashboard
+ * import, because the figure was previously duplicated as a bare `17` in three
+ * files and as a stale `fallbackMinutes` field in a fourth.
+ */
+export const CREDITS_PER_ASSISTED_MINUTE = 17;
+
+/** Estimated assisted minutes for a credit balance. `null` means unmetered. */
+export function assistedMinutes(credits: number): number | null {
+  if (!Number.isFinite(credits)) return null;
+  if (credits < 0) return null;
+  return Math.max(1, Math.floor(credits / CREDITS_PER_ASSISTED_MINUTE));
+}
+
 /** One formatter for every price on the site — landing teaser, /pricing, billing. */
 export function formatMoney(cents: number, currency: Currency): string {
   if (cents === 0) return currency === "BDT" ? "৳0" : "$0";
@@ -29,12 +51,16 @@ export type PlanCopy = {
   features: { label: string; included: boolean }[];
   cta: string;
   featured: boolean;
+  /**
+   * Which multimodal path the plan reaches. Mirrors `subscription_plans.
+   * vision_tier`, which is what the server actually enforces.
+   */
+  visionTier: "none" | "basic" | "advanced";
   /** Fallbacks, overwritten by the DB row when present. */
   fallbackUsdCents: number;
   fallbackBdtCents: number;
   fallbackCredits: number;
   fallbackBdtCredits: number;
-  fallbackMinutes: number;
 };
 
 export const FREE_PLAN: PlanCopy = {
@@ -48,16 +74,17 @@ export const FREE_PLAN: PlanCopy = {
     { label: "Stealth overlay", included: true },
     { label: "Context profiles", included: false },
     { label: "Job description matching", included: false },
+    { label: "Screen capture & multimodal", included: false },
     { label: "AI feedback & analytics", included: false },
     { label: "Priority support", included: false },
   ],
   cta: "Start free",
   featured: false,
+  visionTier: "none",
   fallbackUsdCents: 0,
   fallbackBdtCents: 0,
   fallbackCredits: 200,
   fallbackBdtCredits: 200,
-  fallbackMinutes: 11,
 };
 
 export const PAID_PLANS: PlanCopy[] = [
@@ -72,17 +99,18 @@ export const PAID_PLANS: PlanCopy[] = [
       { label: "Resume parsing & context profiles", included: true },
       { label: "Job description matching", included: true },
       { label: "Stealth overlay", included: true },
+      { label: "Screen capture & multimodal", included: true },
       { label: "Email support", included: true },
       { label: "AI feedback & analytics", included: false },
       { label: "Priority support", included: false },
     ],
     cta: "Choose Starter",
     featured: false,
+    visionTier: "basic",
     fallbackUsdCents: 999,
     fallbackBdtCents: 49900,
     fallbackBdtCredits: 650,
     fallbackCredits: 1600,
-    fallbackMinutes: 70,
   },
   {
     id: "pro",
@@ -96,22 +124,22 @@ export const PAID_PLANS: PlanCopy[] = [
       { label: "Job description matching", included: true },
       { label: "Stealth overlay", included: true },
       { label: "AI feedback & analytics", included: true },
-      { label: "Screen capture support", included: true },
+      { label: "Advanced screen & code analysis", included: true },
       { label: "Priority support", included: false },
     ],
     cta: "Choose Pro",
     featured: true,
+    visionTier: "advanced",
     fallbackUsdCents: 1499,
     fallbackBdtCents: 79900,
-    fallbackCredits: 3800,
-    fallbackBdtCredits: 1400,
-    fallbackMinutes: 188,
+    fallbackCredits: 4200,
+    fallbackBdtCredits: 1600,
   },
   {
     id: "unlimited",
     name: "Premium",
     badge: "Highest limits",
-    tagline: "For back-to-back weeks of high-stakes conversations.",
+    tagline: "For an interview loop that runs for weeks, not an afternoon.",
     features: [
       { label: "Fast + advanced AI models", included: true },
       { label: "15+ languages", included: true },
@@ -119,16 +147,16 @@ export const PAID_PLANS: PlanCopy[] = [
       { label: "Job description matching", included: true },
       { label: "Stealth overlay", included: true },
       { label: "AI feedback & analytics", included: true },
-      { label: "Screen capture support", included: true },
+      { label: "Advanced screen & code analysis", included: true },
       { label: "Priority support", included: true },
     ],
     cta: "Choose Premium",
     featured: false,
+    visionTier: "advanced",
     fallbackUsdCents: 1999,
     fallbackBdtCents: 149900,
-    fallbackCredits: 5500,
-    fallbackBdtCredits: 3000,
-    fallbackMinutes: 323,
+    fallbackCredits: 9000,
+    fallbackBdtCredits: 4200,
   },
 ];
 
@@ -152,11 +180,19 @@ export const PRICING_FAQ = [
   },
   {
     q: "What happens to unused credits?",
-    a: "Credits reset at the start of each billing cycle and do not roll over.",
+    a: "Plan credits reset at the start of each billing cycle and do not roll over. Credits you buy as a top-up pack never expire, and are only used once the monthly allowance runs out.",
   },
   {
     q: "What actually costs a credit?",
-    a: "Credits follow buffered provider cost: live STT is charged per active audio lane, while answers, vision, and reports use measured model tokens.",
+    a: "Credits follow buffered provider cost. Live transcription is by far the biggest line — it is charged per minute of each active audio lane — while answers, screen analysis and reports are charged on measured model tokens and cost a fraction as much.",
+  },
+  {
+    q: "How do I make my credits last longer?",
+    a: "Three things. Run one audio lane instead of two when you only need the other person transcribed. Switch to the on-device engine in Settings, which costs no credits at all. And leave the app running — lanes nobody is speaking into disconnect on their own, so silence is not billed.",
+  },
+  {
+    q: "Do I need to verify my email?",
+    a: "Yes. Confirming your address unlocks AI features. It is how we keep automated signups from draining the free allowance, which is what lets us keep a free tier at all.",
   },
   {
     q: "Is the Bangladesh (BDT) price real?",

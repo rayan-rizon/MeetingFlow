@@ -7,10 +7,12 @@ const routes: { path: string; priority: number; changeFrequency: MetadataRoute.S
   { path: "/download", priority: 0.9, changeFrequency: "weekly" },
   { path: "/pricing", priority: 0.9, changeFrequency: "weekly" },
   { path: "/changelog", priority: 0.6, changeFrequency: "weekly" },
+  { path: "/help", priority: 0.7, changeFrequency: "monthly" },
   { path: "/security", priority: 0.5, changeFrequency: "monthly" },
   { path: "/contact", priority: 0.5, changeFrequency: "monthly" },
   { path: "/privacy", priority: 0.3, changeFrequency: "yearly" },
   { path: "/terms", priority: 0.3, changeFrequency: "yearly" },
+  { path: "/refunds", priority: 0.3, changeFrequency: "yearly" },
 ];
 
 export default function sitemap(): MetadataRoute.Sitemap {

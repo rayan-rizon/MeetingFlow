@@ -13,8 +13,8 @@ export const metadata: Metadata = {
 const highlights = [
   {
     icon: Mic,
-    title: "On-device transcription",
-    body: "Transcription runs on your device by default. Audio only leaves your machine if you explicitly switch to cloud transcription.",
+    title: "Your audio, your choice",
+    body: "Live transcription streams over an encrypted relay we operate and is never recorded. Switch to the on-device engine in Settings and no audio leaves your machine at all.",
   },
   {
     icon: Sparkles,
@@ -81,11 +81,11 @@ export default function SignInPage() {
         <div className="mt-8 flex flex-wrap items-center gap-6 border-t border-hairline-subtle/80 pt-6 text-xs text-ink-tertiary">
           <div className="flex items-center gap-2">
             <span className="size-1.5 rounded-full bg-ok shadow-[0_0_8px_rgba(52,211,153,0.4)]" />
-            <span>Private on-device inference</span>
+            <span>On-device mode available</span>
           </div>
           <div className="flex items-center gap-2">
             <span className="size-1.5 rounded-full bg-brand-400 shadow-[0_0_8px_rgba(255,194,0,0.4)]" />
-            <span>Zero audio cloud retention</span>
+            <span>Zero audio retention</span>
           </div>
         </div>
       </section>

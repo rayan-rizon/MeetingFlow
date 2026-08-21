@@ -159,43 +159,89 @@ public enum AppConfig {
     public static let promptExtraContextMaxCharacters = 900
 
     // MARK: - Credit Costs
+    //
+    // These are OPTIMISTIC LOCAL ESTIMATES ONLY, used to move the usage gauge
+    // before the server confirms. The server measures real provider tokens and
+    // is always authoritative — see `settle_reserved_usage`.
+    //
+    // They were previously whole numbers well above measured cost (vision was
+    // charged as 3 against a real 0.9–2.1), so the gauge jumped and then
+    // silently walked back, which reads as the app eating credits. They now
+    // track measured server cost.
+
     /// Credits charged per AI response, keyed by model tier.
-    public static let creditCostFlashLite: Int = 1
-    public static let creditCostFlash: Int = 2
-    public static let creditCostPro: Int = 5
-    /// Credits for screen capture + vision analysis.
-    public static let creditCostVision: Int = 3
+    public static let creditCostFlashLite: Double = 0.5
+    public static let creditCostFlash: Double = 1.5
+    public static let creditCostPro: Double = 6.0
+    /// Credits for screen capture + vision analysis (advanced tier).
+    public static let creditCostVision: Double = 2.0
+    /// Credits for the basic (Gemini) vision path available on Starter.
+    public static let creditCostVisionBasic: Double = 0.8
     /// Credits per alternative batch (2 alternatives, uses Flash Lite).
-    public static let creditCostAlternatives: Int = 1
+    public static let creditCostAlternatives: Double = 0.5
     /// Credits per intent-bubble interaction (Elaborate / Example / Next Point).
-    /// Uses FlashLite model — same cost tier as alternatives.
-    public static let creditCostIntentBubble: Int = 1
+    public static let creditCostIntentBubble: Double = 0.5
     /// Buffered credits per 60s of OpenRouter Nova-3 audio. The server remains
     /// authoritative; this is only the optimistic usage shown before refresh.
-    public static let creditCostSTTPerMinute: Double = 5.45
+    public static let creditCostSTTPerMinute: Double = 5.44
+    /// Buffered credits per 60 seconds of ONE live Flux lane, English model.
+    /// The multilingual model is 1.2× this.
+    public static let creditCostFluxPerLaneMinute: Double = 7.8
+    public static let creditCostFluxMultilingualPerLaneMinute: Double = 9.36
     /// Conservative product estimate for one assisted meeting minute: two Flux
     /// lanes plus amortized response generation, vision, reports, and retries.
+    ///
+    /// Idle-lane suspension (below) means a real meeting now lands under this,
+    /// so it stays the pessimistic figure quoted in plan allowances.
     public static let estimatedMixedCreditsPerMinute: Double = 17.0
 
-    // MARK: - Cooldowns [indexed by plan sort_order: free=0, starter=1, pro=2, premium=3]
-    /// Minimum seconds between regeneration requests per plan.
-    public static let regenerationCooldowns: [Double] = [5.0, 5.0, 3.0, 2.0]
-    /// Minimum seconds between screen captures per plan (0 = blocked).
-    public static let screenCaptureCooldowns: [Double] = [0, 3.0, 2.0, 1.0]
-    /// Minimum seconds between intent bubble taps per plan [free, starter, pro, premium].
-    public static let intentBubbleCooldowns: [Double] = [3.0, 2.0, 1.5, 1.0]
+    // MARK: - Idle Lane Suspension
+    //
+    // Deepgram bills *connected stream-minutes*, not spoken minutes, and live
+    // STT is roughly 88% of what an assisted minute costs. In a two-party
+    // conversation each lane is silent for most of the call, and every second
+    // of that silence was billed at the full lane rate.
+    //
+    // A lane whose local VAD has heard nothing for `fluxIdleSuspendSeconds`
+    // closes its socket, which ends its lease and stops the meter. The next
+    // speech onset reopens it and replays a short pre-roll so the first syllable
+    // is not clipped.
+    //
+    // The threshold is deliberately far longer than any conversational pause —
+    // Flux finalizes a turn after 1.8s of silence, so 15s cannot interrupt one.
 
-    // MARK: - Burst Protection (per 60-second rolling window)
-    /// Very generous — a 1-hr interview averages ~1.25 req/min total.
-    /// These caps only catch runaway loops, bots, or accidental infinite triggers.
+    /// Local-VAD silence after which a Flux lane closes its socket.
+    public static let fluxIdleSuspendSeconds: TimeInterval = 15.0
+    /// Audio retained while suspended and replayed on resume, in seconds.
+    /// Covers reconnect latency so speech onset is never clipped.
+    public static let fluxResumePreRollSeconds: TimeInterval = 1.5
+    /// Retries when a resume races its own lease finalization (relay 409).
+    public static let fluxResumeMaxAttempts: Int = 4
+    public static let fluxResumeRetryDelaySeconds: TimeInterval = 0.3
+
+    // MARK: - Cooldowns [indexed by plan sort_order: free=0, starter=1, pro=2, premium=3]
+    //
+    // These are UX pacing only — they debounce a double-tap into one request.
+    // They are NOT an abuse control: a modified client ignores every one of
+    // them. Real enforcement is the server-side token bucket in
+    // `consume_request_budget`. Kept short so they never gate a live meeting.
+
+    /// Minimum seconds between regeneration requests per plan.
+    public static let regenerationCooldowns: [Double] = [2.0, 1.5, 1.0, 0.75]
+    /// Minimum seconds between screen captures per plan (0 = blocked on free).
+    public static let screenCaptureCooldowns: [Double] = [0, 2.0, 1.0, 0.75]
+    /// Minimum seconds between intent bubble taps per plan [free, starter, pro, premium].
+    public static let intentBubbleCooldowns: [Double] = [1.5, 1.0, 0.75, 0.5]
+
+    /// Local mirror of the server's burst bucket, used only to stop background
+    /// work optimistically. The server bucket is authoritative and larger.
     /// [free, starter, pro, premium]
     public static let burstLimitsPerMinute: [Int] = [10, 20, 40, 60]
 
-    // MARK: - Hourly Soft Caps (rolling 60-minute window)
-    /// Catches sustained abuse. Normal power users never approach these.
-    /// Credits deplete the monthly budget long before hourly caps matter.
+    /// Local mirror of the server's hourly ceiling. See the note above:
+    /// informational for the UI, never a security boundary.
     /// [free, starter, pro, premium]
-    public static let hourlyCaps: [Int] = [40, 100, 200, 400]
+    public static let hourlyCaps: [Int] = [120, 300, 700, 1200]
 
     // MARK: - Backoff (for API errors only, not user-facing rate limits)
     /// Initial backoff delay in seconds after an API error.

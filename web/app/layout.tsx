@@ -5,13 +5,17 @@ import { appConfig } from "@/lib/config";
 
 export const metadata: Metadata = {
   title: {
-    default: "Meeting Flow — Real-Time AI Meeting Assistant & Interview Copilot",
+    default: "Meeting Flow — Real-Time AI Meeting Assistant for Every Call",
     template: "%s | Meeting Flow",
   },
   description:
-    "Meeting Flow is a real-time AI meeting assistant for macOS and Windows. Get live meeting transcription and streaming, context-aware answer suggestions for job interviews, sales calls, investor pitches, and board meetings.",
+    "Meeting Flow is a real-time AI meeting assistant for macOS. Live transcription and context-aware answer suggestions for sales calls, client reviews, interviews and pitches — in an overlay that is invisible on screen share, on every plan including free.",
   keywords: [
     "AI meeting assistant",
+    "real-time AI meeting assistant",
+    "invisible meeting overlay",
+    "undetectable AI meeting assistant",
+    "Cluely alternative",
     "real-time interview assistant",
     "AI interview copilot",
     "interview answer assistant",
@@ -21,7 +25,7 @@ export const metadata: Metadata = {
     "sales call AI assistant",
     "investor pitch assistant",
     "AI copilot for meetings",
-    "on-device transcription app",
+    "on-device transcription option",
     "macOS meeting assistant",
     "Windows meeting assistant",
   ],
@@ -83,7 +87,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Meeting Flow | Real-Time AI Meeting Assistant",
     description:
-      "Live transcription, contextual AI response suggestions, dashboard billing, and desktop downloads for high-stakes meetings.",
+      "Live transcription and AI answers in an overlay nobody else can see — for every meeting, not just interviews. Free plan, paid from $9.99/mo.",
     url: "/",
     siteName: "Meeting Flow",
     type: "website",
@@ -93,7 +97,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Meeting Flow | Real-Time AI Meeting Assistant",
     description:
-      "AI-powered live transcription and response suggestions for interviews, sales calls, pitches, and board meetings.",
+      "Live AI transcription and answer suggestions for every meeting, hidden from screen share on every plan. Free to start.",
     images: ["/icon.png"],
   },
 };
@@ -103,24 +107,6 @@ export const viewport: Viewport = {
   colorScheme: "dark",
 };
 
-const softwareJsonLd = {
-  "@context": "https://schema.org",
-  "@type": "SoftwareApplication",
-  name: appConfig.name,
-  applicationCategory: "BusinessApplication",
-  operatingSystem: "macOS",
-  description:
-    "Real-time AI meeting assistant with live transcription, contextual response suggestions, account management, billing, and desktop downloads.",
-  url: appConfig.siteUrl,
-  offers: {
-    "@type": "AggregateOffer",
-    lowPrice: "0",
-    highPrice: "19.99",
-    priceCurrency: "USD",
-    offerCount: 4,
-    availability: "https://schema.org/InStock",
-  },
-};
 
 export default function RootLayout({
   children,
@@ -128,11 +114,6 @@ export default function RootLayout({
   return (
     <html lang="en" className={fontClassNames} suppressHydrationWarning>
       <body className="min-h-screen overflow-x-hidden bg-surface-base font-sans text-ink-primary antialiased">
-        <script
-          type="application/ld+json"
-          suppressHydrationWarning
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(softwareJsonLd) }}
-        />
         <a
           href="#main"
           className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-100 focus:rounded-lg focus:bg-brand-400 focus:px-4 focus:py-2 focus:text-sm focus:font-bold focus:text-brand-fg"

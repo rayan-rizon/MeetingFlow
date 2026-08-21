@@ -31,8 +31,10 @@ export function Pricing() {
               Start free, upgrade only if a week gets heavy
             </h2>
             <p className="mt-4 text-[15px] leading-relaxed text-ink-secondary">
-              Every tier includes secure live transcription, the stealth overlay,
-              and both desktop builds. Allowances follow actual AI and audio cost.
+              Every tier — free included — carries the stealth overlay and live
+              transcription. Nothing about being invisible sits behind an
+              upgrade. Allowances follow the real AI and audio cost of a
+              session, which is why the entry price is what it is.
             </p>
           </div>
         </div>

@@ -189,9 +189,9 @@ public final class ScreenCaptureViewModel: ObservableObject {
             return
         }
 
-        // Premium gate check
-        guard !SubscriptionService.shared.isFreePlan else {
-            errorMessage = "Screen capture requires a Starter plan or above."
+        // Multimodal gate — same tier the server enforces.
+        guard SubscriptionService.shared.canUseVision else {
+            errorMessage = SubscriptionService.shared.visionUnavailableReason
             return
         }
 
@@ -401,8 +401,14 @@ public final class ScreenCaptureViewModel: ObservableObject {
 
     // MARK: - Access Gating
 
-    /// Whether the current user can use screen capture features.
+    /// Whether the current plan reaches any multimodal path.
     public var isPremiumUser: Bool {
-        !SubscriptionService.shared.isFreePlan
+        SubscriptionService.shared.canUseVision
+    }
+
+    /// Whether the sharper vision model is available, as opposed to the basic
+    /// Gemini path Starter gets.
+    public var hasAdvancedVision: Bool {
+        SubscriptionService.shared.canUseAdvancedVision
     }
 }

@@ -152,14 +152,14 @@ struct GeminiModelMeta {
 impl GeminiModel {
     fn meta(self) -> GeminiModelMeta {
         let (api_name, display_name, input_cost, output_cost) = match self {
-            GeminiModel::Gemini25Flash => ("gemini-2.5-flash", "Gemini 2.5 Flash", 0.075, 0.30),
-            GeminiModel::Gemini25Pro => ("gemini-2.5-pro", "Gemini 2.5 Pro", 1.25, 5.00),
+            GeminiModel::Gemini25Flash => ("gemini-2.5-flash", "Gemini 2.5 Flash", 0.30, 2.50),
+            GeminiModel::Gemini25Pro => ("gemini-2.5-pro", "Gemini 2.5 Pro", 1.25, 10.00),
             GeminiModel::Gemini2Flash => ("gemini-2.0-flash", "Gemini 2 Flash", 0.10, 0.40),
             GeminiModel::Gemini25FlashLite => {
-                ("gemini-2.5-flash-lite", "Gemini 2.5 Flash Lite", 0.075, 0.30)
+                ("gemini-2.5-flash-lite", "Gemini 2.5 Flash Lite", 0.10, 0.40)
             }
             GeminiModel::Gemini3Flash => ("gemini-3.0-flash", "Gemini 3 Flash", 0.10, 0.40),
-            GeminiModel::Gemini3Pro => ("gemini-3.0-pro", "Gemini 3 Pro", 1.25, 5.00),
+            GeminiModel::Gemini3Pro => ("gemini-3.0-pro", "Gemini 3 Pro", 1.25, 10.00),
         };
         GeminiModelMeta {
             api_name,

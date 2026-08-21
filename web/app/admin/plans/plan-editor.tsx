@@ -26,9 +26,22 @@ export type EditablePlan = {
   credit_limit_bdt: number | null;
   usage_limit_minutes: number;
   max_rpm: number | null;
+  burst_capacity: number | null;
+  burst_refill_per_min: number | null;
+  hourly_capacity: number | null;
+  vision_tier: string | null;
   sort_order: number | null;
   is_active: boolean | null;
 };
+
+/** Keep the console's estimate on the same constant the product ships with. */
+const CREDITS_PER_ASSISTED_MINUTE = 17;
+
+function estimateMinutes(credits: number | null | undefined): string {
+  if (credits == null) return "—";
+  if (credits < 0) return "unmetered";
+  return `~${Math.max(1, Math.floor(credits / CREDITS_PER_ASSISTED_MINUTE))} min`;
+}
 
 function SaveButton({ disabled }: { disabled: boolean }) {
   const { pending } = useFormStatus();
@@ -128,9 +141,9 @@ export function PlanEditor({
           </Field>
 
           <Field
-            label="Global credits"
+            label="Global credits (USD)"
             htmlFor={`${plan.id}-credits`}
-            hint="−1 means unlimited"
+            hint={`−1 unlimited · ${estimateMinutes(plan.credit_limit)}`}
           >
             <input
               id={`${plan.id}-credits`}
@@ -144,9 +157,9 @@ export function PlanEditor({
           </Field>
 
           <Field
-            label="Bangladesh credits"
+            label="Bangladesh credits (BDT)"
             htmlFor={`${plan.id}-credits-bdt`}
-            hint={`Estimated time: ~${Math.max(1, Math.floor((plan.credit_limit_bdt ?? plan.credit_limit) / 17))} min`}
+            hint={`Charged to ৳ accounts · ${estimateMinutes(plan.credit_limit_bdt ?? plan.credit_limit)}`}
           >
             <input
               id={`${plan.id}-credits-bdt`}
@@ -159,22 +172,87 @@ export function PlanEditor({
             />
           </Field>
 
-          <Field label="Legacy runtime metric" htmlFor={`${plan.id}-minutes`} hint="Analytics only; credits enforce usage">
+          {/*
+            Runtime minutes are derived from the credit allowance on save, so
+            there is nothing to type. It used to be a free-text field and had
+            drifted to numbers unrelated to the credits it claims to describe.
+          */}
+          <Field label="Runtime shown to users" hint="Derived from global credits on save">
+            <div className={cn(FIELD, NUM, "flex items-center text-ink-secondary")}>
+              {estimateMinutes(plan.credit_limit)}
+            </div>
+          </Field>
+
+          <Field
+            label="Multimodal access"
+            htmlFor={`${plan.id}-vision`}
+            hint="Screen capture and code analysis"
+          >
+            <select
+              id={`${plan.id}-vision`}
+              name="vision_tier"
+              defaultValue={plan.vision_tier ?? "none"}
+              disabled={readOnly}
+              className={FIELD}
+            >
+              <option value="none">None — blocked</option>
+              <option value="basic">Basic — Gemini vision</option>
+              <option value="advanced">Advanced — adds GPT vision</option>
+            </select>
+          </Field>
+
+          <Field
+            label="Burst capacity"
+            htmlFor={`${plan.id}-burst`}
+            hint="Requests allowed back-to-back"
+          >
             <input
-              id={`${plan.id}-minutes`}
-              name="usage_limit_minutes"
+              id={`${plan.id}-burst`}
+              name="burst_capacity"
               type="number"
-              min={0}
-              defaultValue={plan.usage_limit_minutes}
+              min={1}
+              defaultValue={plan.burst_capacity ?? 12}
               disabled={readOnly}
               className={cn(FIELD, NUM)}
             />
           </Field>
 
           <Field
-            label="Max RPM"
+            label="Refill per minute"
+            htmlFor={`${plan.id}-refill`}
+            hint="Sustained rate; cannot exceed capacity"
+          >
+            <input
+              id={`${plan.id}-refill`}
+              name="burst_refill_per_min"
+              type="number"
+              min={1}
+              defaultValue={plan.burst_refill_per_min ?? 10}
+              disabled={readOnly}
+              className={cn(FIELD, NUM)}
+            />
+          </Field>
+
+          <Field
+            label="Hourly ceiling"
+            htmlFor={`${plan.id}-hourly`}
+            hint="Catches sustained abuse"
+          >
+            <input
+              id={`${plan.id}-hourly`}
+              name="hourly_capacity"
+              type="number"
+              min={1}
+              defaultValue={plan.hourly_capacity ?? 120}
+              disabled={readOnly}
+              className={cn(FIELD, NUM)}
+            />
+          </Field>
+
+          <Field
+            label="Legacy max RPM"
             htmlFor={`${plan.id}-rpm`}
-            hint="Requests per minute ceiling"
+            hint="Reported to clients; bucket above enforces"
           >
             <input
               id={`${plan.id}-rpm`}

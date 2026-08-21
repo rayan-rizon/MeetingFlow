@@ -160,38 +160,104 @@ export async function updatePlan(
 
   const creditLimit = int(formData, "credit_limit");
   const creditLimitBdt = int(formData, "credit_limit_bdt");
-  const usageLimit = int(formData, "usage_limit_minutes");
   const usdCents = int(formData, "price_usd_cents");
   const bdtCents = int(formData, "price_bdt_cents");
+  const burstCapacity = int(formData, "burst_capacity");
+  const burstRefill = int(formData, "burst_refill_per_min");
 
   // -1 is the sentinel for "unlimited"; anything else negative is a typo.
-  if (creditLimit < -1 || creditLimitBdt < -1 || usageLimit < 0 || usdCents < 0 || bdtCents < 0) {
+  if (creditLimit < -1 || creditLimitBdt < -1 || usdCents < 0 || bdtCents < 0) {
     return { status: "error", message: "Values cannot be negative." };
+  }
+  // Caught here as well as in the database so the operator gets the reason
+  // rather than a raised exception surfaced as a generic failure.
+  if (burstRefill > burstCapacity) {
+    return {
+      status: "error",
+      message: "Refill per minute cannot exceed burst capacity — the plan could never burst.",
+    };
   }
 
   const supabase = await createClient();
-  const { error } = await supabase
-    .from("subscription_plans")
-    .update({
-      name: str(formData, "name") || id,
-      price_usd_cents: usdCents,
-      price_bdt_cents: bdtCents,
-      credit_limit: creditLimit,
-      credit_limit_bdt: creditLimitBdt,
-      usage_limit_minutes: usageLimit,
-      max_rpm: int(formData, "max_rpm"),
-      sort_order: int(formData, "sort_order"),
-      is_active: formData.get("is_active") === "on",
-    })
-    .eq("id", id);
+  // Routed through the function rather than a direct table update: it owns the
+  // validation and derives `usage_limit_minutes` from the credit allowance, so
+  // the runtime figure shown to users cannot drift away from what it describes.
+  const { error } = await supabase.rpc("admin_update_plan", {
+    p_id: id,
+    p_name: str(formData, "name") || id,
+    p_price_usd_cents: usdCents,
+    p_price_bdt_cents: bdtCents,
+    p_credit_limit: creditLimit,
+    p_credit_limit_bdt: creditLimitBdt,
+    p_max_rpm: int(formData, "max_rpm"),
+    p_burst_capacity: burstCapacity,
+    p_burst_refill_per_min: burstRefill,
+    p_hourly_capacity: int(formData, "hourly_capacity"),
+    p_vision_tier: str(formData, "vision_tier") || "none",
+    p_sort_order: int(formData, "sort_order"),
+    p_is_active: formData.get("is_active") === "on",
+  });
 
   if (error) return { status: "error", message: error.message };
 
+  revalidatePricingSurfaces();
+  return { status: "success", message: `${id} updated. Live on pricing, billing and the desktop app.` };
+}
+
+/**
+ * Every surface that quotes a price or an allowance.
+ *
+ * Plan edits used to revalidate three paths; the landing page teaser and the
+ * usage gauge read the same table and kept serving the old numbers, so a price
+ * change appeared in some places and not others.
+ */
+function revalidatePricingSurfaces(): void {
   revalidatePath("/admin/plans");
   revalidatePath("/pricing");
   revalidatePath("/dashboard/billing");
+  revalidatePath("/dashboard/usage");
+  revalidatePath("/dashboard");
+  revalidatePath("/", "layout");
+}
 
-  return { status: "success", message: `${id} updated.` };
+export async function updateCreditPack(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const denied = await assertAdmin();
+  if (denied) return denied;
+
+  const id = str(formData, "id");
+  if (!id) return { status: "error", message: "Missing pack id." };
+
+  const credits = int(formData, "credits");
+  const creditsBdt = int(formData, "credits_bdt");
+  const usdCents = int(formData, "price_usd_cents");
+  const bdtCents = int(formData, "price_bdt_cents");
+
+  if (credits <= 0 || creditsBdt <= 0) {
+    return { status: "error", message: "Credit grants must be greater than zero." };
+  }
+  if (usdCents <= 0 || bdtCents <= 0) {
+    return { status: "error", message: "Pack prices must be greater than zero." };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("admin_update_credit_pack", {
+    p_id: id,
+    p_name: str(formData, "name") || id,
+    p_credits: credits,
+    p_credits_bdt: creditsBdt,
+    p_price_usd_cents: usdCents,
+    p_price_bdt_cents: bdtCents,
+    p_is_active: formData.get("is_active") === "on",
+    p_sort_order: int(formData, "sort_order"),
+  });
+
+  if (error) return { status: "error", message: error.message };
+
+  revalidatePricingSurfaces();
+  return { status: "success", message: `${id} pack updated.` };
 }
 
 /* ── Promo codes ──────────────────────────────────────────────────────────── */

@@ -4,13 +4,14 @@ import {
   ArrowUpRight,
   BookOpen,
   CreditCard,
+  FileLock2,
   LifeBuoy,
   Mail,
   ShieldAlert,
 } from "lucide-react";
 import { Card, Panel, SectionHeader } from "@/components/ui/primitives";
 import { appConfig } from "@/lib/config";
-import { PRICING_FAQ } from "@/lib/plans";
+import { HELP_TOPICS } from "@/lib/help";
 
 export const metadata: Metadata = {
   title: "Contact",
@@ -19,33 +20,50 @@ export const metadata: Metadata = {
   alternates: { canonical: "/contact" },
 };
 
-/** Each route says who it is for, so people do not queue behind the wrong one. */
+/**
+ * Each route says who it is for and how fast it moves, so nobody queues behind
+ * the wrong one or wonders whether their message vanished. A stated response
+ * time is the single thing that stops "did you get this?" follow-ups.
+ */
 const routes = [
-  {
-    icon: CreditCard,
-    title: "Billing and subscriptions",
-    body: "Invoices, receipts, card changes and cancellations are self-service in the Stripe customer portal — it is faster than waiting on us.",
-    action: { label: "Open billing", href: "/dashboard/billing" },
-    subject: "Billing",
-  },
   {
     icon: LifeBuoy,
     title: "Something is broken",
-    body: "Tell us your operating system, the app version, and what you were doing when it happened. Screenshots help.",
+    body: "Most problems — permissions, a stalled transcript, credits vanishing faster than expected — have a fix you can apply right now. Check the help page first; it is quicker than we are.",
+    action: { label: "Troubleshooting", href: "/help" },
     subject: "Support",
+    sla: "One working day",
+  },
+  {
+    icon: CreditCard,
+    title: "Billing and refunds",
+    body: "Invoices, receipts, card changes and cancellation are self-service in the Stripe portal. Write to us for a refund, a charge you do not recognise, or credits consumed by a fault on our side.",
+    action: { label: "Refund policy", href: "/refunds" },
+    subject: "Billing",
+    sla: "One working day",
   },
   {
     icon: ShieldAlert,
     title: "Security report",
-    body: "Report vulnerabilities privately first. We acknowledge within two business days.",
+    body: "Report vulnerabilities privately first, and give us a reasonable window to fix before disclosing. We will not pursue good-faith research.",
     action: { label: "Security overview", href: "/security" },
     subject: "Security",
+    sla: "Acknowledged within two business days",
+  },
+  {
+    icon: FileLock2,
+    title: "Privacy and your data",
+    body: "Access, export, correction or deletion requests, and questions about where your meeting audio goes. Deletion is also self-service from Dashboard → Account.",
+    action: { label: "Privacy policy", href: "/privacy" },
+    subject: "Privacy",
+    sla: "Within 30 days, usually far sooner",
   },
   {
     icon: BookOpen,
     title: "Everything else",
-    body: "Feature requests, partnerships, press, or a question the pages here did not answer.",
+    body: "Feature requests, partnerships, press, or a question none of the pages here answered.",
     subject: "Hello",
+    sla: "We read all of it",
   },
 ];
 
@@ -71,15 +89,20 @@ export default function ContactPage() {
             Talk to a person
           </h1>
           <p className="mt-5 text-[15px] leading-relaxed text-ink-secondary">
-            Small team, real replies. Pick the closest route below so your
-            message lands with whoever can actually fix it.
+            Small team, real replies, no ticket robot. Pick the closest route so
+            your message lands with whoever can actually fix it — and if it is
+            one of the common problems, the{" "}
+            <Link href="/help" className="text-brand-300 underline-offset-4 hover:underline">
+              help page
+            </Link>{" "}
+            will unblock you before we can.
           </p>
         </div>
       </header>
 
       <div className="mx-auto max-w-content px-6 pb-24 md:px-10">
         <div className="grid gap-4 md:grid-cols-2">
-          {routes.map(({ icon: Icon, title, body, action, subject }) => {
+          {routes.map(({ icon: Icon, title, body, action, subject, sla }) => {
             const href = mailto(subject);
             return (
               <Card key={title} className="flex flex-col p-6">
@@ -91,6 +114,9 @@ export default function ContactPage() {
                 </h2>
                 <p className="mt-2 flex-1 text-[13px] leading-relaxed text-ink-tertiary">
                   {body}
+                </p>
+                <p className="mt-3 font-mono text-[10.5px] uppercase tracking-[0.1em] text-ink-faint">
+                  {sla}
                 </p>
                 <div className="mt-5 flex flex-wrap items-center gap-3">
                   {href ? (
@@ -147,19 +173,38 @@ export default function ContactPage() {
         <section className="mt-16">
           <SectionHeader
             eyebrow="Before you write"
-            title="Answers to the usual questions"
+            title="The things people write in about"
           />
+          <p className="mt-4 max-w-2xl text-[14px] leading-relaxed text-ink-secondary">
+            Each of these has a fix on the{" "}
+            <Link href="/help" className="text-brand-300 underline-offset-4 hover:underline">
+              help page
+            </Link>
+            . If yours is on this list, you will be unblocked faster there than
+            by waiting for a reply.
+          </p>
           <dl className="mt-8 divide-y divide-white/[0.05] border-y border-hairline-subtle">
-            {PRICING_FAQ.map((item) => (
-              <div key={item.q} className="grid gap-2 py-5 md:grid-cols-[minmax(0,320px)_1fr] md:gap-8">
-                <dt className="font-display text-[15px] font-semibold text-ink">
-                  {item.q}
-                </dt>
-                <dd className="text-[14px] leading-relaxed text-ink-secondary">
-                  {item.a}
-                </dd>
-              </div>
-            ))}
+            {HELP_TOPICS.flatMap((topic) =>
+              topic.items.map((item) => (
+                <div
+                  key={item.symptom}
+                  className="grid gap-2 py-5 md:grid-cols-[minmax(0,320px)_1fr] md:gap-8"
+                >
+                  <dt className="font-display text-[15px] font-semibold text-ink">
+                    {item.symptom}
+                  </dt>
+                  <dd className="text-[14px] leading-relaxed text-ink-secondary">
+                    {item.cause}{" "}
+                    <Link
+                      href={`/help#${topic.id}`}
+                      className="text-brand-300 underline-offset-4 hover:underline"
+                    >
+                      How to fix it
+                    </Link>
+                  </dd>
+                </div>
+              )),
+            )}
           </dl>
         </section>
       </div>

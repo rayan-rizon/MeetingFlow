@@ -8,6 +8,7 @@ import {
   ALL_PLAN_COPY,
   PRICING_FAQ,
   annualMonthlyCents,
+  assistedMinutes as estimateAssistedMinutes,
   formatMoney,
   type PlanCopy,
 } from "@/lib/plans";
@@ -22,6 +23,7 @@ export type DbPlan = {
   credit_limit: number;
   credit_limit_bdt: number | null;
   usage_limit_minutes: number;
+  vision_tier: string | null;
   sort_order: number | null;
 };
 
@@ -42,6 +44,7 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
   // DB is the source of truth for numbers; the copy file supplies the words.
   const plans: ResolvedPlan[] = ALL_PLAN_COPY.map((copy) => {
     const row = dbPlans.find((plan) => plan.id === copy.id);
+    const visionTier = (row?.vision_tier ?? copy.visionTier) as PlanCopy["visionTier"];
     return {
       ...copy,
       name: row?.name ?? copy.name,
@@ -49,6 +52,21 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
       bdtCents: row?.price_bdt_cents ?? copy.fallbackBdtCents,
       usdCredits: row?.credit_limit ?? copy.fallbackCredits,
       bdtCredits: row?.credit_limit_bdt ?? copy.fallbackBdtCredits,
+      visionTier,
+      // The multimodal rows are the one feature the server genuinely gates, so
+      // they are driven by the plan's stored tier rather than by static copy.
+      // An admin changing the tier changes this page, instead of the two
+      // drifting until somebody notices a paid feature advertised on a plan
+      // that cannot reach it.
+      features: copy.features.map((feature) => {
+        if (feature.label === "Screen capture & multimodal") {
+          return { ...feature, included: visionTier !== "none" };
+        }
+        if (feature.label === "Advanced screen & code analysis") {
+          return { ...feature, included: visionTier === "advanced" };
+        }
+        return feature;
+      }),
     };
   });
 
@@ -116,7 +134,7 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
             billing === "annual" && base > 0 ? annualMonthlyCents(base) : base;
           const free = plan.usdCents === 0;
           const credits = currency === "BDT" ? plan.bdtCredits : plan.usdCredits;
-          const assistedMinutes = credits < 0 ? null : Math.max(1, Math.floor(credits / 17));
+          const assistedMinutes = estimateAssistedMinutes(credits);
           const includedFeatures = plan.features.filter((f) => f.included);
 
           return (

@@ -16,8 +16,10 @@ const navItems: NavItem[] = [
   { name: "How it works", href: "/#how-it-works" },
   { name: "Features", href: "/#features" },
   { name: "Use cases", href: "/#use-cases" },
+  // The comparison is the page's strongest argument, so it gets a nav slot of
+  // its own rather than living only behind a scroll.
+  { name: "Compare", href: "/#compare" },
   { name: "Pricing", href: "/pricing" },
-  { name: "Download", href: "/download" },
 ];
 
 /** The visitor's own platform mark, so nobody has to match an icon to their OS. */

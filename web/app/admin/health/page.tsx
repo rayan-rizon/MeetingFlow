@@ -37,6 +37,8 @@ import {
   getAIUsageBreakdown,
   getFluxLaneHealth,
   getOverviewV2,
+  getProviderIncidents,
+  getRateLimitPressure,
   getRequestMix,
   getSystemHealth,
   parseWindow,
@@ -92,13 +94,22 @@ export default async function AdminHealthPage({
 
   const days = parseWindow((await searchParams).days);
 
-  const [health, models, mix, flux, overview] = await Promise.all([
-    getSystemHealth(),
-    getAIUsageBreakdown(days),
-    getRequestMix(days),
-    getFluxLaneHealth(days),
-    getOverviewV2(days),
-  ]);
+  const [health, models, mix, flux, overview, incidents, pressure] =
+    await Promise.all([
+      getSystemHealth(),
+      getAIUsageBreakdown(days),
+      getRequestMix(days),
+      getFluxLaneHealth(days),
+      getOverviewV2(days),
+      getProviderIncidents(24),
+      getRateLimitPressure(10),
+    ]);
+
+  // A provider account with no money left is the one failure that stops the
+  // whole product and never clears itself. It gets its own banner above
+  // everything else rather than being averaged into a success rate.
+  const blocking = incidents.filter((row) => row.severity === "critical");
+  const elevated = incidents.filter((row) => row.severity === "high");
 
   const totalCost = models.reduce(
     (sum, row) => sum + Number(row.estimated_cost_usd),
@@ -238,6 +249,114 @@ export default async function AdminHealthPage({
           tip="How much of the credit reserved up front was never used. High drift means we over-reserve and lock up balance users could be spending; negative means we under-reserve and risk overruns."
         />
       </Rail>
+
+      {blocking.length > 0 ? (
+        <Deck className="border-danger/40 bg-danger-dim">
+          <DeckHeader
+            label="Act now"
+            tone="danger"
+            title={
+              blocking.some((row) => row.error_code === "PROVIDER_OUT_OF_CREDIT")
+                ? "A provider account is out of credit"
+                : "A provider is rejecting our credentials"
+            }
+            className="border-danger/20"
+          />
+          <div className="space-y-0.5 p-2">
+            {blocking.map((row) => (
+              <AttentionRow
+                key={`${row.component}-${row.error_code}-${row.model}`}
+                tone="danger"
+                label={`${row.provider} · ${row.model}`}
+                detail={`${row.headline} — ${num(Number(row.events))} failure${
+                  Number(row.events) === 1 ? "" : "s"
+                } in 24h, most recent ${ago(row.last_seen)}`}
+                href="/admin/health"
+              />
+            ))}
+          </div>
+          <p className="border-t border-danger/15 px-4 py-2.5 text-[12.5px] leading-relaxed text-ink-secondary">
+            Users are seeing failed answers right now. Every affected request is
+            refunded automatically, so nobody is being charged for it — but the
+            feature stays broken until the provider account is topped up or the
+            key is replaced.
+          </p>
+        </Deck>
+      ) : null}
+
+      {elevated.length > 0 ? (
+        <Deck className="border-warn/25 bg-warn-dim">
+          <DeckHeader
+            label="Investigate"
+            tone="warn"
+            title={`${elevated.length} provider issue${elevated.length === 1 ? "" : "s"} in the last 24 hours`}
+            className="border-warn/15"
+          />
+          <div className="space-y-0.5 p-2">
+            {elevated.map((row) => (
+              <AttentionRow
+                key={`${row.component}-${row.error_code}-${row.model}`}
+                tone="warn"
+                label={`${row.provider} · ${row.model}`}
+                detail={`${row.headline} — ${num(Number(row.events))} in 24h, last ${ago(row.last_seen)}`}
+                href="/admin/health"
+              />
+            ))}
+          </div>
+        </Deck>
+      ) : null}
+
+      {pressure.length > 0 ? (
+        <Deck>
+          <DeckHeader
+            label="Rate limiting"
+            title={`${pressure.length} account${pressure.length === 1 ? "" : "s"} hitting the request budget`}
+          />
+          <Grid
+            minWidth={560}
+            columns={[
+              { key: "account", label: "Account" },
+              { key: "plan", label: "Plan" },
+              { key: "burst", label: "Burst", align: "right" },
+              { key: "hourly", label: "Hourly", align: "right" },
+              { key: "last", label: "Last hit", align: "right" },
+            ]}
+          >
+            {pressure.map((row) => (
+              <Row key={row.user_id}>
+                <Cell>
+                  <a
+                    href={`/admin/users/${row.user_id}`}
+                    className="text-ink hover:text-brand-300"
+                  >
+                    {row.email}
+                  </a>
+                </Cell>
+                <Cell className={MUTED}>{row.plan_id}</Cell>
+                <Cell align="right" className={NUM}>
+                  {num(Number(row.burst_rejections))}
+                </Cell>
+                <Cell
+                  align="right"
+                  className={cn(NUM, Number(row.hourly_rejections) > 0 && "text-warn")}
+                >
+                  {num(Number(row.hourly_rejections))}
+                </Cell>
+                <Cell align="right" className={cn(NUM, MUTED)}>
+                  {row.last_rejected_at ? ago(row.last_rejected_at) : "—"}
+                </Cell>
+              </Row>
+            ))}
+          </Grid>
+          <p className="border-t border-hairline-subtle px-4 py-2.5 text-[12.5px] leading-relaxed text-ink-tertiary">
+            Hourly rejections mean an account was cut off for a sustained period —
+            either the plan caps are too tight for real use, or something is
+            looping. Burst rejections alone are usually normal traffic peaks.
+            Background suggestions are shed before live answers, so these
+            counters do not mean anyone lost an answer they were waiting on.
+          </p>
+        </Deck>
+      ) : null}
 
       {degraded.length > 0 ? (
         <Deck className="border-warn/25 bg-warn-dim">

@@ -113,6 +113,38 @@ public final class SubscriptionService: ObservableObject {
     /// Current plan's max RPM.
     public var maxRPM: Int { currentPlan?.max_rpm ?? 8 }
 
+    // MARK: - Multimodal access
+    //
+    // Screen capture and code analysis are paid features, tiered by what the
+    // two vision paths actually cost. The server is the enforcement point —
+    // these exist so a control can be disabled with an explanation instead of
+    // failing with a 403 after the user has already pressed it.
+
+    public enum VisionTier: String, Sendable {
+        case none, basic, advanced
+    }
+
+    public var visionTier: VisionTier {
+        VisionTier(rawValue: currentPlan?.vision_tier ?? "none") ?? .none
+    }
+
+    /// Whether this plan reaches any multimodal path at all.
+    public var canUseVision: Bool { visionTier != .none }
+
+    /// Whether this plan reaches the sharper (and dearer) vision model.
+    public var canUseAdvancedVision: Bool { visionTier == .advanced }
+
+    /// What one screen analysis is expected to cost on this plan.
+    public var visionCreditEstimate: Double {
+        canUseAdvancedVision ? AppConfig.creditCostVision : AppConfig.creditCostVisionBasic
+    }
+
+    /// Why multimodal is unavailable, phrased for the person reading it.
+    public var visionUnavailableReason: String? {
+        guard !canUseVision else { return nil }
+        return "Screen capture and multimodal analysis are available on Starter and above."
+    }
+
     public var canStartBillableRequest: Bool {
         guard currentPlan != nil, let usageSummary else { return false }
         // Block billable requests when offline beyond the grace period.
@@ -141,7 +173,7 @@ public final class SubscriptionService: ObservableObject {
     private var lastKnownPeriodStart: String?
 
     /// Credit cost for a given model.
-    public static func creditCost(for model: GeminiModel) -> Int {
+    public static func creditCost(for model: GeminiModel) -> Double {
         switch model {
         case .deepSeekV4Flash:
             return AppConfig.creditCostFlashLite
@@ -314,7 +346,7 @@ public final class SubscriptionService: ObservableObject {
             credit_limit: 200, credit_limit_bdt: 200, usage_limit_minutes: 11,
             max_rpm: 10, allowed_models: ["deepseek/deepseek-v4-flash-0731", "gemini-2.5-flash-lite"],
             max_languages: 1, max_history_sessions: 3,
-            features: nil,
+            features: nil, vision_tier: "none",
             stripe_price_id_usd: nil, stripe_price_id_bdt: nil,
             stripe_price_id_usd_annual: nil, stripe_price_id_bdt_annual: nil,
             sort_order: 0
@@ -325,7 +357,7 @@ public final class SubscriptionService: ObservableObject {
             credit_limit: 1600, credit_limit_bdt: 650, usage_limit_minutes: 94,
             max_rpm: 20, allowed_models: ["deepseek/deepseek-v4-flash-0731", "gemini-2.5-flash-lite", "gemini-2.5-flash"],
             max_languages: 3, max_history_sessions: 10,
-            features: nil,
+            features: nil, vision_tier: "basic",
             stripe_price_id_usd: "price_1T82jO87jcnM05LFzQQPoEb7",
             stripe_price_id_bdt: "price_1T82jP87jcnM05LFEonQI4ot",
             stripe_price_id_usd_annual: "price_1TD2H487jcnM05LFP2HFYecK", stripe_price_id_bdt_annual: "price_1TD2H487jcnM05LF81IwsGsK",
@@ -334,10 +366,10 @@ public final class SubscriptionService: ObservableObject {
         PlanRow(
             id: "pro", name: "Pro",
             price_usd_cents: 1499, price_bdt_cents: 79900,
-            credit_limit: 3800, credit_limit_bdt: 1400, usage_limit_minutes: 223,
+            credit_limit: 4200, credit_limit_bdt: 1600, usage_limit_minutes: 247,
             max_rpm: 40, allowed_models: ["deepseek/deepseek-v4-flash-0731", "gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.5-pro"],
             max_languages: 10, max_history_sessions: 50,
-            features: nil,
+            features: nil, vision_tier: "advanced",
             stripe_price_id_usd: "price_1T82jP87jcnM05LFYLuCGIv9",
             stripe_price_id_bdt: "price_1T82jQ87jcnM05LFkUNH8Hr2",
             stripe_price_id_usd_annual: "price_1TD2H487jcnM05LFmPQiXmQA", stripe_price_id_bdt_annual: "price_1TD2H587jcnM05LFM2NTV3Bj",
@@ -346,10 +378,10 @@ public final class SubscriptionService: ObservableObject {
         PlanRow(
             id: "unlimited", name: "Premium",
             price_usd_cents: 1999, price_bdt_cents: 149900,
-            credit_limit: 5500, credit_limit_bdt: 3000, usage_limit_minutes: 323,
+            credit_limit: 9000, credit_limit_bdt: 4200, usage_limit_minutes: 529,
             max_rpm: 60, allowed_models: ["deepseek/deepseek-v4-flash-0731", "gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.5-pro"],
             max_languages: -1, max_history_sessions: -1,
-            features: nil,
+            features: nil, vision_tier: "advanced",
             stripe_price_id_usd: "price_1T82jR87jcnM05LFvwh96Cj8",
             stripe_price_id_bdt: "price_1T82jR87jcnM05LFnGoARCTf",
             stripe_price_id_usd_annual: "price_1TD2H587jcnM05LFZjtT6SvH", stripe_price_id_bdt_annual: "price_1TD2H687jcnM05LFa0Qvt8gN",

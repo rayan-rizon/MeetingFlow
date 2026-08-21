@@ -29,17 +29,29 @@ export default function SecurityPage() {
       <h2 id="audio">Audio handling</h2>
       <ul>
         <li>
-          Transcription runs on your device using an on-device speech model. Audio
-          frames are processed in memory and discarded — nothing is written to
-          disk or transmitted.
+          <strong>By default, transcription is a cloud service.</strong> The app
+          ships with live streaming transcription selected because it is the only
+          engine that can tell a speaker has finished in time to answer. On that
+          setting the audio lanes you enable are streamed over an authenticated,
+          TLS 1.3 relay we operate and forwarded to Deepgram. The audio is
+          transcribed in transit and is not recorded or stored by us.
+        </li>
+        <li>
+          <strong>You can make it fully on-device.</strong> Settings → Speech
+          Recognition offers a local Whisper model and macOS dictation. With
+          either selected, audio frames are processed in memory on your own
+          hardware and nothing is transmitted. The picker labels each engine with
+          whether audio leaves your machine.
+        </li>
+        <li>
+          The relay exists so the provider credential never reaches your
+          computer. It passes audio through; it does not archive it. Lanes nobody
+          is speaking into disconnect on their own, so silence is not
+          transmitted.
         </li>
         <li>
           Generating an answer sends transcript <em>text</em> and your context
           profile to the answer model. Audio is never part of that request.
-        </li>
-        <li>
-          Cloud transcription is opt-in per session. When it is on, the app shows
-          it in the status bar rather than switching silently.
         </li>
       </ul>
 

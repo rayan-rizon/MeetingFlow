@@ -20,6 +20,7 @@ import {
   pct,
 } from "@/components/console/kit";
 import {
+  type EditableCreditPack,
   getOverviewV2,
   getPlanBreakdown,
   requireAdmin,
@@ -27,6 +28,7 @@ import {
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
 import { PlanEditor, type EditablePlan } from "./plan-editor";
+import { PackEditor } from "./pack-editor";
 
 export const metadata: Metadata = { title: "Plans" };
 export const dynamic = "force-dynamic";
@@ -35,18 +37,32 @@ export default async function AdminPlansPage() {
   const session = await requireAdmin();
 
   const supabase = await createClient();
-  const [{ data }, breakdown, overview] = await Promise.all([
+  const [{ data }, { data: packData }, breakdown, overview] = await Promise.all([
     supabase
       .from("subscription_plans")
       .select(
-        "id,name,price_usd_cents,price_bdt_cents,credit_limit,credit_limit_bdt,usage_limit_minutes,max_rpm,sort_order,is_active",
+        "id,name,price_usd_cents,price_bdt_cents,credit_limit,credit_limit_bdt,usage_limit_minutes,max_rpm,burst_capacity,burst_refill_per_min,hourly_capacity,vision_tier,sort_order,is_active",
       )
+      .order("sort_order"),
+    supabase
+      .from("credit_packs")
+      .select("id,name,credits,credits_bdt,price_usd_cents,price_bdt_cents,is_active,sort_order")
       .order("sort_order"),
     getPlanBreakdown(),
     getOverviewV2(30),
   ]);
 
   const plans = (data ?? []) as EditablePlan[];
+  const packs = (packData ?? []) as EditableCreditPack[];
+
+  // A top-up should never be better value than the subscription it tops up, and
+  // should not be so much worse that running out mid-meeting feels punished.
+  // The best paid rate is the yardstick both comparisons need.
+  const bestPlanCreditsPerUsd = plans.reduce<number | null>((best, plan) => {
+    if (plan.price_usd_cents <= 0 || plan.credit_limit <= 0) return best;
+    const rate = plan.credit_limit / (plan.price_usd_cents / 100);
+    return best === null || rate > best ? rate : best;
+  }, null);
   const subs = new Map(breakdown.map((row) => [row.plan_id, row]));
 
   const mrr = overview.revenue.mrr_cents;
@@ -258,6 +274,31 @@ export default async function AdminPlansPage() {
             readOnly={session.role !== "admin"}
           />
         ))}
+      </div>
+
+      <div className="space-y-4">
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 className={cn(MICRO, MUTED)}>Top-up packs</h2>
+          <span className={cn(MICRO, MUTED, "normal-case tracking-[0.04em]")}>
+            Non-expiring credits, spent after the monthly allowance
+          </span>
+        </div>
+        {packs.length === 0 ? (
+          <Deck>
+            <p className="px-4 py-6 text-[13px] text-ink-tertiary">
+              No credit packs are configured.
+            </p>
+          </Deck>
+        ) : (
+          packs.map((pack) => (
+            <PackEditor
+              key={pack.id}
+              pack={pack}
+              readOnly={session.role !== "admin"}
+              planCreditsPerUsd={bestPlanCreditsPerUsd}
+            />
+          ))
+        )}
       </div>
     </div>
   );

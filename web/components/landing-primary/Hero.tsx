@@ -24,7 +24,12 @@ import { SectionBadge } from "./SectionBadge";
 
 /**
  * Server component — the entrance is a staggered CSS animation driven by
- * `--i` on each child, so the hero costs zero client JavaScript.
+ * `animation-delay` on each child, so the hero costs zero client JavaScript.
+ *
+ * The copy hierarchy answers, in order, the three questions that decide the
+ * install: what is this (real-time AI for *any* meeting, not an interview-only
+ * tool), who can see it (nobody), and what does it cost (free to start, and
+ * stealth is not paywalled the way the category leader paywalls it).
  */
 
 function KeyChip({ children }: { children: string }) {
@@ -58,11 +63,15 @@ function ActionChip({ icon: Icon, label }: { icon: LucideIcon; label: string }) 
   );
 }
 
+/**
+ * Four claims, each one a thing a competitor cannot say. Kept factual — no
+ * customer counts or star ratings we would have to invent.
+ */
 const proofPoints = [
-  "Hybrid on-device + cloud STT",
-  "Hidden from screen share",
-  "Streams as it listens",
-  "macOS today, Windows next",
+  "Every meeting — not interviews only",
+  "Invisible on screen share, on every plan",
+  "Free plan, no card",
+  "On-device transcription option",
 ];
 
 export function Hero() {
@@ -76,7 +85,7 @@ export function Hero() {
   const PrimaryIcon = primary?.id === "windows" ? WindowsIcon : AppleIcon;
 
   return (
-    <section className="relative isolate overflow-hidden bg-grain px-6 pt-36 pb-24 md:px-10">
+    <section className="relative isolate overflow-hidden bg-grain px-6 pt-32 pb-20 md:px-10">
       {/* ── Atmosphere ───────────────────────────────────────────────────── */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
         <div className="absolute -top-44 left-1/2 h-[560px] w-[900px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgb(255_194_0/0.17),transparent_68%)]" />
@@ -87,7 +96,7 @@ export function Hero() {
       <div className="mx-auto w-full max-w-content">
         <div className="flex flex-col items-center text-center">
           <div className="animate-rise" style={{ animationDelay: "60ms" }}>
-            <SectionBadge>Real-time meeting copilot</SectionBadge>
+            <SectionBadge>For every meeting, not just interviews</SectionBadge>
           </div>
 
           <div className="relative mt-7">
@@ -97,15 +106,21 @@ export function Hero() {
               className="pointer-events-none absolute -inset-x-12 -inset-y-6 -z-10 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,194,0,0.14),transparent_65%)] blur-2xl"
             />
 
+            {/*
+              The H1 carries the two search phrases people actually type —
+              "real-time AI meeting assistant" and the invisibility promise —
+              rather than a metaphor. It is one sentence split across two
+              lines, so screen readers and crawlers read it as one string.
+            */}
             <h1
-              className="animate-rise font-display text-[clamp(2.75rem,7vw,5.2rem)] leading-[0.98] font-extrabold tracking-[-0.04em]"
+              className="animate-rise font-display text-[clamp(2.6rem,6.6vw,4.9rem)] leading-[0.98] font-extrabold tracking-[-0.04em]"
               style={{ animationDelay: "140ms" }}
             >
               <span className="block bg-gradient-to-b from-[#ffffff] via-[#f7f3ee] to-[#c7bfb1] bg-clip-text text-transparent">
-                The answer arrives
+                Real-time AI for every meeting
               </span>
               <span className="block mt-1.5 bg-gradient-to-r from-[#ffeaa7] via-[#f6be3c] to-[#d49b29] bg-clip-text text-transparent drop-shadow-[0_4px_30px_rgba(255,194,0,0.22)]">
-                before the pause does
+                invisible on every screen share
               </span>
             </h1>
           </div>
@@ -114,19 +129,22 @@ export function Hero() {
             className="animate-rise mt-6 max-w-2xl text-[15px] leading-[1.7] text-ink-secondary md:text-[17px]"
             style={{ animationDelay: "220ms" }}
           >
-            Meeting Flow turns your call into live text and drafts a reply
-            grounded in your résumé and the role you are after — in an overlay
-            nobody else can see.
+            Meeting Flow listens to any call — interviews, sales, client
+            reviews, standups — and writes your next answer in an overlay
+            nobody else can see.{" "}
+            <span className="font-semibold text-ink">
+              Stealth is on every plan, including free.
+            </span>
           </p>
 
           <div
-            className="animate-rise mt-10 flex flex-col items-center gap-3 sm:flex-row"
+            className="animate-rise mt-9 flex w-full flex-col items-center gap-3 sm:w-auto sm:flex-row"
             style={{ animationDelay: "300ms" }}
           >
             {primary ? (
               <a
                 href={primary.href}
-                className="group relative inline-flex h-12 items-center gap-2.5 overflow-hidden rounded-full bg-brand-400 px-6 text-[14px] font-bold text-brand-fg shadow-[0_12px_40px_-14px_rgb(255_194_0/0.7)] transition-transform duration-300 hover:scale-[1.02] active:scale-[0.98]"
+                className="group relative inline-flex h-12 w-full items-center justify-center gap-2.5 overflow-hidden rounded-full bg-brand-400 px-7 text-[14.5px] font-bold text-brand-fg shadow-[0_12px_40px_-14px_rgb(255_194_0/0.7)] transition-transform duration-300 hover:scale-[1.02] active:scale-[0.98] sm:w-auto"
               >
                 <span
                   aria-hidden="true"
@@ -134,32 +152,44 @@ export function Hero() {
                 />
                 <PrimaryIcon size={17} className="relative z-10 -mt-0.5 shrink-0" />
                 <span className="relative z-10">
-                  Download for {primary.name}
+                  Download for {primary.name} — free
                 </span>
               </a>
             ) : (
               <Link
                 href="/download"
-                className="inline-flex h-12 items-center gap-2.5 rounded-full bg-brand-400 px-6 text-[14px] font-bold text-brand-fg transition-transform hover:scale-[1.02]"
+                className="inline-flex h-12 w-full items-center justify-center gap-2.5 rounded-full bg-brand-400 px-7 text-[14.5px] font-bold text-brand-fg transition-transform hover:scale-[1.02] sm:w-auto"
               >
                 See available builds
                 <ArrowRight className="size-4" />
               </Link>
             )}
 
+            {/* Second action points at the objection, not a generic page. */}
             <Link
-              href="/pricing"
-              className="inline-flex h-12 items-center gap-2 rounded-full border border-hairline bg-white/[0.04] px-6 text-[14px] font-semibold text-ink transition-colors duration-300 hover:border-hairline-strong hover:bg-white/[0.08]"
+              href="#compare"
+              className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full border border-hairline bg-white/[0.04] px-6 text-[14px] font-semibold text-ink transition-colors duration-300 hover:border-hairline-strong hover:bg-white/[0.08] sm:w-auto"
             >
-              See pricing
+              Compare the alternatives
               <ArrowRight className="size-3.5" />
             </Link>
           </div>
 
+          {/* The line that removes the last friction before a click: what it
+              runs on, and what it costs to find out. */}
+          <p
+            className="animate-rise mt-4 font-mono text-[11.5px] tracking-[0.02em] text-ink-tertiary"
+            style={{ animationDelay: "340ms" }}
+          >
+            {mac?.requirement ?? "macOS 13 Ventura or later"} ·{" "}
+            {windows?.status === "live" ? "Windows 11" : "Windows in build"} · No
+            credit card
+          </p>
+
           {/* Factual capability strip — no stock-photo avatars standing in for
               customers we cannot name. */}
           <ul
-            className="animate-rise mt-9 flex flex-wrap items-center justify-center gap-x-6 gap-y-2.5 text-[13px] text-ink-tertiary"
+            className="animate-rise mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-2.5 text-[13px] text-ink-tertiary"
             style={{ animationDelay: "380ms" }}
           >
             {proofPoints.map((point) => (
@@ -172,7 +202,9 @@ export function Hero() {
         </div>
 
         {/* ── App replica ─────────────────────────────────────────────────
-            A rebuild of the desktop chrome with rich motion design and live simulation */}
+            A rebuild of the desktop chrome, drawn with the same tokens as the
+            rest of the site so it cannot drift out of date the way a captured
+            screenshot would. */}
         <div
           className="animate-rise relative mx-auto mt-16 max-w-[1020px]"
           style={{ animationDelay: "460ms" }}
@@ -252,16 +284,17 @@ export function Hero() {
             </div>
 
             <div className="flex min-h-[330px] flex-col gap-5 p-5 md:flex-row md:p-6">
-              {/* Transcript Column */}
+              {/* Transcript Column. A client question, not an interview
+                  question — the replica is the positioning too. */}
               <div className="flex-1 space-y-4">
                 {[
                   {
-                    text: "Can you walk me through your experience with system design?",
+                    text: "Before we renew — how does this compare to what we already run?",
                     time: "1m ago",
                     isRecent: false,
                   },
                   {
-                    text: "How did you handle scalability challenges specifically?",
+                    text: "And what did last quarter's migration actually cost us?",
                     time: "13s ago",
                     isRecent: true,
                   },
@@ -331,17 +364,26 @@ export function Hero() {
                 {/* Context Question Box */}
                 <div className="mb-3 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3.5 py-2.5">
                   <p className="text-xs leading-relaxed text-[#c5c0b8]">
-                    <span className="font-bold text-brand-300 font-mono">Q:</span> How
-                    did you handle scalability challenges specifically?
+                    <span className="font-bold text-brand-300 font-mono">Q:</span>{" "}
+                    What did last quarter&rsquo;s migration actually cost us?
                   </p>
                 </div>
 
                 {/* Generated Answer with Blinking Caret */}
                 <div className="flex-1 rounded-xl border border-[#d49b29]/20 bg-[#d49b29]/[0.04] p-3.5">
                   <p className="text-[13.5px] leading-[1.65] text-[#ded9cf]">
-                    At Acme Corp I designed a microservices architecture serving
-                    <strong className="text-ink font-semibold"> 50M+ requests a day</strong>. Horizontal pod autoscaling and Redis
-                    caching absorbed <strong className="text-[#ffd778] font-semibold">10× traffic spikes</strong> at <strong className="text-ok font-semibold">99.97% uptime</strong>.
+                    Migration ran{" "}
+                    <strong className="text-ink font-semibold">
+                      three weeks over
+                    </strong>{" "}
+                    on a fixed-fee contract, so billing was unchanged. It cut
+                    reconciliation from{" "}
+                    <strong className="text-[#ffd778] font-semibold">
+                      four days to six hours
+                    </strong>{" "}
+                    and has held at{" "}
+                    <strong className="text-ok font-semibold">99.97%</strong>{" "}
+                    since.
                     <span className="mf-caret ml-1 inline-block h-3.5 w-0.5 bg-brand-400 align-middle shadow-[0_0_8px_rgba(255,194,0,1)]" />
                   </p>
                 </div>
@@ -361,11 +403,11 @@ export function Hero() {
                 <span className="flex shrink-0 items-center gap-1.5">
                   <span aria-hidden="true" className="size-2 rounded-full bg-ok shadow-[0_0_6px_rgba(52,211,153,0.8)]" />
                   <span className="font-mono text-[11px] text-[#c5c0b8]">
-                    Hybrid STT · on-device live text + cloud finals
+                    Streaming STT · on-device mode available
                   </span>
                 </span>
                 <span className="hidden truncate font-mono text-[11px] text-[#7a7771] sm:block">
-                  Primary answer model · automatic fallback
+                  Hidden from screen share &amp; recording
                 </span>
               </div>
               <span className="mf-animate-subtle-pulse shrink-0 rounded-full border border-brand-400/40 bg-brand-400/[0.1] px-3 py-1 font-mono text-[10.5px] font-bold text-brand-300 shadow-[0_0_12px_rgba(255,194,0,0.18)]">

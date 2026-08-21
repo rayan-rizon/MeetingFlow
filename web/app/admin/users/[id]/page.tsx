@@ -23,12 +23,14 @@ import {
   cost,
   money,
   num,
+  pct,
 } from "@/components/console/kit";
 import { formatDate } from "@/lib/account";
 import {
   getUserAccessState,
   getUserDetail,
   getUserEconomics,
+  getUserUsageBreakdown,
   requireAdmin,
 } from "@/lib/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -143,10 +145,11 @@ export default async function AdminUserDetailPage({
   const { id } = await params;
 
   const supabase = await createClient();
-  const [detail, access, economics, { data: planRows }] = await Promise.all([
+  const [detail, access, economics, creditUsage, { data: planRows }] = await Promise.all([
     getUserDetail(id),
     getUserAccessState(id),
     getUserEconomics(id),
+    getUserUsageBreakdown(id, 30),
     supabase.from("subscription_plans").select("id,name").order("sort_order"),
   ]);
 
@@ -429,6 +432,68 @@ export default async function AdminUserDetailPage({
                   ))}
                 </div>
               </div>
+            )}
+          </Deck>
+
+          {/*
+            The lifetime deck above answers "what did this account cost us".
+            This one answers "where did my credits go", which is the question
+            every billing conversation actually starts with — and it has to be
+            in credits, because that is the unit on the user's own dashboard.
+          */}
+          <Deck className="overflow-hidden">
+            <DeckHeader label="Last 30 days" title="Where their credits went">
+              <span className={cn(NUM, "text-[12px] font-semibold text-ink")}>
+                {num(creditUsage.reduce((sum, row) => sum + Number(row.credits), 0), 1)} cr
+              </span>
+            </DeckHeader>
+            {creditUsage.length === 0 ? (
+              <Blank icon={Sparkles} title="No usage in the last 30 days">
+                Nothing has been billed to this account in the window.
+              </Blank>
+            ) : (
+              <Grid
+                minWidth={560}
+                columns={[
+                  { key: "what", label: "What" },
+                  { key: "credits", label: "Credits", align: "right" },
+                  { key: "share", label: "Share", align: "right" },
+                  { key: "calls", label: "Calls", align: "right" },
+                  { key: "detail", label: "Volume", align: "right" },
+                  { key: "last", label: "Last used", align: "right" },
+                ]}
+              >
+                {creditUsage.map((row) => {
+                  const isAudio = Number(row.audio_minutes) > 0;
+                  return (
+                    <Row key={row.request_type}>
+                      <Cell>
+                        <span className="text-ink">{row.label}</span>
+                        <span className={cn(NUM, "ml-2 text-[10px]", MUTED)}>
+                          {row.request_type}
+                        </span>
+                      </Cell>
+                      <Cell align="right" className={cn(NUM, "text-ink")}>
+                        {num(Number(row.credits), 1)}
+                      </Cell>
+                      <Cell align="right" className={NUM}>
+                        {pct(Number(row.share_percent), 0)}
+                      </Cell>
+                      <Cell align="right" className={NUM}>
+                        {compact(Number(row.requests))}
+                      </Cell>
+                      <Cell align="right" className={cn(NUM, MUTED)}>
+                        {isAudio
+                          ? `${num(Number(row.audio_minutes), 1)} min`
+                          : `${compact(Number(row.tokens_in) + Number(row.tokens_out))} tok`}
+                      </Cell>
+                      <Cell align="right" className={cn(NUM, MUTED)}>
+                        {row.last_used_at ? ago(row.last_used_at) : "—"}
+                      </Cell>
+                    </Row>
+                  );
+                })}
+              </Grid>
             )}
           </Deck>
 

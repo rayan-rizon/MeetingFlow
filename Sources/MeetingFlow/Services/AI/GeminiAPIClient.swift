@@ -389,7 +389,8 @@ public actor GeminiAPIClient {
         systemInstruction: String? = nil,
         model: GeminiModel = .gemini25Flash,
         temperature: Double = 0.7,
-        maxOutputTokens: Int? = nil
+        maxOutputTokens: Int? = nil,
+        priority: RequestPriority = .interactive
     ) async throws -> String {
         self.latestTokenUsage = nil
         try await rateLimiter.waitForAvailableSlot()
@@ -403,7 +404,8 @@ public actor GeminiAPIClient {
                 model: model,
                 temperature: temperature,
                 maxOutputTokens: maxOutputTokens,
-                requestType: Self.proxyRequestType(for: model, streaming: false)
+                requestType: Self.proxyRequestType(for: model, streaming: false),
+                priority: priority
             )
 
             await rateLimiter.recordRequest()
@@ -436,7 +438,8 @@ public actor GeminiAPIClient {
                     model: fallback,
                     temperature: temperature,
                     maxOutputTokens: maxOutputTokens,
-                    requestType: Self.proxyRequestType(for: fallback, streaming: false)
+                    requestType: Self.proxyRequestType(for: fallback, streaming: false),
+                    priority: priority
                 )
 
                 await rateLimiter.recordRequest()
@@ -486,8 +489,20 @@ public actor GeminiAPIClient {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue(SupabaseService.getAnonKey(), forHTTPHeaderField: "apikey")
-        request.setValue("openai_vision", forHTTPHeaderField: "x-request-type")
-        request.setValue("gpt-5.6-luna", forHTTPHeaderField: "x-model")
+        // Route by the plan's multimodal tier. Starter reaches the cheap Gemini
+        // path; Pro and Premium reach the sharper OpenAI model. Sending
+        // `openai_vision` on a Starter plan would simply be refused by the
+        // server, so choosing here turns a 403 into the answer the user
+        // actually paid for.
+        let useAdvancedVision = await SubscriptionService.shared.canUseAdvancedVision
+        request.setValue(
+            useAdvancedVision ? "openai_vision" : "gemini_vision",
+            forHTTPHeaderField: "x-request-type"
+        )
+        request.setValue(
+            useAdvancedVision ? "gpt-5.6-luna" : GeminiModel.gemini25FlashLite.rawValue,
+            forHTTPHeaderField: "x-model"
+        )
 
         // Rebuild the body to include image data for the proxy
         var body: [String: Any] = [
@@ -538,6 +553,22 @@ public actor GeminiAPIClient {
         return ttft
     }
 
+    // MARK: - Request Priority
+
+    /// How a request should be treated when the account is under rate pressure.
+    ///
+    /// The server runs one token bucket per user. Interactive work — the answer
+    /// a user is watching stream — may drain it to empty. Background work must
+    /// leave a reserve, so a runaway prefetch loop sheds itself rather than
+    /// starving a live answer. Getting this wrong in the safe direction (a
+    /// background call marked interactive) only costs headroom; getting it wrong
+    /// the other way would delay something someone is waiting on, so the default
+    /// is `interactive`.
+    public enum RequestPriority: String, Sendable {
+        case interactive
+        case background
+    }
+
     // MARK: - Proxy Request Building
 
     /// Build an authenticated request to the Supabase ai-proxy Edge Function.
@@ -550,7 +581,8 @@ public actor GeminiAPIClient {
         topP: Double? = nil,
         topK: Int? = nil,
         maxOutputTokens: Int?,
-        requestType: String
+        requestType: String,
+        priority: RequestPriority = .interactive
     ) async throws -> URLRequest {
         let proxyURL = SupabaseService.proxyURL
         let token = try await SupabaseService.shared.getAccessToken()
@@ -564,6 +596,7 @@ public actor GeminiAPIClient {
         request.setValue(requestType, forHTTPHeaderField: "x-request-type")
         request.setValue(requestModel.rawValue, forHTTPHeaderField: "x-model")
         request.setValue(model.rawValue, forHTTPHeaderField: "x-requested-model")
+        request.setValue(priority.rawValue, forHTTPHeaderField: "x-request-priority")
 
         if requestType.hasSuffix("_stream") {
             request.setValue("text/event-stream", forHTTPHeaderField: "Accept")

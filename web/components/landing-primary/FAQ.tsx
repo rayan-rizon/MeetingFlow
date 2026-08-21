@@ -6,30 +6,38 @@ import { SectionBadge } from "./SectionBadge";
  * The questions people ask before installing.
  * Compact accordion cards built with native `<details>`.
  */
-const FAQS = [
+export const FAQS = [
   {
-    q: "Can other people on the call see the copilot overlay?",
-    a: "No. The overlay is excluded from screen capture by macOS at the operating system level, so it never appears on shared screens or recordings. Nothing joins the meeting participant list — the app reads audio your machine is already playing.",
+    q: "Is this only for job interviews?",
+    a: "No — and that is the main difference from Cluely, Final Round AI and LockedIn AI, which are all built around the interview. Meeting Flow listens to whatever your speakers are playing, so the same live copilot works in a sales call, a client review, a standup, a pitch or a lecture. Interviews are one use case, not the product.",
+  },
+  {
+    q: "Can other people on the call see the overlay?",
+    a: "No. macOS excludes the overlay from screen capture at the operating-system level, so it never appears on a shared screen or in a recording. Nothing joins the participant list either — the app reads audio your machine is already playing rather than dialling into the meeting.",
+  },
+  {
+    q: "Do I have to pay extra for the invisible overlay?",
+    a: "No. Stealth is included on every plan, including the free one. Cluely sells the same capability as a $149.99/month tier and ships a visible overlay on its cheaper plans; we do not split the product that way.",
   },
   {
     q: "Which meeting platforms does it work with?",
-    a: "All of them. It captures system audio directly rather than integrating with third-party APIs. Zoom, Google Meet, Microsoft Teams, Webex, Slack huddles, Discord, and speakerphone calls all work identically with zero setup.",
+    a: "All of them. It captures system audio directly instead of integrating with third-party APIs, so Zoom, Google Meet, Microsoft Teams, Webex, Slack huddles, Discord and plain speakerphone calls all work identically with zero setup.",
   },
   {
     q: "Does my audio leave my machine?",
-    a: "Live transcription runs on-device by default. When the cloud pass is enabled to refine accuracy, audio lanes are transmitted over an encrypted, authenticated relay. You can force 100% on-device mode anytime.",
+    a: "On the default setting, yes: live transcription streams your enabled audio lanes over an encrypted, authenticated relay, which is what lets an answer arrive the moment a question ends. We do not record or store the audio. You can switch to a fully on-device engine in Settings at any time, and then nothing leaves your machine at all.",
   },
   {
     q: "What happens to my résumé and context?",
-    a: "Your context is encrypted and used strictly to ground suggestions in real-time. It is never used to train external models, and you can delete your profile and session records at any time.",
+    a: "Your context is encrypted and used only to ground suggestions during a session. It is never used to train external models, and you can delete your profile and session records at any time.",
   },
   {
     q: "Which platforms and OS versions are supported?",
-    a: "macOS 13 Ventura or later (both Apple Silicon M1/M2/M3/M4 and Intel). The native Windows 11 build is currently in active development.",
+    a: "macOS 13 Ventura or later, on both Apple silicon and Intel. The native Windows 11 build is in active development and is not available to download yet.",
   },
   {
-    q: "What happens when I run out of credits?",
-    a: "AI answer generation pauses until your monthly allowance resets. No automatic charges occur and no sessions are lost. You can upgrade anytime or purchase non-expiring credit packs.",
+    q: "What does it cost, and what happens when credits run out?",
+    a: "There is a free plan with no card required, and paid plans start at $9.99 a month. If a month's allowance runs out, AI answers pause until it resets — nothing is charged automatically and no sessions are lost. You can upgrade or buy non-expiring credit packs at any time.",
   },
 ];
 
@@ -49,7 +57,7 @@ export function FAQ() {
               <span className="text-gradient-brand">questions</span>
             </h2>
             <p className="mt-2.5 text-[14px] leading-relaxed text-ink-secondary">
-              Everything you need to know before installing. For billing questions, check our pricing page.
+              What people ask before installing — scope, stealth, privacy and price.
             </p>
 
             <div className="mt-5 flex flex-col gap-2.5 sm:flex-row lg:flex-col">

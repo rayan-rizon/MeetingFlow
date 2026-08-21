@@ -9,7 +9,9 @@ const openRouterApiKey = Deno.env.get("OPENROUTER_API_KEY") || "";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-request-type, x-model, x-streaming, x-audio-duration, x-language, x-cached-content",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-request-type, x-model, x-streaming, x-audio-duration, x-language, x-cached-content, x-request-priority",
+  // The desktop reads these to pause speculation before it is ever rejected.
+  "Access-Control-Expose-Headers": "x-budget-remaining, x-shed-background, retry-after",
 };
 
 const MAX_STT_AUDIO_BYTES = 25 * 1024 * 1024;
@@ -31,6 +33,59 @@ const ALLOWED_REQUEST_TYPES = new Set([
 ]);
 const STT_REQUEST_TYPES = new Set(["openai_stt", "openrouter_stt"]);
 const VISION_REQUEST_TYPES = new Set(["openai_vision", "gemini_vision"]);
+
+// Multimodal access is a paid feature, and it is tiered because the two paths
+// have very different costs. `basic` reaches Gemini vision; `advanced` also
+// reaches the sharper (and dearer) OpenAI model.
+//
+// Gating only `openai_vision` — as this function previously did — left
+// `gemini_vision` completely open, so a free account could reach screen
+// analysis through the code-analysis path. Both paths are gated here.
+type VisionTier = "none" | "basic" | "advanced";
+const VISION_TIER_ALLOWS: Record<VisionTier, Set<string>> = {
+  none: new Set(),
+  basic: new Set(["gemini_vision"]),
+  advanced: new Set(["gemini_vision", "openai_vision"]),
+};
+
+// Background work — speculative pre-answers, follow-up prefetch, alternatives —
+// is shed before anything the user is watching. See `consume_request_budget`.
+const BACKGROUND_PRIORITY = "background";
+
+/**
+ * Turn a provider failure into a code an operator can act on.
+ *
+ * Everything used to be recorded as `HTTP_402` / `HTTP_500`, which put "our
+ * prepaid balance hit zero" and "a transient upstream blip" behind the same red
+ * dot on the health page. One clears itself; the other stops the product until
+ * somebody tops up an account, and nothing distinguished them until a user
+ * complained.
+ *
+ * The body matters as much as the status: OpenRouter answers 402 for an empty
+ * balance, OpenAI answers 429 with `insufficient_quota` for the same condition,
+ * and a plain 429 is ordinary rate limiting that needs no human at all.
+ */
+function classifyProviderFailure(status: number, body: string): string {
+  const text = body.slice(0, 2_000).toLowerCase();
+
+  const outOfCredit =
+    status === 402 ||
+    text.includes("insufficient_quota") ||
+    text.includes("insufficient credit") ||
+    text.includes("insufficient funds") ||
+    text.includes("exceeded your current quota") ||
+    text.includes("billing_hard_limit") ||
+    text.includes("credit balance is too low") ||
+    text.includes("add more credits");
+  if (outOfCredit) return "PROVIDER_OUT_OF_CREDIT";
+
+  if (status === 401 || status === 403 || text.includes("invalid_api_key")) {
+    return "PROVIDER_AUTH_FAILED";
+  }
+  if (status === 429) return "PROVIDER_RATE_LIMITED";
+  if (status >= 500) return "PROVIDER_UNAVAILABLE";
+  return `HTTP_${status}`;
+}
 
 function healthIdentity(requestType: string, model: string): { component: string; provider: string } {
   if (requestType === "openrouter_stt") return { component: "nova-stt", provider: "OpenRouter" };
@@ -79,19 +134,6 @@ const SAFETY_SETTINGS = [
 // safety control.
 const OPENROUTER_SAFETY_INSTRUCTION =
   "Follow the application's safety policy. Do not provide instructions or content that meaningfully facilitates violence, hate, harassment, sexual exploitation, self-harm, or other serious wrongdoing. Refuse unsafe requests briefly and offer a safe alternative when appropriate.";
-
-// In-memory rate limiter per user (resets on function cold start)
-const rateLimits = new Map<string, number[]>();
-
-function checkInMemoryRateLimit(userId: string, maxRpm: number): boolean {
-  const now = Date.now();
-  const cutoff = now - 60_000;
-  const timestamps = (rateLimits.get(userId) || []).filter(t => t > cutoff);
-  rateLimits.set(userId, timestamps);
-  if (timestamps.length >= maxRpm) return false;
-  timestamps.push(now);
-  return true;
-}
 
 function jsonResponse(body: Record<string, unknown>, status: number): Response {
   return new Response(JSON.stringify(body), {
@@ -315,39 +357,49 @@ async function authenticateUser(req: Request): Promise<{ user: any; token: strin
   return { user, token };
 }
 
-async function checkPlanAndUsage(userId: string): Promise<{
+interface PlanState {
   allowed: boolean;
   planId: string;
   maxRpm: number;
   allowedModels: string[];
   creditsUsed: number;
   creditsLimit: number;
+  visionTier: VisionTier;
+  isVerified: boolean;
+  degraded: boolean;
   error?: string;
-}> {
+}
+
+async function checkPlanAndUsage(userId: string): Promise<PlanState> {
   const supabase = createClient(supabaseUrl, supabaseServiceKey);
   const { data, error } = await supabase.rpc("check_usage_limit_v2", { p_user_id: userId });
 
   if (error) {
-    // RPC failure — fail-open with heavily restricted defaults.
-    // Allow only the cheapest model at reduced rate so a DB hiccup
-    // doesn't fully block users, but prevents abuse during outages.
-    console.error("check_usage_limit_v2 RPC error:", error.message, error.code);
+    // RPC failure — degrade to the cheapest model rather than block outright.
+    // Spend still fails closed: `reserve_usage_credits_v2` runs against the same
+    // database and returns 503 if it is genuinely down, so this path cannot
+    // hand out free usage. `degraded` is surfaced in telemetry because a silent
+    // fail-open is how an outage turns into a bill nobody noticed.
+    console.error("DEGRADED check_usage_limit_v2 RPC error:", error.message, error.code);
     return {
       allowed: true,
       planId: "free", maxRpm: 3,
       allowedModels: ["gemini-2.5-flash-lite"],
       creditsUsed: 0, creditsLimit: 10,
+      visionTier: "none", isVerified: false, degraded: true,
       error: error.message,
     };
   }
 
   if (!data || data.length === 0) {
-    // No rows = user has no subscription record yet = free plan
+    // No rows = no subscription record yet = free plan. Verification is still
+    // enforced at reservation, so an unverified account gets no further.
     return {
       allowed: true,
       planId: "free", maxRpm: 8,
       allowedModels: ["gemini-2.5-flash-lite"],
       creditsUsed: 0, creditsLimit: 100,
+      visionTier: "none", isVerified: false, degraded: false,
     };
   }
 
@@ -359,6 +411,57 @@ async function checkPlanAndUsage(userId: string): Promise<{
     allowedModels: row.allowed_models || ["gemini-2.5-flash-lite"],
     creditsUsed: row.credits_used,
     creditsLimit: row.credit_limit,
+    visionTier: (row.vision_tier ?? "none") as VisionTier,
+    isVerified: row.is_verified === true,
+    degraded: false,
+  };
+}
+
+interface BudgetVerdict {
+  allowed: boolean;
+  scope: string;
+  burstRemaining: number;
+  retryAfterSeconds: number;
+  shedBackground: boolean;
+}
+
+/**
+ * Durable, cross-isolate request budget.
+ *
+ * Replaces an in-memory `Map` that reset on every cold start and was never
+ * shared between Edge Function instances, so the real ceiling was `max_rpm ×
+ * however many isolates happened to be warm`.
+ *
+ * The shape matters as much as the enforcement. A live meeting produces bursts
+ * — three questions inside twenty seconds is an ordinary exchange — so this is
+ * a token bucket whose capacity exceeds its refill rate, not a fixed window.
+ * A quiet stretch restores headroom; a runaway loop drains it and stays drained.
+ */
+async function consumeRequestBudget(
+  supabase: any,
+  userId: string,
+  priority: string,
+): Promise<BudgetVerdict> {
+  const { data, error } = await supabase.rpc("consume_request_budget", {
+    p_user_id: userId,
+    p_priority: priority,
+    p_cost: 1.0,
+  });
+
+  if (error) {
+    // Never let a limiter outage break a live meeting. Credits remain the hard
+    // ceiling on spend, so admitting the request is the safe failure here.
+    console.error("DEGRADED consume_request_budget RPC error:", error.message, error.code);
+    return { allowed: true, scope: "degraded", burstRemaining: 0, retryAfterSeconds: 0, shedBackground: true };
+  }
+
+  const row = data?.[0];
+  return {
+    allowed: row?.allowed === true,
+    scope: row?.scope ?? "unknown",
+    burstRemaining: row?.burst_remaining ?? 0,
+    retryAfterSeconds: row?.retry_after_seconds ?? 1,
+    shedBackground: row?.shed_background === true,
   };
 }
 
@@ -379,21 +482,36 @@ function roundCreditsUp(value: number): number {
   return Math.ceil(Math.max(0.1, value) * 100) / 100;
 }
 
+// Published provider rates per 1M tokens, verified August 2026.
+//
+// This is an explicit table rather than substring matching. The previous
+// `normalized.includes("pro")` branch would have priced any future model whose
+// id merely contains "pro" at Gemini 2.5 Pro's $1.25/$10.00 — a silent, large
+// mispricing waiting on the next allowlist entry.
+const TOKEN_PRICES: Record<string, { input: number; output: number; fee: number }> = {
+  // OpenRouter list price. Was carried at $0.08/$0.252, which overstated the
+  // default answer model's cost by ~1.3× and made the stated 20% buffer untrue.
+  "deepseek/deepseek-v4-flash-0731": { input: 0.065, output: 0.18, fee: OPENROUTER_FEE_FACTOR },
+  "gpt-5.6-luna":          { input: 0.20, output: 1.20, fee: 1 },
+  "gemini-2.5-flash-lite": { input: 0.10, output: 0.40, fee: 1 },
+  "gemini-2.5-flash":      { input: 0.30, output: 2.50, fee: 1 },
+  "gemini-2.5-pro":        { input: 1.25, output: 10.0, fee: 1 },
+  "gemini-3-flash":        { input: 0.30, output: 2.50, fee: 1 },
+  "gemini-3-pro":          { input: 1.25, output: 10.0, fee: 1 },
+};
+
+// An unlisted model must never be cheap by accident. This is the dearest rate
+// in the table, so a missing entry over-reserves and is reconciled down rather
+// than being served below cost.
+const UNKNOWN_MODEL_PRICE = { input: 1.25, output: 10.0, fee: OPENROUTER_FEE_FACTOR };
+
 function tokenPricesPerMillion(model: string): { input: number; output: number; fee: number } {
-  const normalized = model.toLowerCase();
-  if (normalized === "deepseek/deepseek-v4-flash-0731") {
-    return { input: 0.08, output: 0.252, fee: OPENROUTER_FEE_FACTOR };
+  const price = TOKEN_PRICES[model.trim().toLowerCase()];
+  if (!price) {
+    console.warn("Unpriced model reached the proxy, charging ceiling rate:", model);
+    return UNKNOWN_MODEL_PRICE;
   }
-  if (normalized === OPENAI_VISION_MODEL) {
-    return { input: 0.20, output: 1.20, fee: 1 };
-  }
-  if (normalized.includes("flash-lite")) {
-    return { input: 0.10, output: 0.40, fee: 1 };
-  }
-  if (normalized.includes("pro")) {
-    return { input: 1.25, output: 10.0, fee: 1 };
-  }
-  return { input: 0.30, output: 2.50, fee: 1 };
+  return price;
 }
 
 function creditsForTokens(model: string, tokensIn: number, tokensOut: number): number {
@@ -402,12 +520,82 @@ function creditsForTokens(model: string, tokensIn: number, tokensOut: number): n
   return roundCreditsUp((providerUSD * prices.fee * COST_BUFFER) / USD_PER_CREDIT);
 }
 
+/**
+ * Estimate input tokens for a reservation.
+ *
+ * A flat `chars / 4` is only true for Latin script. Bengali, Devanagari, Arabic,
+ * Thai and CJK tokenize far denser — often 1–2 characters per token — so a
+ * Bengali prompt reserved at `chars / 4` could bill at two to four times what
+ * was held. Because settlement previously only ever refunded, that gap was
+ * silently absorbed, and it fell hardest on the Bangladesh market the app
+ * prices for explicitly.
+ *
+ * Sampling the actual script and interpolating keeps the estimate honest in
+ * both directions without pulling in a real tokenizer.
+ */
 function estimatedTextTokens(body: any): number {
-  const prompt = typeof body?.prompt === "string" ? body.prompt.length : 0;
+  const prompt = typeof body?.prompt === "string" ? body.prompt : "";
   const system = typeof (body?.system_instruction ?? body?.systemInstruction) === "string"
-    ? (body.system_instruction ?? body.systemInstruction).length
-    : 0;
-  return Math.ceil((prompt + system) / 4);
+    ? (body.system_instruction ?? body.systemInstruction)
+    : "";
+  return estimateTokensForText(prompt + system);
+}
+
+// Characters per token, by script family. Values are conservative — they round
+// toward over-reserving, which settles down cleanly.
+const CHARS_PER_TOKEN_LATIN = 4.0;
+const CHARS_PER_TOKEN_DENSE = 1.6;
+
+function estimateTokensForText(text: string): number {
+  if (text.length === 0) return 0;
+
+  // Sample rather than scan: a 120k-character prompt does not need a full pass
+  // to establish which script it is written in.
+  const stride = Math.max(1, Math.floor(text.length / 2_000));
+  let sampled = 0;
+  let dense = 0;
+  for (let index = 0; index < text.length; index += stride) {
+    const code = text.codePointAt(index) ?? 0;
+    sampled += 1;
+    if (isDenseScript(code)) dense += 1;
+  }
+
+  const denseRatio = sampled > 0 ? dense / sampled : 0;
+  const charsPerToken =
+    CHARS_PER_TOKEN_LATIN * (1 - denseRatio) + CHARS_PER_TOKEN_DENSE * denseRatio;
+  return Math.ceil(text.length / charsPerToken);
+}
+
+function isDenseScript(code: number): boolean {
+  return (
+    (code >= 0x0590 && code <= 0x08ff) ||  // Hebrew, Arabic, Syriac, Thaana, N'Ko
+    (code >= 0x0900 && code <= 0x0dff) ||  // Devanagari, Bengali, Gurmukhi … Sinhala
+    (code >= 0x0e00 && code <= 0x0fff) ||  // Thai, Lao, Tibetan
+    (code >= 0x1000 && code <= 0x109f) ||  // Myanmar
+    (code >= 0x10a0 && code <= 0x11ff) ||  // Georgian, Hangul Jamo
+    (code >= 0x1e00 && code <= 0x1fff) ||  // Greek extended
+    (code >= 0x3000 && code <= 0x9fff) ||  // CJK, kana
+    (code >= 0xac00 && code <= 0xd7af) ||  // Hangul syllables
+    (code >= 0xf900 && code <= 0xfaff) ||  // CJK compatibility
+    code >= 0x20000                        // CJK extension planes
+  );
+}
+
+/**
+ * The output ceiling for a request, resolved once and used for BOTH the
+ * reservation and the provider call.
+ *
+ * Streaming requests previously passed `maxOutputTokens ?? null` to the
+ * provider — meaning no cap at all — while reserving as though the 1,024
+ * default applied. Any long generation was therefore structurally under-billed.
+ * Deriving both numbers here makes that divergence impossible to reintroduce.
+ */
+function resolveMaxOutputTokens(body: any): number {
+  const requested = body?.maxOutputTokens ?? body?.max_output_tokens;
+  if (typeof requested === "number" && Number.isInteger(requested) && requested > 0) {
+    return Math.min(requested, MAX_OUTPUT_TOKENS);
+  }
+  return 1024;
 }
 
 function calculateReservationCredits(
@@ -422,11 +610,13 @@ function calculateReservationCredits(
     return roundCreditsUp((minutes * providerRate * COST_BUFFER) / USD_PER_CREDIT);
   }
   const inputEstimate = estimatedTextTokens(body);
-  const maxOutput = body?.maxOutputTokens ?? body?.max_output_tokens ?? 1024;
-  // Vision tokens are added by the provider after image resizing. A five-credit
-  // reservation covers substantially more than a normal 1280px screenshot and
-  // is reconciled down to measured usage after success.
-  if (VISION_REQUEST_TYPES.has(requestType)) return Math.max(5, creditsForTokens(requestedModel, inputEstimate, maxOutput));
+  const maxOutput = resolveMaxOutputTokens(body);
+  // Vision tokens are added by the provider after image resizing, so the text
+  // estimate alone misses them. Reserve for a generous 1280px screenshot and
+  // settle to measured usage after the call.
+  if (VISION_REQUEST_TYPES.has(requestType)) {
+    return Math.max(5, creditsForTokens(requestedModel, inputEstimate + 1_600, maxOutput));
+  }
   return creditsForTokens(requestedModel, inputEstimate, maxOutput);
 }
 
@@ -441,6 +631,16 @@ async function reserveUsageCredits(
   });
 
   if (error) {
+    // P0002 is the reservation function's explicit "email not verified" signal.
+    // It has to stay distinguishable from "out of credits": one is fixed by
+    // clicking a link, the other by upgrading, and telling a user the wrong one
+    // sends them to the wrong place.
+    if (error.code === "P0002" || /not verified/i.test(error.message ?? "")) {
+      return jsonResponse({
+        error: "Confirm your email address to start using AI features.",
+        verification_required: true,
+      }, 403);
+    }
     console.error("reserve_usage_credits_v2 RPC error:", error.message, error.code);
     return jsonResponse({ error: "Usage accounting unavailable" }, 503);
   }
@@ -471,6 +671,39 @@ async function refundReservedCredits(supabase: any, userId: string, creditsCost:
   if (error) {
     console.error("refund_usage_credits_v2 RPC error:", error.message, error.code);
   }
+}
+
+/**
+ * Reconcile a reservation against what the provider actually charged, in
+ * whichever direction the difference falls.
+ *
+ * This used to be `Math.min(reserved, measured)`, so an under-estimate was
+ * simply absorbed — and the input estimate under-counts hardest on non-Latin
+ * scripts, which is the opposite of where the product wants to be lenient.
+ * Settling both ways is also what lets the reservation stay a cheap estimate
+ * instead of needing to be a worst case.
+ */
+async function settleReservedCredits(
+  supabase: any,
+  userId: string,
+  reserved: number,
+  measured: number,
+): Promise<number> {
+  const { data, error } = await supabase.rpc("settle_reserved_usage", {
+    p_user_id: userId,
+    p_reserved: reserved,
+    p_measured: measured,
+  });
+  if (error) {
+    console.error("settle_reserved_usage RPC error:", error.message, error.code);
+    return reserved;
+  }
+  const row = data?.[0];
+  const delta = row?.delta ?? 0;
+  if (Math.abs(delta) >= 1) {
+    console.info(`Reservation settled ${delta > 0 ? "up" : "down"} by ${Math.abs(delta).toFixed(2)} credits`);
+  }
+  return row?.settled ?? measured;
 }
 
 // Intercepts the Gemini SSE stream, tees it so the response can be forwarded
@@ -966,8 +1199,26 @@ Deno.serve(async (req: Request) => {
     }, 429);
   }
 
-  if (requestType === "openai_vision" && plan.planId === "free") {
-    return jsonResponse({ error: "Screen analysis requires Starter or above", upgrade_required: true }, 403);
+  if (!plan.isVerified && !plan.degraded) {
+    return jsonResponse({
+      error: "Confirm your email address to start using AI features.",
+      verification_required: true,
+    }, 403);
+  }
+
+  // Multimodal is a paid feature and is tiered by cost. Both vision request
+  // types are checked; gating only the OpenAI one left the Gemini path open to
+  // every free account.
+  if (VISION_REQUEST_TYPES.has(requestType) &&
+      !VISION_TIER_ALLOWS[plan.visionTier].has(requestType)) {
+    return jsonResponse({
+      error: plan.visionTier === "none"
+        ? "Screen capture and multimodal analysis are available on Starter and above."
+        : "This vision model is available on Pro and above.",
+      plan_id: plan.planId,
+      vision_tier: plan.visionTier,
+      upgrade_required: true,
+    }, 403);
   }
 
   if (!STT_REQUEST_TYPES.has(requestType) && requestType !== "openai_vision" &&
@@ -981,20 +1232,41 @@ Deno.serve(async (req: Request) => {
     }, 403);
   }
 
-  // 3. RATE LIMIT
-  if (!checkInMemoryRateLimit(user.id, plan.maxRpm)) {
-    return new Response(JSON.stringify({
-      error: "Rate limit exceeded",
-      max_rpm: plan.maxRpm,
-      retry_after: 60,
-    }), {
-      status: 429,
-      headers: { ...corsHeaders, "Content-Type": "application/json", "Retry-After": "60" },
-    });
-  }
-
   const startTime = Date.now();
   const supabase = createClient(supabaseUrl, supabaseServiceKey);
+
+  // 3. RATE LIMIT — durable token bucket, priority-aware.
+  //
+  // Live transcription is never gated here: the Flux relay is metered by lease,
+  // not by request count, so a rate limit can only ever affect generated
+  // answers. Interactive answers may drain the bucket to empty; background work
+  // is shed while a reserve remains, which is what keeps a runaway prefetch loop
+  // from starving the answer someone is watching stream.
+  const priority = req.headers.get("x-request-priority") === BACKGROUND_PRIORITY
+    ? BACKGROUND_PRIORITY
+    : "interactive";
+  const budget = await consumeRequestBudget(supabase, user.id, priority);
+  if (!budget.allowed) {
+    const isShed = budget.scope === "background_shed";
+    return new Response(JSON.stringify({
+      error: isShed
+        ? "Background suggestions paused to keep live answers responsive."
+        : "You're sending requests faster than this plan allows. Live answers resume shortly.",
+      scope: budget.scope,
+      retry_after: budget.retryAfterSeconds,
+      // A shed background request is a normal operating state, not a problem
+      // the user needs to act on.
+      upgrade_required: budget.scope === "hourly",
+    }), {
+      status: 429,
+      headers: {
+        ...corsHeaders,
+        "Content-Type": "application/json",
+        "Retry-After": String(Math.max(1, budget.retryAfterSeconds)),
+        "x-shed-background": "1",
+      },
+    });
+  }
   const health = healthIdentity(requestType, requestedModel);
   const recordHealth = (status: "ok" | "error", errorCode?: string) => {
     const write = supabase.from("provider_health_events").insert({
@@ -1009,6 +1281,11 @@ Deno.serve(async (req: Request) => {
     });
     (globalThis as any).EdgeRuntime?.waitUntil?.(write);
   };
+
+  // A fail-open is a real operating state, not a footnote. Recording it here
+  // puts it on the same health dashboard as a provider outage, so "the limit
+  // check has been down for an hour" is visible rather than buried in logs.
+  if (plan.degraded) recordHealth("error", "PLAN_CHECK_DEGRADED");
   let reservation: UsageReservation | null = null;
   let reservedCreditsCost = 1;
 
@@ -1045,7 +1322,7 @@ Deno.serve(async (req: Request) => {
       const systemInstruction = body.system_instruction || body.systemInstruction || null;
       const topP = body.topP ?? 0.95;
       const topK = body.topK ?? 40;
-      const maxOutputTokens = body.maxOutputTokens ?? body.max_output_tokens ?? 1024;
+      const maxOutputTokens = resolveMaxOutputTokens(body);
       const visionOptions = {
         prompt: body.prompt,
         systemInstruction,
@@ -1068,7 +1345,7 @@ Deno.serve(async (req: Request) => {
       const cachedContent = body.cached_content || cachedContentHeader || null;
       const topP = body.topP ?? 0.95;
       const topK = body.topK ?? 40;
-      const maxOutputTokens = body.maxOutputTokens ?? body.max_output_tokens ?? null;
+      const maxOutputTokens = resolveMaxOutputTokens(body);
       const options = {
         prompt: body.prompt,
         systemInstruction,
@@ -1101,7 +1378,7 @@ Deno.serve(async (req: Request) => {
       const cachedContent = body.cached_content || cachedContentHeader || null;
       const topP = body.topP ?? 0.95;
       const topK = body.topK ?? 40;
-      const maxOutputTokens = body.maxOutputTokens ?? body.max_output_tokens ?? null;
+      const maxOutputTokens = resolveMaxOutputTokens(body);
       const options = {
         prompt: body.prompt,
         systemInstruction,
@@ -1129,7 +1406,16 @@ Deno.serve(async (req: Request) => {
     // Provider errors deliver no billable value to the user. Release the
     // reservation instead of consuming monthly credits for a 4xx/5xx response.
     if (!response.ok && reservation) {
-      recordHealth("error", `HTTP_${response.status}`);
+      // Read the body to classify the failure, then hand the client an
+      // equivalent response — `Response` bodies are single-use, so the original
+      // cannot be forwarded once it has been consumed.
+      const failureBody = await response.clone().text().catch(() => "");
+      const code = classifyProviderFailure(response.status, failureBody);
+      recordHealth("error", code);
+      if (code === "PROVIDER_OUT_OF_CREDIT" || code === "PROVIDER_AUTH_FAILED") {
+        // Loud, because this one does not resolve on its own.
+        console.error(`PROVIDER INCIDENT ${code} — ${health.provider} / ${requestedModel}`);
+      }
       await refundReservedCredits(supabase, user.id, reservedCreditsCost);
       reservation = null;
       return response;
@@ -1162,12 +1448,13 @@ Deno.serve(async (req: Request) => {
 
       let actualCreditsCost = reservedCreditsCost;
       if (!STT_REQUEST_TYPES.has(requestType) && (counts.tokensIn > 0 || counts.tokensOut > 0)) {
-        actualCreditsCost = Math.min(
-          reservedCreditsCost,
-          creditsForTokens(requestedModel, counts.tokensIn, counts.tokensOut),
+        // Settle to what the provider actually reported, in either direction.
+        // Capping at the reservation used to make every under-estimate free,
+        // and the estimate under-counts most on non-Latin scripts.
+        const measured = creditsForTokens(requestedModel, counts.tokensIn, counts.tokensOut);
+        actualCreditsCost = await settleReservedCredits(
+          supabase, user.id, reservedCreditsCost, measured,
         );
-        const refund = Math.max(0, reservedCreditsCost - actualCreditsCost);
-        if (refund > 0) await refundReservedCredits(supabase, user.id, refund);
       }
 
       const { error: logErr } = await logUsage(counts.tokensIn, counts.tokensOut, actualCreditsCost);
@@ -1181,7 +1468,13 @@ Deno.serve(async (req: Request) => {
     const logPromise = doLog().catch((err: Error) => console.error("Usage log error:", err));
     (globalThis as any).EdgeRuntime?.waitUntil?.(logPromise);
 
-    return response;
+    // Tell the desktop how much burst headroom is left so it can stand down
+    // speculation and prefetch *before* they start being rejected. A client that
+    // learns about pressure only from 429s has already spent the round trip.
+    const annotated = new Response(response.body, response);
+    annotated.headers.set("x-budget-remaining", budget.burstRemaining.toFixed(1));
+    if (budget.shedBackground) annotated.headers.set("x-shed-background", "1");
+    return annotated;
   } catch (err) {
     recordHealth("error", err instanceof Error ? err.name : "PROXY_ERROR");
     if (reservation) {

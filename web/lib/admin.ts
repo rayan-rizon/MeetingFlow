@@ -591,3 +591,76 @@ export type UserEconomics = {
 export function getUserEconomics(userId: string) {
   return rpc<UserEconomics>("admin_user_economics", { p_user: userId });
 }
+
+/* ── Operator incident surface ────────────────────────────────────────────── */
+
+export type ProviderIncident = {
+  component: string;
+  provider: string;
+  model: string;
+  error_code: string;
+  severity: "critical" | "high" | "medium" | "low";
+  headline: string;
+  events: number;
+  first_seen: string;
+  last_seen: string;
+};
+
+/**
+ * Recent provider failures, grouped and ranked by what an operator has to do
+ * about them rather than by HTTP status. `PROVIDER_OUT_OF_CREDIT` is the one
+ * that stops the product and does not clear itself.
+ */
+export function getProviderIncidents(hours = 24) {
+  return rpc<ProviderIncident[]>("admin_provider_incidents", { p_hours: hours });
+}
+
+export type RateLimitPressureRow = {
+  user_id: string;
+  email: string;
+  plan_id: string;
+  burst_rejections: number;
+  hourly_rejections: number;
+  burst_remaining: number;
+  last_rejected_at: string | null;
+};
+
+/**
+ * Accounts hitting the request budget. Sustained rejections on a paid plan mean
+ * the caps are set wrong; a single account generating all of them is an abuse
+ * signal. Both need looking at, and neither was visible before.
+ */
+export function getRateLimitPressure(limit = 20) {
+  return rpc<RateLimitPressureRow[]>("admin_rate_limit_pressure", { p_limit: limit });
+}
+
+export type UserUsageRow = {
+  request_type: string;
+  label: string;
+  requests: number;
+  credits: number;
+  tokens_in: number;
+  tokens_out: number;
+  audio_minutes: number;
+  share_percent: number;
+  last_used_at: string | null;
+};
+
+/** Where one account's credits actually went — the first support question. */
+export function getUserUsageBreakdown(userId: string, days = 30) {
+  return rpc<UserUsageRow[]>("admin_user_usage_breakdown", {
+    p_user: userId,
+    p_days: days,
+  });
+}
+
+export type EditableCreditPack = {
+  id: string;
+  name: string;
+  credits: number;
+  credits_bdt: number;
+  price_usd_cents: number;
+  price_bdt_cents: number;
+  is_active: boolean | null;
+  sort_order: number | null;
+};

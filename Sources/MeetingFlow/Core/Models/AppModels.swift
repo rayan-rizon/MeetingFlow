@@ -159,6 +159,88 @@ public enum TranscriptionEngine: String, CaseIterable, Sendable {
         self == .deepgramFlux
     }
 
+    // MARK: - Cost and quality disclosure
+    //
+    // Transcription is roughly 88% of what an assisted meeting minute costs, and
+    // the gap between the options is a factor of infinity — the local engines
+    // are free. Choosing an engine is therefore the single largest cost decision
+    // a user makes, and it was previously presented as a pure quality tradeoff
+    // with no price attached at all.
+    //
+    // Everything below is disclosure, not enforcement. The server meters the
+    // real thing.
+
+    /// Buffered credits consumed per minute of meeting, per active audio lane.
+    /// Zero means the engine runs on-device and costs nothing.
+    ///
+    /// A typical meeting runs two lanes (your microphone and the other party's
+    /// audio), so the figure a user actually spends is roughly double this.
+    public var creditsPerLaneMinute: Double {
+        switch self {
+        case .whisper, .appleDictation:
+            return 0
+        case .nova3:
+            return AppConfig.creditCostSTTPerMinute
+        case .deepgramFlux:
+            return WhisperModelResolver.currentLanguageCode() == "en"
+                ? AppConfig.creditCostFluxPerLaneMinute
+                : AppConfig.creditCostFluxMultilingualPerLaneMinute
+        }
+    }
+
+    /// Whether audio leaves the machine. This belongs next to the price because
+    /// for some users it is the deciding factor and for others it is a blocker.
+    public var runsOnDevice: Bool {
+        self == .whisper || self == .appleDictation
+    }
+
+    public enum AccuracyGrade: String, Sendable {
+        case highest = "Highest"
+        case high = "High"
+        case moderate = "Moderate"
+    }
+
+    /// The measured `accuracy` figure restated in words, for the picker.
+    ///
+    /// Derived from the same number rather than hand-listed beside it, so the
+    /// label can never drift away from the score it is supposed to describe.
+    public var accuracyGrade: AccuracyGrade {
+        switch accuracy {
+        case 0.95...: return .highest
+        case 0.90..<0.95: return .high
+        default: return .moderate
+        }
+    }
+
+    /// Typical delay between a speaker finishing and the transcript settling.
+    public var latencyLabel: String {
+        switch self {
+        case .deepgramFlux:   return "Fastest — word by word"
+        case .nova3:          return "Moderate — settles per phrase"
+        case .whisper:        return "Slower — depends on your hardware"
+        case .appleDictation: return "Fast — word by word"
+        }
+    }
+
+    /// One line pairing what an engine costs with what it gives, for the picker.
+    public var costSummary: String {
+        guard creditsPerLaneMinute > 0 else {
+            return "Free — runs on your Mac, no credits and no audio uploaded"
+        }
+        let perMinute = creditsPerLaneMinute
+        let twoLane = perMinute * 2
+        return String(
+            format: "≈%.1f credits per minute per lane (≈%.0f/min for a two-person meeting)",
+            perMinute, twoLane
+        )
+    }
+
+    /// Estimated credits for a meeting of `minutes` at `lanes` active lanes.
+    /// Used to answer "what will this call cost me" before it starts.
+    public func estimatedCredits(minutes: Double, lanes: Int = 2) -> Double {
+        creditsPerLaneMinute * Double(max(1, lanes)) * max(0, minutes)
+    }
+
     public var expectedLatencyMs: Int {
         switch self {
         case .whisper: return 130
@@ -299,7 +381,7 @@ public enum GeminiModel: String, CaseIterable, Sendable {
     /// Approximate cost per 1M input tokens in USD.
     public var inputCostPerMillionTokens: Double {
         switch self {
-        case .deepSeekV4Flash: return 0.08
+        case .deepSeekV4Flash: return 0.065
         case .gemini25Flash: return 0.30
         case .gemini25Pro:   return 1.25
         case .gemini2Flash:  return 0.10
@@ -312,7 +394,7 @@ public enum GeminiModel: String, CaseIterable, Sendable {
     /// Approximate cost per 1M output tokens in USD.
     public var outputCostPerMillionTokens: Double {
         switch self {
-        case .deepSeekV4Flash: return 0.252
+        case .deepSeekV4Flash: return 0.18
         case .gemini25Flash: return 2.50
         case .gemini25Pro:   return 10.00
         case .gemini2Flash:  return 0.40

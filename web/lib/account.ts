@@ -191,21 +191,9 @@ export function subscriptionTone(
 }
 
 /**
- * Credits consumed by one minute of a fully assisted meeting.
- *
- * A credit is a buffered $0.001 of provider cost, and an assisted minute runs
- * two audio lanes plus answer generation, vision and report passes on top. The
- * figure is an estimate and is labelled as one everywhere it surfaces — it
- * exists so the dashboard can answer "how long will this last me" in minutes,
- * which is the unit a customer thinks in, rather than in credits, which is not.
- *
- * It lived as a bare `17` in three separate files; a change in the credit model
- * would previously have had to be found in all of them.
+ * Re-exported from `@/lib/plans`, which is the one module both the marketing
+ * site and the dashboard can import. Keeping the definition there rather than
+ * here is what stops the figure drifting between the pricing page and the
+ * usage gauge, as it previously did.
  */
-export const CREDITS_PER_ASSISTED_MINUTE = 17;
-
-/** Estimated assisted minutes for a credit balance. `null` means unmetered. */
-export function assistedMinutes(credits: number): number | null {
-  if (!Number.isFinite(credits)) return null;
-  return Math.floor(credits / CREDITS_PER_ASSISTED_MINUTE);
-}
+export { CREDITS_PER_ASSISTED_MINUTE, assistedMinutes } from "@/lib/plans";

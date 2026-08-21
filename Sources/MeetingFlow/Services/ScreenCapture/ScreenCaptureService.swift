@@ -61,10 +61,13 @@ public final class ScreenCaptureService: ObservableObject {
     /// display-level fallback: losing the target fails closed instead of
     /// uploading unrelated windows, notifications, or desktop content.
     public func captureScreen() async -> String? {
-        // Premium gate
-        guard !SubscriptionService.shared.isFreePlan else {
-            errorMessage = "Screen capture is available on Starter plan and above."
-            AppLogger.ai.warning("Screen capture blocked — free plan user.")
+        // Multimodal gate. Reads the plan's vision tier rather than testing for
+        // the free plan by name: the server gates on the tier, and two places
+        // deciding this differently is how `gemini_vision` ended up reachable
+        // from a free account while `openai_vision` was blocked.
+        guard SubscriptionService.shared.canUseVision else {
+            errorMessage = SubscriptionService.shared.visionUnavailableReason
+            AppLogger.ai.warning("Screen capture blocked — plan has no multimodal access.")
             return nil
         }
 
@@ -117,8 +120,8 @@ public final class ScreenCaptureService: ObservableObject {
 
     /// Captures a specific region of the screen.
     public func captureRegion(_ rect: CGRect) async -> String? {
-        guard !SubscriptionService.shared.isFreePlan else {
-            errorMessage = "Screen capture is available on Starter plan and above."
+        guard SubscriptionService.shared.canUseVision else {
+            errorMessage = SubscriptionService.shared.visionUnavailableReason
             return nil
         }
 

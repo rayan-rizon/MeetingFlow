@@ -219,6 +219,32 @@ public final class STTService: ObservableObject {
     private var isFluxShutdownInProgress = false
     private var fluxLeaseRenewalTask: Task<Void, Never>?
 
+    // MARK: Idle lane suspension
+    //
+    // Deepgram bills connected stream-time, so a socket held open over a silent
+    // lane costs exactly as much as one carrying speech. In a two-party meeting
+    // each lane is quiet for most of the call, which made live STT the single
+    // largest line in the credit model by a wide margin.
+    //
+    // A lane whose local VAD has been quiet past `fluxIdleSuspendSeconds` closes
+    // its socket; the relay finalizes its lease from server time and the meter
+    // stops. Speech onset reopens it and replays the pre-roll ring.
+
+    /// When each lane last carried speech, per the local VAD. The VAD runs on
+    /// every chunk regardless of engine, so this stays accurate while suspended.
+    private var fluxLaneLastSpeechAt: [AudioSource: Date] = [:]
+    /// Lanes currently closed to save cost. Deliberately separate from
+    /// `connectedFluxSources` so a suspension is never mistaken for a failure.
+    private var suspendedFluxSources = Set<AudioSource>()
+    /// Guards against a second resume being launched while the first is still
+    /// opening its socket.
+    private var resumingFluxSources = Set<AudioSource>()
+    private var fluxIdleAuditTask: Task<Void, Never>?
+    /// Session accounting, surfaced in the meeting report so the saving is
+    /// visible rather than merely claimed.
+    private(set) var fluxSuspendedSeconds: TimeInterval = 0
+    private var fluxSuspendStartedAt: [AudioSource: Date] = [:]
+
     private var isReconcilingCandidateLiveTranscript = false
 
     /// Window for text-similarity de-duplication.
@@ -528,6 +554,13 @@ public final class STTService: ObservableObject {
         connectedFluxSources.removeAll()
         isFluxConnected = false
         isFluxShutdownInProgress = false
+        // A rebuilt lane set starts unsuspended; the idle audit re-suspends any
+        // lane that is still quiet within one threshold.
+        suspendedFluxSources.removeAll()
+        resumingFluxSources.removeAll()
+        fluxSuspendStartedAt.removeAll()
+        let connectedAt = Date()
+        for source in sources { fluxLaneLastSpeechAt[source] = connectedAt }
 
         do {
             let accessToken = try await SupabaseService.shared.getAccessToken()
@@ -589,6 +622,7 @@ public final class STTService: ObservableObject {
             guard connectedFluxSources.isSuperset(of: requiredFluxSources), !isFluxConnected else { return }
             isFluxConnected = true
             scheduleFluxLeaseRenewal()
+            startFluxIdleAudit()
             Task { await SubscriptionService.shared.refresh() }
             // Chunks captured while connecting went down the VAD path and are
             // orphaned — no Flux frame covers them.
@@ -697,6 +731,85 @@ public final class STTService: ObservableObject {
         }
     }
 
+    // MARK: - Idle lane suspension
+
+    /// Watches every live lane and closes the ones nobody is speaking into.
+    ///
+    /// Two seconds is a deliberately coarse tick: suspension decisions are made
+    /// against a 15-second threshold, so polling faster would only burn wakeups.
+    private func startFluxIdleAudit() {
+        fluxIdleAuditTask?.cancel()
+        fluxIdleAuditTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(2))
+                guard !Task.isCancelled else { return }
+                await MainActor.run { self?.suspendIdleFluxLanes() }
+            }
+        }
+    }
+
+    private func suspendIdleFluxLanes() {
+        guard isFluxConnected, !isFluxShutdownInProgress,
+              currentTranscriptionEngine() == .deepgramFlux else { return }
+
+        let now = Date()
+        for source in requiredFluxSources where !suspendedFluxSources.contains(source) {
+            // Never cut a lane mid-turn. Flux finalizes after 1.8s of silence,
+            // so an open turn here means the speaker is still going and closing
+            // the socket would drop the tail of what they said.
+            guard !turnAssembly(for: source).isTurnOpen else { continue }
+
+            let lastSpeech = fluxLaneLastSpeechAt[source] ?? now
+            guard now.timeIntervalSince(lastSpeech) >= AppConfig.fluxIdleSuspendSeconds else { continue }
+
+            suspendedFluxSources.insert(source)
+            fluxSuspendStartedAt[source] = now
+            let engine = Self.fluxEngine(for: source)
+            Task { await engine.suspend() }
+        }
+    }
+
+    /// Reopen a lane because its VAD just heard speech.
+    ///
+    /// Called from the audio path, so it must return immediately — the socket
+    /// opens on a detached task while incoming chunks accumulate in the engine's
+    /// pre-roll ring and are replayed the moment it is live.
+    private func resumeFluxLane(_ source: AudioSource) {
+        guard suspendedFluxSources.contains(source),
+              !resumingFluxSources.contains(source),
+              !isFluxShutdownInProgress else { return }
+        resumingFluxSources.insert(source)
+
+        if let startedAt = fluxSuspendStartedAt.removeValue(forKey: source) {
+            fluxSuspendedSeconds += Date().timeIntervalSince(startedAt)
+        }
+
+        Task { [weak self] in
+            guard let self else { return }
+            let engine = Self.fluxEngine(for: source)
+            do {
+                let token = try await SupabaseService.shared.getAccessToken()
+                try await engine.resume(accessToken: token)
+                await MainActor.run {
+                    self.suspendedFluxSources.remove(source)
+                    self.resumingFluxSources.remove(source)
+                }
+            } catch {
+                // A lane that cannot reopen must not stay silently closed —
+                // that would look exactly like transcription being broken.
+                // Hand the whole path back to the batch engine instead.
+                AppLogger.stt.error(
+                    "⚡ Flux lane resume failed (\(source.rawValue, privacy: .public)): \(error.localizedDescription, privacy: .public)"
+                )
+                await MainActor.run {
+                    self.resumingFluxSources.remove(source)
+                    self.suspendedFluxSources.remove(source)
+                    self.disconnectFluxLanes()
+                }
+            }
+        }
+    }
+
     private func scheduleFluxLeaseRenewal() {
         fluxLeaseRenewalTask?.cancel()
         fluxLeaseRenewalTask = Task { [weak self] in
@@ -722,6 +835,14 @@ public final class STTService: ObservableObject {
         isFluxShutdownInProgress = true
         isFluxConnected = false
         connectedFluxSources.removeAll()
+        fluxIdleAuditTask?.cancel()
+        fluxIdleAuditTask = nil
+        for (_, startedAt) in fluxSuspendStartedAt {
+            fluxSuspendedSeconds += Date().timeIntervalSince(startedAt)
+        }
+        fluxSuspendStartedAt.removeAll()
+        suspendedFluxSources.removeAll()
+        resumingFluxSources.removeAll()
         let sources = requiredFluxSources
         requiredFluxSources.removeAll()
         Task {
@@ -910,6 +1031,14 @@ public final class STTService: ObservableObject {
         }
 
         if usesFluxStreaming {
+            // Drive idle-lane suspension from the local VAD, which observes
+            // every chunk whether or not the socket is open. Speech onset on a
+            // suspended lane reopens it; the chunk still goes to `send` below,
+            // which parks it in the pre-roll ring until the socket is live.
+            if decision.isSpeech {
+                fluxLaneLastSpeechAt[source] = Date()
+                if suspendedFluxSources.contains(source) { resumeFluxLane(source) }
+            }
             // Flux is a continuous socket with its own turn detection, so the
             // whole stream goes out — including the silence our VAD would have
             // trimmed, which is exactly what the model uses to decide a turn has

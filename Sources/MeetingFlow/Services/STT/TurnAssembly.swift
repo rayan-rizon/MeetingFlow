@@ -36,6 +36,16 @@ final class TurnAssembly {
         !confirmedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    /// Whether this lane is mid-utterance.
+    ///
+    /// Idle-lane suspension reads this before closing a socket: a turn that has
+    /// started but not committed means the speaker is still going, and dropping
+    /// the connection there would lose the tail of what they said. Cloud finals
+    /// still in flight count as open for the same reason.
+    var isTurnOpen: Bool {
+        startedAt != nil || hasConfirmedText || cloudInFlightCount > 0
+    }
+
     func reset() {
         confirmedText = ""
         detectedLanguage = "en"

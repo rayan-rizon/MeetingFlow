@@ -74,6 +74,18 @@ public actor DeepgramFluxEngine {
     private var silencePumpTask: Task<Void, Never>?
     private var onEvent: (@Sendable (Event) -> Void)?
 
+    /// True while this lane is deliberately closed to stop the meter during
+    /// silence. Distinct from "disconnected", which means something failed.
+    public private(set) var isSuspended = false
+
+    /// Credentials captured at connect so a resume can reopen without another
+    /// round trip through the caller.
+    private var lastLanguageHint = "en"
+
+    /// Audio captured while suspended, replayed on resume so the first syllable
+    /// of the utterance that woke the lane is not lost.
+    private let preRoll = PreRollBuffer()
+
     /// Gap after which the pump injects silence to keep the stream continuous.
     /// Slightly longer than one capture chunk, so a normally-arriving chunk
     /// always wins and the pump only covers a genuine stall.
@@ -122,6 +134,41 @@ public actor DeepgramFluxEngine {
         }
     }
 
+    /// A fixed-duration ring of the most recent audio, kept while the lane is
+    /// suspended.
+    ///
+    /// Reconnecting takes a socket handshake plus a database lease — a few
+    /// hundred milliseconds during which the speaker has already started
+    /// talking. Without this, every resume would clip the first word, which is
+    /// the one that usually carries the question.
+    private final class PreRollBuffer: @unchecked Sendable {
+        private let lock = NSLock()
+        private var samples: [Float] = []
+        private let capacity = Int(AppConfig.audioSampleRate * AppConfig.fluxResumePreRollSeconds)
+
+        func append(_ incoming: [Float]) {
+            lock.lock(); defer { lock.unlock() }
+            samples.append(contentsOf: incoming)
+            if samples.count > capacity {
+                samples.removeFirst(samples.count - capacity)
+            }
+        }
+
+        /// Returns everything held and empties the ring in one critical section,
+        /// so a chunk arriving mid-drain cannot be sent twice or out of order.
+        func drain() -> [Float] {
+            lock.lock(); defer { lock.unlock() }
+            let held = samples
+            samples.removeAll(keepingCapacity: true)
+            return held
+        }
+
+        func clear() {
+            lock.lock(); defer { lock.unlock() }
+            samples.removeAll(keepingCapacity: true)
+        }
+    }
+
     private lazy var session: URLSession = {
         let config = URLSessionConfiguration.default
         config.waitsForConnectivity = true
@@ -139,6 +186,8 @@ public actor DeepgramFluxEngine {
     /// The provider credential is never delivered to the desktop client.
     public func connect(accessToken: String, languageHint: String) throws {
         disconnect()
+        lastLanguageHint = languageHint
+        isSuspended = false
 
         guard let url = Self.relayURL(lane: lane, languageHint: languageHint) else {
             throw AppError.transcriptionFailed(reason: "Could not build Deepgram Flux URL")
@@ -217,6 +266,79 @@ public actor DeepgramFluxEngine {
         socketBox.current?.cancel(with: .goingAway, reason: nil)
         socketBox.set(nil)
         isConnected = false
+        isSuspended = false
+        preRoll.clear()
+    }
+
+    // MARK: - Idle suspension
+
+    /// Close this lane's socket because nobody is speaking into it.
+    ///
+    /// Deepgram meters connected stream-time, so an open socket over a silent
+    /// lane is pure cost. Closing it ends the relay's lease, which bills the
+    /// elapsed seconds from server time and stops there.
+    ///
+    /// This is not a disconnect: no `.disconnected` event is emitted, because
+    /// the caller must not treat it as a failure and fall back to the batch
+    /// engine. Audio keeps arriving and keeps filling the pre-roll ring.
+    public func suspend() {
+        guard !isSuspended else { return }
+        receiveTask?.cancel()
+        receiveTask = nil
+        silencePumpTask?.cancel()
+        silencePumpTask = nil
+        socketBox.current?.cancel(with: .normalClosure, reason: nil)
+        socketBox.set(nil)
+        isConnected = false
+        isSuspended = true
+        AppLogger.stt.info("💤 Flux lane suspended — \(self.lane, privacy: .public) idle, meter stopped")
+    }
+
+    /// Reopen a suspended lane and replay whatever the pre-roll caught.
+    ///
+    /// The relay can answer 409 when a resume outruns its own lease
+    /// finalization — the socket closed locally, but the server has not yet
+    /// committed the finalize. Retrying briefly is correct: audio is still
+    /// accumulating in the ring, so nothing is lost while we wait.
+    public func resume(accessToken: String) async throws {
+        guard isSuspended else { return }
+
+        var attempt = 0
+        while true {
+            attempt += 1
+            do {
+                guard let url = Self.relayURL(lane: lane, languageHint: lastLanguageHint) else {
+                    throw AppError.transcriptionFailed(reason: "Could not build Deepgram Flux URL")
+                }
+                var request = URLRequest(url: url)
+                request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+                request.setValue(SupabaseService.getAnonKey(), forHTTPHeaderField: "apikey")
+
+                let task = session.webSocketTask(with: request)
+                socketBox.set(task)
+                isConnected = true
+                isSuspended = false
+                task.resume()
+                listen(on: task)
+                startSilencePump()
+
+                // Everything captured while the lane was closed, in order,
+                // ahead of any newly arriving chunk.
+                let buffered = preRoll.drain()
+                if !buffered.isEmpty { send(buffered) }
+
+                AppLogger.stt.info(
+                    "⚡ Flux lane resumed — \(self.lane, privacy: .public), replayed \(buffered.count, privacy: .public) samples"
+                )
+                return
+            } catch {
+                guard attempt < AppConfig.fluxResumeMaxAttempts else {
+                    isSuspended = true
+                    throw error
+                }
+                try? await Task.sleep(for: .seconds(AppConfig.fluxResumeRetryDelaySeconds))
+            }
+        }
     }
 
     // MARK: - Audio
@@ -234,7 +356,14 @@ public actor DeepgramFluxEngine {
     /// slice — the socket holds the conversation state, so nothing is ever
     /// re-uploaded and the cost does not grow with utterance length.
     public nonisolated func send(_ samples: [Float]) {
-        guard let socket = socketBox.current, !samples.isEmpty else { return }
+        guard !samples.isEmpty else { return }
+        guard let socket = socketBox.current else {
+            // Suspended (or mid-reconnect): hold the newest audio so the resume
+            // can replay it. The ring is bounded, so a lane that stays quiet
+            // for an hour costs the same memory as one quiet for a second.
+            preRoll.append(samples)
+            return
+        }
 
         var pcm = [Int16](repeating: 0, count: samples.count)
         for index in samples.indices {

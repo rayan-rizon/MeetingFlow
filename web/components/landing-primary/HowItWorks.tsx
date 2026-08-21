@@ -180,7 +180,7 @@ const steps = [
     icon: Mic,
     art: ListenArt,
     title: "Start the meeting",
-    body: "The app captures system audio and your microphone. On-device transcription keeps live text moving while an optional cloud pass refines the final line.",
+    body: "The app captures system audio and your microphone. Streaming transcription detects the moment a speaker finishes, so an answer starts without waiting out a silence timer. An on-device engine is available if you would rather no audio left your machine.",
   },
   {
     icon: Brain,

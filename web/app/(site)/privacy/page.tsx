@@ -1,21 +1,29 @@
 import type { Metadata } from "next";
 import { DocPage } from "@/components/site/doc-page";
+import { LEGAL_ENTITY, LEGAL_UPDATED } from "@/lib/legal";
 
 export const metadata: Metadata = {
   title: "Privacy",
   description:
-    "What Meeting Flow collects, what stays on your device, who processes it, and how to delete your data.",
+    "What Meeting Flow collects, where your meeting audio goes, who processes it, how long it is kept, and how to delete it.",
   alternates: { canonical: "/privacy" },
 };
 
 const TOC = [
   { id: "summary", label: "Summary" },
+  { id: "controller", label: "Who we are" },
+  { id: "audio", label: "Meeting audio" },
   { id: "collect", label: "What we collect" },
-  { id: "audio", label: "Audio and transcripts" },
+  { id: "basis", label: "Why we may hold it" },
   { id: "processors", label: "Processors" },
+  { id: "transfers", label: "International transfers" },
   { id: "retention", label: "Retention" },
+  { id: "security", label: "Security" },
   { id: "rights", label: "Your rights" },
+  { id: "children", label: "Children" },
   { id: "cookies", label: "Cookies" },
+  { id: "breach", label: "Breach notification" },
+  { id: "changes", label: "Changes" },
   { id: "contact", label: "Contact" },
 ];
 
@@ -24,33 +32,99 @@ export default function PrivacyPage() {
     <DocPage
       eyebrow="Legal"
       title="Privacy policy"
-      intro="Meeting Flow listens to meetings, so the honest version of this page matters more than the legal boilerplate. Here is exactly what is collected, what never leaves your machine, and who else touches it."
-      updated="10 August 2026"
+      intro="Meeting Flow listens to meetings, so the honest version of this page matters more than the boilerplate. Here is exactly what is collected, where your audio goes, who else touches it, and how to get rid of it."
+      updated={LEGAL_UPDATED}
       toc={TOC}
     >
       <h2 id="summary">Summary</h2>
+      <ul>
+        <li>
+          <strong>Your meeting audio is streamed to a transcription provider</strong>{" "}
+          on the default settings. It is relayed through our server, transcribed,
+          and discarded. We do not record or store it.
+        </li>
+        <li>
+          You can switch to an on-device engine in settings, and then no audio
+          leaves your machine at all.
+        </li>
+        <li>Transcripts are not stored on our servers. Meeting reports are built and kept on your device.</li>
+        <li>We never sell personal data, and we do not use your content to train models.</li>
+        <li>You can delete your account and everything attached to it from the dashboard, immediately.</li>
+      </ul>
+
+      <h2 id="controller">Who we are</h2>
       <p>
-        Transcription runs locally on your computer. Meeting audio is not
-        uploaded, stored, or recorded by us unless you deliberately switch to a
-        cloud transcription model. What we hold on our servers is your account,
-        your subscription state, the context you type into your profile, and
-        counters describing how much you have used.
+        {LEGAL_ENTITY.name} ({LEGAL_ENTITY.jurisdiction}) is the data controller
+        for the personal data described here. You can reach us at{" "}
+        <a href={`mailto:${LEGAL_ENTITY.privacyEmail}`}>{LEGAL_ENTITY.privacyEmail}</a>{" "}
+        or through the <a href="/contact">contact page</a>.
+      </p>
+
+      <h2 id="audio">Meeting audio and transcripts</h2>
+      <p>
+        This is the part most people are here for, so it is first and it is
+        specific.
+      </p>
+      <h3>On the default setting, audio is sent to a provider</h3>
+      <p>
+        Meeting Flow ships with live cloud transcription selected, because it is
+        the only engine fast enough to detect that a speaker has finished and
+        start an answer immediately. On that setting, the audio lanes you have
+        enabled — your microphone, the other party&rsquo;s system audio, or both —
+        are streamed over an authenticated, encrypted relay we operate, and
+        forwarded to <strong>Deepgram</strong> for transcription.
+      </p>
+      <ul>
+        <li>The stream is transcribed in real time and is not written to disk by us.</li>
+        <li>We do not retain the audio, and we do not retain the resulting transcript on our servers.</li>
+        <li>
+          Our relay exists so the provider credential never reaches your
+          computer. It passes audio through; it does not archive it.
+        </li>
+        <li>
+          A lane nobody is speaking into disconnects automatically. This is
+          primarily a cost measure, but it also means silence is not transmitted.
+        </li>
+      </ul>
+
+      <h3>You can turn that off</h3>
+      <p>
+        <strong>Settings → Speech Recognition</strong> offers on-device engines
+        (a local Whisper model, or macOS dictation). With one of those selected,
+        audio is processed in memory on your own hardware and never transmitted.
+        The settings screen labels each engine with whether audio leaves your
+        machine, and the app indicates when a cloud engine is active during a
+        meeting.
+      </p>
+
+      <h3>Answer generation</h3>
+      <p>
+        To produce an answer, the app sends the relevant transcript text and your
+        context profile to a model provider. It does not send audio, your email,
+        your name, or billing details. If you use screen capture, the image of
+        the window <em>you explicitly selected</em> is sent to a vision model for
+        that single request and is not stored.
       </p>
 
       <h2 id="collect">What we collect</h2>
       <h3>Account data</h3>
       <ul>
-        <li>Email address and display name, used to sign you in and contact you about your account.</li>
-        <li>Country and currency preference, used to show and charge the right price.</li>
+        <li>Email address and display name, to sign you in and contact you about your account.</li>
+        <li>
+          Email confirmation status. Confirming your address is required before
+          AI features unlock, which is how we keep automated signups from
+          draining the free allowance.
+        </li>
+        <li>Country and currency preference, to show and charge the right price.</li>
         <li>A Stripe customer identifier. Card details are held by Stripe, never by us.</li>
       </ul>
 
       <h3>Context you provide</h3>
       <ul>
         <li>
-          The role, company, job description, resume text and extra notes you
-          enter on your context profile. This is the material the assistant
-          reasons from, and you can clear it at any time.
+          The role, company, job description, résumé text and notes you enter on
+          your context profile. This is the material the assistant reasons from,
+          and you can clear it at any time.
         </li>
       </ul>
 
@@ -59,80 +133,190 @@ export default function PrivacyPage() {
         <li>
           Per-request records: request type, which model answered, token counts,
           audio duration and credit cost. These enforce your plan limits and
-          power the usage charts in your dashboard.
+          power the usage charts in your dashboard.{" "}
+          <strong>They contain no transcript text.</strong>
+        </li>
+        <li>
+          Rate-limit counters, so a runaway client cannot exhaust your allowance
+          or degrade the service for others.
         </li>
         <li>
           Session records: meeting type, duration, and how many questions were
           answered. <strong>Transcript content is not included.</strong>
         </li>
+        <li>
+          Service health events: which provider handled a request, whether it
+          succeeded, and how long it took.
+        </li>
       </ul>
 
-      <h2 id="audio">Audio and transcripts</h2>
+      <h2 id="basis">Why we may hold it</h2>
       <p>
-        By default the desktop app runs a speech-to-text model on your own hardware.
-        Audio frames are processed in memory and discarded; nothing is written to
-        disk or sent over the network.
+        For users in the UK, EU and other regions with equivalent law, our legal
+        bases under Article 6 GDPR are:
       </p>
+      <ul>
+        <li>
+          <strong>Contract</strong> — account data, subscription state, usage
+          counters and audio processing during a meeting. Without these we cannot
+          provide the service you signed up for.
+        </li>
+        <li>
+          <strong>Legitimate interests</strong> — rate limiting, abuse
+          prevention, service health monitoring and security logging. We have
+          balanced these against your rights and kept the data minimal and
+          non-content.
+        </li>
+        <li>
+          <strong>Legal obligation</strong> — invoice and tax records retained
+          by our payment processor.
+        </li>
+      </ul>
       <p>
-        To generate an answer, the app sends the relevant transcript text plus
-        your context profile to the answer model. It does not send audio. If you
-        explicitly select a cloud transcription model in settings, audio is sent
-        to that provider for that session — the app tells you when this is active.
+        We do not rely on consent for the processing above, and we do not carry
+        out automated decision-making that produces legal or similarly
+        significant effects.
       </p>
 
       <h2 id="processors">Processors</h2>
       <ul>
         <li>
-          <strong>Supabase</strong> — database, authentication and edge functions.
-          Hosts your account, subscription and usage records.
+          <strong>Supabase</strong> — database, authentication, edge functions
+          and the transcription relay. Holds your account, subscription and usage
+          records. Project region: Singapore (ap-southeast-1).
+        </li>
+        <li>
+          <strong>Deepgram</strong> — live speech-to-text. Receives meeting audio
+          while a cloud engine is selected. Receives no account identifiers.
+        </li>
+        <li>
+          <strong>Model providers (Google, OpenAI, OpenRouter)</strong> — receive
+          transcript text, your context profile, and any screenshot you
+          deliberately capture, in order to generate an answer. They receive no
+          email, name or billing information. Our provider routing is configured
+          to decline data collection for training where the provider offers that
+          control.
         </li>
         <li>
           <strong>Stripe</strong> — payments, invoices and the customer portal.
           Receives your email and billing details directly.
         </li>
         <li>
-          <strong>Model providers</strong> — receive transcript text and context
-          to generate an answer. They do not receive your email, name or billing
-          information.
+          <strong>Vercel</strong> — website hosting and delivery. Receives
+          request metadata and logs. Global edge network.
         </li>
         <li>
           <strong>Sentry</strong> — error reports from the site and app. Contains
-          stack traces and a user id, not transcript content.
+          stack traces and a user id, not transcript content. United States.
         </li>
       </ul>
+      <p>
+        Only two of these ever receive meeting audio, and only while a cloud
+        transcription engine is selected: Supabase, whose relay passes it through
+        without storing it, and Deepgram, which transcribes it. Everyone else
+        receives text. Selecting an on-device engine removes both from the path.
+      </p>
+      <p>
+        Model providers and Deepgram operate primarily in the United States;
+        Stripe in the United States and Ireland. We will update this page before
+        adding a processor that receives personal data.
+      </p>
+      <p>
+        We do not sell personal data, and we do not share it for cross-context
+        behavioural advertising.
+      </p>
+
+      <h2 id="transfers">International transfers</h2>
+      <p>
+        Our processors operate in several countries, including the United States.
+        Where personal data leaves the UK or EEA, transfers are covered by the
+        processor&rsquo;s Standard Contractual Clauses or an equivalent approved
+        mechanism, as set out in their own data processing terms.
+      </p>
 
       <h2 id="retention">Retention</h2>
       <ul>
-        <li>Account and subscription records: kept while the account exists.</li>
-        <li>Usage logs: kept as long as needed for billing and support.</li>
-        <li>Context profile: kept until you change or clear it.</li>
+        <li><strong>Meeting audio</strong> — not retained. Processed in transit and discarded.</li>
+        <li><strong>Transcripts</strong> — not retained on our servers. Anything kept locally is on your device and under your control.</li>
+        <li><strong>Account and subscription records</strong> — for as long as the account exists.</li>
+        <li><strong>Usage and billing counters</strong> — 24 months, for billing accuracy, support and dispute resolution.</li>
+        <li><strong>Service health events</strong> — 90 days.</li>
+        <li><strong>Context profile</strong> — until you change or clear it.</li>
         <li>
-          On deletion, everything tied to your user id is removed by cascade.
-          Stripe retains invoice records separately, as tax law requires.
+          <strong>On deletion</strong> — everything tied to your user id is
+          removed by cascade. Stripe retains invoice records separately, as tax
+          law requires.
         </li>
       </ul>
 
+      <h2 id="security">Security</h2>
+      <ul>
+        <li>All traffic to our servers and providers is encrypted in transit (TLS 1.3 for the audio relay).</li>
+        <li>
+          Provider API keys are held only in server-side edge functions. They are
+          never delivered to the desktop app, which is why transcription is
+          relayed rather than connected directly.
+        </li>
+        <li>Database access is constrained by row-level security, so one account cannot read another&rsquo;s records.</li>
+        <li>Screen capture is limited to the specific window you select; it has no display-level fallback.</li>
+      </ul>
+      <p>
+        No system is perfectly secure, and we do not claim otherwise.
+      </p>
+
       <h2 id="rights">Your rights</h2>
+      <p>
+        Depending on where you live, you may have the right to access, correct,
+        delete, port, restrict or object to our processing of your personal data,
+        and to withdraw consent where we rely on it. California residents have
+        equivalent rights under the CCPA/CPRA, including the right not to be
+        discriminated against for exercising them.
+      </p>
       <p>
         You can view and edit your context profile, usage and account details in
         the dashboard at any time. <strong>Account → Danger zone</strong> deletes
         the account and all associated records immediately and irreversibly. For
-        an export or any other request, email us and we will respond within 30
-        days.
+        an export or any other request, email{" "}
+        <a href={`mailto:${LEGAL_ENTITY.privacyEmail}`}>{LEGAL_ENTITY.privacyEmail}</a>{" "}
+        and we will respond within 30 days. If you are unhappy with our response,
+        you may complain to your local data protection authority.
+      </p>
+
+      <h2 id="children">Children</h2>
+      <p>
+        Meeting Flow is not intended for anyone under 16, and we do not knowingly
+        collect data from children. If you believe a child has created an
+        account, contact us and we will delete it.
       </p>
 
       <h2 id="cookies">Cookies</h2>
       <p>
         The site sets only what it needs to keep you signed in — session cookies
-        issued by Supabase authentication. There is no advertising or
-        cross-site tracking, which is why you are not being asked to dismiss a
-        consent banner.
+        issued by Supabase authentication — and a preference cookie recording
+        your currency selection. There is no advertising or cross-site tracking,
+        which is why you are not being asked to dismiss a consent banner.
+      </p>
+
+      <h2 id="breach">Breach notification</h2>
+      <p>
+        If a breach affects your personal data and is likely to result in a risk
+        to your rights, we will notify the relevant supervisory authority within
+        72 hours of becoming aware of it, and tell you directly without undue
+        delay where the risk is high.
+      </p>
+
+      <h2 id="changes">Changes to this policy</h2>
+      <p>
+        We may update this page. Material changes — particularly any change to
+        where your audio goes — will be announced by email or in the app before
+        they take effect, and the date at the top of this page will change.
       </p>
 
       <h2 id="contact">Contact</h2>
       <p>
-        Questions about this policy, or a request about your data: reach us
-        through the <a href="/contact">contact page</a>.
+        Questions about this policy, or a request about your data:{" "}
+        <a href={`mailto:${LEGAL_ENTITY.privacyEmail}`}>{LEGAL_ENTITY.privacyEmail}</a>{" "}
+        or the <a href="/contact">contact page</a>.
       </p>
     </DocPage>
   );

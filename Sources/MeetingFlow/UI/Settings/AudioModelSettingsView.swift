@@ -214,18 +214,13 @@ public struct AudioModelSettingsView: View {
                         }
                     }
                     
-                    if transcriptionEngine != TranscriptionEngine.whisper.rawValue,
-                       let engine = TranscriptionEngine(rawValue: transcriptionEngine) {
-                        HStack(spacing: 12) {
-                            Label(engine == .appleDictation ? "Built into macOS" : "Cloud enhanced", systemImage: "waveform.badge.mic")
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(.green)
-                            
-                            Label(engine == .appleDictation ? "Low overhead" : "Network dependent", systemImage: "bolt.fill")
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(.brandOrange)
-                        }
-                        .padding(.top, -8)
+                    // Transcription is roughly 88% of what an assisted minute
+                    // costs, and the local engines are free. That makes this the
+                    // single largest spending decision in the app, so the price
+                    // is shown next to the accuracy rather than left to be
+                    // discovered on the usage page afterwards.
+                    if let engine = TranscriptionEngine(rawValue: transcriptionEngine) {
+                        EngineCostDisclosure(engine: engine)
                     }
 
                     if transcriptionEngine == TranscriptionEngine.whisper.rawValue {
@@ -613,5 +608,82 @@ public struct AudioModelSettingsView: View {
         .padding(.vertical, 5)
         .background(color.opacity(0.12))
         .clipShape(Capsule())
+    }
+}
+
+// MARK: - Engine Cost Disclosure
+
+/// What the selected transcription engine costs, and what that buys.
+///
+/// Speech-to-text dominates the credit model — a two-lane cloud meeting spends
+/// roughly fifteen credits a minute before a single AI answer is generated,
+/// while the on-device engines spend none. Presenting engine choice as a pure
+/// accuracy tradeoff hid the largest number in the product, so price, accuracy,
+/// latency and privacy are shown together and a concrete "what will an hour
+/// cost me" figure is spelled out.
+struct EngineCostDisclosure: View {
+    let engine: TranscriptionEngine
+
+    /// A typical meeting runs the microphone and the other party's audio.
+    private let typicalLanes = 2
+    private var hourlyCredits: Double { engine.estimatedCredits(minutes: 60, lanes: typicalLanes) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: engine.runsOnDevice ? "lock.laptopcomputer" : "cloud")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(engine.runsOnDevice ? Color.green : Color.brandOrange)
+                Text(engine.costSummary)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(engine.runsOnDevice ? Color.green : Color.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            HStack(spacing: 18) {
+                attribute("Accuracy", engine.accuracyGrade.rawValue, "checkmark.seal")
+                attribute("Speed", engine.latencyLabel, "bolt.fill")
+                attribute(
+                    "Audio",
+                    engine.runsOnDevice ? "Stays on this Mac" : "Sent to provider",
+                    engine.runsOnDevice ? "lock.fill" : "arrow.up.forward.app"
+                )
+            }
+
+            if hourlyCredits > 0 {
+                Text(
+                    String(
+                        format: "A one-hour meeting with both audio lanes on costs about %.0f credits. Lanes nobody is speaking into disconnect automatically, so a real meeting usually lands below this.",
+                        hourlyCredits
+                    )
+                )
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text("No credits are spent on transcription. AI answers, screen analysis and reports are still billed.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 8)
+                .fill(Color.primary.opacity(0.04))
+        )
+        .padding(.top, -4)
+    }
+
+    private func attribute(_ label: String, _ value: String, _ icon: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Label(label, systemImage: icon)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.tertiary)
+            Text(value)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(.secondary)
+        }
     }
 }

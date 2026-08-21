@@ -271,7 +271,8 @@ public actor PrefetchManager {
                 systemInstruction: MeetingFlowCore.followUpGenerationSystemInstruction(profile: profile.toRust()),
                 model: AppConfig.followUpGenerationModel,
                 temperature: 0.2,
-                maxOutputTokens: AppConfig.followUpGenerationMaxOutputTokens
+                maxOutputTokens: AppConfig.followUpGenerationMaxOutputTokens,
+                priority: .background
             )
 
             try Task.checkCancellation()
@@ -344,7 +345,8 @@ public actor PrefetchManager {
             systemInstruction: MeetingFlowCore.followUpGenerationSystemInstruction(profile: profile.toRust()),
             model: AppConfig.followUpGenerationModel,
             temperature: 0.2,
-            maxOutputTokens: AppConfig.followUpGenerationMaxOutputTokens
+            maxOutputTokens: AppConfig.followUpGenerationMaxOutputTokens,
+            priority: .background
         )
 
         let generated = MeetingFlowCore.parseGeneratedSilenceSuggestions(response: response)
