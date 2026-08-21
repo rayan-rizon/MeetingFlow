@@ -11,6 +11,12 @@ final class OverlayWindowLayoutTests: XCTestCase {
         NSRect(x: 270, y: y, width: OverlayWindowLayout.defaultWidth, height: height)
     }
 
+    private func settleFrameAnimation() {
+        RunLoop.main.run(
+            until: Date(timeIntervalSinceNow: OverlayWindowLayout.frameAnimationDuration + 0.1)
+        )
+    }
+
     func testUnifiedPanelDisablesNativeResizeAndUsesExplicitAppKitDragLane() {
         XCTAssertFalse(OverlayWindowInteraction.allowsNativeResize)
         XCTAssertTrue(OverlayWindowInteraction.usesExplicitAppKitDragLane)
@@ -160,10 +166,11 @@ final class OverlayWindowLayoutTests: XCTestCase {
     }
 
     @MainActor
-    func testShowingAndHidingTranscriptResizesTheSinglePanelImmediately() {
+    func testShowingAndHidingTranscriptSettlesTheSinglePanelFrame() {
         let controller = UnifiedWindowController.shared
         controller.setup()
         controller.showTranscript()
+        settleFrameAnimation()
         guard let shown = controller.runtimeSnapshot else {
             return XCTFail("Expected runtime overlay state")
         }
@@ -175,6 +182,7 @@ final class OverlayWindowLayoutTests: XCTestCase {
         XCTAssertEqual(shown.frame.width, OverlayWindowLayout.defaultWidth)
 
         controller.toggleTranscript()
+        settleFrameAnimation()
         guard let hidden = controller.runtimeSnapshot else {
             return XCTFail("Expected collapsed runtime overlay state")
         }

@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import Carbon.HIToolbox
 import Combine
+import QuartzCore
 
 /// The overlay is one fixed-size native panel. Its frame is always either the
 /// visible unified surface or the control bar itself—never a hidden tall panel.
@@ -49,6 +50,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
     private let presentation = OverlayPresentationState.shared
     private var collapsedBarFrame: NSRect?
     private var isApplyingFrame = false
+    private var frameAnimationGeneration = 0
     private var isBannerVisible = false
     private var isCodePanelVisible = false
     private var interactionEnabled = true
@@ -195,7 +197,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         logWindowState("user-moved")
     }
 
-    private func reconcilePanelFrame() {
+    private func reconcilePanelFrame(animated: Bool = false) {
         guard let panel, let collapsedBarFrame else { return }
         let visibleFrame = activeVisibleFrame(for: panel)
         let desired: NSRect
@@ -218,15 +220,39 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
             )
         }
 
-        applyPanelFrame(desired)
+        applyPanelFrame(desired, animated: animated)
     }
 
-    private func applyPanelFrame(_ frame: NSRect) {
+    private func applyPanelFrame(_ frame: NSRect, animated: Bool) {
         guard let panel else { return }
+        guard panel.frame != frame else { return }
+
+        frameAnimationGeneration += 1
+        let animationGeneration = frameAnimationGeneration
         isApplyingFrame = true
         lockPanelSize(to: frame.size)
-        panel.setFrame(frame, display: true, animate: false)
-        isApplyingFrame = false
+
+        guard animated else {
+            panel.setFrame(frame, display: true, animate: false)
+            isApplyingFrame = false
+            return
+        }
+
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = OverlayWindowLayout.frameAnimationDuration
+            context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            context.allowsImplicitAnimation = true
+            panel.animator().setFrame(frame, display: true)
+        } completionHandler: { [weak self] in
+            // AppKit's window animation completion can arrive off the exact
+            // run-loop turn that started it. Release the frame guard only after
+            // the final geometry has landed, so a move notification from the
+            // animation cannot overwrite the user's compact-bar anchor.
+            DispatchQueue.main.async {
+                guard let self, self.frameAnimationGeneration == animationGeneration else { return }
+                self.isApplyingFrame = false
+            }
+        }
     }
 
     private func setTranscriptVisible(_ visible: Bool) {
@@ -235,11 +261,13 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
             return
         }
 
-        // A collapse is intentionally immediate. The new view state and frame
-        // change in the same run-loop turn, so no oversized transparent region
-        // remains over the desktop.
-        presentation.setTranscriptVisible(visible)
-        reconcilePanelFrame()
+        // The SwiftUI surface and its native hit surface use the same calm
+        // transition. The top edge stays anchored while the panel grows or
+        // shrinks below the control bar, so the bar never appears to jump.
+        withAnimation(.easeInOut(duration: OverlayWindowLayout.frameAnimationDuration)) {
+            presentation.setTranscriptVisible(visible)
+        }
+        reconcilePanelFrame(animated: true)
         panel?.ignoresMouseEvents = false
         panel?.orderFrontRegardless()
         logWindowState(visible ? "transcript-shown" : "transcript-hidden")
@@ -623,6 +651,9 @@ enum OverlayWindowLayout {
     static let minHeight: CGFloat = 320
     static let maxHeight: CGFloat = 1_000
     static let screenMargin: CGFloat = 20
+    /// A short, non-bouncy transition keeps the transcript attached to the
+    /// control bar instead of making the whole overlay feel like a sheet.
+    static let frameAnimationDuration: TimeInterval = 0.28
 
     static func visibleBarHeight(isMinimized: Bool) -> CGFloat {
         isMinimized ? minimizedBarHeight : barHeight
