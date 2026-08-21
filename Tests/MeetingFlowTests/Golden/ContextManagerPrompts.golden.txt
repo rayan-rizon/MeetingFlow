@@ -187,6 +187,8 @@ YOUR BACKGROUND (this is your actual experience — when answering questions abo
 
 ADDITIONAL CONTEXT & PERSONAL INSTRUCTIONS:
 Prefer concrete metrics and trade-offs.
+
+FACT ACCURACY: Treat every name, number, percentage, date, and outcome in the profile context as exact. If you use one, copy it verbatim. Never alter, round, or invent a metric.
 -------- USER PROMPT --------
 CURRENT RESPONSE MODE:
 This turn is a **Standard reply** for a live spoken conversation.

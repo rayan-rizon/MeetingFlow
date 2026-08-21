@@ -89,21 +89,6 @@ public struct InterviewSetupView: View {
                 ModernSettingsSection("Target Job Details", icon: "briefcase.fill") {
                     VStack(alignment: .leading, spacing: 18) {
                         VStack(alignment: .leading, spacing: 8) {
-                            label("Job Post URL (Optional)")
-                            TextField("Paste URL here...", text: profileBinding(\.jobPostURL))
-                                .textFieldStyle(.plain)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 10)
-                                .background(Color.primary.opacity(0.04))
-                                .background(.ultraThinMaterial)
-                                .cornerRadius(12)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 12)
-                                        .stroke(Color.primary.opacity(0.1), lineWidth: 0.5)
-                                )
-                        }
-                        
-                        VStack(alignment: .leading, spacing: 8) {
                             label("Company Name")
                             TextField("e.g. Google, Apple...", text: profileBinding(\.companyName))
                                 .textFieldStyle(.plain)
@@ -182,23 +167,30 @@ public struct InterviewSetupView: View {
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                         
-                        VStack(alignment: .leading, spacing: 12) {
-                            HStack {
-                                label("Use Bullet Points")
-                                Spacer()
-                                Toggle("", isOn: profileBinding(\.useBulletPoints))
-                                    .toggleStyle(.switch)
-                                    .labelsHidden()
-                                    .controlSize(.small)
-                            }
-                            
-                            HStack {
-                                label("Simple Language")
-                                Spacer()
-                                Toggle("", isOn: profileBinding(\.simpleLanguage))
-                                    .toggleStyle(.switch)
-                                    .labelsHidden()
-                                    .controlSize(.small)
+                        if profileManager.activeProfile.meetingType == .clientCall {
+                            Text("Client calls always use clear, plain prose so answers sound natural when spoken. Bullet and language styling are applied automatically.")
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        } else {
+                            VStack(alignment: .leading, spacing: 12) {
+                                HStack {
+                                    label("Use Bullet Points")
+                                    Spacer()
+                                    Toggle("", isOn: profileBinding(\.useBulletPoints))
+                                        .toggleStyle(.switch)
+                                        .labelsHidden()
+                                        .controlSize(.small)
+                                }
+
+                                HStack {
+                                    label("Simple Language")
+                                    Spacer()
+                                    Toggle("", isOn: profileBinding(\.simpleLanguage))
+                                        .toggleStyle(.switch)
+                                        .labelsHidden()
+                                        .controlSize(.small)
+                                }
                             }
                         }
                         
@@ -325,6 +317,9 @@ public struct InterviewSetupView: View {
                     
                     if let industry = parsedData.industry, !industry.isEmpty {
                         updatedProfile.industry = industry
+                    }
+                    if let companyName = parsedData.companyName, !companyName.isEmpty {
+                        updatedProfile.companyName = companyName
                     }
                     if let role = parsedData.role, !role.isEmpty {
                         updatedProfile.role = role

@@ -299,9 +299,13 @@ fn band_after_intent(context: &PolicyContext) -> ResponseBand {
     match context.intent {
         UtteranceIntent::Acknowledgement
         | UtteranceIntent::CheckIn
-        | UtteranceIntent::Instruction
         | UtteranceIntent::Scheduling
         | UtteranceIntent::Filler => ResponseBand::Micro,
+        UtteranceIntent::Instruction if is_substantive_instruction(context.category) => band_max(
+            band_for_question(context.baseline_band, context),
+            ResponseBand::Standard,
+        ),
+        UtteranceIntent::Instruction => ResponseBand::Micro,
         UtteranceIntent::Statement => band_for_statement(
             context.word_count,
             context.baseline_band,
@@ -378,8 +382,14 @@ fn band_after_meeting_type(band: ResponseBand, context: &PolicyContext) -> Respo
             }
         }
         MeetingGroup::Presentation => {
-            if context.intent != UtteranceIntent::Question
-                || is_short_prompt(&context.lowered, context.word_count, context.category)
+            let substantive_turn = context.intent == UtteranceIntent::Question
+                || (context.intent == UtteranceIntent::Instruction
+                    && is_substantive_instruction(context.category));
+            let substantive_instruction = context.intent == UtteranceIntent::Instruction
+                && is_substantive_instruction(context.category);
+            if !substantive_turn
+                || (!substantive_instruction
+                    && is_short_prompt(&context.lowered, context.word_count, context.category))
             {
                 ResponseBand::Short
             } else {
@@ -571,10 +581,17 @@ fn speakability_hint(
     category: QuestionCategory,
     intent: UtteranceIntent,
 ) -> &'static str {
+    if intent == UtteranceIntent::Instruction && is_substantive_instruction(category) {
+        return band_speakability_hint(band, category);
+    }
     if let Some(intent_hint) = intent_speakability_hint(intent) {
         return intent_hint;
     }
     band_speakability_hint(band, category)
+}
+
+fn is_substantive_instruction(category: QuestionCategory) -> bool {
+    !matches!(category, QuestionCategory::Unknown | QuestionCategory::SmallTalk)
 }
 
 fn intent_speakability_hint(intent: UtteranceIntent) -> Option<&'static str> {

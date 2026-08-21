@@ -8,10 +8,7 @@ import AppKit
 /// 2. We need to suppress the default main window (LSUIElement app)
 /// 3. We need applicationDidFinishLaunching for ordered service startup
 
-// ProcessDisguiser.disguise()
-
 // Create the application instance and set delegate
 let delegate = MainActor.assumeIsolated { AppDelegate() }
 NSApplication.shared.delegate = delegate
 _ = NSApplicationMain(CommandLine.argc, CommandLine.unsafeArgv)
-

@@ -109,7 +109,7 @@ public enum AppConfig {
 
     // MARK: AI / Gemini
     /// Primary model for response generation.
-    public static let primaryGeminiModel: GeminiModel = .deepSeekV4Flash
+    public static let primaryGeminiModel: GeminiModel = .gemini25Flash
     /// Fallback model when primary fails or is slow.
     public static let fallbackGeminiModel: GeminiModel = .gemini25FlashLite
     /// Whether to automatically retry with fallback model on 503/429 errors.

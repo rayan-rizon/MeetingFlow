@@ -437,7 +437,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
         if path.hasPrefix("/cancel") {
             AppLogger.app.info("Subscription checkout cancelled.")
-            showSettings(tabIdentifier: "billing")
+            showSettings(tabIdentifier: SettingsView.SettingsTab.subscription.rawValue)
         }
     }
 
@@ -459,7 +459,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             object: nil,
             userInfo: ["planName": planName, "previousPlan": previousPlan]
         )
-        showSettings(tabIdentifier: "billing")
+        showSettings(tabIdentifier: SettingsView.SettingsTab.subscription.rawValue)
     }
 
     private func pollForSubscriptionUpgrade(previousPlan: String) async {

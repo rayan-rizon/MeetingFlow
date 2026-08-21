@@ -22,7 +22,7 @@ ifeq ($(SIGN_ID),)
     SIGN_ID := -
 endif
 
-.PHONY: all build build-release bundle bundle-release run run-release test test-unit clean lint format whisper-model download-model help reset-onboarding
+.PHONY: all build build-release bundle bundle-release run run-release test test-unit test-release-ai clean lint format whisper-model download-model help reset-onboarding
 
 ## Default target
 all: bundle
@@ -138,6 +138,7 @@ run-release: bundle-release
 
 ## Reset onboarding (for testing first-launch flow)
 reset-onboarding:
+	@defaults delete com.meetingflow.app onboardingComplete 2>/dev/null || true
 	@defaults delete InterviewAI onboardingComplete 2>/dev/null || true
 	@defaults delete com.interviewai.app onboardingComplete 2>/dev/null || true
 	@echo "✓ Onboarding reset — next launch will show setup wizard"
@@ -158,6 +159,10 @@ test:
 test-unit:
 	@swift test \
 		--skip 'ModelLatencyBenchmarkTests|SmokeTest|RoleSpecificResponseTests|SettingsImpactTests|ContextRelevanceTests|ComprehensiveAIEvaluationTests|AllModelsQualityTests|NaturalnessValidationTests' 2>&1
+
+## Run the bounded six-scenario production-backed AI settings release gate.
+test-release-ai:
+	@RUN_RELEASE_AI_EVALUATION=1 swift test --filter ReleaseSettingsAIEvaluationTests/testBoundedSettingsAndModelMatrix 2>&1
 
 ## Run specific test filter
 test-filter:

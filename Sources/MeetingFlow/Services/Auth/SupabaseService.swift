@@ -452,6 +452,18 @@ public final class SupabaseService: ObservableObject, @unchecked Sendable {
         return token
     }
 
+    #if DEBUG
+    /// Installs an in-memory session for opt-in integration tests without reading,
+    /// replacing, or deleting the signed app's Keychain items.
+    func installEphemeralTestSession(accessToken: String, refreshToken: String?) async {
+        isApplyingPersistedTokens = true
+        self.accessToken = accessToken
+        self.refreshToken = refreshToken
+        isApplyingPersistedTokens = false
+        await restoreSession()
+    }
+    #endif
+
     /// Get the anon key for API calls.
     public static func getAnonKey() -> String { anonKey }
 

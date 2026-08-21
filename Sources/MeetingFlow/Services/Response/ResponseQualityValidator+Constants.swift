@@ -34,7 +34,7 @@ extension ResponseQualityValidator {
         "toreproduce", "confirmthe", "meantthat", "duringpeak", "wherethe",
         "increasedoperational", "latencyona", "stabledelivery", "criticalincidents",
         "apidesigns", "directlydrive", "thismeant", "thisallowed", "myapproach",
-        "asituation", "irecall", "forthat", "andthe"
+        "asituation", "irecall", "forthat", "andthe", "notesennett", "approacheshare"
     ]
 
     static let verbatimBlocklist: [String] = [

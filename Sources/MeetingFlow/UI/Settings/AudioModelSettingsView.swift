@@ -12,11 +12,11 @@ public struct AudioModelSettingsView: View {
 
     // Transcription & Audio settings
     @AppStorage("transcriptionEngine")    private var transcriptionEngine = TranscriptionEngine.whisper.rawValue
-    @AppStorage("selectedWhisper")        private var selectedWhisper = WhisperModelSize.baseEn.rawValue
+    @AppStorage("selectedWhisper")        private var selectedWhisper = WhisperModelResolver.resolvedModel().rawValue
     @AppStorage("enableSystemAudio")      private var enableSystemAudio: Bool = true
     
     // AI Model settings
-    @AppStorage("selectedModel")          private var selectedModel = GeminiModel.deepSeekV4Flash.rawValue
+    @AppStorage("selectedModel")          private var selectedModel = GeminiModel.gemini25Flash.rawValue
     @AppStorage("adaptiveModelSelection") private var adaptiveModelSelection = false
 
     public init() {}
@@ -299,9 +299,9 @@ public struct AudioModelSettingsView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Inference Model")
+                            Text("Primary Answer Model")
                                 .font(.system(size: 13, weight: .semibold))
-                            Text("Choose by speed vs depth based on your current need.")
+                            Text("Used for substantive answers; brief prompts may use a faster model automatically.")
                                 .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
                         }
@@ -327,7 +327,7 @@ public struct AudioModelSettingsView: View {
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(.primary.opacity(0.9))
 
-                        Text("Tip: Use Flash Lite for lowest latency, Flash for daily use, and Pro for complex reasoning when a slower response is acceptable.")
+                        Text("Tip: Use Flash Lite for the lowest latency and Flash for stronger reasoning and more detailed answers.")
                             .font(.system(size: 10))
                             .foregroundStyle(.secondary)
                             .lineSpacing(2)
@@ -339,9 +339,9 @@ public struct AudioModelSettingsView: View {
 
                     HStack {
                         VStack(alignment: .leading, spacing: 0) {
-                            Text("Adaptive Selection")
+                            Text("Adaptive Routing")
                                 .font(.system(size: 13, weight: .medium))
-                            Text("Auto-downgrade on poor networks")
+                            Text("May choose Flash Lite for simple prompts, poor networks, or sustained latency.")
                                 .font(.system(size: 10))
                                 .foregroundStyle(.secondary)
                         }
@@ -548,10 +548,8 @@ public struct AudioModelSettingsView: View {
 
     private var allModelOptions: [GeminiModel] {
         [
-            .deepSeekV4Flash,
             .gemini25FlashLite,
             .gemini25Flash,
-            .gemini25Pro,
         ]
     }
 

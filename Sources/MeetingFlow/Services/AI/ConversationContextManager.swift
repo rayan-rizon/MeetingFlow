@@ -438,6 +438,7 @@ public final class ConversationContextManager: ObservableObject {
         }
         if !profile.extraContext.isEmpty {
             section += "\n\nADDITIONAL CONTEXT & PERSONAL INSTRUCTIONS:\n\(Self.clampProfileText(profile.extraContext, limit: AppConfig.promptExtraContextMaxCharacters))"
+            section += "\n\nFACT ACCURACY: Treat every name, number, percentage, date, and outcome in the profile context as exact. If you use one, copy it verbatim. Never alter, round, or invent a metric."
         }
         return section
     }

@@ -69,6 +69,27 @@ final class AdaptiveResponsePolicyTests: XCTestCase {
         XCTAssertLessThanOrEqual(policy.maxSentences, 1)
     }
 
+    func testTechnicalInstructionGetsSubstantivePresentationPolicy() {
+        let turn = ConversationTurn(
+            speaker: .interviewer,
+            text: "Explain hybrid vector and keyword search to an engineering audience.",
+            confidence: 0.95,
+            questionCategory: .technical,
+            utteranceIntent: .instruction
+        )
+        let profile = UserProfile(
+            experienceLevel: "Senior",
+            meetingType: .presentation,
+            length: .detailed
+        )
+
+        let policy = AdaptiveResponsePolicy.resolve(for: turn, profile: profile)
+
+        XCTAssertGreaterThanOrEqual(policy.band, .standard)
+        XCTAssertGreaterThanOrEqual(policy.minWords, 40)
+        XCTAssertFalse(policy.speakabilityHint.hasPrefix("Confirm or respond"))
+    }
+
     func testStatementInMeetingStaysShortNotExpanded() {
         let turn = ConversationTurn(
             speaker: .interviewer,

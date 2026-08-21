@@ -130,6 +130,32 @@ fn acknowledgement_intent_is_micro() {
 }
 
 #[test]
+fn substantive_presentation_instruction_is_not_a_micro_acknowledgement() {
+    let mut p = profile();
+    p.meeting_type = MeetingType::Presentation;
+    p.experience_level = "Senior".to_string();
+    let policy = resolve(
+        "explain hybrid vector and keyword search to an engineering audience",
+        UtteranceIntent::Instruction,
+        QuestionCategory::Technical,
+        p,
+    );
+    assert!(band_rank(policy.band) >= band_rank(ResponseBand::Standard));
+    assert!(!policy.speakability_hint.starts_with("Confirm or respond"));
+}
+
+#[test]
+fn conversational_instruction_stays_micro() {
+    let policy = resolve(
+        "let us move to the next topic",
+        UtteranceIntent::Instruction,
+        QuestionCategory::Unknown,
+        profile(),
+    );
+    assert_eq!(policy.band, ResponseBand::Micro);
+}
+
+#[test]
 fn role_play_prompt_forces_micro_before_category_floors() {
     let policy = resolve(
         "let's pretend you are the customer and I am the support agent for this exercise",

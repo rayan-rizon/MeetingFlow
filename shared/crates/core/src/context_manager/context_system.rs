@@ -148,6 +148,7 @@ fn build_custom_context_section(profile: &UserProfile, pmt: PromptMeetingType) -
                 AppConfig::PROMPT_EXTRA_CONTEXT_MAX_CHARACTERS
             )
         ));
+        section.push_str("\n\nFACT ACCURACY: Treat every name, number, percentage, date, and outcome in the profile context as exact. If you use one, copy it verbatim. Never alter, round, or invent a metric.");
     }
     section
 }

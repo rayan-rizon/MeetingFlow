@@ -10,13 +10,18 @@ public enum SettingsResetUtility {
     @MainActor
     public static func migrateLegacySettings() {
         let defaults = UserDefaults.standard
-        if defaults.string(forKey: "selectedModel") == movingDeepSeekModelAlias {
-            defaults.set(GeminiModel.deepSeekV4Flash.rawValue, forKey: "selectedModel")
-            AppLogger.app.info("Pinned DeepSeek model preference to the 0731 release")
+        if defaults.string(forKey: "selectedModel") == movingDeepSeekModelAlias ||
+            defaults.string(forKey: "selectedModel") == GeminiModel.deepSeekV4Flash.rawValue {
+            defaults.set(GeminiModel.gemini25Flash.rawValue, forKey: "selectedModel")
+            AppLogger.app.info("Migrated the release model preference from DeepSeek to Flash")
         }
         if defaults.string(forKey: "transcriptionEngine") == "gpt4o_mini_transcribe" {
             defaults.set(TranscriptionEngine.nova3.rawValue, forKey: "transcriptionEngine")
             AppLogger.app.info("Migrated cloud transcription preference to Nova-3")
+        }
+        if defaults.string(forKey: "selectedModel") == GeminiModel.gemini25Pro.rawValue {
+            defaults.set(GeminiModel.gemini25Flash.rawValue, forKey: "selectedModel")
+            AppLogger.app.info("Migrated the release model preference from Pro to Flash")
         }
     }
     
@@ -27,12 +32,10 @@ public enum SettingsResetUtility {
         
         // --- Overlay & UI Settings ---
         defaults.set(0.95, forKey: "overlayOpacity")
-        defaults.set(true, forKey: "autoSuggest")
         defaults.set(13.0, forKey: "transcriptFontSize")
         defaults.set(true, forKey: "isStealthMode")
         defaults.set(false, forKey: "isTeleprompterMode")
         defaults.set(true, forKey: "isMetronomeEnabled")
-        defaults.set(false, forKey: "enableProcessDisguise")
         defaults.set(820.0, forKey: "overlayWidth")
         defaults.set(280.0, forKey: "overlayHeight")
         defaults.set(false, forKey: "isFocusMode")
@@ -40,9 +43,9 @@ public enum SettingsResetUtility {
         
         // --- Transcription & AI Settings ---
         defaults.set("whisper", forKey: "transcriptionEngine")
-        defaults.set("base.en", forKey: "selectedWhisper")
+        defaults.removeObject(forKey: "selectedWhisper")
         defaults.set(true, forKey: "enableSystemAudio")
-        defaults.set(GeminiModel.deepSeekV4Flash.rawValue, forKey: "selectedModel")
+        defaults.set(GeminiModel.gemini25Flash.rawValue, forKey: "selectedModel")
         defaults.set(false, forKey: "adaptiveModelSelection")
         
         // --- Onboarding & Profile Settings ---

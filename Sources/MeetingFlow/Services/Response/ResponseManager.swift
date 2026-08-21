@@ -1117,6 +1117,7 @@ public final class ResponseManager: ObservableObject {
 
         let mustRescue = ResponseTextProcessor.isInvalidGeneratedOutput(ResponseText(trimmed)) ||
             ResponseQualityValidator.isLikelyCutOff(trimmed, minimumWordsForSignal: max(4, request.policy.minWords / 3)) ||
+            isBelowRequiredMeetingDepth(trimmed, request: request) ||
             quality.requiresReplacement ||
             ResponseQualityValidator.isLikelyGenericOffTopic(
                 trimmed,
@@ -1127,6 +1128,25 @@ public final class ResponseManager: ObservableObject {
         guard mustRescue else { return trimmed }
         AppLogger.ai.warning("Final AI text failed validation after retries; withholding unsafe fallback.")
         return nil
+    }
+
+    private func isBelowRequiredMeetingDepth(
+        _ text: String,
+        request: StreamingGenerationRequest
+    ) -> Bool {
+        let words = text.split(whereSeparator: { $0.isWhitespace }).count
+        if request.profile.meetingType == .clientCall,
+           request.turn.utteranceIntent == .question,
+           request.policy.band >= .standard {
+            return words < max(24, request.policy.minWords / 2)
+        }
+        if request.profile.meetingType == .presentation,
+           request.turn.utteranceIntent == .instruction,
+           request.turn.questionCategory != .unknown,
+           request.turn.questionCategory != .smallTalk {
+            return words < 20
+        }
+        return false
     }
 
     private func autoFixedStreamResponse(

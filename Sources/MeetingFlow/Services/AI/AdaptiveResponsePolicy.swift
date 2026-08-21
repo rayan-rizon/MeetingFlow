@@ -148,7 +148,11 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
         }
 
         switch context.intent {
-        case .acknowledgement, .checkIn, .instruction, .scheduling, .filler:
+        case .acknowledgement, .checkIn, .scheduling, .filler:
+            return .micro
+        case .instruction where isSubstantiveInstruction(context.category):
+            return max(bandForQuestion(context.baselineBand, context: context), .standard)
+        case .instruction:
             return .micro
         case .statement:
             return bandForStatement(
@@ -244,10 +248,17 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
         _ band: AdaptiveResponseBand,
         context: AdaptiveResponsePolicyContext
     ) -> AdaptiveResponseBand {
-        if context.intent != .question || isShortPrompt(context.lowercasedText, wordCount: context.wordCount, category: context.category) {
+        let isSubstantiveTurn = context.intent == .question ||
+            (context.intent == .instruction && isSubstantiveInstruction(context.category))
+        let isSubstantiveInstructionTurn = context.intent == .instruction && isSubstantiveInstruction(context.category)
+        if !isSubstantiveTurn || (!isSubstantiveInstructionTurn && isShortPrompt(context.lowercasedText, wordCount: context.wordCount, category: context.category)) {
             return .short
         }
         return band
+    }
+
+    private static func isSubstantiveInstruction(_ category: QuestionCategory) -> Bool {
+        category != .unknown && category != .smallTalk
     }
 
     private static func bandForStatement(wordCount: Int, baselineBand: AdaptiveResponseBand, meetingType: MeetingType) -> AdaptiveResponseBand {

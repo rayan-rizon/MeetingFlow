@@ -5,14 +5,12 @@ import CoreImage.CIFilterBuiltins
 public struct AppearanceSettingsView: View {
     // Overlay Appearance
     @AppStorage("overlayOpacity")           private var overlayOpacity: Double = 0.95
-    @AppStorage("autoSuggest")              private var autoSuggest: Bool = true
     @AppStorage("transcriptFontSize")       private var transcriptFontSize: Double = 13.0
     
     // Interaction Modes
     @AppStorage("isStealthMode")            private var isStealthMode: Bool = true
     @AppStorage("isTeleprompterMode")       private var isTeleprompterMode: Bool = false
     @AppStorage("isMetronomeEnabled")       private var isMetronomeEnabled: Bool = true
-    @AppStorage("enableProcessDisguise")    private var enableProcessDisguise: Bool = false
 
     // Shortcuts
     @AppStorage(ToggleHotkeyBinding.defaultsKey)
@@ -140,20 +138,6 @@ public struct AppearanceSettingsView: View {
                             .controlSize(.regular)
                     }
 
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Pop-up on New Hints")
-                                .font(.system(size: 13, weight: .medium))
-                            Text("Automatically bring the transcript panel to front when ready.")
-                                .font(.system(size: 11))
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Toggle("", isOn: $autoSuggest)
-                            .toggleStyle(.switch)
-                            .labelsHidden()
-                            .controlSize(.small)
-                    }
                 }
             }
 
@@ -172,17 +156,12 @@ public struct AppearanceSettingsView: View {
                               description: "Visual indicator for your speaking pace.", 
                               isOn: $isMetronomeEnabled)
                     
-                    ToggleRow(title: "Process Disguise", 
-                              description: "Renames app in Activity Monitor. Effect on next launch.", 
-                              isOn: $enableProcessDisguise)
                 }
             }
             
-            // --- SECTION 3: HOTKEYS ---
-            ModernSettingsSection("Hotkeys", icon: "keyboard") {
+            // --- SECTION 3: OVERLAY MOVEMENT ---
+            ModernSettingsSection("Overlay Movement", icon: "keyboard") {
                 VStack(alignment: .leading, spacing: 14) {
-                    hotkeyRow(label: "Show/hide transcript", keys: ["⌥", "Space"])
-                    
                     VStack(alignment: .leading, spacing: 6) {
                         hotkeyRow(label: "Move transcript panel", keys: ["⌥", "⌘", "Arrows"])
                         Text("You can also click and drag the transcript panel itself.")

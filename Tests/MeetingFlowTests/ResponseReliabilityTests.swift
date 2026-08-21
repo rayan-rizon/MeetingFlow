@@ -57,7 +57,7 @@ final class GeminiAPIClientParserTests: XCTestCase {
         XCTAssertEqual(parsed.usage?.promptTokenCount, 31)
     }
 
-    func testParseSSEChunkInsertsBoundarySpaceWhenFragmentsFuseWords() async {
+    func testParseSSEChunkPreservesProviderWordBoundaryVerbatim() async {
         let json = """
         {
           "candidates": [
@@ -74,7 +74,9 @@ final class GeminiAPIClientParserTests: XCTestCase {
         """
 
         let parsed = await GeminiAPIClient.shared.parseSSEChunk(json)
-        XCTAssertEqual(parsed?.text, "The most important thing is reliability.")
+        // Streaming parts are deltas, so inserting a guessed separator here
+        // would also corrupt legitimate sub-word splits such as `th` + `e`.
+        XCTAssertEqual(parsed?.text, "Themost important thing is reliability.")
     }
 
     func testParseNonStreamingResponsePreservesPunctuationAndContractions() async throws {
@@ -101,7 +103,7 @@ final class GeminiAPIClientParserTests: XCTestCase {
         XCTAssertEqual(parsed.text, "(Client-friendly) I'm ready.")
     }
 
-    func testParseSSEChunkAddsSpaceAfterStandaloneBulletMarker() async {
+    func testParseSSEChunkPreservesProviderBulletBoundaryVerbatim() async {
         let json = """
         {
           "candidates": [
@@ -118,7 +120,9 @@ final class GeminiAPIClientParserTests: XCTestCase {
         """
 
         let parsed = await GeminiAPIClient.shared.parseSSEChunk(json)
-        XCTAssertEqual(parsed?.text, "- First point")
+        // The provider owns whitespace between streamed deltas. Boundary
+        // repair is reserved for completed, non-streaming response parts.
+        XCTAssertEqual(parsed?.text, "-First point")
     }
 }
 
@@ -412,6 +416,11 @@ final class ResponseManagerReliabilityTests: XCTestCase {
 
         XCTAssertEqual(manager.alternativeErrorMessage, "Couldn't load variants right now.")
         XCTAssertTrue(manager.canLoadAlternativesOnDemand)
+    }
+
+    func testObservedProviderWordMergersTriggerIntegrityRecovery() {
+        XCTAssertTrue(ResponseQualityValidator.hasTextIntegrityIssues("the same notesennett, layered by role"))
+        XCTAssertTrue(ResponseQualityValidator.hasTextIntegrityIssues("the strengths of both approacheshare"))
     }
 
       func testScopedCacheKeyChangesWhenProfileShapeChanges() {

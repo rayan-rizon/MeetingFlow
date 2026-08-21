@@ -77,6 +77,27 @@ final class ConversationContextSummaryRegressionTests: XCTestCase {
         XCTAssertTrue(prompt.contains("ADDITIONAL CONTEXT & PERSONAL INSTRUCTIONS"))
     }
 
+    func testProfileMetricsAreMarkedAsExactFacts() {
+        let profileManager = ProfileManager.shared
+        let originalProfile = profileManager.activeProfile
+        defer {
+            profileManager.saveProfile(originalProfile)
+            ConversationContextManager.shared.clear()
+            ConversationContextManager.shared.invalidateSystemPromptCache()
+        }
+
+        var testProfile = originalProfile
+        testProfile.extraContext = "The caching project reduced p95 latency by exactly 35%."
+        profileManager.saveProfile(testProfile)
+        ConversationContextManager.shared.invalidateSystemPromptCache()
+
+        let prompt = ConversationContextManager.shared.buildSystemInstruction()
+
+        XCTAssertTrue(prompt.contains("exactly 35%"))
+        XCTAssertTrue(prompt.contains("copy it verbatim"))
+        XCTAssertTrue(prompt.contains("Never alter, round, or invent a metric"))
+    }
+
     func testStreamingMarkdownSanitizerPadsIncompleteBulletMarker() {
         let sanitized = StreamingTextView.sanitizeStreamingMarkdown("- First point\n-")
         XCTAssertTrue(sanitized.hasSuffix("\n- "))
