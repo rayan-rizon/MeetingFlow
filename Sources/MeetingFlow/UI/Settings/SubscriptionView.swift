@@ -5,12 +5,13 @@ import AppKit
 
 // MARK: - SubscriptionView
 
-/// Beautiful settings tab showing current plan, usage meters, plan comparison, promo codes, and billing management.
+/// Ultra-modern, compact settings tab showing unified plan status, usage meters,
+/// 2-column plan comparison grid, 3-column credit boost packs, and streamlined billing utilities.
 struct SubscriptionView: View {
 
     @ObservedObject var subscriptionService = SubscriptionService.shared
     @ObservedObject var auth = SupabaseService.shared
-    
+
     @State private var promoCode = ""
     @State private var promoMessage: String?
     @State private var promoIsValid: Bool?
@@ -22,52 +23,16 @@ struct SubscriptionView: View {
     @State private var successPlanName: String = ""
     @State private var checkoutError: String? = nil
     @State private var showCheckoutError = false
-    @State private var isManuallyRefreshing = false
     @State private var isSyncing = false
     @State private var refreshTimer: Timer? = nil
+    @State private var hoveredCardId: String? = nil
+    @Namespace private var billingNamespace
 
     var body: some View {
-        VStack(spacing: 24) {
+        VStack(spacing: 16) {
             // Success banner after checkout
             if showSuccessBanner {
-                HStack(spacing: 10) {
-                    ZStack {
-                        Circle()
-                            .fill(Color.green.opacity(0.2))
-                            .frame(width: 28, height: 28)
-                        Image(systemName: "checkmark.circle.fill")
-                            .foregroundColor(.green)
-                            .font(.system(size: 15))
-                    }
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(successPlanName.isEmpty ? "Subscription Activated" : "Upgraded to \(successPlanName)!")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundColor(.primary)
-                        Text("Your new plan is now active")
-                            .font(.system(size: 11))
-                            .foregroundColor(.secondary)
-                    }
-                    Spacer()
-                    Button {
-                        withAnimation(.easeOut(duration: 0.2)) { showSuccessBanner = false }
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundColor(.secondary)
-                    }
-                    .buttonStyle(.plain)
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .background(
-                    RoundedRectangle(cornerRadius: 10)
-                        .fill(Color.green.opacity(0.1))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 10)
-                                .stroke(Color.green.opacity(0.25), lineWidth: 1)
-                        )
-                )
-                .transition(.move(edge: .top).combined(with: .opacity))
+                successBanner
             }
 
             // Payment failure banner
@@ -79,30 +44,33 @@ struct SubscriptionView: View {
             if !auth.isAuthenticated {
                 signedOutHero
             } else {
-                // Current Plan Card
-                currentPlanCard
-
-                // Usage Meters
-                usageSection
+                // Unified Hero: Current Plan + Usage Meter in one compact card
+                heroStatusCard
             }
 
-            // Plan Comparison
-            planComparisonSection
+            // Available Plans Grid (2-Column)
+            planGridSection
 
             if auth.isAuthenticated {
-                creditPackSection
+                // Credit Boosts (3-Column Grid)
+                creditBoostsSection
 
-                // Promo Code
+                // Promo Code Section
                 promoCodeSection
 
-                // Billing Management
-                billingSection
+                // Account & Billing Management
+                accountAndBillingSection
             } else {
-                // Simplified footer for signed out
-                Text("Join thousands of professionals using Meeting Flow Pro.")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.tertiary)
-                    .padding(.top, 8)
+                // Simplified footer for signed out users
+                HStack(spacing: 6) {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 11))
+                        .foregroundColor(.brandOrange)
+                    Text("Join thousands of professionals using Meeting Flow Pro.")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.top, 6)
             }
         }
         .task {
@@ -121,10 +89,8 @@ struct SubscriptionView: View {
             refreshTimer = nil
         }
         .onReceive(NotificationCenter.default.publisher(for: .subscriptionUpgraded)) { notification in
-            // Extract plan name from notification userInfo
             let planName = notification.userInfo?["planName"] as? String ?? ""
             successPlanName = planName
-            // Data is already fresh from AppDelegate's syncSubscription() call
             withAnimation(.spring(response: 0.4)) {
                 showSuccessBanner = true
             }
@@ -135,130 +101,311 @@ struct SubscriptionView: View {
             }
         }
         .alert("Checkout Failed", isPresented: $showCheckoutError, actions: {
-            Button("Try Again") {
-                // User can tap Upgrade again after dismissing
-            }
-            Button("Cancel", role: .cancel) {}
+            Button("OK", role: .cancel) {}
         }, message: {
             Text(checkoutError ?? "Could not open the checkout page. Please check your connection and try again.")
         })
     }
 
+    // MARK: - Success Banner
+
+    private var successBanner: some View {
+        HStack(spacing: 10) {
+            ZStack {
+                Circle()
+                    .fill(Color.green.opacity(0.2))
+                    .frame(width: 26, height: 26)
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundColor(.green)
+                    .font(.system(size: 14))
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(successPlanName.isEmpty ? "Subscription Activated" : "Upgraded to \(successPlanName)!")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundColor(.primary)
+                Text("Your new plan features and credits are now active.")
+                    .font(.system(size: 11))
+                    .foregroundColor(.secondary)
+            }
+            Spacer()
+            Button {
+                withAnimation(.easeOut(duration: 0.2)) { showSuccessBanner = false }
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundColor(.secondary)
+                    .padding(4)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(
+            RoundedRectangle(cornerRadius: 10)
+                .fill(Color.green.opacity(0.12))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10)
+                        .stroke(Color.green.opacity(0.3), lineWidth: 1)
+                )
+        )
+        .transition(.move(edge: .top).combined(with: .opacity))
+    }
+
     // MARK: - Signed Out Hero
 
     private var signedOutHero: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: 14) {
             ZStack {
                 Circle()
-                    .fill(LinearGradient(colors: [.brandOrange.opacity(0.3), .purple.opacity(0.3)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .frame(width: 80, height: 80)
-                    .blur(radius: 20)
-                
+                    .fill(LinearGradient(colors: [.brandOrange.opacity(0.35), .purple.opacity(0.35)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .frame(width: 58, height: 58)
+                    .blur(radius: 12)
+
                 Image(systemName: "sparkles")
-                    .font(.system(size: 40, weight: .light))
+                    .font(.system(size: 26, weight: .light))
                     .foregroundStyle(LinearGradient(colors: [.brandOrange, .white], startPoint: .topLeading, endPoint: .bottomTrailing))
             }
-            .padding(.bottom, 8)
-            
-            VStack(spacing: 8) {
-                Text("Ready to Go Pro?")
-                    .font(.system(size: 28, weight: .bold))
-                
-                Text("Unlock unlimited AI-powered meeting insights, advanced models, and personalized interview preparation.")
-                    .font(.system(size: 14))
+
+            VStack(spacing: 4) {
+                Text("Unlock Meeting Flow Pro")
+                    .font(.system(size: 19, weight: .bold))
+
+                Text("Unlimited AI-powered meeting transcription, live answer suggestions, and instant recap reports.")
+                    .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
-                    .padding(.horizontal, 40)
+                    .padding(.horizontal, 24)
             }
-            
+
             Button {
                 (NSApp.delegate as? AppDelegate)?.showAuthGate()
             } label: {
-                Text("Sign In to Unlock")
-                    .font(.system(size: 13, weight: .semibold))
-                    .padding(.horizontal, 24)
-                    .padding(.vertical, 10)
-                    .background(Color.brandOrange)
-                    .foregroundColor(.black)
-                    .clipShape(Capsule())
+                HStack(spacing: 6) {
+                    Image(systemName: "lock.open.fill")
+                        .font(.system(size: 10))
+                    Text("Sign In to Unlock")
+                        .font(.system(size: 12, weight: .semibold))
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 8)
+                .background(Color.brandOrange)
+                .foregroundColor(.black)
+                .clipShape(Capsule())
+                .shadow(color: Color.brandOrange.opacity(0.25), radius: 6, x: 0, y: 2)
             }
             .buttonStyle(.plain)
-            .padding(.top, 8)
         }
-        .padding(.vertical, 32)
+        .padding(.vertical, 22)
         .frame(maxWidth: .infinity)
         .background(
-            RoundedRectangle(cornerRadius: 20)
-                .fill(Color.white.opacity(0.03))
+            RoundedRectangle(cornerRadius: 14)
+                .fill(Color.adaptiveBackground)
                 .overlay(
-                    RoundedRectangle(cornerRadius: 20)
-                        .stroke(Color.white.opacity(0.08), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 14)
+                        .stroke(Color.adaptiveStroke, lineWidth: 1)
                 )
         )
     }
 
-    // MARK: - Current Plan Card
+    // MARK: - Unified Hero Status & Usage Card
 
-    private var currentPlanCard: some View {
+    private var heroStatusCard: some View {
         VStack(spacing: 12) {
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Current Plan")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.secondary)
+            // Top Row: Current Plan Badge, Name, Renewal Date, and Monthly Price
+            HStack(alignment: .center, spacing: 12) {
+                // Tier Icon with ambient backdrop
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(tierAccentColor.opacity(0.15))
+                        .frame(width: 38, height: 38)
+                    Image(systemName: tierIconName)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(tierAccentColor)
+                }
 
-                    HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
                         Text(subscriptionService.currentPlan?.name ?? "Free")
-                            .font(.system(size: 22, weight: .bold))
+                            .font(.system(size: 17, weight: .bold))
 
                         planBadge
+                    }
+
+                    if let sub = subscriptionService.subscription,
+                       let periodEnd = sub.current_period_end {
+                        HStack(spacing: 4) {
+                            Image(systemName: "calendar")
+                                .font(.system(size: 9))
+                            Text("Renews \(formattedDate(periodEnd))")
+                                .font(.system(size: 10.5, weight: .medium))
+                            if sub.cancel_at_period_end == true {
+                                Text("• Cancels on renewal")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundColor(.brandOrange)
+                            }
+                        }
+                        .foregroundStyle(.secondary)
+                    } else {
+                        Text("Default Starter Tier")
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(.secondary)
                     }
                 }
 
                 Spacer()
 
-                VStack(alignment: .trailing, spacing: 4) {
-                    if !subscriptionService.isFreePlan {
-                        Text(subscriptionService.formatPrice(
-                            usdCents: subscriptionService.currentPlan?.price_usd_cents ?? 0,
-                            bdtCents: subscriptionService.currentPlan?.price_bdt_cents ?? 0
-                        ))
-                        .font(.system(size: 20, weight: .bold))
-                        .foregroundStyle(.brandOrange)
+                // Price display
+                if !subscriptionService.isFreePlan {
+                    VStack(alignment: .trailing, spacing: 1) {
+                        HStack(alignment: .firstTextBaseline, spacing: 2) {
+                            Text(subscriptionService.formatPrice(
+                                usdCents: subscriptionService.currentPlan?.price_usd_cents ?? 0,
+                                bdtCents: subscriptionService.currentPlan?.price_bdt_cents ?? 0
+                            ))
+                            .font(.system(size: 17, weight: .bold, design: .rounded))
+                            .foregroundStyle(.brandOrange)
 
-                        Text("/month")
-                            .font(.system(size: 11, weight: .medium))
+                            Text("/mo")
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundStyle(.secondary)
+                        }
+
+                        Text("Active Subscription")
+                            .font(.system(size: 9.5, weight: .medium))
+                            .foregroundColor(.green)
+                    }
+                } else {
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text("Free Tier")
+                            .font(.system(size: 12, weight: .bold))
                             .foregroundStyle(.secondary)
+                        Text("Upgrade for full access")
+                            .font(.system(size: 9.5))
+                            .foregroundStyle(.tertiary)
                     }
                 }
             }
 
-            if let sub = subscriptionService.subscription,
-               let periodEnd = sub.current_period_end {
-                HStack {
-                    Image(systemName: "calendar")
-                        .font(.system(size: 11))
-                    Text("Renews: \(formattedDate(periodEnd))")
-                        .font(.system(size: 11, weight: .medium))
+            Divider()
+                .opacity(0.35)
+
+            // Usage Bar & Metrics
+            VStack(spacing: 7) {
+                HStack(alignment: .center) {
+                    Text("Monthly Credit Allowance")
+                        .font(.system(size: 11.5, weight: .semibold))
+
                     Spacer()
-                    if sub.cancel_at_period_end == true {
-                        Text("Cancels at period end")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundColor(.brandOrange)
+
+                    let totalUsed = Int(subscriptionService.creditsUsed + subscriptionService.pendingLocalCredits)
+                    let limitText = subscriptionService.creditLimit == -1 ? "∞" : "\(subscriptionService.creditLimit)"
+
+                    HStack(spacing: 5) {
+                        Text("\(totalUsed) / \(limitText) credits")
+                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+
+                        if subscriptionService.creditLimit > 0 {
+                            Text("\(Int(subscriptionService.usagePercent * 100))%")
+                                .font(.system(size: 9.5, weight: .bold))
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1.5)
+                                .background(usageColor.opacity(0.18))
+                                .foregroundColor(usageColor)
+                                .clipShape(Capsule())
+                        }
                     }
                 }
-                .foregroundStyle(.secondary)
+
+                // Progress Bar with Gradient and Glow
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        RoundedRectangle(cornerRadius: 4)
+                            .fill(Color.primary.opacity(0.08))
+                            .frame(height: 7)
+
+                        RoundedRectangle(cornerRadius: 4)
+                            .fill(
+                                LinearGradient(
+                                    colors: usageGradientColors,
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                            .frame(width: max(4, geo.size.width * min(max(subscriptionService.usagePercent, 0), 1)), height: 7)
+                            .animation(.easeInOut(duration: 0.4), value: subscriptionService.usagePercent)
+                    }
+                }
+                .frame(height: 7)
+
+                // Mini Stat Chips
+                HStack(spacing: 12) {
+                    let totalUsedForRemaining = Int(subscriptionService.creditsUsed + subscriptionService.pendingLocalCredits)
+                    let remaining = subscriptionService.creditLimit == -1
+                        ? "Unlimited"
+                        : estimatedTimeRemaining(
+                            credits: max(0, subscriptionService.creditLimit - totalUsedForRemaining)
+                          )
+
+                    HStack(spacing: 4) {
+                        Image(systemName: "hourglass")
+                            .font(.system(size: 9))
+                            .foregroundColor(.secondary)
+                        Text("≈ \(remaining) remaining")
+                            .font(.system(size: 10.5, weight: .medium))
+                    }
+                    .foregroundStyle(.secondary)
+
+                    HStack(spacing: 4) {
+                        Image(systemName: "bolt.fill")
+                            .font(.system(size: 9))
+                            .foregroundColor(.brandOrange)
+                        Text("\(subscriptionService.usageSummary?.total_requests ?? 0) requests this period")
+                            .font(.system(size: 10.5, weight: .medium))
+                    }
+                    .foregroundStyle(.secondary)
+
+                    if subscriptionService.packCreditsAvailable > 0 {
+                        HStack(spacing: 4) {
+                            Image(systemName: "sparkles")
+                                .font(.system(size: 9))
+                            Text("+\(Int(subscriptionService.packCreditsAvailable)) boost credits")
+                                .font(.system(size: 10.5, weight: .bold))
+                        }
+                        .foregroundColor(.brandOrange)
+                    }
+
+                    Spacer()
+                }
+                .padding(.top, 1)
             }
         }
-        .padding(16)
+        .padding(14)
         .background(
-            RoundedRectangle(cornerRadius: 14)
-                .fill(.ultraThinMaterial.opacity(0.3))
+            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                .fill(Color.adaptiveBackground)
                 .overlay(
-                    RoundedRectangle(cornerRadius: 14)
-                        .stroke(Color.white.opacity(0.08), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 13, style: .continuous)
+                        .stroke(Color.adaptiveStroke, lineWidth: 1)
                 )
         )
+    }
+
+    private var tierIconName: String {
+        switch subscriptionService.planId {
+        case "starter": return "bolt.fill"
+        case "pro": return "star.fill"
+        case "unlimited": return "crown.fill"
+        default: return "person.fill"
+        }
+    }
+
+    private var tierAccentColor: Color {
+        switch subscriptionService.planId {
+        case "starter": return .blue
+        case "pro": return .purple
+        case "unlimited": return Color(red: 0.95, green: 0.75, blue: 0.25)
+        default: return .secondary
+        }
     }
 
     private var planBadge: some View {
@@ -266,25 +413,25 @@ struct SubscriptionView: View {
             switch subscriptionService.planId {
             case "starter":
                 Text("STARTER")
-                    .font(.system(size: 9, weight: .bold))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
+                    .font(.system(size: 8, weight: .bold))
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
                     .background(Color.blue.opacity(0.2))
                     .foregroundColor(.blue)
                     .clipShape(Capsule())
             case "pro":
                 Text("PRO")
-                    .font(.system(size: 9, weight: .bold))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
+                    .font(.system(size: 8, weight: .bold))
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
                     .background(Color.purple)
                     .foregroundColor(.white)
                     .clipShape(Capsule())
             case "unlimited":
                 Text("PREMIUM")
-                    .font(.system(size: 9, weight: .bold))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
+                    .font(.system(size: 8, weight: .bold))
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
                     .background(LinearGradient(colors: [Color(red: 0.85, green: 0.65, blue: 0.15), Color(red: 0.95, green: 0.75, blue: 0.25)], startPoint: .leading, endPoint: .trailing))
                     .foregroundColor(.white)
                     .clipShape(Capsule())
@@ -292,87 +439,6 @@ struct SubscriptionView: View {
                 EmptyView()
             }
         }
-    }
-
-    // MARK: - Usage Section
-
-    private var usageSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Usage This Period")
-                .font(.system(size: 13, weight: .semibold))
-
-            // Credits usage bar
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Text("Credits Used")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    let totalUsed = Int(subscriptionService.creditsUsed + subscriptionService.pendingLocalCredits)
-                    if subscriptionService.creditLimit == -1 {
-                        Text("\(totalUsed) / ∞ credits")
-                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                    } else {
-                        Text("\(totalUsed) / \(subscriptionService.creditLimit) credits")
-                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                    }
-                }
-
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        RoundedRectangle(cornerRadius: 4)
-                            .fill(Color.white.opacity(0.08))
-                            .frame(height: 8)
-
-                        RoundedRectangle(cornerRadius: 4)
-                            .fill(usageColor)
-                            .frame(width: max(4, geo.size.width * min(max(subscriptionService.usagePercent, 0), 1)), height: 8)
-                            .animation(.easeInOut(duration: 0.5), value: subscriptionService.usagePercent)
-                    }
-                }
-                .frame(height: 8)
-
-                // Estimated time remaining
-                let totalUsedForRemaining = Int(subscriptionService.creditsUsed + subscriptionService.pendingLocalCredits)
-                let remaining = subscriptionService.creditLimit == -1
-                    ? "Unlimited"
-                    : estimatedTimeRemaining(
-                        credits: max(0, subscriptionService.creditLimit - totalUsedForRemaining)
-                      )
-                Text("Estimated time remaining: \(remaining)")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.tertiary)
-            }
-
-            // Request count
-            HStack {
-                Image(systemName: "bolt.fill")
-                    .font(.system(size: 10))
-                    .foregroundColor(.yellow)
-                Text("\(subscriptionService.usageSummary?.total_requests ?? 0) requests this period")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .padding(14)
-        .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(.ultraThinMaterial.opacity(0.2))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12)
-                        .stroke(Color.white.opacity(0.06), lineWidth: 1)
-                )
-        )
-    }
-
-    private func estimatedTimeRemaining(credits: Int) -> String {
-        let minutes = Int(Double(credits) / AppConfig.estimatedMixedCreditsPerMinute)
-        if minutes >= 60 {
-            let h = minutes / 60
-            let m = minutes % 60
-            return m > 0 ? "\(h)h \(m)m" : "\(h)h"
-        }
-        return "\(minutes) min"
     }
 
     private var usageColor: Color {
@@ -385,216 +451,316 @@ struct SubscriptionView: View {
         }
     }
 
-    // MARK: - Plan Comparison
+    private var usageGradientColors: [Color] {
+        if subscriptionService.usagePercent > 0.9 {
+            return [Color.red, Color.orange]
+        } else if subscriptionService.usagePercent > 0.7 {
+            return [Color.brandOrange, Color.yellow]
+        } else {
+            return [Color.green, Color(red: 0.3, green: 0.85, blue: 0.5)]
+        }
+    }
 
-    private var planComparisonSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+    // MARK: - Plan Comparison (2-Column Grid)
+
+    private var planGridSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("Available Plans")
                     .font(.system(size: 13, weight: .semibold))
 
                 Spacer()
 
-                // Monthly / Annual toggle
+                // Animated Monthly / Annual Segmented Toggle
                 HStack(spacing: 0) {
-                    Button(action: { isAnnualBilling = false }) {
+                    Button(action: {
+                        withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
+                            isAnnualBilling = false
+                        }
+                    }) {
                         Text("Monthly")
-                            .font(.system(size: 10, weight: .semibold))
+                            .font(.system(size: 10, weight: .bold))
                             .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(isAnnualBilling ? Color.clear : Color.white.opacity(0.12))
-                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                            .padding(.vertical, 4.5)
+                            .background(
+                                Group {
+                                    if !isAnnualBilling {
+                                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                            .fill(Color.adaptiveHighlight)
+                                            .matchedGeometryEffect(id: "billingPill", in: billingNamespace)
+                                    }
+                                }
+                            )
                     }
                     .buttonStyle(.plain)
 
-                    Button(action: { isAnnualBilling = true }) {
+                    Button(action: {
+                        withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
+                            isAnnualBilling = true
+                        }
+                    }) {
                         HStack(spacing: 3) {
                             Text("Annual")
-                                .font(.system(size: 10, weight: .semibold))
+                                .font(.system(size: 10, weight: .bold))
                             Text("Save 16%")
-                                .font(.system(size: 9, weight: .bold))
+                                .font(.system(size: 8.5, weight: .bold))
                                 .foregroundColor(.green)
                         }
                         .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(isAnnualBilling ? Color.white.opacity(0.12) : Color.clear)
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .padding(.vertical, 4.5)
+                        .background(
+                            Group {
+                                if isAnnualBilling {
+                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                        .fill(Color.adaptiveHighlight)
+                                        .matchedGeometryEffect(id: "billingPill", in: billingNamespace)
+                                }
+                            }
+                        )
                     }
                     .buttonStyle(.plain)
                 }
-                .background(Color.white.opacity(0.04))
-                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .background(Color.adaptiveHighlight)
+                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .stroke(Color.adaptiveStroke, lineWidth: 0.8)
+                )
             }
 
-            ForEach(subscriptionService.allPlans, id: \.id) { plan in
-                planCard(plan)
+            // 2-Column Grid
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                ForEach(subscriptionService.allPlans, id: \.id) { plan in
+                    planGridCard(plan)
+                }
             }
         }
     }
 
-    private func planCard(_ plan: PlanRow) -> some View {
+    private func planGridCard(_ plan: PlanRow) -> some View {
         let isCurrent = plan.id == subscriptionService.planId
         let canUpgrade = plan.sort_order > (subscriptionService.currentPlan?.sort_order ?? 0)
+        let isHovered = hoveredCardId == plan.id
 
-        return HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(plan.name)
-                        .font(.system(size: 14, weight: .semibold))
+        return VStack(alignment: .leading, spacing: 8) {
+            // Header: Name + Badges
+            HStack(spacing: 5) {
+                Text(plan.name)
+                    .font(.system(size: 14, weight: .bold))
 
-                    if isCurrent {
+                Spacer()
+
+                if isCurrent {
+                    HStack(spacing: 2) {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 7.5, weight: .bold))
                         Text("CURRENT")
-                            .font(.system(size: 8, weight: .bold))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Color.green.opacity(0.2))
-                            .foregroundColor(.green)
-                            .clipShape(Capsule())
+                            .font(.system(size: 7.5, weight: .bold))
                     }
-
-                    if plan.id == "pro" {
-                        Text("POPULAR")
-                            .font(.system(size: 8, weight: .bold))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Color.purple)
-                            .foregroundColor(.white)
-                            .clipShape(Capsule())
-                    }
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Color.green.opacity(0.2))
+                    .foregroundColor(.green)
+                    .clipShape(Capsule())
+                } else if plan.id == "pro" {
+                    Text("POPULAR")
+                        .font(.system(size: 7.5, weight: .bold))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color.purple)
+                        .foregroundColor(.white)
+                        .clipShape(Capsule())
+                } else if plan.id == "unlimited" {
+                    Text("BEST VALUE")
+                        .font(.system(size: 7.5, weight: .bold))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color.brandOrange)
+                        .foregroundColor(.black)
+                        .clipShape(Capsule())
                 }
-
-                Text(planDescription(plan))
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
             }
 
-            Spacer()
-
-            VStack(alignment: .trailing, spacing: 4) {
+            // Price Display
+            VStack(alignment: .leading, spacing: 1) {
                 if isAnnualBilling && plan.price_usd_cents > 0 {
-                    Text(subscriptionService.formatAnnualMonthlyPrice(usdCents: plan.price_usd_cents, bdtCents: plan.price_bdt_cents))
-                        .font(.system(size: 16, weight: .bold))
-                    Text("/mo billed annually")
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
-                    Text(subscriptionService.formatAnnualPrice(usdCents: plan.price_usd_cents, bdtCents: plan.price_bdt_cents) + "/yr")
-                        .font(.system(size: 9))
-                        .foregroundStyle(.tertiary)
-                } else {
-                    Text(subscriptionService.formatPrice(usdCents: plan.price_usd_cents, bdtCents: plan.price_bdt_cents))
-                        .font(.system(size: 16, weight: .bold))
-                    if plan.price_usd_cents > 0 {
-                        Text("/month")
+                    HStack(alignment: .firstTextBaseline, spacing: 3) {
+                        Text(subscriptionService.formatAnnualMonthlyPrice(usdCents: plan.price_usd_cents, bdtCents: plan.price_bdt_cents))
+                            .font(.system(size: 15, weight: .bold, design: .rounded))
+                        Text("/mo")
                             .font(.system(size: 10))
                             .foregroundStyle(.secondary)
                     }
-                }
-
-                if !isCurrent {
-                    Button(action: { 
-                        if auth.isAuthenticated {
-                            upgradeAction(plan) 
-                        } else {
-                            (NSApp.delegate as? AppDelegate)?.showAuthGate()
+                    Text(subscriptionService.formatAnnualPrice(usdCents: plan.price_usd_cents, bdtCents: plan.price_bdt_cents) + "/yr billed annually")
+                        .font(.system(size: 8.5))
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                } else {
+                    HStack(alignment: .firstTextBaseline, spacing: 3) {
+                        Text(subscriptionService.formatPrice(usdCents: plan.price_usd_cents, bdtCents: plan.price_bdt_cents))
+                            .font(.system(size: 15, weight: .bold, design: .rounded))
+                        if plan.price_usd_cents > 0 {
+                            Text("/mo")
+                                .font(.system(size: 10))
+                                .foregroundStyle(.secondary)
                         }
-                    }) {
-                        HStack(spacing: 4) {
-                            if upgradingPlanId == plan.id {
-                                ProgressView()
-                                    .controlSize(.mini)
-                                    .scaleEffect(0.6)
-                                Text("Opening checkout…")
-                            } else {
-                                Text(auth.isAuthenticated ? "Upgrade" : "Get Started")
-                            }
-                        }
-                        .font(.system(size: 11, weight: .semibold))
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 5)
-                        .background(canUpgrade ? Color.brandOrange : Color.white.opacity(0.12))
-                        .foregroundColor(canUpgrade ? .black : .primary)
-                        .clipShape(Capsule())
                     }
-                    .buttonStyle(.plain)
-                    .disabled(upgradingPlanId != nil)
                 }
             }
+
+            // Compact Features List
+            VStack(alignment: .leading, spacing: 3.5) {
+                let regionalCreditLimit = subscriptionService.isBangladeshi
+                    ? (plan.credit_limit_bdt ?? plan.credit_limit)
+                    : plan.credit_limit
+
+                HStack(spacing: 4) {
+                    Image(systemName: "bolt.fill")
+                        .font(.system(size: 8))
+                        .foregroundColor(.brandOrange)
+                    if regionalCreditLimit == -1 {
+                        Text("Unlimited credits")
+                            .font(.system(size: 10, weight: .medium))
+                    } else {
+                        let mins = Int(Double(regionalCreditLimit) / AppConfig.estimatedMixedCreditsPerMinute)
+                        let timeStr = mins >= 60 ? "≈ \(mins / 60)h" : "≈ \(mins)m"
+                        Text("\(regionalCreditLimit) cr/mo (\(timeStr))")
+                            .font(.system(size: 10, weight: .medium))
+                    }
+                }
+                .foregroundStyle(.secondary)
+
+                HStack(spacing: 4) {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 8))
+                        .foregroundColor(.secondary)
+                    let models = plan.allowed_models.count > 4 ? "All AI models" : "\(plan.allowed_models.count) model\(plan.allowed_models.count == 1 ? "" : "s")"
+                    Text(models)
+                        .font(.system(size: 10, weight: .medium))
+                }
+                .foregroundStyle(.secondary)
+            }
+
+            Spacer(minLength: 4)
+
+            // Action Button
+            if isCurrent {
+                HStack(spacing: 4) {
+                    Spacer()
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 10))
+                        .foregroundColor(.green)
+                    Text("Active Plan")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundColor(.secondary)
+                    Spacer()
+                }
+                .padding(.vertical, 5.5)
+                .background(Color.primary.opacity(0.05))
+                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            } else {
+                Button(action: {
+                    if auth.isAuthenticated {
+                        upgradeAction(plan)
+                    } else {
+                        (NSApp.delegate as? AppDelegate)?.showAuthGate()
+                    }
+                }) {
+                    HStack(spacing: 4) {
+                        Spacer()
+                        if upgradingPlanId == plan.id {
+                            ProgressView()
+                                .controlSize(.mini)
+                                .scaleEffect(0.6)
+                            Text("Opening…")
+                        } else {
+                            Text(auth.isAuthenticated ? (canUpgrade ? "Upgrade" : "Switch") : "Get Started")
+                        }
+                        Spacer()
+                    }
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .padding(.vertical, 5.5)
+                    .background(canUpgrade ? Color.brandOrange : Color.adaptiveHighlight)
+                    .foregroundColor(canUpgrade ? .black : .primary)
+                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .shadow(color: canUpgrade ? Color.brandOrange.opacity(0.2) : .clear, radius: 4, x: 0, y: 1)
+                }
+                .buttonStyle(.plain)
+                .disabled(upgradingPlanId != nil)
+            }
         }
-        .padding(12)
+        .padding(11)
+        .frame(minHeight: 135)
         .background(
-            RoundedRectangle(cornerRadius: 10)
-                .fill(isCurrent ? Color.white.opacity(0.06) : Color.clear)
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .fill(isCurrent ? Color.purple.opacity(0.08) : Color.adaptiveBackground)
                 .overlay(
-                    RoundedRectangle(cornerRadius: 10)
-                        .stroke(isCurrent ? Color.purple.opacity(0.3) : Color.white.opacity(0.06), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .stroke(
+                            isCurrent
+                                ? Color.purple.opacity(0.45)
+                                : (isHovered ? Color.brandOrange.opacity(0.4) : Color.adaptiveStroke),
+                            lineWidth: isCurrent || isHovered ? 1.2 : 0.8
+                        )
                 )
         )
-    }
-
-    private func planDescription(_ plan: PlanRow) -> String {
-        let credits: String
-        let regionalCreditLimit = subscriptionService.isBangladeshi
-            ? (plan.credit_limit_bdt ?? plan.credit_limit)
-            : plan.credit_limit
-        if regionalCreditLimit == -1 {
-            credits = "Unlimited credits"
-        } else {
-            // Includes STT, generated answers, occasional vision, reports, and retries.
-            let mins = Int(Double(regionalCreditLimit) / AppConfig.estimatedMixedCreditsPerMinute)
-            let timeStr = mins >= 60 ? "≈ \(mins / 60)h" : "≈ \(mins) min"
-            credits = "\(regionalCreditLimit) credits/mo (estimated \(timeStr))"
+        .onHover { hovering in
+            hoveredCardId = hovering ? plan.id : nil
         }
-        let models = plan.allowed_models.count > 4 ? "All models" : "\(plan.allowed_models.count) model\(plan.allowed_models.count == 1 ? "" : "s")"
-        return "\(credits) • \(models)"
     }
 
-    // MARK: - Credit Packs
+    // MARK: - Credit Boosts (3-Column Grid)
 
-    private var creditPackSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+    private var creditBoostsSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 5) {
                     Text("Credit Boosts")
                         .font(.system(size: 13, weight: .semibold))
-                    Text("Non-expiring credits used after your monthly allowance")
+                    Text("• Non-expiring backup credits")
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(.secondary)
                 }
+
                 Spacer()
+
                 if subscriptionService.packCreditsAvailable > 0 {
-                    Text("\(Int(subscriptionService.packCreditsAvailable)) available")
-                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                    Text("\(Int(subscriptionService.packCreditsAvailable)) active")
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
                         .foregroundColor(.brandOrange)
                 }
             }
 
-            ForEach(subscriptionService.creditPacks) { pack in
-                creditPackCard(pack)
+            // 3-Column Grid
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+                ForEach(subscriptionService.creditPacks) { pack in
+                    creditPackMiniCard(pack)
+                }
             }
 
+            // Footnote
             if subscriptionService.isBangladeshi {
-                Label("Prices are ready; purchases open when the local payment provider is connected.", systemImage: "info.circle")
-                    .font(.system(size: 10, weight: .medium))
+                Label("Prices ready; purchases open when local payment is live.", systemImage: "info.circle")
+                    .font(.system(size: 9.5, weight: .medium))
                     .foregroundStyle(.secondary)
             } else {
-                Text("Checkout is secured by Stripe. Promo codes apply to subscriptions only.")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.tertiary)
+                Label("Purchases are secured by Stripe. Credits never expire.", systemImage: "lock.shield.fill")
+                    .font(.system(size: 9.5, weight: .medium))
+                    .foregroundStyle(.secondary)
             }
         }
-        .padding(14)
+        .padding(12)
         .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(.ultraThinMaterial.opacity(0.2))
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color.adaptiveBackground)
                 .overlay(
-                    RoundedRectangle(cornerRadius: 12)
-                        .stroke(Color.white.opacity(0.06), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(Color.adaptiveStroke, lineWidth: 1)
                 )
         )
     }
 
-    private func creditPackCard(_ pack: CreditPackRow) -> some View {
+    private func creditPackMiniCard(_ pack: CreditPackRow) -> some View {
         let regionalCredits = subscriptionService.isBangladeshi ? pack.credits_bdt : pack.credits
         let regionalPrice = subscriptionService.formatPrice(
             usdCents: pack.price_usd_cents,
@@ -603,101 +769,268 @@ struct SubscriptionView: View {
         let estimatedMinutes = max(1, Int(Double(regionalCredits) / AppConfig.estimatedMixedCreditsPerMinute))
         let localPaymentPending = subscriptionService.isBangladeshi
 
-        return HStack(spacing: 12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 9)
-                    .fill(Color.brandOrange.opacity(0.12))
-                    .frame(width: 36, height: 36)
-                Image(systemName: "bolt.fill")
-                    .font(.system(size: 14))
-                    .foregroundColor(.brandOrange)
-            }
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(pack.name)
-                    .font(.system(size: 13, weight: .semibold))
-                Text("\(regionalCredits) credits · estimated \(estimatedMinutes) min")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.secondary)
-            }
-
-            Spacer()
-
-            VStack(alignment: .trailing, spacing: 4) {
-                Text(regionalPrice)
-                    .font(.system(size: 13, weight: .bold))
-                Button {
-                    buyCreditPack(pack)
-                } label: {
-                    HStack(spacing: 4) {
-                        if buyingPackId == pack.id {
-                            ProgressView().controlSize(.mini).scaleEffect(0.6)
-                        }
-                        Text(localPaymentPending ? "Coming soon" : "Buy")
-                    }
-                    .font(.system(size: 10, weight: .semibold))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(localPaymentPending ? Color.white.opacity(0.08) : Color.brandOrange)
-                    .foregroundColor(localPaymentPending ? .secondary : .black)
-                    .clipShape(Capsule())
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 5) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(Color.brandOrange.opacity(0.15))
+                        .frame(width: 22, height: 22)
+                    Image(systemName: "bolt.fill")
+                        .font(.system(size: 10))
+                        .foregroundColor(.brandOrange)
                 }
-                .buttonStyle(.plain)
-                .disabled(localPaymentPending || buyingPackId != nil)
-                .help(localPaymentPending ? "Local payments are not connected yet" : "Buy non-expiring credits with Stripe")
+
+                Text(pack.name)
+                    .font(.system(size: 12, weight: .bold))
+
+                Spacer()
             }
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text("\(regionalCredits) cr (≈ \(estimatedMinutes)m)")
+                    .font(.system(size: 9.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+
+                Text(regionalPrice)
+                    .font(.system(size: 12, weight: .bold, design: .rounded))
+            }
+
+            Button {
+                buyCreditPack(pack)
+            } label: {
+                HStack(spacing: 3) {
+                    Spacer()
+                    if buyingPackId == pack.id {
+                        ProgressView().controlSize(.mini).scaleEffect(0.5)
+                    }
+                    Text(localPaymentPending ? "Coming soon" : "Buy")
+                    Spacer()
+                }
+                .font(.system(size: 9.5, weight: .semibold))
+                .padding(.vertical, 4)
+                .background(localPaymentPending ? Color.adaptiveHighlight : Color.brandOrange)
+                .foregroundColor(localPaymentPending ? .secondary : .black)
+                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .disabled(localPaymentPending || buyingPackId != nil)
+            .help(localPaymentPending ? "Local payments are not connected yet" : "Buy non-expiring credits with Stripe")
         }
-        .padding(10)
-        .background(Color.white.opacity(0.025))
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .padding(8)
+        .background(Color.adaptiveHighlight)
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .stroke(Color.adaptiveStroke, lineWidth: 0.8)
+        )
     }
 
-    // MARK: - Promo Code
+    // MARK: - Promo Code Section
 
     private var promoCodeSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Promo Code")
-                .font(.system(size: 13, weight: .semibold))
-
+        VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                TextField("Enter promo code", text: $promoCode)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 13))
-                    .padding(8)
-                    .background(Color.white.opacity(0.06))
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                    .onChange(of: promoCode) {
-                        // Clear validation when user edits the code
-                        promoIsValid = nil
-                        promoMessage = nil
+                HStack(spacing: 8) {
+                    Image(systemName: "tag.fill")
+                        .font(.system(size: 11))
+                        .foregroundColor(.brandOrange)
+
+                    TextField("Enter promo code", text: $promoCode)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 12))
+                        .onChange(of: promoCode) {
+                            promoIsValid = nil
+                            promoMessage = nil
+                        }
+
+                    if !promoCode.isEmpty {
+                        Button {
+                            promoCode = ""
+                            promoIsValid = nil
+                            promoMessage = nil
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 11))
+                                .foregroundColor(.secondary)
+                        }
+                        .buttonStyle(.plain)
                     }
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .background(Color.primary.opacity(0.04))
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .stroke(Color.adaptiveStroke, lineWidth: 0.8)
+                )
 
                 Button(action: checkPromo) {
-                    Text(isCheckingPromo ? "..." : "Apply")
-                        .font(.system(size: 12, weight: .semibold))
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .background(Color.brandOrange)
-                        .foregroundColor(.black)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                    HStack(spacing: 4) {
+                        if isCheckingPromo {
+                            ProgressView().controlSize(.mini).scaleEffect(0.55)
+                        }
+                        Text(isCheckingPromo ? "Checking…" : "Apply")
+                    }
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 7)
+                    .background(
+                        promoCode.trimmingCharacters(in: .whitespaces).isEmpty
+                            ? Color.primary.opacity(0.06)
+                            : Color.brandOrange
+                    )
+                    .foregroundColor(
+                        promoCode.trimmingCharacters(in: .whitespaces).isEmpty
+                            ? Color.secondary
+                            : Color.black
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 }
                 .buttonStyle(.plain)
-                .disabled(promoCode.isEmpty || isCheckingPromo)
+                .disabled(promoCode.trimmingCharacters(in: .whitespaces).isEmpty || isCheckingPromo)
             }
 
             if let message = promoMessage {
-                Text(message)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(promoIsValid == true ? .green : .red)
+                HStack(spacing: 4) {
+                    Image(systemName: promoIsValid == true ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                        .font(.system(size: 10))
+                    Text(message)
+                        .font(.system(size: 11, weight: .medium))
+                }
+                .foregroundColor(promoIsValid == true ? .green : .red)
+                .padding(.horizontal, 4)
+                .transition(.opacity)
             }
         }
-        .padding(14)
+        .padding(10)
         .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(.ultraThinMaterial.opacity(0.2))
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .fill(Color.adaptiveBackground)
                 .overlay(
-                    RoundedRectangle(cornerRadius: 12)
-                        .stroke(Color.white.opacity(0.06), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .stroke(Color.adaptiveStroke, lineWidth: 1)
+                )
+        )
+    }
+
+    // MARK: - Account & Billing Management Section
+
+    private var accountAndBillingSection: some View {
+        VStack(spacing: 10) {
+            // Row 1: User Identity & Sign Out
+            HStack(spacing: 8) {
+                ZStack {
+                    Circle()
+                        .fill(Color.brandOrange.opacity(0.12))
+                        .frame(width: 28, height: 28)
+                    Image(systemName: "person.fill")
+                        .font(.system(size: 12))
+                        .foregroundColor(.brandOrange)
+                }
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Signed in as")
+                        .font(.system(size: 9.5, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    Text(auth.currentUser?.email ?? "—")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                }
+
+                Spacer()
+
+                Button(action: {
+                    Task { await auth.signOut() }
+                }) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "rectangle.portrait.and.arrow.right")
+                            .font(.system(size: 9.5))
+                        Text("Sign Out")
+                    }
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundColor(.red)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Color.red.opacity(0.1))
+                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+
+            Divider()
+                .opacity(0.35)
+
+            // Row 2: Manage Billing & Refresh Status (Generous 2-column action buttons)
+            HStack(spacing: 8) {
+                if !subscriptionService.isFreePlan {
+                    Button(action: openPortal) {
+                        HStack(spacing: 5) {
+                            Spacer()
+                            Image(systemName: "creditcard.fill")
+                                .font(.system(size: 10.5))
+                            Text("Manage Billing")
+                            Image(systemName: "arrow.up.right")
+                                .font(.system(size: 8.5))
+                            Spacer()
+                        }
+                        .font(.system(size: 11.5, weight: .medium))
+                        .padding(.vertical, 7)
+                        .background(Color.adaptiveHighlight)
+                        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .stroke(Color.adaptiveStroke, lineWidth: 0.8)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                Button(action: {
+                    isSyncing = true
+                    Task {
+                        let synced = await subscriptionService.syncSubscription()
+                        if !synced {
+                            await subscriptionService.refresh()
+                        }
+                        await MainActor.run { isSyncing = false }
+                    }
+                }) {
+                    HStack(spacing: 5) {
+                        Spacer()
+                        if isSyncing {
+                            ProgressView()
+                                .controlSize(.mini)
+                                .scaleEffect(0.6)
+                        } else {
+                            Image(systemName: "arrow.clockwise")
+                                .font(.system(size: 10.5))
+                        }
+                        Text(isSyncing ? "Syncing…" : "Refresh Status")
+                        Spacer()
+                    }
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(isSyncing ? .primary : .secondary)
+                    .padding(.vertical, 7)
+                    .background(Color.adaptiveHighlight)
+                    .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .stroke(Color.adaptiveStroke, lineWidth: 0.8)
+                    )
+                }
+                .buttonStyle(.plain)
+                .disabled(isSyncing)
+            }
+        }
+        .padding(12)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color.adaptiveBackground)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(Color.adaptiveStroke, lineWidth: 1)
                 )
         )
     }
@@ -707,139 +1040,46 @@ struct SubscriptionView: View {
     private var paymentFailureBanner: some View {
         HStack(spacing: 10) {
             Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 16))
+                .font(.system(size: 14))
                 .foregroundColor(.red)
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 1) {
                 Text("Payment Failed")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 12, weight: .semibold))
                     .foregroundColor(.red)
-                Text("Your subscription payment could not be processed. Please update your billing info to avoid service interruption.")
-                    .font(.system(size: 11, weight: .medium))
+                Text("Please update your billing info to avoid service interruption.")
+                    .font(.system(size: 10.5, weight: .medium))
                     .foregroundStyle(.secondary)
-                    .lineLimit(2)
             }
 
             Spacer()
 
             Button(action: openPortal) {
                 Text("Update")
-                    .font(.system(size: 11, weight: .semibold))
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
                     .background(Color.red)
                     .foregroundColor(.white)
                     .clipShape(Capsule())
             }
             .buttonStyle(.plain)
         }
-        .padding(12)
+        .padding(10)
         .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(Color.red.opacity(0.1))
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color.red.opacity(0.12))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 12)
-                        .stroke(Color.red.opacity(0.3), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(Color.red.opacity(0.35), lineWidth: 1)
                 )
         )
-    }
-
-    // MARK: - Billing
-
-    private var billingSection: some View {
-        VStack(spacing: 10) {
-            if !subscriptionService.isFreePlan {
-                Button(action: openPortal) {
-                    HStack {
-                        Image(systemName: "creditcard.fill")
-                        Text("Manage Billing")
-                        Spacer()
-                        Image(systemName: "arrow.up.right")
-                    }
-                    .font(.system(size: 13, weight: .medium))
-                    .padding(12)
-                    .background(Color.white.opacity(0.06))
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
-                }
-                .buttonStyle(.plain)
-            }
-
-            Button(action: {
-                isSyncing = true
-                Task {
-                    // Try to sync directly with Stripe first (self-healing)
-                    let synced = await subscriptionService.syncSubscription()
-                    
-                    // Fall back to fetching from DB if sync returned false
-                    // (either because they have no Stripe customer yet, or a network error)
-                    if !synced {
-                        await subscriptionService.refresh()
-                    }
-                    
-                    await MainActor.run { isSyncing = false }
-                }
-            }) {
-                HStack {
-                    if isSyncing {
-                        ProgressView()
-                            .controlSize(.small)
-                            .scaleEffect(0.7)
-                    } else {
-                        Image(systemName: "arrow.clockwise")
-                    }
-                    Text(isSyncing ? "Syncing with Stripe…" : "Refresh Subscription Status")
-                    Spacer()
-                }
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(isSyncing ? .primary : .secondary)
-                .padding(12)
-                .background(Color.white.opacity(0.03))
-                .clipShape(RoundedRectangle(cornerRadius: 10))
-            }
-            .buttonStyle(.plain)
-            .disabled(isSyncing)
-
-            // Account section — only show when signed in
-            if SupabaseService.shared.isAuthenticated {
-                Divider().opacity(0.3).padding(.vertical, 4)
-
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Signed in as")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(.secondary)
-                        Text(SupabaseService.shared.currentUser?.email ?? "—")
-                            .font(.system(size: 13, weight: .semibold))
-                            .lineLimit(1)
-                    }
-                    Spacer()
-                    Button(action: {
-                        Task { await SupabaseService.shared.signOut() }
-                    }) {
-                        HStack(spacing: 4) {
-                            Image(systemName: "rectangle.portrait.and.arrow.right")
-                            Text("Sign Out")
-                        }
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(.red)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(Color.red.opacity(0.1))
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
-                    }
-                    .buttonStyle(.plain)
-                }
-                .padding(12)
-                .background(Color.white.opacity(0.03))
-                .clipShape(RoundedRectangle(cornerRadius: 10))
-            }
-        }
     }
 
     // MARK: - Actions
 
     private func upgradeAction(_ plan: PlanRow) {
-        guard upgradingPlanId == nil else { return } // Debounce: ignore if already in-flight
+        guard upgradingPlanId == nil else { return }
         upgradingPlanId = plan.id
         Task {
             do {
@@ -908,7 +1148,7 @@ struct SubscriptionView: View {
                 await MainActor.run {
                     promoIsValid = result.is_valid
                     if result.is_valid {
-                        promoMessage = "✓ \(result.discount_percent ?? 0)% off your first subscription payment"
+                        promoMessage = "✓ \(result.discount_percent ?? 0)% off first payment"
                     } else {
                         promoMessage = result.error_message ?? "Invalid code"
                     }
@@ -938,6 +1178,16 @@ struct SubscriptionView: View {
     }
 
     // MARK: - Helpers
+
+    private func estimatedTimeRemaining(credits: Int) -> String {
+        let minutes = Int(Double(credits) / AppConfig.estimatedMixedCreditsPerMinute)
+        if minutes >= 60 {
+            let h = minutes / 60
+            let m = minutes % 60
+            return m > 0 ? "\(h)h \(m)m" : "\(h)h"
+        }
+        return "\(minutes) min"
+    }
 
     private func formattedDate(_ isoString: String) -> String {
         let formatter = ISO8601DateFormatter()

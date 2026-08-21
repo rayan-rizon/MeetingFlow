@@ -83,7 +83,7 @@ export function SiteFooter() {
   const year = new Date().getFullYear();
 
   return (
-    <footer className="relative isolate overflow-hidden border-t border-white/[0.08] bg-gradient-to-b from-[#090D14] via-[#06080D] to-[#030407] text-ink">
+    <footer className="relative isolate overflow-hidden border-t border-[#2b2722]/80 bg-gradient-to-b from-[#0a0907] via-[#060605] to-[#030302] text-ink">
       {/* ── Ambient lighting top seam ────────────────────────────────────── */}
       <div
         aria-hidden="true"

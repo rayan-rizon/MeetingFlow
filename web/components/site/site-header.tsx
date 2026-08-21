@@ -190,10 +190,10 @@ export function SiteHeader({
           style={{ borderRadius: "9999px" }}
           className={cn(
             "relative mx-auto flex h-(--nav-height) w-full max-w-5xl items-center justify-between gap-3 sm:gap-6 rounded-full px-3 sm:px-4 pointer-events-auto transition-all duration-300",
-            "after:pointer-events-none after:absolute after:inset-x-8 after:top-0 after:h-px after:bg-gradient-to-r after:from-transparent after:via-white/20 after:to-transparent",
+            "after:pointer-events-none after:absolute after:inset-x-8 after:top-0 after:h-px after:bg-gradient-to-r after:from-transparent after:via-[#ffd778]/15 after:to-transparent",
             scrolled
-              ? "border border-white/[0.12] bg-[#090D14]/85 shadow-[0_8px_32px_-4px_rgba(0,0,0,0.6),0_0_0_1px_rgba(255,255,255,0.06)] backdrop-blur-2xl"
-              : "border border-white/[0.08] bg-[#090D14]/50 shadow-[0_4px_20px_-2px_rgba(0,0,0,0.3)] backdrop-blur-xl hover:border-white/[0.12] hover:bg-[#090D14]/70",
+              ? "border border-[#221f19]/90 bg-[#0d0c0a]/92 shadow-[0_12px_36px_-4px_rgba(0,0,0,0.85),0_0_0_1px_rgba(255,194,0,0.04)] backdrop-blur-2xl"
+              : "border border-[#1a1813]/85 bg-[#0d0c0a]/70 shadow-[0_4px_24px_-2px_rgba(0,0,0,0.45)] backdrop-blur-xl hover:border-[#2a251d] hover:bg-[#0d0c0a]/85",
           )}
         >
           {/* Read progress bar at bottom of the capsule */}
@@ -362,7 +362,7 @@ export function SiteHeader({
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -12, scale: 0.97 }}
               transition={{ type: "spring", stiffness: 420, damping: 32 }}
-              className="fixed inset-x-3 top-[calc(var(--nav-height)+1rem)] z-50 mx-auto max-w-sm overflow-hidden rounded-3xl border border-white/[0.1] bg-[#090D14]/95 p-3.5 shadow-[0_24px_60px_-12px_rgba(0,0,0,0.9),0_0_0_1px_rgba(255,255,255,0.08)] backdrop-blur-2xl lg:hidden pointer-events-auto"
+              className="fixed inset-x-3 top-[calc(var(--nav-height)+1rem)] z-50 mx-auto max-w-sm overflow-hidden rounded-3xl border border-[#221f19]/90 bg-[#0d0c0a]/98 p-3.5 shadow-[0_24px_60px_-12px_rgba(0,0,0,0.95),0_0_0_1px_rgba(255,194,0,0.04)] backdrop-blur-2xl lg:hidden pointer-events-auto"
             >
               <nav aria-label="Mobile" className="flex flex-col gap-1">
                 {navItems.map((item, i) => {

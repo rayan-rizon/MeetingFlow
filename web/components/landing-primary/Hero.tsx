@@ -90,12 +90,25 @@ export function Hero() {
             <SectionBadge>Real-time meeting copilot</SectionBadge>
           </div>
 
-          <h1
-            className="animate-rise mt-7 max-w-4xl font-display text-[clamp(2.5rem,6.5vw,4.5rem)] leading-[1.05] font-extrabold tracking-[-0.035em] text-ink"
-            style={{ animationDelay: "140ms" }}
-          >
-            The answer arrives before the pause does
-          </h1>
+          <div className="relative mt-7">
+            {/* Ambient heading glow */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -inset-x-12 -inset-y-6 -z-10 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,194,0,0.14),transparent_65%)] blur-2xl"
+            />
+
+            <h1
+              className="animate-rise font-display text-[clamp(2.75rem,7vw,5.2rem)] leading-[0.98] font-extrabold tracking-[-0.04em]"
+              style={{ animationDelay: "140ms" }}
+            >
+              <span className="block bg-gradient-to-b from-[#ffffff] via-[#f7f3ee] to-[#c7bfb1] bg-clip-text text-transparent">
+                The answer arrives
+              </span>
+              <span className="block mt-1.5 bg-gradient-to-r from-[#ffeaa7] via-[#f6be3c] to-[#d49b29] bg-clip-text text-transparent drop-shadow-[0_4px_30px_rgba(255,194,0,0.22)]">
+                before the pause does
+              </span>
+            </h1>
+          </div>
 
           <p
             className="animate-rise mt-6 max-w-2xl text-[15px] leading-[1.7] text-ink-secondary md:text-[17px]"
@@ -159,24 +172,24 @@ export function Hero() {
         </div>
 
         {/* ── App replica ─────────────────────────────────────────────────
-            A rebuild of the desktop chrome rather than a screenshot: crisp at
-            any pixel density, and it inherits the site's own tokens. */}
+            A rebuild of the desktop chrome with rich motion design and live simulation */}
         <div
           className="animate-rise relative mx-auto mt-16 max-w-[1020px]"
           style={{ animationDelay: "460ms" }}
         >
+          {/* Ambient floor bloom */}
           <div
             aria-hidden="true"
-            className="absolute -bottom-10 left-1/2 h-32 w-3/4 -translate-x-1/2 rounded-full bg-brand-400/35 blur-[70px]"
+            className="mf-animate-subtle-pulse absolute -bottom-10 left-1/2 h-36 w-3/4 -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,194,0,0.3),transparent_70%)] blur-[80px]"
           />
 
           {/* Floating pill toolbar */}
-          <div className="relative z-10 mx-auto mb-4 flex w-fit max-w-full items-center gap-2 overflow-x-auto rounded-full border border-hairline bg-[rgb(26_24_22/0.92)] px-2.5 py-2 shadow-pop backdrop-blur-2xl">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-400">
+          <div className="relative z-10 mx-auto mb-4 flex w-fit max-w-full items-center gap-2 overflow-x-auto rounded-full border border-[#2b2722]/90 bg-[rgb(18_17_15/0.95)] px-2.5 py-2 shadow-[0_12px_36px_-4px_rgba(0,0,0,0.85),0_0_0_1px_rgba(255,194,0,0.06)] backdrop-blur-2xl">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-400 shadow-[0_0_14px_rgba(255,194,0,0.6)]">
               <AudioLines className="size-4 text-brand-fg" strokeWidth={2.75} />
             </span>
 
-            <span className="flex shrink-0 items-center gap-2.5 rounded-full bg-gradient-to-b from-brand-300 to-brand-400 py-2 pl-3 pr-5">
+            <span className="group/btn flex shrink-0 cursor-pointer items-center gap-2.5 rounded-full bg-gradient-to-b from-brand-300 to-brand-400 py-2 pl-3 pr-5 shadow-[0_0_14px_rgba(255,194,0,0.3)] transition-all duration-200 hover:scale-[1.02] hover:brightness-105 active:scale-[0.98]">
               <span className="flex size-5 items-center justify-center rounded-full bg-black/85">
                 <Play className="ml-px size-2 fill-white text-white" />
               </span>
@@ -185,7 +198,7 @@ export function Hero() {
               </span>
             </span>
 
-            <span className="hidden shrink-0 items-center gap-2.5 rounded-full border border-hairline-subtle bg-white/[0.05] px-3 py-2 sm:flex">
+            <span className="hidden shrink-0 cursor-pointer items-center gap-2.5 rounded-full border border-white/[0.06] bg-white/[0.04] px-3 py-2 transition-colors hover:border-white/[0.14] hover:bg-white/[0.08] sm:flex">
               <span className="flex size-5 items-center justify-center rounded-full bg-white/90">
                 <Plus className="size-[11px] text-surface-base" strokeWidth={3} />
               </span>
@@ -196,7 +209,7 @@ export function Hero() {
               </span>
             </span>
 
-            <span className="hidden shrink-0 items-center gap-2.5 rounded-full border border-hairline-subtle bg-white/[0.05] py-2 pl-3.5 pr-3 md:flex">
+            <span className="hidden shrink-0 cursor-pointer items-center gap-2.5 rounded-full border border-white/[0.06] bg-white/[0.04] py-2 pl-3.5 pr-3 transition-colors hover:border-white/[0.14] hover:bg-white/[0.08] md:flex">
               <span className="text-sm font-bold text-ink">Show/Hide</span>
               <span className="flex items-center gap-1">
                 <KeyChip>⌥</KeyChip>
@@ -204,7 +217,7 @@ export function Hero() {
               </span>
             </span>
 
-            <span className="hidden shrink-0 items-center gap-2 rounded-full border border-hairline-subtle bg-white/[0.05] px-3.5 py-2 lg:flex">
+            <span className="hidden shrink-0 cursor-pointer items-center gap-2 rounded-full border border-white/[0.06] bg-white/[0.04] px-3.5 py-2 transition-colors hover:border-white/[0.14] hover:bg-white/[0.08] lg:flex">
               <span className="flex size-5 items-center justify-center rounded-full bg-white/15">
                 <User className="size-[11px] text-ink" />
               </span>
@@ -212,19 +225,20 @@ export function Hero() {
               <ChevronDown className="size-3.5 text-ink-tertiary" />
             </span>
 
-            <Settings className="mx-1 hidden size-4 shrink-0 text-ink-tertiary sm:block" />
+            <Settings className="mx-1 hidden size-4 shrink-0 text-ink-tertiary transition-transform duration-300 hover:rotate-90 sm:block" />
             <ChevronRight className="mr-1 size-[15px] shrink-0 text-ink-tertiary" />
           </div>
 
           {/* Live overlay panel */}
-          <div className="relative overflow-hidden rounded-[20px] border border-hairline bg-[rgb(12_12_13/0.94)] shadow-pop backdrop-blur-2xl">
-            <div className="flex items-center justify-between border-b border-hairline-subtle px-5 py-3">
+          <div className="relative overflow-hidden rounded-[24px] border border-[#2b2722]/90 bg-[rgb(10_10_12/0.96)] shadow-[0_24px_70px_-15px_rgba(0,0,0,0.95),0_0_0_1px_rgba(255,194,0,0.06)] backdrop-blur-2xl">
+            {/* Top Chrome */}
+            <div className="flex items-center justify-between border-b border-white/[0.06] bg-white/[0.015] px-5 py-3.5">
               <div className="flex items-center gap-2.5">
                 <span className="relative flex size-2.5">
-                  <span className="absolute inline-flex size-full animate-ping rounded-full bg-ok opacity-60" />
-                  <span className="relative inline-flex size-2.5 rounded-full bg-ok" />
+                  <span className="absolute inline-flex size-full animate-ping rounded-full bg-ok opacity-75" />
+                  <span className="relative inline-flex size-2.5 rounded-full bg-ok shadow-[0_0_8px_rgba(52,211,153,0.9)]" />
                 </span>
-                <span className="text-sm font-semibold text-ink">
+                <span className="text-[13.5px] font-semibold text-ink">
                   Listening to meeting
                 </span>
               </div>
@@ -237,17 +251,19 @@ export function Hero() {
               </div>
             </div>
 
-            <div className="flex min-h-[330px] flex-col gap-4 p-5 md:flex-row">
-              {/* Transcript */}
+            <div className="flex min-h-[330px] flex-col gap-5 p-5 md:flex-row md:p-6">
+              {/* Transcript Column */}
               <div className="flex-1 space-y-4">
                 {[
                   {
                     text: "Can you walk me through your experience with system design?",
                     time: "1m ago",
+                    isRecent: false,
                   },
                   {
                     text: "How did you handle scalability challenges specifically?",
                     time: "13s ago",
+                    isRecent: true,
                   },
                 ].map((message) => (
                   <div
@@ -263,52 +279,74 @@ export function Hero() {
                         {message.time}
                       </span>
                     </span>
-                    <p className="max-w-[92%] rounded-2xl border border-info/20 bg-info/[0.06] px-4 py-3 text-sm leading-relaxed text-ink-secondary">
+                    <p
+                      className={`max-w-[92%] rounded-2xl border px-4 py-3 text-sm leading-relaxed transition-all duration-300 ${
+                        message.isRecent
+                          ? "border-info/35 bg-info/[0.08] text-ink shadow-[0_0_15px_rgba(56,189,248,0.06)]"
+                          : "border-white/[0.06] bg-white/[0.02] text-ink-secondary"
+                      }`}
+                    >
                       {message.text}
                     </p>
                   </div>
                 ))}
 
+                {/* Transcribing pulse */}
                 <div className="mt-3 flex items-center gap-2 pl-1">
-                  <span aria-hidden="true" className="flex gap-1">
+                  <span aria-hidden="true" className="flex gap-1.5">
                     {[0, 1, 2].map((i) => (
                       <span
                         key={i}
-                        className="size-1.5 rounded-full bg-brand-400"
+                        className="size-1.5 rounded-full bg-brand-400 shadow-[0_0_6px_rgba(255,194,0,0.8)]"
                         style={{
                           animation: `mf-hero-bounce 1.1s ease-in-out infinite ${i * 0.18}s`,
                         }}
                       />
                     ))}
                   </span>
-                  <span className="text-xs text-ink-faint">Transcribing…</span>
+                  <span className="font-mono text-xs text-brand-300">Transcribing…</span>
                 </div>
               </div>
 
-              {/* AI response */}
-              <div className="flex w-full flex-col rounded-2xl border border-hairline-subtle bg-surface-raised p-4 md:w-[46%]">
-                <div className="mb-3 flex items-center gap-2">
-                  <Sparkles className="size-3.5 text-brand-400" />
-                  <span className="font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-ink-tertiary">
-                    AI Response
+              {/* AI Response Stream Column */}
+              <div className="relative flex w-full flex-col overflow-hidden rounded-2xl border border-[#d49b29]/35 bg-gradient-to-b from-[#16141a]/95 via-[#0e0d11]/98 to-[#09090b] p-4.5 shadow-[0_8px_30px_rgba(0,0,0,0.7)] md:w-[48%]">
+                {/* Light passing shimmer */}
+                <div
+                  aria-hidden="true"
+                  className="mf-animate-beam pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#ffd778]/40 to-transparent"
+                />
+
+                <div className="mb-3 flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Sparkles className="size-3.5 text-brand-400 animate-spin" style={{ animationDuration: "6s" }} />
+                    <span className="font-mono text-[10.5px] font-bold uppercase tracking-[0.18em] text-brand-300">
+                      AI Response
+                    </span>
+                  </div>
+                  <span className="rounded bg-white/[0.04] border border-white/[0.06] px-2 py-0.5 font-mono text-[9px] text-[#a19d95]">
+                    Streaming Live
                   </span>
                 </div>
 
-                <div className="mb-3 rounded-xl border border-hairline-subtle bg-white/[0.03] px-3.5 py-2.5">
-                  <p className="text-xs leading-relaxed text-ink-tertiary">
-                    <span className="font-bold text-ink-secondary">Q:</span> How
+                {/* Context Question Box */}
+                <div className="mb-3 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3.5 py-2.5">
+                  <p className="text-xs leading-relaxed text-[#c5c0b8]">
+                    <span className="font-bold text-brand-300 font-mono">Q:</span> How
                     did you handle scalability challenges specifically?
                   </p>
                 </div>
 
-                <div className="flex-1 rounded-2xl border border-info/20 bg-info/[0.05] px-4 py-3.5">
-                  <p className="text-sm leading-relaxed text-ink-secondary">
+                {/* Generated Answer with Blinking Caret */}
+                <div className="flex-1 rounded-xl border border-[#d49b29]/20 bg-[#d49b29]/[0.04] p-3.5">
+                  <p className="text-[13.5px] leading-[1.65] text-[#ded9cf]">
                     At Acme Corp I designed a microservices architecture serving
-                    50M+ requests a day. Horizontal pod autoscaling and Redis
-                    caching absorbed 10× traffic spikes at 99.97% uptime.
+                    <strong className="text-ink font-semibold"> 50M+ requests a day</strong>. Horizontal pod autoscaling and Redis
+                    caching absorbed <strong className="text-[#ffd778] font-semibold">10× traffic spikes</strong> at <strong className="text-ok font-semibold">99.97% uptime</strong>.
+                    <span className="mf-caret ml-1 inline-block h-3.5 w-0.5 bg-brand-400 align-middle shadow-[0_0_8px_rgba(255,194,0,1)]" />
                   </p>
                 </div>
 
+                {/* Prompt Modifiers */}
                 <div className="mt-3.5 flex flex-wrap gap-2">
                   <ActionChip icon={AlignLeft} label="Elaborate" />
                   <ActionChip icon={Lightbulb} label="Give Example" />
@@ -318,19 +356,19 @@ export function Hero() {
             </div>
 
             {/* Status bar */}
-            <div className="flex items-center justify-between gap-3 border-t border-hairline-subtle bg-surface-sunken/90 px-5 py-2.5">
+            <div className="flex items-center justify-between gap-3 border-t border-white/[0.06] bg-[#070709] px-5 py-2.5">
               <div className="flex min-w-0 items-center gap-4">
                 <span className="flex shrink-0 items-center gap-1.5">
-                  <span aria-hidden="true" className="size-2 rounded-full bg-ok" />
-                  <span className="font-mono text-[11px] text-ink-tertiary">
+                  <span aria-hidden="true" className="size-2 rounded-full bg-ok shadow-[0_0_6px_rgba(52,211,153,0.8)]" />
+                  <span className="font-mono text-[11px] text-[#c5c0b8]">
                     Hybrid STT · on-device live text + cloud finals
                   </span>
                 </span>
-                <span className="hidden truncate font-mono text-[11px] text-ink-faint sm:block">
+                <span className="hidden truncate font-mono text-[11px] text-[#7a7771] sm:block">
                   Primary answer model · automatic fallback
                 </span>
               </div>
-              <span className="shrink-0 rounded-full border border-brand-400/25 bg-brand-400/[0.06] px-3 py-1 font-mono text-[11px] font-bold text-brand-300">
+              <span className="mf-animate-subtle-pulse shrink-0 rounded-full border border-brand-400/40 bg-brand-400/[0.1] px-3 py-1 font-mono text-[10.5px] font-bold text-brand-300 shadow-[0_0_12px_rgba(255,194,0,0.18)]">
                 Streaming
               </span>
             </div>
