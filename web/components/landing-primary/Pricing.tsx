@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { ArrowRight, Check } from "lucide-react";
+import { SectionBadge } from "./SectionBadge";
 import { ALL_PLAN_COPY, formatMoney } from "@/lib/plans";
 import { useRegionCurrency } from "@/lib/use-region-currency";
 import { cn } from "@/lib/utils";
@@ -26,15 +27,17 @@ export function Pricing() {
       <div className="mx-auto max-w-content">
         <div className="mf-enter flex flex-wrap items-end justify-between gap-4">
           <div className="max-w-2xl">
-            <p className="mf-eyebrow mf-eyebrow-rule">Pricing</p>
-            <h2 className="mt-4 font-display text-[clamp(1.9rem,4vw,2.75rem)] font-extrabold tracking-tight text-ink">
-              Start free, upgrade only if a week gets heavy
+            <SectionBadge className="mb-4">Pricing</SectionBadge>
+            <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.04] tracking-[-0.035em] text-[#f5f5f7]">
+              Start free, upgrade only{" "}
+              <span className="bg-gradient-to-r from-[#ffeaa7] via-[#f6be3c] to-[#d49b29] bg-clip-text text-transparent">
+                as you scale
+              </span>
             </h2>
-            <p className="mt-4 text-[15px] leading-relaxed text-ink-secondary">
-              Every tier — free included — carries the stealth overlay and live
+            <p className="mt-4 text-[15px] leading-relaxed text-[#98989f]">
+              Every tier &mdash; free included &mdash; carries the stealth overlay and live
               transcription. Nothing about being invisible sits behind an
-              upgrade. Allowances follow the real AI and audio cost of a
-              session, which is why the entry price is what it is.
+              upgrade.
             </p>
           </div>
         </div>

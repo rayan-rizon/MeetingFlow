@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, CheckCircle2, EyeOff, ShieldCheck, Sparkles, Zap } from "lucide-react";
+import { ArrowRight, CheckCircle2, EyeOff, Zap } from "lucide-react";
 import { AppleIcon, WindowsIcon } from "@/components/ui/platform-icons";
 import { getReleases } from "@/lib/downloads";
 
@@ -56,13 +56,13 @@ export function CTASection({
             </span>
 
             {/* Headline */}
-            <h2 className="font-display text-[clamp(1.85rem,4.2vw,2.75rem)] leading-[1.08] font-extrabold tracking-[-0.035em]">
+            <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.04] tracking-[-0.035em] text-[#f5f5f7]">
               {title ?? (
                 <>
-                  <span className="block bg-gradient-to-b from-[#ffffff] via-[#f7f3ee] to-[#c7bfb1] bg-clip-text text-transparent">
+                  <span className="block text-[#f5f5f7]">
                     Your next meeting is
                   </span>
-                  <span className="block mt-0.5 bg-gradient-to-r from-[#ffeaa7] via-[#f6be3c] to-[#d49b29] bg-clip-text text-transparent drop-shadow-[0_4px_24px_rgba(255,194,0,0.22)]">
+                  <span className="block mt-0.5 bg-gradient-to-r from-[#ffeaa7] via-[#f6be3c] to-[#d49b29] bg-clip-text text-transparent">
                     already on the calendar.
                   </span>
                 </>

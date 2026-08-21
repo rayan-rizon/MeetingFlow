@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowRight, CalendarRange, EyeOff, Wallet } from "lucide-react";
+import { SectionBadge } from "./SectionBadge";
 
 /**
  * The three sentences that decide whether a visitor keeps reading.
@@ -169,11 +170,14 @@ export function ValuePillars() {
       <div className="mx-auto max-w-content">
         <div className="mf-enter flex flex-col justify-between gap-6 md:flex-row md:items-end">
           <div className="max-w-2xl">
-            <p className="mf-eyebrow mf-eyebrow-rule">Why Meeting Flow</p>
-            <h2 className="mt-4 font-display text-[clamp(1.9rem,4vw,2.75rem)] font-extrabold tracking-tight text-ink">
-              Three reasons people switch
+            <SectionBadge className="mb-4">Why Meeting Flow</SectionBadge>
+            <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.04] tracking-[-0.035em] text-[#f5f5f7]">
+              Three reasons people{" "}
+              <span className="bg-gradient-to-r from-[#ffeaa7] via-[#f6be3c] to-[#d49b29] bg-clip-text text-transparent">
+                switch
+              </span>
             </h2>
-            <p className="mt-4 text-[15px] leading-relaxed text-ink-secondary">
+            <p className="mt-4 text-[15px] leading-relaxed text-[#98989f]">
               Same live answers as the interview copilots. Wider scope, no
               stealth paywall, and a fraction of the monthly bill.
             </p>

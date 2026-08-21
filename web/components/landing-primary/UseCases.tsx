@@ -1,325 +1,450 @@
+"use client";
+
+import { useState } from "react";
 import {
   Briefcase,
-  GraduationCap,
-  Handshake,
+  Check,
+  Code2,
+  FileText,
   Headphones,
+  Mic,
   Presentation,
+  Shield,
   Sparkles,
-  Users,
-  type LucideIcon,
+  TrendingUp,
 } from "lucide-react";
-
-/**
- * Use cases, led by a week of somebody's actual calendar.
- *
- * The positioning claim — "every meeting, not just interviews" — is a breadth
- * claim, and breadth is a shape before it is a sentence. So the section opens
- * with five days of meetings drawn as a schedule, every one of them a call
- * Meeting Flow sits in, with the interview as a single Thursday block rather
- * than the whole week. A reader who looks at nothing else has still seen the
- * argument.
- *
- * Under it, the six cases in a card grid, each carrying the exchange as the
- * overlay actually renders it: the question in the transcript's blue, the
- * drafted answer in brand amber.
- */
+import { SectionBadge } from "./SectionBadge";
+import {
+  GoogleMeetIcon,
+  TeamsIcon,
+  ZoomIcon,
+} from "@/components/ui/platform-icons";
 
 /* ────────────────────────────────────────────────────────────────────────────
-   The week
+   Realistic Scenarios Data
    ──────────────────────────────────────────────────────────────────────────── */
 
-type Block = {
-  label: string;
-  /** Grid row start (1 = 09:00) and how many 1-hour rows it spans. */
-  start: number;
-  span: number;
-  /** The interview gets the accent, to show it is one block among many. */
-  accent?: boolean;
-};
-
-const WEEK: { day: string; date: string; blocks: Block[] }[] = [
-  {
-    day: "Mon",
-    date: "11",
-    blocks: [
-      { label: "Standup", start: 1, span: 1 },
-      { label: "Discovery call", start: 3, span: 2 },
-    ],
-  },
-  {
-    day: "Tue",
-    date: "12",
-    blocks: [
-      { label: "Account review", start: 2, span: 2 },
-      { label: "1:1", start: 5, span: 1 },
-    ],
-  },
-  {
-    day: "Wed",
-    date: "13",
-    blocks: [
-      { label: "Investor call", start: 1, span: 2 },
-      { label: "Support escalation", start: 4, span: 1 },
-    ],
-  },
-  {
-    day: "Thu",
-    date: "14",
-    blocks: [
-      { label: "Final round", start: 2, span: 2, accent: true },
-      { label: "Team sync", start: 5, span: 1 },
-    ],
-  },
-  {
-    day: "Fri",
-    date: "15",
-    blocks: [
-      { label: "Renewal call", start: 1, span: 2 },
-      { label: "Training session", start: 4, span: 2 },
-    ],
-  },
-];
-
-const HOURS = ["09", "10", "11", "12", "13", "14"];
-
-function WeekGrid() {
-  return (
-    <div className="mf-lit relative overflow-hidden rounded-2xl border border-hairline-subtle bg-surface-raised p-4 md:p-5">
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-12 top-0 h-px bg-gradient-to-r from-transparent via-brand-400/35 to-transparent"
-      />
-
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-faint">
-          One week · every call assisted
-        </p>
-        <p className="flex items-center gap-3 font-mono text-[9.5px] uppercase tracking-[0.1em]">
-          <span className="flex items-center gap-1.5 text-ink-tertiary">
-            <span className="size-2 rounded-[3px] border border-hairline bg-white/[0.06]" />
-            Meetings
-          </span>
-          <span className="flex items-center gap-1.5 text-brand-300">
-            <span className="size-2 rounded-[3px] border border-brand-400/50 bg-brand-400/25" />
-            Interview
-          </span>
-        </p>
-      </div>
-
-      <div className="mt-4 flex gap-2 overflow-x-auto pb-1">
-        {/* Hour rail */}
-        <div
-          aria-hidden="true"
-          className="grid shrink-0 pt-7"
-          style={{ gridTemplateRows: `repeat(${HOURS.length}, 30px)` }}
-        >
-          {HOURS.map((hour) => (
-            <span
-              key={hour}
-              className="tabular pr-1 text-right font-mono text-[8.5px] leading-none text-ink-faint"
-            >
-              {hour}
-            </span>
-          ))}
-        </div>
-
-        {WEEK.map(({ day, date, blocks }) => (
-          <div key={day} className="min-w-[92px] flex-1">
-            <p className="flex items-baseline justify-center gap-1 pb-2 text-center">
-              <span className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-ink-tertiary">
-                {day}
-              </span>
-              <span className="tabular font-display text-[12px] font-bold text-ink-secondary">
-                {date}
-              </span>
-            </p>
-
-            <div
-              className="relative grid gap-px rounded-lg border border-hairline-subtle bg-hairline-subtle/60 p-px"
-              style={{ gridTemplateRows: `repeat(${HOURS.length}, 30px)` }}
-            >
-              {/* Empty hour cells behind the blocks, so a light day still
-                  reads as a day rather than as missing data. */}
-              {HOURS.map((hour) => (
-                <span key={hour} className="bg-surface-sunken/80" />
-              ))}
-
-              {blocks.map((block) => (
-                <span
-                  key={block.label}
-                  style={{
-                    gridRow: `${block.start} / span ${block.span}`,
-                    gridColumn: 1,
-                  }}
-                  className={`mf-grow z-10 m-px flex items-center justify-center rounded-[5px] border px-1.5 text-center text-[9.5px] font-medium leading-tight transition-colors duration-300 ${
-                    block.accent
-                      ? "border-brand-400/50 bg-brand-400/20 text-brand-200 shadow-[0_0_16px_-6px_rgb(255_194_0/0.8)]"
-                      : "border-hairline bg-white/[0.055] text-ink-secondary hover:border-brand-400/30 hover:bg-brand-400/[0.08]"
-                  }`}
-                >
-                  {block.label}
-                </span>
-              ))}
-            </div>
-          </div>
-        ))}
-      </div>
-
-      <p className="mt-4 flex items-center gap-2 border-t border-hairline-subtle pt-3.5 text-[12.5px] text-ink-tertiary">
-        <Sparkles className="size-3.5 shrink-0 text-brand-400" />
-        The interview copilots cover one block on Thursday. Meeting Flow covers
-        the week.
-      </p>
-    </div>
-  );
+interface ScenarioData {
+  id: string;
+  tabLabel: string;
+  badge: string;
+  title: string;
+  subtitle: string;
+  platform: "zoom" | "meet" | "teams";
+  meetingTitle: string;
+  meetingDuration: string;
+  speaker: {
+    name: string;
+    role: string;
+    initials: string;
+  };
+  question: string;
+  contextDoc: string;
+  contextNote: string;
+  talkingPoints: string[];
+  actionPills: string[];
 }
 
-/* ────────────────────────────────────────────────────────────────────────────
-   The six cases
-   ──────────────────────────────────────────────────────────────────────────── */
-
-type UseCase = {
-  icon: LucideIcon;
-  title: string;
-  tag: string;
-  prompt: string;
-  answer: string;
-};
-
-const CASES: UseCase[] = [
+const SCENARIOS: ScenarioData[] = [
   {
-    icon: Handshake,
-    title: "Sales & discovery calls",
-    tag: "Revenue",
-    prompt: "How is this different from what we already pay for?",
-    answer:
-      "Pulls the differentiator from the battlecard you loaded and frames it against the objection actually raised — not the one you rehearsed.",
+    id: "interview",
+    tabLabel: "Technical Interview",
+    badge: "Engineering & Architecture",
+    title: "System Design & Technical Interviews",
+    subtitle:
+      "Recalls your actual past system trade-offs, architecture decisions, and metrics rather than generic boilerplate.",
+    platform: "zoom",
+    meetingTitle: "Platform Lead — Final Round Interview",
+    meetingDuration: "28:14",
+    speaker: {
+      name: "Marcus Vance",
+      role: "Principal Infrastructure Engineer",
+      initials: "MV",
+    },
+    question:
+      "How did you approach dual-write consistency and zero-downtime cutover during your high-volume billing migration?",
+    contextDoc: "Staff_Engineer_Resume.pdf",
+    contextNote: "Cited from Northwind Platform Migration",
+    talkingPoints: [
+      "Implemented idempotent Kafka event consumers with shadow validation in staging before live switch.",
+      "Maintained zero downtime across 42M transactions using a dual-write sync with automated reconciliation.",
+      "Reduced settlement lag from 4 days to under 6 hours while adhering to strict financial auditability.",
+    ],
+    actionPills: ["Elaborate on Kafka Lag", "Quote Latency Benchmarks", "Rollback Strategy"],
   },
   {
-    icon: Headphones,
-    title: "Client & account reviews",
-    tag: "Retention",
-    prompt: "Can you explain why the migration slipped?",
-    answer:
-      "Turns the timeline you pasted in beforehand into a calm, specific explanation while the client is still mid-sentence.",
+    id: "sales",
+    tabLabel: "Sales Discovery",
+    badge: "Enterprise Revenue",
+    title: "Enterprise Discovery & Objection Handling",
+    subtitle:
+      "Surfaces SOC2 guarantees, competitor differentiators, and enterprise pricing models while the prospect is still speaking.",
+    platform: "zoom",
+    meetingTitle: "Enterprise Security Review — Acme Corp",
+    meetingDuration: "14:52",
+    speaker: {
+      name: "Elena Rostova",
+      role: "VP of Enterprise Infrastructure",
+      initials: "ER",
+    },
+    question:
+      "Our compliance team has strict policies. How do you guarantee our meeting audio and sensitive data are never used for AI training?",
+    contextDoc: "Enterprise_Security_Whitepaper.pdf",
+    contextNote: "Cited from SOC2 Type II & DPA",
+    talkingPoints: [
+      "Operates with a strict zero-retention architecture — audio is processed in memory and immediately discarded.",
+      "Optional on-device Whisper transcription ensures zero meeting audio ever leaves local hardware.",
+      "Enterprise agreements include an explicit non-training warranty and audited SOC2 Type II compliance.",
+    ],
+    actionPills: ["Send Security Whitepaper", "Explain On-Device Mode", "SOC2 Scope"],
   },
   {
-    icon: Briefcase,
-    title: "Job interviews",
-    tag: "Hiring",
-    prompt: "Tell me about a time you disagreed with your manager.",
-    answer:
-      "Finds the real project on your résumé, the trade-off you argued and how it landed. Your experience, not a STAR template.",
+    id: "client",
+    tabLabel: "Client Review",
+    badge: "Account Management",
+    title: "Executive SLA Reviews & Escalations",
+    subtitle:
+      "Turns complex post-mortems and delivery timelines into clear, calm explanations with exact dates and MTTR data.",
+    platform: "meet",
+    meetingTitle: "Q3 Operations & SLA Review",
+    meetingDuration: "36:40",
+    speaker: {
+      name: "David Sterling",
+      role: "Head of Technical Operations",
+      initials: "DS",
+    },
+    question:
+      "Can you walk us through why the reporting ingestion pipeline stalled last Tuesday and what safeguards were deployed?",
+    contextDoc: "Incident_PostMortem_Q3.md",
+    contextNote: "Cited from Incident #4928 Resolution",
+    talkingPoints: [
+      "Root cause was third-party webhook rate-limiting during the 09:30 UTC batch peak.",
+      "Engineers deployed dynamic backoff and multi-queue partitioning within 38 minutes (MTTR).",
+      "Permanent mitigation: automated circuit breaker and secondary failover ingestion stream added.",
+    ],
+    actionPills: ["Review 38m MTTR", "Circuit Breaker Spec", "Data Integrity Proof"],
   },
   {
-    icon: Presentation,
-    title: "Investor pitches",
-    tag: "Fundraising",
-    prompt: "What are your unit economics at scale?",
-    answer:
-      "Keeps your real numbers in front of you, so the answer stays consistent across every meeting that week.",
+    id: "investor",
+    tabLabel: "Investor Pitch",
+    badge: "Executive & Board",
+    title: "Investor Pitches & Board Meetings",
+    subtitle:
+      "Keeps your cohort retention, unit economics, and growth metrics right in front of you so numbers stay consistent across calls.",
+    platform: "teams",
+    meetingTitle: "Series B Due Diligence — Partner Sync",
+    meetingDuration: "42:10",
+    speaker: {
+      name: "Rachel Chen",
+      role: "General Partner, Horizon Ventures",
+      initials: "RC",
+    },
+    question:
+      "What are your unit economics at scale, and how does your customer acquisition cost trend as you move upmarket?",
+    contextDoc: "Financial_Model_Q3.xlsx",
+    contextNote: "Cited from Cohort Retention & Unit Economics",
+    talkingPoints: [
+      "Blended CAC is $1,240 with an average enterprise ACV of $18,500 across current cohorts.",
+      "Net Revenue Retention stands at 134%, driven by seat expansion across product and engineering teams.",
+      "LTV/CAC ratio expands from 4.2x to 7.8x in enterprise tiers due to sub-1% annual logo churn.",
+    ],
+    actionPills: ["Break Down 134% NRR", "Payback Period (5.2mo)", "Enterprise Cohorts"],
   },
   {
-    icon: Users,
-    title: "Standups & reviews",
-    tag: "Internal",
-    prompt: "Where did last sprint's estimate go wrong?",
-    answer:
-      "Reconstructs the week from the notes you fed it, so you answer with specifics instead of a vague apology.",
-  },
-  {
-    icon: GraduationCap,
-    title: "Lectures & training",
-    tag: "Learning",
-    prompt: "Any questions on the retention model before we move on?",
-    answer:
-      "Follows the session live and drafts the question worth asking, with the full transcript kept for afterwards.",
+    id: "architecture",
+    tabLabel: "Architecture Sync",
+    badge: "Engineering Lead",
+    title: "Architecture Reviews & RFC Standups",
+    subtitle:
+      "Pulls p99 latency targets, partition schemes, and query access patterns directly from your team design RFCs.",
+    platform: "zoom",
+    meetingTitle: "High-Throughput Ingestion RFC Review",
+    meetingDuration: "19:05",
+    speaker: {
+      name: "Tariq Mansour",
+      role: "Lead Infrastructure Architect",
+      initials: "TM",
+    },
+    question:
+      "Why are we choosing DynamoDB single-table design over PostgreSQL for this specific high-throughput event stream?",
+    contextDoc: "RFC_SingleTable_Architecture.md",
+    contextNote: "Cited from Section 3: Latency & Scaling Limits",
+    talkingPoints: [
+      "Guarantees predictable single-digit millisecond p99 latency under 80,000 writes/second peak load.",
+      "Eliminates relational join overhead and connection pool exhaustion on unbounded burst traffic.",
+      "Primary query patterns are pre-indexed by GSI partition keys matching our 4 core access workflows.",
+    ],
+    actionPills: ["p99 Latency SLA", "GSI Key Schema", "Cost Comparison"],
   },
 ];
 
+/* ────────────────────────────────────────────────────────────────────────────
+   UseCases Component
+   ──────────────────────────────────────────────────────────────────────────── */
+
 export function UseCases() {
+  const [activeId, setActiveId] = useState<string>("interview");
+
+  const current = SCENARIOS.find((s) => s.id === activeId) || SCENARIOS[0];
+
   return (
     <section
       id="use-cases"
-      className="relative isolate scroll-mt-24 overflow-hidden border-b border-hairline-subtle px-6 py-24 md:px-10"
+      className="mf-seam relative isolate scroll-mt-24 border-b border-white/[0.06] bg-[#07070a] px-6 py-24 md:px-10 lg:py-28"
     >
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
+      {/* Subtle ambient lighting */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
+        <div className="absolute top-1/3 left-1/2 -translate-x-1/2 size-[650px] rounded-full bg-[radial-gradient(circle,rgba(255,194,0,0.04),transparent_70%)] blur-3xl" />
         <div className="absolute inset-0 bg-lattice opacity-20" />
-        <div className="absolute -top-20 right-[10%] size-[480px] rounded-full bg-[radial-gradient(circle,rgb(212_155_41/0.08),transparent_70%)] blur-3xl" />
       </div>
 
       <div className="mx-auto max-w-content">
-        {/* ── Header ─────────────────────────────────────────────────────── */}
+        {/* ── Section Header ─────────────────────────────────────────────── */}
         <div className="mf-enter flex flex-col justify-between gap-6 md:flex-row md:items-end">
-          <div className="max-w-xl">
-            <p className="mf-eyebrow mf-eyebrow-rule">Use cases</p>
-            <h2 className="mt-4 font-display text-[clamp(1.9rem,4vw,2.75rem)] font-extrabold tracking-tight text-ink">
-              Every meeting where the pause costs you
+          <div className="max-w-2xl">
+            <SectionBadge className="mb-4">Use Cases</SectionBadge>
+
+            <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.04] tracking-[-0.035em] text-[#f5f5f7]">
+              Real-time intelligence for{" "}
+              <span className="bg-gradient-to-r from-[#ffeaa7] via-[#f6be3c] to-[#d49b29] bg-clip-text text-transparent">
+                every conversation
+              </span>
             </h2>
+            <p className="mt-4 text-[15px] leading-relaxed text-[#98989f]">
+              Other tools are designed solely for interview practice. Meeting Flow
+              assists you across discovery calls, architecture reviews, board pitches,
+              and executive syncs.
+            </p>
           </div>
-          <p className="max-w-sm text-[14px] leading-relaxed text-ink-secondary md:pb-1.5">
-            Same loop each time — it hears the question, finds the relevant part
-            of your context, and writes what you would have said with another
-            thirty seconds.
-          </p>
         </div>
 
-        {/* ── The week ───────────────────────────────────────────────────── */}
-        <div className="mf-enter mt-12">
-          <WeekGrid />
+        {/* ── Tab Switcher ───────────────────────────────────────────────── */}
+        <div className="mf-enter mt-12 flex items-center justify-start gap-2 overflow-x-auto border-b border-white/[0.06] pb-4 scrollbar-none">
+          {SCENARIOS.map((item) => {
+            const isActive = activeId === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveId(item.id)}
+                className={`flex shrink-0 items-center gap-2 rounded-full px-4 py-2 text-[13px] font-medium transition-all duration-200 ${
+                  isActive
+                    ? "border border-white/[0.16] bg-white/[0.08] text-[#f5f5f7] shadow-[0_2px_10px_rgba(0,0,0,0.5)]"
+                    : "border border-transparent text-[#8e8e93] hover:border-white/[0.06] hover:bg-white/[0.03] hover:text-[#ded9cf]"
+                }`}
+              >
+                {item.id === "interview" && <Code2 className="size-3.5" />}
+                {item.id === "sales" && <TrendingUp className="size-3.5" />}
+                {item.id === "client" && <Headphones className="size-3.5" />}
+                {item.id === "investor" && <Presentation className="size-3.5" />}
+                {item.id === "architecture" && <Briefcase className="size-3.5" />}
+                <span>{item.tabLabel}</span>
+              </button>
+            );
+          })}
         </div>
 
-        {/* ── The cases ──────────────────────────────────────────────────── */}
-        <div className="mf-cascade mt-4 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {CASES.map(({ icon: Icon, title, tag, prompt, answer }) => (
-            <article
-              key={title}
-              className="mf-sweep mf-lit group relative flex flex-col overflow-hidden rounded-2xl border border-hairline-subtle bg-surface-raised p-5 transition-all duration-300 hover:-translate-y-0.5 hover:border-brand-400/30"
-            >
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent to-transparent transition-colors duration-300 group-hover:via-brand-400/45"
-              />
+        {/* ── Main Realistic Stage ────────────────────────────────────────── */}
+        <div className="mf-cascade mt-8 overflow-hidden rounded-[20px] border border-white/[0.08] bg-[#0c0c10] shadow-[0_24px_60px_-15px_rgba(0,0,0,0.9)]">
+          {/* macOS Window Chrome Header */}
+          <div className="flex items-center justify-between border-b border-white/[0.06] bg-[#111116] px-4 py-3">
+            <div className="flex items-center gap-2">
+              <span className="size-3 rounded-full bg-[#ff5f57]/80" />
+              <span className="size-3 rounded-full bg-[#febc2e]/80" />
+              <span className="size-3 rounded-full bg-[#28c840]/80" />
+              <span className="ml-3 font-mono text-[11px] text-[#636366]">
+                {current.meetingTitle}
+              </span>
+            </div>
 
-              <header className="flex items-center gap-3">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-hairline bg-gradient-to-b from-white/[0.07] to-white/[0.02] text-ink-secondary shadow-[inset_0_1px_0_rgb(255_255_255/0.08)] transition-all duration-300 group-hover:scale-105 group-hover:border-brand-400/35 group-hover:text-brand-300">
-                  <Icon className="size-[17px]" />
-                </span>
-                <span className="min-w-0">
-                  <h3 className="truncate font-display text-[14.5px] font-bold leading-tight text-ink">
-                    {title}
-                  </h3>
-                  <span className="mt-0.5 flex items-center gap-1.5 font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-ink-faint">
-                    <span
-                      aria-hidden="true"
-                      className="h-px w-4 bg-gradient-to-r from-brand-400/60 to-transparent transition-all duration-300 group-hover:w-7"
-                    />
-                    {tag}
-                  </span>
-                </span>
-              </header>
+            <div className="flex items-center gap-3">
+              <span className="flex items-center gap-1.5 font-mono text-[11px] text-[#8e8e93]">
+                <span className="size-1.5 rounded-full bg-ok animate-pulse" />
+                {current.meetingDuration}
+              </span>
+              <span className="hidden sm:inline-flex items-center gap-1 rounded bg-white/[0.04] px-2 py-0.5 font-mono text-[10px] text-[#8e8e93]">
+                <Shield className="size-2.5 text-brand-300" />
+                On-Device Audio
+              </span>
+            </div>
+          </div>
 
-              {/* The exchange, as the overlay draws it. */}
-              <div className="mt-4 flex flex-1 flex-col gap-2">
-                <p className="rounded-xl rounded-bl-md border border-info/20 bg-info/[0.05] px-3.5 py-2.5 text-[12.5px] leading-relaxed text-ink-secondary">
-                  <span className="mb-1 block font-mono text-[9px] font-bold uppercase tracking-[0.14em] text-info">
-                    Heard
+          {/* Realistic Split Layout */}
+          <div className="grid grid-cols-1 gap-6 p-5 sm:p-6 lg:grid-cols-12 lg:gap-8 lg:p-8">
+            {/* ── Left Column: Realistic Meeting Participant & Speech (5 cols) ── */}
+            <div className="flex flex-col justify-between space-y-5 lg:col-span-5">
+              {/* Speaker Video Feed Card */}
+              <div className="relative overflow-hidden rounded-xl border border-white/[0.06] bg-gradient-to-b from-[#181820] to-[#101015] p-4">
+                <div className="flex items-start justify-between">
+                  <div className="flex items-center gap-3">
+                    <span className="flex size-11 items-center justify-center rounded-xl bg-[#242430] font-display text-[15px] font-bold text-[#f5f5f7]">
+                      {current.speaker.initials}
+                    </span>
+                    <div>
+                      <h4 className="text-[13.5px] font-semibold text-[#f5f5f7]">
+                        {current.speaker.name}
+                      </h4>
+                      <p className="text-[11.5px] text-[#8e8e93]">
+                        {current.speaker.role}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1 rounded-full bg-white/[0.06] px-2 py-1">
+                    <Mic className="size-3 text-brand-300" />
+                    <span className="size-1 rounded-full bg-brand-300 animate-ping" />
+                  </div>
+                </div>
+
+                {/* Platform Badge */}
+                <div className="mt-3.5 flex items-center gap-1.5 font-mono text-[10.5px] text-[#636366]">
+                  {current.platform === "zoom" && <ZoomIcon size={13} />}
+                  {current.platform === "meet" && <GoogleMeetIcon size={13} />}
+                  {current.platform === "teams" && <TeamsIcon size={13} />}
+                  <span>Connected via {current.platform.toUpperCase()}</span>
+                </div>
+              </div>
+
+              {/* Transcribed Question Box */}
+              <div className="rounded-xl border border-white/[0.06] bg-[#121218] p-4">
+                <div className="flex items-center justify-between pb-2">
+                  <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#8e8e93]">
+                    Heard Live on Call
                   </span>
-                  {prompt}
-                </p>
-                <p className="flex-1 rounded-xl rounded-br-md border border-brand-400/20 bg-brand-400/[0.05] px-3.5 py-2.5 text-[12.5px] leading-relaxed text-ink-secondary transition-colors duration-300 group-hover:border-brand-400/35">
-                  <span className="mb-1 flex items-center gap-1.5 font-mono text-[9px] font-bold uppercase tracking-[0.14em] text-brand-300">
-                    Drafted
-                    <span
-                      aria-hidden="true"
-                      className="size-1 rounded-full bg-brand-400 opacity-0 transition-opacity duration-300 group-hover:animate-ping group-hover:opacity-100"
-                    />
+                  <span className="font-mono text-[10px] text-[#636366]">
+                    VAD Sub-second
                   </span>
-                  {answer}
+                </div>
+                <p className="text-[13.5px] font-medium leading-snug text-[#ded9cf]">
+                  &ldquo;{current.question}&rdquo;
                 </p>
               </div>
-            </article>
-          ))}
+
+              {/* Context Grounding Citation */}
+              <div className="flex items-center justify-between rounded-lg border border-white/[0.05] bg-white/[0.02] px-3.5 py-2">
+                <div className="flex items-center gap-2 truncate text-[11.5px] text-[#8e8e93]">
+                  <FileText className="size-3.5 shrink-0 text-brand-300" />
+                  <span className="truncate font-mono">{current.contextDoc}</span>
+                </div>
+                <span className="flex items-center gap-1 font-mono text-[10px] font-medium text-ok">
+                  <Check className="size-3" />
+                  Grounded
+                </span>
+              </div>
+            </div>
+
+            {/* ── Right Column: Realistic Floating Ghost HUD (7 cols) ─────────── */}
+            <div className="flex flex-col justify-between rounded-xl border border-white/[0.12] bg-[#14141c]/95 p-5 shadow-[0_16px_40px_rgba(0,0,0,0.7)] backdrop-blur-xl lg:col-span-7">
+              <div>
+                {/* HUD Header Bar */}
+                <div className="flex items-center justify-between border-b border-white/[0.06] pb-3">
+                  <div className="flex items-center gap-2">
+                    <span className="size-2 rounded-full bg-brand-400 shadow-[0_0_8px_rgba(255,194,0,0.8)]" />
+                    <span className="text-[13px] font-semibold text-[#f5f5f7]">
+                      Meeting Flow &mdash; Live Teleprompter
+                    </span>
+                  </div>
+                  <span className="rounded bg-white/[0.06] px-2 py-0.5 font-mono text-[10px] text-[#8e8e93]">
+                    ⌥ Space to Toggle
+                  </span>
+                </div>
+
+                {/* Grounding Context Info */}
+                <div className="mt-3 flex items-center gap-1.5 text-[11px] text-[#8e8e93]">
+                  <Sparkles className="size-3 text-brand-300" />
+                  <span>{current.contextNote}</span>
+                </div>
+
+                {/* Structured Talking Points */}
+                <div className="mt-4 space-y-2.5">
+                  {current.talkingPoints.map((point, index) => (
+                    <div
+                      key={index}
+                      className="flex items-start gap-3 rounded-lg border border-white/[0.04] bg-white/[0.02] p-3 text-[13px] leading-relaxed text-[#f5f5f7] transition-colors hover:border-white/[0.08]"
+                    >
+                      <span className="font-mono text-[11px] font-semibold text-brand-300">
+                        0{index + 1}
+                      </span>
+                      <p className="flex-1 text-[#ded9cf]">{point}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Action Buttons & Privacy Footer */}
+              <div className="mt-5 pt-4 border-t border-white/[0.06]">
+                <div className="flex flex-wrap items-center gap-2">
+                  {current.actionPills.map((pill) => (
+                    <span
+                      key={pill}
+                      className="inline-flex items-center gap-1 rounded-md border border-white/[0.08] bg-white/[0.04] px-2.5 py-1 text-[11.5px] text-[#ded9cf] transition-colors hover:bg-white/[0.08]"
+                    >
+                      {pill}
+                    </span>
+                  ))}
+                </div>
+
+                <div className="mt-3 flex items-center justify-between font-mono text-[10px] text-[#636366]">
+                  <span className="flex items-center gap-1">
+                    <Shield className="size-3 text-ok" />
+                    Invisible on screen share &bull; Zero bots
+                  </span>
+                  <span className="text-brand-300">Streaming live</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* ── 4 Clean Domain Pillars ──────────────────────────────────────── */}
+        <div className="mf-cascade mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="rounded-xl border border-white/[0.06] bg-[#0c0c10] p-5 transition-all duration-200 hover:border-white/[0.12]">
+            <div className="flex size-9 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03] text-brand-300">
+              <TrendingUp className="size-4" />
+            </div>
+            <h4 className="mt-3 text-[14px] font-semibold text-[#f5f5f7]">
+              Enterprise Sales
+            </h4>
+            <p className="mt-1 text-[12px] leading-relaxed text-[#8e8e93]">
+              Answers pricing and competitor objections directly from your uploaded sales battlecards.
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-white/[0.06] bg-[#0c0c10] p-5 transition-all duration-200 hover:border-white/[0.12]">
+            <div className="flex size-9 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03] text-brand-300">
+              <Code2 className="size-4" />
+            </div>
+            <h4 className="mt-3 text-[14px] font-semibold text-[#f5f5f7]">
+              Technical Interviews
+            </h4>
+            <p className="mt-1 text-[12px] leading-relaxed text-[#8e8e93]">
+              Cites your real projects, past metrics, and architecture trade-offs with zero hesitation.
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-white/[0.06] bg-[#0c0c10] p-5 transition-all duration-200 hover:border-white/[0.12]">
+            <div className="flex size-9 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03] text-brand-300">
+              <Presentation className="size-4" />
+            </div>
+            <h4 className="mt-3 text-[14px] font-semibold text-[#f5f5f7]">
+              Investor Pitches
+            </h4>
+            <p className="mt-1 text-[12px] leading-relaxed text-[#8e8e93]">
+              Keeps exact unit economics, cohort retention, and growth figures right on your screen.
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-white/[0.06] bg-[#0c0c10] p-5 transition-all duration-200 hover:border-white/[0.12]">
+            <div className="flex size-9 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03] text-brand-300">
+              <Headphones className="size-4" />
+            </div>
+            <h4 className="mt-3 text-[14px] font-semibold text-[#f5f5f7]">
+              Client &amp; SLA Reviews
+            </h4>
+            <p className="mt-1 text-[12px] leading-relaxed text-[#8e8e93]">
+              Explains incident post-mortems and SLA timelines calmly with verified resolution dates.
+            </p>
+          </div>
         </div>
       </div>
     </section>

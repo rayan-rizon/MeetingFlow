@@ -1,41 +1,54 @@
+import {
+  DiscordIcon,
+  GoogleMeetIcon,
+  SlackIcon,
+  TeamsIcon,
+  WebexIcon,
+  ZoomIcon,
+} from "@/components/ui/platform-icons";
+
 const surfaces = [
-  "Zoom",
-  "Google Meet",
-  "Microsoft Teams",
-  "Webex",
-  "Slack Huddles",
-  "Discord",
-  "Phone calls",
+  { name: "Zoom", icon: ZoomIcon, color: "text-[#2D8CFF]" },
+  { name: "Google Meet", icon: GoogleMeetIcon, color: "text-[#00AC47]" },
+  { name: "Microsoft Teams", icon: TeamsIcon, color: "text-[#5059C9]" },
+  { name: "Cisco Webex", icon: WebexIcon, color: "text-[#00BC70]" },
+  { name: "Slack Huddles", icon: SlackIcon, color: "text-[#ECB22E]" },
+  { name: "Discord", icon: DiscordIcon, color: "text-[#5865F2]" },
 ];
 
-/**
- * Not a customer-logo wall — these are the meeting surfaces the app can hear.
- * It captures system audio rather than integrating with an API, so it works
- * with anything that plays sound. That is the claim being made.
- *
- * The marquee is a pure CSS translate over a doubled list; the second copy is
- * aria-hidden so screen readers do not read every name twice.
- */
 export function LogoBar() {
   return (
-    <section className="border-y border-hairline-subtle bg-surface-sunken py-10">
-      <h2 className="mf-enter-soft mb-7 text-center font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-ink-faint">
-        Hears any call — no bot joins the meeting
-      </h2>
+    <section className="relative isolate border-y border-hairline-subtle bg-[#050507] py-10 overflow-hidden">
+      <div className="mx-auto max-w-content px-6 text-center">
+        <p className="mf-enter-soft mb-6 inline-flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-ink-tertiary">
+          <span className="size-1.5 rounded-full bg-brand-400" />
+          Works with every meeting app — zero bots required
+          <span className="size-1.5 rounded-full bg-brand-400" />
+        </p>
+      </div>
 
       <div className="mask-rail relative overflow-hidden">
-        <div className="flex w-max animate-marquee gap-12 pr-12 motion-reduce:animate-none">
-          {[...surfaces, ...surfaces].map((name, i) => (
-            <span
-              key={`${name}-${i}`}
-              aria-hidden={i >= surfaces.length}
-              className="whitespace-nowrap font-display text-[1.05rem] font-bold tracking-[0.02em] text-ink-faint"
-            >
-              {name}
-            </span>
-          ))}
+        <div className="flex w-max animate-marquee items-center gap-6 pr-6 motion-reduce:animate-none">
+          {[...surfaces, ...surfaces, ...surfaces].map((item, i) => {
+            const Icon = item.icon;
+            return (
+              <div
+                key={`${item.name}-${i}`}
+                aria-hidden={i >= surfaces.length}
+                className="group flex items-center gap-3 rounded-full border border-hairline bg-white/[0.025] px-4 py-2 text-ink-secondary backdrop-blur-sm transition-all duration-300 hover:border-brand-400/35 hover:bg-white/[0.06] hover:text-ink"
+              >
+                <span className="flex size-6 items-center justify-center shrink-0">
+                  <Icon className="size-4 shrink-0 transition-transform duration-300 group-hover:scale-110" />
+                </span>
+                <span className="whitespace-nowrap font-display text-[13.5px] font-semibold tracking-[-0.01em]">
+                  {item.name}
+                </span>
+              </div>
+            );
+          })}
         </div>
       </div>
     </section>
   );
 }
+

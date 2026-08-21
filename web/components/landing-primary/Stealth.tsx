@@ -1,7 +1,12 @@
+import Image from "next/image";
 import {
+  ArrowRight,
+  Check,
   EyeOff,
+  Lock,
   MessageSquare,
   Mic,
+  Monitor,
   MonitorUp,
   MoreHorizontal,
   PhoneOff,
@@ -9,146 +14,59 @@ import {
   ShieldCheck,
   Sparkles,
   Video,
-  ArrowRight,
   LayoutGrid,
-  MonitorSmartphone,
+  X,
   type LucideIcon,
 } from "lucide-react";
-
-/**
- * The single claim most visitors arrive wanting to verify: does the person on
- * the other end see this?
- *
- * The answer is spatial, so the explanation is too — the same meeting window
- * drawn twice, where the *only* difference between the two is the thing being
- * explained. Both are built from the same `<MeetingWindow>`, so they cannot
- * drift apart by accident: one is passed an overlay, the other is passed the
- * absence of one.
- *
- * Nothing here is a screenshot. The participant tiles are drawn in SVG — a
- * warm bokeh room and a lit silhouette — rather than stock photographs of
- * people who are not our customers, and the whole figure is built from the
- * site's own tokens, so it cannot fall out of date silently the way a captured
- * image would.
- */
+import { SectionBadge } from "./SectionBadge";
 
 /* ────────────────────────────────────────────────────────────────────────────
-   Participant tile
+   Participant tile with high-res real photographic portraits
    ──────────────────────────────────────────────────────────────────────────── */
 
 type Participant = {
   id: string;
   label: string;
-  /** Two warm room palettes so the two tiles do not read as a duplicate. */
-  room: "warm" | "cool";
+  room: "interviewer" | "you";
   speaking?: boolean;
 };
 
-/**
- * A person on a video call, drawn rather than photographed: a lamp-lit room
- * behind a rim-lit silhouette. At tile size this reads as a webcam feed while
- * being honest about not being one.
- */
 function ParticipantVideo({ room }: { room: Participant["room"] }) {
-  const warm = room === "warm";
-  const wall = warm ? "#3b2b1a" : "#26221a";
-  const wallDeep = warm ? "#150e07" : "#100e09";
-  const lamp = warm ? "#ffb85c" : "#ffd08a";
-  const skin = warm ? "#8a6a4c" : "#7a6248";
-  const cloth = warm ? "#2f2a24" : "#242a33";
-  const id = `mf-p-${room}`;
+  const isInterviewer = room === "interviewer";
 
   return (
-    <svg
-      viewBox="0 0 160 110"
-      preserveAspectRatio="xMidYMid slice"
-      className="size-full"
-      aria-hidden="true"
-    >
-      <defs>
-        <radialGradient id={`${id}-wall`} cx="50%" cy="24%" r="92%">
-          <stop offset="0%" stopColor={wall} />
-          <stop offset="100%" stopColor={wallDeep} />
-        </radialGradient>
-        <radialGradient id={`${id}-bokeh`} cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor={lamp} stopOpacity="0.5" />
-          <stop offset="100%" stopColor={lamp} stopOpacity="0" />
-        </radialGradient>
-        {/* Key light from one side, so the face has a lit and a shadow half —
-            the single detail that stops a head reading as a sphere. */}
-        <linearGradient
-          id={`${id}-face`}
-          x1={warm ? "0.15" : "0.85"}
-          y1="0.1"
-          x2={warm ? "0.9" : "0.1"}
-          y2="0.95"
-        >
-          <stop offset="0%" stopColor={skin} stopOpacity="0.95" />
-          <stop offset="100%" stopColor="#150f0a" stopOpacity="0.95" />
-        </linearGradient>
-        <linearGradient id={`${id}-cloth`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={cloth} />
-          <stop offset="100%" stopColor="#0d0c0a" />
-        </linearGradient>
-        <linearGradient id={`${id}-vig`} x1="0" y1="0.5" x2="0" y2="1">
-          <stop offset="0%" stopColor="#000" stopOpacity="0" />
-          <stop offset="100%" stopColor="#000" stopOpacity="0.6" />
-        </linearGradient>
-      </defs>
-
-      <rect width="160" height="110" fill={`url(#${id}-wall)`} />
-
-      {/* Out-of-focus room: a lamp, and a shelf edge to give the wall depth */}
-      <circle cx={warm ? 24 : 136} cy="30" r="19" fill={`url(#${id}-bokeh)`} />
-      <circle cx={warm ? 142 : 18} cy="66" r="13" fill={`url(#${id}-bokeh)`} opacity="0.55" />
-      {/* Torso first, then neck, then head — painter's order */}
-      <path
-        d="M26 110c0-23 24-36 54-36s54 13 54 36Z"
-        fill={`url(#${id}-cloth)`}
+    <div className="relative size-full overflow-hidden bg-[#15141c]">
+      <Image
+        src={
+          isInterviewer
+            ? "/landing/interviewer-portrait.jpg"
+            : "/landing/user-portrait.jpg"
+        }
+        alt={isInterviewer ? "Interviewer" : "You"}
+        fill
+        sizes="(max-width: 768px) 50vw, 360px"
+        className="object-cover object-center transition-transform duration-700 hover:scale-105"
+        priority
       />
-      {/* Neck, tucked behind the collar */}
-      <path d="M72 80h16V64H72z" fill={`url(#${id}-face)`} opacity="0.8" />
-      <ellipse cx="80" cy="55" rx="13.5" ry="15.5" fill={`url(#${id}-face)`} />
-      {/* Hairline: a darker cap over the top third of the head */}
-      <path
-        d="M66.5 52a13.5 15.5 0 0 1 27 0c-4-6-10-8-13.5-8s-9.5 2-13.5 8Z"
-        fill="#0f0b07"
-        opacity="0.5"
-      />
-
-      {/* Rim light down the key side */}
-      <path
-        d={warm ? "M67.5 50a13.5 15.5 0 0 1 7-12" : "M92.5 50a13.5 15.5 0 0 0-7-12"}
-        fill="none"
-        stroke={lamp}
-        strokeOpacity="0.45"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-      />
-      <path
-        d={warm ? "M50 104c3-10 12-18 22-21" : "M110 104c-3-10-12-18-22-21"}
-        fill="none"
-        stroke={lamp}
-        strokeOpacity="0.2"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-      />
-
-      {/* Vignette, so the name pill has something to sit on */}
-      <rect width="160" height="110" fill={`url(#${id}-vig)`} />
-    </svg>
+      {/* Subtle vignette for realistic webcam screen lighting */}
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/20" />
+      <div className="pointer-events-none absolute inset-0 shadow-[inset_0_0_24px_rgba(0,0,0,0.5)]" />
+    </div>
   );
 }
 
-/** The green level meter on whoever is currently talking. */
+/** Audio wave signal indicator for active speaking participant */
 function SignalBars() {
   return (
-    <span className="mf-wave flex h-3 items-end gap-[2px]" aria-hidden="true">
-      {[5, 9, 12].map((h, i) => (
+    <span className="flex h-3.5 items-end gap-[2px]" aria-hidden="true">
+      {[5, 11, 14, 9].map((h, i) => (
         <span
           key={i}
-          className="w-[2.5px] rounded-[1px] bg-ok"
-          style={{ height: `${h}px`, "--i": i } as React.CSSProperties}
+          className="w-[2.5px] rounded-[1px] bg-[#34d399] shadow-[0_0_8px_rgba(52,211,153,0.9)]"
+          style={{
+            height: `${h}px`,
+            animation: `mf-hero-bounce 0.9s ease-in-out infinite ${i * 0.15}s`,
+          }}
         />
       ))}
     </span>
@@ -157,14 +75,17 @@ function SignalBars() {
 
 function Tile({ person }: { person: Participant }) {
   return (
-    <div className="relative aspect-16/11 overflow-hidden rounded-lg border border-white/[0.07] bg-black">
+    <div className="group relative aspect-[16/10] overflow-hidden rounded-xl border border-white/[0.1] bg-[#0c0c10] shadow-[0_4px_16px_rgba(0,0,0,0.6),0_1px_0_rgba(255,255,255,0.06)_inset]">
       <ParticipantVideo room={person.room} />
 
-      <span className="absolute bottom-1.5 left-1.5 rounded-md bg-black/65 px-1.5 py-0.5 text-[9.5px] font-medium text-white/90 backdrop-blur-sm">
+      {/* Realistic frosted glass name badge */}
+      <span className="absolute bottom-2.5 left-2.5 flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-[#000000]/75 px-2.5 py-1 text-[11px] font-medium text-[#f5f5f7] shadow-sm backdrop-blur-md">
         {person.label}
       </span>
+
+      {/* Live speaking audio indicator */}
       {person.speaking ? (
-        <span className="absolute bottom-1.5 right-1.5">
+        <span className="absolute bottom-2.5 right-2.5 flex items-center justify-center rounded-lg border border-white/[0.08] bg-[#000000]/75 px-2 py-1 shadow-sm backdrop-blur-md">
           <SignalBars />
         </span>
       ) : null}
@@ -173,151 +94,230 @@ function Tile({ person }: { person: Participant }) {
 }
 
 /* ────────────────────────────────────────────────────────────────────────────
-   The meeting window
+   The floating AI Response overlay card matching reference images
    ──────────────────────────────────────────────────────────────────────────── */
 
-const PEOPLE: Participant[] = [
-  { id: "them", label: "Client", room: "warm" },
-  { id: "you", label: "You", room: "cool", speaking: true },
-];
-
-const CONTROLS: { icon: LucideIcon; label: string }[] = [
-  { icon: Mic, label: "Mute" },
-  { icon: Video, label: "Stop video" },
-  { icon: ScreenShare, label: "Share" },
-  { icon: MoreHorizontal, label: "More" },
-];
-
-/** The floating answer card — present on one screen only. */
 function AnswerOverlay() {
   return (
-    <div className="rounded-xl border border-brand-400/40 bg-[rgb(14_13_11/0.96)] p-3.5 shadow-[0_10px_30px_-8px_rgb(0_0_0/0.9),0_0_28px_-10px_rgb(255_194_0/0.35)] backdrop-blur-xl">
-      <div className="flex items-center justify-between gap-3">
-        <p className="flex items-center gap-1.5 font-display text-[12.5px] font-bold text-brand-300">
-          <Sparkles className="size-3.5" />
-          AI Response
+    <div className="relative flex min-h-[174px] flex-col justify-between overflow-hidden rounded-xl border border-white/[0.14] bg-gradient-to-b from-[#181822]/98 via-[#111116]/98 to-[#0b0b0e] p-4 shadow-[0_16px_40px_rgba(0,0,0,0.85),0_1px_0_rgba(255,255,255,0.08)_inset] backdrop-blur-2xl">
+      {/* Top subtle golden specular sheen */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-brand-400/40 to-transparent"
+      />
+
+      <div>
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <span className="flex size-5 items-center justify-center rounded-md bg-brand-400/10 text-brand-300">
+              <Sparkles className="size-3.5 animate-spin" style={{ animationDuration: "7s" }} />
+            </span>
+            <span className="font-display text-[13.5px] font-bold tracking-tight text-[#f5f5f7]">
+              AI Response
+            </span>
+          </div>
+          <button
+            type="button"
+            aria-label="Close response"
+            className="flex size-5 items-center justify-center rounded-md text-[#8e8e93] transition-colors hover:bg-white/10 hover:text-white"
+          >
+            <X className="size-3.5" />
+          </button>
+        </div>
+
+        <p className="mt-2.5 text-[12.5px] leading-[1.65] text-[#ded9cf]">
+          At Northwind, I led the migration of our billing system to a modern
+          architecture. I coordinated across finance, engineering, and operations
+          to ensure a smooth rollout with zero disruption.
+          <span className="mf-caret ml-1 inline-block h-3.5 w-0.5 bg-brand-300 align-middle shadow-[0_0_6px_rgba(255,194,0,0.8)]" />
         </p>
-        <span className="flex items-center gap-1.5">
-          <span className="relative flex size-1.5">
-            <span className="absolute inline-flex size-full animate-ping rounded-full bg-brand-400 opacity-70" />
-            <span className="relative inline-flex size-1.5 rounded-full bg-brand-400" />
-          </span>
-          <span className="font-mono text-[8.5px] uppercase tracking-[0.12em] text-ink-faint">
-            Live
-          </span>
-        </span>
       </div>
 
-      <p className="mt-2 text-[11.5px] leading-[1.6] text-ink-secondary">
-        At Northwind I owned the billing migration — we cut reconciliation from
-        four days to six hours, with zero disruption to invoicing
-        <span className="mf-caret ml-0.5 inline-block h-[11px] w-px translate-y-px bg-brand-300 align-middle" />
-      </p>
-
-      <div className="mt-3 flex flex-wrap gap-1.5">
-        {["Elaborate", "Give example", "Next point"].map((chip) => (
-          <span
-            key={chip}
-            className="rounded-full border border-brand-400/30 bg-brand-400/[0.06] px-2.5 py-1 text-[9.5px] font-medium text-brand-300/90"
-          >
-            {chip}
-          </span>
-        ))}
+      {/* Realistic action modifier chips */}
+      <div className="mt-3.5 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/[0.1] bg-white/[0.05] px-3 py-1.5 text-[11px] font-medium text-[#f5f5f7] shadow-sm transition-all hover:bg-white/[0.1] hover:border-white/[0.2] active:scale-95"
+        >
+          <Sparkles className="size-3 text-brand-300" />
+          Elaborate
+        </button>
+        <button
+          type="button"
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/[0.1] bg-white/[0.05] px-3 py-1.5 text-[11px] font-medium text-[#f5f5f7] shadow-sm transition-all hover:bg-white/[0.1] hover:border-white/[0.2] active:scale-95"
+        >
+          <MessageSquare className="size-3 text-[#98989f]" />
+          Give example
+        </button>
+        <button
+          type="button"
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/[0.1] bg-white/[0.05] px-3 py-1.5 text-[11px] font-medium text-[#f5f5f7] shadow-sm transition-all hover:bg-white/[0.1] hover:border-white/[0.2] active:scale-95"
+        >
+          <ArrowRight className="size-3 text-[#98989f]" />
+          Next point
+        </button>
       </div>
     </div>
   );
 }
 
-/**
- * `slot` is what changes between the two renderings. Everything else — chrome,
- * tiles, control bar — is identical by construction, which is the whole point
- * of the figure.
- */
+/* ────────────────────────────────────────────────────────────────────────────
+   Enhanced Excluded View in Shared Screen Window (Image 2 Improvement)
+   ──────────────────────────────────────────────────────────────────────────── */
+
+function ExcludedOverlaySlot() {
+  return (
+    <div className="relative flex min-h-[174px] flex-col justify-between overflow-hidden rounded-xl border border-dashed border-white/[0.14] bg-gradient-to-b from-white/[0.025] to-white/[0.005] p-4 backdrop-blur-md shadow-inner">
+      {/* Top Header of Excluded Ghost Frame */}
+      <div className="flex items-center justify-between border-b border-white/[0.06] pb-2">
+        <div className="flex items-center gap-2">
+          <div className="relative flex size-2">
+            <span className="absolute inline-flex size-full animate-ping rounded-full bg-ok opacity-75" />
+            <span className="relative inline-flex size-2 rounded-full bg-ok" />
+          </div>
+          <span className="font-mono text-[11px] font-semibold text-[#98989f]">
+            Capture-Excluded Zone
+          </span>
+        </div>
+        <span className="inline-flex items-center gap-1 rounded-md border border-white/[0.06] bg-white/[0.04] px-2 py-0.5 font-mono text-[10px] text-ok shadow-sm">
+          <Check className="size-2.5" />
+          100% Invisible
+        </span>
+      </div>
+
+      {/* Center Visual Callout */}
+      <div className="flex flex-col items-center justify-center py-2 text-center">
+        <div className="relative mb-2 flex size-12 items-center justify-center rounded-2xl border border-white/[0.12] bg-gradient-to-b from-[#1b1b22] to-[#121218] text-[#98989f] shadow-[0_8px_20px_rgba(0,0,0,0.6)]">
+          {/* Subtle radar ripple */}
+          <span className="absolute inset-0 animate-ping rounded-2xl border border-white/[0.06] opacity-30" style={{ animationDuration: "3s" }} />
+          <EyeOff className="size-5 text-[#98989f]" />
+        </div>
+        <p className="text-[13px] font-semibold tracking-tight text-[#f5f5f7]">
+          Overlay not shown in shared screen
+        </p>
+        <p className="mt-0.5 max-w-[250px] text-[11.5px] leading-tight text-[#8e8e93]">
+          Excluded at the OS window-server level before transmission
+        </p>
+      </div>
+
+      {/* Bottom Telemetry Verification */}
+      <div className="flex items-center justify-between border-t border-white/[0.06] pt-2 font-mono text-[10px] text-[#636366]">
+        <span className="flex items-center gap-1.5">
+          <Lock className="size-2.5 text-ok" />
+          Private to your display
+        </span>
+        <span className="text-[#8e8e93]">0 bots in call</span>
+      </div>
+    </div>
+  );
+}
+
+/* ────────────────────────────────────────────────────────────────────────────
+   The meeting window replica
+   ──────────────────────────────────────────────────────────────────────────── */
+
+const PEOPLE: Participant[] = [
+  { id: "interviewer", label: "Interviewer", room: "interviewer" },
+  { id: "you", label: "You", room: "you", speaking: true },
+];
+
 function MeetingWindow({
   slot,
   lit,
-  recording = false,
 }: {
   slot: React.ReactNode;
-  /** The visitor's own screen gets the amber edge; the shared one does not. */
   lit: boolean;
-  recording?: boolean;
 }) {
   return (
     <div
-      className={`overflow-hidden rounded-2xl border bg-[rgb(9_9_11/0.98)] ${
+      className={`overflow-hidden rounded-[22px] border bg-[#0b0b0f] transition-all duration-300 ${
         lit
-          ? "border-brand-400/35 shadow-[0_24px_60px_-20px_rgb(0_0_0/0.95),0_0_0_1px_rgb(255_194_0/0.08)]"
-          : "border-hairline shadow-[0_24px_60px_-24px_rgb(0_0_0/0.9)]"
+          ? "border-white/[0.14] shadow-[0_28px_65px_-18px_rgba(0,0,0,0.95),0_1px_0_rgba(255,255,255,0.06)_inset]"
+          : "border-white/[0.08] shadow-[0_24px_60px_-20px_rgba(0,0,0,0.9),0_1px_0_rgba(255,255,255,0.04)_inset]"
       }`}
     >
-      {/* ── Chrome ─────────────────────────────────────────────────────── */}
-      <div className="flex items-center gap-2 border-b border-hairline-subtle bg-white/[0.02] px-3 py-2.5">
+      {/* ── Meeting Top Chrome ────────────────────────────────────────────── */}
+      <div className="flex items-center gap-2 border-b border-white/[0.06] bg-white/[0.02] px-4 py-2.5">
         <ShieldCheck
-          className={`size-3.5 shrink-0 ${lit ? "text-ok" : "text-ink-tertiary"}`}
+          className={`size-3.5 shrink-0 ${lit ? "text-ok" : "text-[#74747f]"}`}
         />
         <span
           aria-hidden="true"
           className={`size-1.5 shrink-0 rounded-full ${
-            lit ? "bg-ok shadow-[0_0_6px_rgb(52_211_153/0.9)]" : "bg-ink-faint"
+            lit ? "bg-ok shadow-[0_0_6px_rgb(52_211_153/0.9)]" : "bg-ok/70"
           }`}
         />
-        <span className="truncate text-[11.5px] font-medium text-ink-secondary">
-          Quarterly account review
+        <span className="truncate text-[12px] font-medium text-[#ded9cf]">
+          Product Strategy Interview
         </span>
-        <span className="tabular ml-auto shrink-0 font-mono text-[10.5px] text-ink-tertiary">
+        <span className="tabular ml-auto shrink-0 font-mono text-[11px] text-[#8e8e93]">
           22:47
         </span>
-        {recording ? (
-          <span className="flex shrink-0 items-center gap-1 rounded-full border border-danger/25 bg-danger/10 px-1.5 py-0.5 font-mono text-[8px] font-bold uppercase tracking-[0.1em] text-danger">
-            <span className="size-1 rounded-full bg-danger" />
-            Rec
-          </span>
-        ) : null}
-        <span className="flex shrink-0 items-center gap-2 text-ink-faint">
-          <MessageSquare className="size-3.5" />
-          <LayoutGrid className="size-3.5" />
-          <MoreHorizontal className="size-3.5" />
+        <span className="flex shrink-0 items-center gap-2.5 text-[#636366]">
+          <MessageSquare className="size-3.5 hover:text-white cursor-pointer transition-colors" />
+          <LayoutGrid className="size-3.5 hover:text-white cursor-pointer transition-colors" />
+          <MoreHorizontal className="size-3.5 hover:text-white cursor-pointer transition-colors" />
         </span>
       </div>
 
-      {/* ── Stage ──────────────────────────────────────────────────────── */}
-      <div className="p-2.5">
-        <div className="grid grid-cols-2 gap-2">
+      {/* ── Video Stage ──────────────────────────────────────────────────── */}
+      <div className="p-3 sm:p-3.5">
+        <div className="grid grid-cols-2 gap-2.5">
           {PEOPLE.map((person) => (
             <Tile key={person.id} person={person} />
           ))}
         </div>
 
-        {/* The one difference. A fixed min-height keeps the two windows the
-            same size, so the eye reads "something is missing" rather than
-            "these are two different screenshots". */}
-        <div className="mt-2.5 flex min-h-[152px] flex-col justify-center">
+        {/* Floating AI Overlay or Enhanced Excluded Slot */}
+        <div className="mt-3 flex min-h-[174px] flex-col justify-center">
           {slot}
         </div>
       </div>
 
-      {/* ── Control bar ────────────────────────────────────────────────── */}
-      <div className="flex items-center gap-3.5 border-t border-hairline-subtle bg-white/[0.015] px-3 py-2.5 sm:gap-5">
-        {CONTROLS.map(({ icon: Icon, label }) => (
-          <span
-            key={label}
-            className="flex items-center gap-1.5 text-[10.5px] text-ink-tertiary"
+      {/* ── Bottom Control Bar ───────────────────────────────────────────── */}
+      <div className="flex items-center justify-between border-t border-white/[0.06] bg-[#07070a] px-3.5 py-2 text-[#8e8e93]">
+        <div className="flex items-center gap-1 sm:gap-1.5 text-[11px]">
+          <button
+            type="button"
+            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1 text-[#a5a5b0] transition-all hover:bg-white/[0.06] hover:text-[#f5f5f7]"
           >
-            <Icon className="size-3.5" />
-            <span className="hidden sm:inline">{label}</span>
-          </span>
-        ))}
-        <span className="ml-auto flex items-center gap-1.5 rounded-full bg-danger/85 px-3 py-1 text-[10.5px] font-semibold text-white">
-          <PhoneOff className="size-3" />
-          Leave
-        </span>
+            <Mic className="size-3.5 shrink-0" />
+            <span>Mute</span>
+          </button>
+          <button
+            type="button"
+            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1 text-[#a5a5b0] transition-all hover:bg-white/[0.06] hover:text-[#f5f5f7]"
+          >
+            <Video className="size-3.5 shrink-0" />
+            <span>Stop Video</span>
+          </button>
+          <button
+            type="button"
+            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1 text-[#a5a5b0] transition-all hover:bg-white/[0.06] hover:text-[#f5f5f7]"
+          >
+            <ScreenShare className="size-3.5 shrink-0" />
+            <span>Share</span>
+          </button>
+          <button
+            type="button"
+            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1 text-[#a5a5b0] transition-all hover:bg-white/[0.06] hover:text-[#f5f5f7]"
+          >
+            <MoreHorizontal className="size-3.5 shrink-0" />
+            <span>More</span>
+          </button>
+        </div>
+        <button
+          type="button"
+          className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#eb4335] px-3.5 py-1 text-[11px] font-semibold text-white shadow-[0_2px_10px_rgba(235,67,53,0.35)] transition-all hover:bg-[#d93025] active:scale-95"
+        >
+          <PhoneOff className="size-3 shrink-0" />
+          <span>Leave</span>
+        </button>
       </div>
     </div>
   );
 }
 
-/** The caption above each window: what you are looking at, and its status. */
 function ScreenLabel({
   icon: Icon,
   title,
@@ -332,22 +332,22 @@ function ScreenLabel({
   return (
     <figcaption className="mb-4 flex flex-wrap items-center gap-3">
       <span
-        className={`flex size-9 shrink-0 items-center justify-center rounded-full border ${
+        className={`flex size-10 shrink-0 items-center justify-center rounded-full border ${
           lit
-            ? "border-brand-400/45 bg-brand-400/[0.08] text-brand-300"
-            : "border-hairline bg-white/[0.03] text-ink-tertiary"
+            ? "border-brand-400/40 bg-brand-400/10 text-brand-300 shadow-[0_0_16px_rgba(255,194,0,0.15)]"
+            : "border-white/20 bg-white/5 text-[#d1d1d6]"
         }`}
       >
-        <Icon className="size-4" />
+        <Icon className="size-4.5" />
       </span>
-      <span className="font-display text-[17px] font-bold tracking-tight text-ink">
+      <span className="font-display text-[18px] font-bold tracking-tight text-[#ffffff]">
         {title}
       </span>
       <span
-        className={`rounded-full border px-2.5 py-1 text-[11px] font-medium ${
+        className={`rounded-full border px-3.5 py-1 text-[11.5px] font-medium ${
           lit
-            ? "border-brand-400/40 bg-brand-400/[0.06] text-brand-300"
-            : "border-hairline bg-white/[0.02] text-ink-tertiary"
+            ? "border-brand-400/35 bg-brand-400/[0.06] text-brand-300"
+            : "border-white/15 bg-white/[0.03] text-[#a1a1aa]"
         }`}
       >
         {status}
@@ -356,42 +356,109 @@ function ScreenLabel({
   );
 }
 
+/* ────────────────────────────────────────────────────────────────────────────
+   Animated Exclusion Medallion (Image 1 Animation - High Fidelity)
+   ──────────────────────────────────────────────────────────────────────────── */
+
+function AnimatedExclusionMedallion() {
+  return (
+    <div
+      aria-hidden="true"
+      className="flex flex-col items-center justify-center gap-4 lg:pt-36"
+    >
+      <div className="flex items-center gap-3 lg:flex-row">
+        {/* Left Animated Traveling Stream Line */}
+        <div className="relative hidden w-20 sm:block overflow-hidden">
+          <div className="flex items-center justify-between text-brand-400/40 text-xs font-mono select-none tracking-widest">
+            <span>&larr;</span>
+            <span>&middot;&middot;&middot;&middot;&middot;&middot;</span>
+          </div>
+          {/* Traveling glow particle */}
+          <span className="absolute top-1/2 -translate-y-1/2 size-1.5 rounded-full bg-brand-300 shadow-[0_0_8px_rgba(255,194,0,0.9)] animate-flow-left" />
+        </div>
+
+        {/* Center Glowing Shield with Concentric Radar Pulse Rings */}
+        <div className="relative group flex size-20 items-center justify-center">
+          {/* Animated Pulse Waves */}
+          <span
+            className="absolute inset-0 rounded-full border border-brand-400/30 bg-brand-400/[0.06] opacity-75"
+            style={{ animation: "ping 2.5s cubic-bezier(0, 0, 0.2, 1) infinite" }}
+          />
+          <span
+            className="absolute -inset-2 rounded-full border border-brand-400/15 bg-brand-400/[0.02]"
+            style={{ animation: "pulse 3s ease-in-out infinite" }}
+          />
+
+          {/* Rotating Dashed Perimeter Ring */}
+          <div
+            className="absolute -inset-1 rounded-full border border-dashed border-brand-400/35"
+            style={{ animation: "spin 12s linear infinite" }}
+          />
+
+          {/* Core Shield Circular Glass Disc */}
+          <div className="relative flex size-16 items-center justify-center rounded-full border border-brand-400/50 bg-gradient-to-b from-[#1c1810] via-[#120f0a] to-[#0a0805] shadow-[0_0_28px_rgba(255,194,0,0.22)] transition-transform duration-300 group-hover:scale-105">
+            <ShieldCheck className="size-7 text-brand-400 drop-shadow-[0_0_10px_rgba(255,194,0,0.6)]" />
+          </div>
+        </div>
+
+        {/* Right Animated Traveling Stream Line */}
+        <div className="relative hidden w-20 sm:block overflow-hidden">
+          <div className="flex items-center justify-between text-brand-400/40 text-xs font-mono select-none tracking-widest">
+            <span>&middot;&middot;&middot;&middot;&middot;&middot;</span>
+            <span>&rarr;</span>
+          </div>
+          {/* Traveling glow particle */}
+          <span className="absolute top-1/2 -translate-y-1/2 size-1.5 rounded-full bg-brand-300 shadow-[0_0_8px_rgba(255,194,0,0.9)] animate-flow-right" />
+        </div>
+      </div>
+
+      <div className="max-w-[12rem] text-center">
+        <p className="font-display text-[14.5px] font-bold leading-tight text-brand-300 drop-shadow-[0_0_10px_rgba(255,194,0,0.25)]">
+          Capture-excluded overlay
+        </p>
+        <p className="mt-1 text-[11.5px] leading-snug text-[#8e8e93]">
+          Removed before sharing
+        </p>
+      </div>
+    </div>
+  );
+}
+
 export function Stealth() {
   return (
     <section
       id="stealth"
-      className="relative isolate scroll-mt-24 overflow-hidden border-b border-hairline-subtle px-6 py-24 md:px-10"
+      className="relative isolate scroll-mt-24 overflow-hidden border-b border-white/[0.06] bg-[#07070a] px-6 py-24 md:px-10"
     >
+      {/* ── Subtle Ambient Background Lighting ────────────────────────────── */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
-        <div className="mf-aurora absolute left-1/2 top-0 h-[420px] w-[900px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgb(255_194_0/0.09),transparent_70%)]" />
-        <div className="absolute inset-0 bg-lattice opacity-25" />
+        <div className="absolute left-1/2 top-0 h-[400px] w-[800px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,194,0,0.03),transparent_70%)]" />
+        <div className="absolute inset-0 bg-lattice opacity-20" />
       </div>
 
       <div className="mx-auto max-w-content">
-        {/* ── Header, centred: the figure below is symmetrical, and a
-               left-aligned heading over a symmetrical figure fights it. ──── */}
+        {/* ── Header ──────────────────────────────────────────────────────── */}
         <div className="mf-enter mx-auto max-w-2xl text-center">
-          <p className="mf-eyebrow inline-flex items-center gap-3">
-            <span aria-hidden="true" className="h-px w-8 bg-gradient-to-r from-transparent to-brand-400/60" />
-            Stealth
-            <span aria-hidden="true" className="h-px w-8 bg-gradient-to-l from-transparent to-brand-400/60" />
-          </p>
-          <h2 className="mt-4 font-display text-[clamp(2rem,4.6vw,3.1rem)] font-extrabold leading-[1.05] tracking-tight text-ink">
+          <SectionBadge className="mb-4">Stealth Mode</SectionBadge>
+
+          <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.04] tracking-[-0.035em] text-[#f5f5f7]">
             The same screen,{" "}
-            <em className="not-italic text-gradient-brand">twice</em>
+            <span className="bg-gradient-to-r from-[#ffeaa7] via-[#f6be3c] to-[#d49b29] bg-clip-text text-transparent">
+              twice
+            </span>
           </h2>
-          <p className="mx-auto mt-4 max-w-lg text-[15px] leading-relaxed text-ink-secondary">
-            The overlay is on your display and missing from the shared stream and
-            the recording &mdash; dropped by macOS before a frame ever reaches
-            the encoder.
+          <p className="mx-auto mt-4 max-w-lg text-[15px] leading-relaxed text-[#98989f]">
+            The AI overlay appears on your display, but is excluded from screen shares
+            and recordings at the operating-system level.
           </p>
         </div>
 
-        {/* ── The figure ─────────────────────────────────────────────────── */}
+        {/* ── The Side-by-Side Visual Comparison ──────────────────────────── */}
         <div className="mf-cascade mt-14 grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:gap-6">
+          {/* 01: Your display (Visible to you) */}
           <figure>
             <ScreenLabel
-              icon={MonitorSmartphone}
+              icon={Monitor}
               title="Your display"
               status="Overlay visible to you"
               lit
@@ -399,70 +466,34 @@ export function Stealth() {
             <MeetingWindow lit slot={<AnswerOverlay />} />
           </figure>
 
-          {/* ── The mechanism, as a medallion between the two ──────────── */}
-          <div
-            aria-hidden="true"
-            className="flex flex-col items-center gap-4 lg:pt-32"
-          >
-            <div className="flex items-center gap-2 lg:flex-col">
-              <ArrowRight className="size-3.5 rotate-90 text-brand-400/50 lg:rotate-0" />
+          {/* 02: Center Animated Exclusion Medallion */}
+          <AnimatedExclusionMedallion />
 
-              <span className="relative flex size-16 items-center justify-center rounded-full border border-brand-400/40 bg-brand-400/[0.06]">
-                {/* A pass of light through the ring: frames are filtered here
-                    continuously, not once. */}
-                <span className="absolute inset-0 animate-pulse rounded-full shadow-[0_0_28px_-4px_rgb(255_194_0/0.45)]" />
-                <ShieldCheck className="relative size-7 text-brand-300" />
-              </span>
-
-              <ArrowRight className="size-3.5 rotate-90 text-brand-400/50 lg:rotate-0" />
-            </div>
-
-            <div className="max-w-[9.5rem] text-center">
-              <p className="font-display text-[13px] font-bold leading-tight text-brand-300">
-                Capture-excluded overlay
-              </p>
-              <p className="mt-1 text-[11.5px] leading-snug text-ink-tertiary">
-                Removed before sharing
-              </p>
-            </div>
-          </div>
-
+          {/* 03: Shared screen / recording (Enhanced Excluded UI) */}
           <figure>
             <ScreenLabel
               icon={MonitorUp}
-              title="Shared screen & recording"
+              title="Shared screen / recording"
               status="Overlay removed"
               lit={false}
             />
             <MeetingWindow
               lit={false}
-              recording
-              slot={
-                // Deliberately empty space with a single quiet caption: the
-                // point is not that the overlay moved, it is that nothing was
-                // captured where it was.
-                <div className="flex flex-col items-center justify-center gap-2.5 py-6 text-center">
-                  <EyeOff className="size-6 text-ink-faint" />
-                  <p className="text-[11.5px] text-ink-tertiary">
-                    Overlay not shown in shared screen
-                  </p>
-                </div>
-              }
+              slot={<ExcludedOverlaySlot />}
             />
           </figure>
         </div>
 
-        {/* ── The second objection, answered in one line ─────────────────── */}
-        <div className="mf-enter mt-8 flex flex-col items-start gap-3 rounded-2xl border border-hairline-subtle bg-surface-raised px-5 py-4 sm:flex-row sm:items-center">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-brand-400/30 bg-brand-400/[0.08] text-brand-300">
-            <ShieldCheck className="size-4" />
+        {/* ── Bottom Callout Banner ────────────────────────────────────────── */}
+        <div className="mf-enter mt-10 flex flex-col items-start gap-4 rounded-2xl border border-white/[0.06] bg-[#0c0c10] px-6 py-5 sm:flex-row sm:items-center">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.03] text-brand-300 shadow-[0_0_12px_rgba(255,194,0,0.06)]">
+            <ShieldCheck className="size-5" />
           </span>
-          <p className="text-[13.5px] leading-relaxed text-ink-secondary">
-            <strong className="font-bold text-ink">No bot joins the call.</strong>{" "}
-            Meeting Flow reads the audio your own machine is already playing, so
-            nothing appears in the participant list &mdash; and the same
-            invisibility Cluely sells as a $149.99/month tier is simply how the
-            overlay works here, on every plan.
+          <p className="text-[14px] leading-relaxed text-[#98989f]">
+            <strong className="font-bold text-[#f5f5f7]">No bot joins the call.</strong>{" "}
+            Meeting Flow reads the audio on your machine. Nothing joins the
+            meeting, no bot appears in the participant list, and your private HUD
+            is never visible on screen recordings or screen shares.
           </p>
         </div>
       </div>

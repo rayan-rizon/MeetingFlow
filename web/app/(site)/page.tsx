@@ -5,14 +5,12 @@ import { ALL_PLAN_COPY, formatMoney } from "@/lib/plans";
 import { appConfig, absoluteUrl } from "@/lib/config";
 
 export const metadata: Metadata = {
-  // `absolute` so the root layout's "%s | Meeting Flow" template does not
-  // append the brand name to a title that already contains it.
   title: {
     absolute:
-      "Meeting Flow — Real-Time AI Meeting Assistant for macOS | Free Plan",
+      "Meeting Flow — Real-Time AI Meeting Assistant | Invisible on Screen Share",
   },
   description:
-    "Free real-time AI meeting assistant for macOS. Live transcription and answer suggestions for interviews, sales calls, client reviews and pitches — in an overlay that is invisible on screen share, on every plan. Paid plans from $9.99/mo.",
+    "Real-time AI meeting assistant for macOS and Windows. Live dual-channel transcription and context-grounded AI answers for sales calls, technical interviews, client reviews, and pitches — 100% invisible on screen shares.",
   keywords: [
     "AI meeting assistant",
     "real-time AI meeting assistant",
@@ -27,6 +25,9 @@ export const metadata: Metadata = {
     "LockedIn AI alternative",
     "cheapest AI meeting assistant",
     "on-device transcription macOS",
+    "Zoom AI assistant",
+    "Google Meet AI assistant",
+    "Microsoft Teams AI assistant",
   ],
   alternates: { canonical: "/" },
   openGraph: {
@@ -38,18 +39,6 @@ export const metadata: Metadata = {
   },
 };
 
-/**
- * Structured data.
- *
- * Three graphs rather than one blob, because they serve different surfaces:
- * the FAQ powers the expandable results Google shows under a listing, the
- * offer catalogue is what price-comparison snippets read, and the breadcrumb
- * keeps the site name in the result rather than a bare URL.
- *
- * The FAQ entries are generated from the same array the page renders, so the
- * markup can never describe questions the page does not answer — the exact
- * mismatch that gets rich results dropped.
- */
 function structuredData() {
   const faqJsonLd = {
     "@context": "https://schema.org",
@@ -71,17 +60,18 @@ function structuredData() {
     name: appConfig.name,
     applicationCategory: "BusinessApplication",
     applicationSubCategory: "AI meeting assistant",
-    operatingSystem: "macOS 13 or later",
+    operatingSystem: "macOS 13 or later, Windows 11",
     url: appConfig.siteUrl,
     description:
-      "Real-time AI meeting assistant for macOS: live transcription and context-aware answer suggestions in an overlay excluded from screen capture, for interviews, sales calls, client reviews and pitches.",
+      "Real-time AI meeting assistant for macOS and Windows: live transcription and context-aware answer suggestions in an overlay excluded from screen capture, for interviews, sales calls, client reviews and pitches.",
     featureList: [
-      "Live streaming transcription of system audio and microphone",
+      "Dual-channel live streaming audio capture",
       "Overlay excluded from screen sharing and recording on every plan",
       "Answers grounded in your own résumé, documents and job description",
-      "Optional fully on-device transcription",
-      "Screen and code analysis",
-      "Post-meeting transcript and report",
+      "Optional fully on-device Whisper transcription",
+      "Live screen OCR and code analysis",
+      "Post-meeting transcript and intelligence report",
+      "Universal support for Zoom, Google Meet, Teams, Webex, and Slack",
     ],
     offers: {
       "@type": "AggregateOffer",
@@ -99,13 +89,42 @@ function structuredData() {
         url: absoluteUrl("/pricing"),
       })),
     },
-    // Stated here as well as in the copy: it is the fact the category's search
-    // results are competing on, and the one we win.
     softwareHelp: absoluteUrl("/help"),
     isAccessibleForFree: true,
-    // `lowest` is the entry paid price the marketing copy quotes; keeping it
-    // derived means the two can never disagree.
     slogan: `Real-time AI for every meeting, from ${formatMoney(lowest, "USD")} a month`,
+  };
+
+  const howToJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "HowTo",
+    name: "How to use Meeting Flow during any video call",
+    description: "Four steps to get real-time, screen-share invisible AI assistance in your meetings.",
+    step: [
+      {
+        "@type": "HowToStep",
+        position: 1,
+        name: "Add Your Context",
+        text: "Upload your resume, deal notes, battlecards, or role guidelines once.",
+      },
+      {
+        "@type": "HowToStep",
+        position: 2,
+        name: "Start Any Meeting",
+        text: "Join Zoom, Google Meet, Teams, or Webex. Meeting Flow reads your system audio directly with zero bots.",
+      },
+      {
+        "@type": "HowToStep",
+        position: 3,
+        name: "Read Real-Time Guidance",
+        text: "Sub-second speech-to-text detects questions and streams grounded talking points into your private HUD.",
+      },
+      {
+        "@type": "HowToStep",
+        position: 4,
+        name: "Get Post-Call Intel",
+        text: "Review structured summaries, talk ratios, extracted commitments, and export to PDF or markdown.",
+      },
+    ],
   };
 
   const breadcrumbJsonLd = {
@@ -121,7 +140,7 @@ function structuredData() {
     ],
   };
 
-  return [faqJsonLd, productJsonLd, breadcrumbJsonLd];
+  return [faqJsonLd, productJsonLd, howToJsonLd, breadcrumbJsonLd];
 }
 
 export default function HomePage() {

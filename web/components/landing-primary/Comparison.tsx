@@ -1,224 +1,217 @@
 import Link from "next/link";
-import { ArrowRight, Check, Minus, X } from "lucide-react";
+import {
+  ArrowRight,
+  Check,
+  DollarSign,
+  EyeOff,
+  FileText,
+  Lock,
+  Minus,
+  Monitor,
+  Radio,
+  ShieldCheck,
+  Smartphone,
+  Sparkles,
+  X,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
+import { SectionBadge } from "./SectionBadge";
 
-/**
- * The comparison scorecard.
- *
- * Built to survive scrutiny: every competitor figure is the advertised list
- * price from that vendor's own pricing page, the date it was checked is
- * printed underneath, and the rows include the one we lose. A table that wins
- * every row is read as marketing; a table with an honest gap in it is read as
- * a fact sheet.
- *
- * Compact by construction. The first version stacked a caption under every
- * tick, which pushed rows to ~72px and turned nine capabilities into a screen
- * and a half of scrolling. Here a cell is a single 28px line — a mark, or a
- * mark with four words beside it — so the whole comparison fits in one view
- * and can actually be compared. The three figures that matter are lifted out
- * above the table, because most readers will take those and leave.
- *
- * Two renderings of one dataset: a real <table> from `md` up, and a stack of
- * cards below it. Not a horizontally scrolling table — on a phone that makes
- * the reader scrub sideways to find the column they came for.
- */
+/* ────────────────────────────────────────────────────────────────────────────
+   Concise Feature Matrix
+   ──────────────────────────────────────────────────────────────────────────── */
 
-type Cell =
-  | { kind: "yes"; note?: string }
-  | { kind: "no"; note?: string }
-  | { kind: "partial"; note?: string }
-  | { kind: "price"; note: string };
+type StatusKind = "yes" | "no" | "partial" | "price";
 
-type Row = { label: string; us: Cell; them: Cell[] };
+type FeatureRow = {
+  icon: LucideIcon;
+  name: string;
+  us: { kind: StatusKind; price?: string };
+  them: { kind: StatusKind; price?: string }[];
+};
 
-const RIVALS = ["Cluely", "Final Round", "LockedIn", "Meeting bots"];
+const RIVALS = ["Cluely", "Final Round", "LockedIn", "Meeting Bots"];
 
-/** The three numbers a skimmer should leave with. */
-const HEADLINES = [
-  { figure: "$9.99", label: "Our entry plan", against: "vs $19.99 – $90 elsewhere" },
-  { figure: "$0", label: "Cost of stealth", against: "vs $149.99/mo at Cluely" },
-  { figure: "All", label: "Meeting types", against: "vs interviews only" },
-];
-
-const ROWS: Row[] = [
+const FEATURES: FeatureRow[] = [
   {
-    label: "Any meeting, not just interviews",
+    icon: Radio,
+    name: "Universal Meeting Support",
     us: { kind: "yes" },
-    them: [
-      { kind: "partial", note: "Interview-first" },
-      { kind: "no" },
-      { kind: "no" },
-      { kind: "partial", note: "Records only" },
-    ],
+    them: [{ kind: "partial" }, { kind: "no" }, { kind: "no" }, { kind: "partial" }],
   },
   {
-    label: "Answers you during the call",
-    us: { kind: "yes" },
-    them: [
-      { kind: "yes" },
-      { kind: "yes" },
-      { kind: "yes" },
-      { kind: "no", note: "After" },
-    ],
-  },
-  {
-    label: "Hidden from screen share",
-    us: { kind: "yes", note: "All plans" },
-    them: [
-      { kind: "partial", note: "$149.99 tier" },
-      { kind: "yes" },
-      { kind: "partial", note: "Desktop only" },
-      { kind: "no" },
-    ],
-  },
-  {
-    label: "Nothing joins the participant list",
+    icon: Zap,
+    name: "Real-Time Teleprompter",
     us: { kind: "yes" },
     them: [{ kind: "yes" }, { kind: "yes" }, { kind: "yes" }, { kind: "no" }],
   },
   {
-    label: "Transcription that never leaves your Mac",
-    us: { kind: "yes", note: "On-device" },
+    icon: EyeOff,
+    name: "Invisible on Screen Share",
+    us: { kind: "yes" },
+    them: [{ kind: "partial" }, { kind: "yes" }, { kind: "partial" }, { kind: "no" }],
+  },
+  {
+    icon: ShieldCheck,
+    name: "Zero Bot Attendees",
+    us: { kind: "yes" },
+    them: [{ kind: "yes" }, { kind: "yes" }, { kind: "yes" }, { kind: "no" }],
+  },
+  {
+    icon: Lock,
+    name: "On-Device Audio Privacy",
+    us: { kind: "yes" },
     them: [{ kind: "no" }, { kind: "no" }, { kind: "no" }, { kind: "no" }],
   },
   {
-    label: "Answers mirrored to your phone",
+    icon: FileText,
+    name: "Context & Resume Grounding",
     us: { kind: "yes" },
-    them: [
-      { kind: "partial", note: "Separate plan" },
-      { kind: "no" },
-      { kind: "no" },
-      { kind: "no" },
-    ],
+    them: [{ kind: "yes" }, { kind: "yes" }, { kind: "partial" }, { kind: "no" }],
   },
   {
-    label: "Free plan you can keep",
-    us: { kind: "yes", note: "No card" },
-    them: [
-      { kind: "partial", note: "Capped" },
-      { kind: "no", note: "10-min trial" },
-      { kind: "partial", note: "Few credits" },
-      { kind: "yes" },
-    ],
+    icon: Smartphone,
+    name: "Mobile Companion Mirror",
+    us: { kind: "yes" },
+    them: [{ kind: "partial" }, { kind: "no" }, { kind: "no" }, { kind: "no" }],
   },
   {
-    // The row we lose. It stays in.
-    label: "Ships on Windows today",
-    us: { kind: "partial", note: "In build" },
+    icon: Sparkles,
+    name: "Free Tier with Stealth",
+    us: { kind: "yes" },
+    them: [{ kind: "partial" }, { kind: "no" }, { kind: "partial" }, { kind: "yes" }],
+  },
+  {
+    icon: Monitor,
+    name: "Windows 11 Support",
+    us: { kind: "partial" },
     them: [{ kind: "yes" }, { kind: "yes" }, { kind: "yes" }, { kind: "yes" }],
   },
   {
-    label: "Lowest paid plan",
-    us: { kind: "price", note: "$9.99" },
+    icon: DollarSign,
+    name: "Starting Monthly Price",
+    us: { kind: "price", price: "$9.99/mo" },
     them: [
-      { kind: "price", note: "$19.99" },
-      { kind: "price", note: "$90" },
-      { kind: "price", note: "$49.99" },
-      { kind: "price", note: "$10–19" },
+      { kind: "price", price: "$19.99/mo" },
+      { kind: "price", price: "$90.00/mo" },
+      { kind: "price", price: "$49.99/mo" },
+      { kind: "price", price: "$10–19/mo" },
     ],
   },
 ];
 
-const MARKS = {
-  yes: { Icon: Check, tone: "text-ok", us: "text-brand-300" },
-  no: { Icon: X, tone: "text-ink-faint", us: "text-ink-faint" },
-  partial: { Icon: Minus, tone: "text-warn/70", us: "text-warn" },
-} as const;
+/* ────────────────────────────────────────────────────────────────────────────
+   Clean Centered Cell Mark
+   ──────────────────────────────────────────────────────────────────────────── */
 
-/**
- * One line: mark, then the qualifier beside it rather than under it. That
- * single change is what keeps a nine-row table on one screen.
- */
-function CellMark({ cell, emphasis }: { cell: Cell; emphasis?: boolean }) {
+function CellMark({
+  cell,
+  isUs,
+}: {
+  cell: { kind: StatusKind; price?: string };
+  isUs?: boolean;
+}) {
   if (cell.kind === "price") {
     return (
       <span
-        className={`tabular font-mono text-[13px] font-bold ${
-          emphasis ? "text-brand-300" : "text-ink-secondary"
+        className={`tabular font-mono text-[13.5px] font-bold ${
+          isUs ? "text-brand-300" : "text-[#d4d4d8]"
         }`}
       >
-        {cell.note}
+        {cell.price}
       </span>
     );
   }
 
-  const { Icon, tone, us } = MARKS[cell.kind];
+  if (isUs) {
+    if (cell.kind === "yes") {
+      return (
+        <span className="inline-flex size-6.5 items-center justify-center rounded-full border border-brand-400/60 bg-brand-400/20 text-brand-300 shadow-[0_0_12px_rgba(255,194,0,0.22)]">
+          <Check className="size-3.5" strokeWidth={3} />
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex size-6 items-center justify-center rounded-full border border-white/20 bg-white/5 text-[#a1a1aa]">
+        <Minus className="size-3" strokeWidth={2.5} />
+      </span>
+    );
+  }
+
+  // Competitor marks
+  if (cell.kind === "yes") {
+    return (
+      <span className="inline-flex items-center justify-center">
+        <Check className="size-4.5 text-emerald-400" strokeWidth={2.5} />
+      </span>
+    );
+  }
+
+  if (cell.kind === "no") {
+    return (
+      <span className="inline-flex items-center justify-center">
+        <X className="size-4.5 text-[#f87171]/80" strokeWidth={2} />
+      </span>
+    );
+  }
 
   return (
-    <span className="inline-flex items-center justify-center gap-1.5">
-      <Icon
-        className={`size-4 shrink-0 ${emphasis ? us : tone}`}
-        strokeWidth={3}
-      />
-      {cell.note ? (
-        <span
-          className={`whitespace-nowrap text-[10.5px] ${
-            emphasis ? "text-brand-300/80" : "text-ink-faint"
-          }`}
-        >
-          {cell.note}
-        </span>
-      ) : null}
+    <span className="inline-flex items-center justify-center">
+      <Minus className="size-4.5 text-amber-400" strokeWidth={2.5} />
     </span>
   );
 }
+
+/* ────────────────────────────────────────────────────────────────────────────
+   Comparison Component
+   ──────────────────────────────────────────────────────────────────────────── */
 
 export function Comparison() {
   return (
     <section
       id="compare"
-      className="mf-seam relative isolate scroll-mt-24 overflow-hidden border-b border-hairline-subtle bg-surface-sunken px-6 py-24 md:px-10"
+      className="mf-seam relative isolate scroll-mt-24 overflow-hidden border-b border-white/[0.06] bg-[#07070a] px-6 py-24 md:px-10"
     >
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
-        <div className="mf-aurora absolute left-1/2 top-0 h-[340px] w-[820px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgb(255_194_0/0.08),transparent_70%)]" />
+        <div className="absolute left-1/2 top-0 h-[340px] w-[820px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,194,0,0.03),transparent_70%)]" />
+        <div className="absolute inset-0 bg-lattice opacity-20" />
       </div>
 
-      <div className="mx-auto max-w-[62rem]">
-        {/* ── Header ─────────────────────────────────────────────────────── */}
+      <div className="mx-auto max-w-[64rem]">
+        {/* ── Section Header ─────────────────────────────────────────────── */}
         <div className="mf-enter max-w-2xl">
-          <p className="mf-eyebrow mf-eyebrow-rule">Comparison</p>
-          <h2 className="mt-4 font-display text-[clamp(1.9rem,4vw,2.75rem)] font-extrabold tracking-tight text-ink">
-            Meeting Flow vs. the interview copilots
+          <SectionBadge className="mb-4">Comparison</SectionBadge>
+          <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.04] tracking-[-0.035em] text-[#f5f5f7]">
+            Meeting Flow vs. the{" "}
+            <span className="bg-gradient-to-r from-[#ffeaa7] via-[#f6be3c] to-[#d49b29] bg-clip-text text-transparent">
+              interview copilots
+            </span>
           </h2>
-          <p className="mt-4 text-[15px] leading-relaxed text-ink-secondary">
-            Cluely, Final Round AI and LockedIn AI each solve one meeting — the
-            job interview. Otter and Fireflies solve the notes afterwards.
-            Neither helps you in the client call on Thursday.
+          <p className="mt-4 text-[15px] leading-relaxed text-[#a1a1aa]">
+            Cluely, Final Round AI, and LockedIn AI focus strictly on job interviews.
+            Meeting Flow assists you across every call on your calendar, with stealth
+            included on every tier.
           </p>
         </div>
 
-        {/* ── The three figures ──────────────────────────────────────────── */}
-        <div className="mf-cascade mt-10 grid gap-px overflow-hidden rounded-2xl border border-hairline bg-hairline-subtle sm:grid-cols-3">
-          {HEADLINES.map((item) => (
-            <div key={item.label} className="bg-surface-base px-5 py-4">
-              <p className="tabular font-display text-[clamp(1.6rem,3vw,2.1rem)] font-extrabold leading-none tracking-tight text-brand-300">
-                {item.figure}
-              </p>
-              <p className="mt-2 text-[12.5px] font-semibold text-ink">
-                {item.label}
-              </p>
-              <p className="mt-0.5 text-[11px] text-ink-faint">{item.against}</p>
-            </div>
-          ))}
-        </div>
-
-        {/* ── Desktop: one compact table ──────────────────────────────────── */}
-        <div className="mf-enter mt-4 hidden overflow-hidden rounded-2xl border border-hairline bg-surface-base md:block">
+        {/* ── Desktop: Scorecard Table ────────────────────────────────────── */}
+        <div className="mf-enter mt-10 hidden overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0c0c10] shadow-[0_24px_60px_rgba(0,0,0,0.85)] md:block">
           <table className="w-full border-collapse text-left">
             <caption className="sr-only">
-              Meeting Flow compared with Cluely, Final Round AI, LockedIn AI and
-              meeting-recording bots
+              Feature comparison between Meeting Flow, Cluely, Final Round AI, LockedIn AI, and Meeting Bots
             </caption>
             <thead>
-              <tr className="border-b border-hairline">
+              <tr className="border-b border-white/[0.08] bg-white/[0.02]">
                 <th
                   scope="col"
-                  className="px-4 py-3 font-mono text-[9.5px] font-semibold uppercase tracking-[0.16em] text-ink-faint"
+                  className="w-[36%] px-6 py-4 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#a1a1aa]"
                 >
-                  Capability
+                  Features &amp; Capabilities
                 </th>
                 <th
                   scope="col"
-                  className="w-[16%] border-x border-brand-400/25 bg-brand-400/[0.07] px-3 py-3 text-center font-display text-[13px] font-bold text-brand-300"
+                  className="w-[16%] border-x border-brand-400/35 bg-gradient-to-b from-brand-400/15 via-brand-400/[0.08] to-brand-400/[0.03] px-3 py-4 text-center font-display text-[14px] font-bold text-brand-300 shadow-[inset_0_1px_0_rgba(255,194,0,0.2)]"
                 >
                   Meeting Flow
                 </th>
@@ -226,87 +219,105 @@ export function Comparison() {
                   <th
                     key={rival}
                     scope="col"
-                    className="w-[15%] px-3 py-3 text-center font-display text-[12.5px] font-semibold text-ink-tertiary"
+                    className="w-[12%] px-3 py-4 text-center font-display text-[13px] font-semibold text-[#d4d4d8]"
                   >
                     {rival}
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody>
-              {ROWS.map((row, i) => (
-                <tr
-                  key={row.label}
-                  className={`mf-row-nudge border-t border-hairline-subtle ${
-                    // Zebra at 1.5% — enough to track a row across five
-                    // columns, not enough to read as stripes.
-                    i % 2 === 1 ? "bg-white/[0.015]" : ""
-                  }`}
-                >
-                  <th
-                    scope="row"
-                    className="px-4 py-2.5 text-[12.5px] font-medium text-ink-secondary"
+            <tbody className="divide-y divide-white/[0.06]">
+              {FEATURES.map((feature, i) => {
+                const Icon = feature.icon;
+                return (
+                  <tr
+                    key={feature.name}
+                    className={`transition-colors hover:bg-white/[0.02] ${
+                      i % 2 === 1 ? "bg-white/[0.012]" : ""
+                    }`}
                   >
-                    {row.label}
-                  </th>
-                  <td className="border-x border-brand-400/25 bg-brand-400/[0.055] px-3 py-2.5 text-center">
-                    <CellMark cell={row.us} emphasis />
-                  </td>
-                  {row.them.map((cell, j) => (
-                    <td key={RIVALS[j]} className="px-3 py-2.5 text-center">
-                      <CellMark cell={cell} />
+                    {/* Feature Name (Single Line) */}
+                    <th
+                      scope="row"
+                      className="px-6 py-3.5"
+                    >
+                      <div className="flex items-center gap-3 whitespace-nowrap">
+                        <span className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03] text-brand-300">
+                          <Icon className="size-3.5" />
+                        </span>
+                        <span className="text-[13.5px] font-medium text-[#f5f5f7]">
+                          {feature.name}
+                        </span>
+                      </div>
+                    </th>
+
+                    {/* Meeting Flow Highlighted Pillar */}
+                    <td className="border-x border-brand-400/35 bg-brand-400/[0.05] px-3 py-3.5 text-center">
+                      <CellMark cell={feature.us} isUs />
                     </td>
-                  ))}
-                </tr>
-              ))}
+
+                    {/* Competitors */}
+                    {feature.them.map((cell, j) => (
+                      <td key={RIVALS[j]} className="px-3 py-3.5 text-center">
+                        <CellMark cell={cell} />
+                      </td>
+                    ))}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
 
-        {/* ── Mobile: one card per capability ─────────────────────────────── */}
-        <div className="mf-cascade mt-4 space-y-2.5 md:hidden">
-          {ROWS.map((row) => (
-            <article
-              key={row.label}
-              className="overflow-hidden rounded-xl border border-hairline-subtle bg-surface-raised"
-            >
-              <h3 className="border-b border-hairline-subtle px-4 py-2.5 text-[13px] font-semibold leading-snug text-ink">
-                {row.label}
-              </h3>
+        {/* ── Mobile: Clean Capability Cards ─────────────────────────────── */}
+        <div className="mf-cascade mt-6 space-y-3 md:hidden">
+          {FEATURES.map((feature) => {
+            const Icon = feature.icon;
+            return (
+              <article
+                key={feature.name}
+                className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#0c0c10] p-4 shadow-sm"
+              >
+                <div className="flex items-center gap-2.5 whitespace-nowrap">
+                  <span className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03] text-brand-300">
+                    <Icon className="size-3.5" />
+                  </span>
+                  <h3 className="text-[13.5px] font-semibold text-[#f5f5f7]">
+                    {feature.name}
+                  </h3>
+                </div>
 
-              <div className="flex items-center justify-between gap-3 border-b border-brand-400/20 bg-brand-400/[0.07] px-4 py-2">
-                <span className="font-display text-[12.5px] font-bold text-brand-300">
-                  Meeting Flow
-                </span>
-                <CellMark cell={row.us} emphasis />
-              </div>
+                <div className="mt-3.5 flex items-center justify-between rounded-xl border border-brand-400/30 bg-brand-400/[0.08] px-3.5 py-2.5">
+                  <span className="font-display text-[13px] font-bold text-brand-300">
+                    Meeting Flow
+                  </span>
+                  <CellMark cell={feature.us} isUs />
+                </div>
 
-              <dl className="divide-y divide-hairline-subtle">
-                {row.them.map((cell, i) => (
-                  <div
-                    key={RIVALS[i]}
-                    className="flex items-center justify-between gap-3 px-4 py-1.5"
-                  >
-                    <dt className="text-[12px] text-ink-tertiary">{RIVALS[i]}</dt>
-                    <dd>
-                      <CellMark cell={cell} />
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            </article>
-          ))}
+                <dl className="mt-2.5 divide-y divide-white/[0.05]">
+                  {feature.them.map((cell, i) => (
+                    <div
+                      key={RIVALS[i]}
+                      className="flex items-center justify-between py-2 text-[12px]"
+                    >
+                      <dt className="font-medium text-[#a1a1aa]">{RIVALS[i]}</dt>
+                      <dd>
+                        <CellMark cell={cell} />
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </article>
+            );
+          })}
         </div>
 
-        {/* Honesty footer. The date is the point — an undated comparison is
-            worth nothing to a reader who knows prices move. */}
+        {/* ── Transparent Verified Source Footer ──────────────────────────── */}
         <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <p className="max-w-xl text-[11px] leading-relaxed text-ink-faint">
-            Competitor names are trademarks of their owners. Figures are
-            advertised monthly list prices from each vendor&rsquo;s own pricing
-            page, checked August 2026, and change without notice &mdash; verify
-            before you buy. &ldquo;Meeting bots&rdquo; covers
-            recorder-and-summary tools such as Otter and Fireflies.
+          <p className="max-w-xl text-[11.5px] leading-relaxed text-[#a1a1aa]">
+            Competitor names are trademarks of their owners. Figures reflect
+            published list prices from each vendor&rsquo;s pricing page, verified
+            August 2026.
           </p>
           <Link
             href="/pricing"

@@ -110,6 +110,142 @@
   --animate-shimmer: mf-shimmer 1.6s infinite;
   --animate-marquee: mf-marquee 32s linear infinite;
   --animate-glow-breathe: mf-glow-breathe 10s ease-in-out infinite;
+  --animate-flow-left: mf-flow-left 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  --animate-flow-right: mf-flow-right 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  --animate-scan-sweep: mf-scan-sweep 3s ease-in-out infinite;
+  --animate-playhead: mf-playhead 3s ease-in-out infinite;
+  --animate-wireless-pulse: mf-wireless-pulse 2s ease-out infinite;
+  --animate-progress-shimmer: mf-progress-shimmer 2.5s ease-in-out infinite;
+  --animate-orbit: mf-orbit 24s linear infinite;
+  --animate-orbit-reverse: mf-orbit-reverse 24s linear infinite;
+  --animate-transcript-scroll: mf-transcript-scroll 14s linear infinite;
+  --animate-equalizer: mf-equalizer 1.2s ease-in-out infinite;
+
+  @keyframes mf-equalizer {
+    0%, 100% {
+      height: 25%;
+    }
+    50% {
+      height: 100%;
+    }
+  }
+
+  @keyframes mf-transcript-scroll {
+    0% {
+      transform: translateY(0%);
+    }
+    100% {
+      transform: translateY(-50%);
+    }
+  }
+
+  @keyframes mf-orbit {
+    from {
+      transform: rotate(0deg);
+    }
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  @keyframes mf-orbit-reverse {
+    from {
+      transform: rotate(0deg);
+    }
+    to {
+      transform: rotate(-360deg);
+    }
+  }
+
+  @keyframes mf-wireless-pulse {
+    0% {
+      transform: scale(0.85);
+      opacity: 0.8;
+    }
+    50% {
+      transform: scale(1.15);
+      opacity: 0.3;
+    }
+    100% {
+      transform: scale(1.3);
+      opacity: 0;
+    }
+  }
+
+  @keyframes mf-progress-shimmer {
+    0% {
+      width: 15%;
+      opacity: 0.6;
+    }
+    50% {
+      width: 75%;
+      opacity: 1;
+    }
+    100% {
+      width: 100%;
+      opacity: 0.8;
+    }
+  }
+
+  @keyframes mf-scan-sweep {
+    0%, 100% {
+      top: 0%;
+      opacity: 0.3;
+    }
+    50% {
+      top: 80%;
+      opacity: 0.9;
+    }
+  }
+
+  @keyframes mf-playhead {
+    0% {
+      left: 10%;
+      opacity: 0.4;
+    }
+    50% {
+      left: 85%;
+      opacity: 1;
+    }
+    100% {
+      left: 10%;
+      opacity: 0.4;
+    }
+  }
+
+  @keyframes mf-flow-left {
+    0% {
+      right: 0%;
+      opacity: 0;
+    }
+    20% {
+      opacity: 1;
+    }
+    80% {
+      opacity: 1;
+    }
+    100% {
+      right: 100%;
+      opacity: 0;
+    }
+  }
+
+  @keyframes mf-flow-right {
+    0% {
+      left: 0%;
+      opacity: 0;
+    }
+    20% {
+      opacity: 1;
+    }
+    80% {
+      opacity: 1;
+    }
+    100% {
+      left: 100%;
+      opacity: 0;
+    }
+  }
 
   @keyframes mf-glow-breathe {
     0%,

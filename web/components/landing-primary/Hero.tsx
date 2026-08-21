@@ -113,14 +113,14 @@ export function Hero() {
               lines, so screen readers and crawlers read it as one string.
             */}
             <h1
-              className="animate-rise font-display text-[clamp(2.6rem,6.6vw,4.9rem)] leading-[0.98] font-extrabold tracking-[-0.04em]"
+              className="animate-rise font-display text-[clamp(2.8rem,6.5vw,4.8rem)] leading-[1.02] font-extrabold tracking-[-0.038em]"
               style={{ animationDelay: "140ms" }}
             >
               <span className="block bg-gradient-to-b from-[#ffffff] via-[#f7f3ee] to-[#c7bfb1] bg-clip-text text-transparent">
-                Real-time AI for every meeting
+                Real-time AI for every call
               </span>
-              <span className="block mt-1.5 bg-gradient-to-r from-[#ffeaa7] via-[#f6be3c] to-[#d49b29] bg-clip-text text-transparent drop-shadow-[0_4px_30px_rgba(255,194,0,0.22)]">
-                invisible on every screen share
+              <span className="block mt-1 bg-gradient-to-r from-[#ffeaa7] via-[#f6be3c] to-[#d49b29] bg-clip-text text-transparent drop-shadow-[0_4px_30px_rgba(255,194,0,0.22)]">
+                Invisible on screen share
               </span>
             </h1>
           </div>
@@ -129,11 +129,11 @@ export function Hero() {
             className="animate-rise mt-6 max-w-2xl text-[15px] leading-[1.7] text-ink-secondary md:text-[17px]"
             style={{ animationDelay: "220ms" }}
           >
-            Meeting Flow listens to any call — interviews, sales, client
-            reviews, standups — and writes your next answer in an overlay
-            nobody else can see.{" "}
+            Meeting Flow listens to any call — sales, interviews, client
+            reviews, or standups — and streams contextual answers into a private
+            HUD.{" "}
             <span className="font-semibold text-ink">
-              Stealth is on every plan, including free.
+              Stealth mode is included on every plan, free forever.
             </span>
           </p>
 

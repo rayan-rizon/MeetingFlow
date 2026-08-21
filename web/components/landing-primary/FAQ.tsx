@@ -51,13 +51,15 @@ export function FAQ() {
         <div className="grid gap-8 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] lg:gap-14">
           {/* Left Column: Heading & Quick Support Link */}
           <div className="mf-enter lg:sticky lg:top-24 lg:self-start">
-            <SectionBadge className="mb-3.5">FAQ</SectionBadge>
-            <h2 className="font-display text-[clamp(1.75rem,3.5vw,2.4rem)] leading-[1.12] font-extrabold tracking-tight text-ink">
+            <SectionBadge className="mb-4">FAQ</SectionBadge>
+            <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.04] tracking-[-0.035em] text-[#f5f5f7]">
               Frequently asked{" "}
-              <span className="text-gradient-brand">questions</span>
+              <span className="bg-gradient-to-r from-[#ffeaa7] via-[#f6be3c] to-[#d49b29] bg-clip-text text-transparent">
+                questions
+              </span>
             </h2>
-            <p className="mt-2.5 text-[14px] leading-relaxed text-ink-secondary">
-              What people ask before installing — scope, stealth, privacy and price.
+            <p className="mt-4 text-[15px] leading-relaxed text-[#98989f]">
+              Everything you need to know about stealth mode, privacy, platform compatibility, and pricing.
             </p>
 
             <div className="mt-5 flex flex-col gap-2.5 sm:flex-row lg:flex-col">

@@ -1,524 +1,885 @@
-import { Fragment } from "react";
+import Image from "next/image";
 import {
+  ArrowRight,
   AudioLines,
-  ChevronRight,
-  Database,
+  BarChart3,
+  CheckCircle2,
+  Clock,
   EyeOff,
-  FileBarChart,
-  Laptop,
-  Lock,
+  Gauge,
+  HelpCircle,
+  Layers,
+  Lightbulb,
+  Mic,
+  Radio,
+  Settings,
   ShieldCheck,
+  Sliders,
+  Smartphone,
   Sparkles,
-  Type,
-  type LucideIcon,
+  Volume2,
+  Wifi,
+  X,
 } from "lucide-react";
-
-/**
- * The feature grid.
- *
- * Six capabilities, each carrying a replica of the panel it describes rather
- * than an icon and a paragraph. A feature grid made of icons asks the reader
- * to imagine the product; this shows it — and shows it in the site's own
- * tokens, so nothing here can drift out of date the way a captured screenshot
- * would.
- *
- * The heading is set enormous and the supporting copy sits beside it rather
- * than beneath: it gives the section a masthead, and it stops the six cards
- * from reading as the start of an undifferentiated scroll.
- */
+import { SectionBadge } from "./SectionBadge";
 
 /* ────────────────────────────────────────────────────────────────────────────
-   Shared shell
+   Platform Brand SVGs (Circular Backgrounds)
    ──────────────────────────────────────────────────────────────────────────── */
 
-function Card({
-  icon: Icon,
-  title,
-  body,
-  children,
-  className = "",
-}: {
-  icon: LucideIcon;
-  /** Two lines by design — the reference rhythm is a stacked title. */
-  title: [string, string];
-  body: string;
-  children: React.ReactNode;
-  className?: string;
-}) {
+function ZoomLogo({ className = "size-5" }: { className?: string }) {
   return (
-    <article
-      className={`mf-lit group relative flex flex-col overflow-hidden rounded-[22px] border border-hairline-subtle bg-gradient-to-b from-[#141318]/90 via-[#0d0d11]/95 to-[#08080a] p-5 shadow-[0_20px_50px_-20px_rgb(0_0_0/0.9)] backdrop-blur-xl transition-all duration-300 hover:border-brand-400/30 hover:shadow-[0_24px_60px_-20px_rgb(0_0_0/0.95),0_0_34px_-14px_rgb(255_194_0/0.35)] md:p-6 ${className}`}
-    >
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-white/15 to-transparent transition-colors duration-300 group-hover:via-brand-400/50"
+    <svg viewBox="0 0 24 24" className={className} fill="none">
+      <circle cx="12" cy="12" r="12" fill="#2D8CFF" />
+      <path
+        d="M6 8.5A1.5 1.5 0 0 1 7.5 7h5A1.5 1.5 0 0 1 14 8.5v7a1.5 1.5 0 0 1-1.5 1.5h-5A1.5 1.5 0 0 1 6 15.5v-7z"
+        fill="white"
       />
+      <path
+        d="M14 10.8l3.2-2a.4.4 0 0 1 .6.35v5.7a.4.4 0 0 1-.6.35L14 13.2v-2.4z"
+        fill="white"
+      />
+    </svg>
+  );
+}
 
-      <header className="flex items-start gap-3.5">
-        <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl border border-hairline bg-gradient-to-b from-white/[0.07] to-white/[0.02] text-ink-secondary shadow-[inset_0_1px_0_rgb(255_255_255/0.08)] transition-all duration-300 group-hover:scale-105 group-hover:border-brand-400/35 group-hover:text-brand-300">
-          <Icon className="size-[19px]" />
-        </span>
-        <h3 className="font-display text-[16.5px] font-bold leading-[1.25] tracking-tight text-ink">
-          {title[0]}
-          <br />
-          {title[1]}
-        </h3>
-      </header>
+function GoogleMeetLogo({ className = "size-5" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none">
+      <circle cx="12" cy="12" r="12" fill="#181820" />
+      <path d="M13.5 12l4-3v6l-4-3z" fill="#00832d" />
+      <path d="M6.5 8A1.5 1.5 0 0 1 8 6.5h4.5v11H8A1.5 1.5 0 0 1 6.5 16V8z" fill="#0066da" />
+      <path d="M12.5 6.5h1.2a1.5 1.5 0 0 1 1.5 1.5v2.2h-2.7V6.5z" fill="#e53935" />
+      <path d="M12.5 13.8h2.7v2.2a1.5 1.5 0 0 1-1.5 1.5h-1.2v-3.7z" fill="#ffb700" />
+    </svg>
+  );
+}
 
-      <p className="mt-3.5 text-[12.5px] leading-relaxed text-ink-tertiary">
-        {body}
-      </p>
+function TeamsLogo({ className = "size-5" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none">
+      <circle cx="12" cy="12" r="12" fill="#181820" />
+      <path d="M14.5 8.5h2.8a1.2 1.2 0 0 1 1.2 1.2v4.6a1.2 1.2 0 0 1-1.2 1.2h-2.8V8.5z" fill="#5059C9" />
+      <circle cx="15.8" cy="6.2" r="1.3" fill="#5059C9" />
+      <path d="M5.5 9A1.5 1.5 0 0 1 7 7.5h5.5A1.5 1.5 0 0 1 14 9v6a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 15V9z" fill="#7B83EB" />
+      <circle cx="9.5" cy="5.5" r="1.8" fill="#7B83EB" />
+      <path d="M8.2 10.5h2.6v1H9.8v4h-1v-4H8.2v-1z" fill="#fff" />
+    </svg>
+  );
+}
 
-      {/* The replica. Inset and darker than the card, so it reads as a screen
-          sitting inside a surface rather than as more card. */}
-      <div
-        aria-hidden="true"
-        className="relative mt-5 flex-1 overflow-hidden rounded-2xl border border-hairline-subtle bg-[#060608] p-3.5 shadow-[inset_0_2px_14px_rgb(0_0_0/0.85)]"
-      >
-        {children}
-      </div>
-    </article>
+function SlackLogo({ className = "size-5" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none">
+      <circle cx="12" cy="12" r="12" fill="#181820" />
+      <path d="M7 10.8a1.1 1.1 0 0 1-1.1-1.1V7.2a1.1 1.1 0 1 1 2.2 0v2.5A1.1 1.1 0 0 1 7 10.8z" fill="#E01E5A" />
+      <path d="M10.8 7a1.1 1.1 0 0 1 1.1-1.1h2.5a1.1 1.1 0 1 1 0 2.2h-2.5A1.1 1.1 0 0 1 10.8 7z" fill="#36C5F0" />
+      <path d="M17 13.2a1.1 1.1 0 0 1 1.1 1.1v2.5a1.1 1.1 0 1 1-2.2 0v-2.5a1.1 1.1 0 0 1 1.1-1.1z" fill="#2EB67D" />
+      <path d="M13.2 17a1.1 1.1 0 0 1-1.1 1.1H9.6a1.1 1.1 0 1 1 0-2.2h2.5a1.1 1.1 0 0 1 1.1 1.1z" fill="#ECB22E" />
+    </svg>
+  );
+}
+
+function DiscordLogo({ className = "size-5" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none">
+      <circle cx="12" cy="12" r="12" fill="#5865F2" />
+      <path
+        d="M17.2 7.5a12 12 0 0 0-2.8-.8 8.5 8.5 0 0 0-.4.9 11 11 0 0 0-3.8 0 8.5 8.5 0 0 0-.4-.9 12 12 0 0 0-2.8.8C5.2 10.6 4.8 13.5 5 16.5a12.2 12.2 0 0 0 3.7 1.9c.3-.4.6-.9.8-1.3a7.8 7.8 0 0 1-1.2-.6c.1-.1.2-.2.3-.2a8.7 8.7 0 0 0 7.4 0c.1.1.2.2.3.2-.4.2-.8.4-1.2.6.2.4.5.9.8 1.3a12.2 12.2 0 0 0 3.7-1.9c.3-3.3-.5-6.2-1.8-9zM9.8 14.5c-.7 0-1.3-.6-1.3-1.4s.6-1.4 1.3-1.4c.7 0 1.3.6 1.3 1.4s-.6 1.4-1.3 1.4zm4.4 0c-.7 0-1.3-.6-1.3-1.4s.6-1.4 1.3-1.4c.7 0 1.3.6 1.3 1.4s-.6 1.4-1.3 1.4z"
+        fill="white"
+      />
+    </svg>
+  );
+}
+
+function WebexLogo({ className = "size-5" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none">
+      <circle cx="12" cy="12" r="12" fill="#002B49" />
+      <circle cx="12" cy="12" r="5.5" stroke="#00BCD4" strokeWidth="2.2" />
+      <circle cx="12" cy="12" r="2" fill="#00BCD4" />
+    </svg>
   );
 }
 
 /* ────────────────────────────────────────────────────────────────────────────
-   01 — Dual-channel capture. Two waveforms, one playhead across both.
+   Card 1 Visual: Meeting Flow in Center + Orbiting Circular Platform Badges
    ──────────────────────────────────────────────────────────────────────────── */
 
-/** Deterministic pseudo-noise: a real random walk would change every build. */
-function waveform(seed: number, count: number) {
-  return Array.from({ length: count }, (_, i) => {
-    const n =
-      Math.sin(i * 0.7 + seed) * 0.42 +
-      Math.sin(i * 1.9 + seed * 2.3) * 0.32 +
-      Math.sin(i * 0.31 + seed * 4.1) * 0.26;
-    return Math.max(0.1, Math.abs(n));
-  });
-}
+function OrbitingPlatformsVisual() {
+  const platforms = [
+    { name: "Zoom", Logo: ZoomLogo, angle: 0 },
+    { name: "Google Meet", Logo: GoogleMeetLogo, angle: 60 },
+    { name: "Teams", Logo: TeamsLogo, angle: 120 },
+    { name: "Slack", Logo: SlackLogo, angle: 180 },
+    { name: "Discord", Logo: DiscordLogo, angle: 240 },
+    { name: "Webex", Logo: WebexLogo, angle: 300 },
+  ];
 
-function Lane({
-  label,
-  dot,
-  tone,
-  seed,
-}: {
-  label: string;
-  dot: string;
-  tone: string;
-  seed: number;
-}) {
+  const radius = 78; // Increased orbit radius for generous height
+
   return (
-    <div className="flex items-center gap-2.5">
-      <span className="flex w-11 shrink-0 items-center gap-1.5">
-        <span className={`size-1.5 shrink-0 rounded-full ${dot}`} />
-        <span className="font-mono text-[9px] text-ink-tertiary">{label}</span>
-      </span>
-      <span className="mf-wave flex h-6 flex-1 items-center gap-[1.5px]">
-        {waveform(seed, 42).map((v, i) => (
-          <span
-            key={i}
-            className={`w-full rounded-[1px] ${tone}`}
-            style={
-              { height: `${v * 22 + 2}px`, "--i": i } as React.CSSProperties
-            }
-          />
-        ))}
-      </span>
-    </div>
-  );
-}
+    <div className="relative flex min-h-[225px] w-full items-center justify-center overflow-hidden rounded-2xl border border-white/[0.06] bg-[#09090e] p-6 shadow-inner">
+      {/* Concentric Circular Dashed Radar Rings */}
+      <div className="pointer-events-none absolute size-[156px] rounded-full border border-dashed border-brand-400/25 animate-pulse" />
+      <div className="pointer-events-none absolute size-[196px] rounded-full border border-dashed border-white/[0.08]" />
 
-function DualChannelArt() {
-  return (
-    <div className="relative rounded-xl border border-hairline-subtle bg-white/[0.015] px-3 py-3.5">
-      {/* The playhead crossing both lanes is what says "one timeline, two
-          sources" without a caption. */}
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-y-2 left-[62%] w-px bg-brand-400/70 shadow-[0_0_10px_rgb(255_194_0/0.7)]"
-      >
-        <span className="absolute -top-1 left-1/2 size-1.5 -translate-x-1/2 rounded-full bg-brand-200" />
-      </span>
+      {/* Central Meeting Flow Logo Medallion (Circular Disc) */}
+      <div className="relative z-10 flex size-14 items-center justify-center rounded-full border border-brand-400/70 bg-gradient-to-b from-[#251f12] to-[#0c0a06] p-2 shadow-[0_0_30px_rgba(255,194,0,0.45)]">
+        <Image
+          src="/logo.png"
+          alt="Meeting Flow Logo"
+          width={40}
+          height={40}
+          className="size-8.5 rounded-full object-contain"
+        />
+        {/* Subtle circular breathing glow */}
+        <span className="pointer-events-none absolute inset-0 -z-10 rounded-full bg-brand-400/25 blur-lg animate-pulse" />
+      </div>
 
-      <div className="space-y-3">
-        <Lane label="You" dot="bg-brand-400" tone="bg-brand-400/55" seed={1.2} />
-        <span className="block h-px bg-hairline-subtle" />
-        <Lane label="Them" dot="bg-info" tone="bg-info/45" seed={3.7} />
+      {/* Orbiting Rotating Container */}
+      <div className="pointer-events-none absolute size-[156px] animate-orbit">
+        {platforms.map(({ name, Logo, angle }) => {
+          const rad = (angle * Math.PI) / 180;
+          const x = Math.cos(rad) * radius;
+          const y = Math.sin(rad) * radius;
+
+          return (
+            <div
+              key={name}
+              className="absolute flex size-9 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/[0.14] bg-[#121218] shadow-md transition-transform"
+              style={{
+                left: `calc(50% + ${x}px)`,
+                top: `calc(50% + ${y}px)`,
+              }}
+            >
+              {/* Counter-rotate icon so it stays upright */}
+              <div className="animate-orbit-reverse flex items-center justify-center">
+                <Logo className="size-5" />
+              </div>
+            </div>
+          );
+        })}
       </div>
     </div>
   );
 }
 
 /* ────────────────────────────────────────────────────────────────────────────
-   02 — Speech to text. Two turns, the second still being refined.
+   Card 2 Visual: Hybrid Speech-to-Text (Live Scrolling Teleprompter Stream)
    ──────────────────────────────────────────────────────────────────────────── */
 
-function TranscriptArt() {
+function HybridSTTVisual() {
   const turns = [
     {
-      who: "You",
-      at: "00:12",
-      dot: "bg-brand-400",
-      tone: "text-brand-300",
-      text: "We should explore a phased rollout to reduce risk and keep adoption steady.",
+      time: "00:12",
+      speaker: "Speaker",
+      text: "Can you walk me through a time you led a cross-functional team?",
+      active: false,
     },
     {
-      who: "Them",
-      at: "00:17",
-      dot: "bg-info",
-      tone: "text-info",
-      text: "That makes sense. What timeline are you thinking?",
+      time: "00:15",
+      speaker: "You",
+      text: "Sure. I led our Q2 product launch from planning to execution...",
+      active: true,
+    },
+    {
+      time: "00:19",
+      speaker: "Speaker",
+      text: "We aligned engineering, design, and marketing with zero downtime.",
+      active: false,
+    },
+    {
+      time: "00:23",
+      speaker: "Speaker",
+      text: "What was the largest architectural bottleneck you resolved?",
+      active: false,
+    },
+    {
+      time: "00:27",
+      speaker: "You",
+      text: "We sharded Redis clusters to handle 25,000 requests per second.",
+      active: true,
     },
   ];
 
   return (
-    <div className="flex h-full flex-col gap-2.5">
-      {turns.map((turn) => (
-        <div key={turn.at} className="space-y-1">
-          <p className="flex items-center gap-1.5">
-            <span className={`size-1.5 rounded-full ${turn.dot}`} />
-            <span className={`font-mono text-[9.5px] font-bold ${turn.tone}`}>
-              {turn.who}
-            </span>
-            <span className="tabular font-mono text-[9px] text-ink-faint">
-              {turn.at}
-            </span>
-          </p>
-          <p className="font-mono text-[10.5px] leading-[1.55] text-ink-secondary">
-            {turn.text}
-          </p>
-        </div>
-      ))}
-
-      <div className="mt-auto flex items-center gap-2 rounded-lg border border-brand-400/20 bg-brand-400/[0.05] px-2.5 py-1.5">
-        <Sparkles
-          className="size-3 shrink-0 animate-spin text-brand-300"
-          style={{ animationDuration: "5s" }}
-        />
-        <span className="font-mono text-[10px] text-brand-300">
-          Refining transcript…
-        </span>
-      </div>
-    </div>
-  );
-}
-
-/* ────────────────────────────────────────────────────────────────────────────
-   03 — Live guidance. Concentric rings behind a stack of suggestions.
-   ──────────────────────────────────────────────────────────────────────────── */
-
-function CoachingArt() {
-  const cues = [
-    { title: "Clarify priorities", body: "Ask what has to land this quarter." },
-    { title: "Address the concern", body: "Acknowledge the budget freeze." },
-    { title: "Close with next steps", body: "Confirm an owner and a date." },
-  ];
-
-  return (
-    <div className="relative flex h-full min-h-[136px] items-center">
-      {/*
-        The rings sit in their own absolutely-positioned layer so they can
-        bleed past the panel edge without adding height to it — the cue stack
-        is what sets the size, and it was overflowing when the glow was part
-        of the flow.
-      */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute bottom-0 left-0 size-0"
-      >
-        {[64, 100, 140, 184].map((size, i) => (
-          <span
-            key={size}
-            className="absolute rounded-full border border-brand-400/[0.16]"
-            style={{
-              width: size,
-              height: size,
-              left: -size / 2,
-              bottom: -size / 2,
-              opacity: 1 - i * 0.22,
-            }}
-          />
-        ))}
-        <span className="absolute -bottom-4 -left-4 flex size-9 items-center justify-center rounded-full bg-brand-400/15 shadow-[0_0_30px_-4px_rgb(255_194_0/0.8)]">
-          <Sparkles className="size-4 text-brand-300" />
-        </span>
-      </div>
-
-      <div className="relative ml-7 flex-1 space-y-1">
-        {cues.map((cue) => (
-          <div
-            key={cue.title}
-            className="flex items-center justify-between gap-2 rounded-lg border border-hairline-subtle bg-surface-overlay/85 px-2.5 py-1.5 backdrop-blur-sm"
-          >
-            <span className="min-w-0">
-              <span className="block truncate text-[10.5px] font-semibold text-ink">
-                {cue.title}
+    <div className="flex flex-col justify-between min-h-[225px] h-full rounded-2xl border border-white/[0.06] bg-[#09090e] p-4 shadow-inner">
+      {/* Auto-scrolling transcript feed with top & bottom fade mask */}
+      <div className="relative h-[126px] overflow-hidden [mask-image:linear-gradient(to_bottom,transparent_0%,black_15%,black_85%,transparent_100%)]">
+        <div className="animate-transcript-scroll space-y-2.5">
+          {/* Double mapped array for seamless continuous infinite scroll */}
+          {[...turns, ...turns].map((turn, i) => (
+            <div key={i} className="flex items-start gap-2.5 text-[11px] leading-snug">
+              <span
+                className={`font-mono shrink-0 text-[10px] pt-0.5 ${
+                  turn.active ? "text-brand-300 font-bold" : "text-[#8e8e93]"
+                }`}
+              >
+                {turn.time}
               </span>
-              <span className="block truncate text-[9px] text-ink-faint">
-                {cue.body}
-              </span>
-            </span>
-            <ChevronRight className="size-3 shrink-0 text-ink-faint" />
-          </div>
-        ))}
-        <p className="pt-0.5 text-right font-mono text-[8px] uppercase tracking-[0.12em] text-ink-faint">
-          Private · only you see this
-        </p>
-      </div>
-    </div>
-  );
-}
-
-/* ────────────────────────────────────────────────────────────────────────────
-   04 — The overlay, shown as a small meeting window with a card floating over
-   the participant tiles.
-   ──────────────────────────────────────────────────────────────────────────── */
-
-function OverlayArt() {
-  return (
-    <div className="relative">
-      <div className="overflow-hidden rounded-lg border border-hairline-subtle bg-[#0b0b0e]">
-        <div className="flex items-center gap-1.5 border-b border-hairline-subtle bg-white/[0.02] px-2 py-1.5">
-          <span className="flex gap-1">
-            {["bg-white/15", "bg-white/15", "bg-white/15"].map((c, i) => (
-              <span key={i} className={`size-1.5 rounded-full ${c}`} />
-            ))}
-          </span>
-          <span className="tabular ml-auto font-mono text-[8.5px] text-ink-faint">
-            28:34
-          </span>
-          <span className="rounded bg-danger/80 px-1.5 py-px text-[7.5px] font-bold text-white">
-            Leave
-          </span>
-        </div>
-
-        <div className="grid grid-cols-2 gap-1.5 p-2 pb-11">
-          {[0, 1].map((i) => (
-            <span
-              key={i}
-              className="flex aspect-16/11 items-center justify-center rounded-md border border-white/[0.05] bg-[radial-gradient(120%_90%_at_50%_10%,rgb(255_255_255/0.06),rgb(255_255_255/0.012))]"
-            >
-              <svg viewBox="0 0 24 24" fill="currentColor" className="size-4 text-white/15">
-                <circle cx="12" cy="8" r="4" />
-                <path d="M4 21v-2a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v2" />
-              </svg>
-            </span>
+              <div className="min-w-0 flex-1">
+                <span
+                  className={`font-semibold mr-1.5 text-[10px] ${
+                    turn.active ? "text-emerald-400" : "text-blue-400"
+                  }`}
+                >
+                  {turn.speaker}:
+                </span>
+                <span
+                  className={
+                    turn.active
+                      ? "text-[#f5f5f7] font-medium"
+                      : "text-[#a1a1aa]"
+                  }
+                >
+                  {turn.text}
+                </span>
+              </div>
+            </div>
           ))}
         </div>
       </div>
 
-      {/* Overlapping the window edge on purpose: it is a separate surface that
-          floats above the meeting, not a panel inside it. */}
-      <div className="absolute inset-x-2.5 bottom-1 flex items-center gap-2 rounded-lg border border-brand-400/40 bg-[rgb(14_13_11/0.96)] px-2.5 py-2 shadow-[0_10px_24px_-8px_rgb(0_0_0/0.95)] backdrop-blur-md">
-        <Sparkles className="size-3 shrink-0 text-brand-300" />
-        <span className="min-w-0">
-          <span className="block truncate text-[10.5px] font-semibold text-ink">
-            Meeting Flow overlay
+      {/* Cloud AI Refinement Status Bar (Compact, perfectly fitting) */}
+      <div className="mt-2.5 rounded-lg border border-blue-500/25 bg-blue-500/[0.06] px-2.5 py-2">
+        <div className="flex items-center justify-between gap-1.5 whitespace-nowrap text-[10px]">
+          <span className="flex items-center gap-1.5 font-medium text-blue-200 truncate">
+            <Sparkles className="size-2.5 text-blue-400 shrink-0 animate-spin" style={{ animationDuration: "6s" }} />
+            Cloud AI Refinement
           </span>
-          <span className="block truncate text-[9px] text-ink-faint">
-            Always private. Never shared.
-          </span>
-        </span>
-      </div>
-    </div>
-  );
-}
-
-/* ────────────────────────────────────────────────────────────────────────────
-   05 — History. A list of sessions, because that is literally the screen.
-   ──────────────────────────────────────────────────────────────────────────── */
-
-function HistoryArt() {
-  const sessions = [
-    { name: "Renewal call — Northwind", when: "Today, 10:42" },
-    { name: "Design partner sync", when: "Yesterday, 16:15" },
-    { name: "Platform role — final round", when: "12 Aug, 09:30" },
-  ];
-
-  return (
-    <div className="space-y-1.5">
-      <p className="flex items-center justify-between font-mono text-[8.5px] uppercase tracking-[0.14em] text-ink-faint">
-        All sessions
-        <span className="tabular normal-case tracking-normal">3 of 41</span>
-      </p>
-
-      {sessions.map((session) => (
-        <div
-          key={session.name}
-          className="flex items-center gap-2 rounded-lg border border-hairline-subtle bg-white/[0.02] px-2.5 py-1.5"
-        >
-          <FileBarChart className="size-3.5 shrink-0 text-brand-300/70" />
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-[10.5px] font-medium text-ink">
-              {session.name}
-            </span>
-            <span className="block truncate font-mono text-[9px] text-ink-faint">
-              {session.when}
-            </span>
-          </span>
-          <span className="flex shrink-0 items-center gap-0.5 rounded-md border border-hairline-subtle bg-white/[0.04] px-1.5 py-0.5 text-[9px] text-ink-tertiary">
-            Report
-            <ChevronRight className="size-2.5" />
+          <span className="font-mono text-[9px] font-bold text-cyan-400 shrink-0">
+            99.8% acc
           </span>
         </div>
-      ))}
+        {/* Animated Progress Bar */}
+        <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-blue-950/80">
+          <div className="h-full rounded-full bg-gradient-to-r from-blue-500 to-cyan-400 shadow-[0_0_8px_rgba(59,130,246,0.8)] animate-progress-shimmer" />
+        </div>
+      </div>
     </div>
   );
 }
 
 /* ────────────────────────────────────────────────────────────────────────────
-   06 — Where the audio goes. Three nodes and two arrows.
+   Card 3 Visual: Real-Time AI Responses (Live Meeting App Cockpit)
    ──────────────────────────────────────────────────────────────────────────── */
 
-function PrivacyArt() {
-  const nodes = [
-    { icon: Laptop, label: "Your Mac", lit: false },
-    { icon: Lock, label: "On-device engine", lit: true },
-    { icon: Database, label: "Encrypted vault", lit: false },
-  ];
-
+function RealTimeCoachingVisual() {
   return (
-    <div className="flex h-full flex-col justify-center">
-      <div className="flex items-stretch justify-between gap-1.5">
-        {nodes.map(({ icon: Icon, label, lit }, i) => (
-          <Fragment key={label}>
-            <div
-              className={`flex flex-1 flex-col items-center justify-center gap-1.5 rounded-lg border px-1.5 py-3 text-center ${
-                lit
-                  ? "border-brand-400/40 bg-brand-400/[0.07]"
-                  : "border-hairline-subtle bg-white/[0.02]"
-              }`}
-            >
-              <Icon
-                className={`size-4 ${lit ? "text-brand-300" : "text-ink-tertiary"}`}
-              />
-              <span
-                className={`text-[8.5px] leading-tight ${
-                  lit ? "text-brand-300" : "text-ink-faint"
-                }`}
-              >
-                {label}
-              </span>
-            </div>
-            {i < nodes.length - 1 ? (
-              <span className="flex shrink-0 items-center text-ink-faint">
-                <ChevronRight className="size-3" />
-              </span>
-            ) : null}
-          </Fragment>
-        ))}
+    <div className="flex flex-col justify-between h-full overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0b0b10] shadow-[0_16px_40px_rgba(0,0,0,0.8)]">
+      {/* Top Application Window Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] bg-white/[0.02] px-3.5 py-2 text-[11px]">
+        <div className="flex items-center gap-2">
+          {/* App Icon */}
+          <div className="flex size-4 items-center justify-center rounded-full bg-[#ef4444] text-white">
+            <Radio className="size-2.5" />
+          </div>
+          {/* Stop Meeting Pill */}
+          <span className="inline-flex items-center gap-1 rounded-full bg-[#ef4444] px-2.5 py-0.5 text-[10px] font-bold text-white shadow-sm">
+            <span className="size-1.5 rounded-full bg-white animate-ping" />
+            Stop Meeting
+          </span>
+          <span className="font-mono text-[#ded9cf] font-medium text-[10.5px]">02:42</span>
+          <span className="text-[#8e8e93] hover:text-white cursor-pointer text-[10.5px]">+ New Session</span>
+          <span className="text-[#8e8e93] hover:text-white cursor-pointer text-[10.5px] hidden sm:inline">Hide Transcript</span>
+        </div>
+        <div className="flex items-center gap-2 text-[#8e8e93]">
+          <span className="flex items-center gap-1 hover:text-white cursor-pointer text-[10.5px]">
+            Default Profile ▾
+            <Settings className="size-3" />
+          </span>
+        </div>
       </div>
 
-      <p className="mt-2.5 text-center font-mono text-[8.5px] uppercase tracking-[0.12em] text-ink-faint">
-        On-device mode · nothing leaves your Mac
-      </p>
+      {/* 2-Column Stage */}
+      <div className="grid grid-cols-1 gap-3 p-3.5 md:grid-cols-2 flex-1">
+        {/* Left Column: Meeting Transcript */}
+        <div className="flex flex-col justify-between space-y-2">
+          <div className="flex items-center gap-1.5 text-[10.5px] text-emerald-400 font-mono">
+            <span className="size-1.5 rounded-full bg-emerald-400 animate-pulse" />
+            Listening to meeting
+          </div>
+
+          <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-2.5 text-[11px]">
+            <div className="flex items-center justify-between pb-1 text-[9.5px] text-[#8e8e93]">
+              <span>2m ago</span>
+              <span className="font-semibold text-emerald-400 flex items-center gap-1">
+                You <Mic className="size-2.5" />
+              </span>
+            </div>
+            <p className="text-[#ded9cf]">Hi, can you hear me properly?</p>
+          </div>
+
+          <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-2.5 text-[11px]">
+            <div className="flex items-center justify-between pb-1 text-[9.5px] text-[#8e8e93]">
+              <span className="flex items-center gap-1 text-blue-400 font-medium">
+                <Mic className="size-2.5" />
+                Speaker
+              </span>
+            </div>
+            <p className="text-[#ded9cf] leading-relaxed">
+              Interview question number two is why do you want this job? Here&rsquo;s a great quick answer. I want this job because it is a role
+            </p>
+          </div>
+        </div>
+
+        {/* Right Column: AI Response HUD */}
+        <div className="relative flex flex-col justify-between rounded-xl border border-brand-400/35 bg-gradient-to-b from-[#18161e]/98 via-[#100e14]/98 to-[#09080b] p-3 shadow-[0_8px_24px_rgba(0,0,0,0.8)] backdrop-blur-xl">
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-brand-400/40 to-transparent" />
+          <div>
+            <div className="flex items-center gap-1.5 font-display text-[11.5px] font-bold tracking-wider text-brand-300">
+              <Sparkles className="size-3 text-brand-400 animate-spin" style={{ animationDuration: "7s" }} />
+              AI RESPONSE
+            </div>
+            <p className="mt-2 text-[11px] leading-[1.65] text-[#ded9cf]">
+              I&rsquo;m looking for a role where I can own the product lifecycle from ideation through launch and iteration, and this opportunity aligns perfectly with that ambition. The chance to deeply understand customer needs and translate them into impactful solutions is what drives me.
+            </p>
+          </div>
+
+          {/* Action Chips */}
+          <div className="mt-3 flex flex-wrap items-center gap-1.5">
+            <span className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-white/[0.1] bg-white/[0.04] px-2 py-1 text-[9.5px] font-medium text-[#f5f5f7] transition-all hover:bg-white/[0.08]">
+              <Sparkles className="size-2.5 text-brand-300" />
+              Elaborate
+            </span>
+            <span className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-white/[0.1] bg-white/[0.04] px-2 py-1 text-[9.5px] font-medium text-[#f5f5f7] transition-all hover:bg-white/[0.08]">
+              <Lightbulb className="size-2.5 text-blue-400" />
+              Give Example
+            </span>
+            <span className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-white/[0.1] bg-white/[0.04] px-2 py-1 text-[9.5px] font-medium text-[#f5f5f7] transition-all hover:bg-white/[0.08]">
+              ➔ Next Point
+            </span>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
 
-/* ──────────────────────────────────────────────────────────────────────────── */
+/* ────────────────────────────────────────────────────────────────────────────
+   Card 4 Visual: Invisible Overlay
+   ──────────────────────────────────────────────────────────────────────────── */
+
+function InvisibleOverlayVisual() {
+  return (
+    <div className="flex flex-col justify-between h-full rounded-2xl border border-white/[0.06] bg-[#09090e] p-3.5 shadow-inner">
+      {/* Floating Mini Response HUD */}
+      <div className="relative rounded-xl border border-purple-500/25 bg-gradient-to-b from-[#181224] to-[#0d0914] p-3 shadow-[0_8px_24px_rgba(168,85,247,0.15)]">
+        <div className="flex items-center justify-between pb-1.5 border-b border-white/[0.06]">
+          <span className="flex items-center gap-1.5 font-display text-[11px] font-bold text-purple-300">
+            <Sparkles className="size-3 text-purple-400" />
+            AI Response
+          </span>
+          <X className="size-3 text-[#8e8e93] cursor-pointer hover:text-white" />
+        </div>
+        <div className="mt-2.5 space-y-1.5">
+          <div className="h-2 w-3/4 rounded-full bg-purple-400/20 animate-pulse" />
+          <div className="h-2 w-1/2 rounded-full bg-purple-400/15 animate-pulse" />
+        </div>
+      </div>
+
+      {/* Hotkey Trigger Tiles */}
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <div className="rounded-xl border border-white/[0.06] bg-white/[0.025] p-2.5 text-center transition-colors hover:border-purple-400/30">
+          <span className="font-mono text-[13px] font-bold text-[#f5f5f7]">⌥ Space</span>
+          <span className="block font-mono text-[9.5px] text-[#8e8e93] mt-0.5">Show / Hide</span>
+        </div>
+        <div className="rounded-xl border border-white/[0.06] bg-white/[0.025] p-2.5 text-center transition-colors hover:border-purple-400/30">
+          <span className="font-mono text-[13px] font-bold text-[#f5f5f7]">⌘ N</span>
+          <span className="block font-mono text-[9.5px] text-[#8e8e93] mt-0.5">New Session</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ────────────────────────────────────────────────────────────────────────────
+   Card 5 Visual: Response Actions (Compact Action Chips)
+   ──────────────────────────────────────────────────────────────────────────── */
+
+function ResponseActionsVisual() {
+  return (
+    <div className="flex flex-col justify-center gap-2 rounded-2xl border border-white/[0.06] bg-[#09090e] p-3 shadow-inner">
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.03] px-2.5 py-2 text-[11px] font-medium text-[#f5f5f7] transition-all hover:bg-white/[0.08] hover:border-brand-400/30"
+        >
+          <Sparkles className="size-3 text-brand-300 shrink-0" />
+          Elaborate
+        </button>
+
+        <button
+          type="button"
+          className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.03] px-2.5 py-2 text-[11px] font-medium text-[#f5f5f7] transition-all hover:bg-white/[0.08] hover:border-brand-400/30"
+        >
+          <Lightbulb className="size-3 text-blue-400 shrink-0" />
+          Give Example
+        </button>
+      </div>
+
+      <button
+        type="button"
+        className="w-full inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[11px] font-medium text-[#f5f5f7] transition-all hover:bg-white/[0.08] hover:border-brand-400/30"
+      >
+        <ArrowRight className="size-3 text-emerald-400 shrink-0" />
+        Next Point
+      </button>
+    </div>
+  );
+}
+
+/* ────────────────────────────────────────────────────────────────────────────
+   Card 6 Visual: Session Reports & Local History (Compact Telemetry Grid)
+   ──────────────────────────────────────────────────────────────────────────── */
+
+function SessionReportsVisual() {
+  return (
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 rounded-2xl border border-white/[0.06] bg-[#09090e] p-3.5 shadow-inner">
+      {/* Left: 4 Metric Badges */}
+      <div className="space-y-1.5">
+        <div className="text-[9.5px] font-mono text-[#8e8e93] pb-0.5">
+          Session report &bull; Aug 20, 2026 at 11:28 PM
+        </div>
+        <div className="space-y-1">
+          <div className="flex items-center justify-between rounded-lg border border-white/[0.06] bg-white/[0.025] px-2.5 py-1">
+            <span className="flex items-center gap-1.5 text-[10.5px] font-bold text-[#f5f5f7]">
+              <Clock className="size-3 text-brand-300" /> 3m 39s
+            </span>
+            <span className="text-[9px] text-[#8e8e93]">Duration</span>
+          </div>
+          <div className="flex items-center justify-between rounded-lg border border-white/[0.06] bg-white/[0.025] px-2.5 py-1">
+            <span className="flex items-center gap-1.5 text-[10.5px] font-bold text-[#f97316]">
+              <HelpCircle className="size-3 text-[#f97316]" /> 1
+            </span>
+            <span className="text-[9px] text-[#8e8e93]">Questions</span>
+          </div>
+          <div className="flex items-center justify-between rounded-lg border border-white/[0.06] bg-white/[0.025] px-2.5 py-1">
+            <span className="flex items-center gap-1.5 text-[10.5px] font-bold text-amber-300">
+              <Volume2 className="size-3 text-amber-400" /> 19%
+            </span>
+            <span className="text-[9px] text-[#8e8e93]">You spoke</span>
+          </div>
+          <div className="flex items-center justify-between rounded-lg border border-white/[0.06] bg-white/[0.025] px-2.5 py-1">
+            <span className="flex items-center gap-1.5 text-[10.5px] font-bold text-emerald-400">
+              <Gauge className="size-3 text-emerald-400" /> 150
+            </span>
+            <span className="text-[9px] text-[#8e8e93]">Words/min</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Right: Talk Balance Gauge & Full Report Button */}
+      <div className="flex flex-col justify-between rounded-xl border border-white/[0.06] bg-white/[0.02] p-2.5">
+        <div>
+          <div className="flex items-center justify-between text-[10.5px]">
+            <span className="font-semibold text-[#f5f5f7]">Talk Balance</span>
+            <span className="font-mono text-[9.5px] text-blue-400">61% You / 39% Others</span>
+          </div>
+          {/* Progress Split Bar */}
+          <div className="mt-2 flex h-2 w-full overflow-hidden rounded-full bg-white/10">
+            <div className="h-full w-[61%] rounded-l-full bg-blue-500 shadow-[0_0_8px_rgba(59,130,246,0.6)]" />
+            <div className="h-full w-[39%] rounded-r-full bg-white/30" />
+          </div>
+          <div className="mt-1.5 flex items-center justify-between text-[9.5px] text-[#8e8e93]">
+            <span className="flex items-center gap-1">
+              <span className="size-1.5 rounded-full bg-blue-500" />
+              You 61%
+            </span>
+            <span className="flex items-center gap-1">
+              <span className="size-1.5 rounded-full bg-white/40" />
+              Others 39%
+            </span>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] py-1 text-[10.5px] font-semibold text-[#f5f5f7] transition-all hover:bg-white/[0.06]"
+        >
+          View full report &rarr;
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/* ────────────────────────────────────────────────────────────────────────────
+   Card 7 Visual: Mobile Sync (LAN) (Desktop macOS Window + iPhone Overlap)
+   ──────────────────────────────────────────────────────────────────────────── */
+
+function MobileSyncVisual() {
+  return (
+    <div className="relative flex items-center justify-center min-h-[220px] w-full rounded-2xl border border-white/[0.06] bg-[#09090e] p-3.5 shadow-inner overflow-hidden">
+      {/* Left: macOS Desktop Window */}
+      <div className="w-[56%] rounded-xl border border-white/[0.1] bg-[#121217] p-2.5 shadow-xl transition-transform">
+        {/* macOS Window Controls */}
+        <div className="flex items-center justify-between pb-1.5 border-b border-white/[0.06]">
+          <div className="flex items-center gap-1">
+            <span className="size-1.5 rounded-full bg-[#ef4444]" />
+            <span className="size-1.5 rounded-full bg-[#f59e0b]" />
+            <span className="size-1.5 rounded-full bg-[#10b981]" />
+          </div>
+          <X className="size-2.5 text-[#8e8e93]" />
+        </div>
+
+        {/* Floating AI Response Card */}
+        <div className="mt-2 rounded-lg border border-purple-500/25 bg-[#171322] p-2 shadow-sm">
+          <div className="flex items-center justify-between pb-1">
+            <div className="flex items-center gap-1 text-[9.5px] font-bold text-purple-300">
+              <Sparkles className="size-2.5 text-purple-400" />
+              AI Response
+            </div>
+            <X className="size-2 text-[#8e8e93]" />
+          </div>
+          <div className="mt-1.5 space-y-1">
+            <div className="h-1.5 w-full rounded-full bg-white/20" />
+            <div className="h-1.5 w-4/5 rounded-full bg-white/15" />
+            <div className="h-1.5 w-3/4 rounded-full bg-white/15" />
+            <div className="h-1.5 w-1/2 rounded-full bg-white/10" />
+          </div>
+        </div>
+      </div>
+
+      {/* Center: Glowing Wi-Fi Connector with Curved Bridge */}
+      <div className="relative z-20 -mx-3 flex flex-col items-center justify-center shrink-0">
+        <div className="flex size-7.5 items-center justify-center rounded-full border border-blue-400/60 bg-blue-600 text-white shadow-[0_0_20px_rgba(59,130,246,0.85)]">
+          <Wifi className="size-3.5" />
+        </div>
+        {/* Curved blue dashed signal arc */}
+        <svg className="absolute -right-3 top-2 size-8 pointer-events-none" viewBox="0 0 32 32" fill="none">
+          <path d="M4 16C12 16 18 20 20 28" stroke="#3B82F6" strokeWidth="1.5" strokeDasharray="2 2" />
+        </svg>
+      </div>
+
+      {/* Right: Discreet iPhone Mockup */}
+      <div className="relative z-10 w-[44%] rounded-[20px] border-[2px] border-white/[0.18] bg-[#07070a] p-2 shadow-[0_16px_36px_rgba(0,0,0,0.8)]">
+        {/* Dynamic Island / Time Notch */}
+        <div className="flex items-center justify-between px-1 text-[7px] font-mono text-[#8e8e93]">
+          <span>1:01</span>
+          <div className="h-1 w-5 rounded-full bg-white/30" />
+          <span className="opacity-0">1:01</span>
+        </div>
+
+        {/* App Title Bar */}
+        <div className="mt-1 flex items-center gap-1 text-[8px] font-medium text-[#ded9cf] pb-1">
+          <span className="text-[#8e8e93] text-[9px]">‹</span>
+          <span>Meeting Flow</span>
+        </div>
+
+        {/* Floating Mirror AI Card */}
+        <div className="rounded-md border border-purple-500/25 bg-[#171322] p-1.5 mt-0.5">
+          <div className="flex items-center justify-between pb-0.5">
+            <div className="flex items-center gap-1 text-[8px] font-bold text-purple-300">
+              <Sparkles className="size-2 text-purple-400" />
+              AI Response
+            </div>
+            <X className="size-1.5 text-[#8e8e93]" />
+          </div>
+          <div className="mt-1 space-y-0.5">
+            <div className="h-1 w-full rounded-full bg-purple-400/25" />
+            <div className="h-1 w-3/4 rounded-full bg-purple-400/20" />
+            <div className="h-1 w-2/3 rounded-full bg-purple-400/15" />
+          </div>
+        </div>
+
+        {/* Bottom Status */}
+        <div className="mt-2 text-center">
+          <div className="flex items-center justify-center gap-1 text-[8px] font-bold text-emerald-400">
+            <span className="size-1 rounded-full bg-emerald-400 animate-pulse" />
+            Connected
+          </div>
+          <span className="block font-mono text-[7px] text-[#8e8e93] mt-0.5">
+            LAN 192.168.1.42
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ────────────────────────────────────────────────────────────────────────────
+   Card 8 Visual: Privacy-First Architecture (Glowing Neon Shield with Lock)
+   ──────────────────────────────────────────────────────────────────────────── */
+
+function PrivacyArchitectureVisual() {
+  return (
+    <div className="flex flex-col justify-between min-h-[220px] h-full rounded-2xl border border-white/[0.06] bg-[#09090e] p-4.5 shadow-inner">
+      {/* 3-Node Architecture Flow */}
+      <div className="flex items-center justify-between gap-2 pt-2">
+        {/* Node 1: Your Device */}
+        <div className="flex flex-col items-center justify-center text-center">
+          {/* Laptop SVG Outline */}
+          <svg viewBox="0 0 48 40" className="size-10 text-[#d1d1d6]" fill="none" stroke="currentColor">
+            <rect x="7" y="4" width="34" height="22" rx="2.5" strokeWidth="2.2" fill="#141419" />
+            <rect x="9.5" y="6.5" width="29" height="17" rx="1" strokeWidth="1" strokeOpacity="0.3" fill="#0a0a0f" />
+            <path d="M2 30C2 28.5 3.5 28 5 28H43C44.5 28 46 28.5 46 30V32C46 33 45 34 43 34H5C3 34 2 33 2 32V30Z" strokeWidth="2.2" fill="#1e1e24" />
+            <path d="M21 28H27" strokeWidth="2" strokeLinecap="round" stroke="#ded9cf" />
+          </svg>
+          <span className="mt-2 text-[11px] font-bold text-[#f5f5f7]">Your Device</span>
+          <span className="text-[9px] text-[#8e8e93]">Audio &amp; Transcripts</span>
+        </div>
+
+        {/* Direction Arrow */}
+        <ArrowRight className="size-4 text-blue-400 shrink-0" />
+
+        {/* Node 2: Glowing Neon Shield with Lock */}
+        <div className="relative flex items-center justify-center">
+          {/* Intense Radial Glow */}
+          <div className="pointer-events-none absolute inset-0 rounded-full bg-blue-500/35 blur-xl animate-pulse" />
+          <svg
+            viewBox="0 0 64 74"
+            className="size-14 drop-shadow-[0_0_20px_rgba(59,130,246,0.9)]"
+            fill="none"
+          >
+            {/* Shield Outer Path */}
+            <path
+              d="M32 3L6 14.5V36C6 54.5 17.5 68 32 72C46.5 68 58 54.5 58 36V14.5L32 3Z"
+              stroke="#3B82F6"
+              strokeWidth="3.5"
+              fill="#0B1530"
+            />
+            {/* Inner glow border */}
+            <path
+              d="M32 8L11 17.5V36C11 51 20 62.5 32 66C44 62.5 53 51 53 36V17.5L32 8Z"
+              stroke="#60A5FA"
+              strokeWidth="1.2"
+              strokeOpacity="0.4"
+            />
+            {/* Center Lock Shackle & Body */}
+            <path
+              d="M26 34V29C26 25.7 28.7 23 32 23C35.3 23 38 25.7 38 29V34"
+              stroke="#93C5FD"
+              strokeWidth="3"
+              strokeLinecap="round"
+            />
+            <rect
+              x="23"
+              y="34"
+              width="18"
+              height="14"
+              rx="3"
+              fill="#3B82F6"
+              stroke="#93C5FD"
+              strokeWidth="1.5"
+            />
+            <circle cx="32" cy="40" r="1.8" fill="#070b19" />
+            <path d="M32 41.8V44.5" stroke="#070b19" strokeWidth="1.5" strokeLinecap="round" />
+          </svg>
+        </div>
+
+        {/* Direction Arrow */}
+        <ArrowRight className="size-4 text-blue-400 shrink-0" />
+
+        {/* Node 3: Secure Proxy Server Rack */}
+        <div className="flex flex-col items-center justify-center text-center">
+          {/* Server Rack SVG */}
+          <svg viewBox="0 0 44 40" className="size-10 text-[#d1d1d6]" fill="none" stroke="currentColor">
+            <rect x="4" y="5" width="36" height="13" rx="2.5" strokeWidth="2.2" fill="#141419" />
+            <circle cx="32" cy="11.5" r="1.5" fill="#3B82F6" stroke="none" />
+            <circle cx="36" cy="11.5" r="1.5" fill="#10B981" stroke="none" />
+            <line x1="8" y1="11.5" x2="26" y2="11.5" strokeWidth="1.8" strokeLinecap="round" strokeOpacity="0.4" />
+
+            <rect x="4" y="22" width="36" height="13" rx="2.5" strokeWidth="2.2" fill="#141419" />
+            <circle cx="32" cy="28.5" r="1.5" fill="#3B82F6" stroke="none" />
+            <circle cx="36" cy="28.5" r="1.5" fill="#10B981" stroke="none" />
+            <line x1="8" y1="28.5" x2="26" y2="28.5" strokeWidth="1.8" strokeLinecap="round" strokeOpacity="0.4" />
+          </svg>
+          <span className="mt-2 text-[11px] font-bold text-[#f5f5f7]">Secure Proxy</span>
+          <span className="text-[9px] text-[#8e8e93]">Keys Protected</span>
+        </div>
+      </div>
+
+      {/* Bottom Assurance Guarantee Pill */}
+      <div className="mt-3 flex items-center justify-center gap-2 rounded-full border border-blue-500/30 bg-blue-500/[0.06] py-2 px-4 text-[11px] font-medium text-blue-200 shadow-sm">
+        <CheckCircle2 className="size-4 text-blue-400" />
+        <span>Failed run? Automatic refund.</span>
+      </div>
+    </div>
+  );
+}
+
+/* ────────────────────────────────────────────────────────────────────────────
+   Features Section Component
+   ──────────────────────────────────────────────────────────────────────────── */
 
 export function Features() {
   return (
     <section
       id="features"
-      className="mf-seam relative isolate scroll-mt-24 border-b border-hairline-subtle bg-[#060608] px-6 py-24 md:px-10 lg:py-28"
+      className="mf-seam relative isolate scroll-mt-24 border-b border-white/[0.06] bg-[#07070a] px-6 py-24 md:px-10 lg:py-28"
     >
+      {/* Ambient Background Gradient Watermark */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
-        <div className="absolute -top-32 left-[8%] size-[600px] rounded-full bg-[radial-gradient(circle,rgb(212_155_41/0.12),transparent_70%)] blur-2xl" />
-        <div className="absolute top-1/3 right-[5%] size-[540px] rounded-full bg-[radial-gradient(circle,rgb(180_120_30/0.09),transparent_70%)] blur-2xl" />
-        <div className="absolute bottom-6 left-1/3 size-[680px] rounded-full bg-[radial-gradient(circle,rgb(212_155_41/0.06),transparent_70%)] blur-3xl" />
-        <div className="absolute inset-0 bg-lattice opacity-30" />
+        <span className="absolute left-1/2 top-8 -translate-x-1/2 select-none font-display text-[clamp(5rem,14vw,14rem)] font-extrabold uppercase tracking-widest text-white/[0.018]">
+          Features
+        </span>
+        <div className="absolute top-1/4 left-1/2 size-[650px] -translate-x-1/2 rounded-full bg-[radial-gradient(circle,rgba(255,194,0,0.035),transparent_70%)] blur-3xl" />
+        <div className="absolute inset-0 bg-lattice opacity-20" />
       </div>
 
       <div className="mx-auto max-w-content">
-        {/* ── Masthead ───────────────────────────────────────────────────── */}
-        <div className="mf-enter flex flex-col justify-between gap-8 lg:flex-row lg:items-end">
-          <div>
-            <span className="inline-flex items-center gap-2 rounded-full border border-hairline bg-white/[0.04] px-3.5 py-1.5 shadow-[0_0_14px_rgb(255_194_0/0.08)]">
-              <Sparkles
-                className="size-3 animate-spin text-brand-300"
-                style={{ animationDuration: "6s" }}
-              />
-              <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-brand-300">
-                Features
-              </span>
+        {/* ── Section Header ─────────────────────────────────────────────── */}
+        <div className="mf-enter mx-auto max-w-3xl text-center">
+          <SectionBadge className="mb-4">Features</SectionBadge>
+          <h2 className="font-display text-[clamp(2.4rem,5vw,3.8rem)] font-extrabold leading-[1.06] tracking-[-0.035em] text-[#f5f5f7]">
+            Your private AI copilot for{" "}
+            <span className="bg-gradient-to-r from-[#ff8a65] via-[#ff7043] to-[#f4511e] bg-clip-text text-transparent">
+              interviews and meetings
             </span>
-
-            <h2 className="mt-5 font-display text-[clamp(3rem,7vw,5.5rem)] font-extrabold leading-[0.88] tracking-[-0.045em]">
-              <span className="block bg-gradient-to-br from-white via-[#ede6dd] to-[#b9af9f] bg-clip-text text-transparent">
-                Core
-              </span>
-              <span className="block bg-gradient-to-br from-[#dfd5c4] via-[#d49b29] to-[#8c6a2e] bg-clip-text text-transparent">
-                Features
-              </span>
-            </h2>
-          </div>
-
-          <div className="flex max-w-md items-start gap-4 lg:pb-2">
-            <span
-              aria-hidden="true"
-              className="relative h-14 w-px shrink-0 bg-gradient-to-b from-brand-400 via-brand-400/40 to-transparent"
-            >
-              <span className="absolute -left-[3.5px] top-0 size-2 animate-pulse rounded-full bg-brand-200 shadow-[0_0_12px_rgb(255_194_0/0.95)]" />
-            </span>
-            <p className="text-[14px] leading-relaxed text-ink-secondary">
-              Meeting Flow hears both sides of a live call, transcribes them as
-              separate speakers, and surfaces private guidance in an overlay
-              only you can see — in any meeting, not just interviews.
-            </p>
-          </div>
+          </h2>
+          <p className="mx-auto mt-4 max-w-xl text-[15px] leading-relaxed text-[#a1a1aa]">
+            Meeting Flow listens, transcribes, and drafts answers in real time &mdash;
+            while staying private and hidden from screen share.
+          </p>
         </div>
 
-        {/* ── Bento ──────────────────────────────────────────────────────── */}
-        <div className="mf-cascade mt-14 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-          <Card
-            icon={AudioLines}
-            title={["Dual-Channel", "Audio Capture"]}
-            body="Your microphone and the call's own audio are captured as two separate lanes on one timeline, so the app always knows which side is talking."
-          >
-            <DualChannelArt />
-          </Card>
+        {/* ── The 8-Card Bento Grid ───────────────────────────────────────── */}
+        <div className="mf-cascade mt-14 grid grid-cols-1 gap-4 lg:grid-cols-12">
+          {/* Card 1: Universal Platform Compatibility (Col 1-6) */}
+          <article className="group relative flex flex-col justify-between overflow-hidden rounded-[22px] border border-white/[0.06] bg-[#0c0c10] p-6 shadow-[0_16px_40px_rgba(0,0,0,0.7)] transition-all duration-300 hover:border-white/15 hover:bg-[#0e0e14] lg:col-span-6">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 items-center">
+              <div>
+                <span className="flex size-8 items-center justify-center rounded-xl border border-brand-400/25 bg-brand-400/10 text-brand-300 shadow-sm">
+                  <Layers className="size-4.5" />
+                </span>
+                <h3 className="mt-3.5 font-display text-[18px] font-bold leading-snug tracking-tight text-[#f5f5f7]">
+                  Universal Platform Support
+                </h3>
+                <p className="mt-2 text-[12.5px] leading-relaxed text-[#98989f]">
+                  Works seamlessly with Zoom, Google Meet, Teams, Slack, Discord, and Webex without bots.
+                </p>
+              </div>
+              <OrbitingPlatformsVisual />
+            </div>
+          </article>
 
-          <Card
-            icon={Type}
-            title={["Hybrid", "Speech-to-Text"]}
-            body="Streaming transcription with speaker labels and turn detection, refined as it goes — cloud for the fastest turns, or a local Whisper engine instead."
-          >
-            <TranscriptArt />
-          </Card>
+          {/* Card 2: Hybrid Speech-to-Text (Col 7-12) */}
+          <article className="group relative flex flex-col justify-between overflow-hidden rounded-[22px] border border-white/[0.06] bg-[#0c0c10] p-6 shadow-[0_16px_40px_rgba(0,0,0,0.7)] transition-all duration-300 hover:border-white/15 hover:bg-[#0e0e14] lg:col-span-6">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 items-center">
+              <div>
+                <span className="flex size-8 items-center justify-center rounded-xl border border-blue-500/25 bg-blue-500/10 text-blue-400 shadow-sm">
+                  <AudioLines className="size-4.5" />
+                </span>
+                <h3 className="mt-3.5 font-display text-[18px] font-bold leading-snug tracking-tight text-[#f5f5f7]">
+                  Hybrid Speech-to-Text
+                </h3>
+                <p className="mt-2 text-[12.5px] leading-relaxed text-[#98989f]">
+                  Fast on-device transcription with cloud refinement for self-correcting transcripts.
+                </p>
+              </div>
+              <HybridSTTVisual />
+            </div>
+          </article>
 
-          <Card
-            icon={Sparkles}
-            title={["Real-Time", "AI Guidance"]}
-            body="Suggestions the moment a question lands, grounded in the résumé, deal notes or job description you loaded — with likely follow-ups drafted ahead."
-          >
-            <CoachingArt />
-          </Card>
+          {/* Card 3: Real-Time AI Responses (Col 1-8, Large Cockpit) */}
+          <article className="group relative flex flex-col justify-between overflow-hidden rounded-[22px] border border-white/[0.06] bg-[#0c0c10] p-6 shadow-[0_16px_40px_rgba(0,0,0,0.7)] transition-all duration-300 hover:border-white/15 hover:bg-[#0e0e14] lg:col-span-8">
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_2.5fr] items-stretch">
+              <div>
+                <span className="flex size-8 items-center justify-center rounded-xl border border-amber-500/25 bg-amber-500/10 text-amber-300 shadow-sm">
+                  <Sparkles className="size-4.5" />
+                </span>
+                <h3 className="mt-3 font-display text-[19px] font-bold tracking-tight text-[#f5f5f7]">
+                  Real-Time AI Responses
+                </h3>
+                <p className="mt-2 text-[12.5px] leading-relaxed text-[#98989f]">
+                  Tailored answer suggestions stream in seconds using your role, résumé, and live context.
+                </p>
+              </div>
+              <RealTimeCoachingVisual />
+            </div>
+          </article>
 
-          <Card
-            icon={EyeOff}
-            title={["Invisible", "Overlay"]}
-            body="Excluded from screen capture by macOS itself, so it never appears on a shared screen or in a recording. Included on every plan, free one included."
-          >
-            <OverlayArt />
-          </Card>
+          {/* Card 4: Invisible Overlay (Col 9-12) */}
+          <article className="group relative flex flex-col justify-between overflow-hidden rounded-[22px] border border-white/[0.06] bg-[#0c0c10] p-6 shadow-[0_16px_40px_rgba(0,0,0,0.7)] transition-all duration-300 hover:border-white/15 hover:bg-[#0e0e14] lg:col-span-4">
+            <div>
+              <span className="flex size-8 items-center justify-center rounded-xl border border-purple-500/25 bg-purple-500/10 text-purple-400 shadow-sm">
+                <EyeOff className="size-4.5" />
+              </span>
+              <h3 className="mt-3 font-display text-[18px] font-bold tracking-tight text-[#f5f5f7]">
+                Invisible Overlay
+              </h3>
+              <p className="mt-2 text-[12.5px] leading-relaxed text-[#98989f]">
+                A floating response panel hidden from screen share, with keyboard shortcuts for instant control.
+              </p>
+            </div>
+            <div className="mt-5">
+              <InvisibleOverlayVisual />
+            </div>
+          </article>
 
-          <Card
-            icon={FileBarChart}
-            title={["Session Reports", "& History"]}
-            body="Talk ratio, every question and how it was categorised, the screens you captured and written feedback — kept in your account and exportable as a PDF."
-          >
-            <HistoryArt />
-          </Card>
+          {/* Card 5: Response Actions (Col 1-4) */}
+          <article className="group relative flex flex-col justify-between overflow-hidden rounded-[22px] border border-white/[0.06] bg-[#0c0c10] p-6 shadow-[0_16px_40px_rgba(0,0,0,0.7)] transition-all duration-300 hover:border-white/15 hover:bg-[#0e0e14] lg:col-span-4">
+            <div>
+              <span className="flex size-8 items-center justify-center rounded-xl border border-indigo-500/25 bg-indigo-500/10 text-indigo-400 shadow-sm">
+                <Sliders className="size-4.5" />
+              </span>
+              <h3 className="mt-3 font-display text-[18px] font-bold tracking-tight text-[#f5f5f7]">
+                Response Actions
+              </h3>
+              <p className="mt-2 text-[12.5px] leading-relaxed text-[#98989f]">
+                Steer every reply with quick actions like Elaborate, Give Example, and Next Point.
+              </p>
+            </div>
+            <div className="mt-5">
+              <ResponseActionsVisual />
+            </div>
+          </article>
 
-          <Card
-            icon={ShieldCheck}
-            title={["Privacy-First", "Architecture"]}
-            body="No audio is recorded or stored. Context is encrypted and never used to train external models, and the on-device engine keeps everything on your Mac."
-          >
-            <PrivacyArt />
-          </Card>
+          {/* Card 6: Session Reports & Local History (Col 5-12) */}
+          <article className="group relative flex flex-col justify-between overflow-hidden rounded-[22px] border border-white/[0.06] bg-[#0c0c10] p-6 shadow-[0_16px_40px_rgba(0,0,0,0.7)] transition-all duration-300 hover:border-white/15 hover:bg-[#0e0e14] lg:col-span-8">
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_2.2fr] items-start">
+              <div>
+                <span className="flex size-8 items-center justify-center rounded-xl border border-amber-500/25 bg-amber-500/10 text-amber-400 shadow-sm">
+                  <BarChart3 className="size-4.5" />
+                </span>
+                <h3 className="mt-3 font-display text-[19px] font-bold tracking-tight text-[#f5f5f7]">
+                  Session Reports &amp; Local History
+                </h3>
+                <p className="mt-2 text-[12.5px] leading-relaxed text-[#98989f]">
+                  Review reports after every session with full control over retention and deletion.
+                </p>
+              </div>
+              <SessionReportsVisual />
+            </div>
+          </article>
+
+          {/* Card 7: Mobile Sync (LAN) (Col 1-6) */}
+          <article className="group relative flex flex-col justify-between overflow-hidden rounded-[22px] border border-white/[0.06] bg-[#0c0c10] p-6 shadow-[0_16px_40px_rgba(0,0,0,0.7)] transition-all duration-300 hover:border-white/15 hover:bg-[#0e0e14] lg:col-span-6">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 items-center">
+              <div>
+                <span className="flex size-8 items-center justify-center rounded-xl border border-purple-500/25 bg-purple-500/10 text-purple-400 shadow-sm">
+                  <Smartphone className="size-4.5" />
+                </span>
+                <h3 className="mt-3.5 font-display text-[18px] font-bold leading-snug tracking-tight text-[#f5f5f7]">
+                  Mobile Sync (LAN)
+                </h3>
+                <p className="mt-2 text-[12.5px] leading-relaxed text-[#98989f]">
+                  Mirror hints to your phone over your local network for a more discreet second screen.
+                </p>
+              </div>
+              <MobileSyncVisual />
+            </div>
+          </article>
+
+          {/* Card 8: Privacy-First Architecture (Col 7-12) */}
+          <article className="group relative flex flex-col justify-between overflow-hidden rounded-[22px] border border-white/[0.06] bg-[#0c0c10] p-6 shadow-[0_16px_40px_rgba(0,0,0,0.7)] transition-all duration-300 hover:border-white/15 hover:bg-[#0e0e14] lg:col-span-6">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 items-center">
+              <div>
+                <span className="flex size-8 items-center justify-center rounded-xl border border-cyan-500/25 bg-cyan-500/10 text-cyan-400 shadow-sm">
+                  <ShieldCheck className="size-4.5" />
+                </span>
+                <h3 className="mt-3.5 font-display text-[18px] font-bold leading-snug tracking-tight text-[#f5f5f7]">
+                  Privacy-First Architecture
+                </h3>
+                <p className="mt-2 text-[12.5px] leading-relaxed text-[#98989f]">
+                  Audio stays local by default, provider keys never live on the client, and failed AI runs are refunded automatically.
+                </p>
+              </div>
+              <PrivacyArchitectureVisual />
+            </div>
+          </article>
         </div>
       </div>
     </section>

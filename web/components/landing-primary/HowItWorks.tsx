@@ -1,267 +1,272 @@
-import { Brain, Mic, MonitorDown, SlidersHorizontal } from "lucide-react";
+import {
+  FileText,
+  Radio,
+  Sparkles,
+  Share2,
+  CheckCircle2,
+  FileCode2,
+} from "lucide-react";
+import { SectionBadge } from "./SectionBadge";
+import {
+  GoogleMeetIcon,
+  TeamsIcon,
+  ZoomIcon,
+} from "@/components/ui/platform-icons";
 
-/**
- * Each step carries a small drawn figure rather than only an icon.
- *
- * Four icon-and-paragraph cards asked the reader to build the mental picture
- * themselves; these show the actual shape of each stage — a progress arc, a
- * filled form, live levels, streaming text — so the sequence can be understood
- * from a scroll-past. They are CSS and SVG, not screenshots, so nothing here
- * can fall out of date silently.
- */
-
-/**
- * 01 — the installer. The arc carries the progress; the lines beside it say
- * what is actually being fetched, which is the part a bare ring leaves out.
- */
-function InstallArt() {
-  const R = 22;
-  const C = 2 * Math.PI * R;
+/* ────────────────────────────────────────────────────────────────────────────
+   01 — Step 1: Context Ingestion Art (Animated Document Parser)
+   ──────────────────────────────────────────────────────────────────────────── */
+function ContextIngestArt() {
   return (
-    <div className="flex size-full items-center gap-3.5">
-      <svg viewBox="0 0 60 60" className="h-full w-auto shrink-0" aria-hidden="true">
-        <circle
-          cx="30"
-          cy="30"
-          r={R}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="3.5"
-          className="text-white/[0.07]"
-        />
-        {/* Draws itself as the section scrolls in: --dash is the full
-            circumference, so the arc starts empty and fills to the 78% mark. */}
-        <circle
-          cx="30"
-          cy="30"
-          r={R}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="3.5"
-          strokeLinecap="round"
-          strokeDasharray={C}
-          strokeDashoffset={C * 0.22}
-          transform="rotate(-90 30 30)"
-          style={{ "--dash": C } as React.CSSProperties}
-          className="mf-draw-stroke text-brand-400/85"
-        />
-        <path
-          d="M30 23v11m0 0-4-4m4 4 4-4"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className="text-ink-secondary"
-        />
-      </svg>
+    <div className="relative flex size-full flex-col justify-center gap-2 overflow-hidden font-mono text-[10px]">
+      {/* Scanning light sweep beam */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-full w-1/3 bg-gradient-to-r from-transparent via-amber-400/15 to-transparent -skew-x-12 animate-scan-sweep" />
 
-      <div className="min-w-0 flex-1 space-y-1.5">
-        <p className="truncate font-mono text-[9px] uppercase tracking-[0.12em] text-ink-tertiary">
-          MeetingFlow.dmg
-        </p>
-        <span className="block h-1.5 w-full overflow-hidden rounded-full bg-white/[0.07]">
-          <span className="mf-draw-x block h-full w-[78%] rounded-full bg-brand-400/70" />
+      {/* File 1: Resume (Indexed) */}
+      <div className="flex items-center justify-between rounded-lg border border-amber-500/35 bg-amber-500/[0.08] px-2.5 py-1.5 shadow-sm transition-colors">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <FileText className="size-3.5 text-amber-300 shrink-0" />
+          <span className="truncate text-[#f5f5f7] font-semibold text-[10px]">Staff_Resume.pdf</span>
+        </div>
+        <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/20 px-2 py-0.5 text-[8.5px] font-bold text-amber-300 shrink-0 ml-2">
+          <CheckCircle2 className="size-2.5 text-amber-400" />
+          Indexed
         </span>
-        <p className="font-mono text-[9px] tracking-[0.1em] text-ink-faint">
-          Signed &amp; notarised
-        </p>
+      </div>
+
+      {/* File 2: Job Spec / Guidelines (Ready) */}
+      <div className="flex items-center justify-between rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 py-1.5 text-[#ded9cf]">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <FileCode2 className="size-3.5 text-blue-400 shrink-0" />
+          <span className="truncate text-[10px]">Role_Spec.md</span>
+        </div>
+        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2 py-0.5 font-mono text-[8.5px] font-bold text-emerald-400 shrink-0 ml-2">
+          <span className="size-1 rounded-full bg-emerald-400 animate-pulse" />
+          Ready
+        </span>
       </div>
     </div>
   );
 }
 
-/** 02 — context fields, the last one still filling. */
-function ContextArt() {
-  const rows = [
-    // Short labels on purpose: at the four-column breakpoint each card is
-    // ~250px wide, and anything longer truncates to an ellipsis.
-    { label: "Résumé", w: "w-full", done: true },
-    { label: "Role", w: "w-4/5", done: true },
-    { label: "Job", w: "w-3/5", done: false },
-  ];
+/* ────────────────────────────────────────────────────────────────────────────
+   02 — Step 2: Zero-Bot Meeting Join Art (Multi-Platform Audio Equalizer)
+   ──────────────────────────────────────────────────────────────────────────── */
+function MeetingJoinArt() {
   return (
-    <div className="flex size-full flex-col justify-center gap-2">
-      {rows.map((row) => (
-        <div key={row.label} className="flex items-center gap-2">
-          <span
-            className={`size-1.5 shrink-0 rounded-full ${
-              row.done ? "bg-brand-400/70" : "bg-brand-400/30"
-            }`}
-          />
-          <span className="w-[46px] shrink-0 font-mono text-[8px] uppercase tracking-[0.1em] text-ink-faint">
-            {row.label}
-          </span>
-          <span className="h-1.5 flex-1 rounded-full bg-white/[0.05]">
-            <span
-              className={`block h-full rounded-full ${row.w} ${
-                row.done ? "bg-white/[0.16]" : "mf-draw-x bg-brand-400/45"
-              }`}
-            />
-          </span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-/**
- * 03 — two independent audio lanes running at once. Labelling them is the
- * point: the app hears the room and you separately, which is why it can tell
- * a question from your own answer.
- */
-function ListenArt() {
-  const bars = [40, 72, 28, 90, 55, 78, 34, 96, 46, 68, 30, 84];
-  const lanes = [
-    { id: "sys", label: "SYS", tone: "bg-brand-400/60", offset: 0 },
-    { id: "mic", label: "MIC", tone: "bg-info/50", offset: 5 },
-  ];
-  return (
-    <div className="flex size-full flex-col justify-center gap-2">
-      {lanes.map((lane) => (
-        <div key={lane.id} className="flex items-center gap-2">
-          <span className="w-6 shrink-0 font-mono text-[8px] tracking-[0.1em] text-ink-faint">
-            {lane.label}
-          </span>
-          <div className="mf-wave flex h-5 flex-1 items-end gap-[3px]">
-            {bars.map((h, i) => (
-              <span
-                key={i}
-                className={`w-full rounded-[1px] ${lane.tone}`}
-                style={
-                  {
-                    height: `${bars[(i + lane.offset) % bars.length] * 0.2 + 3}px`,
-                    // Each bar trails the one before it, so the pair of lanes
-                    // reads as sound travelling rather than bars blinking.
-                    "--i": i + lane.offset,
-                  } as React.CSSProperties
-                }
-              />
-            ))}
+    <div className="flex size-full flex-col justify-center gap-2.5">
+      {/* Platform Badges with Live Waveform Spectrum */}
+      <div className="flex items-center justify-between gap-2 px-1">
+        <div className="flex items-center gap-2">
+          <div className="flex size-8 items-center justify-center rounded-full border border-white/[0.14] bg-[#14141a] shadow-md">
+            <ZoomIcon size={16} />
+          </div>
+          <div className="flex size-8 items-center justify-center rounded-full border border-white/[0.14] bg-[#14141a] shadow-md">
+            <GoogleMeetIcon size={16} />
+          </div>
+          <div className="flex size-8 items-center justify-center rounded-full border border-white/[0.14] bg-[#14141a] shadow-md">
+            <TeamsIcon size={16} />
           </div>
         </div>
-      ))}
+
+        {/* Live Animated Audio Waveform Equalizer */}
+        <div className="flex items-center gap-0.5 h-6 px-2.5 rounded-full border border-cyan-500/35 bg-cyan-500/[0.1] shadow-[0_0_12px_rgba(6,182,212,0.25)]">
+          <span className="w-0.5 rounded-full bg-cyan-400 animate-equalizer" style={{ animationDelay: "0s" }} />
+          <span className="w-0.5 rounded-full bg-cyan-300 animate-equalizer" style={{ animationDelay: "0.2s" }} />
+          <span className="w-0.5 rounded-full bg-emerald-400 animate-equalizer" style={{ animationDelay: "0.4s" }} />
+          <span className="w-0.5 rounded-full bg-cyan-400 animate-equalizer" style={{ animationDelay: "0.1s" }} />
+          <span className="w-0.5 rounded-full bg-emerald-300 animate-equalizer" style={{ animationDelay: "0.3s" }} />
+        </div>
+      </div>
+
+      {/* Telemetry Status Bar */}
+      <div className="flex items-center justify-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/[0.08] py-1 px-2.5 font-mono text-[9px] font-semibold text-emerald-300">
+        <span className="size-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)] animate-pulse" />
+        <span>Direct Audio &bull; Zero Bots Joined</span>
+      </div>
     </div>
   );
 }
 
-/** 04 — an answer arriving a token at a time. */
-function AnswerArt() {
+/* ────────────────────────────────────────────────────────────────────────────
+   03 — Step 3: Live Real-Time Teleprompter Art (Streaming HUD Prompt)
+   ──────────────────────────────────────────────────────────────────────────── */
+function LiveTeleprompterArt() {
   return (
-    <div className="flex size-full flex-col justify-center gap-2">
-      <p className="font-mono text-[8px] uppercase tracking-[0.12em] text-brand-300/80">
-        Drafting
+    <div className="relative flex size-full flex-col justify-center gap-1.5 overflow-hidden rounded-lg border border-purple-500/35 bg-gradient-to-b from-[#1a1228] to-[#0c0814] p-2.5 shadow-[0_8px_24px_rgba(168,85,247,0.18)]">
+      {/* Amber glow in corner */}
+      <div className="pointer-events-none absolute -right-4 -top-4 size-16 rounded-full bg-purple-500/20 blur-xl" />
+
+      {/* Live Badge */}
+      <div className="flex items-center justify-between pb-0.5 border-b border-purple-400/20">
+        <span className="flex items-center gap-1.5 font-display text-[9.5px] font-bold uppercase tracking-wider text-purple-300">
+          <Sparkles className="size-2.5 text-purple-400 animate-spin" style={{ animationDuration: "6s" }} />
+          Live Suggestion
+        </span>
+        <span className="flex size-1.5 rounded-full bg-purple-400 animate-ping" />
+      </div>
+
+      {/* Streaming Answer Prose with Caret */}
+      <p className="line-clamp-2 text-[10.5px] leading-snug text-[#f5f5f7] font-medium pt-0.5">
+        &ldquo;At Northwind, I led the migration and cut reconciliation from 4 days to 6h...&rdquo;
+        <span className="inline-block h-2.5 w-0.5 bg-purple-400 align-middle ml-0.5 animate-pulse" />
       </p>
-      <span className="h-1.5 w-full rounded-full bg-brand-400/40" />
-      <span className="h-1.5 w-11/12 rounded-full bg-brand-400/28" />
-      <span className="flex items-center gap-1">
-        <span className="h-1.5 w-1/2 rounded-full bg-brand-400/20" />
-        {/* The caret is the whole point: the answer is still being written. */}
-        <span className="mf-caret h-3 w-0.5 rounded-full bg-brand-300" />
-      </span>
     </div>
   );
 }
 
+/* ────────────────────────────────────────────────────────────────────────────
+   04 — Step 4: Post-Call Intelligence Art (Telemetry Report & Export)
+   ──────────────────────────────────────────────────────────────────────────── */
+function PostCallArt() {
+  return (
+    <div className="flex size-full flex-col justify-center gap-1.5 font-mono text-[9.5px]">
+      {/* Talk Ratio Bar */}
+      <div className="flex items-center justify-between">
+        <span className="text-[#8e8e93]">Talk Ratio</span>
+        <span className="text-cyan-400 font-bold">42% (Ideal)</span>
+      </div>
+
+      {/* Progress Split Visualizer */}
+      <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+        <div className="h-full w-[42%] rounded-l-full bg-cyan-400 shadow-[0_0_8px_rgba(6,182,212,0.8)]" />
+        <div className="h-full w-[58%] rounded-r-full bg-white/20" />
+      </div>
+
+      {/* Extracted Takeaways & Export */}
+      <div className="flex items-center justify-between pt-1 border-t border-white/[0.06]">
+        <span className="text-[#8e8e93]">Action Items</span>
+        <span className="text-amber-300 font-bold">4 Extracted</span>
+      </div>
+      <div className="flex items-center gap-1 text-[8.5px] text-emerald-400 font-semibold pt-0.5">
+        <CheckCircle2 className="size-3 text-emerald-400" />
+        <span>Exported PDF &amp; Markdown</span>
+      </div>
+    </div>
+  );
+}
+
+/* ────────────────────────────────────────────────────────────────────────────
+   Step Definition Data with Unique Accent Color Schemes
+   ──────────────────────────────────────────────────────────────────────────── */
 const steps = [
   {
-    icon: MonitorDown,
-    art: InstallArt,
-    title: "Install and sign in",
-    body: "One download for macOS, with Windows on the way. Your plan and context sync from your account the first time you launch it.",
+    icon: FileText,
+    art: ContextIngestArt,
+    number: "01",
+    theme: {
+      badge: "border-amber-500/40 bg-amber-500/10 text-amber-300 group-hover:border-amber-400/80 group-hover:bg-amber-500/20 shadow-[0_0_12px_rgba(245,158,11,0.2)]",
+      icon: "group-hover:text-amber-300",
+      borderHover: "hover:border-amber-500/30",
+    },
+    title: "Add Your Context",
+    body: "Upload your résumé or notes. AI grounds every suggestion in your actual experience.",
   },
   {
-    icon: SlidersHorizontal,
-    art: ContextArt,
-    title: "Add your context",
-    body: "Paste your resume, the role and the job description once. Every session after that starts already knowing your background.",
+    icon: Radio,
+    art: MeetingJoinArt,
+    number: "02",
+    theme: {
+      badge: "border-blue-500/40 bg-blue-500/10 text-blue-400 group-hover:border-blue-400/80 group-hover:bg-blue-500/20 shadow-[0_0_12px_rgba(59,130,246,0.2)]",
+      icon: "group-hover:text-blue-400",
+      borderHover: "hover:border-blue-500/30",
+    },
+    title: "Start Any Meeting",
+    body: "Join Zoom, Meet, or Teams. Captures system audio directly with zero bots or invites.",
   },
   {
-    icon: Mic,
-    art: ListenArt,
-    title: "Start the meeting",
-    body: "The app captures system audio and your microphone. Streaming transcription detects the moment a speaker finishes, so an answer starts without waiting out a silence timer. An on-device engine is available if you would rather no audio left your machine.",
+    icon: Sparkles,
+    art: LiveTeleprompterArt,
+    number: "03",
+    theme: {
+      badge: "border-purple-500/40 bg-purple-500/10 text-purple-300 group-hover:border-purple-400/80 group-hover:bg-purple-500/20 shadow-[0_0_12px_rgba(168,85,247,0.2)]",
+      icon: "group-hover:text-purple-300",
+      borderHover: "hover:border-purple-500/30",
+    },
+    title: "Real-Time Guidance",
+    body: "Sub-second speech-to-text streams tailored talking points straight to your private HUD.",
   },
   {
-    icon: Brain,
-    art: AnswerArt,
-    title: "Read the answer",
-    body: "A response streams into the overlay as the question lands — grounded in your own experience, invisible to everyone else.",
+    icon: Share2,
+    art: PostCallArt,
+    number: "04",
+    theme: {
+      badge: "border-emerald-500/40 bg-emerald-500/10 text-emerald-400 group-hover:border-emerald-400/80 group-hover:bg-emerald-500/20 shadow-[0_0_12px_rgba(16,185,129,0.2)]",
+      icon: "group-hover:text-emerald-400",
+      borderHover: "hover:border-emerald-500/30",
+    },
+    title: "Review & Export",
+    body: "Get instant talk-ratio analytics, key commitments, and summaries exported to PDF.",
   },
 ];
 
+/* ────────────────────────────────────────────────────────────────────────────
+   HowItWorks Component
+   ──────────────────────────────────────────────────────────────────────────── */
 export function HowItWorks() {
   return (
     <section
       id="how-it-works"
-      className="scroll-mt-24 border-b border-hairline-subtle px-6 py-24 md:px-10"
+      className="scroll-mt-24 border-b border-white/[0.06] bg-[#07070a] px-6 py-24 md:px-10 lg:py-28"
     >
       <div className="mx-auto max-w-content">
+        {/* ── Section Header ─────────────────────────────────────────────── */}
         <div className="mf-enter max-w-2xl">
-          <p className="mf-eyebrow mf-eyebrow-rule">How it works</p>
-          <h2 className="mt-4 font-display text-[clamp(1.9rem,4vw,2.75rem)] font-extrabold tracking-tight text-ink">
-            Four steps, then it stays out of your way
+          <SectionBadge className="mb-4">How It Works</SectionBadge>
+          <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.04] tracking-[-0.035em] text-[#f5f5f7]">
+            Four simple steps.{" "}
+            <span className="bg-gradient-to-r from-[#ffeaa7] via-[#f6be3c] to-[#d49b29] bg-clip-text text-transparent">
+              Zero friction on call.
+            </span>
           </h2>
-          <p className="mt-4 text-[15px] leading-relaxed text-ink-secondary">
-            No bot joins the call, no calendar integration, no meeting link to
-            paste. It listens to whatever your speakers are playing.
+          <p className="mt-4 text-[15px] leading-relaxed text-[#98989f]">
+            No meeting bots joining your attendee list, no calendar bot invites,
+            and no meeting links to paste. It runs locally and listens to the
+            audio on your machine.
           </p>
         </div>
 
-        {/*
-          Four cards sitting in a row read as four parallel options; this is a
-          sequence. Each card carries a numbered node and a rule running off
-          its right edge, and because the cards are separated by a single
-          hairline the rules meet across the whole row — one continuous rail
-          on desktop, a per-card marker once the grid wraps. The rail draws
-          itself in on scroll, so the order is legible before any of the text
-          has been read.
-        */}
-        <ol className="mf-cascade mt-14 grid gap-px overflow-hidden rounded-2xl border border-hairline-subtle bg-hairline-subtle md:grid-cols-2 lg:grid-cols-4">
-          {steps.map((step, i) => {
+        {/* ── 4 Step Interactive Timeline Grid ────────────────────────────── */}
+        <div className="mf-cascade mt-14 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+          {steps.map((step) => {
             const Icon = step.icon;
             const Art = step.art;
-            const last = i === steps.length - 1;
 
             return (
-              <li
+              <article
                 key={step.title}
-                className="group relative flex flex-col bg-surface-base p-7 transition-colors duration-300 hover:bg-surface-raised"
+                className={`group relative flex flex-col justify-between overflow-hidden rounded-[22px] border border-white/[0.06] bg-[#0c0c10] p-6 shadow-[0_16px_40px_rgba(0,0,0,0.7)] transition-all duration-300 hover:bg-[#0e0e14] ${step.theme.borderHover}`}
               >
-                {/* ── Rail ─────────────────────────────────────────────── */}
+                {/* Connecting Rail & Step Badge */}
                 <div className="flex items-center gap-3">
-                  <span className="tabular relative flex size-8 shrink-0 items-center justify-center rounded-full border border-brand-400/35 bg-brand-400/[0.07] text-[11px] font-bold text-brand-300 transition-colors duration-300 group-hover:border-brand-400/60 group-hover:bg-brand-400/15">
-                    {String(i + 1).padStart(2, "0")}
+                  <span className={`relative flex size-8 shrink-0 items-center justify-center rounded-full border text-[11px] font-bold transition-all duration-300 ${step.theme.badge}`}>
+                    {step.number}
                   </span>
-                  <span
-                    aria-hidden="true"
-                    className={`mf-draw-x h-px flex-1 ${
-                      last
-                        ? "bg-gradient-to-r from-hairline to-transparent"
-                        : "bg-hairline"
-                    }`}
-                  />
-                  <Icon className="size-4 shrink-0 text-ink-faint transition-colors duration-300 group-hover:text-brand-300" />
+                  <div className="h-px flex-1 bg-gradient-to-r from-white/[0.12] to-transparent" />
+                  <Icon className={`size-4 shrink-0 text-[#8e8e93] transition-colors duration-300 ${step.theme.icon}`} />
                 </div>
 
-                {/* ── Figure ───────────────────────────────────────────── */}
+                {/* Animated Micro-Preview Visual Canvas */}
                 <div
                   aria-hidden="true"
-                  className="mf-lit relative mt-6 h-24 overflow-hidden rounded-xl border border-hairline-subtle bg-surface-sunken/70 px-3.5 py-3 transition-colors duration-300 group-hover:border-hairline"
+                  className="relative mt-6 h-28 overflow-hidden rounded-xl border border-white/[0.06] bg-[#09090e] p-3.5 shadow-inner transition-colors duration-300 group-hover:border-white/12"
                 >
                   <Art />
                 </div>
 
-                <h3 className="mt-6 font-display text-[15px] font-bold text-ink">
-                  {step.title}
-                </h3>
-                <p className="mt-2 text-[13px] leading-relaxed text-ink-tertiary">
-                  {step.body}
-                </p>
-              </li>
+                {/* Step Copy */}
+                <div className="mt-6">
+                  <h3 className="font-display text-[17px] font-bold tracking-tight text-[#f5f5f7] transition-colors group-hover:text-white">
+                    {step.title}
+                  </h3>
+                  <p className="mt-2 text-[12.5px] leading-relaxed text-[#98989f]">
+                    {step.body}
+                  </p>
+                </div>
+              </article>
             );
           })}
-        </ol>
+        </div>
       </div>
     </section>
   );
