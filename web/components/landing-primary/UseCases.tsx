@@ -206,7 +206,7 @@ export function UseCases() {
 
             <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.04] tracking-[-0.035em] text-[#f5f5f7]">
               Real-time intelligence for{" "}
-              <span className="bg-gradient-to-r from-[#ff8a65] via-[#ff7043] to-[#f4511e] bg-clip-text text-transparent">
+              <span className="bg-gradient-to-r from-[#ffb37a] via-[#ff5500] to-[#e63900] bg-clip-text text-transparent">
                 every conversation
               </span>
             </h2>

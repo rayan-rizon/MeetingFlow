@@ -62,7 +62,7 @@ export function CTASection({
                   <span className="block text-[#f5f5f7]">
                     Your next meeting is
                   </span>
-                  <span className="block mt-0.5 bg-gradient-to-r from-[#ff8a65] via-[#ff7043] to-[#f4511e] bg-clip-text text-transparent">
+                  <span className="block mt-0.5 bg-gradient-to-r from-[#ffb37a] via-[#ff5500] to-[#e63900] bg-clip-text text-transparent">
                     already on the calendar.
                   </span>
                 </>

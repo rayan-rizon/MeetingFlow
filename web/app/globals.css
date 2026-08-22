@@ -1214,3 +1214,19 @@
   will-change: transform, opacity;
 }
 
+/* ── Cross-browser gradient text support ───────────────────────────────── */
+.bg-clip-text,
+[class*="bg-clip-text"] {
+  -webkit-background-clip: text !important;
+  background-clip: text !important;
+}
+
+.text-gradient-brand {
+  background: linear-gradient(135deg, #ffb37a 0%, #ff5500 50%, #e63900 100%);
+  -webkit-background-clip: text !important;
+  background-clip: text !important;
+  -webkit-text-fill-color: transparent !important;
+  color: transparent !important;
+  display: inline;
+}
+

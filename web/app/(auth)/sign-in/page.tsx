@@ -48,7 +48,7 @@ export default function SignInPage() {
         <h1 className="mt-4 font-display text-[clamp(2.25rem,4.5vw,3.25rem)] leading-[1.06] font-extrabold tracking-tight text-ink">
           Your edge, ready
           <br />
-          <span className="bg-gradient-to-r from-brand-300 via-brand-400 to-amber-200 bg-clip-text text-transparent">
+          <span className="bg-gradient-to-r from-[#ffb37a] via-[#ff5500] to-[#e63900] bg-clip-text text-transparent">
             before you speak.
           </span>
         </h1>

@@ -104,7 +104,7 @@ export function Hero() {
               <span className="block bg-gradient-to-b from-[#ffffff] via-[#f7f3ee] to-[#c7bfb1] bg-clip-text text-transparent">
                 Real-time AI for every call
               </span>
-              <span className="block mt-1 bg-gradient-to-r from-[#ff8a65] via-[#ff7043] to-[#f4511e] bg-clip-text text-transparent drop-shadow-[0_4px_30px_rgba(255,85,0,0.22)]">
+              <span className="block mt-1 bg-gradient-to-r from-[#ffb37a] via-[#ff5500] to-[#e63900] bg-clip-text text-transparent">
                 Invisible on screen share
               </span>
             </h1>
