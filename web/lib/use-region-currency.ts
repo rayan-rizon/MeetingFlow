@@ -1,45 +1,42 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { Currency } from "@/lib/plans";
 
-export type Currency = "USD" | "BDT";
+export type { Currency };
 
 /**
  * Currency is location-based, not a visitor choice: Bangladesh sees taka at a
- * lower local price, everyone else sees USD. Used by every price on the site
- * (landing teaser, /pricing, dashboard billing) so a visitor never sees one
- * currency on one page and a different one on the next.
+ * lower local price, everyone else sees USD. Used by every price on the public
+ * site (landing teaser, /pricing) so a visitor never sees one currency on one
+ * page and a different one on the next.
  *
- * The timezone check answers instantly for the common case; the geo endpoint
- * (reading Vercel's `x-vercel-ip-country` header) is the fallback for anyone
- * whose clock is set elsewhere. Resolved asynchronously on purpose — reading
- * Intl during render would diverge from the server-rendered markup and trip
- * hydration.
+ * The answer comes from `/api/geo`, which reads the platform's geo-IP header on
+ * the server. It used to be decided here instead, from
+ * `Intl.DateTimeFormat().resolvedOptions().timeZone` — which is a machine
+ * setting, so anyone could show themselves the taka price by moving their clock
+ * to Dhaka. Nothing about the currency is decided on the client any more.
+ *
+ * What this returns is display only. It is never sent to checkout: the server
+ * re-derives the currency from the request it actually receives, so tampering
+ * with this value changes what the page says and not what anyone is charged.
  */
 export function useRegionCurrency(): Currency {
   const [currency, setCurrency] = useState<Currency>("USD");
 
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
 
-    const detect = async (): Promise<Currency> => {
-      if (Intl.DateTimeFormat().resolvedOptions().timeZone === "Asia/Dhaka") {
-        return "BDT";
-      }
-      const response = await fetch("/api/geo");
-      const { country } = (await response.json()) as { country?: string };
-      return country === "BD" ? "BDT" : "USD";
-    };
-
-    detect()
-      .then((resolved) => {
-        if (!cancelled) setCurrency(resolved);
+    fetch("/api/geo", { signal: controller.signal })
+      .then((response) => response.json() as Promise<{ currency?: string }>)
+      .then((payload) => {
+        if (payload.currency === "BDT") setCurrency("BDT");
       })
-      .catch(() => {});
+      .catch(() => {
+        // Offline or blocked: USD is the correct thing to keep showing.
+      });
 
-    return () => {
-      cancelled = true;
-    };
+    return () => controller.abort();
   }, []);
 
   return currency;

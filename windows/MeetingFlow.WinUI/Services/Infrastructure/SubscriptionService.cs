@@ -8,6 +8,7 @@ using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Threading.Tasks;
 using System.Linq;
 using System.IO;
@@ -192,26 +193,32 @@ public sealed class SubscriptionService : INotifyPropertyChanged
     }
 
     /// <summary>
-    /// Detect if the system locale is Bangladeshi for BDT pricing.
+    /// Billing currency as the server has it ("USD" or "BDT"), or null before
+    /// the first successful refresh.
     /// </summary>
-    public bool IsBangladeshi
-    {
-        get
-        {
-            // Match macOS logic: check timezone, currency, and region for reliability
-            if (TimeZoneInfo.Local.Id == "Bangladesh Standard Time") return true;
+    /// <remarks>
+    /// Read-only here. The server derives it from the geo-IP of the request and
+    /// stores it on a profile column the client cannot write, which is the same
+    /// value checkout prices against.
+    /// </remarks>
+    public string? ServerCurrency { get; private set; }
 
-            try
-            {
-                var region = RegionInfo.CurrentRegion;
-                if (region.ISOCurrencySymbol == "BDT") return true;
-                if (region.TwoLetterISORegionName == "BD") return true;
-            }
-            catch { /* RegionInfo may throw on some configurations */ }
-
-            return false;
-        }
-    }
+    /// <summary>
+    /// Whether to show taka prices.
+    /// </summary>
+    /// <remarks>
+    /// This was previously read from <c>TimeZoneInfo.Local</c> and
+    /// <c>RegionInfo.CurrentRegion</c> — machine settings the user controls.
+    /// Since the BDT Stripe prices are live, changing the Windows region to
+    /// Bangladesh was enough to buy Starter for ৳499 instead of $9.99. The
+    /// answer comes from the server now.
+    ///
+    /// Defaults to false before the first refresh: showing the international
+    /// price and correcting it is recoverable; showing the local price and
+    /// charging the international one is not.
+    /// </remarks>
+    public bool IsBangladeshi =>
+        string.Equals(ServerCurrency, "BDT", StringComparison.OrdinalIgnoreCase);
 
     // ── Offline Grace Period ────────────────────────────────
     public bool IsUsingCachedData { get; private set; }
@@ -245,6 +252,9 @@ public sealed class SubscriptionService : INotifyPropertyChanged
         try
         {
             AllPlans = await SupabaseService.Shared.FetchPlansAsync();
+            // Billing region before anything is priced. A failure leaves the
+            // last known value in place rather than guessing from the locale.
+            ServerCurrency = await FetchBillingCurrencyAsync() ?? ServerCurrency;
             Subscription = await SupabaseService.Shared.FetchSubscriptionAsync();
             CurrentPlan = AllPlans.Find(p => p.Id == PlanId);
             UsageSummary = await SupabaseService.Shared.FetchUsageSummaryAsync(Subscription?.CurrentPeriodStart);
@@ -343,8 +353,9 @@ public sealed class SubscriptionService : INotifyPropertyChanged
     {
         var body = new Dictionary<string, object>
         {
+            // No "currency": the edge function resolves it server-side and
+            // ignores anything sent here.
             ["plan_id"] = planId,
-            ["currency"] = IsBangladeshi ? "BDT" : "USD",
             ["billing_interval"] = billingInterval,
             ["success_url"] = "meetingflow://subscription/success",
             ["cancel_url"] = "meetingflow://subscription/cancel",
@@ -366,6 +377,50 @@ public sealed class SubscriptionService : INotifyPropertyChanged
         return result.GetProperty("url").GetString() ?? throw new SupabaseException("No portal URL");
     }
 
+    // ── Billing Region ────────────────────────────────────
+    private sealed class BillingRegionRow
+    {
+        [JsonPropertyName("currency")] public string? Currency { get; set; }
+        [JsonPropertyName("country_code")] public string? CountryCode { get; set; }
+    }
+
+    /// <summary>
+    /// Read the account's server-recorded billing currency. Returns null when
+    /// the row is unreachable, so the caller can keep the last known value.
+    /// </summary>
+    private static async Task<string?> FetchBillingCurrencyAsync()
+    {
+        try
+        {
+            var userId = SupabaseService.Shared.CurrentUser?.Id;
+            if (string.IsNullOrEmpty(userId)) return null;
+
+            using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+            var request = new HttpRequestMessage(
+                HttpMethod.Get,
+                $"{SupabaseService.RestUrl}/profiles?select=currency,country_code&id=eq.{userId}&limit=1");
+            request.Headers.Authorization =
+                new AuthenticationHeaderValue("Bearer", SupabaseService.Shared.GetAccessToken());
+            request.Headers.Add("apikey", SupabaseService.GetAnonKeyValue());
+
+            var response = await client.SendAsync(request);
+            if (!response.IsSuccessStatusCode)
+            {
+                AppLogger.Net.Warning($"Billing region fetch failed: HTTP {(int)response.StatusCode}");
+                return null;
+            }
+
+            var rows = JsonSerializer.Deserialize<List<BillingRegionRow>>(
+                await response.Content.ReadAsStringAsync());
+            return rows?.Count > 0 ? rows[0].Currency?.ToUpperInvariant() : null;
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Net.Warning($"Billing region fetch failed: {ex.Message}");
+            return null;
+        }
+    }
+
     // ── Promo Code Validation ─────────────────────────────
     public async Task<(bool IsValid, int? DiscountPercent, string? ErrorMessage)> ValidatePromoCodeAsync(string code)
     {
@@ -377,7 +432,7 @@ public sealed class SubscriptionService : INotifyPropertyChanged
         var token = SupabaseService.Shared.GetAccessToken();
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         request.Headers.Add("apikey", SupabaseService.GetAnonKeyValue());
-        var currency = IsBangladeshi ? "BDT" : "USD";
+        var currency = IsBangladeshi ? "BDT" : "USD";  // server-derived; see ServerCurrency
         request.Content = new StringContent(
             JsonSerializer.Serialize(new { p_code = code.Trim().ToUpperInvariant(), p_user_id = userId, p_currency = currency }),
             Encoding.UTF8, "application/json");

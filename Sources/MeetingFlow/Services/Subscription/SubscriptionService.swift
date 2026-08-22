@@ -22,6 +22,14 @@ public final class SubscriptionService: ObservableObject {
     @Published public var isLoading = false
     @Published public var hasLoadedInitialData = false
 
+    /// Billing currency as the server has it, or `nil` before the first fetch.
+    ///
+    /// The server derives this from the geo-IP of the request and stores it on
+    /// the profile row, where the user cannot write it. It is the same value
+    /// checkout prices against, which is the point: the panel must not advertise
+    /// a taka price that Stripe is then going to charge in dollars.
+    @Published public var serverCurrency: String?
+
     /// Optimistic local estimate of credits consumed but not yet confirmed by the server.
     public var pendingLocalCredits: Double = 0
 
@@ -325,16 +333,21 @@ public final class SubscriptionService: ObservableObject {
     }
 
     /// Whether user is in Bangladesh (for BDT pricing).
+    /// Whether to show taka prices.
+    ///
+    /// This used to be answered from `TimeZone.current` and `Locale.current` —
+    /// three machine settings, all of them a right-click away in System
+    /// Settings. Since the BDT Stripe prices are live, switching your Mac's
+    /// region to Bangladesh was enough to buy Starter for ৳499 instead of
+    /// $9.99. The server decides now, from where the request actually came
+    /// from, and the app only renders the answer.
+    ///
+    /// Before the first successful refresh this is `false`: showing the
+    /// international price and correcting it a moment later is recoverable,
+    /// whereas showing the local price and charging the international one is
+    /// not.
     public var isBangladeshi: Bool {
-        // Check timezone, currency, and region for better reliability
-        let tz = TimeZone.current.identifier
-        if tz == "Asia/Dhaka" { return true }
-        
-        let currency = Locale.current.currency?.identifier ?? ""
-        if currency == "BDT" { return true }
-        
-        let regionCode = Locale.current.region?.identifier ?? ""
-        return regionCode == "BD"
+        serverCurrency?.uppercased() == "BDT"
     }
 
     // MARK: - Fallback Data
@@ -404,6 +417,9 @@ public final class SubscriptionService: ObservableObject {
     private static let cachedSubscriptionKey = "subscription_cached_sub"
     private static let cachedUsageKey = "subscription_cached_usage"
     private static let cachedRefreshDateKey = "subscription_cached_date"
+    /// Survives a cold start so the panel does not flash the USD price at a
+    /// Bangladeshi user on every launch while the region fetch is in flight.
+    private static let cachedCurrencyKey = "subscription_cached_currency"
     /// Trust cached subscription data for 24 hours without warning.
     private static let gracePeriodSeconds: TimeInterval = 24 * 3600
     /// Degrade to free tier after 72 hours offline.
@@ -457,6 +473,16 @@ public final class SubscriptionService: ObservableObject {
         guard SupabaseService.shared.isAuthenticated else { 
             isLoading = false
             return 
+        }
+
+        // Billing region, before anything is priced. A failure here leaves the
+        // last known value in place (or nil, which reads as USD) rather than
+        // guessing from the machine's locale.
+        if let region = try? await fetchBillingRegion() {
+            serverCurrency = region.currency?.uppercased()
+            UserDefaults.standard.set(serverCurrency, forKey: Self.cachedCurrencyKey)
+        } else if serverCurrency == nil {
+            serverCurrency = UserDefaults.standard.string(forKey: Self.cachedCurrencyKey)
         }
 
         do {
@@ -571,6 +597,35 @@ public final class SubscriptionService: ObservableObject {
         return true
     }
 
+    /// The billing region the server has recorded for this account.
+    ///
+    /// Read-only from the app's point of view: `profiles.currency` and
+    /// `profiles.country_code` are trigger-locked against the `authenticated`
+    /// role, so this row can be read but not written by the client that reads it.
+    private struct BillingRegionRow: Decodable {
+        let currency: String?
+        let country_code: String?
+    }
+
+    private func fetchBillingRegion() async throws -> BillingRegionRow? {
+        guard let userId = SupabaseService.shared.currentUser?.id else { return nil }
+        let token = try await SupabaseService.shared.getAccessToken()
+        let url = URL(
+            string: "\(SupabaseService.restURL)/profiles?select=currency,country_code&id=eq.\(userId)&limit=1"
+        )!
+        var request = URLRequest(url: url)
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue(SupabaseService.getAnonKey(), forHTTPHeaderField: "apikey")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+
+        let (data, response) = try await URLSession.shared.data(for: request)
+        if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+            AppLogger.network.warning("Billing region fetch failed with HTTP \(http.statusCode)")
+            return nil
+        }
+        return try JSONDecoder().decode([BillingRegionRow].self, from: data).first
+    }
+
     private func fetchSubscriptionArray() async throws -> [UserSubscriptionResponse] {
         func doFetch(token: String) async throws -> (Data, URLResponse) {
             let url = URL(string: "\(SupabaseService.restURL)/user_subscriptions?select=plan_id,status,current_period_end,current_period_start,cancel_at_period_end&limit=1")!
@@ -637,8 +692,9 @@ public final class SubscriptionService: ObservableObject {
     /// - Parameter billingInterval: "monthly" (default) or "annual".
     public func createCheckout(planId: String, promoCode: String? = nil, billingInterval: String = "monthly") async throws -> URL {
         var body: [String: Any] = [
+            // No "currency": the edge function resolves it server-side and
+            // ignores anything sent here.
             "plan_id": planId,
-            "currency": isBangladeshi ? "BDT" : "USD",
             "billing_interval": billingInterval,
             "success_url": "meetingflow://subscription/success",
             "cancel_url": "meetingflow://subscription/cancel",
@@ -671,7 +727,6 @@ public final class SubscriptionService: ObservableObject {
             name: "create-checkout",
             body: [
                 "pack_id": packId,
-                "currency": "USD",
                 "success_url": "meetingflow://subscription/success",
                 "cancel_url": "meetingflow://subscription/cancel",
             ]
@@ -709,7 +764,7 @@ public final class SubscriptionService: ObservableObject {
         request.httpBody = try JSONSerialization.data(withJSONObject: [
             "p_code": code.uppercased().trimmingCharacters(in: .whitespaces),
             "p_user_id": userId,
-            "p_currency": isBangladeshi ? "BDT" : "USD"
+            "p_currency": serverCurrency?.uppercased() == "BDT" ? "BDT" : "USD"
         ])
 
         let (data, _) = try await URLSession.shared.data(for: request)

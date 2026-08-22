@@ -4,11 +4,9 @@ import { History, Layers } from "lucide-react";
 import { HourLoad } from "@/components/console/charts";
 import {
   Blank,
-  Cell,
   Chip,
   Deck,
   DeckHeader,
-  Grid,
   MICRO,
   MUTED,
   Meter,
@@ -17,9 +15,7 @@ import {
   Pagination,
   Rail,
   RailCell,
-  Row,
   WindowPicker,
-  ago,
   compact,
   num,
 } from "@/components/console/kit";
@@ -31,22 +27,16 @@ import {
 } from "@/lib/admin";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
+import { AccountLog, type AccountSessionRow } from "./account-log";
 
 export const metadata: Metadata = { title: "Sessions" };
 export const dynamic = "force-dynamic";
 
+/** Accounts per page, not meetings — the log groups by person. */
 const PAGE_SIZE = 40;
 
-type SessionRow = {
-  id: string;
-  user_id: string;
-  meeting_type: string | null;
-  question_count: number | null;
-  duration_minutes: number | null;
-  started_at: string | null;
-  ended_at: string | null;
-  created_at: string | null;
-};
+/** How many of an account's meetings the expanded row carries. */
+const RECENT_PER_ACCOUNT = 8;
 
 export default async function AdminSessionsPage({
   searchParams,
@@ -63,44 +53,48 @@ export default async function AdminSessionsPage({
 
   const supabase = await createClient();
 
-  let query = supabase
-    .from("user_sessions")
-    .select(
-      "id,user_id,meeting_type,question_count,duration_minutes,started_at,ended_at,created_at",
-      { count: "exact" },
-    )
-    .order("created_at", { ascending: false })
-    .range(from, from + PAGE_SIZE - 1);
-
-  if (typeFilter) query = query.eq("meeting_type", typeFilter);
-
-  const [{ data, count }, meetings, hourly] = await Promise.all([
-    query,
+  // The grouping, the totals and the profile join all happen in
+  // `admin_session_accounts`. Doing it here instead would mean aggregating a
+  // page of rows, and per-page totals change as you paginate — the whole point
+  // of the account row is that its numbers cover everything that account did.
+  const [accountsResult, accountCountResult, meetings, hourly] = await Promise.all([
+    supabase.rpc("admin_session_accounts", {
+      p_type: typeFilter,
+      p_limit: PAGE_SIZE,
+      p_offset: from,
+      p_recent: RECENT_PER_ACCOUNT,
+    }),
+    supabase.rpc("admin_session_account_count", { p_type: typeFilter }),
     getMeetingBreakdown(days),
     getHourlyActivity(days),
   ]);
 
-  const rows = (data ?? []) as SessionRow[];
-  const total = count ?? 0;
-  const pageCount = Math.max(Math.ceil(total / PAGE_SIZE), 1);
+  if (accountsResult.error) {
+    console.error("Session accounts query failed:", accountsResult.error.message);
+  }
 
-  // The profile lookup is a second round trip rather than a join because
-  // `user_sessions` has no FK PostgREST can embed through to `profiles`, and a
-  // page of 40 ids is a cheap `in` filter.
-  const userIds = [...new Set(rows.map((row) => row.user_id))];
-  const { data: profileRows } = userIds.length
-    ? await supabase
-        .from("profiles")
-        .select("id,email,full_name")
-        .in("id", userIds)
-    : { data: [] };
+  // PostgREST serialises `numeric` and `bigint` as strings so no precision is
+  // lost in JSON. They are display figures here, well inside float range, and
+  // the component formats them — so coerce once, at the boundary, rather than
+  // letting a string reach a `.toFixed()` call.
+  const accounts = (accountsResult.data ?? []).map((row: Record<string, unknown>) => ({
+    ...row,
+    meetings: Number(row.meetings ?? 0),
+    questions: Number(row.questions ?? 0),
+    minutes: Number(row.minutes ?? 0),
+    avg_minutes: row.avg_minutes === null ? null : Number(row.avg_minutes),
+    density: row.density === null ? null : Number(row.density),
+    recent: (row.recent ?? []) as AccountSessionRow["recent"],
+  })) as AccountSessionRow[];
+  const accountTotal = Number(accountCountResult.data ?? 0);
+  const pageCount = Math.max(Math.ceil(accountTotal / PAGE_SIZE), 1);
 
-  const profiles = new Map(
-    (profileRows ?? []).map((profile) => [
-      profile.id as string,
-      profile as { id: string; email: string | null; full_name: string | null },
-    ]),
-  );
+  // Still shown in the header as the all-time meeting count, which is a
+  // different figure from the number of accounts the log now pages through.
+  const { count: meetingTotal } = await supabase
+    .from("user_sessions")
+    .select("id", { count: "exact", head: true });
+  const total = meetingTotal ?? 0;
 
   const windowSessions = meetings.reduce(
     (sum, row) => sum + Number(row.sessions),
@@ -245,15 +239,15 @@ export default async function AdminSessionsPage({
       <Deck className="overflow-hidden">
         <DeckHeader
           label="Log"
-          title={typeFilter ? `${typeFilter} meetings` : "Every meeting"}
-          note="Newest first."
+          title={typeFilter ? `Accounts running ${typeFilter} meetings` : "By account"}
+          note="One row per person, most recently active first. Expand a row for their meetings."
         >
           <span className={cn(NUM, "text-[12px] font-semibold", MUTED)}>
-            {total.toLocaleString()}
+            {accountTotal.toLocaleString()}
           </span>
         </DeckHeader>
 
-        {rows.length === 0 ? (
+        {accounts.length === 0 ? (
           <Blank icon={History} title="No sessions recorded">
             {typeFilter
               ? `No meetings of type "${typeFilter}" have been recorded yet.`
@@ -261,66 +255,14 @@ export default async function AdminSessionsPage({
           </Blank>
         ) : (
           <>
-            <Grid
-              minWidth={680}
-              columns={[
-                { key: "type", label: "Meeting" },
-                { key: "user", label: "Account" },
-                { key: "questions", label: "Questions", align: "right" },
-                { key: "duration", label: "Duration", align: "right" },
-                { key: "rate", label: "Per 10 min", align: "right" },
-                { key: "when", label: "When", align: "right" },
-              ]}
-            >
-              {rows.map((row) => {
-                const profile = profiles.get(row.user_id);
-                const minutes = row.duration_minutes ?? 0;
-                const questions = row.question_count ?? 0;
-                // Question density says more about how hard the assistant was
-                // working than a raw count does — a 3-question 60-minute
-                // meeting and a 3-question 5-minute one are not the same event.
-                const density = minutes > 0 ? (questions / minutes) * 10 : null;
-
-                return (
-                  <Row key={row.id}>
-                    <Cell className="font-semibold text-ink">
-                      {row.meeting_type || "General"}
-                    </Cell>
-                    <Cell className="max-w-[220px]">
-                      <Link
-                        href={`/admin/users/${row.user_id}`}
-                        className="block truncate transition-colors hover:text-brand-300"
-                      >
-                        {profile?.full_name || profile?.email || (
-                          <span className={cn(NUM, "text-ink-faint")}>
-                            {row.user_id.slice(0, 8)}…
-                          </span>
-                        )}
-                      </Link>
-                    </Cell>
-                    <Cell align="right" className={NUM}>
-                      {questions}
-                    </Cell>
-                    <Cell align="right" className={NUM}>
-                      {minutes} min
-                    </Cell>
-                    <Cell align="right" className={cn(NUM, "text-ink-faint")}>
-                      {density === null ? "—" : density.toFixed(1)}
-                    </Cell>
-                    <Cell align="right" className={cn(NUM, "text-ink-faint")}>
-                      {ago(row.created_at)}
-                    </Cell>
-                  </Row>
-                );
-              })}
-            </Grid>
+            <AccountLog rows={accounts} recentCap={RECENT_PER_ACCOUNT} />
 
             <Pagination
               page={page}
               pageCount={pageCount}
               hrefFor={hrefFor}
-              total={total}
-              unit="meetings"
+              total={accountTotal}
+              unit="accounts"
             />
           </>
         )}

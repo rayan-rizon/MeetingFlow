@@ -1,6 +1,8 @@
 import { cache } from "react";
 import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { currencyForCountry, requestCountry } from "@/lib/region";
 
 export type Plan = {
   id: string;
@@ -97,9 +99,18 @@ export const getAccountSnapshot = cache(
           .select("role")
           .eq("user_id", user.id)
           .maybeSingle(),
-        supabase.from("profiles").select("currency").eq("id", user.id).maybeSingle(),
+        supabase
+          .from("profiles")
+          .select("currency,country_code")
+          .eq("id", user.id)
+          .maybeSingle(),
         supabase.from("credit_pack_balances").select("available_credits").eq("user_id", user.id).maybeSingle(),
       ]);
+
+    const currency = await syncProfileRegion(user.id, {
+      country: profileResult.data?.country_code ?? null,
+      currency: profileResult.data?.currency === "BDT" ? "BDT" : "USD",
+    });
 
     const plans = (plansResult.data ?? []) as Plan[];
     const subscription = (subscriptionResult.data ?? null) as Subscription | null;
@@ -112,11 +123,61 @@ export const getAccountSnapshot = cache(
       subscription,
       usage: (usageResult.data ?? null) as UsageSummary | null,
       isAdmin: roleResult.data?.role === "admin",
-      currency: profileResult.data?.currency === "BDT" ? "BDT" : "USD",
+      currency,
       packCredits: Number(packResult.data?.available_credits ?? 0),
     };
   },
 );
+
+/**
+ * Keep `profiles.country_code` / `profiles.currency` in step with where the
+ * account is actually signing in from, and return the currency to price in.
+ *
+ * These two columns are the authority: the checkout function reads them rather
+ * than believing whatever currency a client asks for, so they have to be
+ * written from somewhere the caller cannot influence. That is the geo-IP header
+ * the platform stamps on this request — never a value the browser supplied.
+ *
+ * Both columns default to US/USD at signup, which is why a Bangladeshi user was
+ * seeing dollars on the billing page: nothing had ever written the real
+ * country, and the only code path that was supposed to was checkout, which they
+ * had not reached yet. Resolving it on every dashboard render fixes that
+ * without needing a migration or a backfill.
+ *
+ * When the platform reports no country (local dev, a self-hosted origin) the
+ * stored value is left exactly as it is — "unknown" must not be mistaken for
+ * "United States", or one header-less request would reprice the account.
+ */
+async function syncProfileRegion(
+  userId: string,
+  stored: { country: string | null; currency: "USD" | "BDT" },
+): Promise<"USD" | "BDT"> {
+  const country = await requestCountry();
+  if (!country) return stored.currency;
+
+  const currency = currencyForCountry(country);
+  if (country === stored.country && currency === stored.currency) {
+    return currency;
+  }
+
+  // Service role, because the two columns are trigger-locked against the
+  // `authenticated` role — a user who could write their own `currency` could
+  // put themselves on the Bangladesh price list. Without the key configured
+  // the write is skipped, and the currency below is still right for display.
+  const admin = createAdminClient();
+  if (admin) {
+    const { error } = await admin
+      .from("profiles")
+      .update({ country_code: country, currency, updated_at: new Date().toISOString() })
+      .eq("id", userId);
+
+    // A failed write is not worth failing the page over — the next render
+    // retries, and what is returned below is still the correct currency.
+    if (error) console.error("Profile region sync failed:", error.message);
+  }
+
+  return currency;
+}
 
 /* ── Display helpers ──────────────────────────────────────────────────────── */
 

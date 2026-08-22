@@ -98,7 +98,7 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
                 {isSelected && (
                   <motion.div
                     layoutId="activeBillingPill"
-                    className="absolute inset-0 rounded-full bg-brand-400 shadow-[0_2px_14px_rgba(255,85,0,0.35)]"
+                    className="absolute inset-0 rounded-full bg-brand-400 shadow-btn-3d"
                     transition={{
                       type: "spring",
                       stiffness: 500,
@@ -249,7 +249,6 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
       <p className="mx-auto mt-8 max-w-2xl px-6 text-center text-[13px] leading-relaxed text-ink-tertiary md:px-10">
         Credits cover secure live transcription, AI answers, vision, reports,
         and retry reserve. Time is an estimate based on typical overall usage, not an STT-only limit.
-        Bangladesh checkout will open with the local payment provider.
       </p>
 
       {/* ── FAQ ─────────────────────────────────────────────────────────── */}

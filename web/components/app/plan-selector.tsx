@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { motion } from "framer-motion";
 import { AlertCircle, Check, ExternalLink, Loader2, Minus } from "lucide-react";
 import { StatusPill } from "@/components/ui/primitives";
 import { annualMonthlyCents, formatMoney, planCopy, type PlanCopy } from "@/lib/plans";
@@ -45,10 +46,12 @@ export function PlanSelector({
       const response = await fetch("/api/billing/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        // No `currency`: the server derives it from the request's geo-IP, so
+        // sending one here would be ignored. It was previously trusted, which
+        // made the local price available to anyone who edited the payload.
         body: JSON.stringify({
           planId,
           billingInterval: billing,
-          currency,
           promoCode: promoCode.trim() || undefined,
         }),
       });
@@ -86,30 +89,52 @@ export function PlanSelector({
         <div
           role="radiogroup"
           aria-label="Billing interval"
-          className="inline-flex rounded-full border border-hairline bg-white/[0.03] p-1"
+          className="relative inline-flex items-center rounded-full border border-hairline bg-white/[0.03] p-1 shadow-[0_2px_12px_rgba(0,0,0,0.4)]"
         >
-          {(["monthly", "annual"] as const).map((option) => (
-            <button
-              key={option}
-              type="button"
-              role="radio"
-              aria-checked={billing === option}
-              onClick={() => setBilling(option)}
-              className={cn(
-                "rounded-full px-4 py-1.5 text-[13px] font-semibold capitalize transition-colors",
-                billing === option
-                  ? "bg-brand-400 text-brand-fg"
-                  : "text-ink-secondary hover:text-ink",
-              )}
-            >
-              {option}
-              {option === "annual" ? (
-                <span className="ml-1.5 font-mono text-[10px] opacity-80">
-                  −20%
-                </span>
-              ) : null}
-            </button>
-          ))}
+          {(["monthly", "annual"] as const).map((option) => {
+            const isSelected = billing === option;
+            return (
+              <button
+                key={option}
+                type="button"
+                role="radio"
+                aria-checked={isSelected}
+                onClick={() => setBilling(option)}
+                className={cn(
+                  "relative z-10 flex items-center justify-center gap-1.5 rounded-full px-4 py-1.5 text-[13px] font-semibold capitalize transition-colors duration-200 cursor-pointer select-none",
+                  isSelected
+                    ? "text-brand-fg font-bold"
+                    : "text-ink-secondary hover:text-ink",
+                )}
+              >
+                {isSelected && (
+                  <motion.div
+                    layoutId="planSelectorBillingPill"
+                    className="absolute inset-0 rounded-full bg-brand-400 shadow-btn-3d"
+                    transition={{
+                      type: "spring",
+                      stiffness: 500,
+                      damping: 35,
+                      mass: 0.8,
+                    }}
+                  />
+                )}
+                <span className="relative z-10">{option}</span>
+                {option === "annual" ? (
+                  <span
+                    className={cn(
+                      "relative z-10 inline-flex items-center rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-tight transition-colors duration-200",
+                      isSelected
+                        ? "bg-black/20 text-white"
+                        : "text-brand-300",
+                    )}
+                  >
+                    −20%
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
         </div>
 
         {hasPaidPlan ? (

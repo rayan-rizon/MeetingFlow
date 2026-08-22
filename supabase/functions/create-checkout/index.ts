@@ -112,6 +112,95 @@ async function authenticateUser(
   return { userId: user.id, email: user.email || "" };
 }
 
+// ─── Billing region ─────────────────────────────────────────
+//
+// Which price list a checkout runs against is decided here and nowhere else.
+// The request body used to carry `currency`, and this function believed it —
+// so any caller could ask for BDT and buy Starter for ৳499 instead of $9.99.
+// Both Stripe price ids are live, so that was a real, working discount for
+// anyone willing to edit a request.
+//
+// Nothing the caller sends is trusted now. In order of preference:
+//
+//   1. A country forwarded by our own web server, proven by a shared secret.
+//      Vercel overwrites `x-vercel-ip-country` on every inbound request, so
+//      the value the web server measured is one the browser could not forge.
+//   2. `cf-ipcountry`, but only when GEO_TRUST_CF_HEADER says this function is
+//      genuinely behind Cloudflare — Cloudflare replaces that header, anything
+//      else forwards whatever the client typed.
+//   3. The country already stored on the profile, which itself was written by
+//      trusted code and is trigger-locked against the user.
+//
+// If none of those answer, the currency is USD. Defaulting to the higher price
+// is the safe direction: the worst case is a Bangladeshi user paying the
+// international rate until geo is available, not the reverse.
+const LOCAL_CURRENCY: Record<string, string> = { BD: "BDT" };
+
+function normalizeCountry(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const country = value.trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(country) || country === "XX") return null;
+  return country;
+}
+
+function trustedRequestCountry(req: Request): string | null {
+  const forwardSecret = Deno.env.get("GEO_FORWARD_SECRET");
+  const presented = req.headers.get("x-mf-geo-token");
+  if (forwardSecret && presented && timingSafeEqual(forwardSecret, presented)) {
+    const forwarded = normalizeCountry(req.headers.get("x-mf-geo-country"));
+    if (forwarded) return forwarded;
+  }
+
+  if (Deno.env.get("GEO_TRUST_CF_HEADER") === "true") {
+    const cf = normalizeCountry(req.headers.get("cf-ipcountry"));
+    if (cf) return cf;
+  }
+
+  return null;
+}
+
+/** Constant-time compare so the shared secret cannot be probed byte by byte. */
+function timingSafeEqual(a: string, b: string): boolean {
+  const left = new TextEncoder().encode(a);
+  const right = new TextEncoder().encode(b);
+  if (left.length !== right.length) return false;
+  let diff = 0;
+  for (let i = 0; i < left.length; i++) diff |= left[i] ^ right[i];
+  return diff === 0;
+}
+
+async function resolveBillingRegion(
+  req: Request,
+  supabase: any,
+  userId: string,
+): Promise<{ country: string | null; currency: "USD" | "BDT" }> {
+  const measured = trustedRequestCountry(req);
+  if (measured) {
+    const currency = (LOCAL_CURRENCY[measured] ?? "USD") as "USD" | "BDT";
+    // Write it back so the entitlement functions that read
+    // `profiles.currency` (credit limits, model access) agree with what the
+    // user is about to be charged in.
+    const { error } = await supabase
+      .from("profiles")
+      .update({ country_code: measured, currency, updated_at: new Date().toISOString() })
+      .eq("id", userId);
+    if (error) console.error("Could not persist billing region:", error.message);
+    return { country: measured, currency };
+  }
+
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("country_code,currency")
+    .eq("id", userId)
+    .maybeSingle();
+
+  const stored = normalizeCountry(profile?.country_code);
+  const currency = String(profile?.currency || "USD").toUpperCase() === "BDT"
+    ? "BDT"
+    : "USD";
+  return { country: stored, currency };
+}
+
 function configuredCheckoutOrigins(): Set<string> {
   const configured = [
     Deno.env.get("SITE_URL") || "",
@@ -170,10 +259,11 @@ Deno.serve(async (req: Request) => {
     const { userId, email } = authResult;
 
     // 2. Parse request body
+    // `currency` is intentionally absent: it is resolved server-side below,
+    // and a client-supplied value is ignored even if one is sent.
     const {
       plan_id,
       pack_id,
-      currency = "USD",
       billing_interval = "monthly",
       promo_code,
       success_url = "meetingflow://subscription/success",
@@ -204,8 +294,9 @@ Deno.serve(async (req: Request) => {
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
     let promoReservationId: string | null = null;
     const isAnnual = billing_interval === "annual";
-    const isBDT = currency.toUpperCase() === "BDT";
-    const normalizedCurrency = isBDT ? "BDT" : "USD";
+    const region = await resolveBillingRegion(req, supabase, userId);
+    const normalizedCurrency = region.currency;
+    const isBDT = normalizedCurrency === "BDT";
     const isPack = typeof pack_id === "string" && pack_id.length > 0;
     const normalizedPromoCode = typeof promo_code === "string"
       ? promo_code.trim().toUpperCase()
@@ -467,7 +558,20 @@ Deno.serve(async (req: Request) => {
       "line_items[0][quantity]": "1",
       success_url: success_url,
       cancel_url: cancel_url,
+      // Stamped on every session so the webhook can check the payment against
+      // the region this checkout was priced for.
+      "metadata[region_country]": region.country ?? "",
+      "metadata[region_currency]": normalizedCurrency,
     };
+
+    // A VPN moves an IP; it does not move a payment method. Geo alone can
+    // therefore only ever be a hint, so the local price is additionally gated
+    // on paying with a Bangladeshi instrument. Collecting the billing address
+    // is what makes the card's country available to the webhook, which is
+    // where the grant is actually withheld if it does not match.
+    if (isBDT) {
+      sessionParams["billing_address_collection"] = "required";
+    }
 
     if (isPack) {
       sessionParams["metadata[purchase_type]"] = "credit_pack";

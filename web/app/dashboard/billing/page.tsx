@@ -57,25 +57,22 @@ export default async function BillingPage() {
   const snapshot = await getAccountSnapshot();
   if (!snapshot) redirect("/sign-in?next=/dashboard/billing");
 
-  const { user, plan, plans, subscription, usage } = snapshot;
+  const { plan, plans, subscription, usage, currency, packCredits } = snapshot;
 
-  // Currency preference is stored on the profile by the checkout flow.
+  // Currency comes from the snapshot, which resolves it from where the request
+  // actually came from. This page used to read `profiles.currency` directly,
+  // and that column was only ever written by checkout — so a Bangladeshi user
+  // who had not bought anything yet saw dollars here while /pricing, which
+  // detected region on its own, showed taka.
   const supabase = await createClient();
-  const [profileResult, packsResult, packBalanceResult] = await Promise.all([
-    supabase.from("profiles").select("currency").eq("id", user.id).maybeSingle(),
-    supabase.from("credit_packs")
-      .select("id,name,credits,credits_bdt,price_usd_cents,price_bdt_cents")
-      .eq("is_active", true)
-      .order("sort_order"),
-    supabase.from("credit_pack_balances")
-      .select("available_credits")
-      .eq("user_id", user.id)
-      .maybeSingle(),
-  ]);
+  const { data: packsData } = await supabase
+    .from("credit_packs")
+    .select("id,name,credits,credits_bdt,price_usd_cents,price_bdt_cents")
+    .eq("is_active", true)
+    .order("sort_order");
 
-  const currency = profileResult.data?.currency === "BDT" ? "BDT" : "USD";
-  const packs = (packsResult.data ?? []) as CreditPack[];
-  const packBalance = Number(packBalanceResult.data?.available_credits ?? 0);
+  const packs = (packsData ?? []) as CreditPack[];
+  const packBalance = packCredits;
   const isPaid = (plan?.price_usd_cents ?? 0) > 0;
   const cancelling = Boolean(subscription?.cancel_at_period_end);
   const pastDue = subscription?.status === "past_due";

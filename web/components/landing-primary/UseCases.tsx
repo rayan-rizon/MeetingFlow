@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { motion } from "framer-motion";
 import {
   Briefcase,
   Check,
@@ -227,18 +228,32 @@ export function UseCases() {
                 key={item.id}
                 type="button"
                 onClick={() => setActiveId(item.id)}
-                className={`flex shrink-0 items-center gap-2 rounded-full px-4 py-2 text-[13px] font-medium transition-all duration-200 ${
+                className={`relative flex shrink-0 items-center gap-2 rounded-full px-4 py-2 text-[13px] font-medium transition-colors duration-200 cursor-pointer select-none ${
                   isActive
-                    ? "border border-white/[0.16] bg-white/[0.08] text-[#f5f5f7] shadow-[0_2px_10px_rgba(0,0,0,0.5)]"
-                    : "border border-transparent text-[#8e8e93] hover:border-white/[0.06] hover:bg-white/[0.03] hover:text-[#ded9cf]"
+                    ? "text-[#f5f5f7] font-semibold"
+                    : "text-[#8e8e93] hover:text-[#ded9cf]"
                 }`}
               >
-                {item.id === "interview" && <Code2 className="size-3.5" />}
-                {item.id === "sales" && <TrendingUp className="size-3.5" />}
-                {item.id === "client" && <Headphones className="size-3.5" />}
-                {item.id === "investor" && <Presentation className="size-3.5" />}
-                {item.id === "architecture" && <Briefcase className="size-3.5" />}
-                <span>{item.tabLabel}</span>
+                {isActive && (
+                  <motion.div
+                    layoutId="activeUseCaseTabPill"
+                    className="absolute inset-0 rounded-full border border-white/[0.16] bg-white/[0.08] shadow-[0_2px_10px_rgba(0,0,0,0.5)]"
+                    transition={{
+                      type: "spring",
+                      stiffness: 500,
+                      damping: 35,
+                      mass: 0.8,
+                    }}
+                  />
+                )}
+                <span className="relative z-10 flex items-center gap-2">
+                  {item.id === "interview" && <Code2 className="size-3.5" />}
+                  {item.id === "sales" && <TrendingUp className="size-3.5" />}
+                  {item.id === "client" && <Headphones className="size-3.5" />}
+                  {item.id === "investor" && <Presentation className="size-3.5" />}
+                  {item.id === "architecture" && <Briefcase className="size-3.5" />}
+                  <span>{item.tabLabel}</span>
+                </span>
               </button>
             );
           })}

@@ -225,6 +225,68 @@ async function findUserId(
   return null;
 }
 
+/**
+ * Reject a local-currency purchase that was not paid for with a local
+ * instrument.
+ *
+ * Geo-IP decides which price someone is *shown*, and a VPN defeats geo-IP by
+ * design — that is the whole point of one. What a VPN cannot change is where
+ * the card or wallet behind the payment was issued, so that is what the
+ * discount is actually conditioned on. USD is the international price and needs
+ * no such check; only the cheaper regional currencies do.
+ *
+ * Throwing here marks the webhook failed, which leaves the subscription
+ * ungranted and the event visible in the Stripe dashboard for a refund
+ * decision. That is deliberate: silently granting and reconciling later means
+ * the cheap plan works in the meantime.
+ */
+const CURRENCY_HOME_COUNTRY: Record<string, string> = { BDT: "BD" };
+
+async function assertPaymentCountryMatchesCurrency(session: any): Promise<void> {
+  const currency = String(
+    session.metadata?.region_currency || session.currency || "",
+  ).toUpperCase();
+  const required = CURRENCY_HOME_COUNTRY[currency];
+  if (!required) return;
+
+  const country = await paymentCountryFor(session);
+  if (!country) {
+    throw new Error(
+      `${currency} checkout ${session.id} has no payment country to verify`,
+    );
+  }
+  if (country !== required) {
+    throw new Error(
+      `${currency} pricing requires a ${required} payment method; got ${country}`,
+    );
+  }
+}
+
+/** Card issuing country first, billing address second — both come from Stripe. */
+async function paymentCountryFor(session: any): Promise<string | null> {
+  const address = session.customer_details?.address?.country;
+
+  try {
+    if (typeof session.payment_intent === "string") {
+      const intent = await stripeGet(
+        `/payment_intents/${session.payment_intent}?expand[]=latest_charge`,
+      );
+      const card = intent.latest_charge?.payment_method_details?.card;
+      if (card?.country) return String(card.country).toUpperCase();
+    } else if (typeof session.subscription === "string") {
+      const sub = await stripeGet(
+        `/subscriptions/${session.subscription}?expand[]=default_payment_method`,
+      );
+      const card = sub.default_payment_method?.card;
+      if (card?.country) return String(card.country).toUpperCase();
+    }
+  } catch (err) {
+    console.warn("Could not read payment method country:", String(err));
+  }
+
+  return address ? String(address).toUpperCase() : null;
+}
+
 // ─── Event Handlers ─────────────────────────────────────────
 
 async function handleCheckoutCompleted(
@@ -241,6 +303,7 @@ async function handleCheckoutCompleted(
     if (session.payment_status !== "paid" && session.payment_status !== "no_payment_required") {
       throw new Error(`credit pack checkout is not paid: ${session.payment_status}`);
     }
+    await assertPaymentCountryMatchesCurrency(session);
 
     const { data: pack, error: packError } = await supabase
       .from("credit_packs")
@@ -275,6 +338,8 @@ async function handleCheckoutCompleted(
   }
 
   console.log("Processing checkout.session.completed");
+
+  await assertPaymentCountryMatchesCurrency(session);
 
   // Fetch subscription details from Stripe
   const stripeSub = await stripeGet(`/subscriptions/${subscriptionId}`);
