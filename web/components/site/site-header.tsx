@@ -85,27 +85,16 @@ function HeaderCta({ cta, size }: { cta: DownloadCta; size: "sm" | "lg" }) {
   );
 }
 
-export function SiteHeader({
-  isAuthenticated,
-  cta,
-}: {
-  isAuthenticated: boolean;
-  cta: DownloadCta;
-}) {
-  const pathname = usePathname();
+function useHeaderState(pathname: string) {
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [hoveredHref, setHoveredHref] = useState<string | null>(null);
   const [observedSection, setObservedSection] = useState("");
   const progressRef = useRef<HTMLSpanElement>(null);
 
   // Anchors only exist on the home page, so scroll-spy state is scoped to it
   const activeSection = pathname === "/" ? observedSection : "";
 
-  /**
-   * One scroll listener drives the frosted material change and the read
-   * progress bar.
-   */
+  // Scroll listener for progress bar and frosted header appearance
   useEffect(() => {
     const onScroll = () => {
       const y = window.scrollY;
@@ -127,7 +116,7 @@ export function SiteHeader({
     };
   }, []);
 
-  // Lock the page while the mobile menu is open.
+  // Lock body scroll when mobile menu is open
   useEffect(() => {
     document.body.style.overflow = mobileOpen ? "hidden" : "";
     return () => {
@@ -135,7 +124,7 @@ export function SiteHeader({
     };
   }, [mobileOpen]);
 
-  // Close mobile menu on Esc key
+  // Close mobile menu on Escape key
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") setMobileOpen(false);
@@ -144,9 +133,7 @@ export function SiteHeader({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
-  /**
-   * Scroll-spy for in-page anchors with IntersectionObserver.
-   */
+  // Scroll spy with IntersectionObserver
   useEffect(() => {
     if (pathname !== "/") return;
 
@@ -182,12 +169,272 @@ export function SiteHeader({
     return () => observer.disconnect();
   }, [pathname]);
 
-  function isActive(href: string) {
+  const isActive = (href: string) => {
     if (href.startsWith("/#")) {
       return pathname === "/" && activeSection === href.slice(2);
     }
     return pathname === href || pathname.startsWith(`${href}/`);
-  }
+  };
+
+  return {
+    scrolled,
+    mobileOpen,
+    setMobileOpen,
+    progressRef,
+    isActive,
+  };
+}
+
+function DesktopNav({
+  isActive,
+  onItemClick,
+}: {
+  isActive: (href: string) => boolean;
+  onItemClick: () => void;
+}) {
+  const [hoveredHref, setHoveredHref] = useState<string | null>(null);
+
+  return (
+    <nav
+      aria-label="Primary"
+      className="hidden items-center gap-0.5 lg:flex"
+      onMouseLeave={() => setHoveredHref(null)}
+    >
+      {navItems.map((item) => {
+        const active = isActive(item.href);
+        const isHovered = hoveredHref === item.href;
+
+        return (
+          <Link
+            key={item.href}
+            href={item.href}
+            onMouseEnter={() => setHoveredHref(item.href)}
+            onClick={onItemClick}
+            aria-current={active ? "page" : undefined}
+            style={{ borderRadius: "9999px" }}
+            className={cn(
+              "relative rounded-full px-3 py-1.5 text-[13px] font-medium transition-colors duration-150 whitespace-nowrap",
+              active
+                ? "text-ink font-semibold"
+                : isHovered
+                  ? "text-ink"
+                  : "text-ink-secondary hover:text-ink",
+            )}
+          >
+            {/* Sliding Hover Pill */}
+            {isHovered ? (
+              <motion.span
+                layoutId="site-nav-hover-pill"
+                style={{ borderRadius: "9999px" }}
+                className="absolute inset-0 rounded-full bg-white/[0.08]"
+                transition={{ type: "spring", stiffness: 450, damping: 32 }}
+              />
+            ) : null}
+
+            {/* Active Page Indicator */}
+            {active && !isHovered ? (
+              <motion.span
+                layoutId="site-nav-active-pill"
+                style={{ borderRadius: "9999px" }}
+                className="absolute inset-0 rounded-full border border-white/[0.06] bg-white/[0.05]"
+                transition={{ type: "spring", stiffness: 450, damping: 32 }}
+              />
+            ) : null}
+
+            <span className="relative z-10 flex items-center gap-1.5">
+              {item.name}
+              {active ? (
+                <span className="size-1 rounded-full bg-brand-400 shadow-[0_0_6px_rgba(255,85,0,0.8)]" />
+              ) : null}
+            </span>
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
+function HeaderActionButtons({
+  isAuthenticated,
+  cta,
+  mobileOpen,
+  onToggleMobile,
+}: {
+  isAuthenticated: boolean;
+  cta: DownloadCta;
+  mobileOpen: boolean;
+  onToggleMobile: () => void;
+}) {
+  return (
+    <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+      {isAuthenticated ? (
+        <Link
+          href="/dashboard"
+          style={{ borderRadius: "9999px" }}
+          className="hidden h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/[0.08] bg-white/[0.04] px-3.5 text-[12px] font-semibold text-ink transition-all duration-200 hover:border-white/[0.18] hover:bg-white/[0.08] active:scale-95 sm:inline-flex"
+        >
+          <LayoutDashboard className="size-3.5 text-brand-400" />
+          <span>Dashboard</span>
+        </Link>
+      ) : (
+        <Link
+          href="/sign-in"
+          style={{ borderRadius: "9999px" }}
+          className="hidden h-8 shrink-0 items-center justify-center whitespace-nowrap rounded-full border border-white/[0.08] bg-white/[0.03] px-3.5 text-[12.5px] font-medium text-ink-secondary shadow-sm transition-all duration-200 hover:border-white/[0.18] hover:bg-white/[0.08] hover:text-white active:scale-95 sm:inline-flex"
+        >
+          Sign in
+        </Link>
+      )}
+
+      <span className="hidden shrink-0 sm:inline-flex">
+        <HeaderCta cta={cta} size="sm" />
+      </span>
+
+      {/* Mobile menu toggle button */}
+      <button
+        type="button"
+        onClick={onToggleMobile}
+        aria-expanded={mobileOpen}
+        aria-controls="site-mobile-nav"
+        aria-label={mobileOpen ? "Close menu" : "Open menu"}
+        style={{ borderRadius: "9999px" }}
+        className="flex size-8 shrink-0 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.04] text-ink transition-all duration-200 hover:border-white/[0.16] hover:bg-white/[0.08] active:scale-90 lg:hidden"
+      >
+        <AnimatePresence mode="wait" initial={false}>
+          {mobileOpen ? (
+            <motion.span
+              key="close"
+              initial={{ rotate: -90, opacity: 0 }}
+              animate={{ rotate: 0, opacity: 1 }}
+              exit={{ rotate: 90, opacity: 0 }}
+              transition={{ duration: 0.15 }}
+              className="flex items-center justify-center"
+            >
+              <X className="size-3.5" />
+            </motion.span>
+          ) : (
+            <motion.span
+              key="menu"
+              initial={{ rotate: 90, opacity: 0 }}
+              animate={{ rotate: 0, opacity: 1 }}
+              exit={{ rotate: -90, opacity: 0 }}
+              transition={{ duration: 0.15 }}
+              className="flex items-center justify-center"
+            >
+              <Menu className="size-3.5" />
+            </motion.span>
+          )}
+        </AnimatePresence>
+      </button>
+    </div>
+  );
+}
+
+function MobileMenuDrawer({
+  isOpen,
+  onClose,
+  isActive,
+  isAuthenticated,
+  cta,
+}: {
+  isOpen: boolean;
+  onClose: () => void;
+  isActive: (href: string) => boolean;
+  isAuthenticated: boolean;
+  cta: DownloadCta;
+}) {
+  return (
+    <AnimatePresence>
+      {isOpen ? (
+        <>
+          {/* Backdrop */}
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            onClick={onClose}
+            className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm lg:hidden pointer-events-auto"
+          />
+
+          {/* Floating Glass Dropdown Card */}
+          <motion.div
+            id="site-mobile-nav"
+            initial={{ opacity: 0, y: -12, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -12, scale: 0.97 }}
+            transition={{ type: "spring", stiffness: 420, damping: 32 }}
+            className="fixed inset-x-3 top-[calc(var(--nav-height)+1rem)] z-50 mx-auto max-w-sm overflow-hidden rounded-3xl border border-white/[0.1] bg-[#0d0c0a]/98 p-3.5 shadow-[0_24px_60px_-12px_rgba(0,0,0,0.95),0_0_0_1px_rgba(255,85,0,0.04)] backdrop-blur-2xl lg:hidden pointer-events-auto"
+          >
+            <nav aria-label="Mobile" className="flex flex-col gap-1">
+              {navItems.map((item, i) => {
+                const active = isActive(item.href);
+
+                return (
+                  <motion.div
+                    key={item.href}
+                    initial={{ opacity: 0, x: -8 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    transition={{ delay: 0.03 * i + 0.04, duration: 0.25 }}
+                  >
+                    <Link
+                      href={item.href}
+                      onClick={onClose}
+                      className={cn(
+                        "group flex items-center justify-between rounded-xl px-3.5 py-2.5 text-[13.5px] font-medium transition-all duration-200 active:scale-[0.99]",
+                        active
+                          ? "bg-white/[0.08] text-ink font-semibold"
+                          : "text-ink-secondary hover:bg-white/[0.05] hover:text-ink",
+                      )}
+                    >
+                      <span className="flex items-center gap-2">
+                        {active ? (
+                          <span className="size-1.5 rounded-full bg-brand-400 shadow-[0_0_8px_rgba(255,85,0,0.9)]" />
+                        ) : null}
+                        {item.name}
+                      </span>
+                      <span className="font-mono text-[10px] text-ink-faint transition-colors group-hover:text-ink-tertiary">
+                        {String(i + 1).padStart(2, "0")}
+                      </span>
+                    </Link>
+                  </motion.div>
+                );
+              })}
+
+              <div className="mt-2.5 flex flex-col gap-2 border-t border-hairline-subtle pt-2.5">
+                <HeaderCta cta={cta} size="lg" />
+                {cta.detail ? (
+                  <p className="text-center text-[10.5px] text-ink-tertiary">
+                    {cta.detail}
+                  </p>
+                ) : null}
+                <Link
+                  href={isAuthenticated ? "/dashboard" : "/sign-in"}
+                  onClick={onClose}
+                  style={{ borderRadius: "9999px" }}
+                  className="flex h-9 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.03] text-[12.5px] font-medium text-ink-secondary shadow-sm transition-all duration-200 hover:border-white/[0.18] hover:bg-white/[0.08] hover:text-white active:scale-[0.98]"
+                >
+                  {isAuthenticated ? "Open dashboard" : "Sign in"}
+                </Link>
+              </div>
+            </nav>
+          </motion.div>
+        </>
+      ) : null}
+    </AnimatePresence>
+  );
+}
+
+export function SiteHeader({
+  isAuthenticated,
+  cta,
+}: {
+  isAuthenticated: boolean;
+  cta: DownloadCta;
+}) {
+  const pathname = usePathname();
+  const { scrolled, mobileOpen, setMobileOpen, progressRef, isActive } =
+    useHeaderState(pathname);
 
   return (
     <>
@@ -225,208 +472,30 @@ export function SiteHeader({
             textClassName="font-display text-[15px] font-bold tracking-tight text-ink transition-colors group-hover:text-white whitespace-nowrap"
           />
 
-          {/* Desktop Navigation with Smooth Magnetic Sliding Hover Indicator */}
-          <nav
-            aria-label="Primary"
-            className="hidden items-center gap-0.5 lg:flex"
-            onMouseLeave={() => setHoveredHref(null)}
-          >
-            {navItems.map((item) => {
-              const active = isActive(item.href);
-              const isHovered = hoveredHref === item.href;
-
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  onMouseEnter={() => setHoveredHref(item.href)}
-                  onClick={() => setMobileOpen(false)}
-                  aria-current={active ? "page" : undefined}
-                  style={{ borderRadius: "9999px" }}
-                  className={cn(
-                    "relative rounded-full px-3 py-1.5 text-[13px] font-medium transition-colors duration-150 whitespace-nowrap",
-                    active
-                      ? "text-ink font-semibold"
-                      : isHovered
-                        ? "text-ink"
-                        : "text-ink-secondary hover:text-ink",
-                  )}
-                >
-                  {/* Sliding Hover Pill */}
-                  {isHovered ? (
-                    <motion.span
-                      layoutId="site-nav-hover-pill"
-                      style={{ borderRadius: "9999px" }}
-                      className="absolute inset-0 rounded-full bg-white/[0.08]"
-                      transition={{ type: "spring", stiffness: 450, damping: 32 }}
-                    />
-                  ) : null}
-
-                  {/* Active Page Indicator */}
-                  {active && !isHovered ? (
-                    <motion.span
-                      layoutId="site-nav-active-pill"
-                      style={{ borderRadius: "9999px" }}
-                      className="absolute inset-0 rounded-full border border-white/[0.06] bg-white/[0.05]"
-                      transition={{ type: "spring", stiffness: 450, damping: 32 }}
-                    />
-                  ) : null}
-
-                  <span className="relative z-10 flex items-center gap-1.5">
-                    {item.name}
-                    {active ? (
-                      <span className="size-1 rounded-full bg-brand-400 shadow-[0_0_6px_rgba(255,85,0,0.8)]" />
-                    ) : null}
-                  </span>
-                </Link>
-              );
-            })}
-          </nav>
+          {/* Desktop Navigation */}
+          <DesktopNav
+            isActive={isActive}
+            onItemClick={() => setMobileOpen(false)}
+          />
 
           {/* Action buttons */}
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            {isAuthenticated ? (
-              <Link
-                href="/dashboard"
-                style={{ borderRadius: "9999px" }}
-                className="hidden h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/[0.08] bg-white/[0.04] px-3.5 text-[12px] font-semibold text-ink transition-all duration-200 hover:border-white/[0.18] hover:bg-white/[0.08] active:scale-95 sm:inline-flex"
-              >
-                <LayoutDashboard className="size-3.5 text-brand-400" />
-                <span>Dashboard</span>
-              </Link>
-            ) : (
-              <Link
-                href="/sign-in"
-                style={{ borderRadius: "9999px" }}
-                className="hidden h-8 shrink-0 items-center justify-center whitespace-nowrap rounded-full border border-white/[0.08] bg-white/[0.03] px-3.5 text-[12.5px] font-medium text-ink-secondary shadow-sm transition-all duration-200 hover:border-white/[0.18] hover:bg-white/[0.08] hover:text-white active:scale-95 sm:inline-flex"
-              >
-                Sign in
-              </Link>
-            )}
-
-            <span className="hidden shrink-0 sm:inline-flex">
-              <HeaderCta cta={cta} size="sm" />
-            </span>
-
-            {/* Mobile menu toggle */}
-            <button
-              type="button"
-              onClick={() => setMobileOpen((open) => !open)}
-              aria-expanded={mobileOpen}
-              aria-controls="site-mobile-nav"
-              aria-label={mobileOpen ? "Close menu" : "Open menu"}
-              style={{ borderRadius: "9999px" }}
-              className="flex size-8 shrink-0 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.04] text-ink transition-all duration-200 hover:border-white/[0.16] hover:bg-white/[0.08] active:scale-90 lg:hidden"
-            >
-              <AnimatePresence mode="wait" initial={false}>
-                {mobileOpen ? (
-                  <motion.span
-                    key="close"
-                    initial={{ rotate: -90, opacity: 0 }}
-                    animate={{ rotate: 0, opacity: 1 }}
-                    exit={{ rotate: 90, opacity: 0 }}
-                    transition={{ duration: 0.15 }}
-                    className="flex items-center justify-center"
-                  >
-                    <X className="size-3.5" />
-                  </motion.span>
-                ) : (
-                  <motion.span
-                    key="menu"
-                    initial={{ rotate: 90, opacity: 0 }}
-                    animate={{ rotate: 0, opacity: 1 }}
-                    exit={{ rotate: -90, opacity: 0 }}
-                    transition={{ duration: 0.15 }}
-                    className="flex items-center justify-center"
-                  >
-                    <Menu className="size-3.5" />
-                  </motion.span>
-                )}
-              </AnimatePresence>
-            </button>
-          </div>
+          <HeaderActionButtons
+            isAuthenticated={isAuthenticated}
+            cta={cta}
+            mobileOpen={mobileOpen}
+            onToggleMobile={() => setMobileOpen((open) => !open)}
+          />
         </div>
       </header>
 
       {/* Floating Animated Mobile Menu */}
-      <AnimatePresence>
-        {mobileOpen ? (
-          <>
-            {/* Backdrop */}
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.2 }}
-              onClick={() => setMobileOpen(false)}
-              className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm lg:hidden pointer-events-auto"
-            />
-
-            {/* Floating Glass Dropdown Card */}
-            <motion.div
-              id="site-mobile-nav"
-              initial={{ opacity: 0, y: -12, scale: 0.97 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -12, scale: 0.97 }}
-              transition={{ type: "spring", stiffness: 420, damping: 32 }}
-              className="fixed inset-x-3 top-[calc(var(--nav-height)+1rem)] z-50 mx-auto max-w-sm overflow-hidden rounded-3xl border border-white/[0.1] bg-[#0d0c0a]/98 p-3.5 shadow-[0_24px_60px_-12px_rgba(0,0,0,0.95),0_0_0_1px_rgba(255,85,0,0.04)] backdrop-blur-2xl lg:hidden pointer-events-auto"
-            >
-              <nav aria-label="Mobile" className="flex flex-col gap-1">
-                {navItems.map((item, i) => {
-                  const active = isActive(item.href);
-
-                  return (
-                    <motion.div
-                      key={item.href}
-                      initial={{ opacity: 0, x: -8 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      transition={{ delay: 0.03 * i + 0.04, duration: 0.25 }}
-                    >
-                      <Link
-                        href={item.href}
-                        onClick={() => setMobileOpen(false)}
-                        className={cn(
-                          "group flex items-center justify-between rounded-xl px-3.5 py-2.5 text-[13.5px] font-medium transition-all duration-200 active:scale-[0.99]",
-                          active
-                            ? "bg-white/[0.08] text-ink font-semibold"
-                            : "text-ink-secondary hover:bg-white/[0.05] hover:text-ink",
-                        )}
-                      >
-                        <span className="flex items-center gap-2">
-                          {active ? (
-                            <span className="size-1.5 rounded-full bg-brand-400 shadow-[0_0_8px_rgba(255,85,0,0.9)]" />
-                          ) : null}
-                          {item.name}
-                        </span>
-                        <span className="font-mono text-[10px] text-ink-faint transition-colors group-hover:text-ink-tertiary">
-                          {String(i + 1).padStart(2, "0")}
-                        </span>
-                      </Link>
-                    </motion.div>
-                  );
-                })}
-
-                <div className="mt-2.5 flex flex-col gap-2 border-t border-hairline-subtle pt-2.5">
-                  <HeaderCta cta={cta} size="lg" />
-                  {cta.detail ? (
-                    <p className="text-center text-[10.5px] text-ink-tertiary">
-                      {cta.detail}
-                    </p>
-                  ) : null}
-                  <Link
-                    href={isAuthenticated ? "/dashboard" : "/sign-in"}
-                    onClick={() => setMobileOpen(false)}
-                    style={{ borderRadius: "9999px" }}
-                    className="flex h-9 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.03] text-[12.5px] font-medium text-ink-secondary shadow-sm transition-all duration-200 hover:border-white/[0.18] hover:bg-white/[0.08] hover:text-white active:scale-[0.98]"
-                  >
-                    {isAuthenticated ? "Open dashboard" : "Sign in"}
-                  </Link>
-                </div>
-              </nav>
-            </motion.div>
-          </>
-        ) : null}
-      </AnimatePresence>
+      <MobileMenuDrawer
+        isOpen={mobileOpen}
+        onClose={() => setMobileOpen(false)}
+        isActive={isActive}
+        isAuthenticated={isAuthenticated}
+        cta={cta}
+      />
     </>
   );
 }

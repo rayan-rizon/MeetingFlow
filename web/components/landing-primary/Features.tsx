@@ -727,6 +727,93 @@ function PrivacyArchitectureVisual() {
 }
 
 /* ────────────────────────────────────────────────────────────────────────────
+   Bento Card Container
+   ──────────────────────────────────────────────────────────────────────────── */
+
+interface BentoCardProps {
+  className?: string;
+  icon: React.ComponentType<{ className?: string }>;
+  iconClass: string;
+  title: string;
+  description: string;
+  children: React.ReactNode;
+  layout?: "split" | "stacked" | "cockpit" | "reports" | "split-mobile";
+}
+
+function BentoCard({
+  className = "lg:col-span-6",
+  icon: Icon,
+  iconClass,
+  title,
+  description,
+  children,
+  layout = "split",
+}: BentoCardProps) {
+  const getLayoutClass = () => {
+    switch (layout) {
+      case "cockpit":
+        return "grid grid-cols-1 gap-5 lg:grid-cols-[1fr_2.5fr] items-stretch";
+      case "reports":
+        return "grid grid-cols-1 gap-5 lg:grid-cols-[1fr_2.2fr] items-start";
+      case "split-mobile":
+        return "grid grid-cols-1 gap-4.5 sm:grid-cols-[1fr_1.35fr] items-center";
+      default:
+        return "grid grid-cols-1 gap-4 sm:grid-cols-2 items-center";
+    }
+  };
+
+  const isWideHeader = layout === "cockpit" || layout === "reports";
+
+  return (
+    <article
+      className={`group relative flex flex-col justify-between overflow-hidden rounded-[22px] border border-white/[0.06] bg-[#0c0c10] p-6 shadow-[0_16px_40px_rgba(0,0,0,0.7)] transition-all duration-300 hover:border-white/15 hover:bg-[#0e0e14] ${className}`}
+    >
+      {layout === "stacked" ? (
+        <>
+          <div>
+            <span className={`flex size-8 items-center justify-center rounded-xl border shadow-sm ${iconClass}`}>
+              <Icon className="size-4.5" />
+            </span>
+            <h3 className="mt-3 font-display text-[18px] font-bold tracking-tight text-[#f5f5f7]">
+              {title}
+            </h3>
+            <p className="mt-2 text-[12.5px] leading-relaxed text-[#98989f]">
+              {description}
+            </p>
+          </div>
+          <div className="mt-5">{children}</div>
+        </>
+      ) : (
+        <div className={getLayoutClass()}>
+          <div>
+            <span className={`flex size-8 items-center justify-center rounded-xl border shadow-sm ${iconClass}`}>
+              <Icon className="size-4.5" />
+            </span>
+            <h3
+              className={`font-display font-bold tracking-tight text-[#f5f5f7] ${
+                isWideHeader
+                  ? "mt-3 text-[19px]"
+                  : "mt-3.5 text-[18px] leading-snug"
+              }`}
+            >
+              {title}
+            </h3>
+            <p className="mt-2 text-[12.5px] leading-relaxed text-[#98989f]">
+              {description}
+            </p>
+          </div>
+          {layout === "split-mobile" ? (
+            <div className="w-full">{children}</div>
+          ) : (
+            children
+          )}
+        </div>
+      )}
+    </article>
+  );
+}
+
+/* ────────────────────────────────────────────────────────────────────────────
    Features Section Component
    ──────────────────────────────────────────────────────────────────────────── */
 
@@ -763,153 +850,91 @@ export function Features() {
 
         {/* ── The 8-Card Bento Grid ───────────────────────────────────────── */}
         <div className="mf-cascade mt-14 grid grid-cols-1 gap-4 lg:grid-cols-12">
-          {/* Card 1: Universal Platform Compatibility (Col 1-6) */}
-          <article className="group relative flex flex-col justify-between overflow-hidden rounded-[22px] border border-white/[0.06] bg-[#0c0c10] p-6 shadow-[0_16px_40px_rgba(0,0,0,0.7)] transition-all duration-300 hover:border-white/15 hover:bg-[#0e0e14] lg:col-span-6">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 items-center">
-              <div>
-                <span className="flex size-8 items-center justify-center rounded-xl border border-brand-400/25 bg-brand-400/10 text-brand-300 shadow-sm">
-                  <Layers className="size-4.5" />
-                </span>
-                <h3 className="mt-3.5 font-display text-[18px] font-bold leading-snug tracking-tight text-[#f5f5f7]">
-                  Universal Platform Support
-                </h3>
-                <p className="mt-2 text-[12.5px] leading-relaxed text-[#98989f]">
-                  Works seamlessly with Zoom, Google Meet, Teams, Slack, Discord, and Webex without bots.
-                </p>
-              </div>
-              <OrbitingPlatformsVisual />
-            </div>
-          </article>
+          <BentoCard
+            className="lg:col-span-6"
+            icon={Layers}
+            iconClass="border-brand-400/25 bg-brand-400/10 text-brand-300"
+            title="Universal Platform Support"
+            description="Works seamlessly with Zoom, Google Meet, Teams, Slack, Discord, and Webex without bots."
+          >
+            <OrbitingPlatformsVisual />
+          </BentoCard>
 
-          {/* Card 2: Hybrid Speech-to-Text (Col 7-12) */}
-          <article className="group relative flex flex-col justify-between overflow-hidden rounded-[22px] border border-white/[0.06] bg-[#0c0c10] p-6 shadow-[0_16px_40px_rgba(0,0,0,0.7)] transition-all duration-300 hover:border-white/15 hover:bg-[#0e0e14] lg:col-span-6">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 items-center">
-              <div>
-                <span className="flex size-8 items-center justify-center rounded-xl border border-blue-500/25 bg-blue-500/10 text-blue-400 shadow-sm">
-                  <AudioLines className="size-4.5" />
-                </span>
-                <h3 className="mt-3.5 font-display text-[18px] font-bold leading-snug tracking-tight text-[#f5f5f7]">
-                  Hybrid Speech-to-Text
-                </h3>
-                <p className="mt-2 text-[12.5px] leading-relaxed text-[#98989f]">
-                  Fast on-device transcription with cloud refinement for self-correcting transcripts.
-                </p>
-              </div>
-              <HybridSTTVisual />
-            </div>
-          </article>
+          <BentoCard
+            className="lg:col-span-6"
+            icon={AudioLines}
+            iconClass="border-blue-500/25 bg-blue-500/10 text-blue-400"
+            title="Hybrid Speech-to-Text"
+            description="Fast on-device transcription with cloud refinement for self-correcting transcripts."
+          >
+            <HybridSTTVisual />
+          </BentoCard>
 
-          {/* Card 3: Real-Time AI Responses (Col 1-8, Large Cockpit) */}
-          <article className="group relative flex flex-col justify-between overflow-hidden rounded-[22px] border border-white/[0.06] bg-[#0c0c10] p-6 shadow-[0_16px_40px_rgba(0,0,0,0.7)] transition-all duration-300 hover:border-white/15 hover:bg-[#0e0e14] lg:col-span-8">
-            <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_2.5fr] items-stretch">
-              <div>
-                <span className="flex size-8 items-center justify-center rounded-xl border border-amber-500/25 bg-amber-500/10 text-amber-300 shadow-sm">
-                  <Sparkles className="size-4.5" />
-                </span>
-                <h3 className="mt-3 font-display text-[19px] font-bold tracking-tight text-[#f5f5f7]">
-                  Real-Time AI Responses
-                </h3>
-                <p className="mt-2 text-[12.5px] leading-relaxed text-[#98989f]">
-                  Tailored answer suggestions stream in seconds using your role, résumé, and live context.
-                </p>
-              </div>
-              <RealTimeCoachingVisual />
-            </div>
-          </article>
+          <BentoCard
+            className="lg:col-span-8"
+            icon={Sparkles}
+            iconClass="border-amber-500/25 bg-amber-500/10 text-amber-300"
+            title="Real-Time AI Responses"
+            description="Tailored answer suggestions stream in seconds using your role, résumé, and live context."
+            layout="cockpit"
+          >
+            <RealTimeCoachingVisual />
+          </BentoCard>
 
-          {/* Card 4: Invisible Overlay (Col 9-12) */}
-          <article className="group relative flex flex-col justify-between overflow-hidden rounded-[22px] border border-white/[0.06] bg-[#0c0c10] p-6 shadow-[0_16px_40px_rgba(0,0,0,0.7)] transition-all duration-300 hover:border-white/15 hover:bg-[#0e0e14] lg:col-span-4">
-            <div>
-              <span className="flex size-8 items-center justify-center rounded-xl border border-purple-500/25 bg-purple-500/10 text-purple-400 shadow-sm">
-                <EyeOff className="size-4.5" />
-              </span>
-              <h3 className="mt-3 font-display text-[18px] font-bold tracking-tight text-[#f5f5f7]">
-                Invisible Overlay
-              </h3>
-              <p className="mt-2 text-[12.5px] leading-relaxed text-[#98989f]">
-                A floating response panel hidden from screen share, with keyboard shortcuts for instant control.
-              </p>
-            </div>
-            <div className="mt-5">
-              <InvisibleOverlayVisual />
-            </div>
-          </article>
+          <BentoCard
+            className="lg:col-span-4"
+            icon={EyeOff}
+            iconClass="border-purple-500/25 bg-purple-500/10 text-purple-400"
+            title="Invisible Overlay"
+            description="A floating response panel hidden from screen share, with keyboard shortcuts for instant control."
+            layout="stacked"
+          >
+            <InvisibleOverlayVisual />
+          </BentoCard>
 
-          {/* Card 5: Response Actions (Col 1-4) */}
-          <article className="group relative flex flex-col justify-between overflow-hidden rounded-[22px] border border-white/[0.06] bg-[#0c0c10] p-6 shadow-[0_16px_40px_rgba(0,0,0,0.7)] transition-all duration-300 hover:border-white/15 hover:bg-[#0e0e14] lg:col-span-4">
-            <div>
-              <span className="flex size-8 items-center justify-center rounded-xl border border-indigo-500/25 bg-indigo-500/10 text-indigo-400 shadow-sm">
-                <Sliders className="size-4.5" />
-              </span>
-              <h3 className="mt-3 font-display text-[18px] font-bold tracking-tight text-[#f5f5f7]">
-                Response Actions
-              </h3>
-              <p className="mt-2 text-[12.5px] leading-relaxed text-[#98989f]">
-                Steer every reply with quick actions like Elaborate, Give Example, and Next Point.
-              </p>
-            </div>
-            <div className="mt-5">
-              <ResponseActionsVisual />
-            </div>
-          </article>
+          <BentoCard
+            className="lg:col-span-4"
+            icon={Sliders}
+            iconClass="border-indigo-500/25 bg-indigo-500/10 text-indigo-400"
+            title="Response Actions"
+            description="Steer every reply with quick actions like Elaborate, Give Example, and Next Point."
+            layout="stacked"
+          >
+            <ResponseActionsVisual />
+          </BentoCard>
 
-          {/* Card 6: Session Reports & Local History (Col 5-12) */}
-          <article className="group relative flex flex-col justify-between overflow-hidden rounded-[22px] border border-white/[0.06] bg-[#0c0c10] p-6 shadow-[0_16px_40px_rgba(0,0,0,0.7)] transition-all duration-300 hover:border-white/15 hover:bg-[#0e0e14] lg:col-span-8">
-            <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_2.2fr] items-start">
-              <div>
-                <span className="flex size-8 items-center justify-center rounded-xl border border-amber-500/25 bg-amber-500/10 text-amber-400 shadow-sm">
-                  <BarChart3 className="size-4.5" />
-                </span>
-                <h3 className="mt-3 font-display text-[19px] font-bold tracking-tight text-[#f5f5f7]">
-                  Session Reports &amp; Local History
-                </h3>
-                <p className="mt-2 text-[12.5px] leading-relaxed text-[#98989f]">
-                  Review reports after every session with full control over retention and deletion.
-                </p>
-              </div>
-              <SessionReportsVisual />
-            </div>
-          </article>
+          <BentoCard
+            className="lg:col-span-8"
+            icon={BarChart3}
+            iconClass="border-amber-500/25 bg-amber-500/10 text-amber-400"
+            title="Session Reports & Local History"
+            description="Review reports after every session with full control over retention and deletion."
+            layout="reports"
+          >
+            <SessionReportsVisual />
+          </BentoCard>
 
-          {/* Card 7: Mobile Sync (LAN) (Col 1-6) */}
-          <article className="group relative flex flex-col justify-between overflow-hidden rounded-[22px] border border-white/[0.06] bg-[#0c0c10] p-6 shadow-[0_16px_40px_rgba(0,0,0,0.7)] transition-all duration-300 hover:border-white/15 hover:bg-[#0e0e14] lg:col-span-6">
-            <div className="grid grid-cols-1 gap-4.5 sm:grid-cols-[1fr_1.35fr] items-center">
-              <div>
-                <span className="flex size-8 items-center justify-center rounded-xl border border-purple-500/25 bg-purple-500/10 text-purple-400 shadow-sm">
-                  <Smartphone className="size-4.5" />
-                </span>
-                <h3 className="mt-3.5 font-display text-[18px] font-bold leading-snug tracking-tight text-[#f5f5f7]">
-                  Mobile Sync (LAN)
-                </h3>
-                <p className="mt-2 text-[12.5px] leading-relaxed text-[#98989f]">
-                  Mirror hints to your phone over your local network for a more discreet second screen.
-                </p>
-              </div>
-              <div className="w-full">
-                <MobileSyncVisual />
-              </div>
-            </div>
-          </article>
+          <BentoCard
+            className="lg:col-span-6"
+            icon={Smartphone}
+            iconClass="border-purple-500/25 bg-purple-500/10 text-purple-400"
+            title="Mobile Sync (LAN)"
+            description="Mirror hints to your phone over your local network for a more discreet second screen."
+            layout="split-mobile"
+          >
+            <MobileSyncVisual />
+          </BentoCard>
 
-          {/* Card 8: Privacy-First Architecture (Col 7-12) */}
-          <article className="group relative flex flex-col justify-between overflow-hidden rounded-[22px] border border-white/[0.06] bg-[#0c0c10] p-6 shadow-[0_16px_40px_rgba(0,0,0,0.7)] transition-all duration-300 hover:border-white/15 hover:bg-[#0e0e14] lg:col-span-6">
-            <div className="grid grid-cols-1 gap-4.5 sm:grid-cols-[1fr_1.35fr] items-center">
-              <div>
-                <span className="flex size-8 items-center justify-center rounded-xl border border-cyan-500/25 bg-cyan-500/10 text-cyan-400 shadow-sm">
-                  <ShieldCheck className="size-4.5" />
-                </span>
-                <h3 className="mt-3.5 font-display text-[18px] font-bold leading-snug tracking-tight text-[#f5f5f7]">
-                  Privacy-First Architecture
-                </h3>
-                <p className="mt-2 text-[12.5px] leading-relaxed text-[#98989f]">
-                  Audio stays local by default, provider keys never live on the client, and failed AI runs are refunded automatically.
-                </p>
-              </div>
-              <div className="w-full">
-                <PrivacyArchitectureVisual />
-              </div>
-            </div>
-          </article>
+          <BentoCard
+            className="lg:col-span-6"
+            icon={ShieldCheck}
+            iconClass="border-cyan-500/25 bg-cyan-500/10 text-cyan-400"
+            title="Privacy-First Architecture"
+            description="Audio stays local by default, provider keys never live on the client, and failed AI runs are refunded automatically."
+            layout="split-mobile"
+          >
+            <PrivacyArchitectureVisual />
+          </BentoCard>
         </div>
       </div>
     </section>
