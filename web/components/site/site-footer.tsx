@@ -93,7 +93,7 @@ export function SiteFooter() {
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute left-1/2 -top-40 -z-10 h-72 w-[600px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgb(255_194_0/0.07),transparent_70%)]"
+        className="pointer-events-none absolute left-1/2 -top-40 -z-10 h-72 w-[600px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgb(255_85_0/0.07),transparent_70%)]"
       />
 
       <div className="mx-auto max-w-content px-6 pt-10 pb-6 md:pt-12 md:pb-7 md:px-10">
@@ -124,7 +124,7 @@ export function SiteFooter() {
             <div className="mt-4 flex flex-wrap items-center gap-3">
               <Link
                 href={downloadHref}
-                className="group relative inline-flex h-8 items-center gap-1.5 overflow-hidden rounded-full bg-brand-400 px-3.5 text-[12px] font-bold text-brand-fg shadow-[0_1px_10px_rgba(255,194,0,0.22)] transition-all duration-200 hover:bg-brand-300 hover:shadow-glow-brand hover:scale-[1.02] active:scale-[0.98]"
+                className="group relative inline-flex h-8 items-center gap-1.5 overflow-hidden rounded-full bg-brand-400 px-3.5 text-[12px] font-bold text-brand-fg shadow-[0_1px_10px_rgba(255,85,0,0.22)] transition-all duration-200 hover:bg-brand-300 hover:shadow-glow-brand hover:scale-[1.02] active:scale-[0.98]"
               >
                 <span
                   aria-hidden="true"

@@ -1,3 +1,5 @@
+import { LEGAL_ENTITY } from "@/lib/legal";
+
 const fallbackSiteUrl = "http://localhost:3000";
 
 /**
@@ -9,7 +11,9 @@ export const appConfig = {
   supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL!,
   supabaseAnonKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
   siteUrl: process.env.NEXT_PUBLIC_SITE_URL ?? fallbackSiteUrl,
-  supportEmail: process.env.NEXT_PUBLIC_SUPPORT_EMAIL ?? "",
+  // Keep the contact surface usable when a deployment omits the optional
+  // override. Legal pages already use this canonical support address.
+  supportEmail: process.env.NEXT_PUBLIC_SUPPORT_EMAIL ?? LEGAL_ENTITY.supportEmail,
   downloads: {
     mac: process.env.NEXT_PUBLIC_DESKTOP_DOWNLOAD_MAC ?? "#",
     windows: process.env.NEXT_PUBLIC_DESKTOP_DOWNLOAD_WINDOWS ?? "#",

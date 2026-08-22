@@ -98,7 +98,7 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
                 {isSelected && (
                   <motion.div
                     layoutId="activeBillingPill"
-                    className="absolute inset-0 rounded-full bg-brand-400 shadow-[0_2px_14px_rgba(255,194,0,0.35)]"
+                    className="absolute inset-0 rounded-full bg-brand-400 shadow-[0_2px_14px_rgba(255,85,0,0.35)]"
                     transition={{
                       type: "spring",
                       stiffness: 500,
@@ -114,7 +114,7 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
                       "relative z-10 inline-flex items-center rounded-full px-2.5 py-0.5 font-mono text-[10.5px] font-bold tracking-tight transition-all duration-200",
                       isSelected
                         ? "bg-black text-brand-400 shadow-[0_1px_4px_rgba(0,0,0,0.3)] ring-1 ring-black/20"
-                        : "bg-brand-400/15 text-brand-300 ring-1 ring-brand-400/35 shadow-[0_0_12px_rgba(255,194,0,0.18)]",
+                        : "bg-brand-400/15 text-brand-300 ring-1 ring-brand-400/35 shadow-[0_0_12px_rgba(255,85,0,0.18)]",
                     )}
                   >
                     −20%
@@ -143,7 +143,7 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
               className={cn(
                 "relative flex flex-col justify-between rounded-2xl p-5 md:p-5.5 transition-all duration-300 backdrop-blur-md",
                 plan.featured
-                  ? "border border-brand-400/35 bg-gradient-to-b from-brand-400/[0.06] via-[#100f0c]/90 to-[#0c0d12]/90 shadow-[0_4px_24px_rgba(255,194,0,0.12)]"
+                  ? "border border-brand-400/35 bg-gradient-to-b from-brand-400/[0.06] via-[#100f0c]/90 to-[#0c0d12]/90 shadow-[0_4px_24px_rgba(255,85,0,0.12)]"
                   : "border border-white/[0.08] bg-[#0c0d12]/80 hover:border-white/[0.14] hover:bg-[#111218]/90 shadow-card",
               )}
             >
@@ -151,7 +151,7 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
                 {plan.badge ? (
                   <div className="absolute -top-3 left-1/2 -translate-x-1/2 z-10 whitespace-nowrap pointer-events-none">
                     <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-400/35 bg-[#0d0d12] px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-brand-300 shadow-[0_2px_8px_rgba(0,0,0,0.8)] whitespace-nowrap">
-                      <span className="size-1.5 shrink-0 rounded-full bg-brand-400 shadow-[0_0_6px_#ffc200] animate-pulse" />
+                      <span className="size-1.5 shrink-0 rounded-full bg-brand-400 shadow-[0_0_6px_#ff5500] animate-pulse" />
                       <span>{plan.badge}</span>
                     </span>
                   </div>
@@ -235,7 +235,7 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
                 className={cn(
                   "mt-6 inline-flex h-10 w-full items-center justify-center rounded-xl text-[13px] font-bold transition-all duration-200 cursor-pointer",
                   plan.featured
-                    ? "bg-brand-400 text-brand-fg shadow-[0_2px_12px_rgba(255,194,0,0.25)] hover:bg-brand-300 hover:scale-[1.01] active:scale-[0.99]"
+                    ? "bg-brand-400 text-brand-fg shadow-[0_2px_12px_rgba(255,85,0,0.25)] hover:bg-brand-300 hover:scale-[1.01] active:scale-[0.99]"
                     : "border border-white/[0.1] bg-white/[0.04] text-white hover:bg-white/[0.09] hover:border-white/[0.2] hover:scale-[1.01] active:scale-[0.99]",
                 )}
               >

@@ -24,7 +24,7 @@ export function LottieAnimation({
       style={{ width: size, height: size }}
     >
       {reducedMotion ? (
-        <span className="size-3 rounded-full bg-brand-400 shadow-[0_0_20px_rgb(255_194_0/0.7)]" />
+        <span className="size-3 rounded-full bg-brand-400 shadow-[0_0_20px_rgb(255_85_0/0.7)]" />
       ) : (
         <Lottie
           src={animationData}

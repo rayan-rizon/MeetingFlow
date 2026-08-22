@@ -34,7 +34,7 @@ export function DownloadSection() {
       className="relative isolate scroll-mt-24 overflow-hidden bg-grain px-6 py-24 md:px-10"
     >
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
-        <div className="absolute -top-32 left-1/2 h-[420px] w-[820px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgb(255_194_0/0.14),transparent_68%)]" />
+        <div className="absolute -top-32 left-1/2 h-[420px] w-[820px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgb(255_85_0/0.14),transparent_68%)]" />
         <div className="absolute inset-0 bg-lattice-brand opacity-30" />
       </div>
 
@@ -84,7 +84,7 @@ export function DownloadSection() {
                 {live ? (
                   <a
                     href={release.href}
-                    className="group mt-5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-brand-400 px-6 text-[14px] font-bold text-brand-fg shadow-[0_10px_32px_-14px_rgb(255_194_0/0.8)] transition-transform duration-200 hover:scale-[1.02] active:scale-[0.98]"
+                    className="group mt-5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-brand-400 px-6 text-[14px] font-bold text-brand-fg shadow-[0_10px_32px_-14px_rgb(255_85_0/0.8)] transition-transform duration-200 hover:scale-[1.02] active:scale-[0.98]"
                   >
                     <Download className="size-4" />
                     Download for {release.name}

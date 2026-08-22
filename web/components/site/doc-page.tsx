@@ -23,21 +23,25 @@ export function DocPage({
     <>
       <header className="relative isolate overflow-hidden px-6 pt-32 pb-14 md:px-10">
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
-          <div className="absolute -top-56 left-1/2 h-[420px] w-[820px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgb(255_194_0/0.1),transparent_68%)]" />
+          <div className="absolute -top-56 left-1/2 h-[420px] w-[820px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgb(255_85_0/0.1),transparent_68%)]" />
           <div className="absolute inset-0 bg-lattice opacity-60" />
         </div>
 
-        <div className="mx-auto max-w-3xl">
-          <p className="mf-eyebrow">{eyebrow}</p>
-          <h1 className="mt-4 font-display text-[clamp(2rem,5vw,3rem)] leading-[1.08] font-extrabold tracking-tight text-ink">
-            {title}
-          </h1>
-          <p className="mt-5 text-[15px] leading-relaxed text-ink-secondary">
-            {intro}
-          </p>
-          <p className="mt-6 font-mono text-[11px] uppercase tracking-[0.14em] text-ink-faint">
-            Last updated {updated}
-          </p>
+        <div className="mx-auto max-w-content">
+          <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_220px]">
+            <div className="max-w-3xl">
+              <p className="mf-eyebrow">{eyebrow}</p>
+              <h1 className="mt-4 font-display text-[clamp(2rem,5vw,3rem)] leading-[1.08] font-extrabold tracking-tight text-ink">
+                {title}
+              </h1>
+              <p className="mt-5 text-[15px] leading-relaxed text-ink-secondary">
+                {intro}
+              </p>
+              <p className="mt-6 font-mono text-[11px] uppercase tracking-[0.14em] text-ink-faint">
+                Last updated {updated}
+              </p>
+            </div>
+          </div>
         </div>
       </header>
 

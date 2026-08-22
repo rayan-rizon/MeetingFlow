@@ -125,12 +125,13 @@ function OrbitingPlatformsVisual() {
       <div className="pointer-events-none absolute size-[196px] rounded-full border border-dashed border-white/[0.08]" />
 
       {/* Central Meeting Flow Logo Medallion (Circular Disc) */}
-      <div className="relative z-10 flex size-14 items-center justify-center rounded-full border border-brand-400/70 bg-gradient-to-b from-[#251f12] to-[#0c0a06] p-2 shadow-[0_0_30px_rgba(255,194,0,0.45)]">
+      <div className="relative z-10 flex size-14 items-center justify-center rounded-full border border-brand-400/70 bg-gradient-to-b from-[#221410] to-[#0c0705] p-2 shadow-[0_0_30px_rgba(255,85,0,0.45)]">
         <Image
-          src="/logo.png"
+          src="/logo.svg"
           alt="Meeting Flow Logo"
           width={40}
           height={40}
+          unoptimized
           className="size-8.5 rounded-full object-contain"
         />
         {/* Subtle circular breathing glow */}
@@ -715,7 +716,7 @@ export function Features() {
         <span className="absolute left-1/2 top-4 md:top-6 -translate-x-1/2 select-none whitespace-nowrap font-display text-[clamp(5.5rem,14vw,14rem)] font-extrabold uppercase tracking-widest text-white/[0.045] leading-none">
           Features
         </span>
-        <div className="absolute top-1/4 left-1/2 size-[650px] -translate-x-1/2 rounded-full bg-[radial-gradient(circle,rgba(255,194,0,0.035),transparent_70%)] blur-3xl" />
+        <div className="absolute top-1/4 left-1/2 size-[650px] -translate-x-1/2 rounded-full bg-[radial-gradient(circle,rgba(255,85,0,0.035),transparent_70%)] blur-3xl" />
         <div className="absolute inset-0 bg-lattice opacity-20" />
       </div>
 

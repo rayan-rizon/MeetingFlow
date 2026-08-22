@@ -83,25 +83,27 @@ export default function ContactPage() {
           <div className="absolute -top-56 left-1/2 h-[420px] w-[820px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgb(246_165_13/0.12),transparent_68%)]" />
           <div className="absolute inset-0 bg-lattice opacity-60" />
         </div>
-        <div className="mx-auto max-w-3xl">
-          <p className="mf-eyebrow">Support</p>
-          <h1 className="mt-4 font-display text-[clamp(2rem,5vw,3rem)] leading-[1.08] font-extrabold tracking-tight text-ink">
-            Talk to a person
-          </h1>
-          <p className="mt-5 text-[15px] leading-relaxed text-ink-secondary">
-            Small team, real replies, no ticket robot. Pick the closest route so
-            your message lands with whoever can actually fix it — and if it is
-            one of the common problems, the{" "}
-            <Link href="/help" className="text-brand-300 underline-offset-4 hover:underline">
-              help page
-            </Link>{" "}
-            will unblock you before we can.
-          </p>
+        <div className="mx-auto max-w-content">
+          <div className="max-w-3xl">
+            <p className="mf-eyebrow">Support</p>
+            <h1 className="mt-4 font-display text-[clamp(2rem,5vw,3rem)] leading-[1.08] font-extrabold tracking-tight text-ink">
+              Talk to a person
+            </h1>
+            <p className="mt-5 text-[15px] leading-relaxed text-ink-secondary">
+              Small team, real replies, no ticket robot. Pick the closest route so
+              your message lands with whoever can actually fix it — and if it is
+              one of the common problems, the{" "}
+              <Link href="/help" className="text-brand-300 underline-offset-4 hover:underline">
+                help page
+              </Link>{" "}
+              will unblock you before we can.
+            </p>
+          </div>
         </div>
       </header>
 
       <div className="mx-auto max-w-content px-6 pb-24 md:px-10">
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid gap-4 md:grid-cols-3">
           {routes.map(({ icon: Icon, title, body, action, subject, sla }) => {
             const href = mailto(subject);
             return (

@@ -171,7 +171,7 @@ export function ResetPasswordForm() {
           disabled={busy}
           className={cn(
             "group relative flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand-400 text-xs font-bold uppercase tracking-wider text-brand-fg",
-            "transition-all duration-200 hover:bg-brand-300 hover:shadow-[0_0_24px_rgba(255,194,0,0.35)] active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer",
+            "transition-all duration-200 hover:bg-brand-300 hover:shadow-[0_0_24px_rgba(255,85,0,0.35)] active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer",
           )}
         >
           {busy ? <Loader2 className="size-4 animate-spin" /> : "Update password"}

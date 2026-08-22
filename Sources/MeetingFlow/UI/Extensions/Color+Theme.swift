@@ -37,9 +37,9 @@ extension Color {
         })
     }
 
-    /// Brand primary color — matches website color #f6a50d
+    /// Brand primary color — matches website vibrant orange #ff5500
     static var brandOrange: Color {
-        Color(red: 0xF6/255.0, green: 0xA5/255.0, blue: 0x0D/255.0)
+        Color(red: 0xFF/255.0, green: 0x55/255.0, blue: 0x00/255.0)
     }
 }
 

@@ -127,7 +127,7 @@ function CellMark({
   if (isUs) {
     if (cell.kind === "yes") {
       return (
-        <span className="inline-flex size-6.5 items-center justify-center rounded-full border border-brand-400/60 bg-brand-400/20 text-brand-300 shadow-[0_0_12px_rgba(255,194,0,0.22)]">
+        <span className="inline-flex size-6.5 items-center justify-center rounded-full border border-brand-400/60 bg-brand-400/20 text-brand-300 shadow-[0_0_12px_rgba(255,85,0,0.22)]">
           <Check className="size-3.5" strokeWidth={3} />
         </span>
       );
@@ -142,23 +142,23 @@ function CellMark({
   // Competitor marks
   if (cell.kind === "yes") {
     return (
-      <span className="inline-flex items-center justify-center">
-        <Check className="size-4.5 text-emerald-400" strokeWidth={2.5} />
+      <span className="inline-flex size-6 items-center justify-center rounded-full border border-white/25 bg-white/10 text-white">
+        <Check className="size-3.5" strokeWidth={2.5} />
       </span>
     );
   }
 
   if (cell.kind === "no") {
     return (
-      <span className="inline-flex items-center justify-center">
-        <X className="size-4.5 text-[#f87171]/80" strokeWidth={2} />
+      <span className="inline-flex size-6 items-center justify-center rounded-full border border-white/10 bg-white/[0.03] text-[#71717a]">
+        <X className="size-3" strokeWidth={2.5} />
       </span>
     );
   }
 
   return (
-    <span className="inline-flex items-center justify-center">
-      <Minus className="size-4.5 text-amber-400" strokeWidth={2.5} />
+    <span className="inline-flex size-6 items-center justify-center rounded-full border border-white/10 bg-white/[0.03] text-[#71717a]">
+      <Minus className="size-3" strokeWidth={2.5} />
     </span>
   );
 }
@@ -171,10 +171,10 @@ export function Comparison() {
   return (
     <section
       id="compare"
-      className="mf-seam relative isolate scroll-mt-24 overflow-hidden border-b border-white/[0.06] bg-[#07070a] px-6 py-24 md:px-10"
+      className="mf-seam relative isolate scroll-mt-24 border-b border-white/[0.06] bg-[#07070a] px-6 py-24 md:px-10 lg:py-28"
     >
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
-        <div className="absolute left-1/2 top-0 h-[340px] w-[820px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,194,0,0.03),transparent_70%)]" />
+        <div className="absolute left-1/2 top-0 h-[340px] w-[820px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,85,0,0.03),transparent_70%)]" />
         <div className="absolute inset-0 bg-lattice opacity-20" />
       </div>
 
@@ -184,7 +184,7 @@ export function Comparison() {
           <SectionBadge className="mb-4">Comparison</SectionBadge>
           <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.04] tracking-[-0.035em] text-[#f5f5f7]">
             Meeting Flow vs. the{" "}
-            <span className="bg-gradient-to-r from-[#ffeaa7] via-[#f6be3c] to-[#d49b29] bg-clip-text text-transparent">
+            <span className="bg-gradient-to-r from-[#ff8a65] via-[#ff7043] to-[#f4511e] bg-clip-text text-transparent">
               interview copilots
             </span>
           </h2>
@@ -211,7 +211,7 @@ export function Comparison() {
                 </th>
                 <th
                   scope="col"
-                  className="w-[16%] border-x border-brand-400/35 bg-gradient-to-b from-brand-400/15 via-brand-400/[0.08] to-brand-400/[0.03] px-3 py-4 text-center font-display text-[14px] font-bold text-brand-300 shadow-[inset_0_1px_0_rgba(255,194,0,0.2)]"
+                  className="w-[16%] border-x border-brand-400/35 bg-gradient-to-b from-brand-400/15 via-brand-400/[0.08] to-brand-400/[0.03] px-3 py-4 text-center font-display text-[14px] font-bold text-brand-300 shadow-[inset_0_1px_0_rgba(255,85,0,0.2)]"
                 >
                   Meeting Flow
                 </th>

@@ -129,7 +129,7 @@ function AnswerOverlay() {
           At Northwind, I led the migration of our billing system to a modern
           architecture. I coordinated across finance, engineering, and operations
           to ensure a smooth rollout with zero disruption.
-          <span className="mf-caret ml-1 inline-block h-3.5 w-0.5 bg-brand-300 align-middle shadow-[0_0_6px_rgba(255,194,0,0.8)]" />
+          <span className="mf-caret ml-1 inline-block h-3.5 w-0.5 bg-brand-300 align-middle shadow-[0_0_6px_rgba(255,85,0,0.8)]" />
         </p>
       </div>
 
@@ -334,7 +334,7 @@ function ScreenLabel({
       <span
         className={`flex size-10 shrink-0 items-center justify-center rounded-full border ${
           lit
-            ? "border-brand-400/40 bg-brand-400/10 text-brand-300 shadow-[0_0_16px_rgba(255,194,0,0.15)]"
+            ? "border-brand-400/40 bg-brand-400/10 text-brand-300 shadow-[0_0_16px_rgba(255,85,0,0.15)]"
             : "border-white/20 bg-white/5 text-[#d1d1d6]"
         }`}
       >
@@ -374,7 +374,7 @@ function AnimatedExclusionMedallion() {
             <span>&middot;&middot;&middot;&middot;&middot;&middot;</span>
           </div>
           {/* Traveling glow particle */}
-          <span className="absolute top-1/2 -translate-y-1/2 size-1.5 rounded-full bg-brand-300 shadow-[0_0_8px_rgba(255,194,0,0.9)] animate-flow-left" />
+          <span className="absolute top-1/2 -translate-y-1/2 size-1.5 rounded-full bg-brand-300 shadow-[0_0_8px_rgba(255,85,0,0.9)] animate-flow-left" />
         </div>
 
         {/* Center Glowing Shield with Concentric Radar Pulse Rings */}
@@ -396,8 +396,8 @@ function AnimatedExclusionMedallion() {
           />
 
           {/* Core Shield Circular Glass Disc */}
-          <div className="relative flex size-16 items-center justify-center rounded-full border border-brand-400/50 bg-gradient-to-b from-[#1c1810] via-[#120f0a] to-[#0a0805] shadow-[0_0_28px_rgba(255,194,0,0.22)] transition-transform duration-300 group-hover:scale-105">
-            <ShieldCheck className="size-7 text-brand-400 drop-shadow-[0_0_10px_rgba(255,194,0,0.6)]" />
+          <div className="relative flex size-16 items-center justify-center rounded-full border border-brand-400/50 bg-gradient-to-b from-[#1c1810] via-[#120f0a] to-[#0a0805] shadow-[0_0_28px_rgba(255,85,0,0.22)] transition-transform duration-300 group-hover:scale-105">
+            <ShieldCheck className="size-7 text-brand-400 drop-shadow-[0_0_10px_rgba(255,85,0,0.6)]" />
           </div>
         </div>
 
@@ -408,12 +408,12 @@ function AnimatedExclusionMedallion() {
             <span>&rarr;</span>
           </div>
           {/* Traveling glow particle */}
-          <span className="absolute top-1/2 -translate-y-1/2 size-1.5 rounded-full bg-brand-300 shadow-[0_0_8px_rgba(255,194,0,0.9)] animate-flow-right" />
+          <span className="absolute top-1/2 -translate-y-1/2 size-1.5 rounded-full bg-brand-300 shadow-[0_0_8px_rgba(255,85,0,0.9)] animate-flow-right" />
         </div>
       </div>
 
       <div className="max-w-[12rem] text-center">
-        <p className="font-display text-[14.5px] font-bold leading-tight text-brand-300 drop-shadow-[0_0_10px_rgba(255,194,0,0.25)]">
+        <p className="font-display text-[14.5px] font-bold leading-tight text-brand-300 drop-shadow-[0_0_10px_rgba(255,85,0,0.25)]">
           Capture-excluded overlay
         </p>
         <p className="mt-1 text-[11.5px] leading-snug text-[#8e8e93]">
@@ -432,7 +432,7 @@ export function Stealth() {
     >
       {/* ── Subtle Ambient Background Lighting ────────────────────────────── */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
-        <div className="absolute left-1/2 top-0 h-[400px] w-[800px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,194,0,0.03),transparent_70%)]" />
+        <div className="absolute left-1/2 top-0 h-[400px] w-[800px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,85,0,0.03),transparent_70%)]" />
         <div className="absolute inset-0 bg-lattice opacity-20" />
       </div>
 
@@ -443,7 +443,7 @@ export function Stealth() {
 
           <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.04] tracking-[-0.035em] text-[#f5f5f7]">
             The same screen,{" "}
-            <span className="bg-gradient-to-r from-[#ffeaa7] via-[#f6be3c] to-[#d49b29] bg-clip-text text-transparent">
+            <span className="bg-gradient-to-r from-[#ff8a65] via-[#ff7043] to-[#f4511e] bg-clip-text text-transparent">
               twice
             </span>
           </h2>
@@ -486,7 +486,7 @@ export function Stealth() {
 
         {/* ── Bottom Callout Banner ────────────────────────────────────────── */}
         <div className="mf-enter mt-10 flex flex-col items-start gap-4 rounded-2xl border border-white/[0.06] bg-[#0c0c10] px-6 py-5 sm:flex-row sm:items-center">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.03] text-brand-300 shadow-[0_0_12px_rgba(255,194,0,0.06)]">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.03] text-brand-300 shadow-[0_0_12px_rgba(255,85,0,0.06)]">
             <ShieldCheck className="size-5" />
           </span>
           <p className="text-[14px] leading-relaxed text-[#98989f]">

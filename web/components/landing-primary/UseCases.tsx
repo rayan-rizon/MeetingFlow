@@ -194,7 +194,7 @@ export function UseCases() {
     >
       {/* Subtle ambient lighting */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
-        <div className="absolute top-1/3 left-1/2 -translate-x-1/2 size-[650px] rounded-full bg-[radial-gradient(circle,rgba(255,194,0,0.04),transparent_70%)] blur-3xl" />
+        <div className="absolute top-1/3 left-1/2 -translate-x-1/2 size-[650px] rounded-full bg-[radial-gradient(circle,rgba(255,85,0,0.04),transparent_70%)] blur-3xl" />
         <div className="absolute inset-0 bg-lattice opacity-20" />
       </div>
 
@@ -206,7 +206,7 @@ export function UseCases() {
 
             <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.04] tracking-[-0.035em] text-[#f5f5f7]">
               Real-time intelligence for{" "}
-              <span className="bg-gradient-to-r from-[#ffeaa7] via-[#f6be3c] to-[#d49b29] bg-clip-text text-transparent">
+              <span className="bg-gradient-to-r from-[#ff8a65] via-[#ff7043] to-[#f4511e] bg-clip-text text-transparent">
                 every conversation
               </span>
             </h2>
@@ -339,7 +339,7 @@ export function UseCases() {
                 {/* HUD Header Bar */}
                 <div className="flex items-center justify-between border-b border-white/[0.06] pb-3">
                   <div className="flex items-center gap-2">
-                    <span className="size-2 rounded-full bg-brand-400 shadow-[0_0_8px_rgba(255,194,0,0.8)]" />
+                    <span className="size-2 rounded-full bg-brand-400 shadow-[0_0_8px_rgba(255,85,0,0.8)]" />
                     <span className="text-[13px] font-semibold text-[#f5f5f7]">
                       Meeting Flow &mdash; Live Teleprompter
                     </span>

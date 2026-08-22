@@ -79,7 +79,7 @@ export function Hero() {
     <section className="relative isolate overflow-hidden bg-grain px-6 pt-32 pb-20 md:px-10">
       {/* ── Atmosphere ───────────────────────────────────────────────────── */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
-        <div className="absolute -top-44 left-1/2 h-[560px] w-[900px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgb(255_194_0/0.17),transparent_68%)]" />
+        <div className="absolute -top-44 left-1/2 h-[560px] w-[900px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgb(255_85_0/0.17),transparent_68%)]" />
         <div className="absolute inset-0 bg-lattice-brand opacity-40" />
         <div className="absolute inset-x-0 bottom-0 h-56 bg-gradient-to-t from-surface-base to-transparent" />
       </div>
@@ -94,7 +94,7 @@ export function Hero() {
             {/* Ambient heading glow */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute -inset-x-12 -inset-y-6 -z-10 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,194,0,0.14),transparent_65%)] blur-2xl"
+              className="pointer-events-none absolute -inset-x-12 -inset-y-6 -z-10 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,85,0,0.14),transparent_65%)] blur-2xl"
             />
 
             <h1
@@ -104,7 +104,7 @@ export function Hero() {
               <span className="block bg-gradient-to-b from-[#ffffff] via-[#f7f3ee] to-[#c7bfb1] bg-clip-text text-transparent">
                 Real-time AI for every call
               </span>
-              <span className="block mt-1 bg-gradient-to-r from-[#ffeaa7] via-[#f6be3c] to-[#d49b29] bg-clip-text text-transparent drop-shadow-[0_4px_30px_rgba(255,194,0,0.22)]">
+              <span className="block mt-1 bg-gradient-to-r from-[#ff8a65] via-[#ff7043] to-[#f4511e] bg-clip-text text-transparent drop-shadow-[0_4px_30px_rgba(255,85,0,0.22)]">
                 Invisible on screen share
               </span>
             </h1>
@@ -125,7 +125,7 @@ export function Hero() {
             {primary ? (
               <a
                 href={primary.href}
-                className="group relative inline-flex h-12 w-full items-center justify-center gap-2.5 overflow-hidden rounded-full bg-brand-400 px-7 text-[14.5px] font-bold text-brand-fg shadow-[0_12px_40px_-14px_rgb(255_194_0/0.7)] transition-transform duration-300 hover:scale-[1.02] active:scale-[0.98] sm:w-auto"
+                className="group relative inline-flex h-12 w-full items-center justify-center gap-2.5 overflow-hidden rounded-full bg-brand-400 px-7 text-[14.5px] font-bold text-brand-fg shadow-[0_12px_40px_-14px_rgb(255_85_0/0.7)] transition-transform duration-300 hover:scale-[1.02] active:scale-[0.98] sm:w-auto"
               >
                 <span
                   aria-hidden="true"
@@ -188,16 +188,16 @@ export function Hero() {
           {/* Ambient floor bloom */}
           <div
             aria-hidden="true"
-            className="mf-animate-subtle-pulse absolute -bottom-10 left-1/2 h-36 w-3/4 -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,194,0,0.3),transparent_70%)] blur-[80px]"
+            className="mf-animate-subtle-pulse absolute -bottom-10 left-1/2 h-36 w-3/4 -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,85,0,0.3),transparent_70%)] blur-[80px]"
           />
 
           {/* Floating pill toolbar */}
           <div className="relative z-10 mx-auto mb-4 flex w-fit max-w-full items-center gap-2 overflow-x-auto rounded-full border border-white/[0.1] bg-[#121116]/95 px-2.5 py-2 shadow-[0_16px_40px_-8px_rgba(0,0,0,0.9),0_0_0_1px_rgba(255,255,255,0.04)] backdrop-blur-2xl">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-400 shadow-[0_0_14px_rgba(255,194,0,0.6)]">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-400 shadow-[0_0_14px_rgba(255,85,0,0.6)]">
               <AudioLines className="size-4 text-brand-fg" strokeWidth={2.75} />
             </span>
 
-            <span className="group/btn flex shrink-0 cursor-pointer items-center gap-2.5 rounded-full bg-gradient-to-b from-brand-300 to-brand-400 py-2 pl-3 pr-5 shadow-[0_0_14px_rgba(255,194,0,0.3)] transition-all duration-200 hover:scale-[1.02] hover:brightness-105 active:scale-[0.98]">
+            <span className="group/btn flex shrink-0 cursor-pointer items-center gap-2.5 rounded-full bg-gradient-to-b from-brand-300 to-brand-400 py-2 pl-3 pr-5 shadow-[0_0_14px_rgba(255,85,0,0.3)] transition-all duration-200 hover:scale-[1.02] hover:brightness-105 active:scale-[0.98]">
               <span className="flex size-5 items-center justify-center rounded-full bg-black/85">
                 <Play className="ml-px size-2 fill-white text-white" />
               </span>
@@ -306,7 +306,7 @@ export function Hero() {
                     {[0, 1, 2].map((i) => (
                       <span
                         key={i}
-                        className="size-1.5 rounded-full bg-brand-400 shadow-[0_0_6px_rgba(255,194,0,0.8)]"
+                        className="size-1.5 rounded-full bg-brand-400 shadow-[0_0_6px_rgba(255,85,0,0.8)]"
                         style={{
                           animation: `mf-hero-bounce 1.1s ease-in-out infinite ${i * 0.18}s`,
                         }}
@@ -361,7 +361,7 @@ export function Hero() {
                     and has held at{" "}
                     <strong className="text-ok font-semibold">99.97%</strong>{" "}
                     since.
-                    <span className="mf-caret ml-1 inline-block h-3.5 w-0.5 bg-brand-400 align-middle shadow-[0_0_8px_rgba(255,194,0,1)]" />
+                    <span className="mf-caret ml-1 inline-block h-3.5 w-0.5 bg-brand-400 align-middle shadow-[0_0_8px_rgba(255,85,0,1)]" />
                   </p>
                 </div>
 
@@ -387,7 +387,7 @@ export function Hero() {
                   Hidden from screen share &amp; recording
                 </span>
               </div>
-              <span className="mf-animate-subtle-pulse shrink-0 rounded-full border border-brand-400/40 bg-brand-400/[0.1] px-3 py-1 font-mono text-[10.5px] font-bold text-brand-300 shadow-[0_0_12px_rgba(255,194,0,0.18)]">
+              <span className="mf-animate-subtle-pulse shrink-0 rounded-full border border-brand-400/40 bg-brand-400/[0.1] px-3 py-1 font-mono text-[10.5px] font-bold text-brand-300 shadow-[0_0_12px_rgba(255,85,0,0.18)]">
                 Streaming
               </span>
             </div>

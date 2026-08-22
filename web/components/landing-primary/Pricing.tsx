@@ -30,7 +30,7 @@ export function Pricing() {
             <SectionBadge className="mb-4">Pricing</SectionBadge>
             <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.04] tracking-[-0.035em] text-[#f5f5f7]">
               Start free, upgrade only{" "}
-              <span className="bg-gradient-to-r from-[#ffeaa7] via-[#f6be3c] to-[#d49b29] bg-clip-text text-transparent">
+              <span className="bg-gradient-to-r from-[#ff8a65] via-[#ff7043] to-[#f4511e] bg-clip-text text-transparent">
                 as you scale
               </span>
             </h2>
@@ -58,7 +58,7 @@ export function Pricing() {
                 className={cn(
                   "relative flex flex-col justify-between rounded-2xl p-5 md:p-5.5 transition-all duration-300 backdrop-blur-md",
                   plan.featured
-                    ? "border border-brand-400/35 bg-gradient-to-b from-brand-400/[0.06] via-[#100f0c]/90 to-[#0c0d12]/90 shadow-[0_4px_24px_rgba(255,194,0,0.12)]"
+                    ? "border border-brand-400/35 bg-gradient-to-b from-brand-400/[0.06] via-[#100f0c]/90 to-[#0c0d12]/90 shadow-[0_4px_24px_rgba(255,85,0,0.12)]"
                     : "border border-white/[0.08] bg-[#0c0d12]/80 hover:border-white/[0.14] hover:bg-[#111218]/90 shadow-card",
                 )}
               >
@@ -66,7 +66,7 @@ export function Pricing() {
                   {plan.badge ? (
                     <div className="absolute -top-3 left-1/2 -translate-x-1/2 z-10 whitespace-nowrap pointer-events-none">
                       <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-400/35 bg-[#0d0d12] px-2.5 py-0.5 font-badge text-[11px] font-semibold text-brand-300 shadow-[0_2px_8px_rgba(0,0,0,0.8)] whitespace-nowrap">
-                        <span className="size-1.5 shrink-0 rounded-full bg-brand-400 shadow-[0_0_6px_#ffc200] animate-pulse" />
+                        <span className="size-1.5 shrink-0 rounded-full bg-brand-400 shadow-[0_0_6px_#ff5500] animate-pulse" />
                         <span>{plan.badge}</span>
                       </span>
                     </div>
@@ -140,7 +140,7 @@ export function Pricing() {
                   className={cn(
                     "mt-6 inline-flex h-10 w-full items-center justify-center rounded-xl text-[13px] font-bold transition-all duration-200 cursor-pointer",
                     plan.featured
-                      ? "bg-brand-400 text-brand-fg shadow-[0_2px_12px_rgba(255,194,0,0.25)] hover:bg-brand-300 hover:scale-[1.01] active:scale-[0.99]"
+                      ? "bg-brand-400 text-brand-fg shadow-[0_2px_12px_rgba(255,85,0,0.25)] hover:bg-brand-300 hover:scale-[1.01] active:scale-[0.99]"
                       : "border border-white/[0.1] bg-white/[0.04] text-white hover:bg-white/[0.09] hover:border-white/[0.2] hover:scale-[1.01] active:scale-[0.99]",
                   )}
                 >

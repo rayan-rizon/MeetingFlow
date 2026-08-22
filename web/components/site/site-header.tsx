@@ -65,7 +65,7 @@ function HeaderCta({ cta, size }: { cta: DownloadCta; size: "sm" | "lg" }) {
       {...(external ? { target: "_blank", rel: "noreferrer" } : {})}
       style={{ borderRadius: "9999px" }}
       className={cn(
-        "group relative inline-flex shrink-0 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-full bg-brand-400 font-bold text-brand-fg shadow-[0_1px_10px_rgba(255,194,0,0.22)] transition-all duration-200 hover:bg-brand-300 hover:shadow-glow-brand hover:scale-[1.02] active:scale-[0.98]",
+        "group relative inline-flex shrink-0 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-full bg-brand-400 font-bold text-brand-fg shadow-[0_1px_10px_rgba(255,85,0,0.22)] transition-all duration-200 hover:bg-brand-300 hover:shadow-glow-brand hover:scale-[1.02] active:scale-[0.98]",
         lg ? "h-11 w-full text-sm" : "h-8 px-3.5 text-[12px]",
       )}
     >
@@ -192,10 +192,10 @@ export function SiteHeader({
           style={{ borderRadius: "9999px" }}
           className={cn(
             "relative mx-auto flex h-(--nav-height) w-full max-w-5xl items-center justify-between gap-3 sm:gap-6 rounded-full px-3 sm:px-4 pointer-events-auto transition-all duration-300",
-            "after:pointer-events-none after:absolute after:inset-x-8 after:top-0 after:h-px after:bg-gradient-to-r after:from-transparent after:via-[#ffd778]/15 after:to-transparent",
+            "after:pointer-events-none after:absolute after:inset-x-8 after:top-0 after:h-px after:bg-gradient-to-r after:from-transparent after:via-[#ff9858]/15 after:to-transparent",
             scrolled
-              ? "border border-[#221f19]/90 bg-[#0d0c0a]/92 shadow-[0_12px_36px_-4px_rgba(0,0,0,0.85),0_0_0_1px_rgba(255,194,0,0.04)] backdrop-blur-2xl"
-              : "border border-[#1a1813]/85 bg-[#0d0c0a]/70 shadow-[0_4px_24px_-2px_rgba(0,0,0,0.45)] backdrop-blur-xl hover:border-[#2a251d] hover:bg-[#0d0c0a]/85",
+              ? "border border-white/[0.1] bg-[#0d0c0a]/92 shadow-[0_12px_36px_-4px_rgba(0,0,0,0.85),0_0_0_1px_rgba(255,85,0,0.04)] backdrop-blur-2xl"
+              : "border border-white/[0.08] bg-[#0d0c0a]/70 shadow-[0_4px_24px_-2px_rgba(0,0,0,0.45)] backdrop-blur-xl hover:border-white/[0.14] hover:bg-[#0d0c0a]/85",
           )}
         >
           {/* Read progress bar at bottom of the capsule */}
@@ -208,7 +208,7 @@ export function SiteHeader({
           >
             <span
               ref={progressRef}
-              className="block h-full origin-left bg-gradient-to-r from-brand-500 via-brand-400 to-brand-200 shadow-[0_0_8px_rgba(255,194,0,0.8)]"
+              className="block h-full origin-left bg-gradient-to-r from-brand-500 via-brand-400 to-brand-200 shadow-[0_0_8px_rgba(255,85,0,0.8)]"
               style={{ transform: "scaleX(0)" }}
             />
           </span>
@@ -271,7 +271,7 @@ export function SiteHeader({
                   <span className="relative z-10 flex items-center gap-1.5">
                     {item.name}
                     {active ? (
-                      <span className="size-1 rounded-full bg-brand-400 shadow-[0_0_6px_rgba(255,194,0,0.8)]" />
+                      <span className="size-1 rounded-full bg-brand-400 shadow-[0_0_6px_rgba(255,85,0,0.8)]" />
                     ) : null}
                   </span>
                 </Link>
@@ -364,7 +364,7 @@ export function SiteHeader({
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -12, scale: 0.97 }}
               transition={{ type: "spring", stiffness: 420, damping: 32 }}
-              className="fixed inset-x-3 top-[calc(var(--nav-height)+1rem)] z-50 mx-auto max-w-sm overflow-hidden rounded-3xl border border-[#221f19]/90 bg-[#0d0c0a]/98 p-3.5 shadow-[0_24px_60px_-12px_rgba(0,0,0,0.95),0_0_0_1px_rgba(255,194,0,0.04)] backdrop-blur-2xl lg:hidden pointer-events-auto"
+              className="fixed inset-x-3 top-[calc(var(--nav-height)+1rem)] z-50 mx-auto max-w-sm overflow-hidden rounded-3xl border border-white/[0.1] bg-[#0d0c0a]/98 p-3.5 shadow-[0_24px_60px_-12px_rgba(0,0,0,0.95),0_0_0_1px_rgba(255,85,0,0.04)] backdrop-blur-2xl lg:hidden pointer-events-auto"
             >
               <nav aria-label="Mobile" className="flex flex-col gap-1">
                 {navItems.map((item, i) => {
@@ -389,7 +389,7 @@ export function SiteHeader({
                       >
                         <span className="flex items-center gap-2">
                           {active ? (
-                            <span className="size-1.5 rounded-full bg-brand-400 shadow-[0_0_8px_rgba(255,194,0,0.9)]" />
+                            <span className="size-1.5 rounded-full bg-brand-400 shadow-[0_0_8px_rgba(255,85,0,0.9)]" />
                           ) : null}
                           {item.name}
                         </span>

@@ -24,17 +24,17 @@ export function CTASection({
     <section className="relative isolate overflow-hidden px-4 py-10 md:px-8 md:py-14">
       {/* ── Atmospheric background lighting ──────────────────────────── */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
-        <div className="mf-aurora absolute left-1/2 top-1/2 h-[420px] w-[800px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,194,0,0.14),transparent_65%)]" />
+        <div className="mf-aurora absolute left-1/2 top-1/2 h-[420px] w-[800px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,85,0,0.14),transparent_65%)]" />
         <div className="absolute inset-0 bg-lattice-brand opacity-25" />
       </div>
 
       <div className="mx-auto max-w-4xl">
         {/* ── Compact Luxury Glass Master Card ─────────────────────────── */}
-        <div className="relative overflow-hidden rounded-[28px] border border-[#2e2922]/90 bg-gradient-to-b from-[#141216]/95 via-[#0d0c0f]/98 to-[#060608] px-6 py-8 text-center shadow-[0_24px_60px_-14px_rgba(0,0,0,0.95),0_0_0_1px_rgba(255,194,0,0.06)] backdrop-blur-3xl sm:px-10 sm:py-9 md:py-10">
+        <div className="relative overflow-hidden rounded-[28px] border border-white/[0.1] bg-gradient-to-b from-[#141216]/95 via-[#0d0c0f]/98 to-[#060608] px-6 py-8 text-center shadow-[0_24px_60px_-14px_rgba(0,0,0,0.95),0_0_0_1px_rgba(255,85,0,0.06)] backdrop-blur-3xl sm:px-10 sm:py-9 md:py-10">
           {/* Top specular glow & ambient beam sweep */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-[#ffd778]/50 to-transparent"
+            className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-[#ff9858]/50 to-transparent"
           />
           <div
             aria-hidden="true"
@@ -42,12 +42,12 @@ export function CTASection({
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -top-24 left-1/2 h-44 w-[480px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,194,0,0.18),transparent_65%)]"
+            className="pointer-events-none absolute -top-24 left-1/2 h-44 w-[480px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,85,0,0.18),transparent_65%)]"
           />
 
           <div className="relative z-10 flex flex-col items-center">
             {/* Eyebrow badge */}
-            <span className="mb-3.5 inline-flex items-center gap-1.5 rounded-full border border-brand-400/30 bg-brand-400/10 px-3.5 py-1 font-mono text-[10.5px] font-bold uppercase tracking-wider text-brand-300 shadow-[0_0_14px_rgba(255,194,0,0.15)]">
+            <span className="mb-3.5 inline-flex items-center gap-1.5 rounded-full border border-brand-400/30 bg-brand-400/10 px-3.5 py-1 font-mono text-[10.5px] font-bold uppercase tracking-wider text-brand-300 shadow-[0_0_14px_rgba(255,85,0,0.15)]">
               <span className="relative flex size-1.5">
                 <span className="absolute inline-flex size-full animate-ping rounded-full bg-brand-400 opacity-75" />
                 <span className="relative inline-flex size-1.5 rounded-full bg-brand-400" />
@@ -62,7 +62,7 @@ export function CTASection({
                   <span className="block text-[#f5f5f7]">
                     Your next meeting is
                   </span>
-                  <span className="block mt-0.5 bg-gradient-to-r from-[#ffeaa7] via-[#f6be3c] to-[#d49b29] bg-clip-text text-transparent">
+                  <span className="block mt-0.5 bg-gradient-to-r from-[#ff8a65] via-[#ff7043] to-[#f4511e] bg-clip-text text-transparent">
                     already on the calendar.
                   </span>
                 </>
@@ -79,7 +79,7 @@ export function CTASection({
               {mac?.status === "live" ? (
                 <a
                   href={mac.href}
-                  className="group relative inline-flex h-11 items-center justify-center gap-2.5 overflow-hidden rounded-full bg-gradient-to-b from-brand-300 to-brand-400 px-7 text-[14px] font-bold text-brand-fg shadow-[0_10px_36px_-8px_rgba(255,194,0,0.65),0_0_0_1px_rgba(255,255,255,0.25)_inset] transition-all duration-200 hover:scale-[1.02] hover:brightness-105 active:scale-[0.98] cursor-pointer"
+                  className="group relative inline-flex h-11 items-center justify-center gap-2.5 overflow-hidden rounded-full bg-gradient-to-b from-brand-300 to-brand-400 px-7 text-[14px] font-bold text-brand-fg shadow-[0_10px_36px_-8px_rgba(255,85,0,0.65),0_0_0_1px_rgba(255,255,255,0.25)_inset] transition-all duration-200 hover:scale-[1.02] hover:brightness-105 active:scale-[0.98] cursor-pointer"
                 >
                   <span
                     aria-hidden="true"

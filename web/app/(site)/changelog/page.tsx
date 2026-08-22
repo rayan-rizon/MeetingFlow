@@ -36,15 +36,17 @@ export default function ChangelogPage() {
           <div className="absolute -top-56 left-1/2 h-[420px] w-[820px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgb(246_165_13/0.12),transparent_68%)]" />
           <div className="absolute inset-0 bg-lattice opacity-60" />
         </div>
-        <div className="mx-auto max-w-3xl">
-          <p className="mf-eyebrow">Releases</p>
-          <h1 className="mt-4 font-display text-[clamp(2rem,5vw,3rem)] leading-[1.08] font-extrabold tracking-tight text-ink">
-            Changelog
-          </h1>
-          <p className="mt-5 text-[15px] leading-relaxed text-ink-secondary">
-            Everything that shipped, newest first. The desktop app updates
-            itself; the web account updates whenever you reload.
-          </p>
+        <div className="mx-auto max-w-content">
+          <div className="max-w-3xl">
+            <p className="mf-eyebrow">Releases</p>
+            <h1 className="mt-4 font-display text-[clamp(2rem,5vw,3rem)] leading-[1.08] font-extrabold tracking-tight text-ink">
+              Changelog
+            </h1>
+            <p className="mt-5 text-[15px] leading-relaxed text-ink-secondary">
+              Everything that shipped, newest first. The desktop app updates
+              itself; the web account updates whenever you reload.
+            </p>
+          </div>
         </div>
       </header>
 

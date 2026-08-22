@@ -15,7 +15,7 @@ export default function AuthLayout({
     <div className="relative isolate flex min-h-screen flex-col overflow-hidden bg-surface-base">
       {/* Ambient wash — one warm source, top-centre, matching the app overlay. */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
-        <div className="absolute -top-40 left-1/2 h-[520px] w-[900px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgb(255_194_0/0.16),transparent_68%)]" />
+        <div className="absolute -top-40 left-1/2 h-[520px] w-[900px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgb(255_85_0/0.16),transparent_68%)]" />
         <div className="absolute inset-0 bg-lattice-brand opacity-40" />
         <div className="absolute inset-x-0 bottom-0 h-64 bg-gradient-to-t from-surface-base to-transparent" />
       </div>

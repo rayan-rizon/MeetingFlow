@@ -30,16 +30,18 @@ export default function HelpPage() {
           <div className="absolute -top-56 left-1/2 h-[420px] w-[820px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgb(246_165_13/0.12),transparent_68%)]" />
           <div className="absolute inset-0 bg-lattice opacity-60" />
         </div>
-        <div className="mx-auto max-w-3xl">
-          <p className="mf-eyebrow">Help</p>
-          <h1 className="mt-4 font-display text-[clamp(2rem,5vw,3rem)] leading-[1.08] font-extrabold tracking-tight text-ink">
-            Fix it in a minute
-          </h1>
-          <p className="mt-5 text-[15px] leading-relaxed text-ink-secondary">
-            Nearly everything people write in about is one of the problems below,
-            and all of them have a fix you can apply right now. If yours is not
-            here, <Link href="/contact">write to us</Link> — a real person reads it.
-          </p>
+        <div className="mx-auto max-w-content">
+          <div className="max-w-3xl">
+            <p className="mf-eyebrow">Help</p>
+            <h1 className="mt-4 font-display text-[clamp(2rem,5vw,3rem)] leading-[1.08] font-extrabold tracking-tight text-ink">
+              Fix it in a minute
+            </h1>
+            <p className="mt-5 text-[15px] leading-relaxed text-ink-secondary">
+              Nearly everything people write in about is one of the problems below,
+              and all of them have a fix you can apply right now. If yours is not
+              here, <Link href="/contact">write to us</Link> — a real person reads it.
+            </p>
+          </div>
         </div>
       </header>
 

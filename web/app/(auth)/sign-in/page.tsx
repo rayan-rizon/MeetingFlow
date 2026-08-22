@@ -61,10 +61,10 @@ export default function SignInPage() {
           {highlights.map(({ icon: Icon, title, body }) => (
             <li
               key={title}
-              className="group relative flex flex-col justify-between rounded-2xl border border-white/[0.06] bg-white/[0.02] p-4.5 backdrop-blur-sm transition-all duration-300 hover:border-brand-400/35 hover:bg-white/[0.045] hover:shadow-[0_8px_30px_-12px_rgba(255,194,0,0.15)]"
+              className="group relative flex flex-col justify-between rounded-2xl border border-white/[0.06] bg-white/[0.02] p-4.5 backdrop-blur-sm transition-all duration-300 hover:border-brand-400/35 hover:bg-white/[0.045] hover:shadow-[0_8px_30px_-12px_rgba(255,85,0,0.15)]"
             >
               <div>
-                <span className="mb-3 inline-flex size-9 items-center justify-center rounded-xl border border-brand-400/25 bg-brand-400/10 text-brand-300 shadow-[0_0_12px_rgba(255,194,0,0.12)] transition-all duration-300 group-hover:scale-105 group-hover:bg-brand-400/20 group-hover:text-brand-200">
+                <span className="mb-3 inline-flex size-9 items-center justify-center rounded-xl border border-brand-400/25 bg-brand-400/10 text-brand-300 shadow-[0_0_12px_rgba(255,85,0,0.12)] transition-all duration-300 group-hover:scale-105 group-hover:bg-brand-400/20 group-hover:text-brand-200">
                   <Icon className="size-4" />
                 </span>
                 <p className="text-[13.5px] font-semibold tracking-tight text-ink">
@@ -84,7 +84,7 @@ export default function SignInPage() {
             <span>On-device mode available</span>
           </div>
           <div className="flex items-center gap-2">
-            <span className="size-1.5 rounded-full bg-brand-400 shadow-[0_0_8px_rgba(255,194,0,0.4)]" />
+            <span className="size-1.5 rounded-full bg-brand-400 shadow-[0_0_8px_rgba(255,85,0,0.4)]" />
             <span>Zero audio retention</span>
           </div>
         </div>

@@ -18,10 +18,12 @@ export function BrandLogo({
   const content = (
     <>
       <Image
-        src="/logo.png"
+        src="/logo.svg"
         alt="Meeting Flow"
         width={32}
         height={32}
+        priority
+        unoptimized
         className={cn("shrink-0 object-contain", iconClassName)}
       />
       <span className={textClassName}>Meeting Flow</span>
