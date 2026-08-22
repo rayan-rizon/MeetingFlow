@@ -38,7 +38,7 @@ struct StreamingResponseView: View {
                         HStack(spacing: 5) {
                             Image(systemName: "sparkles")
                                 .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(.blue)
+                                .foregroundStyle(.statusInfo)
                             ThinkingLabel()
                         }
                         ThinkingIndicatorView()
@@ -78,7 +78,7 @@ struct StreamingResponseView: View {
                 
                 // 2. Tint reflection
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Color.blue.opacity(colorScheme == .light ? 0.08 : 0.05))
+                    .fill(Color.statusInfo.opacity(colorScheme == .light ? 0.08 : 0.05))
                 
                 // 3. Glass material
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -100,12 +100,12 @@ struct StreamingResponseView: View {
                 // Tinted Border
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .strokeBorder(
-                        Color.blue.opacity(colorScheme == .light ? 0.35 : 0.15),
+                        Color.statusInfo.opacity(colorScheme == .light ? 0.35 : 0.15),
                         lineWidth: 0.4
                     )
             }
         )
-        .shadow(color: Color.blue.opacity(0.08), radius: 10, x: 0, y: 4)
+        .shadow(color: Color.statusInfo.opacity(0.08), radius: 10, x: 0, y: 4)
         .padding(.bottom, 12)
         .opacity(isVisible ? 1 : 0)
         .animation(.easeOut(duration: 0.2), value: responseManager.isGenerating)
@@ -116,7 +116,7 @@ struct StreamingResponseView: View {
 private struct ThinkingIndicatorView: View {
     @State private var animateDots = false
 
-    private let indicatorColor: Color = .blue
+    private let indicatorColor: Color = .statusInfo
 
     var body: some View {
         HStack(spacing: 7) {

@@ -139,13 +139,13 @@ public enum TranscriptionEngine: String, CaseIterable, Sendable {
     public var description: String {
         switch self {
         case .whisper:
-            return "Local high-accuracy AI transcription. Runs entirely on your device."
+            return "Runs on your Mac. Private and free, but uses more memory."
         case .appleDictation:
-            return "Zero-download built-in macOS dictation. Highly efficient, but may struggle with deep technical jargon."
+            return "Built-in macOS dictation. Free and efficient; may miss technical terms."
         case .nova3:
-            return "Fast cloud transcription through OpenRouter. Uses Deepgram Nova-3 for accurate final text."
+            return "Fast cloud transcription. Uses credits and sends audio for processing."
         case .deepgramFlux:
-            return "Streaming transcription with built-in end-of-turn detection. Lowest delay between a question ending and an answer starting."
+            return "Live cloud transcription with the lowest delay. Uses credits and sends audio for processing."
         }
     }
 
@@ -215,24 +215,20 @@ public enum TranscriptionEngine: String, CaseIterable, Sendable {
     /// Typical delay between a speaker finishing and the transcript settling.
     public var latencyLabel: String {
         switch self {
-        case .deepgramFlux:   return "Fastest — word by word"
-        case .nova3:          return "Moderate — settles per phrase"
-        case .whisper:        return "Slower — depends on your hardware"
-        case .appleDictation: return "Fast — word by word"
+        case .deepgramFlux:   return "Fastest — live"
+        case .nova3:          return "Moderate — phrase by phrase"
+        case .whisper:        return "Slower — depends on your Mac"
+        case .appleDictation: return "Fast — live"
         }
     }
 
     /// One line pairing what an engine costs with what it gives, for the picker.
     public var costSummary: String {
         guard creditsPerLaneMinute > 0 else {
-            return "Free — runs on your Mac, no credits and no audio uploaded"
+            return "Free · stays on this Mac"
         }
         let perMinute = creditsPerLaneMinute
-        let twoLane = perMinute * 2
-        return String(
-            format: "≈%.1f credits per minute per lane (≈%.0f/min for a two-person meeting)",
-            perMinute, twoLane
-        )
+        return String(format: "≈%.1f credits/min per audio lane", perMinute)
     }
 
     /// Estimated credits for a meeting of `minutes` at `lanes` active lanes.
@@ -362,19 +358,19 @@ public enum GeminiModel: String, CaseIterable, Sendable {
     public var useCaseHint: String {
         switch self {
         case .deepSeekV4Flash:
-            return "Recommended. Fast, accurate live coaching through OpenRouter."
+            return "Recommended for fast, accurate coaching."
         case .gemini25FlashLite:
-            return "Fastest and cheapest. Best for quick, short replies."
+            return "Fastest for short replies."
         case .gemini2Flash:
-            return "Fast and stable. Great for everyday interview Q&A."
+            return "Fast and reliable for everyday Q&A."
         case .gemini25Flash:
-            return "Best balance of quality and speed for most users."
+            return "Best balance for most users."
         case .gemini3Flash:
-            return "Fast with stronger reasoning; currently routed to a stable 2.5 backend."
+            return "Fast with stronger reasoning."
         case .gemini25Pro:
-            return "Deepest reasoning. Use for complex/system design answers."
+            return "Deepest reasoning for complex answers."
         case .gemini3Pro:
-            return "Deep reasoning; currently routed to a stable 2.5 Pro backend."
+            return "Deep reasoning for complex answers."
         }
     }
 

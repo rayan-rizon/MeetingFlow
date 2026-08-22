@@ -13,24 +13,24 @@
     <Grid x:Name="RootGrid">
         <Grid.Resources>
             <!-- Dark acrylic palette -->
-            <SolidColorBrush x:Key="Bg" Color="#FF101114"/>
-            <SolidColorBrush x:Key="SidebarBg" Color="#A61A1B20"/>
-            <SolidColorBrush x:Key="CardBg" Color="#73252930"/>
+            <SolidColorBrush x:Key="Bg" Color="#FF07070A"/>
+            <SolidColorBrush x:Key="SidebarBg" Color="#A6131318"/>
+            <SolidColorBrush x:Key="CardBg" Color="#730D0D11"/>
             <!-- macOS adaptiveStroke: #1FFFFFFF (12%) not 24% -->
             <SolidColorBrush x:Key="CardBorder" Color="#1FFFFFFF"/>
-            <SolidColorBrush x:Key="AccentBlue" Color="#2563EB"/>
-            <SolidColorBrush x:Key="AccentGreen" Color="#22C55E"/>
-            <SolidColorBrush x:Key="AccentOrange" Color="#F6A50D"/>
-            <SolidColorBrush x:Key="AccentRed" Color="#EF4444"/>
-            <SolidColorBrush x:Key="AccentPurple" Color="#8B5CF6"/>
-            <SolidColorBrush x:Key="TextPrimary" Color="#F1F5F9"/>
+            <SolidColorBrush x:Key="AccentBlue" Color="#7DD3FC"/>
+            <SolidColorBrush x:Key="AccentGreen" Color="#34D399"/>
+            <SolidColorBrush x:Key="AccentOrange" Color="#FF5500"/>
+            <SolidColorBrush x:Key="AccentRed" Color="#F87171"/>
+            <SolidColorBrush x:Key="AccentPurple" Color="#FF9D5C"/>
+            <SolidColorBrush x:Key="TextPrimary" Color="#F5F5F7"/>
             <SolidColorBrush x:Key="TextSecondary" Color="#B3FFFFFF"/>
             <SolidColorBrush x:Key="TextMuted" Color="#66FFFFFF"/>
             <SolidColorBrush x:Key="TextDimmed" Color="#66FFFFFF"/>
             <SolidColorBrush x:Key="Divider" Color="#1FFFFFFF"/>
             <SolidColorBrush x:Key="SidebarSelected" Color="#2DFFFFFF"/>
-            <SolidColorBrush x:Key="ProBadge" Color="#2563EB"/>
-            <SolidColorBrush x:Key="EntBadge" Color="#8B5CF6"/>
+            <SolidColorBrush x:Key="ProBadge" Color="#7DD3FC"/>
+            <SolidColorBrush x:Key="EntBadge" Color="#FF9D5C"/>
             <CornerRadius x:Key="CardRadius">10</CornerRadius>
             <Thickness x:Key="CardPadding">14</Thickness>
             <Thickness x:Key="CardBorderThickness">1</Thickness>

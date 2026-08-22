@@ -102,7 +102,7 @@ struct MeetingReportView: View {
             HStack(spacing: 4) {
                 ReportActionButton(
                     icon: copiedToClipboard ? "checkmark" : "doc.on.doc",
-                    color: copiedToClipboard ? .green : .secondary,
+                    color: copiedToClipboard ? .statusSuccess : .secondary,
                     tooltip: "Copy report to clipboard",
                     action: copyToClipboard
                 )
@@ -111,7 +111,7 @@ struct MeetingReportView: View {
                     icon: showExportError
                         ? "exclamationmark.triangle.fill"
                         : (exportedPDF ? "checkmark.circle.fill" : "arrow.up.doc"),
-                    color: showExportError ? .orange : (exportedPDF ? .green : .secondary),
+                    color: showExportError ? .brandOrange : (exportedPDF ? .statusSuccess : .secondary),
                     tooltip: showExportError ? "PDF export failed" : "Export as PDF",
                     action: exportPDF
                 )
@@ -135,7 +135,7 @@ struct MeetingReportView: View {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .top, spacing: 16) {
                     VStack(alignment: .leading, spacing: 7) {
-                        reportEyebrow("CONVERSATION SNAPSHOT", color: .blue)
+                        reportEyebrow("CONVERSATION SNAPSHOT", color: .statusInfo)
 
                         Text(overviewDescription)
                             .font(.system(size: 18, weight: .semibold, design: .rounded))
@@ -152,7 +152,7 @@ struct MeetingReportView: View {
                                 reportPill(
                                     "\(answeredQuestionCount)/\(report.questionsAsked.count) answered",
                                     icon: "checkmark.circle.fill",
-                                    color: .green
+                                    color: .statusSuccess
                                 )
                             }
 
@@ -160,7 +160,7 @@ struct MeetingReportView: View {
                                 reportPill(
                                     "\(pace.label) pace",
                                     icon: "speedometer",
-                                    color: pace.isIdeal ? .green : .brandOrange
+                                    color: pace.isIdeal ? .statusSuccess : .brandOrange
                                 )
                             }
                         }
@@ -267,7 +267,7 @@ struct MeetingReportView: View {
                     GeometryReader { geometry in
                         ZStack(alignment: .leading) {
                             RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .fill(Color.blue.opacity(0.18))
+                                .fill(Color.statusInfo.opacity(0.18))
 
                             RoundedRectangle(cornerRadius: 6, style: .continuous)
                                 .fill(
@@ -296,7 +296,7 @@ struct MeetingReportView: View {
                         HStack(spacing: 6) {
                             Text("Speaker \(speakerTalkRatioValue)")
                             Circle()
-                                .fill(Color.blue)
+                                .fill(Color.statusInfo)
                                 .frame(width: 7, height: 7)
                         }
                         .foregroundStyle(.secondary)
@@ -327,13 +327,13 @@ struct MeetingReportView: View {
         if hasPersonalizedFeedback && SubscriptionService.shared.planId != "free" {
             reportSurface {
                 VStack(alignment: .leading, spacing: 12) {
-                    sectionTitle("Personalized feedback", icon: "sparkles", color: .purple)
+                    sectionTitle("Personalized feedback", icon: "sparkles", color: .brandOrangeSoft)
 
                     if reportService.isLoadingInsights {
                         HStack(spacing: 9) {
                             ProgressView()
                                 .controlSize(.small)
-                                .tint(.purple)
+                                .tint(.brandOrangeSoft)
                             Text("Reviewing the captured conversation…")
                                 .font(.system(size: 11, weight: .medium, design: .rounded))
                                 .foregroundStyle(.secondary)
@@ -343,7 +343,7 @@ struct MeetingReportView: View {
                             ForEach(Array(insightBullets(from: insights).enumerated()), id: \.offset) { _, bullet in
                                 HStack(alignment: .top, spacing: 9) {
                                     Circle()
-                                        .fill(Color.purple.opacity(0.72))
+                                        .fill(Color.brandOrangeSoft.opacity(0.72))
                                         .frame(width: 5, height: 5)
                                         .padding(.top, 5)
 
@@ -385,7 +385,7 @@ struct MeetingReportView: View {
             reportSurface {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(alignment: .firstTextBaseline) {
-                        sectionTitle("Questions", icon: "text.bubble", color: .blue)
+                        sectionTitle("Questions", icon: "text.bubble", color: .statusInfo)
 
                         Text("\(report.questionsAsked.count)")
                             .font(.system(size: 10, weight: .semibold, design: .monospaced))
@@ -401,7 +401,7 @@ struct MeetingReportView: View {
                             }
                             .buttonStyle(.plain)
                             .font(.system(size: 10, weight: .semibold, design: .rounded))
-                            .foregroundStyle(.blue)
+                            .foregroundStyle(.statusInfo)
                         }
                     }
 
@@ -446,10 +446,10 @@ struct MeetingReportView: View {
 
                     if let words = question.answerWordCount, words > 0 {
                         Label("\(words) words", systemImage: "checkmark.circle.fill")
-                            .foregroundStyle(.green)
+                            .foregroundStyle(.statusSuccess)
                     } else {
                         Label("No answer captured", systemImage: "circle.dashed")
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(.brandOrange)
                     }
                 }
                 .font(.system(size: 9, weight: .medium, design: .rounded))
@@ -467,7 +467,7 @@ struct MeetingReportView: View {
             reportSurface {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(alignment: .firstTextBaseline) {
-                        sectionTitle("Screen captures", icon: "camera.viewfinder", color: .cyan)
+                        sectionTitle("Screen captures", icon: "camera.viewfinder", color: .statusInfo)
                         Text("\(captures.count)")
                             .font(.system(size: 10, weight: .semibold, design: .monospaced))
                             .foregroundStyle(.secondary)
@@ -486,7 +486,7 @@ struct MeetingReportView: View {
     private func captureRow(_ capture: ReportCapture) -> some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack(spacing: 6) {
-                reportPill(capture.problemType, icon: "rectangle.dashed", color: .cyan)
+                reportPill(capture.problemType, icon: "rectangle.dashed", color: .statusInfo)
 
                 if !capture.language.isEmpty {
                     reportPill(capture.language.capitalized, icon: "chevron.left.forwardslash.chevron.right", color: .brandOrange)
@@ -542,11 +542,11 @@ struct MeetingReportView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Color.cyan.opacity(colorScheme == .dark ? 0.045 : 0.03))
+                .fill(Color.statusInfo.opacity(colorScheme == .dark ? 0.045 : 0.03))
         )
         .overlay(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(Color.cyan.opacity(0.12), lineWidth: 0.6)
+                .strokeBorder(Color.statusInfo.opacity(0.12), lineWidth: 0.6)
         )
     }
 
@@ -610,7 +610,7 @@ struct MeetingReportView: View {
             Color.black.opacity(colorScheme == .dark ? 0.14 : 0.03)
 
             LinearGradient(
-                colors: [Color.blue.opacity(0.035), .clear, Color.brandOrange.opacity(0.02)],
+                colors: [Color.statusInfo.opacity(0.035), .clear, Color.brandOrange.opacity(0.02)],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
@@ -644,12 +644,12 @@ struct MeetingReportView: View {
 
     private func categoryColor(for rawValue: String) -> Color {
         switch rawValue {
-        case "technical":     return .blue
-        case "behavioral":    return .orange
-        case "situational":   return .green
+        case "technical":     return .statusInfo
+        case "behavioral":    return .brandOrange
+        case "situational":   return .statusSuccess
         case "competency":    return .teal
         case "system_design": return .indigo
-        case "case_study":    return .cyan
+        case "case_study":    return .statusInfo
         case "culture_fit":   return .pink
         case "roleplay":      return .mint
         case "small_talk":    return .secondary

@@ -81,12 +81,12 @@ struct ConfidencePill: View {
     private var color: Color {
         let isLight = colorScheme == .light
         if confidence >= 0.8 { 
-            return isLight ? Color(red: 0, green: 0.6, blue: 0.2) : .green 
+            return isLight ? Color(red: 0, green: 0.6, blue: 0.2) : .statusSuccess
         }
         if confidence >= 0.5 { 
-            return isLight ? Color(red: 0.8, green: 0.5, blue: 0) : .orange 
+            return isLight ? Color(red: 0.8, green: 0.5, blue: 0) : .brandOrange
         }
-        return isLight ? Color(red: 0.8, green: 0, blue: 0) : .red
+        return isLight ? Color(red: 0.8, green: 0, blue: 0) : .statusDanger
     }
 
     var body: some View {

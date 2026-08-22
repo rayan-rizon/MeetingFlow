@@ -116,8 +116,8 @@ public static class WindowHelper
         DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref cornerPref, sizeof(int));
 
         // Set border color to match the dark background — eliminates the white border.
-        // COLORREF format: 0x00BBGGRR (BGR, not RGB). #0D0F14 → R=0x0D, G=0x0F, B=0x14 → 0x00140F0D
-        int borderColor = isDark ? 0x00140F0D : 0x00FAF7F5;
+        // COLORREF format: 0x00BBGGRR (BGR, not RGB). #07070A → R=0x07, G=0x07, B=0x0A → 0x000A0707
+        int borderColor = isDark ? 0x000A0707 : 0x00FAF7F5;
         DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, ref borderColor, sizeof(int));
     }
 

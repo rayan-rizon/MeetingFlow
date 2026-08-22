@@ -650,28 +650,35 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         // the report, and a deferred save would then have nothing to attach to.
         ResponseManager.shared.saveCurrentSession()
 
-        stopAudioPipeline()
-
+        let stopWarning: String?
         if turns.isEmpty && captures.isEmpty {
             // Silence here reads as a broken app: the meeting just ends and the
             // panel collapses with nothing to show for it.
-            stt.warningMessage = "No speech was captured, so there is no session report. Check the microphone and speaker sources in Settings."
+            stopWarning = "No speech was captured, so there is no session report. Check the microphone and speaker sources in Settings."
         } else if turns.isEmpty {
             // Captures alone still produce a report; say why it has no transcript
             // rather than letting the empty talk-balance read as a bug.
-            stt.warningMessage = "No speech was captured — this report covers your screen captures only. Check the microphone and speaker sources in Settings."
+            stopWarning = "No speech was captured — this report covers your screen captures only. Check the microphone and speaker sources in Settings."
+        } else {
+            stopWarning = nil
         }
+
+        // Publish the final warning as part of the stop transaction. Posting the
+        // hide first let SwiftUI draw a banner after the native panel had already
+        // shrunk to the bar height, which produced a clipped strip on stop.
+        stopAudioPipeline(preservingWarning: stopWarning)
     }
 
     /// Stops the full audio capture → STT pipeline.
     ///
     /// Prefer `finishMeeting()` for a user-initiated stop; this is the teardown
     /// half on its own, for sign-out and other involuntary ends.
-    public func stopAudioPipeline() {
-        STTService.shared.stopListening()
+    public func stopAudioPipeline(preservingWarning: String? = nil) {
+        let stt = STTService.shared
+        stt.stopListening()
         MicrophoneMuteMonitor.shared.stop()
-        STTService.shared.errorMessage = nil
-        STTService.shared.warningMessage = nil
+        stt.errorMessage = nil
+        stt.warningMessage = nil
         audioCaptureService?.stopCapture()
         audioCaptureService = nil
 
@@ -685,6 +692,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         // A finished report is the one thing worth keeping the surface open for.
         // Hiding unconditionally raced the report publisher — both land on the
         // main run loop — and when the hide won, the report was never drawn.
+        if let preservingWarning {
+            stt.warningMessage = preservingWarning
+        }
         if MeetingReportService.shared.currentReport == nil {
             NotificationCenter.default.post(name: .hideTranscript, object: nil)
         } else {

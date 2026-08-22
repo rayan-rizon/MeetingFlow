@@ -58,7 +58,7 @@ struct TranscriptSearchBar: View {
             Button(action: dismissSearch) {
                 Text("Done")
                     .font(.system(size: 10, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.blue)
+                    .foregroundStyle(.statusInfo)
             }
             .buttonStyle(.plain)
             .keyboardShortcut(.cancelAction)

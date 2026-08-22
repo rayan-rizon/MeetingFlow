@@ -319,7 +319,7 @@ struct TranscriptPanelView: View {
                 Button(action: action) {
                     Text(actionTitle)
                         .font(.system(size: 10, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.blue)
+                        .foregroundStyle(.statusInfo)
                 }
                 .buttonStyle(.plain)
             }
@@ -549,7 +549,7 @@ private struct TranscriptSpeaker {
             return TranscriptSpeaker(
                 title: "Microphone",
                 icon: "mic.fill",
-                color: .orange,
+                color: .brandOrange,
                 isTrailing: false
             )
         }
@@ -578,7 +578,7 @@ private struct TranscriptSpeaker {
             return TranscriptSpeaker(
                 title: "Microphone",
                 icon: "mic.fill",
-                color: .orange,
+                color: .brandOrange,
                 isTrailing: false
             )
         }
@@ -834,7 +834,7 @@ private struct TranscriptRow: View {
             // Add highlighted match
             result = result + Text(String(text[range]))
                 .bold()
-                .foregroundColor(colorScheme == .light ? Color(red: 0.55, green: 0.35, blue: 0) : .yellow)
+                .foregroundColor(colorScheme == .light ? Color(red: 0.55, green: 0.35, blue: 0) : .brandOrangeSoft)
             searchStart = range.upperBound
         }
 

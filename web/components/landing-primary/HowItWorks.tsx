@@ -71,11 +71,11 @@ function MeetingJoinArt() {
 
         {/* Live Animated Audio Waveform Equalizer */}
         <div className="flex items-center gap-0.5 h-6 px-2.5 rounded-full border border-cyan-500/35 bg-cyan-500/[0.1] shadow-[0_0_12px_rgba(6,182,212,0.25)]">
-          <span className="w-0.5 rounded-full bg-cyan-400 animate-equalizer" style={{ animationDelay: "0s" }} />
-          <span className="w-0.5 rounded-full bg-cyan-300 animate-equalizer" style={{ animationDelay: "0.2s" }} />
-          <span className="w-0.5 rounded-full bg-emerald-400 animate-equalizer" style={{ animationDelay: "0.4s" }} />
-          <span className="w-0.5 rounded-full bg-cyan-400 animate-equalizer" style={{ animationDelay: "0.1s" }} />
-          <span className="w-0.5 rounded-full bg-emerald-300 animate-equalizer" style={{ animationDelay: "0.3s" }} />
+          <span className="w-0.5 h-3.5 origin-bottom rounded-full bg-cyan-400 animate-equalizer" style={{ animationDelay: "0s" }} />
+          <span className="w-0.5 h-3.5 origin-bottom rounded-full bg-cyan-300 animate-equalizer" style={{ animationDelay: "0.2s" }} />
+          <span className="w-0.5 h-3.5 origin-bottom rounded-full bg-emerald-400 animate-equalizer" style={{ animationDelay: "0.4s" }} />
+          <span className="w-0.5 h-3.5 origin-bottom rounded-full bg-cyan-400 animate-equalizer" style={{ animationDelay: "0.1s" }} />
+          <span className="w-0.5 h-3.5 origin-bottom rounded-full bg-emerald-300 animate-equalizer" style={{ animationDelay: "0.3s" }} />
         </div>
       </div>
 

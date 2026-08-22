@@ -37,14 +37,14 @@
             <!-- Match count badge -->
             <Border Grid.Column="2"
                     Visibility="{x:Bind HasMatches, Mode=OneWay}"
-                    Background="#332979FF"
+                    Background="#1F7DD3FC"
                     CornerRadius="10"
                     Padding="6,2"
                     Margin="4,0"
                     VerticalAlignment="Center">
                 <TextBlock Text="{x:Bind MatchCountText, Mode=OneWay}"
                            FontSize="10" FontWeight="SemiBold"
-                           Foreground="#5B9BFF"/>
+                           Foreground="#7DD3FC"/>
             </Border>
 
             <!-- Close button -->

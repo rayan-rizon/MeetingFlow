@@ -71,9 +71,9 @@ public enum ToggleHotkeyBinding: String, CaseIterable, Identifiable, Sendable {
     public var note: String? {
         switch self {
         case .optionSpace:
-            return "Default. Often also used by launchers such as Raycast and Alfred."
+            return "Default shortcut."
         case .controlOptionSpace:
-            return "Rarely taken by other apps."
+            return "Less likely to conflict."
         case .optionBackslash, .optionGrave, .controlOptionM:
             return nil
         }

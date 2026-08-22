@@ -8,11 +8,11 @@
     xmlns:controls="using:MeetingFlow.WinUI.Controls"
     Title="Meeting Flow">
 
-    <Grid x:Name="RootGrid" Background="#FF080A14">
+    <Grid x:Name="RootGrid" Background="#FF07070A">
         <Grid.Resources>
-            <SolidColorBrush x:Key="AccentOrange"     Color="#F6A50D"/>
-            <SolidColorBrush x:Key="ErrorRed"         Color="#EF4444"/>
-            <SolidColorBrush x:Key="SuccessGreen"     Color="#22C55E"/>
+            <SolidColorBrush x:Key="AccentOrange"     Color="#FF5500"/>
+            <SolidColorBrush x:Key="ErrorRed"         Color="#F87171"/>
+            <SolidColorBrush x:Key="SuccessGreen"     Color="#34D399"/>
             <SolidColorBrush x:Key="AuthTextPrimary"  Color="#FFFFFFFF"/>
             <SolidColorBrush x:Key="TextDim"          Color="#99FFFFFF"/>
             <SolidColorBrush x:Key="TextMuted"        Color="#80FFFFFF"/>
@@ -32,9 +32,9 @@
 
             <!-- Brand icon brushes -->
             <LinearGradientBrush x:Key="BrandIconGradient" StartPoint="0.1,0" EndPoint="0.9,1">
-                <GradientStop Color="#FFD75A" Offset="0"/>
-                <GradientStop Color="#F8AB1A" Offset="0.55"/>
-                <GradientStop Color="#EF8B00" Offset="1"/>
+                <GradientStop Color="#FF9D5C" Offset="0"/>
+                <GradientStop Color="#FF5500" Offset="0.55"/>
+                <GradientStop Color="#C43C00" Offset="1"/>
             </LinearGradientBrush>
             <LinearGradientBrush x:Key="BrandIconSpecular" StartPoint="0,0" EndPoint="0,1">
                 <GradientStop Color="#73FFFFFF" Offset="0"/>
@@ -90,13 +90,13 @@
         <!-- Glow blobs -->
         <Canvas x:Name="GlowCanvas" IsHitTestVisible="False">
             <Ellipse x:Name="BlueGlow"   Width="280" Height="280" Canvas.Left="-60"  Canvas.Top="60"  Opacity="0.20">
-                <Ellipse.Fill><RadialGradientBrush><GradientStop Color="#3B82F6" Offset="0"/><GradientStop Color="#003B82F6" Offset="1"/></RadialGradientBrush></Ellipse.Fill>
+                <Ellipse.Fill><RadialGradientBrush><GradientStop Color="#7DD3FC" Offset="0"/><GradientStop Color="#007DD3FC" Offset="1"/></RadialGradientBrush></Ellipse.Fill>
             </Ellipse>
             <Ellipse x:Name="PurpleGlow" Width="240" Height="240" Canvas.Left="260"  Canvas.Top="30"  Opacity="0.16">
-                <Ellipse.Fill><RadialGradientBrush><GradientStop Color="#8B5CF6" Offset="0"/><GradientStop Color="#008B5CF6" Offset="1"/></RadialGradientBrush></Ellipse.Fill>
+                <Ellipse.Fill><RadialGradientBrush><GradientStop Color="#FF9D5C" Offset="0"/><GradientStop Color="#00FF9D5C" Offset="1"/></RadialGradientBrush></Ellipse.Fill>
             </Ellipse>
             <Ellipse x:Name="TealGlow"   Width="200" Height="200" Canvas.Left="80"   Canvas.Top="460" Opacity="0.13">
-                <Ellipse.Fill><RadialGradientBrush><GradientStop Color="#14B8A6" Offset="0"/><GradientStop Color="#0014B8A6" Offset="1"/></RadialGradientBrush></Ellipse.Fill>
+                <Ellipse.Fill><RadialGradientBrush><GradientStop Color="#7DD3FC" Offset="0"/><GradientStop Color="#007DD3FC" Offset="1"/></RadialGradientBrush></Ellipse.Fill>
             </Ellipse>
         </Canvas>
 
@@ -125,7 +125,7 @@
                 <!-- Brand icon -->
                 <Grid HorizontalAlignment="Center" Margin="0,0,0,6">
                     <Ellipse Width="88" Height="88" Opacity="0.20">
-                        <Ellipse.Fill><RadialGradientBrush><GradientStop Color="#F6A50D" Offset="0"/><GradientStop Color="Transparent" Offset="1"/></RadialGradientBrush></Ellipse.Fill>
+                        <Ellipse.Fill><RadialGradientBrush><GradientStop Color="#FF5500" Offset="0"/><GradientStop Color="Transparent" Offset="1"/></RadialGradientBrush></Ellipse.Fill>
                     </Ellipse>
                     <Grid Width="60" Height="60" HorizontalAlignment="Center" VerticalAlignment="Center">
                         <Border CornerRadius="18" Background="{StaticResource BrandIconGradient}"/>
@@ -258,9 +258,9 @@
                             BorderThickness="0">
                         <Button.Background>
                             <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                <GradientStop Color="#FBB42A" Offset="0"/>
-                                <GradientStop Color="#F6A50D" Offset="0.6"/>
-                                <GradientStop Color="#E08F08" Offset="1"/>
+                                <GradientStop Color="#FF9D5C" Offset="0"/>
+                                <GradientStop Color="#FF5500" Offset="0.6"/>
+                                <GradientStop Color="#C43C00" Offset="1"/>
                             </LinearGradientBrush>
                         </Button.Background>
                         <StackPanel Orientation="Horizontal" Spacing="8">

@@ -2,7 +2,6 @@ import AppKit
 import SwiftUI
 import Carbon.HIToolbox
 import Combine
-import QuartzCore
 
 /// The overlay is one fixed-size native panel. Its frame is always either the
 /// visible unified surface or the control bar itself—never a hidden tall panel.
@@ -50,7 +49,6 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
     private let presentation = OverlayPresentationState.shared
     private var collapsedBarFrame: NSRect?
     private var isApplyingFrame = false
-    private var frameAnimationGeneration = 0
     private var isBannerVisible = false
     private var isCodePanelVisible = false
     private var interactionEnabled = true
@@ -197,7 +195,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         logWindowState("user-moved")
     }
 
-    private func reconcilePanelFrame(animated: Bool = false) {
+    private func reconcilePanelFrame() {
         guard let panel, let collapsedBarFrame else { return }
         let visibleFrame = activeVisibleFrame(for: panel)
         let desired: NSRect
@@ -220,39 +218,21 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
             )
         }
 
-        applyPanelFrame(desired, animated: animated)
+        applyPanelFrame(desired)
     }
 
-    private func applyPanelFrame(_ frame: NSRect, animated: Bool) {
+    private func applyPanelFrame(_ frame: NSRect) {
         guard let panel else { return }
         guard panel.frame != frame else { return }
 
-        frameAnimationGeneration += 1
-        let animationGeneration = frameAnimationGeneration
         isApplyingFrame = true
         lockPanelSize(to: frame.size)
-
-        guard animated else {
-            panel.setFrame(frame, display: true, animate: false)
-            isApplyingFrame = false
-            return
-        }
-
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = OverlayWindowLayout.frameAnimationDuration
-            context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            context.allowsImplicitAnimation = true
-            panel.animator().setFrame(frame, display: true)
-        } completionHandler: { [weak self] in
-            // AppKit's window animation completion can arrive off the exact
-            // run-loop turn that started it. Release the frame guard only after
-            // the final geometry has landed, so a move notification from the
-            // animation cannot overwrite the user's compact-bar anchor.
-            DispatchQueue.main.async {
-                guard let self, self.frameAnimationGeneration == animationGeneration else { return }
-                self.isApplyingFrame = false
-            }
-        }
+        // AppKit's window animator can leave a frame a few points short of its
+        // target while SwiftUI has already committed the new content. Commit
+        // the native geometry atomically so the hit surface and rendered panel
+        // can never disagree during a show/hide or stop transition.
+        panel.setFrame(frame, display: true, animate: false)
+        isApplyingFrame = false
     }
 
     private func setTranscriptVisible(_ visible: Bool) {
@@ -261,13 +241,15 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
             return
         }
 
-        // The SwiftUI surface and its native hit surface use the same calm
-        // transition. The top edge stays anchored while the panel grows or
-        // shrinks below the control bar, so the bar never appears to jump.
-        withAnimation(.easeInOut(duration: OverlayWindowLayout.frameAnimationDuration)) {
+        // Commit SwiftUI and native geometry together. A non-animated
+        // transaction prevents a tall transcript subtree from staying alive
+        // while the panel is already shrinking underneath it.
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
             presentation.setTranscriptVisible(visible)
         }
-        reconcilePanelFrame(animated: true)
+        reconcilePanelFrame()
         panel?.ignoresMouseEvents = false
         panel?.orderFrontRegardless()
         logWindowState(visible ? "transcript-shown" : "transcript-hidden")
@@ -276,7 +258,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
     private var currentBarHeight: CGFloat {
         OverlayWindowLayout.collapsedHeight(
             isMinimized: UserDefaults.standard.bool(forKey: "isControlBarMinimized"),
-            hasBanner: isBannerVisible
+            hasBanner: bannerMayBeVisible
         )
     }
 
@@ -334,7 +316,18 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         } else {
             base = OverlayWindowLayout.idleHeight
         }
-        return base + (isBannerVisible ? OverlayWindowLayout.bannerHeight : 0)
+        return base + (bannerMayBeVisible ? OverlayWindowLayout.bannerHeight : 0)
+    }
+
+    /// The banner publisher is intentionally asynchronous because it originates
+    /// in SwiftUI. Read the source state too so a stop warning cannot arrive one
+    /// render after the native panel has already chosen its target height.
+    private var bannerMayBeVisible: Bool {
+        let stt = STTService.shared
+        return isBannerVisible
+            || stt.errorMessage != nil
+            || stt.warningMessage != nil
+            || (SystemAudioStatus.shared.state == .permissionRequired && stt.errorMessage == nil)
     }
 
     private func calculateInitialBarFrame() -> NSRect {
@@ -651,8 +644,8 @@ enum OverlayWindowLayout {
     static let minHeight: CGFloat = 320
     static let maxHeight: CGFloat = 1_000
     static let screenMargin: CGFloat = 20
-    /// A short, non-bouncy transition keeps the transcript attached to the
-    /// control bar instead of making the whole overlay feel like a sheet.
+    /// Shared settling budget retained for layout tests and callers that yield
+    /// after a presentation change; frame commits themselves are synchronous.
     static let frameAnimationDuration: TimeInterval = 0.28
 
     static func visibleBarHeight(isMinimized: Bool) -> CGFloat {

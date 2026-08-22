@@ -94,10 +94,10 @@ struct AuthFormCard: View {
             }
 
             if let error = errorMessage {
-                feedbackRow(icon: "exclamationmark.circle.fill", text: error, tint: .red)
+                feedbackRow(icon: "exclamationmark.circle.fill", text: error, tint: .statusDanger)
             }
             if let success = successMessage {
-                feedbackRow(icon: "checkmark.circle.fill", text: success, tint: .green)
+                feedbackRow(icon: "checkmark.circle.fill", text: success, tint: .statusSuccess)
             }
 
             submitButton
@@ -159,7 +159,7 @@ struct AuthFormCard: View {
     /// the 8-character minimum enforced in `submit()`.
     private var passwordStrengthBar: some View {
         let score = passwordScore
-        let tint: Color = score <= 1 ? .red : (score == 2 ? .orange : .green)
+        let tint: Color = score <= 1 ? .statusDanger : (score == 2 ? .brandOrange : .statusSuccess)
         let label = password.count < 8 ? "Too short" : (score == 1 ? "Weak" : score == 2 ? "Good" : "Strong")
 
         return HStack(spacing: 8) {

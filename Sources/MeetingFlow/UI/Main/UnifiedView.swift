@@ -18,15 +18,21 @@ struct UnifiedView: View {
             && sttService.errorMessage == nil
     }
 
-    /// A banner sits above the control bar inside a fixed-size panel, so the
-    /// window has to grow by its height or the bar is clipped off the bottom.
+    /// A banner sits below the control bar inside a fixed-size panel, so the
+    /// window has to grow by its height or the message is clipped off the bottom.
     private var isBannerVisible: Bool {
         sttService.errorMessage != nil || sttService.warningMessage != nil || showsPermissionBanner
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            // ── Error/Warning Banner ──────────────────────────
+            // ── Top Control Bar ──────────────────────────────────
+            ControlBarView(isTranscriptVisible: presentation.isTranscriptVisible)
+                .zIndex(1) // Keep bar on top
+
+            // Keep stop/permission feedback below the control bar. The bar is
+            // the stable top edge of the overlay; banners grow downward with
+            // the native panel instead of appearing clipped above it.
             if let error = sttService.errorMessage {
                 WarningBannerView(
                     message: error,
@@ -60,13 +66,11 @@ struct UnifiedView: View {
                 )
             }
 
-            // ── Top Control Bar ──────────────────────────────────
-            ControlBarView(isTranscriptVisible: presentation.isTranscriptVisible)
-                .zIndex(1) // Keep bar on top
-
+            // The native panel owns show/hide geometry. Keeping this subtree
+            // synchronous prevents a SwiftUI removal transition from racing
+            // the AppKit frame update and leaving a clipped stale surface.
             if presentation.isTranscriptVisible {
                 OverlayView()
-                    .transition(.opacity)
             }
         }
         // Fill the panel *before* the chrome is applied. The glass then covers

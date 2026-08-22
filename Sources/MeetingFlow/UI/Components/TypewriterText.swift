@@ -106,7 +106,7 @@ private struct StreamingTextWithCaret: View {
                 text
                     + Text("\u{258C}")
                     .font(.system(size: fontSize - 1, weight: .light))
-                    .foregroundColor(Color.blue.opacity(isCaretVisible ? 0.85 : 0))
+                    .foregroundColor(Color.statusInfo.opacity(isCaretVisible ? 0.85 : 0))
             )
             .textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)

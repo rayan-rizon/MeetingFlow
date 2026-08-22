@@ -100,43 +100,45 @@
   /* ── Motion ───────────────────────────────────────────────────────────── */
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-smooth: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-spring: cubic-bezier(0.175, 0.885, 0.32, 1.15);
 
-  --animate-float: mf-float 9s ease-in-out infinite;
+  --animate-float: mf-float 8s ease-in-out infinite;
   --animate-float-slow: mf-float-slow 11s ease-in-out infinite;
   /* `both` rather than `forwards`: these are used with an animation-delay, and
      the element must stay hidden during the delay, not flash in first. */
-  --animate-rise: mf-rise 0.7s var(--ease-out-quint) both;
-  --animate-fade: mf-fade 0.6s ease both;
-  --animate-pulse-ring: mf-pulse-ring 2s var(--ease-out-expo) infinite;
+  --animate-rise: mf-rise 0.65s var(--ease-out-expo) both;
+  --animate-fade: mf-fade 0.55s ease both;
+  --animate-pulse-ring: mf-pulse-ring 2.2s var(--ease-out-expo) infinite;
   --animate-shimmer: mf-shimmer 1.6s infinite;
-  --animate-marquee: mf-marquee 32s linear infinite;
-  --animate-glow-breathe: mf-glow-breathe 10s ease-in-out infinite;
-  --animate-flow-left: mf-flow-left 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-  --animate-flow-right: mf-flow-right 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-  --animate-scan-sweep: mf-scan-sweep 3s ease-in-out infinite;
-  --animate-playhead: mf-playhead 3s ease-in-out infinite;
-  --animate-wireless-pulse: mf-wireless-pulse 2s ease-out infinite;
-  --animate-progress-shimmer: mf-progress-shimmer 2.5s ease-in-out infinite;
-  --animate-orbit: mf-orbit 24s linear infinite;
-  --animate-orbit-reverse: mf-orbit-reverse 24s linear infinite;
-  --animate-transcript-scroll: mf-transcript-scroll 14s linear infinite;
+  --animate-marquee: mf-marquee 28s linear infinite;
+  --animate-glow-breathe: mf-glow-breathe 8s ease-in-out infinite;
+  --animate-flow-left: mf-flow-left 2s var(--ease-smooth) infinite;
+  --animate-flow-right: mf-flow-right 2s var(--ease-smooth) infinite;
+  --animate-scan-sweep: mf-scan-sweep 2.8s var(--ease-smooth) infinite;
+  --animate-playhead: mf-playhead 2.8s var(--ease-smooth) infinite;
+  --animate-wireless-pulse: mf-wireless-pulse 2.2s var(--ease-out-expo) infinite;
+  --animate-progress-shimmer: mf-progress-shimmer 2.4s var(--ease-smooth) infinite;
+  --animate-orbit: mf-orbit 28s linear infinite;
+  --animate-orbit-reverse: mf-orbit-reverse 28s linear infinite;
+  --animate-transcript-scroll: mf-transcript-scroll 16s linear infinite;
   --animate-equalizer: mf-equalizer 1.2s ease-in-out infinite;
 
   @keyframes mf-equalizer {
     0%, 100% {
-      height: 25%;
+      transform: scaleY(0.22);
     }
     50% {
-      height: 100%;
+      transform: scaleY(1);
     }
   }
 
   @keyframes mf-transcript-scroll {
     0% {
-      transform: translateY(0%);
+      transform: translate3d(0, 0%, 0);
     }
     100% {
-      transform: translateY(-50%);
+      transform: translate3d(0, -50%, 0);
     }
   }
 
@@ -160,63 +162,69 @@
 
   @keyframes mf-wireless-pulse {
     0% {
-      transform: scale(0.85);
-      opacity: 0.8;
+      transform: scale3d(0.85, 0.85, 1);
+      opacity: 0.85;
     }
     50% {
-      transform: scale(1.15);
-      opacity: 0.3;
+      transform: scale3d(1.15, 1.15, 1);
+      opacity: 0.35;
     }
     100% {
-      transform: scale(1.3);
+      transform: scale3d(1.3, 1.3, 1);
       opacity: 0;
     }
   }
 
   @keyframes mf-progress-shimmer {
     0% {
-      width: 15%;
+      transform: scaleX(0.15);
       opacity: 0.6;
     }
     50% {
-      width: 75%;
+      transform: scaleX(0.78);
       opacity: 1;
     }
     100% {
-      width: 100%;
-      opacity: 0.8;
+      transform: scaleX(1);
+      opacity: 0.85;
     }
   }
 
   @keyframes mf-scan-sweep {
-    0%, 100% {
-      top: 0%;
-      opacity: 0.3;
+    0% {
+      transform: translate3d(0, -100%, 0);
+      opacity: 0;
     }
-    50% {
-      top: 80%;
-      opacity: 0.9;
+    20% {
+      opacity: 0.85;
+    }
+    80% {
+      opacity: 0.85;
+    }
+    100% {
+      transform: translate3d(0, 220%, 0);
+      opacity: 0;
     }
   }
 
   @keyframes mf-playhead {
     0% {
-      left: 10%;
+      transform: translate3d(0, 0, 0);
       opacity: 0.4;
     }
     50% {
-      left: 85%;
+      transform: translate3d(320%, 0, 0);
       opacity: 1;
     }
     100% {
-      left: 10%;
+      transform: translate3d(0, 0, 0);
       opacity: 0.4;
     }
   }
 
   @keyframes mf-flow-left {
     0% {
-      right: 0%;
+      transform: translate3d(36px, -50%, 0);
       opacity: 0;
     }
     20% {
@@ -226,14 +234,14 @@
       opacity: 1;
     }
     100% {
-      right: 100%;
+      transform: translate3d(-36px, -50%, 0);
       opacity: 0;
     }
   }
 
   @keyframes mf-flow-right {
     0% {
-      left: 0%;
+      transform: translate3d(-36px, -50%, 0);
       opacity: 0;
     }
     20% {
@@ -243,7 +251,7 @@
       opacity: 1;
     }
     100% {
-      left: 100%;
+      transform: translate3d(36px, -50%, 0);
       opacity: 0;
     }
   }
@@ -631,17 +639,17 @@
    */
   @supports (animation-timeline: view()) {
     .mf-enter {
-      animation: mf-rise 1s var(--ease-out-quint) both;
+      animation: mf-rise 0.7s var(--ease-out-quint) both;
       animation-timeline: view();
-      animation-range: entry 4% cover 24%;
+      animation-range: entry 3% cover 20%;
     }
 
     /* Quieter variant for supporting detail that should not compete with the
        element it belongs to. */
     .mf-enter-soft {
-      animation: mf-fade 1s ease both;
+      animation: mf-fade 0.6s ease both;
       animation-timeline: view();
-      animation-range: entry 2% cover 20%;
+      animation-range: entry 2% cover 16%;
     }
 
     /*
@@ -652,31 +660,32 @@
      * time, and a scroll timeline has none.
      */
     .mf-cascade > * {
-      animation: mf-rise 1s var(--ease-out-quint) both;
+      animation: mf-rise 0.7s var(--ease-out-quint) both;
       animation-timeline: view();
+      will-change: transform, opacity;
     }
-    .mf-cascade > *:nth-child(1) { animation-range: entry 2% cover 18%; }
-    .mf-cascade > *:nth-child(2) { animation-range: entry 5% cover 21%; }
-    .mf-cascade > *:nth-child(3) { animation-range: entry 8% cover 24%; }
-    .mf-cascade > *:nth-child(4) { animation-range: entry 11% cover 27%; }
-    .mf-cascade > *:nth-child(5) { animation-range: entry 14% cover 30%; }
-    .mf-cascade > *:nth-child(6) { animation-range: entry 17% cover 33%; }
-    .mf-cascade > *:nth-child(7) { animation-range: entry 20% cover 36%; }
-    .mf-cascade > *:nth-child(n + 8) { animation-range: entry 23% cover 39%; }
+    .mf-cascade > *:nth-child(1) { animation-range: entry 2% cover 16%; }
+    .mf-cascade > *:nth-child(2) { animation-range: entry 4% cover 18%; }
+    .mf-cascade > *:nth-child(3) { animation-range: entry 6% cover 20%; }
+    .mf-cascade > *:nth-child(4) { animation-range: entry 8% cover 22%; }
+    .mf-cascade > *:nth-child(5) { animation-range: entry 10% cover 24%; }
+    .mf-cascade > *:nth-child(6) { animation-range: entry 12% cover 26%; }
+    .mf-cascade > *:nth-child(7) { animation-range: entry 14% cover 28%; }
+    .mf-cascade > *:nth-child(n + 8) { animation-range: entry 16% cover 30%; }
 
     /* A rule or meter that draws itself across as the section arrives. */
     .mf-draw-x {
-      animation: mf-draw-x 1s var(--ease-out-expo) both;
+      animation: mf-draw-x 0.8s var(--ease-out-expo) both;
       animation-timeline: view();
-      animation-range: entry 10% cover 30%;
+      animation-range: entry 8% cover 26%;
       transform-origin: left center;
     }
 
     /* Stroke-drawn SVG path. The dash length is set per element. */
     .mf-draw-stroke {
-      animation: mf-draw-stroke 1.2s var(--ease-out-expo) both;
+      animation: mf-draw-stroke 1s var(--ease-out-expo) both;
       animation-timeline: view();
-      animation-range: entry 10% cover 34%;
+      animation-range: entry 8% cover 28%;
     }
   }
 
@@ -1028,19 +1037,19 @@
 /* ══ Feature Visuals Motion Design ══════════════════════════════════════ */
 @keyframes mf-scrubber-glide {
   0% {
-    left: 14%;
+    transform: translate3d(0, 0, 0);
   }
   50% {
-    left: 86%;
+    transform: translate3d(360%, 0, 0);
   }
   100% {
-    left: 14%;
+    transform: translate3d(0, 0, 0);
   }
 }
 
 @keyframes mf-data-flow {
   0% {
-    transform: translateX(-100%);
+    transform: translate3d(-100%, 0, 0);
     opacity: 0;
   }
   20% {
@@ -1050,28 +1059,28 @@
     opacity: 1;
   }
   100% {
-    transform: translateX(100%);
+    transform: translate3d(100%, 0, 0);
     opacity: 0;
   }
 }
 
 @keyframes mf-radar-pulse {
   0% {
-    transform: scale(0.65);
+    transform: scale3d(0.65, 0.65, 1);
     opacity: 0.85;
   }
   100% {
-    transform: scale(1.65);
+    transform: scale3d(1.65, 1.65, 1);
     opacity: 0;
   }
 }
 
 @keyframes mf-float-hud {
   0%, 100% {
-    transform: translateY(0px);
+    transform: translate3d(0, 0px, 0);
   }
   50% {
-    transform: translateY(-5px);
+    transform: translate3d(0, -6px, 0);
   }
 }
 
@@ -1088,22 +1097,24 @@
 
 @keyframes mf-audio-live {
   0% {
-    transform: scaleY(0.3);
+    transform: scaleY(0.25);
   }
   50% {
     transform: scaleY(1);
   }
   100% {
-    transform: scaleY(0.3);
+    transform: scaleY(0.25);
   }
 }
 
 .mf-animate-scrubber {
-  animation: mf-scrubber-glide 5s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  animation: mf-scrubber-glide 5s var(--ease-smooth) infinite;
+  will-change: transform;
 }
 
 .mf-animate-float-hud {
   animation: mf-float-hud 4.5s ease-in-out infinite;
+  will-change: transform;
 }
 
 .mf-animate-pulse-glow {
@@ -1111,7 +1122,8 @@
 }
 
 .mf-animate-radar {
-  animation: mf-radar-pulse 2.8s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  animation: mf-radar-pulse 2.8s var(--ease-out-expo) infinite;
+  will-change: transform, opacity;
 }
 
 .mf-live-waveform > * {
@@ -1122,7 +1134,7 @@
 
 @keyframes mf-beam-slide {
   0% {
-    transform: translateX(-100%);
+    transform: translate3d(-100%, 0, 0);
     opacity: 0;
   }
   30% {
@@ -1132,18 +1144,18 @@
     opacity: 1;
   }
   100% {
-    transform: translateX(100%);
+    transform: translate3d(100%, 0, 0);
     opacity: 0;
   }
 }
 
 @keyframes mf-active-line-glide {
   0%, 100% {
-    transform: translateY(0px);
+    transform: translate3d(0, 0px, 0);
     opacity: 0.7;
   }
   50% {
-    transform: translateY(48px);
+    transform: translate3d(0, 48px, 0);
     opacity: 1;
   }
 }
@@ -1151,39 +1163,43 @@
 @keyframes mf-subtle-pulse {
   0%, 100% {
     opacity: 0.92;
-    transform: scale(1);
+    transform: scale3d(1, 1, 1);
   }
   50% {
     opacity: 1;
-    transform: scale(1.03);
+    transform: scale3d(1.025, 1.025, 1);
   }
 }
 
 @keyframes mf-phone-ping {
   0%, 100% {
-    transform: scale(1);
+    transform: scale3d(1, 1, 1);
     opacity: 0.8;
   }
   50% {
-    transform: scale(1.15);
+    transform: scale3d(1.12, 1.12, 1);
     opacity: 1;
     filter: drop-shadow(0 0 6px rgba(255, 85, 0, 0.8));
   }
 }
 
 .mf-animate-active-line {
-  animation: mf-active-line-glide 6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  animation: mf-active-line-glide 6s var(--ease-smooth) infinite;
+  will-change: transform;
 }
 
 .mf-animate-beam {
-  animation: mf-beam-slide 3s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  animation: mf-beam-slide 3s var(--ease-smooth) infinite;
+  will-change: transform;
 }
 
 .mf-animate-phone-ping {
   animation: mf-phone-ping 2.4s ease-in-out infinite;
+  will-change: transform, opacity;
 }
 
 .mf-animate-subtle-pulse {
-  animation: mf-subtle-pulse 3s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  animation: mf-subtle-pulse 3s var(--ease-smooth) infinite;
+  will-change: transform, opacity;
 }
 

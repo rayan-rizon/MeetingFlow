@@ -58,7 +58,7 @@ public struct AudioModelSettingsView: View {
                         HStack(alignment: .top, spacing: 8) {
                             Image(systemName: "exclamationmark.triangle.fill")
                                 .font(.system(size: 11))
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(.brandOrange)
                                 .padding(.top, 1)
                             Text("Microphone access is denied. Meeting Flow cannot hear you until it is enabled in System Settings.")
                                 .font(.system(size: 11))
@@ -78,7 +78,7 @@ public struct AudioModelSettingsView: View {
                         .padding(10)
                         .background(
                             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(Color.orange.opacity(0.08))
+                                .fill(Color.brandOrange.opacity(0.08))
                         )
                     }
 
@@ -127,7 +127,7 @@ public struct AudioModelSettingsView: View {
                         HStack(alignment: .top, spacing: 8) {
                             Image(systemName: "exclamationmark.triangle.fill")
                                 .font(.system(size: 11))
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(.brandOrange)
                                 .padding(.top, 1)
 
                             VStack(alignment: .leading, spacing: 8) {
@@ -159,11 +159,11 @@ public struct AudioModelSettingsView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(
                             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(Color.orange.opacity(0.08))
+                                .fill(Color.brandOrange.opacity(0.08))
                         )
                         .overlay(
                             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .stroke(Color.orange.opacity(0.25), lineWidth: 1)
+                                .stroke(Color.brandOrange.opacity(0.25), lineWidth: 1)
                         )
                         .padding(.top, 8)
                         .transition(.opacity.combined(with: .move(edge: .top)))
@@ -173,7 +173,7 @@ public struct AudioModelSettingsView: View {
                     HStack(alignment: .top, spacing: 8) {
                         Image(systemName: "info.circle.fill")
                             .font(.system(size: 11))
-                            .foregroundStyle(.blue.opacity(0.8))
+                            .foregroundStyle(.statusInfo.opacity(0.8))
                             .padding(.top, 1)
                         Text("System audio captures the speaker's voice for accurate speaker detection. Requires Screen Recording permission.")
                             .font(.system(size: 11))
@@ -256,7 +256,7 @@ public struct AudioModelSettingsView: View {
                                 if let size = WhisperModelSize(rawValue: selectedWhisper) {
                                     HStack(spacing: 12) {
                                         Label(size.rawValue.hasSuffix(".en") ? "English optimized" : "Multilingual", systemImage: "character.bubble")
-                                            .foregroundStyle(.green)
+                                            .foregroundStyle(.statusSuccess)
                                             .help("Language coverage")
 
                                         Label(whisperPerformanceHint(for: size), systemImage: "bolt.fill")
@@ -276,10 +276,10 @@ public struct AudioModelSettingsView: View {
                                     HStack(spacing: 5) {
                                         Image(systemName: "checkmark.seal.fill")
                                             .font(.system(size: 10, weight: .bold))
-                                            .foregroundStyle(.green)
+                                            .foregroundStyle(.statusSuccess)
                                         Text("On-device · Ready")
                                             .font(.system(size: 10, weight: .semibold))
-                                            .foregroundStyle(.green)
+                                            .foregroundStyle(.statusSuccess)
                                     }
                                     .transition(.opacity)
                                 }
@@ -294,9 +294,9 @@ public struct AudioModelSettingsView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Primary Answer Model")
+                            Text("Answer Model")
                                 .font(.system(size: 13, weight: .semibold))
-                            Text("Used for substantive answers; DeepSeek handles the primary coaching path.")
+                            Text("Used for detailed coaching answers.")
                                 .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
                         }
@@ -314,18 +314,13 @@ public struct AudioModelSettingsView: View {
 
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(spacing: 8) {
-                            modelPill(title: "Speed", value: speedHint(for: activeGeminiModel), color: .blue)
-                            modelPill(title: "Quality", value: qualityHint(for: activeGeminiModel), color: .green)
+                            modelPill(title: "Speed", value: speedHint(for: activeGeminiModel), color: .statusInfo)
+                            modelPill(title: "Quality", value: qualityHint(for: activeGeminiModel), color: .statusSuccess)
                         }
 
                         Text(activeGeminiModel.useCaseHint)
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(.primary.opacity(0.9))
-
-                        Text("Tip: DeepSeek is the default balance of speed and answer quality. Use Flash Lite for the lowest latency or Flash for longer reasoning.")
-                            .font(.system(size: 10))
-                            .foregroundStyle(.secondary)
-                            .lineSpacing(2)
                     }
                     .padding(.horizontal, 10)
                     .padding(.vertical, 10)
@@ -456,17 +451,17 @@ public struct AudioModelSettingsView: View {
     }
 
     private var microphoneAccent: Color {
-        guard microphoneGranted else { return .orange }
-        return sttService.isListening ? .green : .blue
+        guard microphoneGranted else { return .brandOrange }
+        return sttService.isListening ? .statusSuccess : .statusInfo
     }
 
     // MARK: - System Audio Presentation
 
     private var systemAudioAccent: Color {
         switch systemAudioStatus.state {
-        case .active:                     return .green
+        case .active:                     return .statusSuccess
         case .starting:                   return .brandOrange
-        case .permissionRequired, .failed: return .orange
+        case .permissionRequired, .failed: return .brandOrange
         case .idle:                       return enableSystemAudio ? .brandOrange : .secondary
         case .disabled:                   return .secondary
         }
@@ -552,9 +547,9 @@ public struct AudioModelSettingsView: View {
 
     private var adaptiveRoutingDescription: String {
         if activeGeminiModel == .deepSeekV4Flash {
-            return "DeepSeek stays selected while OpenRouter handles provider-level latency routing."
+            return "Provider routing stays automatic."
         }
-        return "May choose Flash Lite for simple prompts, poor networks, or sustained latency."
+        return "May switch to a faster model when needed."
     }
 
     private func isModelSelectable(_ model: GeminiModel) -> Bool {
@@ -615,28 +610,21 @@ public struct AudioModelSettingsView: View {
 
 /// What the selected transcription engine costs, and what that buys.
 ///
-/// Speech-to-text dominates the credit model — a two-lane cloud meeting spends
-/// roughly fifteen credits a minute before a single AI answer is generated,
-/// while the on-device engines spend none. Presenting engine choice as a pure
-/// accuracy tradeoff hid the largest number in the product, so price, accuracy,
-/// latency and privacy are shown together and a concrete "what will an hour
-/// cost me" figure is spelled out.
+/// Speech-to-text dominates the credit model, while on-device engines spend
+/// none. Keep the key trade-offs visible without making users calculate a
+/// meeting total before they can choose an engine.
 struct EngineCostDisclosure: View {
     let engine: TranscriptionEngine
-
-    /// A typical meeting runs the microphone and the other party's audio.
-    private let typicalLanes = 2
-    private var hourlyCredits: Double { engine.estimatedCredits(minutes: 60, lanes: typicalLanes) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Image(systemName: engine.runsOnDevice ? "lock.laptopcomputer" : "cloud")
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(engine.runsOnDevice ? Color.green : Color.brandOrange)
+                    .foregroundStyle(engine.runsOnDevice ? Color.statusSuccess : Color.brandOrange)
                 Text(engine.costSummary)
                     .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(engine.runsOnDevice ? Color.green : Color.primary)
+                    .foregroundStyle(engine.runsOnDevice ? Color.statusSuccess : Color.primary)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
@@ -645,27 +633,11 @@ struct EngineCostDisclosure: View {
                 attribute("Speed", engine.latencyLabel, "bolt.fill")
                 attribute(
                     "Audio",
-                    engine.runsOnDevice ? "Stays on this Mac" : "Sent to provider",
+                    engine.runsOnDevice ? "On this Mac" : "Cloud processing",
                     engine.runsOnDevice ? "lock.fill" : "arrow.up.forward.app"
                 )
             }
 
-            if hourlyCredits > 0 {
-                Text(
-                    String(
-                        format: "A one-hour meeting with both audio lanes on costs about %.0f credits. Lanes nobody is speaking into disconnect automatically, so a real meeting usually lands below this.",
-                        hourlyCredits
-                    )
-                )
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            } else {
-                Text("No credits are spent on transcription. AI answers, screen analysis and reports are still billed.")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)

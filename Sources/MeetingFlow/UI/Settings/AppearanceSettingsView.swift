@@ -33,7 +33,7 @@ public struct AppearanceSettingsView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Show / Hide Overlay")
                                 .font(.system(size: 13, weight: .medium))
-                            Text("macOS lets several apps claim the same global shortcut, and every one of them receives it. If pressing this also triggers another app, choose a different combination.")
+                            Text("If another app uses this shortcut, choose a different one.")
                                 .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -66,7 +66,7 @@ public struct AppearanceSettingsView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Glance Mode")
                                 .font(.system(size: 13, weight: .medium))
-                            Text("Show answers as a few key points instead of full prose. Easier to read while you are the one speaking; the full text is one tap away.")
+                            Text("Show short key points instead of full answers.")
                                 .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -79,9 +79,9 @@ public struct AppearanceSettingsView: View {
 
                     HStack(alignment: .top) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Play a Sound When an Answer Is Ready")
+                            Text("Answer Ready Sound")
                                 .font(.system(size: 13, weight: .medium))
-                            Text("Only while the overlay is hidden. Off by default — the sound plays through your output device, which is not always headphones.")
+                            Text("Plays only when the overlay is hidden.")
                                 .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)

@@ -56,7 +56,7 @@ public struct MobileSyncView: View {
                                 
                                 HStack(spacing: 8) {
                                     Circle()
-                                        .fill(server.connectedDevices > 0 ? Color.green : Color.secondary.opacity(0.4))
+                                        .fill(server.connectedDevices > 0 ? Color.statusSuccess : Color.secondary.opacity(0.4))
                                         .frame(width: 6, height: 6)
                                     Text(server.connectedDevices == 0 ? "No devices connected" : "\(server.connectedDevices) connected")
                                         .font(.system(size: 11, weight: .medium))

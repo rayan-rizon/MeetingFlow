@@ -4,12 +4,12 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <!-- ═══ Background & Surface ═══ -->
-    <SolidColorBrush x:Key="AppBackground" Color="#FF0D0F14"/>
-    <SolidColorBrush x:Key="OverlayBackground" Color="#E6181A20"/>
-    <SolidColorBrush x:Key="CardBackground" Color="#80262833"/>
-    <SolidColorBrush x:Key="CardBackgroundElevated" Color="#CC2A2D35"/>
-    <SolidColorBrush x:Key="SidebarBackground" Color="#FF12141A"/>
-    <SolidColorBrush x:Key="SettingsBackground" Color="#FF0F1117"/>
+    <SolidColorBrush x:Key="AppBackground" Color="#FF07070A"/>
+    <SolidColorBrush x:Key="OverlayBackground" Color="#E6131318"/>
+    <SolidColorBrush x:Key="CardBackground" Color="#CC0D0D11"/>
+    <SolidColorBrush x:Key="CardBackgroundElevated" Color="#F21A1A21"/>
+    <SolidColorBrush x:Key="SidebarBackground" Color="#FF050507"/>
+    <SolidColorBrush x:Key="SettingsBackground" Color="#FF07070A"/>
 
     <!-- ═══ Borders & Strokes ═══ -->
     <!-- macOS adaptiveStroke = white@0.12 → #1FFFFFFF -->
@@ -19,28 +19,28 @@
     <SolidColorBrush x:Key="DividerLine" Color="#1AFFFFFF"/>
 
     <!-- ═══ Text ═══ -->
-    <SolidColorBrush x:Key="TextPrimary" Color="#F0F0F0"/>
-    <SolidColorBrush x:Key="TextSecondary" Color="#99FFFFFF"/>
-    <SolidColorBrush x:Key="TextDimmed" Color="#66FFFFFF"/>
+    <SolidColorBrush x:Key="TextPrimary" Color="#FFF5F5F7"/>
+    <SolidColorBrush x:Key="TextSecondary" Color="#FFA5A5B0"/>
+    <SolidColorBrush x:Key="TextDimmed" Color="#FF74747F"/>
     <SolidColorBrush x:Key="TextOnAccent" Color="#FFFFFF"/>
 
     <!-- ═══ Accent Colors ═══ -->
-    <SolidColorBrush x:Key="AccentOrange" Color="#F6A50D"/>
-    <SolidColorBrush x:Key="AccentGreen" Color="#62CF91"/>
-    <SolidColorBrush x:Key="AccentBlue" Color="#5B9BFF"/>
-    <SolidColorBrush x:Key="AccentRed" Color="#FF5F56"/>
-    <SolidColorBrush x:Key="AccentAmber" Color="#F6A50D"/>
-    <SolidColorBrush x:Key="AccentIndigo" Color="#6366F1"/>
-    <SolidColorBrush x:Key="AccentPurple" Color="#A855F7"/>
-    <SolidColorBrush x:Key="AccentTeal" Color="#2DD4BF"/>
+    <SolidColorBrush x:Key="AccentOrange" Color="#FFFF5500"/>
+    <SolidColorBrush x:Key="AccentGreen" Color="#FF34D399"/>
+    <SolidColorBrush x:Key="AccentBlue" Color="#FF7DD3FC"/>
+    <SolidColorBrush x:Key="AccentRed" Color="#FFF87171"/>
+    <SolidColorBrush x:Key="AccentAmber" Color="#FFFBBF24"/>
+    <SolidColorBrush x:Key="AccentIndigo" Color="#FF7DD3FC"/>
+    <SolidColorBrush x:Key="AccentPurple" Color="#FFFF9D5C"/>
+    <SolidColorBrush x:Key="AccentTeal" Color="#FF7DD3FC"/>
 
     <!-- ═══ Speaker Colors ═══ -->
-    <SolidColorBrush x:Key="SpeakerBubble" Color="#332979FF"/>
-    <SolidColorBrush x:Key="SpeakerText" Color="#5B9BFF"/>
-    <SolidColorBrush x:Key="CandidateBubble" Color="#3362CF91"/>
-    <SolidColorBrush x:Key="CandidateText" Color="#62CF91"/>
-    <SolidColorBrush x:Key="AIBubble" Color="#33F6A50D"/>
-    <SolidColorBrush x:Key="AIText" Color="#F6A50D"/>
+    <SolidColorBrush x:Key="SpeakerBubble" Color="#1F7DD3FC"/>
+    <SolidColorBrush x:Key="SpeakerText" Color="#FF7DD3FC"/>
+    <SolidColorBrush x:Key="CandidateBubble" Color="#1F34D399"/>
+    <SolidColorBrush x:Key="CandidateText" Color="#FF34D399"/>
+    <SolidColorBrush x:Key="AIBubble" Color="#1FFF5500"/>
+    <SolidColorBrush x:Key="AIText" Color="#FFFF5500"/>
 
     <!-- ═══ Interactive States ═══ -->
     <SolidColorBrush x:Key="HoverBackground" Color="#15FFFFFF"/>
@@ -48,13 +48,13 @@
     <SolidColorBrush x:Key="SelectedBackground" Color="#25FFFFFF"/>
 
     <!-- ═══ Status Colors ═══ -->
-    <SolidColorBrush x:Key="StatusSuccess" Color="#22C55E"/>
-    <SolidColorBrush x:Key="StatusWarning" Color="#F6A50D"/>
-    <SolidColorBrush x:Key="StatusError" Color="#EF4444"/>
-    <SolidColorBrush x:Key="StatusInfo" Color="#3B82F6"/>
+    <SolidColorBrush x:Key="StatusSuccess" Color="#FF34D399"/>
+    <SolidColorBrush x:Key="StatusWarning" Color="#FFFBBF24"/>
+    <SolidColorBrush x:Key="StatusError" Color="#FFF87171"/>
+    <SolidColorBrush x:Key="StatusInfo" Color="#FF7DD3FC"/>
 
     <!-- ═══ Code Panel ═══ -->
-    <SolidColorBrush x:Key="CodeBackground" Color="#FF1A1B26"/>
+    <SolidColorBrush x:Key="CodeBackground" Color="#FF131318"/>
     <SolidColorBrush x:Key="CodeBorder" Color="#33FFFFFF"/>
 
     <!-- ═══ Corner Radii ═══ -->

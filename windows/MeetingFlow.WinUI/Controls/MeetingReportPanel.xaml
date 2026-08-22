@@ -9,14 +9,14 @@
     <UserControl.Resources>
         <SolidColorBrush x:Key="ReportCardBg" Color="#40000000"/>
         <SolidColorBrush x:Key="ReportBorder" Color="#1FFFFFFF"/>
-        <SolidColorBrush x:Key="TextPrimary" Color="#F0F0F0"/>
+        <SolidColorBrush x:Key="TextPrimary" Color="#F5F5F7"/>
         <SolidColorBrush x:Key="TextSecondary" Color="#B3FFFFFF"/>
         <SolidColorBrush x:Key="TextDimmed" Color="#80FFFFFF"/>
-        <SolidColorBrush x:Key="AccentBlue" Color="#5B9BFF"/>
-        <SolidColorBrush x:Key="AccentPurple" Color="#7C3AED"/>
-        <SolidColorBrush x:Key="AccentOrange" Color="#F6A50D"/>
-        <SolidColorBrush x:Key="AccentGreen" Color="#10B981"/>
-        <SolidColorBrush x:Key="AccentTeal" Color="#14B8A6"/>
+        <SolidColorBrush x:Key="AccentBlue" Color="#7DD3FC"/>
+        <SolidColorBrush x:Key="AccentPurple" Color="#FF9D5C"/>
+        <SolidColorBrush x:Key="AccentOrange" Color="#FF5500"/>
+        <SolidColorBrush x:Key="AccentGreen" Color="#34D399"/>
+        <SolidColorBrush x:Key="AccentTeal" Color="#7DD3FC"/>
         <CornerRadius x:Key="CardRadius">14</CornerRadius>
         <CornerRadius x:Key="SmallRadius">8</CornerRadius>
         <CornerRadius x:Key="PillRadius">20</CornerRadius>
@@ -50,8 +50,8 @@
                               FontSize="11" FontWeight="Bold">
                         <FontIcon.Foreground>
                             <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                <GradientStop Color="#5B9BFF" Offset="0"/>
-                                <GradientStop Color="#7C3AED" Offset="1"/>
+                                <GradientStop Color="#7DD3FC" Offset="0"/>
+                                <GradientStop Color="#FF9D5C" Offset="1"/>
                             </LinearGradientBrush>
                         </FontIcon.Foreground>
                     </FontIcon>
@@ -149,7 +149,7 @@
                                 <SolidColorBrush Color="#0A4080FF"/>
                             </Border.Background>
                             <Border.BorderBrush>
-                                <SolidColorBrush Color="#5B9BFF" Opacity="0.2"/>
+                                <SolidColorBrush Color="#7DD3FC" Opacity="0.2"/>
                             </Border.BorderBrush>
                             <StackPanel Spacing="4" HorizontalAlignment="Center">
                                 <FontIcon FontFamily="Segoe Fluent Icons"
@@ -180,7 +180,7 @@
                                 <SolidColorBrush Color="#0AF6A50D"/>
                             </Border.Background>
                             <Border.BorderBrush>
-                                <SolidColorBrush Color="#F6A50D" Opacity="0.2"/>
+                                <SolidColorBrush Color="#FF5500" Opacity="0.2"/>
                             </Border.BorderBrush>
                             <StackPanel Spacing="4" HorizontalAlignment="Center">
                                 <FontIcon FontFamily="Segoe Fluent Icons"
@@ -211,7 +211,7 @@
                                 <SolidColorBrush Color="#0A14B8A6"/>
                             </Border.Background>
                             <Border.BorderBrush>
-                                <SolidColorBrush Color="#14B8A6" Opacity="0.2"/>
+                                <SolidColorBrush Color="#7DD3FC" Opacity="0.2"/>
                             </Border.BorderBrush>
                             <StackPanel Spacing="4" HorizontalAlignment="Center">
                                 <FontIcon FontFamily="Segoe Fluent Icons"
@@ -384,7 +384,7 @@
                                     CornerRadius="10" Padding="8,3"
                                     BorderThickness="0">
                                 <Button.Background>
-                                    <SolidColorBrush Color="#7C3AED" Opacity="0.12"/>
+                                    <SolidColorBrush Color="#FF9D5C" Opacity="0.12"/>
                                 </Button.Background>
                                 <StackPanel Orientation="Horizontal" Spacing="4">
                                     <FontIcon FontFamily="Segoe Fluent Icons"
@@ -417,7 +417,7 @@
                                 CornerRadius="{StaticResource SmallRadius}"
                                 Padding="12,10" Opacity="0.4">
                             <Border.Background>
-                                <SolidColorBrush Color="#7C3AED" Opacity="0.06"/>
+                                <SolidColorBrush Color="#FF9D5C" Opacity="0.06"/>
                             </Border.Background>
                             <StackPanel Spacing="6">
                                 <Border Height="10" CornerRadius="4">
@@ -458,10 +458,10 @@
                                 CornerRadius="{StaticResource SmallRadius}"
                                 BorderThickness="1" Padding="12">
                             <Border.Background>
-                                <SolidColorBrush Color="#7C3AED" Opacity="0.08"/>
+                                <SolidColorBrush Color="#FF9D5C" Opacity="0.08"/>
                             </Border.Background>
                             <Border.BorderBrush>
-                                <SolidColorBrush Color="#7C3AED" Opacity="0.15"/>
+                                <SolidColorBrush Color="#FF9D5C" Opacity="0.15"/>
                             </Border.BorderBrush>
                             <StackPanel x:Name="InsightsBulletsPanel" Spacing="6"/>
                         </Border>

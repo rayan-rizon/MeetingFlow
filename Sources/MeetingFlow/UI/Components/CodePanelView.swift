@@ -497,7 +497,7 @@ struct CodePanelView: View {
                             .font(.system(size: 10, weight: .semibold, design: .rounded))
                             .padding(.horizontal, 10)
                             .padding(.vertical, 5)
-                            .background(Color.cyan.opacity(0.15))
+                            .background(Color.statusInfo.opacity(0.15))
                             .clipShape(Capsule())
                         }
                         .buttonStyle(.plain)
@@ -571,11 +571,11 @@ struct CodePanelView: View {
         VStack(spacing: 14) {
             ZStack {
                 Circle()
-                    .fill(Color.cyan.opacity(0.12))
+                    .fill(Color.statusInfo.opacity(0.12))
                     .frame(width: 52, height: 52)
                 Image(systemName: "camera.viewfinder")
                     .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(.cyan)
+                    .foregroundStyle(.statusInfo)
                     .symbolEffect(.pulse, isActive: true)
             }
 
@@ -599,11 +599,11 @@ struct CodePanelView: View {
             } else {
                 ZStack {
                     Circle()
-                        .fill(Color.cyan.opacity(0.12))
+                        .fill(Color.statusInfo.opacity(0.12))
                         .frame(width: 52, height: 52)
                     Image(systemName: "sparkle.magnifyingglass")
                         .font(.system(size: 22, weight: .semibold))
-                        .foregroundStyle(.cyan)
+                        .foregroundStyle(.statusInfo)
                 }
             }
 
@@ -621,7 +621,7 @@ struct CodePanelView: View {
         VStack(spacing: 12) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(.system(size: 24))
-                .foregroundStyle(.red.opacity(0.8))
+                .foregroundStyle(.statusDanger.opacity(0.8))
             
             Text("Analysis Failed")
                 .font(.system(size: 13, weight: .semibold, design: .rounded))
@@ -709,7 +709,7 @@ struct CodePanelView: View {
 
                     Text(result.constraints)
                         .font(.system(size: 12, weight: .regular, design: .monospaced))
-                        .foregroundStyle(.yellow.opacity(0.8))
+                        .foregroundStyle(.brandOrangeSoft.opacity(0.8))
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -799,7 +799,7 @@ struct CodePanelView: View {
     ///
     /// The tick is what makes a run of small grey capitals scan as structure
     /// rather than as more body text.
-    private func sectionLabel(_ title: String, accent: Color = .cyan) -> some View {
+    private func sectionLabel(_ title: String, accent: Color = .statusInfo) -> some View {
         HStack(spacing: 6) {
             Capsule()
                 .fill(accent.opacity(0.8))
@@ -846,7 +846,7 @@ struct CodePanelView: View {
                 Text(copied.wrappedValue ? "Copied" : "Copy")
                     .font(.system(size: 9, weight: .medium))
             }
-            .foregroundStyle(copied.wrappedValue ? .green : .secondary)
+            .foregroundStyle(copied.wrappedValue ? .statusSuccess : .secondary)
             .padding(.horizontal, 6)
             .padding(.vertical, 3)
             .background(Color.primary.opacity(0.06))
@@ -917,9 +917,9 @@ private struct ScanningThumbnail: View {
                     LinearGradient(
                         colors: [
                             .clear,
-                            Color.cyan.opacity(0.18),
-                            Color.cyan.opacity(0.55),
-                            Color.cyan.opacity(0.18),
+                            Color.statusInfo.opacity(0.18),
+                            Color.statusInfo.opacity(0.55),
+                            Color.statusInfo.opacity(0.18),
                             .clear,
                         ],
                         startPoint: .top,
@@ -933,7 +933,7 @@ private struct ScanningThumbnail: View {
             .clipShape(RoundedRectangle(cornerRadius: 10))
             .overlay(
                 RoundedRectangle(cornerRadius: 10)
-                    .strokeBorder(Color.cyan.opacity(0.35), lineWidth: 1)
+                    .strokeBorder(Color.statusInfo.opacity(0.35), lineWidth: 1)
             )
             .shadow(color: .black.opacity(0.2), radius: 10, y: 4)
             .onAppear {
@@ -1078,17 +1078,17 @@ struct ScreenContextBadge: View {
     var body: some View {
         HStack(spacing: 4) {
             Circle()
-                .fill(Color.green)
+                .fill(Color.statusSuccess)
                 .frame(width: 5, height: 5)
-                .shadow(color: .green.opacity(0.5), radius: 2)
+                .shadow(color: .statusSuccess.opacity(0.5), radius: 2)
 
             Text("Screen")
                 .font(.system(size: 9, weight: .bold, design: .rounded))
-                .foregroundStyle(.green.opacity(0.8))
+                .foregroundStyle(.statusSuccess.opacity(0.8))
         }
         .padding(.horizontal, 6)
         .padding(.vertical, 3)
-        .background(Color.green.opacity(isHovered ? 0.15 : 0.08))
+        .background(Color.statusSuccess.opacity(isHovered ? 0.15 : 0.08))
         .clipShape(Capsule())
         .help(context)
         .onHover { isHovered = $0 }

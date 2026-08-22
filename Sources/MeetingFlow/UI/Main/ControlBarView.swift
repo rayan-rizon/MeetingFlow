@@ -46,10 +46,10 @@ struct ControlBarView: View {
             // pill can carry the answer-ready cue on its own.
             if sttService.isListening {
                 Circle()
-                    .fill(liveAssist.hasUnseenAnswer ? Color.brandOrange : Color.red)
+                    .fill(liveAssist.hasUnseenAnswer ? Color.brandOrange : Color.statusDanger)
                     .frame(width: 6, height: 6)
                     .shadow(
-                        color: (liveAssist.hasUnseenAnswer ? Color.brandOrange : Color.red).opacity(0.8),
+                        color: (liveAssist.hasUnseenAnswer ? Color.brandOrange : Color.statusDanger).opacity(0.8),
                         radius: 3
                     )
                     .symbolEffect(.pulse, isActive: true)
@@ -71,7 +71,7 @@ struct ControlBarView: View {
                         .font(.system(size: 8, weight: .black))
                         .foregroundStyle(.white)
                         .frame(width: 18, height: 18)
-                        .background(Circle().fill(Color.red))
+                        .background(Circle().fill(Color.destructiveAction))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -218,13 +218,13 @@ struct ControlBarView: View {
                         .padding(.vertical, 7)
                         .background(
                             ZStack {
-                                Capsule().fill(sttService.isListening ? Color.red : Color.brandOrange)
+                                Capsule().fill(sttService.isListening ? Color.destructiveAction : Color.brandOrange)
                                 Capsule()
                                     .stroke(Color.white.opacity(0.15), lineWidth: 0.5)
                             }
                         )
                         .foregroundColor(.white)
-                        .shadow(color: (sttService.isListening ? Color.red : Color.brandOrange).opacity(0.35), 
+                        .shadow(color: (sttService.isListening ? Color.destructiveAction : Color.brandOrange).opacity(0.5),
                                 radius: isHoveringStart ? 7 : 4,
                                 y: isHoveringStart ? 3 : 2)
                         .scaleEffect(isHoveringStart ? 1.015 : 1.0)
@@ -749,7 +749,7 @@ struct ControlBarProfilePopover: View {
             HStack(spacing: 8) {
                 Image(systemName: profile.id == profileManager.activeProfile.id ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 12))
-                    .foregroundStyle(profile.id == profileManager.activeProfile.id ? .blue : .secondary)
+                    .foregroundStyle(profile.id == profileManager.activeProfile.id ? .statusInfo : .secondary)
                     .frame(width: 16, alignment: .center)
                 Text(profile.profileName)
                     .font(.system(size: 13, weight: profile.id == profileManager.activeProfile.id ? .semibold : .medium))
@@ -760,7 +760,7 @@ struct ControlBarProfilePopover: View {
             .foregroundColor(profile.id == profileManager.activeProfile.id ? .primary : .secondary)
             .background(
                 RoundedRectangle(cornerRadius: 6)
-                    .fill(profile.id == profileManager.activeProfile.id ? Color.blue.opacity(0.08) : Color.clear)
+                    .fill(profile.id == profileManager.activeProfile.id ? Color.statusInfo.opacity(0.08) : Color.clear)
             )
             .contentShape(Rectangle())
         }
@@ -825,12 +825,12 @@ struct ControlBarSettingsPopover: View {
                                 .multilineTextAlignment(.leading)
                             Spacer(minLength: 0)
                         }
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(.brandOrange)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 5)
                         .background(
                             RoundedRectangle(cornerRadius: 6)
-                                .fill(Color.orange.opacity(0.12))
+                                .fill(Color.brandOrange.opacity(0.12))
                         )
                         .contentShape(Rectangle())
                     }
@@ -872,7 +872,7 @@ struct ControlBarSettingsPopover: View {
                             .lineLimit(1)
                             .padding(.leading, 10)
                     }
-                    actionRow(title: "Sign Out", icon: "rectangle.portrait.and.arrow.right", color: .red) {
+                    actionRow(title: "Sign Out", icon: "rectangle.portrait.and.arrow.right", color: .statusDanger) {
                         Task { await SupabaseService.shared.signOut() }
                     }
                 }
@@ -943,7 +943,7 @@ struct SettingsActionRow: View {
             .foregroundColor(isHovered ? .white : (color == .primary ? .primary : color))
             .background(
                 RoundedRectangle(cornerRadius: 6)
-                    .fill(isHovered ? Color.blue.opacity(0.9) : Color.clear)
+                    .fill(isHovered ? Color.statusInfo.opacity(0.9) : Color.clear)
             )
             .contentShape(Rectangle())
         }

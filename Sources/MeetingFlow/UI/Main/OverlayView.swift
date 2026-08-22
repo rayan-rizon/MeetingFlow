@@ -133,7 +133,7 @@ struct OverlayView: View {
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 4)
-                                .background(Capsule().fill(Color.blue.opacity(0.7)))
+                                .background(Capsule().fill(Color.statusInfo.opacity(0.7)))
                         }
                         .buttonStyle(.plain)
                     }
@@ -161,7 +161,7 @@ struct OverlayView: View {
                     HStack(spacing: 8) {
                         Image(systemName: "exclamationmark.circle.fill")
                             .font(.system(size: 11))
-                            .foregroundStyle(.red)
+                            .foregroundStyle(.statusDanger)
                         Text(errorMsg)
                             .font(.system(size: 10, weight: .medium))
                             .foregroundStyle(.primary)
@@ -173,10 +173,10 @@ struct OverlayView: View {
                             }
                             .buttonStyle(.plain)
                             .font(.system(size: 10, weight: .bold, design: .rounded))
-                            .foregroundStyle(.blue)
+                            .foregroundStyle(.statusInfo)
                             .padding(.horizontal, 7)
                             .padding(.vertical, 4)
-                            .background(Color.blue.opacity(0.12), in: Capsule())
+                            .background(Color.statusInfo.opacity(0.12), in: Capsule())
                             .accessibilityLabel("Retry AI response")
                         }
                         Button {
@@ -195,11 +195,11 @@ struct OverlayView: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 7)
                     .frame(maxWidth: .infinity)
-                    .background(Color.red.opacity(0.10))
+                    .background(Color.statusDanger.opacity(0.10))
                     .overlay(
                         Rectangle()
                             .frame(height: 1)
-                            .foregroundStyle(Color.red.opacity(0.25)),
+                            .foregroundStyle(Color.statusDanger.opacity(0.25)),
                         alignment: .top
                     )
                     .transition(.move(edge: .top).combined(with: .opacity))
@@ -388,10 +388,10 @@ struct OverlayView: View {
                     Text("Muted")
                         .font(.system(size: 10, weight: .semibold, design: .rounded))
                 }
-                .foregroundStyle(.orange)
+                .foregroundStyle(.brandOrange)
                 .padding(.horizontal, 7)
                 .padding(.vertical, 3)
-                .background(Color.orange.opacity(0.12), in: Capsule())
+                .background(Color.brandOrange.opacity(0.12), in: Capsule())
                 .transition(.opacity.combined(with: .scale))
                 .help("Your microphone is muted at the system level — the answer panel is showing full detail.")
             }
@@ -400,7 +400,7 @@ struct OverlayView: View {
 
             HStack(spacing: 8) {
                 TranscriptActionButton(icon: isFocusMode ? "eye.fill" : "eye",
-                                     color: isFocusMode ? .blue : .secondary,
+                                     color: isFocusMode ? .statusInfo : .secondary,
                                      tooltip: "Focus Mode (Enlarge text)",
                                      isActive: isFocusMode,
                                      action: {
@@ -410,7 +410,7 @@ struct OverlayView: View {
                                      })
 
                 TranscriptActionButton(icon: isGlanceMode ? "list.bullet.rectangle.fill" : "list.bullet.rectangle",
-                                     color: isGlanceMode ? .blue : .secondary,
+                                     color: isGlanceMode ? .statusInfo : .secondary,
                                      tooltip: "Glance Mode (key points instead of full prose)",
                                      isActive: isGlanceMode,
                                      action: {
@@ -420,7 +420,7 @@ struct OverlayView: View {
                                      })
 
                 TranscriptActionButton(icon: "magnifyingglass",
-                                     color: isSearching ? .blue : .secondary,
+                                     color: isSearching ? .statusInfo : .secondary,
                                      tooltip: "Search transcript",
                                      isActive: false, // User requested to skip active state for search
                                      action: {
@@ -431,7 +431,7 @@ struct OverlayView: View {
                                      })
 
                 TranscriptActionButton(icon: clearConfirm ? "trash.fill" : "trash",
-                                     color: clearConfirm ? .red : .secondary,
+                                     color: clearConfirm ? .statusDanger : .secondary,
                                      tooltip: "Clear transcript",
                                      isActive: false,
                                      action: { clearTranscript() })
@@ -439,7 +439,7 @@ struct OverlayView: View {
                 .disabled(!hasTranscriptContent)
 
                 TranscriptActionButton(icon: copyConfirm ? "checkmark" : "doc.on.doc",
-                                     color: copyConfirm ? .green : .secondary,
+                                     color: copyConfirm ? .statusSuccess : .secondary,
                                      tooltip: "Copy response",
                                      isActive: copyConfirm,
                                      action: { copyResponse() })
@@ -451,7 +451,7 @@ struct OverlayView: View {
 
                     TranscriptActionButton(
                         icon: isBusy ? "camera.fill" : "camera",
-                        color: isBusy ? .cyan : (meetingReady ? .secondary : .secondary),
+                        color: isBusy ? .statusInfo : (meetingReady ? .secondary : .secondary),
                         tooltip: meetingReady
                             ? (captureVM.selectedTarget == nil
                                 ? "Choose a window to capture (⌥⌘S)"
@@ -587,7 +587,7 @@ struct OverlayView: View {
             if responseManager.isGenerating {
                 Image(systemName: "brain.fill")
                     .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.blue)
+                    .foregroundStyle(.statusInfo)
                 Text("Generating response")
                     .font(.system(size: 11, weight: .medium, design: .rounded))
                     .foregroundStyle(.primary)
@@ -595,7 +595,7 @@ struct OverlayView: View {
                 if sttService.isSystemAudioServiceRunning {
                     Image(systemName: "ear.fill")
                         .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.green)
+                        .foregroundStyle(.statusSuccess)
                     Text("Listening to meeting")
                         .font(.system(size: 11, weight: .medium, design: .rounded))
                         .foregroundStyle(.primary)
@@ -620,7 +620,7 @@ struct OverlayView: View {
                             Image(systemName: "arrow.up.forward.square")
                                 .font(.system(size: 9, weight: .bold))
                         }
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(.brandOrange)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -628,7 +628,7 @@ struct OverlayView: View {
                 } else {
                     Image(systemName: "mic.fill")
                         .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.green)
+                        .foregroundStyle(.statusSuccess)
                     Text("Microphone only — speaker capture off")
                         .font(.system(size: 11, weight: .medium, design: .rounded))
                         .foregroundStyle(.primary)
@@ -636,7 +636,7 @@ struct OverlayView: View {
             } else if !responseManager.isOnline {
                 Image(systemName: "wifi.slash")
                     .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.statusDanger)
                 Text("Offline")
                     .font(.system(size: 11, weight: .medium, design: .rounded))
                     .foregroundStyle(.primary)
@@ -668,7 +668,7 @@ struct OverlayView: View {
             HStack(spacing: 6) {
                 Image(systemName: "sparkles")
                     .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(.blue)
+                    .foregroundStyle(.statusInfo)
                 Text("AI RESPONSE")
                     .font(.system(size: 10, weight: .bold, design: .rounded))
                     .foregroundStyle(.secondary.opacity(0.9))
@@ -830,7 +830,7 @@ struct OverlayView: View {
             )
             .overlay(
                 RoundedRectangle(cornerRadius: isExpanded ? 14 : 10, style: .continuous)
-                    .stroke(Color.blue.opacity(isExpanded ? 0.25 : 0.1), lineWidth: isExpanded ? 1 : 0.5)
+                    .stroke(Color.statusInfo.opacity(isExpanded ? 0.25 : 0.1), lineWidth: isExpanded ? 1 : 0.5)
             )
             .padding(.bottom, 6)
         }
@@ -924,12 +924,12 @@ struct OverlayView: View {
                             RoundedRectangle(cornerRadius: 10, style: .continuous)
                                 .fill(.ultraThinMaterial)
                             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(Color.orange.opacity(0.06))
+                                .fill(Color.brandOrange.opacity(0.06))
                         }
                         .overlay(
                             RoundedRectangle(cornerRadius: 10, style: .continuous)
                                 .stroke(
-                                    LinearGradient(colors: [Color.orange.opacity(0.2), Color.clear], startPoint: .topLeading, endPoint: .bottomTrailing),
+                                    LinearGradient(colors: [Color.brandOrange.opacity(0.2), Color.clear], startPoint: .topLeading, endPoint: .bottomTrailing),
                                     lineWidth: 0.5
                                 )
                         )
@@ -951,7 +951,7 @@ struct OverlayView: View {
                 HStack(spacing: 6) {
                     Image(systemName: "ear")
                         .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(.purple)
+                        .foregroundStyle(.brandOrangeSoft)
                     Text(silenceCoachHeading)
                         .font(.system(size: 10, weight: .bold, design: .rounded))
                         .foregroundStyle(.secondary.opacity(0.9))
@@ -966,7 +966,7 @@ struct OverlayView: View {
                         ProgressView()
                             .controlSize(.mini)
                             .scaleEffect(0.7)
-                            .tint(.purple)
+                            .tint(.brandOrangeSoft)
                         Text("Finding suggestions…")
                             .font(.system(size: 11, weight: .medium, design: .rounded))
                             .foregroundStyle(.secondary)
@@ -1000,7 +1000,7 @@ struct OverlayView: View {
                                                         colors: [
                                                             .white.opacity(colorScheme == .light ? 0.4 : 0.2),
                                                             .clear,
-                                                            .purple.opacity(0.2)
+                                                            .brandOrangeSoft.opacity(0.2)
                                                         ],
                                                         startPoint: .topLeading,
                                                         endPoint: .bottomTrailing
@@ -1011,7 +1011,7 @@ struct OverlayView: View {
                                             // Subtle color border
                                             Capsule()
                                                 .strokeBorder(
-                                                    Color.purple.opacity(colorScheme == .light ? 0.15 : 0.1),
+                                                    Color.brandOrangeSoft.opacity(colorScheme == .light ? 0.15 : 0.1),
                                                     lineWidth: 0.4
                                                 )
                                         }
@@ -1032,7 +1032,7 @@ struct OverlayView: View {
                     
                     // Very faint organic purple tint (almost gray/neutral)
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(Color.purple.opacity(colorScheme == .light ? 0.015 : 0.03))
+                        .fill(Color.brandOrangeSoft.opacity(colorScheme == .light ? 0.015 : 0.03))
                     
                     // Specular top edge for the whole container
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -1057,7 +1057,7 @@ struct OverlayView: View {
         VStack(spacing: 16) {
             ZStack {
                 Circle()
-                    .fill(sttService.isListening ? Color.orange.opacity(0.12) : Color.primary.opacity(0.03))
+                    .fill(sttService.isListening ? Color.brandOrange.opacity(0.12) : Color.primary.opacity(0.03))
                     .frame(width: 54, height: 54)
                 
                 BreathingMicIcon(isListening: sttService.isListening)
@@ -1101,7 +1101,7 @@ struct OverlayView: View {
         var body: some View {
             Image(systemName: "waveform.and.mic")
                 .font(.system(size: 24))
-                .foregroundStyle(isListening ? .orange : .secondary)
+                .foregroundStyle(isListening ? .brandOrange : .secondary)
                 .scaleEffect(breathe ? 1.15 : 1.0)
                 // Was 0.6–0.8 on top of an already-faded colour, which left the
                 // glyph invisible on a translucent backdrop.
@@ -1145,21 +1145,21 @@ struct OverlayView: View {
                         HStack(spacing: 6) {
                             ZStack {
                                 Circle()
-                                    .fill(Color.blue.opacity(0.12))
+                                    .fill(Color.statusInfo.opacity(0.12))
                                     .frame(width: 18, height: 18)
                                 Image(systemName: "square.stack.3d.up.fill")
                                     .font(.system(size: 8, weight: .bold))
-                                    .foregroundStyle(.blue)
+                                    .foregroundStyle(.statusInfo)
                             }
                             
                             Text("More responses")
                             
                             Text("\(responseManager.selectedAlternativeIndex + 1)/\(responseManager.alternatives.count + 1)")
                                 .font(.system(size: 9, weight: .bold, design: .monospaced))
-                                .foregroundStyle(.blue)
+                                .foregroundStyle(.statusInfo)
                                 .padding(.horizontal, 5)
                                 .padding(.vertical, 1.5)
-                                .background(Capsule().fill(Color.blue.opacity(0.08)))
+                                .background(Capsule().fill(Color.statusInfo.opacity(0.08)))
                         }
                         .font(.system(size: 10, weight: .bold, design: .rounded))
                         .foregroundStyle(.primary.opacity(0.85))
@@ -1186,7 +1186,7 @@ struct OverlayView: View {
                         ProgressView()
                             .controlSize(.mini)
                             .scaleEffect(0.55)
-                            .tint(.blue)
+                            .tint(.statusInfo)
                         Text("Exploring variants…")
                             .font(.system(size: 9, weight: .bold, design: .rounded))
                             .foregroundStyle(.secondary)
@@ -1208,10 +1208,10 @@ struct OverlayView: View {
                         HStack(spacing: 6) {
                             Image(systemName: "sparkles")
                                 .font(.system(size: 9, weight: .bold))
-                                .foregroundStyle(.blue)
+                                .foregroundStyle(.statusInfo)
                             Text("Generate alternates")
                                 .font(.system(size: 10, weight: .bold, design: .rounded))
-                                .foregroundStyle(colorScheme == .light ? Color.blue : .primary.opacity(0.85))
+                                .foregroundStyle(colorScheme == .light ? Color.statusInfo : .primary.opacity(0.85))
                         }
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
@@ -1223,7 +1223,7 @@ struct OverlayView: View {
                                 
                                 // 2. Tint reflection
                                 Capsule()
-                                    .fill(Color.blue.opacity(0.05))
+                                    .fill(Color.statusInfo.opacity(0.05))
                                 
                                 // 3. Glass material
                                 Capsule()
@@ -1238,7 +1238,7 @@ struct OverlayView: View {
                                 
                                 // Tinted Border
                                 Capsule()
-                                    .strokeBorder(Color.blue.opacity(0.25), lineWidth: 0.4)
+                                    .strokeBorder(Color.statusInfo.opacity(0.25), lineWidth: 0.4)
                             }
                         )
                     }
@@ -1254,10 +1254,10 @@ struct OverlayView: View {
                 HStack(spacing: 4) {
                     Image(systemName: "pause.circle")
                         .font(.system(size: 10))
-                        .foregroundStyle(colorScheme == .light ? Color(red: 0.8, green: 0.5, blue: 0) : .orange)
+                        .foregroundStyle(colorScheme == .light ? Color(red: 0.8, green: 0.5, blue: 0) : .brandOrange)
                     Text("Paused (Candidate Speaking)")
                         .font(.system(size: 10))
-                        .foregroundStyle(colorScheme == .light ? Color(red: 0.8, green: 0.5, blue: 0).opacity(0.9) : .orange.opacity(0.8))
+                        .foregroundStyle(colorScheme == .light ? Color(red: 0.8, green: 0.5, blue: 0).opacity(0.9) : .brandOrange.opacity(0.8))
                 }
                 Spacer()
             }
@@ -1563,7 +1563,7 @@ struct CaptureStatusBadge: View {
     private let stepIcons = ["camera.viewfinder", "sparkle.magnifyingglass", "cpu", "checkmark.circle.fill"]
 
     var body: some View {
-        let activeColor = isBusy ? Color.cyan : Color.green
+        let activeColor = isBusy ? Color.statusInfo : Color.statusSuccess
 
         HStack(spacing: 8) {
             if currentStep >= 0, currentStep < 3 {
@@ -1600,7 +1600,7 @@ struct CaptureStatusBadge: View {
             } else if currentStep == 3 {
                 Image(systemName: stepIcons[3])
                     .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(.green)
+                    .foregroundStyle(.statusSuccess)
             } else {
                 Image(systemName: isBusy ? "arrow.triangle.2.circlepath" : "checkmark")
                     .font(.system(size: 10, weight: .bold))
@@ -1780,9 +1780,9 @@ struct MetronomeDot: View {
     var color: Color {
         let isLight = colorScheme == .light
         switch state {
-        case .good: return isLight ? Color(red: 0, green: 0.6, blue: 0.2) : .green
-        case .tooFast: return isLight ? Color(red: 0.8, green: 0, blue: 0) : .red
-        case .monotone: return isLight ? Color(red: 0, green: 0.3, blue: 0.8) : .blue
+        case .good: return isLight ? Color(red: 0, green: 0.6, blue: 0.2) : .statusSuccess
+        case .tooFast: return isLight ? Color(red: 0.8, green: 0, blue: 0) : .statusDanger
+        case .monotone: return isLight ? Color(red: 0, green: 0.3, blue: 0.8) : .statusInfo
         }
     }
     

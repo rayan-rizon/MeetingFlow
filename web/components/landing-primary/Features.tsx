@@ -255,7 +255,7 @@ function HybridSTTVisual() {
         </div>
         {/* Animated Progress Bar */}
         <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-blue-950/80">
-          <div className="h-full rounded-full bg-gradient-to-r from-blue-500 to-cyan-400 shadow-[0_0_8px_rgba(59,130,246,0.8)] animate-progress-shimmer" />
+          <div className="h-full w-full origin-left rounded-full bg-gradient-to-r from-blue-500 to-cyan-400 shadow-[0_0_8px_rgba(59,130,246,0.8)] animate-progress-shimmer" />
         </div>
       </div>
     </div>

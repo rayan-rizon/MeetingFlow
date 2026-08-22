@@ -11,8 +11,8 @@
         <Rectangle>
             <Rectangle.Fill>
                 <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                    <GradientStop Color="#0D0F1A" Offset="0"/>
-                    <GradientStop Color="#080A12" Offset="0.5"/>
+                    <GradientStop Color="#07070A" Offset="0"/>
+                    <GradientStop Color="#07070A" Offset="0.5"/>
                     <GradientStop Color="#030306" Offset="1"/>
                 </LinearGradientBrush>
             </Rectangle.Fill>
@@ -23,7 +23,7 @@
             <Ellipse x:Name="Blob1" Width="300" Height="300" Canvas.Left="-60" Canvas.Top="-60" Opacity="0.18">
                 <Ellipse.Fill>
                     <RadialGradientBrush>
-                        <GradientStop Color="#3B82F6" Offset="0"/>
+                        <GradientStop Color="#7DD3FC" Offset="0"/>
                         <GradientStop Color="Transparent" Offset="1"/>
                     </RadialGradientBrush>
                 </Ellipse.Fill>
@@ -32,7 +32,7 @@
                      Canvas.Left="350" Canvas.Top="400">
                 <Ellipse.Fill>
                     <RadialGradientBrush>
-                        <GradientStop Color="#7C3AED" Offset="0"/>
+                        <GradientStop Color="#FF9D5C" Offset="0"/>
                         <GradientStop Color="Transparent" Offset="1"/>
                     </RadialGradientBrush>
                 </Ellipse.Fill>
@@ -40,7 +40,7 @@
             <Ellipse x:Name="Blob3" Width="200" Height="200" Canvas.Left="200" Canvas.Top="300" Opacity="0.12">
                 <Ellipse.Fill>
                     <RadialGradientBrush>
-                        <GradientStop Color="#0D9488" Offset="0"/>
+                        <GradientStop Color="#7DD3FC" Offset="0"/>
                         <GradientStop Color="Transparent" Offset="1"/>
                     </RadialGradientBrush>
                 </Ellipse.Fill>
@@ -100,7 +100,7 @@
                                 <Ellipse Width="108" Height="108" Opacity="0.18">
                                     <Ellipse.Fill>
                                         <RadialGradientBrush>
-                                            <GradientStop Color="#F6A50D" Offset="0"/>
+                                            <GradientStop Color="#FF5500" Offset="0"/>
                                             <GradientStop Color="Transparent" Offset="1"/>
                                         </RadialGradientBrush>
                                     </Ellipse.Fill>
@@ -156,9 +156,9 @@
                                 <Border.BorderBrush><SolidColorBrush Color="#FFFFFF" Opacity="0.06"/></Border.BorderBrush>
                                 <StackPanel Orientation="Horizontal" Spacing="14">
                                     <Border Width="40" Height="40" CornerRadius="11" VerticalAlignment="Center">
-                                        <Border.Background><SolidColorBrush Color="#5B9BFF" Opacity="0.15"/></Border.Background>
+                                        <Border.Background><SolidColorBrush Color="#7DD3FC" Opacity="0.15"/></Border.Background>
                                         <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8A2;" FontSize="18"
-                                                  Foreground="#5B9BFF"/>
+                                                  Foreground="#7DD3FC"/>
                                     </Border>
                                     <StackPanel Spacing="2" VerticalAlignment="Center">
                                         <TextBlock Text="Live Transcription" FontSize="14" FontWeight="SemiBold"
@@ -190,9 +190,9 @@
                                 <Border.BorderBrush><SolidColorBrush Color="#FFFFFF" Opacity="0.06"/></Border.BorderBrush>
                                 <StackPanel Orientation="Horizontal" Spacing="14">
                                     <Border Width="40" Height="40" CornerRadius="11" VerticalAlignment="Center">
-                                        <Border.Background><SolidColorBrush Color="#F6A50D" Opacity="0.15"/></Border.Background>
+                                        <Border.Background><SolidColorBrush Color="#FF5500" Opacity="0.15"/></Border.Background>
                                         <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE7BA;" FontSize="18"
-                                                  Foreground="#F6A50D"/>
+                                                  Foreground="#FF5500"/>
                                     </Border>
                                     <StackPanel Spacing="2" VerticalAlignment="Center">
                                         <TextBlock Text="Stealth Mode" FontSize="14" FontWeight="SemiBold"
@@ -209,7 +209,7 @@
                     <StackPanel Spacing="18">
                         <StackPanel HorizontalAlignment="Center" Spacing="6">
                             <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE77B;" FontSize="32"
-                                      Foreground="#5B9BFF" HorizontalAlignment="Center"/>
+                                      Foreground="#7DD3FC" HorizontalAlignment="Center"/>
                             <TextBlock Text="About You" FontSize="22" FontWeight="Bold"
                                        Foreground="#F0F0F0" HorizontalAlignment="Center"/>
                             <TextBlock Text="Help us tailor responses to your role"
@@ -280,11 +280,11 @@
                                 <Border x:Name="MtInterview" Grid.Column="0"
                                         CornerRadius="12" Padding="14,10"
                                         PointerPressed="MeetingType_Pressed" Tag="Interview"
-                                        BorderThickness="2" BorderBrush="#5B9BFF">
-                                    <Border.Background><SolidColorBrush Color="#5B9BFF" Opacity="0.10"/></Border.Background>
+                                        BorderThickness="2" BorderBrush="#7DD3FC">
+                                    <Border.Background><SolidColorBrush Color="#7DD3FC" Opacity="0.10"/></Border.Background>
                                     <StackPanel Spacing="4">
                                         <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE7FC;" FontSize="18"
-                                                  Foreground="#5B9BFF"/>
+                                                  Foreground="#7DD3FC"/>
                                         <TextBlock Text="Interview" FontSize="13" FontWeight="SemiBold"
                                                    Foreground="#F0F0F0"/>
                                         <TextBlock Text="Job interview prep" FontSize="10"
@@ -379,7 +379,7 @@
                     <StackPanel Spacing="18">
                         <StackPanel HorizontalAlignment="Center" Spacing="6">
                             <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE768;" FontSize="32"
-                                      Foreground="#F6A50D" HorizontalAlignment="Center"/>
+                                      Foreground="#FF5500" HorizontalAlignment="Center"/>
                             <TextBlock Text="Audio Setup" FontSize="22" FontWeight="Bold"
                                        Foreground="#F0F0F0" HorizontalAlignment="Center"/>
                             <TextBlock Text="Configure microphone and transcription"
@@ -392,7 +392,7 @@
                                 <StackPanel Spacing="8">
                                     <StackPanel Orientation="Horizontal" Spacing="8">
                                         <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE768;" FontSize="15"
-                                                  Foreground="#5B9BFF"/>
+                                                  Foreground="#7DD3FC"/>
                                         <TextBlock Text="Microphone Access" FontSize="14" FontWeight="SemiBold"
                                                    Foreground="#F0F0F0" VerticalAlignment="Center"/>
                                     </StackPanel>
@@ -403,7 +403,7 @@
                                             Click="MicPermissionBtn_Click"
                                             HorizontalAlignment="Stretch" Height="36"
                                             CornerRadius="12"
-                                            Background="#5B9BFF"
+                                            Background="#7DD3FC"
                                             Foreground="White" BorderThickness="0" FontWeight="SemiBold"/>
                                 </StackPanel>
                             </Border>
@@ -585,9 +585,9 @@
                         FontSize="14" FontWeight="SemiBold">
                     <Button.Background>
                         <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                            <GradientStop Color="#FBB42A" Offset="0"/>
-                            <GradientStop Color="#F6A50D" Offset="0.55"/>
-                            <GradientStop Color="#E08F08" Offset="1"/>
+                            <GradientStop Color="#FF9D5C" Offset="0"/>
+                            <GradientStop Color="#FF5500" Offset="0.55"/>
+                            <GradientStop Color="#C43C00" Offset="1"/>
                         </LinearGradientBrush>
                     </Button.Background>
                     <Button.BorderBrush>

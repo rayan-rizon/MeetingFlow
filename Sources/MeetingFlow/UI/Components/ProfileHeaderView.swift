@@ -67,7 +67,7 @@ public struct ProfileHeaderView: View {
             } label: {
                 Image(systemName: "plus.circle.fill")
                     .font(.system(size: 18))
-                    .foregroundStyle(.blue)
+                    .foregroundStyle(.statusInfo)
             }
             .buttonStyle(.plain)
             .frame(width: 24, height: 24)

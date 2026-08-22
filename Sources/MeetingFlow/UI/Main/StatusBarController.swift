@@ -362,7 +362,7 @@ struct MenuHeaderView: View {
 
     private var usageColor: Color {
         let percent = ss.usagePercent
-        if percent > 0.9 { return .red }
+        if percent > 0.9 { return .statusDanger }
         if percent > 0.7 { return .brandOrange }
         return .brandOrange
     }

@@ -34,9 +34,9 @@
                             Visibility="{x:Bind HasQuestion, Mode=OneWay}"
                             Margin="0,0,0,8">
                     <Border Width="20" Height="20" CornerRadius="10"
-                            Background="#332979FF">
+                            Background="#1F7DD3FC">
                         <TextBlock Text="Q" FontSize="10" FontWeight="Bold"
-                                   Foreground="#5B9BFF"
+                                   Foreground="#7DD3FC"
                                    HorizontalAlignment="Center"
                                    VerticalAlignment="Center"/>
                     </Border>
@@ -66,7 +66,7 @@
                 <TextBlock x:Name="CursorBlink"
                            Text="▌"
                            FontSize="14"
-                           Foreground="#5B9BFF"
+                           Foreground="#7DD3FC"
                            Visibility="{x:Bind IsGenerating, Mode=OneWay}"
                            Opacity="0.8"/>
             </StackPanel>

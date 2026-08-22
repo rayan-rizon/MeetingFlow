@@ -69,7 +69,7 @@ struct LiquidBackground: View {
                 Blob(baseX: size.width * 0.85, baseY: size.height * 0.15,
                      radius: 35, blur: 22, speedX: 0.10, speedY: 0.08,
                      phaseX: 0, phaseY: 0, amp: 8, pulse: 3, stretch: 1.0,
-                     color: .blue.opacity(0.06)),
+                     color: .statusInfo.opacity(0.06)),
             ]
         }
     }

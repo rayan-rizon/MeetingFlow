@@ -62,7 +62,7 @@ public struct HistoryDataView: View {
                         .buttonStyle(.bordered)
                         .controlSize(.regular)
                         .disabled(isClearingCache || cacheCleared)
-                        .tint(cacheCleared ? .green : nil)
+                        .tint(cacheCleared ? .statusSuccess : nil)
                     }
 
                     Divider().opacity(0.4)
@@ -71,7 +71,7 @@ public struct HistoryDataView: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Reset Everything")
                                 .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(.red)
+                                .foregroundStyle(.statusDanger)
                             Text("Clears all history, cache, and resets all settings.")
                                 .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
@@ -80,7 +80,7 @@ public struct HistoryDataView: View {
                         Button("Wipe All Data") { showWipeConfirm = true }
                             .buttonStyle(.bordered)
                             .controlSize(.regular)
-                            .tint(.red)
+                            .tint(.statusDanger)
                             .confirmationDialog("Are you sure?", isPresented: $showWipeConfirm) {
                                 Button("Wipe All Data", role: .destructive) { wipeAllData() }
                             } message: {

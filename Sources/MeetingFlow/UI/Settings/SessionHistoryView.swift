@@ -108,7 +108,7 @@ private struct SessionRow: View {
         .padding(.vertical, 10)
         .background(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(isSelected ? Color.blue : (isHovering ? Color.primary.opacity(0.05) : Color.clear))
+                .fill(isSelected ? Color.statusInfo : (isHovering ? Color.primary.opacity(0.05) : Color.clear))
         )
         .animation(.default, value: isSelected)
         .onHover { isHovering = $0 }
@@ -171,7 +171,7 @@ private struct SessionDetailView: View {
                             .padding(.vertical, 6)
 
                             Rectangle()
-                                .fill(selectedTab == tab ? Color.blue : Color.clear)
+                                .fill(selectedTab == tab ? Color.statusInfo : Color.clear)
                                 .frame(height: 2)
                         }
                     }
@@ -234,23 +234,23 @@ private struct SessionDetailView: View {
                                 if isAI {
                                     Image(systemName: "brain.fill")
                                         .font(.system(size: 7, weight: .bold))
-                                        .foregroundStyle(.purple)
+                                        .foregroundStyle(.brandOrangeSoft)
                                 } else if isInterviewer {
                                     Image(systemName: "person.fill")
                                         .font(.system(size: 7, weight: .bold))
-                                        .foregroundStyle(.blue)
+                                        .foregroundStyle(.statusInfo)
                                 } else {
                                     Image(systemName: "waveform")
                                         .font(.system(size: 7, weight: .bold))
-                                        .foregroundStyle(.green)
+                                        .foregroundStyle(.statusSuccess)
                                 }
                                 Text(isAI ? "AI ASSISTANT" : (isInterviewer ? "INTERVIEWER" : "YOU"))
                                     .font(.system(size: 9, weight: .bold))
-                                    .foregroundStyle(isAI ? .purple : (isInterviewer ? .blue : .green))
+                                    .foregroundStyle(isAI ? .brandOrangeSoft : (isInterviewer ? .statusInfo : .statusSuccess))
                             }
 
-                            let bubbleFill: Color = isAI ? Color.purple.opacity(0.08) : (isInterviewer ? Color.blue.opacity(0.08) : Color.green.opacity(0.08))
-                            let bubbleStroke: Color = isAI ? Color.purple.opacity(0.15) : (isInterviewer ? Color.blue.opacity(0.15) : Color.green.opacity(0.15))
+                            let bubbleFill: Color = isAI ? Color.brandOrangeSoft.opacity(0.08) : (isInterviewer ? Color.statusInfo.opacity(0.08) : Color.statusSuccess.opacity(0.08))
+                            let bubbleStroke: Color = isAI ? Color.brandOrangeSoft.opacity(0.15) : (isInterviewer ? Color.statusInfo.opacity(0.15) : Color.statusSuccess.opacity(0.15))
                             let displayText: String = isAI ? stripMarkdown(turn.text) : turn.text
                             Text(verbatim: displayText)
                                 .font(.system(size: 13))
@@ -291,19 +291,19 @@ private struct SessionDetailView: View {
                 VStack(alignment: .leading, spacing: 20) {
                     // Stats
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 12)], spacing: 12) {
-                        historyStatCard(value: report.formattedDuration, label: "Duration", color: .blue)
-                        historyStatCard(value: "\(report.interviewerQuestions)", label: "Questions", color: .orange)
+                        historyStatCard(value: report.formattedDuration, label: "Duration", color: .statusInfo)
+                        historyStatCard(value: "\(report.interviewerQuestions)", label: "Questions", color: .brandOrange)
                         historyStatCard(
                             value: report.candidateWordTotal + report.speakerWordTotal > 0
                                 ? "\(Int((report.candidateTalkRatio * 100).rounded()))%"
                                 : "—",
                             label: "You spoke",
-                            color: .green
+                            color: .statusSuccess
                         )
                         historyStatCard(
                             value: report.candidateWordsPerMinute > 0 ? "\(report.candidateWordsPerMinute)" : "—",
                             label: report.paceAssessment.map { "\($0.label) pace" } ?? "Words/min",
-                            color: report.paceAssessment?.isIdeal == true ? .green : .orange
+                            color: report.paceAssessment?.isIdeal == true ? .statusSuccess : .brandOrange
                         )
                     }
 
@@ -330,7 +330,7 @@ private struct SessionDetailView: View {
                                             .textSelection(.enabled)
                                         Text(answerCoverage)
                                             .font(.system(size: 9, weight: .semibold, design: .rounded))
-                                            .foregroundStyle(answerWords > 0 ? Color.secondary : Color.orange)
+                                            .foregroundStyle(answerWords > 0 ? Color.secondary : Color.brandOrange)
                                     }
                                     Spacer(minLength: 0)
                                 }
@@ -358,7 +358,7 @@ private struct SessionDetailView: View {
                                             RoundedRectangle(cornerRadius: 4)
                                                 .fill(Color.primary.opacity(0.05))
                                             RoundedRectangle(cornerRadius: 4)
-                                                .fill(Color.blue.opacity(0.5))
+                                                .fill(Color.statusInfo.opacity(0.5))
                                                 .frame(width: geo.size.width * report.categoryFraction(count: entry.count))
                                         }
                                     }
@@ -384,7 +384,7 @@ private struct SessionDetailView: View {
                             HStack(spacing: 6) {
                                 Image(systemName: "brain.fill")
                                     .font(.system(size: 10, weight: .bold))
-                                    .foregroundStyle(.purple)
+                                    .foregroundStyle(.brandOrangeSoft)
                                 Text("AI INSIGHTS")
                                     .font(.system(size: 10, weight: .bold, design: .rounded))
                                     .foregroundStyle(.secondary)
@@ -401,7 +401,7 @@ private struct SessionDetailView: View {
                                 )
                                 HStack(alignment: .top, spacing: 8) {
                                     Circle()
-                                        .fill(Color.purple.opacity(0.6))
+                                        .fill(Color.brandOrangeSoft.opacity(0.6))
                                         .frame(width: 5, height: 5)
                                         .padding(.top, 5)
                                     Text(verbatim: cleanBullet)
@@ -414,11 +414,11 @@ private struct SessionDetailView: View {
                         .padding(16)
                         .background(
                             RoundedRectangle(cornerRadius: 12)
-                                .fill(Color.purple.opacity(colorScheme == .dark ? 0.06 : 0.04))
+                                .fill(Color.brandOrangeSoft.opacity(colorScheme == .dark ? 0.06 : 0.04))
                         )
                         .overlay(
                             RoundedRectangle(cornerRadius: 12)
-                                .strokeBorder(Color.purple.opacity(0.12), lineWidth: 0.5)
+                                .strokeBorder(Color.brandOrangeSoft.opacity(0.12), lineWidth: 0.5)
                         )
                     }
 
@@ -483,7 +483,7 @@ private struct SessionDetailView: View {
                             .padding(.horizontal, 16)
                             .padding(.vertical, 8)
                             .background(
-                                Capsule().fill(pdfExported ? Color.green : Color.blue)
+                                Capsule().fill(pdfExported ? Color.statusSuccess : Color.statusInfo)
                             )
                             .foregroundColor(.white)
                         }
@@ -542,12 +542,12 @@ private struct DeleteButton: View {
         } label: {
             ZStack {
                 Circle()
-                    .fill(isHovering ? Color.red.opacity(0.15) : Color.clear)
+                    .fill(isHovering ? Color.statusDanger.opacity(0.15) : Color.clear)
                     .frame(width: 34, height: 34)
                 
                 Image(systemName: isHovering ? "trash.fill" : "trash")
                     .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(isHovering ? .red : .secondary)
+                    .foregroundStyle(isHovering ? .statusDanger : .secondary)
             }
             .contentShape(Circle())
         }

@@ -113,10 +113,10 @@ struct SubscriptionView: View {
         HStack(spacing: 10) {
             ZStack {
                 Circle()
-                    .fill(Color.green.opacity(0.2))
+                    .fill(Color.statusSuccess.opacity(0.2))
                     .frame(width: 26, height: 26)
                 Image(systemName: "checkmark.circle.fill")
-                    .foregroundColor(.green)
+                    .foregroundColor(.statusSuccess)
                     .font(.system(size: 14))
             }
             VStack(alignment: .leading, spacing: 1) {
@@ -142,10 +142,10 @@ struct SubscriptionView: View {
         .padding(.vertical, 8)
         .background(
             RoundedRectangle(cornerRadius: 10)
-                .fill(Color.green.opacity(0.12))
+                .fill(Color.statusSuccess.opacity(0.12))
                 .overlay(
                     RoundedRectangle(cornerRadius: 10)
-                        .stroke(Color.green.opacity(0.3), lineWidth: 1)
+                        .stroke(Color.statusSuccess.opacity(0.3), lineWidth: 1)
                 )
         )
         .transition(.move(edge: .top).combined(with: .opacity))
@@ -157,7 +157,7 @@ struct SubscriptionView: View {
         VStack(spacing: 14) {
             ZStack {
                 Circle()
-                    .fill(LinearGradient(colors: [.brandOrange.opacity(0.35), .purple.opacity(0.35)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .fill(LinearGradient(colors: [.brandOrange.opacity(0.35), .brandOrangeSoft.opacity(0.35)], startPoint: .topLeading, endPoint: .bottomTrailing))
                     .frame(width: 58, height: 58)
                     .blur(radius: 12)
 
@@ -272,7 +272,7 @@ struct SubscriptionView: View {
 
                         Text("Active Subscription")
                             .font(.system(size: 9.5, weight: .medium))
-                            .foregroundColor(.green)
+                            .foregroundColor(.statusSuccess)
                     }
                 } else {
                     VStack(alignment: .trailing, spacing: 2) {
@@ -401,8 +401,8 @@ struct SubscriptionView: View {
 
     private var tierAccentColor: Color {
         switch subscriptionService.planId {
-        case "starter": return .blue
-        case "pro": return .purple
+        case "starter": return .statusInfo
+        case "pro": return .brandOrangeSoft
         case "unlimited": return Color(red: 0.95, green: 0.75, blue: 0.25)
         default: return .secondary
         }
@@ -416,15 +416,15 @@ struct SubscriptionView: View {
                     .font(.system(size: 8, weight: .bold))
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
-                    .background(Color.blue.opacity(0.2))
-                    .foregroundColor(.blue)
+                    .background(Color.statusInfo.opacity(0.2))
+                    .foregroundColor(.statusInfo)
                     .clipShape(Capsule())
             case "pro":
                 Text("PRO")
                     .font(.system(size: 8, weight: .bold))
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
-                    .background(Color.purple)
+                    .background(Color.brandOrangeSoft)
                     .foregroundColor(.white)
                     .clipShape(Capsule())
             case "unlimited":
@@ -443,21 +443,21 @@ struct SubscriptionView: View {
 
     private var usageColor: Color {
         if subscriptionService.usagePercent > 0.9 {
-            return .red
+            return .statusDanger
         } else if subscriptionService.usagePercent > 0.7 {
             return .brandOrange
         } else {
-            return .green
+            return .statusSuccess
         }
     }
 
     private var usageGradientColors: [Color] {
         if subscriptionService.usagePercent > 0.9 {
-            return [Color.red, Color.orange]
+            return [Color.statusDanger, Color.brandOrange]
         } else if subscriptionService.usagePercent > 0.7 {
-            return [Color.brandOrange, Color.yellow]
+            return [Color.brandOrange, Color.brandOrangeSoft]
         } else {
-            return [Color.green, Color(red: 0.3, green: 0.85, blue: 0.5)]
+            return [Color.statusSuccess, Color(red: 0.3, green: 0.85, blue: 0.5)]
         }
     }
 
@@ -504,7 +504,7 @@ struct SubscriptionView: View {
                                 .font(.system(size: 10, weight: .bold))
                             Text("Save 16%")
                                 .font(.system(size: 8.5, weight: .bold))
-                                .foregroundColor(.green)
+                                .foregroundColor(.statusSuccess)
                         }
                         .padding(.horizontal, 10)
                         .padding(.vertical, 4.5)
@@ -559,15 +559,15 @@ struct SubscriptionView: View {
                     }
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
-                    .background(Color.green.opacity(0.2))
-                    .foregroundColor(.green)
+                    .background(Color.statusSuccess.opacity(0.2))
+                    .foregroundColor(.statusSuccess)
                     .clipShape(Capsule())
                 } else if plan.id == "pro" {
                     Text("POPULAR")
                         .font(.system(size: 7.5, weight: .bold))
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
-                        .background(Color.purple)
+                        .background(Color.brandOrangeSoft)
                         .foregroundColor(.white)
                         .clipShape(Capsule())
                 } else if plan.id == "unlimited" {
@@ -649,7 +649,7 @@ struct SubscriptionView: View {
                     Spacer()
                     Image(systemName: "checkmark.circle.fill")
                         .font(.system(size: 10))
-                        .foregroundColor(.green)
+                        .foregroundColor(.statusSuccess)
                     Text("Active Plan")
                         .font(.system(size: 10.5, weight: .semibold))
                         .foregroundColor(.secondary)
@@ -693,12 +693,12 @@ struct SubscriptionView: View {
         .frame(minHeight: 135)
         .background(
             RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .fill(isCurrent ? Color.purple.opacity(0.08) : Color.adaptiveBackground)
+                .fill(isCurrent ? Color.brandOrangeSoft.opacity(0.08) : Color.adaptiveBackground)
                 .overlay(
                     RoundedRectangle(cornerRadius: 11, style: .continuous)
                         .stroke(
                             isCurrent
-                                ? Color.purple.opacity(0.45)
+                                ? Color.brandOrangeSoft.opacity(0.45)
                                 : (isHovered ? Color.brandOrange.opacity(0.4) : Color.adaptiveStroke),
                             lineWidth: isCurrent || isHovered ? 1.2 : 0.8
                         )
@@ -898,7 +898,7 @@ struct SubscriptionView: View {
                     Text(message)
                         .font(.system(size: 11, weight: .medium))
                 }
-                .foregroundColor(promoIsValid == true ? .green : .red)
+                .foregroundColor(promoIsValid == true ? .statusSuccess : .statusDanger)
                 .padding(.horizontal, 4)
                 .transition(.opacity)
             }
@@ -950,10 +950,10 @@ struct SubscriptionView: View {
                         Text("Sign Out")
                     }
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(.red)
+                    .foregroundColor(.statusDanger)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
-                    .background(Color.red.opacity(0.1))
+                    .background(Color.statusDanger.opacity(0.1))
                     .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                 }
                 .buttonStyle(.plain)
@@ -1041,12 +1041,12 @@ struct SubscriptionView: View {
         HStack(spacing: 10) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(.system(size: 14))
-                .foregroundColor(.red)
+                .foregroundColor(.statusDanger)
 
             VStack(alignment: .leading, spacing: 1) {
                 Text("Payment Failed")
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(.red)
+                    .foregroundColor(.statusDanger)
                 Text("Please update your billing info to avoid service interruption.")
                     .font(.system(size: 10.5, weight: .medium))
                     .foregroundStyle(.secondary)
@@ -1059,7 +1059,7 @@ struct SubscriptionView: View {
                     .font(.system(size: 10.5, weight: .semibold))
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
-                    .background(Color.red)
+                    .background(Color.statusDanger)
                     .foregroundColor(.white)
                     .clipShape(Capsule())
             }
@@ -1068,10 +1068,10 @@ struct SubscriptionView: View {
         .padding(10)
         .background(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Color.red.opacity(0.12))
+                .fill(Color.statusDanger.opacity(0.12))
                 .overlay(
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .stroke(Color.red.opacity(0.35), lineWidth: 1)
+                        .stroke(Color.statusDanger.opacity(0.35), lineWidth: 1)
                 )
         )
     }

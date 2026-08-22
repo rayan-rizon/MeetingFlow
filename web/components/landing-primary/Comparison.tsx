@@ -232,7 +232,7 @@ export function Comparison() {
                 return (
                   <tr
                     key={feature.name}
-                    className={`transition-colors hover:bg-white/[0.02] ${
+                    className={`group/row transition-colors hover:bg-white/[0.02] ${
                       i % 2 === 1 ? "bg-white/[0.012]" : ""
                     }`}
                   >
@@ -242,7 +242,7 @@ export function Comparison() {
                       className="px-6 py-3.5"
                     >
                       <div className="flex items-center gap-3 whitespace-nowrap">
-                        <span className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03] text-brand-300">
+                        <span className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03] text-ink-secondary transition-colors group-hover/row:border-white/[0.16] group-hover/row:bg-white/[0.06] group-hover/row:text-ink">
                           <Icon className="size-3.5" />
                         </span>
                         <span className="text-[13.5px] font-medium text-[#f5f5f7]">
@@ -279,7 +279,7 @@ export function Comparison() {
                 className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#0c0c10] p-4 shadow-sm"
               >
                 <div className="flex items-center gap-2.5 whitespace-nowrap">
-                  <span className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03] text-brand-300">
+                  <span className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03] text-ink-secondary">
                     <Icon className="size-3.5" />
                   </span>
                   <h3 className="text-[13.5px] font-semibold text-[#f5f5f7]">

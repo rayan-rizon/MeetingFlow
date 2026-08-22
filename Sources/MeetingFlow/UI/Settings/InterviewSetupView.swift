@@ -44,7 +44,7 @@ public struct InterviewSetupView: View {
                         if let error = parseError {
                             Text(error)
                                 .font(.system(size: 11))
-                                .foregroundStyle(.red)
+                                .foregroundStyle(.statusDanger)
                         }
                             
                         HStack {
@@ -78,7 +78,7 @@ public struct InterviewSetupView: View {
                                 }
                             }
                             .buttonStyle(.borderedProminent)
-                            .tint(.purple)
+                            .tint(.brandOrangeSoft)
                             .controlSize(.large)
                             .disabled(isParsing || profileManager.activeProfile.resumeText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         }

@@ -10,7 +10,7 @@ struct CaptureTargetPickerView: View {
             HStack(spacing: 10) {
                 Image(systemName: "macwindow.badge.plus")
                     .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(.cyan)
+                    .foregroundStyle(.statusInfo)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Choose a window")
                         .font(.system(size: 13, weight: .semibold))
@@ -53,7 +53,7 @@ struct CaptureTargetPickerView: View {
                                     // indicator, in the position the eye checks.
                                     Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
                                         .font(.system(size: 13))
-                                        .foregroundStyle(isSelected ? Color.cyan : .secondary)
+                                        .foregroundStyle(isSelected ? Color.statusInfo : .secondary)
                                         .frame(width: 18)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(target.displayName)
@@ -70,7 +70,7 @@ struct CaptureTargetPickerView: View {
                                 .padding(.vertical, 8)
                                 .contentShape(Rectangle())
                                 .background(
-                                    isSelected ? Color.cyan.opacity(0.10) : Color.clear,
+                                    isSelected ? Color.statusInfo.opacity(0.10) : Color.clear,
                                     in: RoundedRectangle(cornerRadius: 8)
                                 )
                             }
@@ -96,7 +96,7 @@ struct CaptureTargetPickerView: View {
                     viewModel.captureSelectedTarget()
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(.cyan)
+                .tint(.statusInfo)
                 .disabled(viewModel.selectedTarget == nil)
                 .keyboardShortcut(.defaultAction)
             }

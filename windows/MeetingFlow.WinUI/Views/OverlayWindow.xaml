@@ -14,11 +14,11 @@
     <!-- Root and container use the same tint so no native rectangular surface can show
          through around the rounded edge. Expanded mode is clipped by antialiased DWM
          corners; compact pills use the exact GDI capsule region. -->
-    <Grid x:Name="RootGrid" Background="#E618181C">
+    <Grid x:Name="RootGrid" Background="#E6131318">
         <Grid.Resources>
             <converters:InverseBooleanToVisibilityConverter x:Key="BoolToInverseVisibilityConverter"/>
             <!-- ── Local overrides (dark-mode defaults; code-behind updates on theme change) ── -->
-            <SolidColorBrush x:Key="OverlayBg" Color="#B818181C"/>
+            <SolidColorBrush x:Key="OverlayBg" Color="#B8131318"/>
             <!-- Glass card: macOS GlassCard semi-transparent dark -->
             <SolidColorBrush x:Key="CardBg" Color="#40000000"/>
             <SolidColorBrush x:Key="CardBgElevated" Color="#59000000"/>
@@ -28,18 +28,18 @@
             <!-- Blue tint for response panel depth — transparent so inner Border doesn't paint
                  over the acrylic. Used elsewhere for response panels with their own backgrounds. -->
             <SolidColorBrush x:Key="BlueTint" Color="Transparent"/>
-            <SolidColorBrush x:Key="TextPrimary" Color="#F0F0F0"/>
-            <SolidColorBrush x:Key="TextSecondary" Color="#99FFFFFF"/>
-            <SolidColorBrush x:Key="TextDimmed" Color="#66FFFFFF"/>
+            <SolidColorBrush x:Key="TextPrimary" Color="#F5F5F7"/>
+            <SolidColorBrush x:Key="TextSecondary" Color="#A5A5B0"/>
+            <SolidColorBrush x:Key="TextDimmed" Color="#74747F"/>
             <!-- macOS exact accent colors -->
-            <SolidColorBrush x:Key="AccentGreen" Color="#62CF91"/>
-            <SolidColorBrush x:Key="AccentBlue" Color="#5B9BFF"/>
-            <SolidColorBrush x:Key="AccentAmber" Color="#F6A50D"/>
-            <SolidColorBrush x:Key="AccentRed" Color="#FF5F56"/>
-            <SolidColorBrush x:Key="AccentPurple" Color="#7C3AED"/>
-            <SolidColorBrush x:Key="AccentOrange" Color="#F6A50D"/>
-            <SolidColorBrush x:Key="SpeakerBubble" Color="#332979FF"/>
-            <SolidColorBrush x:Key="CandidateBubble" Color="#3362CF91"/>
+            <SolidColorBrush x:Key="AccentGreen" Color="#34D399"/>
+            <SolidColorBrush x:Key="AccentBlue" Color="#7DD3FC"/>
+            <SolidColorBrush x:Key="AccentAmber" Color="#FBBF24"/>
+            <SolidColorBrush x:Key="AccentRed" Color="#F87171"/>
+            <SolidColorBrush x:Key="AccentPurple" Color="#FF9D5C"/>
+            <SolidColorBrush x:Key="AccentOrange" Color="#FF5500"/>
+            <SolidColorBrush x:Key="SpeakerBubble" Color="#1F7DD3FC"/>
+            <SolidColorBrush x:Key="CandidateBubble" Color="#1F34D399"/>
             <SolidColorBrush x:Key="AIBubble" Color="#33F6A50D"/>
             <!-- macOS: cards=14, large=22, compact bar=28 -->
             <CornerRadius x:Key="CardRadius">14</CornerRadius>
@@ -49,12 +49,11 @@
             <CornerRadius x:Key="PillRadius">20</CornerRadius>
 
             <!-- ── Premium brand-icon brushes (macOS waveform.circle.fill parity) ── -->
-            <!-- Warm gold→brand-orange fill. Anchored to brand #F6A50D so the icon
-                 reads on-brand instead of the older over-saturated #FF6A00 red-orange. -->
+            <!-- Soft brand-orange gradient, using the web palette's #FF5500 accent. -->
             <LinearGradientBrush x:Key="BrandIconGradient" StartPoint="0.1,0" EndPoint="0.9,1">
-                <GradientStop Color="#FFD75A" Offset="0"/>
-                <GradientStop Color="#F8AB1A" Offset="0.55"/>
-                <GradientStop Color="#EF8B00" Offset="1"/>
+                <GradientStop Color="#FF9D5C" Offset="0"/>
+                <GradientStop Color="#FF5500" Offset="0.55"/>
+                <GradientStop Color="#C43C00" Offset="1"/>
             </LinearGradientBrush>
             <!-- Top specular sheen — fades to transparent for a glossy dome. -->
             <LinearGradientBrush x:Key="BrandIconSpecular" StartPoint="0,0" EndPoint="0,1">
@@ -337,8 +336,8 @@
                                         BorderBrush="Transparent">
                                     <Button.Background>
                                         <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                            <GradientStop Color="#FBB42A" Offset="0"/>
-                                            <GradientStop Color="#F6A50D" Offset="1"/>
+                                            <GradientStop Color="#FF9D5C" Offset="0"/>
+                                            <GradientStop Color="#FF5500" Offset="1"/>
                                         </LinearGradientBrush>
                                     </Button.Background>
                                     <StackPanel Orientation="Horizontal" Spacing="8">
@@ -370,7 +369,7 @@
                                     <Border x:Name="MeetingButtonCapsule"
                                             CornerRadius="18" Padding="16,7" BorderThickness="0.75">
                                         <Border.Background>
-                                            <SolidColorBrush x:Name="MeetingButtonBg" Color="#F6A50D"/>
+                                            <SolidColorBrush x:Name="MeetingButtonBg" Color="#FF5500"/>
                                         </Border.Background>
                                         <Border.BorderBrush>
                                             <SolidColorBrush Color="#FFFFFF" Opacity="0.22"/>
@@ -812,10 +811,10 @@
                             Margin="0,0,0,4"
                             BorderThickness="0,1,0,0">
                         <Border.Background>
-                            <SolidColorBrush Color="#F6A50D" Opacity="0.10"/>
+                            <SolidColorBrush Color="#FF5500" Opacity="0.10"/>
                         </Border.Background>
                         <Border.BorderBrush>
-                            <SolidColorBrush Color="#F6A50D" Opacity="0.28"/>
+                            <SolidColorBrush Color="#FF5500" Opacity="0.28"/>
                         </Border.BorderBrush>
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -964,10 +963,10 @@
                                     BorderThickness="1"
                                     VerticalAlignment="Center">
                                 <Border.Background>
-                                    <SolidColorBrush Color="#F6A50D" Opacity="0.12"/>
+                                    <SolidColorBrush Color="#FF5500" Opacity="0.12"/>
                                 </Border.Background>
                                 <Border.BorderBrush>
-                                    <SolidColorBrush Color="#F6A50D" Opacity="0.30"/>
+                                    <SolidColorBrush Color="#FF5500" Opacity="0.30"/>
                                 </Border.BorderBrush>
                                 <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                     <ProgressRing IsActive="True" IsIndeterminate="True"
@@ -1223,7 +1222,7 @@
                                     CornerRadius="{StaticResource PillRadius}"
                                     BorderThickness="0">
                                 <Button.Background>
-                                    <SolidColorBrush Color="#5B9BFF"/>
+                                    <SolidColorBrush Color="#7DD3FC"/>
                                 </Button.Background>
                             </Button>
                         </StackPanel>
@@ -1634,7 +1633,7 @@
                                                     Padding="8,4"
                                                     Margin="0,4,0,0">
                                                 <Border.Background>
-                                                    <SolidColorBrush Color="#F6A50D" Opacity="0.10"/>
+                                                    <SolidColorBrush Color="#FF5500" Opacity="0.10"/>
                                                 </Border.Background>
                                                 <StackPanel Orientation="Horizontal" Spacing="4">
                                                     <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE769;" FontSize="10"
@@ -1726,7 +1725,7 @@
                             CornerRadius="{StaticResource SmallCardRadius}"
                             Padding="10,6">
                         <Border.Background>
-                            <SolidColorBrush Color="#F6A50D" Opacity="0.04"/>
+                            <SolidColorBrush Color="#FF5500" Opacity="0.04"/>
                         </Border.Background>
                         <Border.BorderBrush>
                             <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
@@ -1887,10 +1886,10 @@
                                                     BorderThickness="1"
                                                     MaxWidth="240">
                                                 <Border.Background>
-                                                    <SolidColorBrush Color="#7C3AED" Opacity="0.08"/>
+                                                    <SolidColorBrush Color="#FF9D5C" Opacity="0.08"/>
                                                 </Border.Background>
                                                 <Border.BorderBrush>
-                                                    <SolidColorBrush Color="#7C3AED" Opacity="0.15"/>
+                                                    <SolidColorBrush Color="#FF9D5C" Opacity="0.15"/>
                                                 </Border.BorderBrush>
                                                 <TextBlock Text="{x:Bind}" FontSize="11"
                                                            TextWrapping="Wrap"

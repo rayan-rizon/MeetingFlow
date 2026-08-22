@@ -401,11 +401,11 @@ private struct PermissionRow: View {
         HStack(spacing: 14) {
             ZStack {
                 Circle()
-                    .fill(isGranted ? Color.green.opacity(0.1) : Color.white.opacity(0.05))
+                    .fill(isGranted ? Color.statusSuccess.opacity(0.1) : Color.white.opacity(0.05))
                     .frame(width: 40, height: 40)
                 Image(systemName: icon)
                     .font(.system(size: 17))
-                    .foregroundStyle(isGranted ? .green : .white)
+                    .foregroundStyle(isGranted ? .statusSuccess : .white)
             }
 
             VStack(alignment: .leading, spacing: 2) {
@@ -424,7 +424,7 @@ private struct PermissionRow: View {
             if isGranted {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 22))
-                    .foregroundStyle(.green)
+                    .foregroundStyle(.statusSuccess)
                     .transition(reduceMotion ? .opacity : .scale.combined(with: .opacity))
             } else if isChecking {
                 ProgressView()
@@ -634,7 +634,7 @@ private struct PersonalizeStep: View {
                                 .textFieldStyle(.plain)
                                 .font(.system(size: 15, weight: .regular))
                                 .foregroundColor(.white)
-                                .accentColor(.cyan)
+                                .accentColor(.statusInfo)
                                 .padding(.horizontal, 16)
                                 .padding(.vertical, 12)
                                 .focused($isFieldFocused)
@@ -657,7 +657,7 @@ private struct PersonalizeStep: View {
                                         .overlay(
                                             RoundedRectangle(cornerRadius: 16)
                                                 .stroke(
-                                                    isFieldFocused ? Color.cyan.opacity(0.6) : Color.white.opacity(0.2),
+                                                    isFieldFocused ? Color.statusInfo.opacity(0.6) : Color.white.opacity(0.2),
                                                     lineWidth: isFieldFocused ? 2 : 1
                                                 )
                                         )
@@ -669,7 +669,7 @@ private struct PersonalizeStep: View {
                                     Spacer()
                                     Text("Press Enter to continue")
                                         .font(.system(size: 12, weight: .medium))
-                                        .foregroundColor(.cyan.opacity(0.8))
+                                        .foregroundColor(.statusInfo.opacity(0.8))
                                         .transition(.opacity)
                                 }
                                 .padding(.horizontal, 16)
@@ -927,7 +927,7 @@ private struct PreviewStep: View {
                 // Mock header
                 HStack(spacing: 8) {
                     Circle()
-                        .fill(animStep >= 2 ? Color.green : Color.white.opacity(0.2))
+                        .fill(animStep >= 2 ? Color.statusSuccess : Color.white.opacity(0.2))
                         .frame(width: 6, height: 6)
                         .scaleEffect(animStep == 2 ? 1.2 : 1.0)
                         .animation(.easeInOut(duration: 0.8).repeatForever(), value: animStep)
@@ -954,7 +954,7 @@ private struct PreviewStep: View {
                     VStack(alignment: .leading, spacing: 12) {
                         if animStep >= 1 {
                             HStack {
-                                mockBubble(speaker: "SPEAKER", text: "Tell me about your experience with Swift.", color: .blue)
+                                mockBubble(speaker: "SPEAKER", text: "Tell me about your experience with Swift.", color: .statusInfo)
                                 Spacer(minLength: 12)
                             }
                             .transition(.asymmetric(
@@ -966,7 +966,7 @@ private struct PreviewStep: View {
                         if animStep >= 3 {
                             HStack {
                                 Spacer(minLength: 12)
-                                mockBubble(speaker: "YOU", text: "I've been working with Swift for…", color: .green)
+                                mockBubble(speaker: "YOU", text: "I've been working with Swift for…", color: .statusSuccess)
                             }
                             .transition(.asymmetric(
                                 insertion: .move(edge: .trailing).combined(with: .opacity).combined(with: .scale(scale: 0.95)),
@@ -986,7 +986,7 @@ private struct PreviewStep: View {
                         HStack(spacing: 6) {
                             Image(systemName: "sparkles")
                                 .font(.system(size: 9, weight: .bold))
-                                .foregroundStyle(Color.blue.opacity(0.6))
+                                .foregroundStyle(Color.statusInfo.opacity(0.6))
                             Text("AI RESPONSE")
                                 .font(.system(size: 9, weight: .bold, design: .rounded))
                                 .foregroundStyle(.secondary.opacity(0.55))
@@ -997,7 +997,7 @@ private struct PreviewStep: View {
                             VStack(alignment: .leading, spacing: 8) {
                                 if animStep == 4 {
                                     HStack(spacing: 6) {
-                                        ProgressView().scaleEffect(0.5).tint(.blue)
+                                        ProgressView().scaleEffect(0.5).tint(.statusInfo)
                                         Text("Architecting answer...")
                                             .font(.system(size: 9, weight: .medium))
                                             .foregroundStyle(.secondary)
@@ -1006,7 +1006,7 @@ private struct PreviewStep: View {
                                     HStack(alignment: .top, spacing: 6) {
                                         Text("Q:")
                                             .font(.system(size: 9, weight: .bold))
-                                            .foregroundStyle(.blue)
+                                            .foregroundStyle(.statusInfo)
                                         Text("Experience with Swift")
                                             .font(.system(size: 9, weight: .medium))
                                             .foregroundStyle(.secondary)
@@ -1025,7 +1025,7 @@ private struct PreviewStep: View {
                                     .fill(.ultraThinMaterial)
                                     .overlay(
                                         RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                            .stroke(Color.blue.opacity(0.2), lineWidth: 0.5)
+                                            .stroke(Color.statusInfo.opacity(0.2), lineWidth: 0.5)
                                     )
                             )
                             .transition(.opacity.combined(with: .scale(0.98)))
@@ -1170,15 +1170,15 @@ private struct DoneStep: View {
         VStack(spacing: 32) {
             ZStack {
                 Circle()
-                    .fill(Color.green.opacity(appear || reduceMotion ? 0.08 : 0))
+                    .fill(Color.statusSuccess.opacity(appear || reduceMotion ? 0.08 : 0))
                     .frame(width: 120, height: 120)
                 Circle()
-                    .fill(Color.green.opacity(appear || reduceMotion ? 0.04 : 0))
+                    .fill(Color.statusSuccess.opacity(appear || reduceMotion ? 0.04 : 0))
                     .frame(width: 160, height: 160)
 
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 64))
-                    .foregroundStyle(Color.green)
+                    .foregroundStyle(Color.statusSuccess)
                     .symbolRenderingMode(.hierarchical)
                     .scaleEffect(appear || reduceMotion ? 1 : 0.5)
                     .opacity(appear || reduceMotion ? 1 : 0)
