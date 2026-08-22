@@ -366,6 +366,8 @@
 @layer base {
   html {
     color-scheme: dark;
+    /* Animated rails and decorative transforms must never widen the page. */
+    overflow-x: clip;
     scroll-behavior: smooth;
     scroll-padding-top: calc(var(--nav-height) + 1.5rem);
     -webkit-font-smoothing: antialiased;
@@ -993,6 +995,13 @@
 
 /* Edge fade for horizontally scrolling rails. */
 @utility mask-rail {
+  /*
+   * `overflow-hidden` clips the pixels, but transformed descendants can still
+   * contribute to the root scrollable overflow in some browser engines. Paint
+   * containment keeps this presentation-only rail out of page geometry too.
+   */
+  contain: paint;
+  overflow: clip;
   mask-image: linear-gradient(
     to right,
     transparent,
@@ -1229,4 +1238,3 @@
   color: transparent !important;
   display: inline;
 }
-
