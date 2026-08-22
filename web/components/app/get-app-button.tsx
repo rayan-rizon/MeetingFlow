@@ -60,13 +60,17 @@ export function GetAppButton({
         // Brand fill rather than the previous ghost border: this is the one
         // action on the page that moves someone from "signed up" to "using
         // it", and it was styled like a tertiary link.
-        "group hidden h-8 items-center gap-2 rounded-lg bg-brand-400 px-3 text-[12.5px] font-bold text-brand-fg transition-all duration-200 hover:bg-brand-300 hover:shadow-glow-brand active:scale-[0.98] sm:inline-flex",
+        "group hidden h-8 items-center gap-2 rounded-lg bg-brand-400 px-3 text-[12.5px] font-bold text-brand-fg shadow-btn-3d transition-all duration-200 hover:bg-brand-hover hover:shadow-btn-3d-hover hover:scale-[1.02] active:scale-[0.98] active:shadow-btn-3d-active sm:inline-flex",
         className,
       )}
     >
-      <PlatformMark platform={cta.platform} className="shrink-0" />
-      {cta.label}
-      <ArrowRight className="size-3.5 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5" />
+      <span className="relative -top-0.5 flex size-4 shrink-0 items-center justify-center">
+        <PlatformMark platform={cta.platform} className="shrink-0" />
+      </span>
+      <span className="leading-none">{cta.label}</span>
+      <span className="flex size-4 shrink-0 items-center justify-center">
+        <ArrowRight className="size-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
+      </span>
     </Link>
   );
 }

@@ -26,6 +26,7 @@
   --color-brand-100: #ffedd5;
   --color-brand-200: #fed7aa;
   --color-brand-300: #ff9d5c;
+  --color-brand-hover: #ff681a;
   --color-brand-400: #ff5500; /* canonical — matches vibrant orange */
   --color-brand-500: #ea4a00;
   --color-brand-600: #c43c00;
@@ -81,6 +82,16 @@
     0 40px 100px -32px rgb(0 0 0 / 0.95);
   --shadow-glow-brand: 0 0 0 1px rgb(255 85 0 / 0.28),
     0 12px 40px -12px rgb(255 85 0 / 0.45);
+  --shadow-btn-3d: 0 1px 0 0 rgba(255, 255, 255, 0.32) inset,
+    0 -1.5px 0 0 rgba(0, 0, 0, 0.22) inset,
+    0 2px 8px -1px rgba(0, 0, 0, 0.45),
+    0 4px 14px -2px rgba(255, 85, 0, 0.35);
+  --shadow-btn-3d-hover: 0 1px 0 0 rgba(255, 255, 255, 0.45) inset,
+    0 -1.5px 0 0 rgba(0, 0, 0, 0.18) inset,
+    0 4px 14px -1px rgba(0, 0, 0, 0.45),
+    0 6px 20px -2px rgba(255, 85, 0, 0.5);
+  --shadow-btn-3d-active: 0 1.5px 2px 0 rgba(0, 0, 0, 0.3) inset,
+    0 1px 2px 0 rgba(0, 0, 0, 0.4);
   --shadow-halo: 0 0 0 1px rgb(255 255 255 / 0.05),
     0 25px 60px -15px rgb(0 0 0 / 0.6);
 

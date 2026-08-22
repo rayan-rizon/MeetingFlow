@@ -125,11 +125,11 @@ export function Hero() {
             {primary ? (
               <a
                 href={primary.href}
-                className="group relative inline-flex h-12 w-full items-center justify-center gap-2.5 overflow-hidden rounded-full bg-brand-400 px-7 text-[14.5px] font-bold text-brand-fg shadow-[0_12px_40px_-14px_rgb(255_85_0/0.7)] transition-transform duration-300 hover:scale-[1.02] active:scale-[0.98] sm:w-auto"
+                className="group relative inline-flex h-12 w-full items-center justify-center gap-2.5 overflow-hidden rounded-full bg-brand-400 px-7 text-[14.5px] font-bold text-brand-fg shadow-btn-3d transition-all duration-200 hover:bg-brand-hover hover:shadow-btn-3d-hover hover:scale-[1.02] active:scale-[0.98] active:shadow-btn-3d-active sm:w-auto"
               >
                 <span
                   aria-hidden="true"
-                  className="absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/25 to-transparent transition-transform duration-700 group-hover:translate-x-full"
+                  className="pointer-events-none absolute inset-0 -translate-x-full rounded-full bg-gradient-to-r from-transparent via-white/30 to-transparent transition-transform duration-700 group-hover:translate-x-full"
                 />
                 <PrimaryIcon size={17} className="relative z-10 -mt-0.5 shrink-0" />
                 <span className="relative z-10">
@@ -139,7 +139,7 @@ export function Hero() {
             ) : (
               <Link
                 href="/download"
-                className="inline-flex h-12 w-full items-center justify-center gap-2.5 rounded-full bg-brand-400 px-7 text-[14.5px] font-bold text-brand-fg transition-transform hover:scale-[1.02] sm:w-auto"
+                className="inline-flex h-12 w-full items-center justify-center gap-2.5 rounded-full bg-brand-400 px-7 text-[14.5px] font-bold text-brand-fg shadow-btn-3d transition-all duration-200 hover:bg-brand-hover hover:shadow-btn-3d-hover hover:scale-[1.02] active:scale-[0.98] active:shadow-btn-3d-active sm:w-auto"
               >
                 See available builds
                 <ArrowRight className="size-4" />

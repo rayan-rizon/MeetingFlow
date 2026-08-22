@@ -79,15 +79,19 @@ export function CTASection({
               {mac?.status === "live" ? (
                 <a
                   href={mac.href}
-                  className="group relative inline-flex h-11 items-center justify-center gap-2.5 overflow-hidden rounded-full bg-gradient-to-b from-brand-300 to-brand-400 px-7 text-[14px] font-bold text-brand-fg shadow-[0_10px_36px_-8px_rgba(255,85,0,0.65),0_0_0_1px_rgba(255,255,255,0.25)_inset] transition-all duration-200 hover:scale-[1.02] hover:brightness-105 active:scale-[0.98] cursor-pointer"
+                  className="group relative inline-flex h-11 items-center justify-center gap-2.5 overflow-hidden rounded-full bg-brand-400 px-7 text-[14px] font-bold text-brand-fg shadow-btn-3d transition-all duration-200 hover:bg-brand-hover hover:shadow-btn-3d-hover hover:scale-[1.02] active:scale-[0.98] active:shadow-btn-3d-active cursor-pointer"
                 >
                   <span
                     aria-hidden="true"
                     className="pointer-events-none absolute inset-0 -translate-x-full rounded-full bg-gradient-to-r from-transparent via-white/35 to-transparent transition-transform duration-700 group-hover:translate-x-full"
                   />
-                  <AppleIcon size={17} className="-mt-0.5 shrink-0" />
-                  <span>Download for macOS</span>
-                  <ArrowRight className="size-3.5 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5" />
+                  <span className="flex size-5 shrink-0 items-center justify-center">
+                    <AppleIcon size={18} />
+                  </span>
+                  <span className="whitespace-nowrap leading-none">Download for macOS</span>
+                  <span className="flex size-5 shrink-0 items-center justify-center">
+                    <ArrowRight className="size-4 transition-transform duration-200 group-hover:translate-x-0.5" />
+                  </span>
                 </a>
               ) : null}
 
@@ -133,6 +137,5 @@ export function CTASection({
     </section>
   );
 }
-
 
 

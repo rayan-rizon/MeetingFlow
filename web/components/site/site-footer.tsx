@@ -124,7 +124,7 @@ export function SiteFooter() {
             <div className="mt-4 flex flex-wrap items-center gap-3">
               <Link
                 href={downloadHref}
-                className="group relative inline-flex h-8 items-center gap-1.5 overflow-hidden rounded-full bg-brand-400 px-3.5 text-[12px] font-bold text-brand-fg shadow-[0_1px_10px_rgba(255,85,0,0.22)] transition-all duration-200 hover:bg-brand-300 hover:shadow-glow-brand hover:scale-[1.02] active:scale-[0.98]"
+                className="group relative inline-flex h-8 items-center gap-1.5 overflow-hidden rounded-full bg-brand-400 px-3.5 text-[12px] font-bold text-brand-fg shadow-btn-3d transition-all duration-200 hover:bg-brand-hover hover:shadow-btn-3d-hover hover:scale-[1.02] active:scale-[0.98] active:shadow-btn-3d-active"
               >
                 <span
                   aria-hidden="true"

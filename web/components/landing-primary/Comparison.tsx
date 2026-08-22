@@ -127,14 +127,14 @@ function CellMark({
   if (isUs) {
     if (cell.kind === "yes") {
       return (
-        <span className="inline-flex size-6.5 items-center justify-center rounded-full border border-brand-400/60 bg-brand-400/20 text-brand-300 shadow-[0_0_12px_rgba(255,85,0,0.22)]">
-          <Check className="size-3.5" strokeWidth={3} />
+        <span className="inline-flex size-6 items-center justify-center rounded-full border border-brand-400/35 bg-brand-400/15 text-brand-300 shadow-[0_0_8px_rgba(255,85,0,0.18)]">
+          <Check className="size-3" strokeWidth={2.5} />
         </span>
       );
     }
     return (
-      <span className="inline-flex size-6 items-center justify-center rounded-full border border-white/20 bg-white/5 text-[#a1a1aa]">
-        <Minus className="size-3" strokeWidth={2.5} />
+      <span className="inline-flex size-5.5 items-center justify-center rounded-full border border-white/[0.06] bg-white/[0.02] text-ink-tertiary">
+        <Minus className="size-2.5" strokeWidth={2} />
       </span>
     );
   }
@@ -142,23 +142,23 @@ function CellMark({
   // Competitor marks
   if (cell.kind === "yes") {
     return (
-      <span className="inline-flex size-6 items-center justify-center rounded-full border border-white/25 bg-white/10 text-white">
-        <Check className="size-3.5" strokeWidth={2.5} />
+      <span className="inline-flex size-5.5 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.04] text-ink-secondary">
+        <Check className="size-3" strokeWidth={2} />
       </span>
     );
   }
 
   if (cell.kind === "no") {
     return (
-      <span className="inline-flex size-6 items-center justify-center rounded-full border border-white/10 bg-white/[0.03] text-[#71717a]">
-        <X className="size-3" strokeWidth={2.5} />
+      <span className="inline-flex size-5.5 items-center justify-center rounded-full border border-white/[0.04] bg-white/[0.015] text-[#52525b]">
+        <X className="size-2.5" strokeWidth={2} />
       </span>
     );
   }
 
   return (
-    <span className="inline-flex size-6 items-center justify-center rounded-full border border-white/10 bg-white/[0.03] text-[#71717a]">
-      <Minus className="size-3" strokeWidth={2.5} />
+    <span className="inline-flex size-5.5 items-center justify-center rounded-full border border-white/[0.04] bg-white/[0.015] text-[#52525b]">
+      <Minus className="size-2.5" strokeWidth={2} />
     </span>
   );
 }
@@ -196,22 +196,22 @@ export function Comparison() {
         </div>
 
         {/* ── Desktop: Scorecard Table ────────────────────────────────────── */}
-        <div className="mf-enter mt-10 hidden overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0c0c10] shadow-[0_24px_60px_rgba(0,0,0,0.85)] md:block">
+        <div className="mf-enter mt-10 hidden overflow-hidden rounded-2xl border border-white/[0.04] bg-[#0c0c10] shadow-[0_24px_60px_rgba(0,0,0,0.85)] md:block">
           <table className="w-full border-collapse text-left">
             <caption className="sr-only">
               Feature comparison between Meeting Flow, Cluely, Final Round AI, LockedIn AI, and Meeting Bots
             </caption>
             <thead>
-              <tr className="border-b border-white/[0.08] bg-white/[0.02]">
+              <tr className="border-b border-white/[0.04] bg-white/[0.015]">
                 <th
                   scope="col"
-                  className="w-[36%] px-6 py-4 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#a1a1aa]"
+                  className="w-[36%] px-6 py-3.5 font-mono text-[10.5px] font-semibold uppercase tracking-[0.14em] text-ink-tertiary"
                 >
                   Features &amp; Capabilities
                 </th>
                 <th
                   scope="col"
-                  className="w-[16%] border-x border-brand-400/35 bg-gradient-to-b from-brand-400/15 via-brand-400/[0.08] to-brand-400/[0.03] px-3 py-4 text-center font-display text-[14px] font-bold text-brand-300 shadow-[inset_0_1px_0_rgba(255,85,0,0.2)]"
+                  className="w-[16%] border-x border-brand-400/20 bg-gradient-to-b from-brand-400/10 via-brand-400/[0.04] to-transparent px-3 py-3.5 text-center font-display text-[13.5px] font-bold text-brand-300 shadow-[inset_0_1px_0_rgba(255,85,0,0.15)]"
                 >
                   Meeting Flow
                 </th>
@@ -219,30 +219,30 @@ export function Comparison() {
                   <th
                     key={rival}
                     scope="col"
-                    className="w-[12%] px-3 py-4 text-center font-display text-[13px] font-semibold text-[#d4d4d8]"
+                    className="w-[12%] px-3 py-3.5 text-center font-display text-[12.5px] font-semibold text-ink-secondary"
                   >
                     {rival}
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-white/[0.06]">
+            <tbody className="divide-y divide-white/[0.03]">
               {FEATURES.map((feature, i) => {
                 const Icon = feature.icon;
                 return (
                   <tr
                     key={feature.name}
-                    className={`group/row transition-colors hover:bg-white/[0.02] ${
-                      i % 2 === 1 ? "bg-white/[0.012]" : ""
+                    className={`group/row transition-colors hover:bg-white/[0.015] ${
+                      i % 2 === 1 ? "bg-white/[0.008]" : ""
                     }`}
                   >
                     {/* Feature Name (Single Line) */}
                     <th
                       scope="row"
-                      className="px-6 py-3.5"
+                      className="px-6 py-2.75"
                     >
-                      <div className="flex items-center gap-3 whitespace-nowrap">
-                        <span className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03] text-ink-secondary transition-colors group-hover/row:border-white/[0.16] group-hover/row:bg-white/[0.06] group-hover/row:text-ink">
+                      <div className="flex items-center gap-2.5 whitespace-nowrap">
+                        <span className="flex size-6.5 shrink-0 items-center justify-center rounded-md border border-white/[0.04] bg-white/[0.02] text-ink-tertiary transition-colors group-hover/row:border-white/[0.08] group-hover/row:bg-white/[0.04] group-hover/row:text-ink">
                           <Icon className="size-3.5" />
                         </span>
                         <span className="text-[13.5px] font-medium text-[#f5f5f7]">
@@ -252,13 +252,13 @@ export function Comparison() {
                     </th>
 
                     {/* Meeting Flow Highlighted Pillar */}
-                    <td className="border-x border-brand-400/35 bg-brand-400/[0.05] px-3 py-3.5 text-center">
+                    <td className="border-x border-brand-400/20 bg-brand-400/[0.025] px-3 py-2.75 text-center">
                       <CellMark cell={feature.us} isUs />
                     </td>
 
                     {/* Competitors */}
                     {feature.them.map((cell, j) => (
-                      <td key={RIVALS[j]} className="px-3 py-3.5 text-center">
+                      <td key={RIVALS[j]} className="px-3 py-2.75 text-center">
                         <CellMark cell={cell} />
                       </td>
                     ))}
@@ -276,31 +276,31 @@ export function Comparison() {
             return (
               <article
                 key={feature.name}
-                className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#0c0c10] p-4 shadow-sm"
+                className="overflow-hidden rounded-xl border border-white/[0.04] bg-[#0c0c10] p-3.5 shadow-sm"
               >
                 <div className="flex items-center gap-2.5 whitespace-nowrap">
-                  <span className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03] text-ink-secondary">
-                    <Icon className="size-3.5" />
+                  <span className="flex size-6 shrink-0 items-center justify-center rounded-md border border-white/[0.04] bg-white/[0.02] text-ink-tertiary">
+                    <Icon className="size-3" />
                   </span>
-                  <h3 className="text-[13.5px] font-semibold text-[#f5f5f7]">
+                  <h3 className="text-[13px] font-semibold text-[#f5f5f7]">
                     {feature.name}
                   </h3>
                 </div>
 
-                <div className="mt-3.5 flex items-center justify-between rounded-xl border border-brand-400/30 bg-brand-400/[0.08] px-3.5 py-2.5">
-                  <span className="font-display text-[13px] font-bold text-brand-300">
+                <div className="mt-3 flex items-center justify-between rounded-lg border border-brand-400/20 bg-brand-400/[0.05] px-3 py-2">
+                  <span className="font-display text-[12.5px] font-bold text-brand-300">
                     Meeting Flow
                   </span>
                   <CellMark cell={feature.us} isUs />
                 </div>
 
-                <dl className="mt-2.5 divide-y divide-white/[0.05]">
+                <dl className="mt-2 divide-y divide-white/[0.03]">
                   {feature.them.map((cell, i) => (
                     <div
                       key={RIVALS[i]}
-                      className="flex items-center justify-between py-2 text-[12px]"
+                      className="flex items-center justify-between py-1.5 text-[11.5px]"
                     >
-                      <dt className="font-medium text-[#a1a1aa]">{RIVALS[i]}</dt>
+                      <dt className="font-medium text-ink-tertiary">{RIVALS[i]}</dt>
                       <dd>
                         <CellMark cell={cell} />
                       </dd>

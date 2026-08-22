@@ -326,8 +326,8 @@ function RealTimeCoachingVisual() {
         </div>
 
         {/* Right Column: AI Response HUD */}
-        <div className="relative flex flex-col justify-between rounded-xl border border-brand-400/35 bg-gradient-to-b from-[#18161e]/98 via-[#100e14]/98 to-[#09080b] p-3 shadow-[0_8px_24px_rgba(0,0,0,0.8)] backdrop-blur-xl">
-          <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-brand-400/40 to-transparent" />
+        <div className="relative flex flex-col justify-between rounded-xl border border-white/[0.08] bg-gradient-to-b from-[#18161e]/98 via-[#100e14]/98 to-[#09080b] p-3 shadow-[0_8px_24px_rgba(0,0,0,0.6)] backdrop-blur-xl">
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-brand-400/30 to-transparent" />
           <div>
             <div className="flex items-center gap-1.5 font-display text-[11.5px] font-bold tracking-wider text-brand-300">
               <Sparkles className="size-3 text-brand-400 animate-spin" style={{ animationDuration: "7s" }} />
@@ -512,9 +512,13 @@ function SessionReportsVisual() {
 
 function MobileSyncVisual() {
   return (
-    <div className="relative flex items-center justify-center min-h-[220px] w-full rounded-2xl border border-white/[0.06] bg-[#09090e] p-3.5 shadow-inner overflow-hidden">
+    <div className="relative flex items-center justify-between min-h-[210px] w-full rounded-2xl border border-white/[0.06] bg-[#09090e] p-3 sm:p-3.5 shadow-inner overflow-hidden">
+      {/* Ambient background glow */}
+      <div className="pointer-events-none absolute -left-10 top-1/2 size-40 -translate-y-1/2 rounded-full bg-purple-500/10 blur-3xl" />
+      <div className="pointer-events-none absolute -right-10 top-1/2 size-40 -translate-y-1/2 rounded-full bg-blue-500/10 blur-3xl" />
+
       {/* Left: macOS Desktop Window */}
-      <div className="w-[56%] rounded-xl border border-white/[0.1] bg-[#121217] p-2.5 shadow-xl transition-transform">
+      <div className="relative z-10 w-[52%] rounded-xl border border-white/[0.1] bg-[#121218] p-2.5 shadow-2xl transition-all duration-300 hover:border-white/20">
         {/* macOS Window Controls */}
         <div className="flex items-center justify-between pb-1.5 border-b border-white/[0.06]">
           <div className="flex items-center gap-1">
@@ -522,78 +526,79 @@ function MobileSyncVisual() {
             <span className="size-1.5 rounded-full bg-[#f59e0b]" />
             <span className="size-1.5 rounded-full bg-[#10b981]" />
           </div>
-          <X className="size-2.5 text-[#8e8e93]" />
+          <span className="font-mono text-[7.5px] text-ink-tertiary">Desktop HUD</span>
         </div>
 
         {/* Floating AI Response Card */}
-        <div className="mt-2 rounded-lg border border-purple-500/25 bg-[#171322] p-2 shadow-sm">
-          <div className="flex items-center justify-between pb-1">
-            <div className="flex items-center gap-1 text-[9.5px] font-bold text-purple-300">
-              <Sparkles className="size-2.5 text-purple-400" />
-              AI Response
+        <div className="mt-2 rounded-lg border border-purple-500/30 bg-gradient-to-b from-[#181326] to-[#0f0c18] p-2 shadow-md">
+          <div className="flex items-center justify-between pb-0.5">
+            <div className="flex items-center gap-1 text-[8.5px] font-bold text-purple-300">
+              <Sparkles className="size-2.5 text-purple-400 animate-spin" style={{ animationDuration: "8s" }} />
+              Live Coaching
             </div>
-            <X className="size-2 text-[#8e8e93]" />
+            <span className="flex items-center gap-1 font-mono text-[7px] text-ok">
+              <span className="size-1 rounded-full bg-ok animate-pulse" />
+              Direct Audio
+            </span>
           </div>
-          <div className="mt-1.5 space-y-1">
-            <div className="h-1.5 w-full rounded-full bg-white/20" />
-            <div className="h-1.5 w-4/5 rounded-full bg-white/15" />
-            <div className="h-1.5 w-3/4 rounded-full bg-white/15" />
-            <div className="h-1.5 w-1/2 rounded-full bg-white/10" />
-          </div>
+          <p className="mt-1 text-[9.5px] leading-snug text-ink font-medium">
+            &ldquo;I led the migration, cutting latency by 85%...&rdquo;
+            <span className="mf-caret ml-0.5 inline-block h-2 w-0.5 bg-purple-400 align-middle shadow-[0_0_6px_rgba(168,85,247,0.8)]" />
+          </p>
         </div>
       </div>
 
-      {/* Center: Glowing Wi-Fi Connector with Curved Bridge */}
-      <div className="relative z-20 -mx-3 flex flex-col items-center justify-center shrink-0">
-        <div className="flex size-7.5 items-center justify-center rounded-full border border-blue-400/60 bg-blue-600 text-white shadow-[0_0_20px_rgba(59,130,246,0.85)]">
-          <Wifi className="size-3.5" />
+      {/* Center: Glowing Animated Wi-Fi Data Bridge */}
+      <div className="relative z-20 flex flex-col items-center justify-center shrink-0 mx-1">
+        {/* Animated Wi-Fi Pulsing Ring */}
+        <div className="relative flex size-8 items-center justify-center rounded-full border border-blue-400/50 bg-blue-600 text-white shadow-[0_0_20px_rgba(59,130,246,0.9)]">
+          <div className="pointer-events-none absolute inset-0 rounded-full bg-blue-400/40 animate-ping" style={{ animationDuration: "3s" }} />
+          <Wifi className="size-3.5 relative z-10" />
         </div>
-        {/* Curved blue dashed signal arc */}
-        <svg className="absolute -right-3 top-2 size-8 pointer-events-none" viewBox="0 0 32 32" fill="none">
-          <path d="M4 16C12 16 18 20 20 28" stroke="#3B82F6" strokeWidth="1.5" strokeDasharray="2 2" />
-        </svg>
+        
+        {/* Sub-ms badge */}
+        <span className="mt-1 rounded-full border border-blue-400/30 bg-blue-500/10 px-1.5 py-0.5 font-mono text-[7px] font-bold text-blue-300 shadow-sm whitespace-nowrap">
+          &lt; 1ms LAN
+        </span>
       </div>
 
       {/* Right: Discreet iPhone Mockup */}
-      <div className="relative z-10 w-[44%] rounded-[20px] border-[2px] border-white/[0.18] bg-[#07070a] p-2 shadow-[0_16px_36px_rgba(0,0,0,0.8)]">
+      <div className="relative z-10 w-[40%] rounded-[18px] border-[2px] border-white/[0.18] bg-[#07070a] p-2 shadow-[0_16px_36px_rgba(0,0,0,0.85)]">
         {/* Dynamic Island / Time Notch */}
-        <div className="flex items-center justify-between px-1 text-[7px] font-mono text-[#8e8e93]">
+        <div className="flex items-center justify-between px-1 text-[7px] font-mono text-ink-tertiary">
           <span>1:01</span>
           <div className="h-1 w-5 rounded-full bg-white/30" />
           <span className="opacity-0">1:01</span>
         </div>
 
         {/* App Title Bar */}
-        <div className="mt-1 flex items-center gap-1 text-[8px] font-medium text-[#ded9cf] pb-1">
-          <span className="text-[#8e8e93] text-[9px]">‹</span>
-          <span>Meeting Flow</span>
+        <div className="mt-1 flex items-center justify-between text-[8px] font-semibold text-ink-secondary pb-1 border-b border-white/[0.04]">
+          <span className="flex items-center gap-0.5">
+            <span className="text-ink-faint">‹</span>
+            <span>Companion</span>
+          </span>
+          <span className="size-1 rounded-full bg-ok shadow-[0_0_4px_rgba(52,211,153,0.9)] animate-pulse" />
         </div>
 
         {/* Floating Mirror AI Card */}
-        <div className="rounded-md border border-purple-500/25 bg-[#171322] p-1.5 mt-0.5">
+        <div className="rounded-lg border border-purple-500/25 bg-[#171322] p-1.5 mt-1 shadow-sm">
           <div className="flex items-center justify-between pb-0.5">
-            <div className="flex items-center gap-1 text-[8px] font-bold text-purple-300">
+            <div className="flex items-center gap-1 text-[7.5px] font-bold text-purple-300">
               <Sparkles className="size-2 text-purple-400" />
-              AI Response
+              Synced HUD
             </div>
-            <X className="size-1.5 text-[#8e8e93]" />
           </div>
-          <div className="mt-1 space-y-0.5">
-            <div className="h-1 w-full rounded-full bg-purple-400/25" />
-            <div className="h-1 w-3/4 rounded-full bg-purple-400/20" />
-            <div className="h-1 w-2/3 rounded-full bg-purple-400/15" />
-          </div>
+          <p className="mt-0.5 text-[8.5px] leading-tight text-ink font-medium">
+            &ldquo;...down to 6h.&rdquo;
+          </p>
         </div>
 
         {/* Bottom Status */}
-        <div className="mt-2 text-center">
-          <div className="flex items-center justify-center gap-1 text-[8px] font-bold text-emerald-400">
-            <span className="size-1 rounded-full bg-emerald-400 animate-pulse" />
-            Connected
+        <div className="mt-1.5 text-center">
+          <div className="inline-flex items-center justify-center gap-1 rounded-full border border-ok/20 bg-ok/10 px-1.5 py-0.5 text-[7px] font-bold text-ok">
+            <span className="size-1 rounded-full bg-ok animate-pulse" />
+            192.168.1.42
           </div>
-          <span className="block font-mono text-[7px] text-[#8e8e93] mt-0.5">
-            LAN 192.168.1.42
-          </span>
         </div>
       </div>
     </div>
@@ -606,47 +611,56 @@ function MobileSyncVisual() {
 
 function PrivacyArchitectureVisual() {
   return (
-    <div className="flex flex-col justify-between min-h-[220px] h-full rounded-2xl border border-white/[0.06] bg-[#09090e] p-4.5 shadow-inner">
+    <div className="flex flex-col justify-between min-h-[210px] w-full rounded-2xl border border-white/[0.06] bg-[#09090e] p-3 sm:p-3.5 shadow-inner">
       {/* 3-Node Architecture Flow */}
-      <div className="flex items-center justify-between gap-2 pt-2">
+      <div className="flex items-center justify-between gap-1.5 sm:gap-3 pt-1">
         {/* Node 1: Your Device */}
-        <div className="flex flex-col items-center justify-center text-center">
-          {/* Laptop SVG Outline */}
-          <svg viewBox="0 0 48 40" className="size-10 text-[#d1d1d6]" fill="none" stroke="currentColor">
-            <rect x="7" y="4" width="34" height="22" rx="2.5" strokeWidth="2.2" fill="#141419" />
-            <rect x="9.5" y="6.5" width="29" height="17" rx="1" strokeWidth="1" strokeOpacity="0.3" fill="#0a0a0f" />
-            <path d="M2 30C2 28.5 3.5 28 5 28H43C44.5 28 46 28.5 46 30V32C46 33 45 34 43 34H5C3 34 2 33 2 32V30Z" strokeWidth="2.2" fill="#1e1e24" />
-            <path d="M21 28H27" strokeWidth="2" strokeLinecap="round" stroke="#ded9cf" />
-          </svg>
-          <span className="mt-2 text-[11px] font-bold text-[#f5f5f7]">Your Device</span>
-          <span className="text-[9px] text-[#8e8e93]">Audio &amp; Transcripts</span>
+        <div className="flex flex-1 flex-col items-center justify-center text-center">
+          {/* Laptop SVG Outline with Live Screen */}
+          <div className="relative">
+            <svg viewBox="0 0 48 40" className="size-9.5 sm:size-10 text-[#d1d1d6]" fill="none" stroke="currentColor">
+              <rect x="7" y="4" width="34" height="22" rx="2.5" strokeWidth="2" fill="#141419" />
+              <rect x="9.5" y="6.5" width="29" height="17" rx="1" strokeWidth="1" strokeOpacity="0.3" fill="#0b0b12" />
+              <path d="M2 30C2 28.5 3.5 28 5 28H43C44.5 28 46 28.5 46 30V32C46 33 45 34 43 34H5C3 34 2 33 2 32V30Z" strokeWidth="2" fill="#1e1e24" />
+              <path d="M21 28H27" strokeWidth="2" strokeLinecap="round" stroke="#ded9cf" />
+            </svg>
+            <span className="absolute right-1 top-1 size-1.5 rounded-full bg-ok shadow-[0_0_6px_rgba(52,211,153,0.9)] animate-pulse" />
+          </div>
+          <span className="mt-1.5 text-[11px] font-bold text-[#f5f5f7]">Your Device</span>
+          <span className="text-[8.5px] text-ink-tertiary">Local Audio</span>
+          <span className="mt-1 rounded-full border border-ok/20 bg-ok/10 px-1.5 py-0.5 font-mono text-[7.5px] font-bold text-ok">
+            On-Device
+          </span>
         </div>
 
-        {/* Direction Arrow */}
-        <ArrowRight className="size-4 text-blue-400 shrink-0" />
+        {/* Direction Arrow with Moving Pulse Particle */}
+        <div className="relative flex items-center justify-center shrink-0">
+          <ArrowRight className="size-3.5 text-blue-400" />
+          <span className="absolute size-1 rounded-full bg-blue-400 shadow-[0_0_8px_rgba(59,130,246,0.9)] animate-pulse" />
+        </div>
 
         {/* Node 2: Glowing Neon Shield with Lock */}
-        <div className="relative flex items-center justify-center">
-          {/* Intense Radial Glow */}
-          <div className="pointer-events-none absolute inset-0 rounded-full bg-blue-500/35 blur-xl animate-pulse" />
+        <div className="relative flex flex-1 flex-col items-center justify-center text-center">
+          {/* Intense Radial Glow Aura */}
+          <div className="pointer-events-none absolute inset-0 rounded-full bg-blue-500/30 blur-xl animate-pulse" />
           <svg
             viewBox="0 0 64 74"
-            className="size-14 drop-shadow-[0_0_20px_rgba(59,130,246,0.9)]"
+            className="size-12 drop-shadow-[0_0_20px_rgba(59,130,246,0.9)] transition-transform duration-300 hover:scale-105"
             fill="none"
           >
             {/* Shield Outer Path */}
             <path
               d="M32 3L6 14.5V36C6 54.5 17.5 68 32 72C46.5 68 58 54.5 58 36V14.5L32 3Z"
               stroke="#3B82F6"
-              strokeWidth="3.5"
-              fill="#0B1530"
+              strokeWidth="3"
+              fill="#091226"
             />
             {/* Inner glow border */}
             <path
               d="M32 8L11 17.5V36C11 51 20 62.5 32 66C44 62.5 53 51 53 36V17.5L32 8Z"
               stroke="#60A5FA"
               strokeWidth="1.2"
-              strokeOpacity="0.4"
+              strokeOpacity="0.5"
             />
             {/* Center Lock Shackle & Body */}
             <path
@@ -668,34 +682,45 @@ function PrivacyArchitectureVisual() {
             <circle cx="32" cy="40" r="1.8" fill="#070b19" />
             <path d="M32 41.8V44.5" stroke="#070b19" strokeWidth="1.5" strokeLinecap="round" />
           </svg>
+          <span className="mt-1 font-mono text-[7.5px] font-bold uppercase tracking-wider text-blue-300">
+            E2EE
+          </span>
         </div>
 
-        {/* Direction Arrow */}
-        <ArrowRight className="size-4 text-blue-400 shrink-0" />
+        {/* Direction Arrow with Moving Pulse Particle */}
+        <div className="relative flex items-center justify-center shrink-0">
+          <ArrowRight className="size-3.5 text-blue-400" />
+          <span className="absolute size-1 rounded-full bg-blue-400 shadow-[0_0_8px_rgba(59,130,246,0.9)] animate-pulse" />
+        </div>
 
         {/* Node 3: Secure Proxy Server Rack */}
-        <div className="flex flex-col items-center justify-center text-center">
+        <div className="flex flex-1 flex-col items-center justify-center text-center">
           {/* Server Rack SVG */}
-          <svg viewBox="0 0 44 40" className="size-10 text-[#d1d1d6]" fill="none" stroke="currentColor">
-            <rect x="4" y="5" width="36" height="13" rx="2.5" strokeWidth="2.2" fill="#141419" />
-            <circle cx="32" cy="11.5" r="1.5" fill="#3B82F6" stroke="none" />
-            <circle cx="36" cy="11.5" r="1.5" fill="#10B981" stroke="none" />
-            <line x1="8" y1="11.5" x2="26" y2="11.5" strokeWidth="1.8" strokeLinecap="round" strokeOpacity="0.4" />
+          <div className="relative">
+            <svg viewBox="0 0 44 40" className="size-9.5 sm:size-10 text-[#d1d1d6]" fill="none" stroke="currentColor">
+              <rect x="4" y="5" width="36" height="13" rx="2.5" strokeWidth="2" fill="#141419" />
+              <circle cx="32" cy="11.5" r="1.5" fill="#3B82F6" stroke="none" className="animate-pulse" />
+              <circle cx="36" cy="11.5" r="1.5" fill="#10B981" stroke="none" className="animate-pulse" />
+              <line x1="8" y1="11.5" x2="26" y2="11.5" strokeWidth="1.8" strokeLinecap="round" strokeOpacity="0.4" />
 
-            <rect x="4" y="22" width="36" height="13" rx="2.5" strokeWidth="2.2" fill="#141419" />
-            <circle cx="32" cy="28.5" r="1.5" fill="#3B82F6" stroke="none" />
-            <circle cx="36" cy="28.5" r="1.5" fill="#10B981" stroke="none" />
-            <line x1="8" y1="28.5" x2="26" y2="28.5" strokeWidth="1.8" strokeLinecap="round" strokeOpacity="0.4" />
-          </svg>
-          <span className="mt-2 text-[11px] font-bold text-[#f5f5f7]">Secure Proxy</span>
-          <span className="text-[9px] text-[#8e8e93]">Keys Protected</span>
+              <rect x="4" y="22" width="36" height="13" rx="2.5" strokeWidth="2" fill="#141419" />
+              <circle cx="32" cy="28.5" r="1.5" fill="#3B82F6" stroke="none" />
+              <circle cx="36" cy="28.5" r="1.5" fill="#10B981" stroke="none" />
+              <line x1="8" y1="28.5" x2="26" y2="28.5" strokeWidth="1.8" strokeLinecap="round" strokeOpacity="0.4" />
+            </svg>
+          </div>
+          <span className="mt-1.5 text-[11px] font-bold text-[#f5f5f7]">Secure Proxy</span>
+          <span className="text-[8.5px] text-ink-tertiary">Key Vault</span>
+          <span className="mt-1 rounded-full border border-blue-400/20 bg-blue-500/10 px-1.5 py-0.5 font-mono text-[7.5px] font-bold text-blue-300">
+            No Logs
+          </span>
         </div>
       </div>
 
       {/* Bottom Assurance Guarantee Pill */}
-      <div className="mt-3 flex items-center justify-center gap-2 rounded-full border border-blue-500/30 bg-blue-500/[0.06] py-2 px-4 text-[11px] font-medium text-blue-200 shadow-sm">
-        <CheckCircle2 className="size-4 text-blue-400" />
-        <span>Failed run? Automatic refund.</span>
+      <div className="mt-2.5 flex items-center justify-center gap-1.5 rounded-full border border-blue-500/25 bg-blue-500/[0.05] py-1.5 px-3 text-[10.5px] font-medium text-blue-200 shadow-sm">
+        <CheckCircle2 className="size-3 text-blue-400 shrink-0" />
+        <span>Failed run? Automatic refund guarantee.</span>
       </div>
     </div>
   );
@@ -848,7 +873,7 @@ export function Features() {
 
           {/* Card 7: Mobile Sync (LAN) (Col 1-6) */}
           <article className="group relative flex flex-col justify-between overflow-hidden rounded-[22px] border border-white/[0.06] bg-[#0c0c10] p-6 shadow-[0_16px_40px_rgba(0,0,0,0.7)] transition-all duration-300 hover:border-white/15 hover:bg-[#0e0e14] lg:col-span-6">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 items-center">
+            <div className="grid grid-cols-1 gap-4.5 sm:grid-cols-[1fr_1.35fr] items-center">
               <div>
                 <span className="flex size-8 items-center justify-center rounded-xl border border-purple-500/25 bg-purple-500/10 text-purple-400 shadow-sm">
                   <Smartphone className="size-4.5" />
@@ -860,13 +885,15 @@ export function Features() {
                   Mirror hints to your phone over your local network for a more discreet second screen.
                 </p>
               </div>
-              <MobileSyncVisual />
+              <div className="w-full">
+                <MobileSyncVisual />
+              </div>
             </div>
           </article>
 
           {/* Card 8: Privacy-First Architecture (Col 7-12) */}
           <article className="group relative flex flex-col justify-between overflow-hidden rounded-[22px] border border-white/[0.06] bg-[#0c0c10] p-6 shadow-[0_16px_40px_rgba(0,0,0,0.7)] transition-all duration-300 hover:border-white/15 hover:bg-[#0e0e14] lg:col-span-6">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 items-center">
+            <div className="grid grid-cols-1 gap-4.5 sm:grid-cols-[1fr_1.35fr] items-center">
               <div>
                 <span className="flex size-8 items-center justify-center rounded-xl border border-cyan-500/25 bg-cyan-500/10 text-cyan-400 shadow-sm">
                   <ShieldCheck className="size-4.5" />
@@ -878,7 +905,9 @@ export function Features() {
                   Audio stays local by default, provider keys never live on the client, and failed AI runs are refunded automatically.
                 </p>
               </div>
-              <PrivacyArchitectureVisual />
+              <div className="w-full">
+                <PrivacyArchitectureVisual />
+              </div>
             </div>
           </article>
         </div>

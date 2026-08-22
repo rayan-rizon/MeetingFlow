@@ -65,7 +65,7 @@ function HeaderCta({ cta, size }: { cta: DownloadCta; size: "sm" | "lg" }) {
       {...(external ? { target: "_blank", rel: "noreferrer" } : {})}
       style={{ borderRadius: "9999px" }}
       className={cn(
-        "group relative inline-flex shrink-0 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-full bg-brand-400 font-bold text-brand-fg shadow-[0_1px_10px_rgba(255,85,0,0.22)] transition-all duration-200 hover:bg-brand-300 hover:shadow-glow-brand hover:scale-[1.02] active:scale-[0.98]",
+        "group relative inline-flex shrink-0 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-full bg-brand-400 font-bold text-brand-fg shadow-btn-3d transition-all duration-200 hover:bg-brand-hover hover:shadow-btn-3d-hover hover:scale-[1.02] active:scale-[0.98] active:shadow-btn-3d-active",
         lg ? "h-11 w-full text-sm" : "h-8 px-3.5 text-[12px]",
       )}
     >
@@ -74,9 +74,13 @@ function HeaderCta({ cta, size }: { cta: DownloadCta; size: "sm" | "lg" }) {
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 -translate-x-full rounded-full bg-gradient-to-r from-transparent via-white/30 to-transparent transition-transform duration-500 group-hover:translate-x-full"
       />
-      <PlatformMark platform={cta.platform} size={lg ? 15 : 13} />
-      <span>{cta.label}</span>
-      <ArrowRight className="size-3 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5" />
+      <span className="relative -top-0.5 flex size-4 shrink-0 items-center justify-center">
+        <PlatformMark platform={cta.platform} size={lg ? 15 : 13} />
+      </span>
+      <span className="leading-none">{cta.label}</span>
+      <span className="flex size-4 shrink-0 items-center justify-center">
+        <ArrowRight className="size-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
+      </span>
     </Link>
   );
 }
@@ -293,7 +297,8 @@ export function SiteHeader({
             ) : (
               <Link
                 href="/sign-in"
-                className="hidden h-8 shrink-0 items-center justify-center whitespace-nowrap rounded-full px-3.5 text-[13px] font-semibold text-ink-secondary transition-colors duration-200 hover:text-ink sm:inline-flex"
+                style={{ borderRadius: "9999px" }}
+                className="hidden h-8 shrink-0 items-center justify-center whitespace-nowrap rounded-full border border-white/[0.08] bg-white/[0.03] px-3.5 text-[12.5px] font-medium text-ink-secondary shadow-sm transition-all duration-200 hover:border-white/[0.18] hover:bg-white/[0.08] hover:text-white active:scale-95 sm:inline-flex"
               >
                 Sign in
               </Link>
@@ -412,7 +417,7 @@ export function SiteHeader({
                     href={isAuthenticated ? "/dashboard" : "/sign-in"}
                     onClick={() => setMobileOpen(false)}
                     style={{ borderRadius: "9999px" }}
-                    className="flex h-9 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.04] text-[12px] font-semibold text-ink transition-all hover:bg-white/[0.08] active:scale-[0.98]"
+                    className="flex h-9 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.03] text-[12.5px] font-medium text-ink-secondary shadow-sm transition-all duration-200 hover:border-white/[0.18] hover:bg-white/[0.08] hover:text-white active:scale-[0.98]"
                   >
                     {isAuthenticated ? "Open dashboard" : "Sign in"}
                   </Link>
