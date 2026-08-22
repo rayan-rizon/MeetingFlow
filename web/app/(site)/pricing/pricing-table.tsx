@@ -191,7 +191,7 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
                     <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-tertiary">
                       Credits
                     </p>
-                    <p className="tabular mt-0.5 font-mono text-[13px] font-bold text-white">
+                    <p className="tabular mt-0.5 text-[13px] font-bold text-white">
                       {credits < 0 ? "Unlimited" : credits.toLocaleString()}
                     </p>
                   </div>
@@ -200,7 +200,7 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
                     <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-tertiary">
                       Typical Use
                     </p>
-                    <p className="tabular mt-0.5 font-mono text-[13px] font-bold text-white">
+                    <p className="tabular mt-0.5 text-[13px] font-bold text-white">
                       {assistedMinutes === null ? "Flexible" : `~${assistedMinutes} min`}
                     </p>
                   </div>

@@ -24,17 +24,17 @@ import { cn } from "@/lib/utils";
 
 /* ── Type scale ───────────────────────────────────────────────────────────── */
 
-/** Every number in the admin area. Tabular so columns of figures align. */
-export const NUM = "font-mono tabular-nums tracking-tight";
+/** Every number in the admin and dashboard area. Tabular figures that align cleanly. */
+export const NUM = "tabular-nums tracking-tight";
 
 /** Meta label: the small-caps rule above a value. */
 export const MICRO =
-  "font-mono text-[10px] font-semibold uppercase tracking-[0.16em]";
+  "font-sans text-[11px] font-semibold uppercase tracking-[0.06em]";
 
 /** Panel/card title — legible on its own, distinct from a MICRO label. */
-export const TITLE = "text-[13px] font-semibold tracking-tight text-ink";
+export const TITLE = "text-[14.5px] font-bold tracking-tight text-[#f5f5f7]";
 
-export const MUTED = "text-ink-tertiary";
+export const MUTED = "text-ink-secondary";
 
 /* ── Surfaces ─────────────────────────────────────────────────────────────── */
 
@@ -84,10 +84,14 @@ export function DeckHeader({
 }) {
   const content = (
     <div className="min-w-0">
-      {label ? <SectionLabel tone={tone}>{label}</SectionLabel> : null}
-      {title ? <p className={cn(TITLE, label && "mt-1.5")}>{title}</p> : null}
+      {label ? (
+        <div className="mb-1.5">
+          <SectionLabel tone={tone}>{label}</SectionLabel>
+        </div>
+      ) : null}
+      {title ? <p className="font-display text-[13.5px] font-bold tracking-tight text-[#f5f5f7]">{title}</p> : null}
       {note ? (
-        <p className="mt-0.5 text-[11px] leading-snug text-ink-tertiary">
+        <p className="mt-0.5 text-[11px] leading-snug text-ink-secondary">
           {note}
         </p>
       ) : null}
@@ -97,7 +101,7 @@ export function DeckHeader({
   return (
     <div
       className={cn(
-        "flex items-start justify-between gap-3 border-b border-hairline-subtle px-4 py-3",
+        "flex items-start justify-between gap-2.5 border-b border-hairline-subtle px-3.5 py-2.5",
         className,
       )}
     >
@@ -141,9 +145,7 @@ const CHIP_TONE: Record<SignalTone, string> = {
 };
 
 /**
- * Dense status chip for table rows and list items. The product's `StatusPill`
- * uses 0.12em tracking at 10px, which turns a four-letter word like "FREE" into
- * an oversized lozenge inside a 28px row; this is the same weight, tighter.
+ * Dense status chip for table rows and list items.
  */
 export function Chip({
   tone = "idle",
@@ -157,7 +159,7 @@ export function Chip({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-full border px-2 py-px font-mono text-[10px] font-semibold uppercase leading-[1.5] tracking-wide",
+        "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-sans text-[10.5px] font-semibold uppercase leading-tight tracking-wider",
         CHIP_TONE[tone],
         className,
       )}
@@ -167,7 +169,16 @@ export function Chip({
   );
 }
 
-/** Section heading with the short signal rule that marks admin sections. */
+const SECTION_BADGE_TONE: Record<SignalTone, string> = {
+  brand: "border-brand-400/30 bg-brand-400/10 text-brand-300 shadow-[0_0_12px_rgba(255,85,0,0.12)]",
+  ok: "border-ok/30 bg-ok-dim text-ok shadow-[0_0_12px_rgba(52,211,153,0.12)]",
+  warn: "border-warn/30 bg-warn-dim text-warn shadow-[0_0_12px_rgba(251,191,36,0.12)]",
+  danger: "border-danger/30 bg-danger-dim text-danger shadow-[0_0_12px_rgba(248,113,113,0.12)]",
+  info: "border-info/30 bg-info-dim text-info shadow-[0_0_12px_rgba(125,211,252,0.12)]",
+  idle: "border-white/[0.08] bg-white/[0.04] text-ink-secondary",
+};
+
+/** Section heading with modern status pill badge styling. */
 export function SectionLabel({
   tone = "idle",
   className,
@@ -178,15 +189,19 @@ export function SectionLabel({
   children: ReactNode;
 }) {
   return (
-    <h3
-      className={cn(MICRO, "flex items-center gap-1.5 leading-none", MUTED, className)}
+    <div
+      className={cn(
+        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-sans text-[10.5px] font-semibold uppercase tracking-wider",
+        SECTION_BADGE_TONE[tone],
+        className,
+      )}
     >
       <span
         aria-hidden="true"
-        className={cn("h-px w-3.5 shrink-0 rounded-full", SIGNAL_BG[tone])}
+        className={cn("size-1.5 shrink-0 rounded-full", SIGNAL_BG[tone])}
       />
       <span className="leading-none">{children}</span>
-    </h3>
+    </div>
   );
 }
 
@@ -274,11 +289,6 @@ export function Delta({
 /**
  * The signature element: KPIs as hairline-divided cells of one continuous
  * instrument face, rather than a row of separately floating cards.
- *
- * A grid of cards spends roughly a third of its width on gaps and borders. At
- * eight headline figures that is the difference between two crowded rows and
- * one legible strip, and the shared baseline makes the values comparable at a
- * glance in a way detached cards never are.
  */
 export function Rail({
   className,
@@ -327,39 +337,41 @@ export function RailCell({
   const head = (
     <div className="flex items-center gap-1.5">
       {live ? <LiveDot /> : null}
-      <span className={cn(MICRO, MUTED, "truncate")}>{label}</span>
+      <span className="truncate font-sans text-[10.5px] font-semibold uppercase tracking-wider text-ink-secondary">
+        {label}
+      </span>
     </div>
   );
 
   return (
     <div
       className={cn(
-        "relative min-w-0 px-4 py-3 transition-colors duration-200 hover:bg-white/[0.025]",
+        "relative min-w-0 px-3.5 py-2.5 transition-colors duration-200 hover:bg-white/[0.025]",
         className,
       )}
     >
       {tip ? <Tip content={tip}>{head}</Tip> : head}
 
-      <p className="mt-2 flex items-baseline gap-1.5">
+      <p className="mt-1 flex items-baseline gap-1.5">
         <span
           className={cn(
             NUM,
-            "text-[22px] font-semibold leading-none",
-            tone ? SIGNAL_TEXT[tone] : "text-ink",
+            "text-[20px] font-bold leading-none",
+            tone ? SIGNAL_TEXT[tone] : "text-[#f5f5f7]",
           )}
         >
           {value}
         </span>
         {unit ? (
-          <span className="text-[11px] font-medium text-ink-tertiary">{unit}</span>
+          <span className="text-[11.5px] font-medium text-ink-secondary">{unit}</span>
         ) : null}
         {delta}
       </p>
 
-      {spark ? <div className="mt-2.5">{spark}</div> : null}
+      {spark ? <div className="mt-2">{spark}</div> : null}
 
       {sub ? (
-        <p className={cn(MICRO, MUTED, "mt-2 truncate normal-case tracking-[0.04em]")}>
+        <p className="mt-1 truncate font-sans text-[11.5px] font-medium text-[#a1a1aa]">
           {sub}
         </p>
       ) : null}
@@ -370,9 +382,7 @@ export function RailCell({
 /* ── Meter ────────────────────────────────────────────────────────────────── */
 
 /**
- * Horizontal bar with the label riding *inside* the track — the densest way to
- * carry "name + share + exact value" on one line, and the reason composition
- * panels here fit eight rows where a label-above-bar layout fits four.
+ * Modern high-contrast progress meter with top label row and styled progress bar.
  */
 export function Meter({
   label,
@@ -391,28 +401,30 @@ export function Meter({
 }) {
   const width = Math.max(0, Math.min(100, Number.isFinite(pct) ? pct : 0));
 
+  const progressTone: Record<SignalTone, string> = {
+    brand: "bg-brand-400",
+    ok: "bg-ok",
+    warn: "bg-warn",
+    danger: "bg-danger",
+    info: "bg-info",
+    idle: "bg-white/30",
+  };
+
   return (
-    <div className={cn("flex items-center gap-2.5", className)}>
-      <div className={cn("relative h-8 flex-1 overflow-hidden rounded-md", WELL)}>
-        <div
-          className={cn(
-            "mf-grow absolute inset-y-0 left-0 rounded-md opacity-25",
-            SIGNAL_BG[tone],
-          )}
-          style={{ width: `${width}%` }}
-        />
-        <div className="relative flex h-full items-center justify-between gap-2 px-2.5">
-          <span className="truncate text-[11px] font-semibold text-ink">
-            {label}
-          </span>
+    <div className={cn("space-y-1.5", className)}>
+      <div className="flex items-center justify-between text-[12px]">
+        <div className="flex items-center gap-1.5 font-medium text-[#ded9cf]">
+          <span>{label}</span>
           {trailing}
         </div>
+        <span className={cn(NUM, "font-bold text-[#f5f5f7]")}>{value}</span>
       </div>
-      <span
-        className={cn(NUM, "w-14 shrink-0 text-right text-[13px] font-semibold text-ink")}
-      >
-        {value}
-      </span>
+      <div className="relative h-2 w-full overflow-hidden rounded-full bg-white/[0.08]">
+        <div
+          className={cn("mf-grow h-full rounded-full transition-all duration-500", progressTone[tone])}
+          style={{ width: `${width}%` }}
+        />
+      </div>
     </div>
   );
 }
@@ -647,7 +659,7 @@ export function Cell({
   return (
     <td
       className={cn(
-        "px-3 py-2 text-[12px] text-ink-secondary",
+        "px-3 py-1.5 text-[12px] text-ink-secondary",
         align === "right" && "text-right",
         className,
       )}
@@ -688,14 +700,18 @@ export function PageHead({
   children?: ReactNode;
 }) {
   return (
-    <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+    <header className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">
-        {eyebrow ? <SectionLabel tone="brand">{eyebrow}</SectionLabel> : null}
-        <h1 className="mt-2 font-display text-[26px] font-bold leading-none tracking-tight text-ink">
+        {eyebrow ? (
+          <div className="mb-1.5">
+            <SectionLabel tone="brand">{eyebrow}</SectionLabel>
+          </div>
+        ) : null}
+        <h1 className="font-display text-[24px] font-extrabold leading-none tracking-tight text-[#f5f5f7]">
           {title}
         </h1>
         {description ? (
-          <p className="mt-2 max-w-2xl text-[12px] leading-relaxed text-ink-tertiary">
+          <p className="mt-1.5 max-w-2xl text-[12px] leading-relaxed text-ink-secondary">
             {description}
           </p>
         ) : null}

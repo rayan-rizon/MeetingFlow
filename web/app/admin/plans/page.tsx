@@ -27,8 +27,8 @@ import {
 } from "@/lib/admin";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
-import { PlanEditor, type EditablePlan } from "./plan-editor";
-import { PackEditor } from "./pack-editor";
+import { PlansManager, type EditablePlan } from "./plan-editor";
+import { PacksManager } from "./pack-editor";
 
 export const metadata: Metadata = { title: "Plans" };
 export const dynamic = "force-dynamic";
@@ -84,11 +84,11 @@ export default async function AdminPlansPage() {
   }, null);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3.5">
       <PageHead
         eyebrow="Configuration"
-        title="Plans"
-        description="Limits and prices for every tier. Changes take effect immediately on the pricing page and in the dashboard."
+        title="Plans & Pricing"
+        description="Configure tier limits, credit allowances, and pricing. Changes reflect immediately across the app."
       />
 
       <Rail className="lg:grid-cols-4">
@@ -114,7 +114,7 @@ export default async function AdminPlansPage() {
                 ? "warn"
                 : "ok"
           }
-          sub={`${cost(overview.economics.cogs_monthly_usd)} AI cost per month`}
+          sub={`${cost(overview.economics.cogs_monthly_usd)} AI cost / mo`}
           tip="MRR against projected monthly provider cost. Hosting, Stripe fees and salaries are outside this."
         />
         <RailCell
@@ -127,41 +127,30 @@ export default async function AdminPlansPage() {
           }
           sub={
             worstCoverage
-              ? `${worstCoverage.plan.name} — price over credit ceiling`
-              : "no paid tier has a credit limit"
+              ? `${worstCoverage.plan.name} — price / credit ceiling`
+              : "No paid tier has a credit limit"
           }
           tip="Plan price divided by the maximum provider cost its credit allowance permits. Under 1.0× means a user who spends every credit costs more than they pay."
         />
       </Rail>
 
-      {/*
-        The price fields here are display and enforcement values only. Stripe
-        charges from its own Price objects, so changing a number here without
-        updating Stripe produces a site that quotes one figure and bills another.
-      */}
-      <Deck className="flex items-start gap-3 border-warn/25 bg-warn-dim px-4 py-3">
+      {/* Sleek Minimal Notice */}
+      <div className="flex items-center gap-2.5 rounded-xl border border-amber-500/25 bg-amber-500/[0.06] px-3.5 py-2.5 text-[12px] text-amber-200/90">
         <TriangleAlert
           aria-hidden="true"
-          className="mt-0.5 size-3.5 shrink-0 text-warn"
+          className="size-4 shrink-0 text-amber-400"
         />
-        <div className="text-[12px] leading-relaxed text-warn">
-          <p className="font-semibold">
-            Prices here do not change what Stripe charges.
-          </p>
-          <p className="mt-1 text-warn/85">
-            These values drive what the site displays and what the API enforces.
-            The amount collected comes from the Stripe Price attached to each
-            plan — update both, or the quoted price and the invoice will differ.
-          </p>
-        </div>
-      </Deck>
+        <p className="flex-1 leading-snug">
+          <span className="font-semibold text-amber-300">Stripe sync reminder:</span> Prices here drive site display and API allowances. Actual charges come from Stripe Price objects.
+        </p>
+      </div>
 
       <Deck className="overflow-hidden">
         <DeckHeader
           label="Revenue"
           tone="brand"
           title="Plan mix"
-          note="Active and trialing subscriptions, at list price."
+          note="Active and trialing subscriptions at list price."
         />
         <Grid
           minWidth={760}
@@ -191,7 +180,7 @@ export default async function AdminPlansPage() {
                 <Cell>
                   <span className="flex items-center gap-2">
                     <span className="font-semibold text-ink">{plan.name}</span>
-                    <span className={cn(NUM, "text-[10px] text-ink-faint")}>
+                    <span className="rounded bg-white/[0.05] px-1.5 py-0.5 font-mono text-[10px] text-ink-tertiary">
                       {plan.id}
                     </span>
                     {!plan.is_active ? <Chip tone="idle">hidden</Chip> : null}
@@ -202,7 +191,7 @@ export default async function AdminPlansPage() {
                     ? "Free"
                     : money(plan.price_usd_cents)}
                 </Cell>
-                <Cell align="right" className={cn(NUM, "text-ink-faint")}>
+                <Cell align="right" className={cn(NUM, "text-ink-secondary")}>
                   {plan.price_bdt_cents
                     ? `৳${(plan.price_bdt_cents / 100).toLocaleString()}`
                     : "—"}
@@ -212,20 +201,19 @@ export default async function AdminPlansPage() {
                 </Cell>
                 <Cell align="right">
                   {ratio === null ? (
-                    <span className={cn(NUM, "text-ink-faint")}>—</span>
+                    <span className={cn(NUM, "text-ink-tertiary")}>—</span>
                   ) : (
                     <Tip
                       content={`A user spending every credit costs at most ${cost(ceiling)} in provider fees against a ${money(plan.price_usd_cents)} price.`}
                     >
                       <span
                         className={cn(
-                          NUM,
-                          "font-semibold",
+                          "inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-semibold",
                           ratio < 1
-                            ? "text-danger"
+                            ? "border border-danger/30 bg-danger-dim text-danger"
                             : ratio < 1.2
-                              ? "text-warn"
-                              : "text-ok",
+                              ? "border border-warn/30 bg-warn-dim text-warn"
+                              : "border border-ok/30 bg-ok-dim text-ok",
                         )}
                       >
                         {ratio.toFixed(1)}×
@@ -236,18 +224,18 @@ export default async function AdminPlansPage() {
                 <Cell align="right" className={NUM}>
                   {num(Number(row?.subscribers ?? 0))}
                 </Cell>
-                <Cell align="right" className={cn(NUM, "text-ink")}>
+                <Cell align="right" className={cn(NUM, "font-semibold text-ink")}>
                   {money(planMrr)}
                 </Cell>
                 <Cell align="right">
                   <span className="flex items-center justify-end gap-2">
-                    <span className="hidden h-1 w-12 overflow-hidden rounded-full bg-white/[0.07] sm:block">
+                    <span className="hidden h-1.5 w-14 overflow-hidden rounded-full bg-white/[0.08] sm:block">
                       <span
                         className="block h-full rounded-full bg-brand-400"
                         style={{ width: `${share}%` }}
                       />
                     </span>
-                    <span className={cn(NUM, "w-9 text-right")}>
+                    <span className={cn(NUM, "w-9 text-right text-[11.5px] font-medium")}>
                       {share.toFixed(0)}%
                     </span>
                   </span>
@@ -258,47 +246,33 @@ export default async function AdminPlansPage() {
         </Grid>
       </Deck>
 
-      <div className="space-y-4">
+      <div className="space-y-2.5">
         <div className="flex items-baseline justify-between gap-3">
           <h2 className={cn(MICRO, MUTED)}>Edit tiers</h2>
-          <span className={cn(MICRO, MUTED, "normal-case tracking-[0.04em]")}>
+          <span className="text-[11px] text-ink-tertiary">
             {session.role === "admin"
-              ? "Changes are live immediately"
+              ? "Select a tab to configure tier pricing and limits"
               : "Read only — support role"}
           </span>
         </div>
-        {plans.map((plan) => (
-          <PlanEditor
-            key={plan.id}
-            plan={plan}
-            readOnly={session.role !== "admin"}
-          />
-        ))}
+        <PlansManager
+          plans={plans}
+          readOnly={session.role !== "admin"}
+        />
       </div>
 
-      <div className="space-y-4">
+      <div className="space-y-2.5">
         <div className="flex items-baseline justify-between gap-3">
           <h2 className={cn(MICRO, MUTED)}>Top-up packs</h2>
-          <span className={cn(MICRO, MUTED, "normal-case tracking-[0.04em]")}>
-            Non-expiring credits, spent after the monthly allowance
+          <span className="text-[11px] text-ink-tertiary">
+            Non-expiring top-up credits
           </span>
         </div>
-        {packs.length === 0 ? (
-          <Deck>
-            <p className="px-4 py-6 text-[13px] text-ink-tertiary">
-              No credit packs are configured.
-            </p>
-          </Deck>
-        ) : (
-          packs.map((pack) => (
-            <PackEditor
-              key={pack.id}
-              pack={pack}
-              readOnly={session.role !== "admin"}
-              planCreditsPerUsd={bestPlanCreditsPerUsd}
-            />
-          ))
-        )}
+        <PacksManager
+          packs={packs}
+          readOnly={session.role !== "admin"}
+          planCreditsPerUsd={bestPlanCreditsPerUsd}
+        />
       </div>
     </div>
   );

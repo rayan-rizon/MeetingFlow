@@ -5,7 +5,6 @@ import {
   Cpu,
   HeartPulse,
   Radio,
-  TriangleAlert,
 } from "lucide-react";
 import { StackStrip } from "@/components/console/charts";
 import {
@@ -16,7 +15,6 @@ import {
   Deck,
   DeckHeader,
   Grid,
-  MICRO,
   MUTED,
   Meter,
   NUM,
@@ -733,22 +731,6 @@ export default async function AdminHealthPage({
           )}
         </Deck>
       </div>
-
-      <Deck className="flex flex-wrap items-start gap-3 px-4 py-3">
-        <TriangleAlert
-          aria-hidden="true"
-          className="mt-0.5 size-3.5 shrink-0 text-ink-faint"
-        />
-        <p className="flex-1 text-[11px] leading-relaxed text-ink-tertiary">
-          An estimate of provider cost, not an invoice: measured tokens and
-          audio at published list rates, excluding tax, committed-use discounts
-          and fixed infrastructure. Reconcile against each provider&rsquo;s own
-          billing console before acting on the margin.
-        </p>
-        <span className={cn(MICRO, MUTED, "shrink-0")}>
-          window {days}d
-        </span>
-      </Deck>
     </div>
   );
 }
