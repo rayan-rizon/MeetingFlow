@@ -340,15 +340,15 @@ function RealTimeCoachingVisual() {
 
           {/* Action Chips */}
           <div className="mt-3 flex flex-wrap items-center gap-1.5">
-            <span className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-white/[0.1] bg-white/[0.04] px-2 py-1 text-[9.5px] font-medium text-[#f5f5f7] transition-all hover:bg-white/[0.08]">
+            <span className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-white/[0.04] bg-white/[0.02] px-2 py-1 text-[9.5px] font-medium text-ink-secondary transition-all hover:bg-white/[0.06] hover:text-ink">
               <Sparkles className="size-2.5 text-brand-300" />
               Elaborate
             </span>
-            <span className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-white/[0.1] bg-white/[0.04] px-2 py-1 text-[9.5px] font-medium text-[#f5f5f7] transition-all hover:bg-white/[0.08]">
+            <span className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-white/[0.04] bg-white/[0.02] px-2 py-1 text-[9.5px] font-medium text-ink-secondary transition-all hover:bg-white/[0.06] hover:text-ink">
               <Lightbulb className="size-2.5 text-blue-400" />
               Give Example
             </span>
-            <span className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-white/[0.1] bg-white/[0.04] px-2 py-1 text-[9.5px] font-medium text-[#f5f5f7] transition-all hover:bg-white/[0.08]">
+            <span className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-white/[0.04] bg-white/[0.02] px-2 py-1 text-[9.5px] font-medium text-ink-secondary transition-all hover:bg-white/[0.06] hover:text-ink">
               ➔ Next Point
             </span>
           </div>
@@ -401,11 +401,11 @@ function InvisibleOverlayVisual() {
 
 function ResponseActionsVisual() {
   return (
-    <div className="flex flex-col justify-center gap-2 rounded-2xl border border-white/[0.06] bg-[#09090e] p-3 shadow-inner">
+    <div className="flex flex-col justify-center gap-2 rounded-2xl border border-white/[0.04] bg-[#09090e] p-3 shadow-inner">
       <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
-          className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.03] px-2.5 py-2 text-[11px] font-medium text-[#f5f5f7] transition-all hover:bg-white/[0.08] hover:border-brand-400/30"
+          className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-white/[0.04] bg-white/[0.02] px-2.5 py-2 text-[11px] font-medium text-ink-secondary transition-all hover:bg-white/[0.05] hover:border-white/[0.08] hover:text-ink active:scale-95"
         >
           <Sparkles className="size-3 text-brand-300 shrink-0" />
           Elaborate
@@ -413,7 +413,7 @@ function ResponseActionsVisual() {
 
         <button
           type="button"
-          className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.03] px-2.5 py-2 text-[11px] font-medium text-[#f5f5f7] transition-all hover:bg-white/[0.08] hover:border-brand-400/30"
+          className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-white/[0.04] bg-white/[0.02] px-2.5 py-2 text-[11px] font-medium text-ink-secondary transition-all hover:bg-white/[0.05] hover:border-white/[0.08] hover:text-ink active:scale-95"
         >
           <Lightbulb className="size-3 text-blue-400 shrink-0" />
           Give Example
@@ -422,7 +422,7 @@ function ResponseActionsVisual() {
 
       <button
         type="button"
-        className="w-full inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[11px] font-medium text-[#f5f5f7] transition-all hover:bg-white/[0.08] hover:border-brand-400/30"
+        className="w-full inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-white/[0.04] bg-white/[0.02] px-3 py-2 text-[11px] font-medium text-ink-secondary transition-all hover:bg-white/[0.05] hover:border-white/[0.08] hover:text-ink active:scale-95"
       >
         <ArrowRight className="size-3 text-emerald-400 shrink-0" />
         Next Point

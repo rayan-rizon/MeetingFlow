@@ -122,7 +122,7 @@ struct AuthGateView: View {
         // Warm near-black, matching the site's --surface-base (#07070a) and the
         // onboarding window. Was a blue-leaning near-black.
         return [
-            Color(red: 0x0B / 255, green: 0x0B / 255, blue: 0x0E / 255),
+            Color(red: 0x0D / 255, green: 0x0D / 255, blue: 0x11 / 255),
             Color(red: 0x07 / 255, green: 0x07 / 255, blue: 0x0A / 255),
             Color.black
         ]
@@ -139,4 +139,9 @@ struct AuthGateView: View {
     private var footerTextColor: Color {
         colorScheme == .light ? Color.black.opacity(0.38) : Color.white.opacity(0.28)
     }
+}
+
+#Preview("Auth gate — latest palette") {
+    AuthGateView()
+        .frame(width: 460, height: 620)
 }

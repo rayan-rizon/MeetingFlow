@@ -102,7 +102,7 @@ struct AuthTextField: View {
 
 #Preview {
     ZStack {
-        Color(red: 0.027, green: 0.027, blue: 0.039).ignoresSafeArea()
+        Color.adaptiveBackground.ignoresSafeArea()
         VStack(spacing: 10) {
             AuthTextField(placeholder: "Email address", text: .constant(""), icon: "envelope")
             AuthTextField(placeholder: "Password", text: .constant(""), icon: "lock", isSecure: true)

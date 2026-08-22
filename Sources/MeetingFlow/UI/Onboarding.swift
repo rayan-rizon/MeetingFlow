@@ -31,7 +31,7 @@ struct OnboardingView: View {
         ZStack {
             // ─── Background ───────────────────────────────────────────
             // Warm near-black, matching the marketing site's --surface-base
-            // (#07070a). Was a near-black indigo, which fought the amber accent.
+            // (#07070a). Keeps the onboarding surface aligned with the auth gate.
             Color(red: 0x07 / 255, green: 0x07 / 255, blue: 0x0A / 255)
                 .ignoresSafeArea()
 

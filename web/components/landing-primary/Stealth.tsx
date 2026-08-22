@@ -99,37 +99,41 @@ function Tile({ person }: { person: Participant }) {
 
 function AnswerOverlay() {
   return (
-    <div className="relative flex min-h-[174px] flex-col justify-between overflow-hidden rounded-xl border border-white/[0.14] bg-gradient-to-b from-[#181822]/98 via-[#111116]/98 to-[#0b0b0e] p-4 shadow-[0_16px_40px_rgba(0,0,0,0.85),0_1px_0_rgba(255,255,255,0.08)_inset] backdrop-blur-2xl">
+    <div className="relative flex min-h-[174px] flex-col justify-between overflow-hidden rounded-xl border border-brand-400/30 bg-gradient-to-b from-[#181822]/98 via-[#111116]/98 to-[#0b0b0e] p-4 shadow-[0_16px_40px_rgba(0,0,0,0.85),0_0_24px_rgba(255,85,0,0.08),0_1px_0_rgba(255,255,255,0.08)_inset] backdrop-blur-2xl">
       {/* Top subtle golden specular sheen */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-brand-400/40 to-transparent"
+        className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-brand-400/50 to-transparent"
       />
 
       <div>
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <span className="flex size-5 items-center justify-center rounded-md bg-brand-400/10 text-brand-300">
-              <Sparkles className="size-3.5 animate-spin" style={{ animationDuration: "7s" }} />
+            <span className="flex size-5.5 items-center justify-center rounded-lg border border-brand-400/30 bg-brand-400/15 text-brand-300 shadow-[0_0_10px_rgba(255,85,0,0.2)]">
+              <Sparkles className="size-3 text-brand-300 animate-spin" style={{ animationDuration: "8s" }} />
             </span>
-            <span className="font-display text-[13.5px] font-bold tracking-tight text-[#f5f5f7]">
+            <span className="font-display text-[13.5px] font-bold tracking-tight text-ink">
               AI Response
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-full border border-brand-400/25 bg-brand-400/[0.08] px-2 py-0.5 font-badge text-[9.5px] font-semibold text-brand-300">
+              <span className="size-1 rounded-full bg-brand-400 animate-pulse" />
+              Live HUD
             </span>
           </div>
           <button
             type="button"
             aria-label="Close response"
-            className="flex size-5 items-center justify-center rounded-md text-[#8e8e93] transition-colors hover:bg-white/10 hover:text-white"
+            className="flex size-5 items-center justify-center rounded-md text-ink-tertiary transition-colors hover:bg-white/10 hover:text-ink"
           >
             <X className="size-3.5" />
           </button>
         </div>
 
-        <p className="mt-2.5 text-[12.5px] leading-[1.65] text-[#ded9cf]">
+        <p className="mt-2.5 text-[12.5px] leading-[1.65] text-ink-secondary">
           At Northwind, I led the migration of our billing system to a modern
           architecture. I coordinated across finance, engineering, and operations
           to ensure a smooth rollout with zero disruption.
-          <span className="mf-caret ml-1 inline-block h-3.5 w-0.5 bg-brand-300 align-middle shadow-[0_0_6px_rgba(255,85,0,0.8)]" />
+          <span className="mf-caret ml-1 inline-block h-3.5 w-0.5 bg-brand-300 align-middle shadow-[0_0_8px_rgba(255,85,0,0.9)]" />
         </p>
       </div>
 
@@ -137,23 +141,23 @@ function AnswerOverlay() {
       <div className="mt-3.5 flex flex-wrap items-center gap-2">
         <button
           type="button"
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/[0.1] bg-white/[0.05] px-3 py-1.5 text-[11px] font-medium text-[#f5f5f7] shadow-sm transition-all hover:bg-white/[0.1] hover:border-white/[0.2] active:scale-95"
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/[0.04] bg-white/[0.025] px-3 py-1.5 text-[11px] font-medium text-ink shadow-sm transition-all hover:bg-white/[0.06] hover:border-white/[0.1] active:scale-95"
         >
           <Sparkles className="size-3 text-brand-300" />
           Elaborate
         </button>
         <button
           type="button"
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/[0.1] bg-white/[0.05] px-3 py-1.5 text-[11px] font-medium text-[#f5f5f7] shadow-sm transition-all hover:bg-white/[0.1] hover:border-white/[0.2] active:scale-95"
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/[0.04] bg-white/[0.025] px-3 py-1.5 text-[11px] font-medium text-ink-secondary shadow-sm transition-all hover:bg-white/[0.06] hover:border-white/[0.1] hover:text-ink active:scale-95"
         >
-          <MessageSquare className="size-3 text-[#98989f]" />
+          <MessageSquare className="size-3 text-ink-tertiary" />
           Give example
         </button>
         <button
           type="button"
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/[0.1] bg-white/[0.05] px-3 py-1.5 text-[11px] font-medium text-[#f5f5f7] shadow-sm transition-all hover:bg-white/[0.1] hover:border-white/[0.2] active:scale-95"
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/[0.04] bg-white/[0.025] px-3 py-1.5 text-[11px] font-medium text-ink-secondary shadow-sm transition-all hover:bg-white/[0.06] hover:border-white/[0.1] hover:text-ink active:scale-95"
         >
-          <ArrowRight className="size-3 text-[#98989f]" />
+          <ArrowRight className="size-3 text-ink-tertiary" />
           Next point
         </button>
       </div>
@@ -162,51 +166,51 @@ function AnswerOverlay() {
 }
 
 /* ────────────────────────────────────────────────────────────────────────────
-   Enhanced Excluded View in Shared Screen Window (Image 2 Improvement)
+   Enhanced Excluded View in Shared Screen Window (High-Tech Ghost Frame)
    ──────────────────────────────────────────────────────────────────────────── */
 
 function ExcludedOverlaySlot() {
   return (
-    <div className="relative flex min-h-[174px] flex-col justify-between overflow-hidden rounded-xl border border-dashed border-white/[0.14] bg-gradient-to-b from-white/[0.025] to-white/[0.005] p-4 backdrop-blur-md shadow-inner">
+    <div className="relative flex min-h-[174px] flex-col justify-between overflow-hidden rounded-xl border border-dashed border-white/[0.12] bg-gradient-to-b from-white/[0.02] to-transparent p-4 backdrop-blur-md shadow-inner">
       {/* Top Header of Excluded Ghost Frame */}
       <div className="flex items-center justify-between border-b border-white/[0.06] pb-2">
         <div className="flex items-center gap-2">
           <div className="relative flex size-2">
             <span className="absolute inline-flex size-full animate-ping rounded-full bg-ok opacity-75" />
-            <span className="relative inline-flex size-2 rounded-full bg-ok" />
+            <span className="relative inline-flex size-2 rounded-full bg-ok shadow-[0_0_6px_rgba(52,211,153,0.8)]" />
           </div>
-          <span className="font-mono text-[11px] font-semibold text-[#98989f]">
+          <span className="font-mono text-[11px] font-semibold text-ink-secondary">
             Capture-Excluded Zone
           </span>
         </div>
-        <span className="inline-flex items-center gap-1 rounded-md border border-white/[0.06] bg-white/[0.04] px-2 py-0.5 font-mono text-[10px] text-ok shadow-sm">
+        <span className="inline-flex items-center gap-1 rounded-md border border-ok/30 bg-ok/10 px-2 py-0.5 font-mono text-[10px] font-bold text-ok shadow-sm">
           <Check className="size-2.5" />
-          100% Invisible
+          100% Invisible to call
         </span>
       </div>
 
       {/* Center Visual Callout */}
       <div className="flex flex-col items-center justify-center py-2 text-center">
-        <div className="relative mb-2 flex size-12 items-center justify-center rounded-2xl border border-white/[0.12] bg-gradient-to-b from-[#1b1b22] to-[#121218] text-[#98989f] shadow-[0_8px_20px_rgba(0,0,0,0.6)]">
+        <div className="relative mb-2 flex size-12 items-center justify-center rounded-2xl border border-white/[0.12] bg-gradient-to-b from-[#181820] to-[#0e0e14] text-ink-secondary shadow-[0_8px_20px_rgba(0,0,0,0.6)]">
           {/* Subtle radar ripple */}
           <span className="absolute inset-0 animate-ping rounded-2xl border border-white/[0.06] opacity-30" style={{ animationDuration: "3s" }} />
-          <EyeOff className="size-5 text-[#98989f]" />
+          <EyeOff className="size-5 text-ink-secondary" />
         </div>
-        <p className="text-[13px] font-semibold tracking-tight text-[#f5f5f7]">
-          Overlay not shown in shared screen
+        <p className="text-[13px] font-semibold tracking-tight text-ink">
+          Overlay omitted from capture stream
         </p>
-        <p className="mt-0.5 max-w-[250px] text-[11.5px] leading-tight text-[#8e8e93]">
-          Excluded at the OS window-server level before transmission
+        <p className="mt-0.5 max-w-[260px] text-[11.5px] leading-tight text-ink-tertiary">
+          Excluded by the OS window compositor before conferencing software encodes the video
         </p>
       </div>
 
       {/* Bottom Telemetry Verification */}
-      <div className="flex items-center justify-between border-t border-white/[0.06] pt-2 font-mono text-[10px] text-[#636366]">
+      <div className="flex items-center justify-between border-t border-white/[0.06] pt-2 font-mono text-[10px] text-ink-tertiary">
         <span className="flex items-center gap-1.5">
           <Lock className="size-2.5 text-ok" />
-          Private to your display
+          Private to your display only
         </span>
-        <span className="text-[#8e8e93]">0 bots in call</span>
+        <span className="text-ink-faint">Zero bots present</span>
       </div>
     </div>
   );
@@ -238,25 +242,33 @@ function MeetingWindow({
     >
       {/* ── Meeting Top Chrome ────────────────────────────────────────────── */}
       <div className="flex items-center gap-2 border-b border-white/[0.06] bg-white/[0.02] px-4 py-2.5">
-        <ShieldCheck
-          className={`size-3.5 shrink-0 ${lit ? "text-ok" : "text-[#74747f]"}`}
-        />
-        <span
-          aria-hidden="true"
-          className={`size-1.5 shrink-0 rounded-full ${
-            lit ? "bg-ok shadow-[0_0_6px_rgb(52_211_153/0.9)]" : "bg-ok/70"
-          }`}
-        />
-        <span className="truncate text-[12px] font-medium text-[#ded9cf]">
+        <div className="flex items-center gap-1.5">
+          <ShieldCheck
+            className={`size-3.5 shrink-0 ${lit ? "text-ok" : "text-ink-tertiary"}`}
+          />
+          <span
+            aria-hidden="true"
+            className={`size-1.5 shrink-0 rounded-full ${
+              lit ? "bg-ok shadow-[0_0_6px_rgba(52,211,153,0.9)] animate-pulse" : "bg-ok/60"
+            }`}
+          />
+        </div>
+        <span className="truncate text-[12px] font-medium text-ink-secondary">
           Product Strategy Interview
         </span>
-        <span className="tabular ml-auto shrink-0 font-mono text-[11px] text-[#8e8e93]">
+        <span className="tabular ml-auto shrink-0 font-mono text-[11px] text-ink-tertiary">
           22:47
         </span>
-        <span className="flex shrink-0 items-center gap-2.5 text-[#636366]">
-          <MessageSquare className="size-3.5 hover:text-white cursor-pointer transition-colors" />
-          <LayoutGrid className="size-3.5 hover:text-white cursor-pointer transition-colors" />
-          <MoreHorizontal className="size-3.5 hover:text-white cursor-pointer transition-colors" />
+        <span className="flex shrink-0 items-center gap-1 text-ink-tertiary">
+          <button type="button" aria-label="Chat" className="flex size-6 items-center justify-center rounded-md hover:bg-white/[0.08] hover:text-ink transition-colors">
+            <MessageSquare className="size-3.5" />
+          </button>
+          <button type="button" aria-label="View grid" className="flex size-6 items-center justify-center rounded-md hover:bg-white/[0.08] hover:text-ink transition-colors">
+            <LayoutGrid className="size-3.5" />
+          </button>
+          <button type="button" aria-label="More options" className="flex size-6 items-center justify-center rounded-md hover:bg-white/[0.08] hover:text-ink transition-colors">
+            <MoreHorizontal className="size-3.5" />
+          </button>
         </span>
       </div>
 
@@ -275,32 +287,32 @@ function MeetingWindow({
       </div>
 
       {/* ── Bottom Control Bar ───────────────────────────────────────────── */}
-      <div className="flex items-center justify-between border-t border-white/[0.06] bg-[#07070a] px-3.5 py-2 text-[#8e8e93]">
+      <div className="flex items-center justify-between border-t border-white/[0.06] bg-[#07070a] px-3.5 py-2 text-ink-secondary">
         <div className="flex items-center gap-1 sm:gap-1.5 text-[11px]">
           <button
             type="button"
-            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1 text-[#a5a5b0] transition-all hover:bg-white/[0.06] hover:text-[#f5f5f7]"
+            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-ink-secondary transition-all hover:bg-white/[0.08] hover:text-ink"
           >
             <Mic className="size-3.5 shrink-0" />
             <span>Mute</span>
           </button>
           <button
             type="button"
-            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1 text-[#a5a5b0] transition-all hover:bg-white/[0.06] hover:text-[#f5f5f7]"
+            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-ink-secondary transition-all hover:bg-white/[0.08] hover:text-ink"
           >
             <Video className="size-3.5 shrink-0" />
             <span>Stop Video</span>
           </button>
           <button
             type="button"
-            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1 text-[#a5a5b0] transition-all hover:bg-white/[0.06] hover:text-[#f5f5f7]"
+            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-ink-secondary transition-all hover:bg-white/[0.08] hover:text-ink"
           >
             <ScreenShare className="size-3.5 shrink-0" />
             <span>Share</span>
           </button>
           <button
             type="button"
-            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1 text-[#a5a5b0] transition-all hover:bg-white/[0.06] hover:text-[#f5f5f7]"
+            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-ink-secondary transition-all hover:bg-white/[0.08] hover:text-ink"
           >
             <MoreHorizontal className="size-3.5 shrink-0" />
             <span>More</span>
@@ -308,7 +320,7 @@ function MeetingWindow({
         </div>
         <button
           type="button"
-          className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#eb4335] px-3.5 py-1 text-[11px] font-semibold text-white shadow-[0_2px_10px_rgba(235,67,53,0.35)] transition-all hover:bg-[#d93025] active:scale-95"
+          className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-to-r from-red-600 to-rose-600 px-3.5 py-1 text-[11px] font-semibold text-white shadow-[0_2px_12px_rgba(225,29,72,0.4)] transition-all hover:brightness-110 active:scale-95"
         >
           <PhoneOff className="size-3 shrink-0" />
           <span>Leave</span>
@@ -330,26 +342,34 @@ function ScreenLabel({
   lit: boolean;
 }) {
   return (
-    <figcaption className="mb-4 flex flex-wrap items-center gap-3">
+    <figcaption className="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="flex items-center gap-3">
+        <span
+          className={`flex size-10 shrink-0 items-center justify-center rounded-xl border transition-all duration-300 ${
+            lit
+              ? "border-brand-400/35 bg-brand-400/10 text-brand-300 shadow-[0_0_20px_rgba(255,85,0,0.18)]"
+              : "border-white/[0.1] bg-white/[0.04] text-ink-secondary"
+          }`}
+        >
+          <Icon className="size-4.5" />
+        </span>
+        <span className="font-display text-[17px] font-bold tracking-tight text-ink">
+          {title}
+        </span>
+      </div>
+
       <span
-        className={`flex size-10 shrink-0 items-center justify-center rounded-full border ${
+        className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11.5px] font-semibold backdrop-blur-md transition-colors ${
           lit
-            ? "border-brand-400/40 bg-brand-400/10 text-brand-300 shadow-[0_0_16px_rgba(255,85,0,0.15)]"
-            : "border-white/20 bg-white/5 text-[#d1d1d6]"
+            ? "border-brand-400/35 bg-brand-400/[0.08] text-brand-300 shadow-[0_0_12px_rgba(255,85,0,0.1)]"
+            : "border-white/[0.1] bg-white/[0.03] text-ink-tertiary"
         }`}
       >
-        <Icon className="size-4.5" />
-      </span>
-      <span className="font-display text-[18px] font-bold tracking-tight text-[#ffffff]">
-        {title}
-      </span>
-      <span
-        className={`rounded-full border px-3.5 py-1 text-[11.5px] font-medium ${
-          lit
-            ? "border-brand-400/35 bg-brand-400/[0.06] text-brand-300"
-            : "border-white/15 bg-white/[0.03] text-[#a1a1aa]"
-        }`}
-      >
+        <span
+          className={`size-1.5 rounded-full ${
+            lit ? "bg-brand-400 shadow-[0_0_6px_rgba(255,85,0,0.9)] animate-pulse" : "bg-ink-tertiary"
+          }`}
+        />
         {status}
       </span>
     </figcaption>
@@ -357,14 +377,14 @@ function ScreenLabel({
 }
 
 /* ────────────────────────────────────────────────────────────────────────────
-   Animated Exclusion Medallion (Image 1 Animation - High Fidelity)
+   Animated Exclusion Medallion (High Fidelity Motion & Optics)
    ──────────────────────────────────────────────────────────────────────────── */
 
 function AnimatedExclusionMedallion() {
   return (
     <div
       aria-hidden="true"
-      className="flex flex-col items-center justify-center gap-4 lg:pt-36"
+      className="flex flex-col items-center justify-center gap-4 lg:pt-36 select-none"
     >
       <div className="flex items-center gap-3 lg:flex-row">
         {/* Left Animated Traveling Stream Line */}
@@ -381,22 +401,20 @@ function AnimatedExclusionMedallion() {
         <div className="relative group flex size-20 items-center justify-center">
           {/* Animated Pulse Waves */}
           <span
-            className="absolute inset-0 rounded-full border border-brand-400/30 bg-brand-400/[0.06] opacity-75"
-            style={{ animation: "ping 2.5s cubic-bezier(0, 0, 0.2, 1) infinite" }}
+            className="absolute inset-0 rounded-full border border-brand-400/30 bg-brand-400/[0.06] opacity-75 animate-pulse"
           />
           <span
-            className="absolute -inset-2 rounded-full border border-brand-400/15 bg-brand-400/[0.02]"
-            style={{ animation: "pulse 3s ease-in-out infinite" }}
+            className="absolute -inset-2 rounded-full border border-brand-400/15 bg-brand-400/[0.02] animate-pulse"
+            style={{ animationDuration: "3s" }}
           />
 
           {/* Rotating Dashed Perimeter Ring */}
           <div
-            className="absolute -inset-1 rounded-full border border-dashed border-brand-400/35"
-            style={{ animation: "spin 12s linear infinite" }}
+            className="absolute -inset-1 rounded-full border border-dashed border-brand-400/35 animate-orbit"
           />
 
           {/* Core Shield Circular Glass Disc */}
-          <div className="relative flex size-16 items-center justify-center rounded-full border border-brand-400/50 bg-gradient-to-b from-[#1c1810] via-[#120f0a] to-[#0a0805] shadow-[0_0_28px_rgba(255,85,0,0.22)] transition-transform duration-300 group-hover:scale-105">
+          <div className="relative flex size-16 items-center justify-center rounded-full border border-brand-400/50 bg-gradient-to-b from-[#1e1710] via-[#130f0a] to-[#0a0805] shadow-[0_0_28px_rgba(255,85,0,0.25)] transition-transform duration-300 group-hover:scale-105">
             <ShieldCheck className="size-7 text-brand-400 drop-shadow-[0_0_10px_rgba(255,85,0,0.6)]" />
           </div>
         </div>
@@ -412,11 +430,11 @@ function AnimatedExclusionMedallion() {
         </div>
       </div>
 
-      <div className="max-w-[12rem] text-center">
+      <div className="max-w-[13rem] text-center">
         <p className="font-display text-[14.5px] font-bold leading-tight text-brand-300 drop-shadow-[0_0_10px_rgba(255,85,0,0.25)]">
           Capture-excluded overlay
         </p>
-        <p className="mt-1 text-[11.5px] leading-snug text-[#8e8e93]">
+        <p className="mt-1 font-mono text-[11px] uppercase tracking-wider text-ink-tertiary">
           Removed before sharing
         </p>
       </div>
@@ -482,19 +500,6 @@ export function Stealth() {
               slot={<ExcludedOverlaySlot />}
             />
           </figure>
-        </div>
-
-        {/* ── Bottom Callout Banner ────────────────────────────────────────── */}
-        <div className="mf-enter mt-10 flex flex-col items-start gap-4 rounded-2xl border border-white/[0.06] bg-[#0c0c10] px-6 py-5 sm:flex-row sm:items-center">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.03] text-brand-300 shadow-[0_0_12px_rgba(255,85,0,0.06)]">
-            <ShieldCheck className="size-5" />
-          </span>
-          <p className="text-[14px] leading-relaxed text-[#98989f]">
-            <strong className="font-bold text-[#f5f5f7]">No bot joins the call.</strong>{" "}
-            Meeting Flow reads the audio on your machine. Nothing joins the
-            meeting, no bot appears in the participant list, and your private HUD
-            is never visible on screen recordings or screen shares.
-          </p>
         </div>
       </div>
     </section>

@@ -17,10 +17,10 @@ struct AuthGlowView: View {
             .scaleEffect(x: 1.4, y: 1.0)
             .offset(y: -80)
 
-            // Middle-Left soft indigo glow
+            // Middle-left soft brand highlight
             RadialGradient(
                 gradient: Gradient(colors: [
-                    Color(red: 0.31, green: 0.27, blue: 0.9, opacity: 0.09),
+                    Color.brandOrangeSoft.opacity(0.09),
                     .clear
                 ]),
                 center: .leading,
@@ -30,10 +30,10 @@ struct AuthGlowView: View {
             .offset(x: -80, y: 80)
             .blur(radius: 50)
 
-            // Middle-Right muted purple
+            // Middle-right warm brand highlight
             RadialGradient(
                 gradient: Gradient(colors: [
-                    Color(red: 0.5, green: 0.1, blue: 0.8, opacity: 0.06),
+                    Color.brandOrange.opacity(0.06),
                     .clear
                 ]),
                 center: .trailing,
@@ -62,7 +62,7 @@ struct AuthGlowView: View {
 
 #Preview {
     ZStack {
-        Color(red: 0.03, green: 0.03, blue: 0.06).ignoresSafeArea()
+        Color.adaptiveBackground.ignoresSafeArea()
         AuthGlowView()
     }
 }

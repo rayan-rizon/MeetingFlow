@@ -35,8 +35,8 @@ struct AuthWaveView: View {
                     path,
                     with: .linearGradient(
                         Gradient(colors: [
-                            Color(red: 1.0, green: 0.75, blue: 0.0, opacity: 0.15),
-                            Color(red: 1.0, green: 0.75, blue: 0.0, opacity: 0.02),
+                            Color.brandOrange.opacity(0.15),
+                            Color.brandOrangeSoft.opacity(0.02),
                             .clear
                         ]),
                         startPoint: CGPoint(x: width / 2, y: baseHeight - 40),
@@ -45,7 +45,7 @@ struct AuthWaveView: View {
                 )
                 
                 context.addFilter(.blur(radius: 40))
-                context.fill(path, with: .color(Color(red: 1.0, green: 0.75, blue: 0.0, opacity: 0.05)))
+                context.fill(path, with: .color(Color.brandOrange.opacity(0.05)))
             }
         }
         .ignoresSafeArea()
@@ -55,7 +55,7 @@ struct AuthWaveView: View {
 
 #Preview {
     ZStack {
-        Color.black.ignoresSafeArea()
+        Color.adaptiveBackground.ignoresSafeArea()
         AuthWaveView()
     }
 }
