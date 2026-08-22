@@ -68,10 +68,10 @@ export function PlanOverrideForm({
         note="Writes the subscription record directly. Stripe is not notified — cancel or refund there separately."
       />
 
-      <form action={action} className="space-y-3 p-4">
+      <form action={action} className="space-y-2.5 p-3.5">
         <input type="hidden" name="user_id" value={userId} />
 
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-2.5 sm:grid-cols-2">
           <Field label="Plan" htmlFor="plan_id">
             <select
               id="plan_id"
@@ -143,7 +143,7 @@ export function RoleForm({
         note="Admins can change data. Support can read the panel but not modify anything."
       />
 
-      <form action={action} className="space-y-3 p-4">
+      <form action={action} className="space-y-2.5 p-3.5">
         <input type="hidden" name="user_id" value={userId} />
 
         <Field label="Role" htmlFor="role">
@@ -212,7 +212,7 @@ export function AccessControlForm({
         }
       />
 
-      <form action={action} className="space-y-3 p-4">
+      <form action={action} className="space-y-2.5 p-3.5">
         <input type="hidden" name="user_id" value={userId} />
         <input type="hidden" name="suspended" value={String(!isSuspended)} />
 

@@ -655,19 +655,19 @@ export function Lifespan({
   }
 
   return (
-    <div className={cn("space-y-3", className)}>
-      <div className="relative h-12">
+    <div className={cn("space-y-2", className)}>
+      <div className="relative h-9">
         {/* Dormant remainder — dashed, because nothing happened along it. */}
         <div
           aria-hidden="true"
-          className="absolute inset-x-0 top-[9px] h-px border-t border-dashed border-hairline-strong"
+          className="absolute inset-x-0 top-[7px] h-px border-t border-dashed border-hairline-strong"
         />
 
         {/* Active span: first request to last seen. */}
         {activated && lastPct !== null ? (
           <div
             aria-hidden="true"
-            className="mf-grow absolute top-2 h-[3px] rounded-full bg-gradient-to-r from-brand-400/70 to-ok/70"
+            className="mf-grow absolute top-[6px] h-[2.5px] rounded-full bg-gradient-to-r from-brand-400/70 to-ok/70"
             style={{
               left: `${firstPct}%`,
               width: `${Math.max(lastPct - (firstPct ?? 0), 0.8)}%`,
@@ -699,7 +699,7 @@ export function Lifespan({
               <span
                 aria-hidden="true"
                 className={cn(
-                  "size-2 rounded-full ring-4 ring-surface-raised transition-transform duration-200 group-hover/mark:scale-150",
+                  "size-1.5 rounded-full ring-2 ring-surface-raised transition-transform duration-200 group-hover/mark:scale-150",
                   SIGNAL_BG[mark.tone],
                 )}
                 style={{ marginTop: 4 }}
@@ -708,7 +708,7 @@ export function Lifespan({
                 className={cn(
                   MICRO,
                   MUTED,
-                  "mt-2 whitespace-nowrap normal-case tracking-[0.04em]",
+                  "mt-1.5 whitespace-nowrap normal-case tracking-[0.03em] text-[10.5px]",
                 )}
               >
                 {mark.names.join(" · ")}
@@ -717,7 +717,7 @@ export function Lifespan({
                 <span
                   className={cn(
                     NUM,
-                    "mt-0.5 whitespace-nowrap text-[10px] text-ink-faint",
+                    "mt-0.5 whitespace-nowrap text-[9.5px] text-ink-faint",
                   )}
                 >
                   {new Date(mark.when).toLocaleDateString("en-US", {
@@ -731,10 +731,10 @@ export function Lifespan({
         })}
       </div>
 
-      <dl className="flex flex-wrap gap-x-6 gap-y-2 border-t border-hairline-subtle pt-3">
+      <dl className="flex flex-wrap gap-x-5 gap-y-1.5 border-t border-hairline-subtle pt-2">
         <div>
           <dt className={cn(MICRO, MUTED)}>Account age</dt>
-          <dd className={cn(NUM, "mt-1 text-[13px] font-semibold text-ink")}>
+          <dd className={cn(NUM, "mt-0.5 text-[12px] font-semibold text-ink")}>
             {ageDays} {ageDays === 1 ? "day" : "days"}
           </dd>
         </div>
@@ -743,7 +743,7 @@ export function Lifespan({
           <dd
             className={cn(
               NUM,
-              "mt-1 text-[13px] font-semibold",
+              "mt-0.5 text-[12px] font-semibold",
               toActivate === null ? "text-warn" : "text-ink",
             )}
           >
@@ -759,7 +759,7 @@ export function Lifespan({
           <dd
             className={cn(
               NUM,
-              "mt-1 text-[13px] font-semibold",
+              "mt-0.5 text-[12px] font-semibold",
               sinceSeen !== null && sinceSeen > 14 ? "text-warn" : "text-ink",
             )}
           >

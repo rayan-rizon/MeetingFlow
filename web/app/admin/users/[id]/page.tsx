@@ -206,7 +206,7 @@ export default async function AdminUserDetailPage({
   };
 
   return (
-    <div className="mf-stagger space-y-4">
+    <div className="mf-stagger space-y-3">
       {/* ── Dossier header ─────────────────────────────────────────────────
           Identity and verdict share one band. The account's whole life runs
           along the bottom of it, which is the thing a per-account page can
@@ -221,29 +221,29 @@ export default async function AdminUserDetailPage({
           href="/admin/users"
           className={cn(
             MICRO,
-            "absolute left-4 top-3.5 z-10 inline-flex items-center gap-1.5 text-ink-tertiary transition-colors hover:text-ink-secondary",
+            "absolute left-3.5 top-3 z-10 inline-flex items-center gap-1.5 text-ink-tertiary transition-colors hover:text-ink-secondary",
           )}
         >
           <ArrowLeft aria-hidden="true" className="size-3" />
           All users
         </Link>
 
-        <div className="flex flex-col gap-6 px-4 pb-4 pt-11 lg:flex-row lg:items-start lg:justify-between lg:gap-10">
-          <div className="flex min-w-0 items-center gap-3.5">
+        <div className="flex flex-col gap-4 px-3.5 pb-3 pt-8 lg:flex-row lg:items-start lg:justify-between lg:gap-8">
+          <div className="flex min-w-0 items-center gap-3">
             <span
               aria-hidden="true"
               className={cn(
                 NUM,
-                "mf-settle grid size-12 shrink-0 place-items-center rounded-xl border border-hairline bg-white/[0.06] text-[14px] font-semibold text-ink-secondary",
+                "mf-settle grid size-10 shrink-0 place-items-center rounded-lg border border-hairline bg-white/[0.06] text-[13px] font-semibold text-ink-secondary",
               )}
             >
               {(user.full_name || user.email).slice(0, 2).toUpperCase()}
             </span>
             <div className="min-w-0">
-              <h1 className="truncate font-display text-[26px] font-bold leading-none tracking-tight text-ink">
+              <h1 className="truncate font-display text-[20px] font-bold leading-tight tracking-tight text-ink">
                 {user.full_name || user.email}
               </h1>
-              <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-ink-tertiary">
+              <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] text-ink-tertiary">
                 <span className="truncate">{user.email}</span>
                 {user.country_code ? (
                   <>
@@ -258,7 +258,7 @@ export default async function AdminUserDetailPage({
                 </span>
                 <span className={NUM}>{(user.currency ?? "usd").toUpperCase()}</span>
               </p>
-              <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
                 {role ? <Chip tone="brand">{role}</Chip> : null}
                 <Chip tone={statusTone(subscription.status)}>
                   {planName} · {subscription.status ?? "free"}
@@ -282,7 +282,7 @@ export default async function AdminUserDetailPage({
             <p className={cn(MICRO, MUTED)}>Standing</p>
             <p
               className={cn(
-                "mt-2 font-display text-[28px] font-bold leading-[1.1] tracking-tight",
+                "mt-1 font-display text-[20px] font-bold leading-tight tracking-tight",
                 call.tone === "ok"
                   ? "text-ok"
                   : call.tone === "warn"
@@ -294,14 +294,14 @@ export default async function AdminUserDetailPage({
             >
               {call.headline}
             </p>
-            <p className="mt-2 text-[12px] leading-relaxed text-ink-tertiary">
+            <p className="mt-1 text-[11.5px] leading-snug text-ink-tertiary">
               {call.detail}
             </p>
           </div>
         </div>
 
-        <div className="border-t border-hairline-subtle px-4 py-3.5">
-          <p className={cn(MICRO, MUTED, "mb-3")}>Lifespan</p>
+        <div className="border-t border-hairline-subtle px-3.5 py-2.5">
+          <p className={cn(MICRO, MUTED, "mb-2")}>Lifespan</p>
           <Lifespan
             joined={user.created_at}
             firstSeen={economics.first_seen}
@@ -381,8 +381,8 @@ export default async function AdminUserDetailPage({
         />
       </Rail>
 
-      <div className="grid grid-cols-12 gap-4">
-        <div className="col-span-12 space-y-4 lg:col-span-8">
+      <div className="grid grid-cols-12 gap-3.5">
+        <div className="col-span-12 space-y-3 lg:col-span-8">
           <PlanOverrideForm
             userId={id}
             currentPlanId={subscription.plan_id ?? "free"}
@@ -407,7 +407,7 @@ export default async function AdminUserDetailPage({
                 cost to attribute.
               </Blank>
             ) : (
-              <div className="space-y-3 p-4">
+              <div className="space-y-2.5 p-3.5">
                 {laneSegments.length > 1 ? (
                   <StackStrip segments={laneSegments} className="pb-1" />
                 ) : null}
@@ -605,7 +605,7 @@ export default async function AdminUserDetailPage({
           </Deck>
         </div>
 
-        <aside className="col-span-12 space-y-4 lg:col-span-4">
+        <aside className="col-span-12 space-y-3 lg:col-span-4">
           <Deck>
             <DeckHeader label="Account" title="Identity and billing" />
             <dl className="divide-y divide-hairline-subtle">
@@ -676,7 +676,7 @@ export default async function AdminUserDetailPage({
                 {sessions.slice(0, 6).map((item) => (
                   <li
                     key={item.id}
-                    className="mf-row-nudge flex items-center justify-between gap-3 px-4 py-2.5 hover:bg-white/[0.02]"
+                    className="mf-row-nudge flex items-center justify-between gap-3 px-3.5 py-2 hover:bg-white/[0.02]"
                   >
                     <span className="min-w-0">
                       <span className="block truncate text-[12px] font-semibold text-ink">
@@ -724,7 +724,7 @@ function Field({
   tone?: SignalTone;
 }) {
   return (
-    <div className="mf-row-nudge flex items-baseline justify-between gap-3 px-4 py-2 hover:bg-white/[0.02]">
+    <div className="mf-row-nudge flex items-baseline justify-between gap-3 px-3.5 py-1.5 hover:bg-white/[0.02]">
       <dt className={cn(MICRO, MUTED, "shrink-0")}>{label}</dt>
       {/* `title` rather than the styled Tip: a wrapper element between <dl>
           and <dd> is invalid markup, and these are opaque ids where the only

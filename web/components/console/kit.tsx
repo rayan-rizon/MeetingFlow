@@ -101,7 +101,7 @@ export function DeckHeader({
   return (
     <div
       className={cn(
-        "flex items-start justify-between gap-2.5 border-b border-hairline-subtle px-3.5 py-2.5",
+        "flex items-start justify-between gap-2.5 border-b border-hairline-subtle px-3.5 py-2",
         className,
       )}
     >
@@ -346,32 +346,32 @@ export function RailCell({
   return (
     <div
       className={cn(
-        "relative min-w-0 px-3.5 py-2.5 transition-colors duration-200 hover:bg-white/[0.025]",
+        "relative min-w-0 px-3 py-2 transition-colors duration-200 hover:bg-white/[0.025]",
         className,
       )}
     >
       {tip ? <Tip content={tip}>{head}</Tip> : head}
 
-      <p className="mt-1 flex items-baseline gap-1.5">
+      <p className="mt-0.5 flex items-baseline gap-1.5">
         <span
           className={cn(
             NUM,
-            "text-[20px] font-bold leading-none",
+            "text-[18px] font-bold leading-none",
             tone ? SIGNAL_TEXT[tone] : "text-[#f5f5f7]",
           )}
         >
           {value}
         </span>
         {unit ? (
-          <span className="text-[11.5px] font-medium text-ink-secondary">{unit}</span>
+          <span className="text-[11px] font-medium text-ink-secondary">{unit}</span>
         ) : null}
         {delta}
       </p>
 
-      {spark ? <div className="mt-2">{spark}</div> : null}
+      {spark ? <div className="mt-1.5">{spark}</div> : null}
 
       {sub ? (
-        <p className="mt-1 truncate font-sans text-[11.5px] font-medium text-[#a1a1aa]">
+        <p className="mt-0.5 truncate font-sans text-[11px] font-medium text-[#a1a1aa]">
           {sub}
         </p>
       ) : null}
@@ -584,12 +584,12 @@ export function Blank({
   return (
     <div
       className={cn(
-        "flex flex-col items-center gap-1.5 px-6 py-10 text-center",
+        "flex flex-col items-center gap-1 px-4 py-5 text-center",
         className,
       )}
     >
       {Icon ? (
-        <Icon className="size-5 text-ink-faint" strokeWidth={1.75} aria-hidden="true" />
+        <Icon className="size-4.5 text-ink-faint" strokeWidth={1.75} aria-hidden="true" />
       ) : null}
       {title ? (
         <p className="text-[12px] font-semibold text-ink-secondary">{title}</p>
@@ -776,7 +776,7 @@ export function WindowPicker({
  * rather than to the proportions of a signup form.
  */
 export const FIELD =
-  "h-9 w-full rounded-lg border border-hairline bg-white/[0.03] px-2.5 text-[12.5px] text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-brand-400/50 focus:bg-white/[0.05] disabled:cursor-not-allowed disabled:opacity-60";
+  "h-8.5 w-full rounded-lg border border-hairline bg-white/[0.03] px-2.5 text-[12px] text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-brand-400/50 focus:bg-white/[0.05] disabled:cursor-not-allowed disabled:opacity-60";
 
 export function Field({
   label,
@@ -830,7 +830,7 @@ export function Button({
   return (
     <button
       className={cn(
-        "inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-3.5 text-[12.5px] font-semibold transition-colors active:scale-[0.98] disabled:pointer-events-none disabled:opacity-60",
+        "inline-flex h-8.5 items-center justify-center gap-1.5 rounded-lg px-3 text-[12px] font-semibold transition-colors active:scale-[0.98] disabled:pointer-events-none disabled:opacity-60",
         BUTTON_TONE[tone],
         className,
       )}
