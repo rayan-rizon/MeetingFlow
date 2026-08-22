@@ -65,7 +65,7 @@ export function Pricing() {
                 <div>
                   {plan.badge ? (
                     <div className="absolute -top-3 left-1/2 -translate-x-1/2 z-10 whitespace-nowrap pointer-events-none">
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-400/35 bg-[#0d0d12] px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-brand-300 shadow-[0_2px_8px_rgba(0,0,0,0.8)] whitespace-nowrap">
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-400/35 bg-[#0d0d12] px-2.5 py-0.5 font-badge text-[11px] font-semibold text-brand-300 shadow-[0_2px_8px_rgba(0,0,0,0.8)] whitespace-nowrap">
                         <span className="size-1.5 shrink-0 rounded-full bg-brand-400 shadow-[0_0_6px_#ffc200] animate-pulse" />
                         <span>{plan.badge}</span>
                       </span>

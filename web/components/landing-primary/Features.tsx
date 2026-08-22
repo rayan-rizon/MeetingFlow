@@ -708,11 +708,11 @@ export function Features() {
   return (
     <section
       id="features"
-      className="mf-seam relative isolate scroll-mt-24 border-b border-white/[0.06] bg-[#07070a] px-6 py-24 md:px-10 lg:py-28"
+      className="mf-seam relative isolate scroll-mt-24 border-b border-white/[0.06] bg-[#07070a] px-6 pt-32 pb-20 md:px-10 md:pt-40 md:pb-24 lg:pt-44 lg:pb-28"
     >
       {/* Ambient Background Gradient Watermark */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
-        <span className="absolute left-1/2 top-8 -translate-x-1/2 select-none font-display text-[clamp(5rem,14vw,14rem)] font-extrabold uppercase tracking-widest text-white/[0.018]">
+        <span className="absolute left-1/2 top-4 md:top-6 -translate-x-1/2 select-none whitespace-nowrap font-display text-[clamp(5.5rem,14vw,14rem)] font-extrabold uppercase tracking-widest text-white/[0.045] leading-none">
           Features
         </span>
         <div className="absolute top-1/4 left-1/2 size-[650px] -translate-x-1/2 rounded-full bg-[radial-gradient(circle,rgba(255,194,0,0.035),transparent_70%)] blur-3xl" />

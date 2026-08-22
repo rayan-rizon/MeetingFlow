@@ -65,6 +65,10 @@ public final class SupabaseService: ObservableObject, @unchecked Sendable {
     /// a real sign-in/sign-out mutation that should persist normally.
     private var isApplyingPersistedTokens = false
 
+    /// Set once persisted credentials enter network validation. A slow
+    /// `getUser()` or refresh must not look like a sign-out at the watchdog.
+    private var sessionValidationStarted = false
+
     // Retained references for OAuth session (prevent deallocation during flow)
     private var activeAuthSession: Any?
     private var activeAuthContextProvider: Any?
@@ -77,7 +81,7 @@ public final class SupabaseService: ObservableObject, @unchecked Sendable {
     }
 
     /// Longest the app may sit in its "Connecting…" state before it gives up and
-    /// offers sign-in.
+    /// offers sign-in while the Keychain read itself is still unresolved.
     ///
     /// `isLoading` gates the sign-in window, so a restore that never resolves
     /// strands the user on a control bar reading "Connecting…" with no way in.
@@ -87,16 +91,27 @@ public final class SupabaseService: ObservableObject, @unchecked Sendable {
     ///
     /// Armed from `init`, ahead of any credential read, because a watchdog that
     /// lives inside the blocked path never gets scheduled.
-    private static let sessionRestoreTimeout: DispatchTimeInterval = .seconds(10)
+    private static let sessionRestoreTimeout: DispatchTimeInterval = .seconds(30)
 
     private func startSessionRestoreWatchdog() {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.sessionRestoreTimeout) { [weak self] in
-            guard let self, self.isLoading else { return }
+            guard let self,
+                  Self.sessionRestoreWatchdogShouldExpire(
+                      isLoading: self.isLoading,
+                      sessionValidationStarted: self.sessionValidationStarted
+                  ) else { return }
             AppLogger.app.warning("Session restore timed out — presenting sign-in")
             self.currentUser = nil
             self.isAuthenticated = false
             self.isLoading = false
         }
+    }
+
+    nonisolated static func sessionRestoreWatchdogShouldExpire(
+        isLoading: Bool,
+        sessionValidationStarted: Bool
+    ) -> Bool {
+        isLoading && !sessionValidationStarted
     }
 
     /// `SecItemCopyMatching` can wait on securityd for a long time after a
@@ -122,6 +137,7 @@ public final class SupabaseService: ObservableObject, @unchecked Sendable {
                 self.accessToken = persistedAccessToken
                 self.refreshToken = persistedRefreshToken
                 self.isApplyingPersistedTokens = false
+                self.sessionValidationStarted = persistedAccessToken != nil
 
                 Task { await self.restoreSession() }
             }

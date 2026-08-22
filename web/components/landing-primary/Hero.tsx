@@ -4,10 +4,12 @@ import {
   ArrowRight,
   AudioLines,
   Camera,
+  CheckCircle2,
   ChevronDown,
   ChevronRight,
   Copy,
   Eye,
+  EyeOff,
   Lightbulb,
   Play,
   Plus,
@@ -63,17 +65,6 @@ function ActionChip({ icon: Icon, label }: { icon: LucideIcon; label: string }) 
   );
 }
 
-/**
- * Four claims, each one a thing a competitor cannot say. Kept factual — no
- * customer counts or star ratings we would have to invent.
- */
-const proofPoints = [
-  "Every meeting — not interviews only",
-  "Invisible on screen share, on every plan",
-  "Free plan, no card",
-  "On-device transcription option",
-];
-
 export function Hero() {
   const releases = getReleases();
   const mac = releases.find((release) => release.id === "mac");
@@ -96,7 +87,7 @@ export function Hero() {
       <div className="mx-auto w-full max-w-content">
         <div className="flex flex-col items-center text-center">
           <div className="animate-rise" style={{ animationDelay: "60ms" }}>
-            <SectionBadge>For every meeting, not just interviews</SectionBadge>
+            <SectionBadge>AI Meeting Assistant</SectionBadge>
           </div>
 
           <div className="relative mt-7">
@@ -106,12 +97,6 @@ export function Hero() {
               className="pointer-events-none absolute -inset-x-12 -inset-y-6 -z-10 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,194,0,0.14),transparent_65%)] blur-2xl"
             />
 
-            {/*
-              The H1 carries the two search phrases people actually type —
-              "real-time AI meeting assistant" and the invisibility promise —
-              rather than a metaphor. It is one sentence split across two
-              lines, so screen readers and crawlers read it as one string.
-            */}
             <h1
               className="animate-rise font-display text-[clamp(2.8rem,6.5vw,4.8rem)] leading-[1.02] font-extrabold tracking-[-0.038em]"
               style={{ animationDelay: "140ms" }}
@@ -129,16 +114,12 @@ export function Hero() {
             className="animate-rise mt-6 max-w-2xl text-[15px] leading-[1.7] text-ink-secondary md:text-[17px]"
             style={{ animationDelay: "220ms" }}
           >
-            Meeting Flow listens to any call — sales, interviews, client
-            reviews, or standups — and streams contextual answers into a private
-            HUD.{" "}
-            <span className="font-semibold text-ink">
-              Stealth mode is included on every plan, free forever.
-            </span>
+            Meeting Flow listens to your live calls and streams instant, private
+            answers directly to your HUD — completely hidden from screen shares and recordings.
           </p>
 
           <div
-            className="animate-rise mt-9 flex w-full flex-col items-center gap-3 sm:w-auto sm:flex-row"
+            className="animate-rise mt-8 flex w-full flex-col items-center gap-3 sm:w-auto sm:flex-row"
             style={{ animationDelay: "300ms" }}
           >
             {primary ? (
@@ -165,40 +146,35 @@ export function Hero() {
               </Link>
             )}
 
-            {/* Second action points at the objection, not a generic page. */}
             <Link
               href="#compare"
               className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full border border-hairline bg-white/[0.04] px-6 text-[14px] font-semibold text-ink transition-colors duration-300 hover:border-hairline-strong hover:bg-white/[0.08] sm:w-auto"
             >
-              Compare the alternatives
+              Compare alternatives
               <ArrowRight className="size-3.5" />
             </Link>
           </div>
 
-          {/* The line that removes the last friction before a click: what it
-              runs on, and what it costs to find out. */}
-          <p
-            className="animate-rise mt-4 font-mono text-[11.5px] tracking-[0.02em] text-ink-tertiary"
+          {/* Elevated trust & capability badge pills */}
+          <div
+            className="animate-rise mt-5 flex flex-wrap items-center justify-center gap-2 sm:gap-2.5"
             style={{ animationDelay: "340ms" }}
           >
-            {mac?.requirement ?? "macOS 13 Ventura or later"} ·{" "}
-            {windows?.status === "live" ? "Windows 11" : "Windows in build"} · No
-            credit card
-          </p>
+            <div className="group/pill inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.03] px-3 py-1 font-badge text-[11.5px] font-medium text-ink-secondary backdrop-blur-md transition-all duration-200 hover:border-brand-400/35 hover:bg-white/[0.06] hover:text-ink shadow-[0_2px_8px_rgba(0,0,0,0.35)]">
+              <AppleIcon size={12.5} className="text-ink/80 opacity-90 transition-transform duration-200 group-hover/pill:scale-110" />
+              <span>macOS 13+ · Apple Silicon</span>
+            </div>
 
-          {/* Factual capability strip — no stock-photo avatars standing in for
-              customers we cannot name. */}
-          <ul
-            className="animate-rise mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-2.5 text-[13px] text-ink-tertiary"
-            style={{ animationDelay: "380ms" }}
-          >
-            {proofPoints.map((point) => (
-              <li key={point} className="flex items-center gap-2">
-                <span aria-hidden="true" className="size-1 rounded-full bg-brand-400/70" />
-                {point}
-              </li>
-            ))}
-          </ul>
+            <div className="group/pill inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.03] px-3 py-1 font-badge text-[11.5px] font-medium text-ink-secondary backdrop-blur-md transition-all duration-200 hover:border-brand-400/35 hover:bg-white/[0.06] hover:text-ink shadow-[0_2px_8px_rgba(0,0,0,0.35)]">
+              <EyeOff className="size-3 text-brand-400/90 transition-transform duration-200 group-hover/pill:scale-110" />
+              <span>Invisible on screen share</span>
+            </div>
+
+            <div className="group/pill inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.03] px-3 py-1 font-badge text-[11.5px] font-medium text-ink-secondary backdrop-blur-md transition-all duration-200 hover:border-brand-400/35 hover:bg-white/[0.06] hover:text-ink shadow-[0_2px_8px_rgba(0,0,0,0.35)]">
+              <CheckCircle2 className="size-3 text-ok/90 transition-transform duration-200 group-hover/pill:scale-110" />
+              <span>Free plan · No card needed</span>
+            </div>
+          </div>
         </div>
 
         {/* ── App replica ─────────────────────────────────────────────────
@@ -216,7 +192,7 @@ export function Hero() {
           />
 
           {/* Floating pill toolbar */}
-          <div className="relative z-10 mx-auto mb-4 flex w-fit max-w-full items-center gap-2 overflow-x-auto rounded-full border border-[#2b2722]/90 bg-[rgb(18_17_15/0.95)] px-2.5 py-2 shadow-[0_12px_36px_-4px_rgba(0,0,0,0.85),0_0_0_1px_rgba(255,194,0,0.06)] backdrop-blur-2xl">
+          <div className="relative z-10 mx-auto mb-4 flex w-fit max-w-full items-center gap-2 overflow-x-auto rounded-full border border-white/[0.1] bg-[#121116]/95 px-2.5 py-2 shadow-[0_16px_40px_-8px_rgba(0,0,0,0.9),0_0_0_1px_rgba(255,255,255,0.04)] backdrop-blur-2xl">
             <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-400 shadow-[0_0_14px_rgba(255,194,0,0.6)]">
               <AudioLines className="size-4 text-brand-fg" strokeWidth={2.75} />
             </span>
@@ -262,7 +238,7 @@ export function Hero() {
           </div>
 
           {/* Live overlay panel */}
-          <div className="relative overflow-hidden rounded-[24px] border border-[#2b2722]/90 bg-[rgb(10_10_12/0.96)] shadow-[0_24px_70px_-15px_rgba(0,0,0,0.95),0_0_0_1px_rgba(255,194,0,0.06)] backdrop-blur-2xl">
+          <div className="relative overflow-hidden rounded-[24px] border border-white/[0.1] bg-[#0b0b0f]/95 shadow-[0_28px_80px_-15px_rgba(0,0,0,0.95),0_0_0_1px_rgba(255,255,255,0.03)] backdrop-blur-2xl">
             {/* Top Chrome */}
             <div className="flex items-center justify-between border-b border-white/[0.06] bg-white/[0.015] px-5 py-3.5">
               <div className="flex items-center gap-2.5">
@@ -342,43 +318,44 @@ export function Hero() {
               </div>
 
               {/* AI Response Stream Column */}
-              <div className="relative flex w-full flex-col overflow-hidden rounded-2xl border border-[#d49b29]/35 bg-gradient-to-b from-[#16141a]/95 via-[#0e0d11]/98 to-[#09090b] p-4.5 shadow-[0_8px_30px_rgba(0,0,0,0.7)] md:w-[48%]">
+              <div className="relative flex w-full flex-col overflow-hidden rounded-2xl border border-white/[0.1] bg-[#111116]/95 p-4.5 shadow-[0_16px_40px_-10px_rgba(0,0,0,0.9),0_0_0_1px_rgba(255,255,255,0.04)] backdrop-blur-xl md:w-[48%]">
                 {/* Light passing shimmer */}
                 <div
                   aria-hidden="true"
-                  className="mf-animate-beam pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#ffd778]/40 to-transparent"
+                  className="mf-animate-beam pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-brand-400/40 to-transparent"
                 />
 
                 <div className="mb-3 flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <Sparkles className="size-3.5 text-brand-400 animate-spin" style={{ animationDuration: "6s" }} />
-                    <span className="font-mono text-[10.5px] font-bold uppercase tracking-[0.18em] text-brand-300">
+                    <Sparkles className="size-3.5 text-brand-400" />
+                    <span className="font-badge text-[12px] font-bold text-brand-300">
                       AI Response
                     </span>
                   </div>
-                  <span className="rounded bg-white/[0.04] border border-white/[0.06] px-2 py-0.5 font-mono text-[9px] text-[#a19d95]">
+                  <span className="inline-flex items-center gap-1 rounded-full border border-brand-400/25 bg-brand-400/[0.08] px-2 py-0.5 font-badge text-[10px] font-semibold text-brand-300">
+                    <span className="size-1 rounded-full bg-brand-400 animate-pulse" />
                     Streaming Live
                   </span>
                 </div>
 
                 {/* Context Question Box */}
-                <div className="mb-3 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3.5 py-2.5">
-                  <p className="text-xs leading-relaxed text-[#c5c0b8]">
-                    <span className="font-bold text-brand-300 font-mono">Q:</span>{" "}
+                <div className="mb-3 rounded-xl border border-white/[0.07] bg-white/[0.03] px-3.5 py-2.5">
+                  <p className="text-xs leading-relaxed text-ink-secondary">
+                    <span className="font-bold text-brand-400">Q:</span>{" "}
                     What did last quarter&rsquo;s migration actually cost us?
                   </p>
                 </div>
 
                 {/* Generated Answer with Blinking Caret */}
-                <div className="flex-1 rounded-xl border border-[#d49b29]/20 bg-[#d49b29]/[0.04] p-3.5">
-                  <p className="text-[13.5px] leading-[1.65] text-[#ded9cf]">
+                <div className="flex-1 rounded-xl border border-white/[0.08] bg-white/[0.025] p-3.5 shadow-inner">
+                  <p className="text-[13.5px] leading-[1.65] text-ink/90">
                     Migration ran{" "}
-                    <strong className="text-ink font-semibold">
+                    <strong className="text-white font-semibold">
                       three weeks over
                     </strong>{" "}
                     on a fixed-fee contract, so billing was unchanged. It cut
                     reconciliation from{" "}
-                    <strong className="text-[#ffd778] font-semibold">
+                    <strong className="text-brand-300 font-semibold">
                       four days to six hours
                     </strong>{" "}
                     and has held at{" "}

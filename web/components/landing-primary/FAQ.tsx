@@ -33,7 +33,7 @@ export const FAQS = [
   },
   {
     q: "Which platforms and OS versions are supported?",
-    a: "macOS 13 Ventura or later, on both Apple silicon and Intel. The native Windows 11 build is in active development and is not available to download yet.",
+    a: "macOS 13 Ventura or later on Apple silicon (M1/M2/M3/M4). The native Windows 11 build is in active development and is coming soon.",
   },
   {
     q: "What does it cost, and what happens when credits run out?",

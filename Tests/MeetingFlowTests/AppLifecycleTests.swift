@@ -61,4 +61,19 @@ final class AppLifecycleTests: XCTestCase {
             currentRefreshToken: nil
         ))
     }
+
+    func testRestoreWatchdogWaitsForInFlightSessionValidation() {
+        XCTAssertFalse(SupabaseService.sessionRestoreWatchdogShouldExpire(
+            isLoading: true,
+            sessionValidationStarted: true
+        ))
+        XCTAssertTrue(SupabaseService.sessionRestoreWatchdogShouldExpire(
+            isLoading: true,
+            sessionValidationStarted: false
+        ))
+        XCTAssertFalse(SupabaseService.sessionRestoreWatchdogShouldExpire(
+            isLoading: false,
+            sessionValidationStarted: false
+        ))
+    }
 }

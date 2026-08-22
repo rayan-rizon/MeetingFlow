@@ -33,7 +33,7 @@ export function getReleases(): PlatformRelease[] {
     {
       id: "mac",
       name: "macOS",
-      requirement: "macOS 13 Ventura or later · Apple silicon & Intel",
+      requirement: "macOS 13 Ventura or later · Apple silicon (M1/M2/M3/M4)",
       href: mac,
       status: mac !== "#" ? "live" : "soon",
       match: /mac|darwin/i,
