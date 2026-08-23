@@ -13,21 +13,33 @@ export const metadata: Metadata = {
 const highlights = [
   {
     icon: Mic,
+    badgeStyle:
+      "border-orange-500/30 bg-gradient-to-b from-orange-500/15 to-orange-500/5 text-orange-400 shadow-[0_0_20px_rgba(249,115,22,0.2)] group-hover:border-orange-500/50 group-hover:shadow-[0_0_25px_rgba(249,115,22,0.35)]",
+    hoverBorder: "hover:border-orange-500/30 hover:shadow-[0_8px_30px_-12px_rgba(249,115,22,0.15)]",
     title: "Your audio, your choice",
     body: "Live transcription streams over an encrypted relay we operate and is never recorded. Switch to the on-device engine in Settings and no audio leaves your machine at all.",
   },
   {
     icon: Sparkles,
+    badgeStyle:
+      "border-purple-500/30 bg-gradient-to-b from-purple-500/15 to-purple-500/5 text-purple-400 shadow-[0_0_20px_rgba(168,85,247,0.2)] group-hover:border-purple-500/50 group-hover:shadow-[0_0_25px_rgba(168,85,247,0.35)]",
+    hoverBorder: "hover:border-purple-500/30 hover:shadow-[0_8px_30px_-12px_rgba(168,85,247,0.15)]",
     title: "Answers with your context",
     body: "Responses are grounded in the resume, role, and job description stored on your context profile.",
   },
   {
     icon: Cpu,
+    badgeStyle:
+      "border-cyan-500/30 bg-gradient-to-b from-cyan-500/15 to-cyan-500/5 text-cyan-400 shadow-[0_0_20px_rgba(6,182,212,0.2)] group-hover:border-cyan-500/50 group-hover:shadow-[0_0_25px_rgba(6,182,212,0.35)]",
+    hoverBorder: "hover:border-cyan-500/30 hover:shadow-[0_8px_30px_-12px_rgba(6,182,212,0.15)]",
     title: "Streaming, not batching",
     body: "Suggestions render token-by-token so you can start speaking before the model finishes.",
   },
   {
     icon: ShieldCheck,
+    badgeStyle:
+      "border-emerald-500/30 bg-gradient-to-b from-emerald-500/15 to-emerald-500/5 text-emerald-400 shadow-[0_0_20px_rgba(16,185,129,0.2)] group-hover:border-emerald-500/50 group-hover:shadow-[0_0_25px_rgba(16,185,129,0.35)]",
+    hoverBorder: "hover:border-emerald-500/30 hover:shadow-[0_8px_30px_-12px_rgba(16,185,129,0.15)]",
     title: "Screen-capture shield",
     body: "The overlay excludes itself from screen sharing and recording on macOS and Windows.",
   },
@@ -58,15 +70,19 @@ export default function SignInPage() {
         </p>
 
         <ul className="mt-8 grid gap-3.5 sm:grid-cols-2">
-          {highlights.map(({ icon: Icon, title, body }) => (
+          {highlights.map(({ icon: Icon, badgeStyle, hoverBorder, title, body }) => (
             <li
               key={title}
-              className="group relative flex flex-col justify-between rounded-2xl border border-white/[0.06] bg-white/[0.02] p-4.5 backdrop-blur-sm transition-all duration-300 hover:border-brand-400/35 hover:bg-white/[0.045] hover:shadow-[0_8px_30px_-12px_rgba(255,85,0,0.15)]"
+              className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-white/[0.06] bg-white/[0.02] p-4.5 backdrop-blur-sm transition-all duration-300 hover:bg-white/[0.045] ${hoverBorder}`}
             >
               <div>
-                <span className="mb-3 inline-flex size-9 items-center justify-center rounded-xl border border-brand-400/25 bg-brand-400/10 text-brand-300 shadow-[0_0_12px_rgba(255,85,0,0.12)] transition-all duration-300 group-hover:scale-105 group-hover:bg-brand-400/20 group-hover:text-brand-200">
-                  <Icon className="size-4" />
-                </span>
+                <div
+                  className={`relative mb-3.5 inline-flex size-10 items-center justify-center overflow-hidden rounded-xl border backdrop-blur-md transition-all duration-300 group-hover:scale-105 ${badgeStyle}`}
+                >
+                  {/* Subtle specular sheen */}
+                  <span className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/30 to-transparent" />
+                  <Icon className="size-[18px]" strokeWidth={2.2} />
+                </div>
                 <p className="text-[13.5px] font-semibold tracking-tight text-ink">
                   {title}
                 </p>
@@ -77,17 +93,6 @@ export default function SignInPage() {
             </li>
           ))}
         </ul>
-
-        <div className="mt-8 flex flex-wrap items-center gap-6 border-t border-hairline-subtle/80 pt-6 text-xs text-ink-tertiary">
-          <div className="flex items-center gap-2">
-            <span className="size-1.5 rounded-full bg-ok shadow-[0_0_8px_rgba(52,211,153,0.4)]" />
-            <span>On-device mode available</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="size-1.5 rounded-full bg-brand-400 shadow-[0_0_8px_rgba(255,85,0,0.4)]" />
-            <span>Zero audio retention</span>
-          </div>
-        </div>
       </section>
 
       {/* AuthForm reads `?next=` and `?plan=`, so it must sit behind a

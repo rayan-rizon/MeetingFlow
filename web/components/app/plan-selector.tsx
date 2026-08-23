@@ -123,7 +123,7 @@ export function PlanSelector({
                 {option === "annual" ? (
                   <span
                     className={cn(
-                      "relative z-10 inline-flex items-center rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-tight transition-colors duration-200",
+                      "relative z-10 inline-flex items-center rounded-full px-1.5 py-0.5 font-sans text-[10px] font-bold tracking-tight transition-colors duration-200",
                       isSelected
                         ? "bg-black/20 text-white"
                         : "text-brand-300",
@@ -181,7 +181,7 @@ export function PlanSelector({
             placeholder="WELCOME20"
             autoComplete="off"
             maxLength={32}
-            className="h-10 w-full rounded-xl border border-hairline bg-black/20 px-3 font-mono text-[13px] uppercase text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-brand-400/60 sm:w-52"
+            className="h-10 w-full rounded-xl border border-hairline bg-black/20 px-3 font-sans text-[13px] uppercase text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-brand-400/60 sm:w-52"
           />
         </div>
       ) : null}
@@ -213,7 +213,7 @@ export function PlanSelector({
             >
               {copy?.badge ? (
                 <span className="absolute -top-3 left-6 z-10">
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-400/40 bg-surface-base px-3 py-1 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-brand-300 shadow-[0_4px_12px_rgba(0,0,0,0.8)] ring-1 ring-brand-400/20">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-400/40 bg-surface-base px-3 py-1 font-sans text-[10.5px] font-bold uppercase tracking-wider text-brand-300 shadow-[0_4px_12px_rgba(0,0,0,0.8)] ring-1 ring-brand-400/20">
                     <span className="size-1.5 rounded-full bg-brand-400 animate-pulse" />
                     {copy.badge}
                   </span>
@@ -247,18 +247,22 @@ export function PlanSelector({
 
               <dl className="mt-5 grid grid-cols-2 gap-2 rounded-xl border border-hairline-subtle bg-white/[0.02] p-3">
                 <div>
-                  <dt className="mf-eyebrow">Cost-based credits</dt>
-                  <dd className="tabular mt-1 text-[15px] font-semibold text-ink">
+                  <dt className="text-[10px] font-semibold uppercase tracking-wider text-ink-tertiary">
+                    Cost-based credits
+                  </dt>
+                  <dd className="tabular mt-1 text-[15px] font-bold text-ink">
                     {effectiveCredits < 0
                       ? "∞"
                       : effectiveCredits.toLocaleString()}
                   </dd>
                 </div>
                 <div>
-                  <dt className="mf-eyebrow">Typical assisted time</dt>
-                  <dd className="tabular mt-1 text-[15px] font-semibold text-ink">
+                  <dt className="text-[10px] font-semibold uppercase tracking-wider text-ink-tertiary">
+                    Typical assisted time
+                  </dt>
+                  <dd className="tabular mt-1 text-[15px] font-bold text-ink">
                     {assistedMinutes === null ? "Flexible" : `~${assistedMinutes}`}
-                    <span className="ml-1 font-sans text-xs font-normal text-ink-tertiary">
+                    <span className="ml-1 text-xs font-normal text-ink-tertiary">
                       {assistedMinutes === null ? "" : "min"}
                     </span>
                   </dd>

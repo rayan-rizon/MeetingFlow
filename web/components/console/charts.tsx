@@ -102,7 +102,7 @@ export function DualTrend({
   secondaryLabel,
   formatPrimary,
   formatSecondary,
-  height = 168,
+  height = 136,
   className,
 }: {
   data: TrendPoint[];
@@ -132,20 +132,17 @@ export function DualTrend({
 
   return (
     <figure className={cn("flex flex-col", className)}>
-      <figcaption className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1">
-        <span className={cn(MICRO, MUTED, "flex items-center gap-1.5")}>
-          <span aria-hidden="true" className="h-0.5 w-3 rounded-full bg-brand-400" />
+      <figcaption className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+        <span className="flex items-center gap-1.5 font-sans text-[11.5px] font-semibold text-ink-secondary">
+          <span aria-hidden="true" className="h-1.5 w-3.5 rounded-full bg-brand-400 shadow-[0_0_6px_rgba(255,85,0,0.6)]" />
           {primaryLabel}
         </span>
-        <span className={cn(MICRO, MUTED, "flex items-center gap-1.5")}>
+        <span className="flex items-center gap-1.5 font-sans text-[11.5px] font-semibold text-info">
           <span
             aria-hidden="true"
-            className="h-0.5 w-3 rounded-full bg-info opacity-70"
+            className="h-1.5 w-3.5 rounded-full bg-info shadow-[0_0_6px_rgba(125,211,252,0.6)]"
           />
           {secondaryLabel}
-        </span>
-        <span className={cn(MICRO, MUTED, "ml-auto normal-case tracking-[0.04em]")}>
-          each series scaled to its own peak
         </span>
       </figcaption>
 
@@ -244,7 +241,7 @@ export function DualTrend({
                 {/* X-axis highlighted date badge at bottom */}
                 <span
                   style={{ left: `${pctX}%` }}
-                  className="pointer-events-none absolute -bottom-5 z-20 -translate-x-1/2 rounded border border-hairline-strong bg-surface-elevated px-1.5 py-0.5 text-[9px] font-mono font-semibold text-brand-300 opacity-0 shadow-sm transition-opacity duration-150 group-hover/col:opacity-100"
+                  className="pointer-events-none absolute -bottom-5 z-20 -translate-x-1/2 rounded border border-hairline-strong bg-surface-elevated px-1.5 py-0.5 font-sans text-[10px] font-semibold text-brand-300 opacity-0 shadow-sm transition-opacity duration-150 group-hover/col:opacity-100"
                 >
                   {point.day}
                 </span>
@@ -264,7 +261,7 @@ export function DualTrend({
                 {/* Compact Sleek Micro-Pill Floating Readout */}
                 <div
                   className={cn(
-                    "pointer-events-none absolute -top-7 z-30 flex items-center gap-2 whitespace-nowrap rounded-md border border-hairline bg-surface-overlay px-2 py-1 text-[10.5px] font-mono shadow-pop opacity-0 transition-all duration-150 group-hover/col:opacity-100 group-hover/col:scale-100 scale-95",
+                    "pointer-events-none absolute -top-7 z-30 flex items-center gap-2 whitespace-nowrap rounded-md border border-hairline bg-surface-overlay px-2 py-1 font-sans text-[11px] shadow-pop opacity-0 transition-all duration-150 group-hover/col:opacity-100 group-hover/col:scale-100 scale-95",
                     ratioX < 0.2
                       ? "left-0 translate-x-0"
                       : ratioX > 0.8
@@ -416,16 +413,16 @@ export function CohortGrid({
   const weeks: ("w0" | "w1" | "w2" | "w3")[] = ["w0", "w1", "w2", "w3"];
 
   return (
-    <div className={cn("overflow-x-auto", className)}>
-      <table className="w-full border-separate border-spacing-y-1 text-left">
+    <div className={cn("w-full", className)}>
+      <table className="w-full table-fixed border-separate border-spacing-y-1 text-left">
         <thead>
           <tr>
-            <th scope="col" className={cn(MICRO, MUTED, "pb-1 pr-3 font-semibold")}>
+            <th scope="col" className={cn(MICRO, MUTED, "w-[28%] pb-1 pr-1 font-semibold")}>
               Cohort
             </th>
             <th
               scope="col"
-              className={cn(MICRO, MUTED, "pb-1 pr-2 text-right font-semibold")}
+              className={cn(MICRO, MUTED, "w-[14%] pb-1 pr-1 text-right font-semibold")}
             >
               Size
             </th>
@@ -433,7 +430,7 @@ export function CohortGrid({
               <th
                 key={week}
                 scope="col"
-                className={cn(MICRO, MUTED, "pb-1 text-center font-semibold")}
+                className={cn(MICRO, MUTED, "w-[14.5%] pb-1 text-center font-semibold")}
               >
                 W{index}
               </th>
@@ -443,13 +440,13 @@ export function CohortGrid({
         <tbody>
           {rows.map((row) => (
             <tr key={row.cohort}>
-              <td className="whitespace-nowrap pr-3 text-[11px] font-semibold text-ink-secondary">
+              <td className="truncate pr-1 text-[11px] font-semibold text-ink-secondary">
                 {new Date(`${row.cohort}T00:00:00`).toLocaleDateString("en-US", {
                   month: "short",
                   day: "numeric",
                 })}
               </td>
-              <td className={cn(NUM, "pr-2 text-right text-[11px]", MUTED)}>
+              <td className={cn(NUM, "pr-1 text-right text-[11px]", MUTED)}>
                 {row.size}
               </td>
               {weeks.map((week) => {
@@ -658,19 +655,19 @@ export function Lifespan({
   }
 
   return (
-    <div className={cn("space-y-3", className)}>
-      <div className="relative h-12">
+    <div className={cn("space-y-2", className)}>
+      <div className="relative h-9">
         {/* Dormant remainder — dashed, because nothing happened along it. */}
         <div
           aria-hidden="true"
-          className="absolute inset-x-0 top-[9px] h-px border-t border-dashed border-hairline-strong"
+          className="absolute inset-x-0 top-[7px] h-px border-t border-dashed border-hairline-strong"
         />
 
         {/* Active span: first request to last seen. */}
         {activated && lastPct !== null ? (
           <div
             aria-hidden="true"
-            className="mf-grow absolute top-2 h-[3px] rounded-full bg-gradient-to-r from-brand-400/70 to-ok/70"
+            className="mf-grow absolute top-[6px] h-[2.5px] rounded-full bg-gradient-to-r from-brand-400/70 to-ok/70"
             style={{
               left: `${firstPct}%`,
               width: `${Math.max(lastPct - (firstPct ?? 0), 0.8)}%`,
@@ -702,7 +699,7 @@ export function Lifespan({
               <span
                 aria-hidden="true"
                 className={cn(
-                  "size-2 rounded-full ring-4 ring-surface-raised transition-transform duration-200 group-hover/mark:scale-150",
+                  "size-1.5 rounded-full ring-2 ring-surface-raised transition-transform duration-200 group-hover/mark:scale-150",
                   SIGNAL_BG[mark.tone],
                 )}
                 style={{ marginTop: 4 }}
@@ -711,7 +708,7 @@ export function Lifespan({
                 className={cn(
                   MICRO,
                   MUTED,
-                  "mt-2 whitespace-nowrap normal-case tracking-[0.04em]",
+                  "mt-1.5 whitespace-nowrap normal-case tracking-[0.03em] text-[10.5px]",
                 )}
               >
                 {mark.names.join(" · ")}
@@ -720,7 +717,7 @@ export function Lifespan({
                 <span
                   className={cn(
                     NUM,
-                    "mt-0.5 whitespace-nowrap text-[10px] text-ink-faint",
+                    "mt-0.5 whitespace-nowrap text-[9.5px] text-ink-faint",
                   )}
                 >
                   {new Date(mark.when).toLocaleDateString("en-US", {
@@ -734,10 +731,10 @@ export function Lifespan({
         })}
       </div>
 
-      <dl className="flex flex-wrap gap-x-6 gap-y-2 border-t border-hairline-subtle pt-3">
+      <dl className="flex flex-wrap gap-x-5 gap-y-1.5 border-t border-hairline-subtle pt-2">
         <div>
           <dt className={cn(MICRO, MUTED)}>Account age</dt>
-          <dd className={cn(NUM, "mt-1 text-[13px] font-semibold text-ink")}>
+          <dd className={cn(NUM, "mt-0.5 text-[12px] font-semibold text-ink")}>
             {ageDays} {ageDays === 1 ? "day" : "days"}
           </dd>
         </div>
@@ -746,7 +743,7 @@ export function Lifespan({
           <dd
             className={cn(
               NUM,
-              "mt-1 text-[13px] font-semibold",
+              "mt-0.5 text-[12px] font-semibold",
               toActivate === null ? "text-warn" : "text-ink",
             )}
           >
@@ -762,7 +759,7 @@ export function Lifespan({
           <dd
             className={cn(
               NUM,
-              "mt-1 text-[13px] font-semibold",
+              "mt-0.5 text-[12px] font-semibold",
               sinceSeen !== null && sinceSeen > 14 ? "text-warn" : "text-ink",
             )}
           >

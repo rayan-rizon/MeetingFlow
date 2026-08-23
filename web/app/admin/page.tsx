@@ -487,7 +487,7 @@ export default async function AdminOverviewPage({
             title="Who comes back"
             note="Share of each cohort that ran a request that week."
           />
-          <div className="p-4">
+          <div className="p-3.5">
             {cohorts.length === 0 ? (
               <Blank icon={Clock} title="No cohorts yet">
                 Cohorts appear once accounts sign up inside the last twelve

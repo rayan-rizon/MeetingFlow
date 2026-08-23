@@ -8,8 +8,6 @@ import {
   Deck,
   DeckHeader,
   Grid,
-  MICRO,
-  MUTED,
   Meter,
   NUM,
   PageHead,
@@ -177,19 +175,19 @@ export default async function UsagePage() {
   const periodShare = creditLimit > 0 ? (periodUsed / creditLimit) * 100 : 0;
 
   return (
-    <div className="mf-stagger space-y-4">
+    <div className="mf-stagger space-y-3">
       <PageHead
         eyebrow={`Last ${WINDOW_DAYS} days`}
         title="Usage"
-        description="Every AI request and transcription minute charged to your account, straight from the usage log."
+        description="Real-time breakdown of AI requests and transcription minutes charged to your account."
       />
 
       <Rail>
         <RailCell
           label={`Credits spent · ${WINDOW_DAYS}d`}
           value={num(windowCredits, 1)}
-          sub={`across ${compact(logs.length)} requests`}
-          tip="Credits follow provider cost across transcription, answers, screen understanding and retries."
+          sub={`${compact(logs.length)} requests recorded`}
+          tip="Credits follow provider cost across transcription, answers, screen understanding, and retries."
         />
         <RailCell
           label="This billing period"
@@ -200,21 +198,21 @@ export default async function UsagePage() {
           }
           sub={
             creditLimit > 0
-              ? `${pct(periodShare)} of your allowance`
-              : "unmetered on this plan"
+              ? `${pct(periodShare)} allowance used`
+              : "Unmetered plan"
           }
         />
         <RailCell
           label="Transcribed"
           value={num(windowMinutes, 1)}
           unit="min"
-          sub="audio through the speech lanes"
-          tip="Real audio duration. Time the assistant spent thinking is not counted here."
+          sub="Direct audio lanes"
+          tip="Real audio duration. Assistant processing time is not counted here."
         />
         <RailCell
           label="Add-on balance"
           value={num(packCredits, 1)}
-          sub="non-expiring pack credits, spent first"
+          sub="Non-expiring pack credits"
         />
 
         <RailCell
@@ -222,38 +220,38 @@ export default async function UsagePage() {
           value={compact(logs.length)}
           sub={
             activeDays
-              ? `${num(logs.length / activeDays, 1)} on an average active day`
-              : "none in this window"
+              ? `Avg ${num(logs.length / activeDays, 1)} / active day`
+              : "No activity in window"
           }
         />
         <RailCell
           label="Active days"
           value={num(activeDays)}
           unit={`of ${WINDOW_DAYS}`}
-          sub={logs[0] ? `last used ${ago(logs[0].created_at)}` : "not used yet"}
+          sub={logs[0] ? `Last active ${ago(logs[0].created_at)}` : "No sessions yet"}
         />
         <RailCell
           label="Words generated"
           value={compact(Math.round(tokensOut * 0.75))}
-          sub="approximate, from written answers"
-          tip="An estimate from the length of the answers written for you."
+          sub="~output words drafted"
+          tip="Estimate from the total volume of answers generated."
         />
         <RailCell
           label="Capabilities used"
           value={num(capabilities.length)}
-          sub={capabilities[0]?.[0] ?? "none yet"}
+          sub={capabilities[0]?.[0] ?? "None yet"}
         />
       </Rail>
 
-      <div className="grid grid-cols-12 gap-4">
+      <div className="grid grid-cols-12 gap-3">
         <Deck className="col-span-12 lg:col-span-8">
           <DeckHeader
-            label={`Consumption · ${WINDOW_DAYS}d`}
+            label="Consumption"
             tone="brand"
-            title="Credits and transcription per day"
-            note="Each series is scaled to its own peak, so the shapes are comparable even though the units are not."
+            title="Credits & transcription per day"
+            note="Daily volume trend of AI credit spend and audio minutes."
           />
-          <div className="p-4">
+          <div className="p-3">
             <DualTrend
               data={trend}
               primaryLabel="Credits"
@@ -268,9 +266,9 @@ export default async function UsagePage() {
           <DeckHeader
             label="Allowance"
             title="This billing period"
-            note="Pack credits are spent before your monthly allowance."
+            note="Monthly allowance and credit balance breakdown."
           />
-          <div className="space-y-4 p-4">
+          <div className="space-y-3 p-3">
             <Meter
               label="Monthly credits"
               pct={Math.min(periodShare, 100)}
@@ -279,37 +277,39 @@ export default async function UsagePage() {
               }
               value={
                 creditLimit > 0
-                  ? `${Math.round(periodUsed)}`
+                  ? `${Math.round(periodUsed)} / ${compact(creditLimit)}`
                   : num(Math.round(periodUsed))
               }
               trailing={
-                <span className={cn(NUM, "shrink-0 text-[10px]", MUTED)}>
-                  {creditLimit > 0 ? `of ${compact(creditLimit)}` : "unmetered"}
-                </span>
+                creditLimit > 0 ? (
+                  <span className="font-sans text-[11px] font-semibold text-brand-300">
+                    ({pct(periodShare)})
+                  </span>
+                ) : null
               }
             />
-            <dl className="space-y-2 border-t border-hairline-subtle pt-3">
-              <div className="flex items-baseline justify-between gap-2">
-                <dt className={cn(MICRO, MUTED, "normal-case tracking-[0.04em]")}>
+            <dl className="space-y-2.5 border-t border-hairline-subtle pt-3 text-[12.5px]">
+              <div className="flex items-center justify-between gap-2">
+                <dt className="font-medium text-ink-secondary">
                   Pack balance
                 </dt>
                 <dd className={cn(NUM, "text-[13px] font-semibold text-ink")}>
                   {num(packCredits, 1)}
                 </dd>
               </div>
-              <div className="flex items-baseline justify-between gap-2">
-                <dt className={cn(MICRO, MUTED, "normal-case tracking-[0.04em]")}>
+              <div className="flex items-center justify-between gap-2">
+                <dt className="font-medium text-ink-secondary">
                   Requests this period
                 </dt>
                 <dd className={cn(NUM, "text-[13px] font-semibold text-ink")}>
                   {num(usage?.total_requests ?? 0)}
                 </dd>
               </div>
-              <div className="flex items-baseline justify-between gap-2">
-                <dt className={cn(MICRO, MUTED, "normal-case tracking-[0.04em]")}>
-                  Plan
+              <div className="flex items-center justify-between gap-2">
+                <dt className="font-medium text-ink-secondary">
+                  Current plan
                 </dt>
-                <dd className="text-[13px] font-semibold text-ink">
+                <dd className="inline-flex items-center rounded-md border border-brand-400/25 bg-brand-400/10 px-2.5 py-0.5 font-sans text-[11.5px] font-semibold text-brand-300">
                   {plan?.name ?? "Free"}
                 </dd>
               </div>
@@ -394,7 +394,7 @@ export default async function UsagePage() {
                         </span>
                       </span>
                     </Cell>
-                    <Cell align="right" className={cn(NUM, "text-ink-faint")}>
+                    <Cell align="right" className={cn(NUM, "text-ink-secondary")}>
                       {ago(stats.last)}
                     </Cell>
                   </Row>
@@ -406,7 +406,7 @@ export default async function UsagePage() {
 
         <Deck className="col-span-12 lg:col-span-5">
           <DeckHeader
-            label="Most recent"
+            label="Recent"
             tone="info"
             title="Latest requests"
             note="The last twelve calls charged to your account."
@@ -440,15 +440,15 @@ export default async function UsagePage() {
                                   : "bg-ink-faint",
                         )}
                       />
-                      <span className="truncate text-[12px] font-medium text-ink-secondary">
+                      <span className="truncate text-[12.5px] font-medium text-ink">
                         {capability.label}
                       </span>
                     </span>
                     <span className="flex shrink-0 items-center gap-3">
-                      <span className={cn(NUM, "text-[11px] text-ink-tertiary")}>
+                      <span className={cn(NUM, "text-[11.5px] font-medium text-ink-secondary")}>
                         {num(log.credit_cost ?? 0, 1)} cr
                       </span>
-                      <span className={cn(NUM, "text-[10px] text-ink-faint")}>
+                      <span className={cn(NUM, "text-[10.5px] text-ink-tertiary")}>
                         {ago(log.created_at)}
                       </span>
                     </span>
@@ -460,17 +460,16 @@ export default async function UsagePage() {
         </Deck>
       </div>
 
-      <Deck className="flex flex-wrap items-start gap-3 px-4 py-3">
-        <Zap aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-ink-faint" />
-        <p className="flex-1 text-[11px] leading-relaxed text-ink-tertiary">
-          Credits track what a request actually cost to serve, so a long meeting
-          with heavy transcription spends more than a short one. Nothing is
-          rounded up front — you are charged for measured audio and answer
-          length, not per session.
-        </p>
-        <span className={cn(MICRO, MUTED, "shrink-0")}>
-          <Cpu aria-hidden="true" className="mr-1 inline size-3 align-[-2px]" />
-          window {WINDOW_DAYS}d
+      <Deck className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+        <div className="flex items-center gap-2.5">
+          <Zap aria-hidden="true" className="size-4 shrink-0 text-brand-400" />
+          <p className="text-[12px] leading-relaxed text-ink-secondary">
+            Credits reflect exact audio duration and answer length with zero upfront rounding.
+          </p>
+        </div>
+        <span className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 font-sans text-[11px] font-semibold text-ink-secondary">
+          <Cpu aria-hidden="true" className="size-3 text-brand-300" />
+          Window: {WINDOW_DAYS}d
         </span>
       </Deck>
     </div>

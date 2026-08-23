@@ -487,10 +487,10 @@
 
   /* Section eyebrow, shared by marketing, app and admin. */
   .mf-eyebrow {
-    font-family: var(--font-mono);
+    font-family: inherit;
     font-size: 11px;
     font-weight: 600;
-    letter-spacing: 0.18em;
+    letter-spacing: 0.08em;
     text-transform: uppercase;
     color: var(--color-ink-tertiary);
   }
@@ -923,7 +923,6 @@
 /* Every number in the product is tabular so columns align and values do not
    jitter while they count up. */
 @utility tabular {
-  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
 }
