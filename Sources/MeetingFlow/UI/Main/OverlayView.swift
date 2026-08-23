@@ -677,6 +677,9 @@ struct OverlayView: View {
             .padding(.horizontal, 22)
             .padding(.top, 14)
 
+            LiveInterviewGuidanceView()
+                .padding(.horizontal, 22)
+
             Group {
                 ScrollViewReader { proxy in
                     ScrollView(.vertical, showsIndicators: true) {
@@ -685,7 +688,7 @@ struct OverlayView: View {
                             activeResponseBlock
                                 .id("active-response")
 
-                            // Intent-based interaction bubbles (Elaborate / Give Example / Next Point)
+                            // Focused controls for reshaping the active answer.
                             InteractionBubblesView(
                                 responseManager: responseManager,
                                 subscriptionService: SubscriptionService.shared

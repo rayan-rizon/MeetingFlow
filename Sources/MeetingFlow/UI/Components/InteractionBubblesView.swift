@@ -1,10 +1,10 @@
 import SwiftUI
 
-// MARK: - InteractionBubblesView
+// MARK: - Live Answer Controls
 
-/// Horizontal row of intent-based interaction bubbles shown below each completed AI response.
-/// Allows users to drive the AI (Elaborate / Give Example / Next Point) without voice commands.
-/// Each tap consumes 1 credit (FlashLite model) and replaces the current response.
+/// Horizontal row of focused answer controls shown below each completed AI response.
+/// Each action reshapes the current answer without starting a second answer flow.
+/// Each tap consumes 0.5 credit (FlashLite model) and replaces the current response.
 struct InteractionBubblesView: View {
 
     @ObservedObject var responseManager: ResponseManager
@@ -21,31 +21,40 @@ struct InteractionBubblesView: View {
 
     var body: some View {
         if isVisible {
-            HStack(spacing: 6) {
-                ForEach(Array(InteractionIntent.allCases.enumerated()), id: \.element.id) { index, intent in
-                    IntentBubbleButton(
-                        intent: intent,
-                        isEnabled: subscriptionService.canTapIntentBubble &&
-                                   subscriptionService.canPerformAction("intentBubble"),
-                        isLoading: false
-                    ) {
-                        responseManager.generateIntentResponse(intent: intent)
+            VStack(alignment: .leading, spacing: 5) {
+                Text("REFINE ANSWER")
+                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                    .foregroundStyle(.secondary.opacity(0.8))
+                    .tracking(0.9)
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(Array(InteractionIntent.allCases.enumerated()), id: \.element.id) { index, intent in
+                            IntentBubbleButton(
+                                intent: intent,
+                                isEnabled: subscriptionService.canTapIntentBubble &&
+                                           subscriptionService.canPerformAction("intentBubble"),
+                                isLoading: false
+                            ) {
+                                responseManager.generateIntentResponse(intent: intent)
+                            }
+                            .transition(
+                                reduceMotion
+                                    ? .opacity
+                                    : .asymmetric(
+                                        insertion: .move(edge: .bottom).combined(with: .opacity),
+                                        removal: .opacity
+                                      )
+                            )
+                            .animation(
+                                reduceMotion
+                                    ? .easeInOut(duration: 0.2)
+                                    : .interpolatingSpring(stiffness: 280, damping: 22)
+                                        .delay(Double(index) * 0.04),
+                                value: isVisible
+                            )
+                        }
                     }
-                    .transition(
-                        reduceMotion
-                            ? .opacity
-                            : .asymmetric(
-                                insertion: .move(edge: .bottom).combined(with: .opacity),
-                                removal: .opacity
-                              )
-                    )
-                    .animation(
-                        reduceMotion
-                            ? .easeInOut(duration: 0.2)
-                            : .interpolatingSpring(stiffness: 280, damping: 22)
-                                .delay(Double(index) * 0.05),
-                        value: isVisible
-                    )
                 }
             }
             .padding(.top, 6)
@@ -166,7 +175,7 @@ struct InteractionBubblesLoadingView: View {
                 ProgressView()
                     .controlSize(.mini)
                     .scaleEffect(0.7)
-                Text("Generating…")
+                Text("Refining answer…")
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(.secondary)
             }
@@ -176,7 +185,7 @@ struct InteractionBubblesLoadingView: View {
     }
 }
 
-#Preview("Interaction Bubbles") {
+#Preview("Live Answer Controls") {
     VStack(spacing: 16) {
         Text("AI Response would appear above")
             .foregroundStyle(.secondary)

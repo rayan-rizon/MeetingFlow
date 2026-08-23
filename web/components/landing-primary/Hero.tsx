@@ -181,11 +181,15 @@ function HeroAppToolbar() {
         <AudioLines className="size-4 text-brand-fg" strokeWidth={2.75} />
       </span>
 
-      <span className="group/btn flex shrink-0 cursor-pointer items-center gap-2.5 rounded-full bg-gradient-to-b from-brand-300 to-brand-400 py-2 pl-3 pr-5 shadow-[0_0_14px_rgba(255,85,0,0.3)] transition-all duration-200 hover:scale-[1.02] hover:brightness-105 active:scale-[0.98]">
-        <span className="flex size-5 items-center justify-center rounded-full bg-black/85">
-          <Play className="ml-px size-2 fill-white text-white" />
+      <span className="group/btn relative flex shrink-0 cursor-pointer items-center gap-2.5 overflow-hidden rounded-full bg-gradient-to-b from-[#ff6014] via-[#ff5500] to-[#e63900] py-2 pl-2.5 pr-5 font-bold text-brand-fg shadow-btn-3d transition-all duration-200 hover:bg-brand-hover hover:shadow-btn-3d-hover hover:scale-[1.02] active:scale-[0.98] active:shadow-btn-3d-active">
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 -translate-x-full rounded-full bg-gradient-to-r from-transparent via-white/30 to-transparent transition-transform duration-700 group-hover/btn:translate-x-full"
+        />
+        <span className="flex size-5.5 items-center justify-center rounded-full bg-white shadow-sm shrink-0">
+          <Play className="ml-0.5 size-2.5 fill-brand-400 text-brand-400" />
         </span>
-        <span className="text-sm font-bold text-brand-fg">
+        <span className="text-sm font-extrabold tracking-tight text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.15)]">
           Start Meeting
         </span>
       </span>

@@ -221,12 +221,17 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         startServicesAsync()
         ResponseManager.shared.setupOnce()
 
-        // Show onboarding on first launch
-        if !UserDefaults.standard.bool(forKey: "onboardingComplete") {
-            showOnboarding()
-        }
-
         UnifiedWindowController.shared.show()
+
+        // Bring the control bar up first, then present onboarding on the next
+        // run-loop turn. `UnifiedWindowController.show()` orders a floating
+        // panel front; calling it after onboarding used to hide the setup
+        // window behind the bar on every fresh launch.
+        if !UserDefaults.standard.bool(forKey: "onboardingComplete") {
+            DispatchQueue.main.async { [weak self] in
+                self?.showOnboarding()
+            }
+        }
         AppLogger.app.info("Meeting Flow main app launched ✓")
     }
 
@@ -881,14 +886,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         window.backgroundColor = .black
         window.setContentSize(NSSize(width: 540, height: 620))
         
-        // Position at top middle of the main screen
-        if let screen = NSScreen.main {
-            let x = (screen.visibleFrame.width - 540) / 2 + screen.visibleFrame.minX
-            let y = screen.visibleFrame.maxY - 620 - 100 // 100pt margin from the top menu bar area
-            window.setFrameOrigin(NSPoint(x: x, y: y))
-        } else {
-            window.center()
-        }
+        // Center against AppKit's active screen. Computing a top offset from
+        // `NSScreen.main.visibleFrame` can produce an off-screen window when
+        // the status-bar app is launched from a different display/space.
+        window.center()
         
         // Now show window and make it key
         window.makeKeyAndOrderFront(nil)

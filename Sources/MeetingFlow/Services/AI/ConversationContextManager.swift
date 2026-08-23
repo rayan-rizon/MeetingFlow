@@ -153,12 +153,13 @@ public final class ConversationContextManager: ObservableObject {
                 history: history.map { $0.toRust() },
                 summary: historicalSummary
             )
-            return rustContext.buildPromptForTurn(
+            let prompt = rustContext.buildPromptForTurn(
                 turn: turn.toRust(),
                 profile: ProfileManager.shared.activeProfile.toRust(),
                 pinnedTurns: pinnedTurns.map { $0.toRust() },
                 screenContext: screenContext
             )
+            return prompt + buildLiveRecoverySection(for: turn)
         }
         #endif
         let historySection = buildHistorySection()
@@ -172,6 +173,20 @@ public final class ConversationContextManager: ObservableObject {
         \(pinnedSection)\(screenSection)
         \(promptLeadIn(for: turn)): <user_speech>\(punctuatedText)</user_speech>
         \(promptReplyCue(for: turn))
+        """ + buildLiveRecoverySection(for: turn)
+    }
+
+    /// Adds deterministic follow-up handling to both native and shared-core prompt paths.
+    private func buildLiveRecoverySection(for turn: ConversationTurn) -> String {
+        let guidanceHistory = history.last?.id == turn.id ? history : history + [turn]
+        guard let recovery = LiveInterviewGuidanceEngine.snapshot(for: guidanceHistory).recovery else {
+            return ""
+        }
+        return """
+
+
+        FOLLOW-UP RECOVERY:
+        \(recovery.promptInstruction)
         """
     }
 

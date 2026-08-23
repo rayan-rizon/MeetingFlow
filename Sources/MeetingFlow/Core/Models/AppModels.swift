@@ -80,40 +80,59 @@ public enum UtteranceIntent: String, Codable, Sendable, CaseIterable, Hashable {
 
 // MARK: - Interaction Intent
 
-/// Intent-based "Tell Me More" interaction types.
-/// Presented as bubble buttons below each AI response.
+/// Focused controls for reshaping the current live answer without losing its grounding.
+/// Presented as compact buttons below each completed AI response.
 public enum InteractionIntent: String, CaseIterable, Identifiable, Sendable {
-    case elaborate    // Expand on the current response in more depth
-    case giveExample  // Provide a concrete example related to the response
-    case nextPoint    // Move to the next key point or angle
+    case shorter
+    case giveExample
+    case moreTechnical
+    case strongerResult
+    case clarify
 
     public var id: String { rawValue }
 
     public var label: String {
         switch self {
-        case .elaborate:   return "Elaborate"
-        case .giveExample: return "Give Example"
-        case .nextPoint:   return "Next Point"
+        case .shorter:        return "Shorter"
+        case .giveExample:    return "Add example"
+        case .moreTechnical:  return "More technical"
+        case .strongerResult: return "Stronger result"
+        case .clarify:        return "Clarify"
         }
     }
 
     public var icon: String {
         switch self {
-        case .elaborate:   return "text.justify.leading"
-        case .giveExample: return "lightbulb"
-        case .nextPoint:   return "arrow.right"
+        case .shorter:        return "text.badge.minus"
+        case .giveExample:    return "lightbulb"
+        case .moreTechnical:  return "terminal"
+        case .strongerResult: return "chart.line.uptrend.xyaxis"
+        case .clarify:        return "questionmark.bubble"
         }
     }
 
     /// Instruction appended to the AI prompt for this intent.
     public var promptInstruction: String {
         switch self {
-        case .elaborate:
-            return "Elaborate on your previous response with more depth, detail, and nuance. Expand on key points, add supporting reasoning, and provide a more comprehensive answer."
+        case .shorter:
+            return "Rewrite the previous response as 2–3 speakable sentences. Keep its strongest relevant fact or result and remove setup that is not needed. Do not invent facts, metrics, tools, or experience."
         case .giveExample:
-            return "Provide a concrete, specific real-world example that illustrates the key point of your previous response. Make it vivid and relatable."
-        case .nextPoint:
-            return "Move on to the next important point, angle, or consideration related to the original question. Don't repeat what you already said — introduce a new dimension."
+            return "Add one concise, concrete example using only evidence in the profile, meeting context, or previous response. If no supported example exists, keep it general and transparent. Do not invent facts, metrics, tools, or experience."
+        case .moreTechnical:
+            return "Make the previous response more technically precise by explaining the supported mechanism, implementation choice, or trade-off. Do not invent technologies, architecture, metrics, or experience."
+        case .strongerResult:
+            return "Strengthen the outcome and business impact in the previous response. Lead with the result and use only supported evidence or metrics. Do not invent results, numbers, or experience."
+        case .clarify:
+            return "Return one concise clarification question the candidate can ask before answering. Do not answer the original question and do not invent context, facts, or assumptions."
+        }
+    }
+
+    /// Small controls should not spend the full output allowance for a normal answer.
+    public var outputTokenLimit: Int? {
+        switch self {
+        case .shorter: return 220
+        case .clarify: return 96
+        case .giveExample, .moreTechnical, .strongerResult: return nil
         }
     }
 }

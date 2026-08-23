@@ -194,12 +194,12 @@ struct AuthFormCard: View {
         Button(action: submit) {
             HStack(spacing: 8) {
                 if isSubmitting {
-                    ProgressView().controlSize(.small).tint(.black)
+                    ProgressView().controlSize(.small).tint(.white)
                 }
                 Text(isSignUp ? "Create account" : "Sign in")
                     .font(.system(size: 14, weight: .semibold))
             }
-            .foregroundStyle(.black)
+            .foregroundStyle(.white)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 11)
             .background(
@@ -355,7 +355,7 @@ struct AuthFormCard: View {
                 } label: {
                     Text("Send link")
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.black)
+                        .foregroundStyle(.white)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 8)
                         .background(

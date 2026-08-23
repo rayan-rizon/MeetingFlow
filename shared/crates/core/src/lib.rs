@@ -29,6 +29,7 @@ pub mod gemini_client;
 pub mod glance_mode;
 pub mod language_detection;
 pub mod live_facts;
+pub mod live_interview_guidance;
 pub mod meeting_type_normalizer;
 pub mod models;
 pub mod prefetch_prompts;
@@ -61,6 +62,10 @@ pub use dead_letter_queue::{DeadLetterEntry, DeadLetterQueue};
 pub use gemini_client::{GeminiClient, GeminiParsedChunk, GeminiTokenUsage, StreamCallback};
 pub use glance_mode::glance_bullets;
 pub use live_facts::{extract_live_facts, LiveFact, LiveFactKind};
+pub use live_interview_guidance::{
+    build_question_checklist, update_question_checklist, FollowUpRecoveryMode,
+    FollowUpRecoverySuggestion, QuestionChecklistItem, classify_follow_up_recovery,
+};
 pub use models::*;
 pub use question_classifier::classify_question;
 pub use screen_insight::{parse_screen_insight_response, ScreenAnalysis, ScreenKind};
@@ -68,3 +73,6 @@ pub use system_prompt_cache::{select_cached_content_header, CacheHeaderEntry, Sy
 
 // UniFFI scaffolding — generates the FFI glue code
 uniffi::setup_scaffolding!();
+
+#[cfg(test)]
+mod live_interview_guidance_tests;

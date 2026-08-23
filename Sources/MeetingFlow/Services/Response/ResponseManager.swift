@@ -1543,10 +1543,10 @@ public final class ResponseManager: ObservableObject {
         )
     }
 
-    // MARK: - Intent Bubble Response
+    // MARK: - Live Answer Controls
 
-    /// Generate a follow-up response based on a user-selected interaction intent.
-    /// Uses FlashLite model for cheapest cost (1 credit). Replaces the current displayed response.
+    /// Reshape the current answer using a focused, user-selected control.
+    /// Uses the existing low-cost refinement path (0.5 credit) and replaces the displayed response.
     public func generateIntentResponse(intent: InteractionIntent) {
         guard isOnline,
               !isGenerating,
@@ -1595,7 +1595,7 @@ public final class ResponseManager: ObservableObject {
                     systemInstruction: systemInstruction,
                     model: AppConfig.fallbackGeminiModel,
                     temperature: min(temperature + 0.05, 1.0),
-                    maxOutputTokens: policy.maxOutputTokens
+                    maxOutputTokens: min(policy.maxOutputTokens, intent.outputTokenLimit ?? policy.maxOutputTokens)
                 )
                 let usage = await self.apiClient.consumeLatestTokenUsage()
                 let inputTokens = usage?.promptTokenCount ?? 0

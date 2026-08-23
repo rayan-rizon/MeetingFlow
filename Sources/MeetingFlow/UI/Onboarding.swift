@@ -2,6 +2,18 @@ import AVFoundation
 import CoreGraphics
 import SwiftUI
 
+/// Keeps the authentication hand-off deterministic when a session is restored
+/// before onboarding reaches the account step, or when sign-in completes while
+/// that step is visible.
+enum OnboardingFlowPolicy {
+    static func shouldAdvancePastAuth(
+        from step: OnboardingView.Step,
+        isAuthenticated: Bool
+    ) -> Bool {
+        step == .auth && isAuthenticated
+    }
+}
+
 // MARK: - OnboardingView
 
 struct OnboardingView: View {
@@ -79,14 +91,17 @@ struct OnboardingView: View {
         .preferredColorScheme(.dark)
         .onAppear {
             checkPermissionsSilently()
+            advancePastAuthIfNeeded()
+        }
+        .onChange(of: step) { _, newStep in
+            guard newStep == .auth else { return }
+            // A persisted session can already be valid when the user reaches
+            // this screen. Do not leave the account form visible in that case.
+            advancePastAuthIfNeeded()
         }
         .onChange(of: SupabaseService.shared.isAuthenticated) { _, isAuthenticated in
-            if step == .auth && isAuthenticated {
-                // Short delay to let user see success state
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-                    advance()
-                }
-            }
+            guard isAuthenticated else { return }
+            advancePastAuthIfNeeded()
         }
     }
 
@@ -95,6 +110,24 @@ struct OnboardingView: View {
     private func checkPermissionsSilently() {
         micGranted = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
         screenGranted = CGPreflightScreenCaptureAccess()
+    }
+
+    private func advancePastAuthIfNeeded() {
+        guard OnboardingFlowPolicy.shouldAdvancePastAuth(
+            from: step,
+            isAuthenticated: SupabaseService.shared.isAuthenticated
+        ) else { return }
+
+        // Defer the mutation until the publisher/view update has finished.
+        // The guards also prevent a delayed callback from skipping the
+        // personalize step if the user manually continues first.
+        DispatchQueue.main.async {
+            guard OnboardingFlowPolicy.shouldAdvancePastAuth(
+                from: step,
+                isAuthenticated: SupabaseService.shared.isAuthenticated
+            ) else { return }
+            advance()
+        }
     }
 
     // ─── Step Dots ────────────────────────────────────────────────────
@@ -169,7 +202,7 @@ struct OnboardingView: View {
                             .font(.system(size: 12, weight: .bold))
                     }
                 }
-                .foregroundStyle(canProceed ? .black : .white.opacity(0.3))
+                .foregroundStyle(canProceed ? .white : .white.opacity(0.3))
                 .padding(.horizontal, 22)
                 .padding(.vertical, 10)
                 .background(
@@ -556,24 +589,24 @@ private struct PersonalizeStep: View {
     ]
 
     var body: some View {
-        VStack(spacing: 20) {
-            VStack(spacing: 8) {
+        VStack(spacing: 12) {
+            VStack(spacing: 6) {
                 Text("Personalize Your Assistant")
-                    .font(.system(size: 34, weight: .bold, design: .rounded))
+                    .font(.system(size: 30, weight: .bold, design: .rounded))
                     .foregroundStyle(.white)
                     .multilineTextAlignment(.center)
 
                 Text("Configure language and role so we can tailor your experience.")
-                    .font(.system(size: 16))
+                    .font(.system(size: 14))
                     .foregroundStyle(.white.opacity(0.55))
                     .multilineTextAlignment(.center)
             }
 
             ScrollViewReader { proxy in
                 ScrollView(showsIndicators: false) {
-                    VStack(alignment: .center, spacing: 22) {
+                    VStack(alignment: .center, spacing: 16) {
                         // Language settings
-                        HStack(alignment: .top, spacing: 16) {
+                        HStack(alignment: .top, spacing: 12) {
                             DropdownField(
                                 title: "Output language",
                                 selection: $outputLang,
@@ -594,13 +627,13 @@ private struct PersonalizeStep: View {
                         Divider().opacity(0.15)
 
                         // Target Role
-                        VStack(alignment: .center, spacing: 14) {
+                        VStack(alignment: .center, spacing: 10) {
                             Text("What's your target role?")
-                                .font(.system(size: 17, weight: .bold, design: .rounded))
+                                .font(.system(size: 16, weight: .bold, design: .rounded))
                                 .foregroundStyle(.white)
                                 .multilineTextAlignment(.center)
 
-                            FlowLayout(spacing: 10, alignment: .center) {
+                            FlowLayout(spacing: 7, alignment: .center) {
                                 ForEach(roles, id: \.self) { pt in
                                     PillButton(title: pt, isSelected: role == pt) {
                                         withAnimation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.8)) {
@@ -682,14 +715,14 @@ private struct PersonalizeStep: View {
 
                         // Years of Experience
                         if !role.isEmpty && (role != "Other" || !customRole.isEmpty) {
-                            VStack(alignment: .center, spacing: 14) {
+                            VStack(alignment: .center, spacing: 10) {
                                 Text("How many years of experience do you have?")
-                                    .font(.system(size: 17, weight: .bold, design: .rounded))
+                                    .font(.system(size: 16, weight: .bold, design: .rounded))
                                     .foregroundStyle(.white)
                                     .multilineTextAlignment(.center)
                                     .id("experience-section")
 
-                                FlowLayout(spacing: 10, alignment: .center) {
+                                FlowLayout(spacing: 7, alignment: .center) {
                                     ForEach(experiences, id: \.self) { exp in
                                         PillButton(title: exp, isSelected: experience == exp) {
                                             withAnimation(reduceMotion ? nil : .default) {
@@ -704,11 +737,12 @@ private struct PersonalizeStep: View {
                             .animation(reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.8), value: customRole)
                         }
                     } // closes VStack(spacing: 28)
-                    .padding(.vertical, 4)
+                    .padding(.vertical, 2)
                 } // closes ScrollView
+                .frame(maxHeight: .infinity)
             } // closes ScrollViewReader
         } // closes OUTER VStack
-        .padding(.horizontal, 48)
+        .padding(.horizontal, 30)
         .onChange(of: role) {
             // Manage focus based on role selection
             if role == "Other" {
@@ -795,10 +829,10 @@ private struct PillButton: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(isSelected ? .black : .white.opacity(0.85))
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(.white.opacity(isSelected ? 1 : 0.85))
+                .padding(.horizontal, 13)
+                .padding(.vertical, 8)
                 .background(
                     Capsule()
                         .fill(isSelected ? Color.brandOrange : (isHovering ? Color.white.opacity(0.1) : Color.white.opacity(0.05)))
