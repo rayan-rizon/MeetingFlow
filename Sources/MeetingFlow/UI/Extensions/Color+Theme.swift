@@ -83,11 +83,11 @@ extension Color {
         )
     }
 
-    /// A warm destructive-action color for prominent controls.
+    /// A vibrant destructive-action / recording-stop red for prominent controls.
     static var destructiveAction: Color {
         adaptiveToken(
-            dark: NSColor(red: 0xC2/255.0, green: 0x41/255.0, blue: 0x0C/255.0, alpha: 1),
-            light: NSColor(red: 0xB4/255.0, green: 0x53/255.0, blue: 0x09/255.0, alpha: 1)
+            dark: NSColor(red: 0xEE/255.0, green: 0x2B/255.0, blue: 0x2B/255.0, alpha: 1),
+            light: NSColor(red: 0xDC/255.0, green: 0x26/255.0, blue: 0x26/255.0, alpha: 1)
         )
     }
 

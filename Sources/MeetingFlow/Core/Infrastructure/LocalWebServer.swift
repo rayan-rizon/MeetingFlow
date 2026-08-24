@@ -301,6 +301,21 @@ public final class LocalWebServer: ObservableObject {
                         AppLogger.app.info("LocalWebServer: WebSocket connected. Total: \(self?.connectedDevices ?? 0, privacy: .public)")
                         // Push initial state
                         self?.pushJSON(["type": "connected", "message": "MeetingFlow Companion Connected"])
+                        // Push existing conversation transcript history so the companion displays past turns immediately
+                        let recentTurns = ConversationContextManager.shared.history.suffix(25)
+                        let formatter = DateFormatter()
+                        formatter.dateFormat = "HH:mm:ss"
+                        for turn in recentTurns {
+                            let speakerTitle = (turn.speaker == .interviewer) ? "Speaker" : "You"
+                            let timeString = formatter.string(from: turn.timestamp)
+                            self?.pushJSON([
+                                "type": "transcript_final",
+                                "id": turn.id.uuidString,
+                                "text": turn.text,
+                                "speaker": speakerTitle,
+                                "time": timeString
+                            ])
+                        }
                         self?.startReceivingWebSocket(connection)
                     }
                 } else {
@@ -391,9 +406,14 @@ public final class LocalWebServer: ObservableObject {
         .store(in: &cancellables)
 
         EventBus.shared.subscribe(filter: {
-            if case .responseComplete = $0 { return true }
-            if case .responseGenerationStarted = $0 { return true }
-            return false
+            switch $0 {
+            case .responseComplete, .responseGenerationStarted,
+                 .transcriptionPartial, .transcriptionFinal,
+                 .newSessionRequested:
+                return true
+            default:
+                return false
+            }
         }) { [weak self] event in
             Task { @MainActor in
                 switch event {
@@ -403,6 +423,27 @@ public final class LocalWebServer: ObservableObject {
                     self?.pushJSON(["type": "complete", "text": response.text, "category": response.questionCategory.displayName])
                 case .responseGenerationStarted:
                     self?.pushJSON(["type": "generating"])
+                case .transcriptionPartial(let text, _, let speaker):
+                    let speakerTitle = (speaker == .interviewer) ? "Speaker" : "You"
+                    self?.pushJSON([
+                        "type": "transcript_partial",
+                        "text": text,
+                        "speaker": speakerTitle
+                    ])
+                case .transcriptionFinal(let turn):
+                    let speakerTitle = (turn.speaker == .interviewer) ? "Speaker" : "You"
+                    let formatter = DateFormatter()
+                    formatter.dateFormat = "HH:mm:ss"
+                    let timeString = formatter.string(from: turn.timestamp)
+                    self?.pushJSON([
+                        "type": "transcript_final",
+                        "id": turn.id.uuidString,
+                        "text": turn.text,
+                        "speaker": speakerTitle,
+                        "time": timeString
+                    ])
+                case .newSessionRequested:
+                    self?.pushJSON(["type": "session_reset"])
                 default:
                     break
                 }
@@ -442,15 +483,14 @@ public final class LocalWebServer: ObservableObject {
 
     // MARK: - Token Batching
 
-    /// Accumulate tokens and flush after a short delay (50ms).
-    /// This reduces the number of WebSocket frames sent to mobile from
-    /// one-per-token (~100+ frames/sec) to batched text bursts (~20/sec).
+    /// Accumulate tokens and flush after a short delay (20ms).
+    /// This provides ultra-low latency streaming to mobile while batching high-frequency tokens.
     private func batchToken(_ token: String) {
         pendingTokens += token
         // If no flush is scheduled, schedule one
         if tokenFlushTask == nil {
             tokenFlushTask = Task { @MainActor [weak self] in
-                try? await Task.sleep(nanoseconds: 50_000_000) // 50ms
+                try? await Task.sleep(nanoseconds: 20_000_000) // 20ms
                 self?.flushPendingTokens()
             }
         }
@@ -522,50 +562,74 @@ public final class LocalWebServer: ObservableObject {
 
     // MARK: - Companion HTML Loading
 
+    private static var cachedCompanionHTML: String?
+
     private func loadCompanionHTML() {
-        // Load file on background thread without capturing self, then update on MainActor.
-        let loadTask = Task.detached(priority: .utility) { () -> String in
-            let urls = [
-                Bundle.safeModule.url(forResource: "companion", withExtension: "html"),
-                Bundle.main.url(forResource: "companion", withExtension: "html")
-            ]
-            if let url = urls.compactMap({ $0 }).first,
-               let content = try? String(contentsOf: url, encoding: .utf8) {
-                return content
-            }
-            AppLogger.app.warning("LocalWebServer: companion.html not found in bundle")
-            return "<html><body><h1>Companion UI not found.</h1></body></html>"
+        if let cached = Self.cachedCompanionHTML {
+            self.companionHTML = cached
+            return
         }
-        Task { @MainActor [weak self] in
-            self?.companionHTML = await loadTask.value
+
+        let urls = [
+            Bundle.safeModule.url(forResource: "companion", withExtension: "html"),
+            Bundle.main.url(forResource: "companion", withExtension: "html")
+        ]
+        if let url = urls.compactMap({ $0 }).first,
+           let content = try? String(contentsOf: url, encoding: .utf8) {
+            Self.cachedCompanionHTML = content
+            self.companionHTML = content
+            return
         }
+        AppLogger.app.warning("LocalWebServer: companion.html not found in bundle")
+        self.companionHTML = "<html><body><h1>MeetingFlow Companion UI not found.</h1></body></html>"
     }
 
     // MARK: - Hostname Resolution
 
     static func buildLocalURL(port: UInt16, pairingKey: String?) -> URL? {
-        // Try to find a non-loopback IPv4 address on the local network
+        // Find the best reachable IPv4 address on the local network, prioritizing Wi-Fi (en0) / Ethernet (en1)
         var ifaddr: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&ifaddr) == 0 else { return nil }
         defer { freeifaddrs(ifaddr) }
 
+        var wifiIP: String?
+        var ethernetIP: String?
+        var fallbackIP: String?
+
         var current = ifaddr
         while let ptr = current {
             let interface = ptr.pointee
-            let family = Int32(interface.ifa_addr.pointee.sa_family)
-            if family == AF_INET {
-                var hostname = [CChar](repeating: 0, count: Int(NI_MAXHOST))
-                getnameinfo(interface.ifa_addr, socklen_t(interface.ifa_addr.pointee.sa_len),
-                            &hostname, socklen_t(hostname.count), nil, 0, NI_NUMERICHOST)
-                let ip = String(cString: hostname)
-                // Skip loopback
-                if ip != "127.0.0.1" {
-                    return buildScopedURL(host: ip, port: port, pairingKey: pairingKey)
+            let flags = Int32(interface.ifa_flags)
+            let isUpAndRunning = (flags & (IFF_UP | IFF_RUNNING)) == (IFF_UP | IFF_RUNNING)
+            let isLoopback = (flags & IFF_LOOPBACK) != 0
+
+            if isUpAndRunning && !isLoopback && interface.ifa_addr != nil {
+                let family = Int32(interface.ifa_addr.pointee.sa_family)
+                if family == AF_INET {
+                    let name = String(cString: interface.ifa_name)
+                    var hostname = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+                    getnameinfo(interface.ifa_addr, socklen_t(interface.ifa_addr.pointee.sa_len),
+                                &hostname, socklen_t(hostname.count), nil, 0, NI_NUMERICHOST)
+                    let ip = String(cString: hostname)
+
+                    if ip != "127.0.0.1" && !ip.hasPrefix("169.254.") {
+                        if name == "en0" && wifiIP == nil {
+                            wifiIP = ip
+                        } else if name == "en1" && ethernetIP == nil {
+                            ethernetIP = ip
+                        } else if name.hasPrefix("en") && fallbackIP == nil {
+                            fallbackIP = ip
+                        } else if fallbackIP == nil && !name.hasPrefix("utun") && !name.hasPrefix("p2p") && !name.hasPrefix("awdl") {
+                            fallbackIP = ip
+                        }
+                    }
                 }
             }
             current = interface.ifa_next
         }
-        return buildScopedURL(host: "127.0.0.1", port: port, pairingKey: pairingKey)
+
+        let selectedIP = wifiIP ?? ethernetIP ?? fallbackIP ?? "127.0.0.1"
+        return buildScopedURL(host: selectedIP, port: port, pairingKey: pairingKey)
     }
 
     nonisolated static func buildScopedURL(host: String, port: UInt16, pairingKey: String?) -> URL? {
