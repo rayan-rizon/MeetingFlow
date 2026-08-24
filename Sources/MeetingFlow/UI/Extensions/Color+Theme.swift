@@ -43,6 +43,11 @@ extension Color {
         })
     }
 
+    /// Shared opaque surfaces used by the macOS Settings window.
+    static var settingsSurface: Color { Color(nsColor: .controlBackgroundColor) }
+    static var settingsInset: Color { Color(nsColor: .textBackgroundColor) }
+    static var settingsStroke: Color { Color(nsColor: .separatorColor) }
+
     /// Brand primary color — matches the web palette's vibrant orange #ff5500.
     static var brandOrange: Color {
         Color(red: 0xFF/255.0, green: 0x55/255.0, blue: 0x00/255.0)

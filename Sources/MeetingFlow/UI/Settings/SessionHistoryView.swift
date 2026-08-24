@@ -29,15 +29,18 @@ struct SessionHistoryView: View {
                     ScrollView {
                         VStack(spacing: 8) {
                             ForEach(store.summaries) { summary in
-                                SessionRow(
-                                    summary: summary,
-                                    isSelected: selectedSession?.id == summary.id
-                                )
-                                .contentShape(Rectangle())
-                                .onTapGesture {
+                                Button {
                                     // Load full session data (turns + report) on demand
                                     selectedSession = store.loadFullSession(id: summary.id)
+                                } label: {
+                                    SessionRow(
+                                        summary: summary,
+                                        isSelected: selectedSession?.id == summary.id
+                                    )
                                 }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("\(summary.profileName), \(summary.questionCount) questions, \(summary.date.formatted(date: .abbreviated, time: .shortened))")
+                                .accessibilityAddTraits(selectedSession?.id == summary.id ? .isSelected : [])
                             }
                         }
                         .padding(16)

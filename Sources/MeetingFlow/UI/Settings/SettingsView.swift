@@ -14,6 +14,13 @@ struct SettingsView: View {
         case historyAndData     = "History & Data"
         case subscription       = "Subscription"
 
+        var displayName: String {
+            switch self {
+            case .appearance: "Overlay & Assistance"
+            default: rawValue
+            }
+        }
+
         var icon: String {
             switch self {
             case .interviewSetup:    return "person.text.rectangle.fill"
@@ -39,7 +46,7 @@ struct SettingsView: View {
         NavigationSplitView {
             // Sidebar
             List(SettingsTab.allCases, id: \.self, selection: $selectedTab) { tab in
-                Label(tab.rawValue, systemImage: tab.icon)
+                Label(tab.displayName, systemImage: tab.icon)
                     .font(.system(size: 14, weight: .medium))
                     .tag(tab)
                     .padding(.vertical, 4)
@@ -65,11 +72,10 @@ struct SettingsView: View {
                 .onChange(of: selectedTab) { _, _ in
                     proxy.scrollTo(Self.scrollTopAnchor, anchor: .top)
                 }
+                .background(Color(nsColor: .windowBackgroundColor))
             }
             .navigationTitle("")
-            .background(.ultraThinMaterial)
         }
-        .background(.ultraThinMaterial)
         .frame(minWidth: 700, idealWidth: 800, maxWidth: 1000,
                minHeight: 500, idealHeight: 650, maxHeight: 900)
         .onReceive(NotificationCenter.default.publisher(for: .settingsTabChange)) { note in

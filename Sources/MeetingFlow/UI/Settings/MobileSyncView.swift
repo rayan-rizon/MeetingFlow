@@ -24,6 +24,8 @@ public struct MobileSyncView: View {
                         Toggle("", isOn: $isCompanionEnabled)
                             .toggleStyle(.switch)
                             .labelsHidden()
+                            .accessibilityLabel("Stealth Mirroring")
+                            .accessibilityHint("Start or stop the local companion connection")
                             .onChange(of: isCompanionEnabled) { _, enabled in
                                 if enabled { server.start() } else { server.stop() }
                             }
@@ -64,7 +66,7 @@ public struct MobileSyncView: View {
                                 }
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 4)
-                                .background(.ultraThinMaterial)
+                                .background(Color(nsColor: .controlBackgroundColor))
                                 .clipShape(Capsule())
                             }
                         } else {

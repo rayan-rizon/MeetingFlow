@@ -2,10 +2,10 @@ import SwiftUI
 
 public struct ProfileHeaderView: View {
     @ObservedObject private var profileManager = ProfileManager.shared
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var showingProfileMenu = false
     @State private var showingAddProfile = false
     @State private var newProfileName = ""
-    @State private var isHoveringAdd = false
-    @State private var isHoveringDelete = false
     
     public init() {}
     
@@ -16,7 +16,10 @@ public struct ProfileHeaderView: View {
             profileActionsSection
         }
         .padding(.horizontal, 4)
-        .padding(.bottom, 12)
+        .padding(.bottom, 4)
+        .popover(isPresented: $showingProfileMenu, arrowEdge: .bottom) {
+            profileSelectionPopover
+        }
         .popover(isPresented: $showingAddProfile) {
             addProfilePopover
         }
@@ -35,30 +38,40 @@ public struct ProfileHeaderView: View {
 
     private var profileActionsSection: some View {
         HStack(spacing: 8) {
-            Picker("", selection: Binding(
-                get: { profileManager.activeProfile.id },
-                set: { profileManager.setActiveProfile(id: $0) }
-            )) {
-                ForEach(profileManager.profiles) { profile in
-                    Text(profile.profileName).tag(profile.id)
+            Button {
+                showingProfileMenu.toggle()
+            } label: {
+                HStack(spacing: 8) {
+                    Text(profileManager.activeProfile.profileName)
+                        .lineLimit(1)
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 10, weight: .semibold))
+                        .accessibilityHidden(true)
                 }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .pickerStyle(.menu)
-            .controlSize(.large)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .frame(width: 180)
+            .buttonStyle(.plain)
+            .frame(width: 200)
+            .background(profilePickerFill, in: Capsule())
+            .overlay {
+                Capsule()
+                    .stroke(profilePickerStroke, lineWidth: 0.8)
+            }
+            .accessibilityLabel("Active Profile")
+            .accessibilityValue(profileManager.activeProfile.profileName)
+            .accessibilityHint("Opens the profile selector")
             
             if profileManager.profiles.count > 1 {
                 Button(role: .destructive) {
                     profileManager.deleteProfile(id: profileManager.activeProfile.id)
                 } label: {
                     Image(systemName: "trash")
-                        .font(.system(size: 11))
                 }
-                .buttonStyle(.plain)
-                .frame(width: 24, height: 24)
-                .background(Color.primary.opacity(0.05))
-                .clipShape(Circle())
+                .buttonStyle(.bordered)
+                .controlSize(.regular)
                 .help("Delete Active Profile")
             }
 
@@ -66,21 +79,52 @@ public struct ProfileHeaderView: View {
                 showingAddProfile = true
             } label: {
                 Image(systemName: "plus.circle.fill")
-                    .font(.system(size: 18))
-                    .foregroundStyle(.statusInfo)
+                    .font(.system(size: 14))
             }
-            .buttonStyle(.plain)
-            .frame(width: 24, height: 24)
+            .buttonStyle(.bordered)
+            .controlSize(.regular)
             .help("Add New Profile")
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(.ultraThinMaterial)
-        .clipShape(Capsule())
-        .overlay(
-            Capsule()
-                .stroke(Color.primary.opacity(0.1), lineWidth: 0.5)
-        )
+    }
+
+    private var profileSelectionPopover: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Active Profile")
+                .font(.headline)
+                .padding(.horizontal, 8)
+                .padding(.bottom, 4)
+
+            ForEach(profileManager.profiles) { profile in
+                Button {
+                    profileManager.setActiveProfile(id: profile.id)
+                    showingProfileMenu = false
+                } label: {
+                    HStack(spacing: 8) {
+                        Text(profile.profileName)
+                            .lineLimit(1)
+                        Spacer(minLength: 12)
+                        if profile.id == profileManager.activeProfile.id {
+                            Image(systemName: "checkmark")
+                                .foregroundStyle(.tint)
+                        }
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 6)
+                    .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(8)
+        .frame(width: 240)
+    }
+
+    private var profilePickerFill: Color {
+        colorScheme == .dark ? .white.opacity(0.12) : .black.opacity(0.07)
+    }
+
+    private var profilePickerStroke: Color {
+        colorScheme == .dark ? .white.opacity(0.14) : .black.opacity(0.12)
     }
 
     private var addProfilePopover: some View {

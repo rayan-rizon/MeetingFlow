@@ -115,6 +115,7 @@ public struct AudioModelSettingsView: View {
                             .toggleStyle(.switch)
                             .labelsHidden()
                             .controlSize(.small)
+                            .accessibilityLabel("Capture system audio")
                             .onChange(of: enableSystemAudio) { _, newValue in
                                 handleSystemAudioChange(newValue)
                             }
@@ -206,6 +207,7 @@ public struct AudioModelSettingsView: View {
                             }
                         }
                         .labelsHidden()
+                        .accessibilityLabel("Speech recognition engine")
                         .pickerStyle(.menu)
                         .controlSize(.large)
                         .frame(width: 220)
@@ -340,6 +342,7 @@ public struct AudioModelSettingsView: View {
                             .toggleStyle(.switch)
                             .labelsHidden()
                             .controlSize(.small)
+                            .accessibilityLabel("Adaptive routing")
                             .disabled(activeGeminiModel == .deepSeekV4Flash)
                     }
                 }

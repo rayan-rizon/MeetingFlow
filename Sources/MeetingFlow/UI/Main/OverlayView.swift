@@ -1092,7 +1092,7 @@ struct OverlayView: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 32)
+        .padding(.vertical, 18)
     }
 
     // ── Supporting UI Elements ───────────────────────────────────────

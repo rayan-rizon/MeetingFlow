@@ -147,6 +147,18 @@ struct ControlBarView: View {
     }
 
     private var controlBarContent: some View {
+        Group {
+            if #available(macOS 26.0, *) {
+                GlassEffectContainer(spacing: 8) {
+                    controlBarContentBody
+                }
+            } else {
+                controlBarContentBody
+            }
+        }
+    }
+
+    private var controlBarContentBody: some View {
         HStack(spacing: 8) {
             // App logo — also the window's drag handle.
             DraggableLogoView(size: 24)
@@ -602,7 +614,6 @@ struct MeetingElapsedLabel: View {
 // MARK: - Specialized Buttons
 
 struct ControlActionButton: View {
-    @Environment(\.colorScheme) var colorScheme
     let title: String
     let icon: String
     let action: () -> Void
@@ -622,47 +633,10 @@ struct ControlActionButton: View {
             }
             .padding(.horizontal, 9)
             .padding(.vertical, 6)
-            .background(
-                ZStack {
-                    // 1. Lightweight liquid foundation
-                    Capsule()
-                        .fill(colorScheme == .dark ? Color.black.opacity(0.34) : Color.white.opacity(0.42))
-                    
-                    // 2. Reflective layer
-                    Capsule()
-                        .fill(
-                            LinearGradient(
-                                colors: [
-                                    Color.white.opacity(colorScheme == .light ? 0.36 : 0.08),
-                                    Color.primary.opacity(isHovered ? 0.06 : 0.025)
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                    
-                    // 3. Glass material
-                    Capsule()
-                        .fill(.ultraThinMaterial)
-                }
-            )
-            .overlay(
-                ZStack {
-                    // Crisp Specular Edge
-                    Capsule()
-                        .stroke(Color.white.opacity(colorScheme == .light ? 0.35 : 0.10), lineWidth: 0.5)
-                    
-                    // Glass border
-                    Capsule()
-                        .strokeBorder(
-                            Color.primary.opacity(colorScheme == .dark ? (isHovered ? 0.10 : 0.05) : (isHovered ? 0.25 : 0.15)),
-                            lineWidth: isHovered ? 0.8 : 0.4
-                        )
-                }
-            )
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .meetingFlowCapsuleGlass()
         .fixedSize(horizontal: true, vertical: false)
         .scaleEffect(isHovered ? 1.01 : 1.0)
         .animation(.easeOut(duration: 0.12), value: isHovered)
@@ -680,6 +654,15 @@ struct ControlBarProfilePopover: View {
     @Environment(\.colorScheme) var colorScheme
     @ObservedObject private var profileManager = ProfileManager.shared
     @AppStorage("isStealthMode") private var isStealthMode: Bool = true
+    @State private var profileQuery = ""
+
+    private var matchingProfiles: [UserProfile] {
+        let query = profileQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return profileManager.profiles }
+        return profileManager.profiles.filter {
+            $0.profileName.localizedCaseInsensitiveContains(query)
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -692,10 +675,26 @@ struct ControlBarProfilePopover: View {
 
             Divider().opacity(0.12)
 
-            VStack(alignment: .leading, spacing: 4) {
-                ForEach(profileManager.profiles) { profile in
-                    profileSwitchRow(profile: profile)
+            if profileManager.profiles.count > 6 {
+                TextField("Search profiles", text: $profileQuery)
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityLabel("Search profiles")
+            }
+
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 4) {
+                    ForEach(matchingProfiles) { profile in
+                        profileSwitchRow(profile: profile)
+                    }
                 }
+            }
+            .frame(maxHeight: profileManager.profiles.count > 6 ? 260 : nil)
+
+            if matchingProfiles.isEmpty {
+                Text("No matching profiles")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .padding(.vertical, 6)
             }
 
             if profileManager.profiles.count > 1 {
@@ -722,7 +721,7 @@ struct ControlBarProfilePopover: View {
             }
         }
         .padding(16)
-        .frame(width: 260)
+        .frame(width: 280)
         .background(
             ZStack {
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
@@ -841,6 +840,8 @@ struct ControlBarSettingsPopover: View {
                 Toggle("Stealth Mode", isOn: $isStealthMode)
                     .toggleStyle(.switch)
                     .controlSize(.small)
+
+                StealthProtectionIndicator(isEnabled: isStealthMode)
             }
             .animation(.easeInOut(duration: 0.2), value: systemAudioStatus.needsAttention)
 

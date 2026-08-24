@@ -189,7 +189,7 @@ struct SubscriptionView: View {
                 .padding(.horizontal, 20)
                 .padding(.vertical, 8)
                 .background(Color.brandOrange)
-                .foregroundColor(.black)
+                .foregroundStyle(.white)
                 .clipShape(Capsule())
                 .shadow(color: Color.brandOrange.opacity(0.25), radius: 6, x: 0, y: 2)
             }
@@ -199,10 +199,10 @@ struct SubscriptionView: View {
         .frame(maxWidth: .infinity)
         .background(
             RoundedRectangle(cornerRadius: 14)
-                .fill(Color.adaptiveBackground)
+                .fill(Color.settingsSurface)
                 .overlay(
                     RoundedRectangle(cornerRadius: 14)
-                        .stroke(Color.adaptiveStroke, lineWidth: 1)
+                        .stroke(Color.settingsStroke, lineWidth: 1)
                 )
         )
     }
@@ -298,14 +298,19 @@ struct SubscriptionView: View {
                     Spacer()
 
                     let totalUsed = Int(subscriptionService.creditsUsed + subscriptionService.pendingLocalCredits)
-                    let limitText = subscriptionService.creditLimit == -1 ? "∞" : "\(subscriptionService.creditLimit)"
+                    let remainingCredits = subscriptionService.creditLimit == -1
+                        ? nil
+                        : max(0, subscriptionService.creditLimit - totalUsed)
 
                     HStack(spacing: 5) {
-                        Text("\(totalUsed) / \(limitText) credits")
+                        Text(
+                            remainingCredits.map { "\(totalUsed) used · \($0) left" }
+                                ?? "\(totalUsed) used · unlimited left"
+                        )
                             .font(.system(size: 11, weight: .semibold, design: .monospaced))
 
                         if subscriptionService.creditLimit > 0 {
-                            Text("\(Int(subscriptionService.usagePercent * 100))%")
+                            Text("\(Int(subscriptionService.usagePercent * 100))% used")
                                 .font(.system(size: 9.5, weight: .bold))
                                 .padding(.horizontal, 5)
                                 .padding(.vertical, 1.5)
@@ -350,7 +355,7 @@ struct SubscriptionView: View {
                         Image(systemName: "hourglass")
                             .font(.system(size: 9))
                             .foregroundColor(.secondary)
-                        Text("≈ \(remaining) remaining")
+                        Text("Est. time: \(remaining)")
                             .font(.system(size: 10.5, weight: .medium))
                     }
                     .foregroundStyle(.secondary)
@@ -382,10 +387,10 @@ struct SubscriptionView: View {
         .padding(14)
         .background(
             RoundedRectangle(cornerRadius: 13, style: .continuous)
-                .fill(Color.adaptiveBackground)
+                .fill(Color.settingsSurface)
                 .overlay(
                     RoundedRectangle(cornerRadius: 13, style: .continuous)
-                        .stroke(Color.adaptiveStroke, lineWidth: 1)
+                        .stroke(Color.settingsStroke, lineWidth: 1)
                 )
         )
     }
@@ -486,7 +491,7 @@ struct SubscriptionView: View {
                                 Group {
                                     if !isAnnualBilling {
                                         RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                            .fill(Color.adaptiveHighlight)
+                                            .fill(Color.settingsInset)
                                             .matchedGeometryEffect(id: "billingPill", in: billingNamespace)
                                     }
                                 }
@@ -512,7 +517,7 @@ struct SubscriptionView: View {
                             Group {
                                 if isAnnualBilling {
                                     RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                        .fill(Color.adaptiveHighlight)
+                                        .fill(Color.settingsInset)
                                         .matchedGeometryEffect(id: "billingPill", in: billingNamespace)
                                 }
                             }
@@ -520,11 +525,11 @@ struct SubscriptionView: View {
                     }
                     .buttonStyle(.plain)
                 }
-                .background(Color.adaptiveHighlight)
+                .background(Color.settingsInset)
                 .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .stroke(Color.adaptiveStroke, lineWidth: 0.8)
+                        .stroke(Color.settingsStroke, lineWidth: 0.8)
                 )
             }
 
@@ -575,8 +580,8 @@ struct SubscriptionView: View {
                         .font(.system(size: 7.5, weight: .bold))
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
-                        .background(Color.brandOrange)
-                        .foregroundColor(.black)
+                    .background(Color.brandOrange)
+                    .foregroundStyle(.white)
                         .clipShape(Capsule())
                 }
             }
@@ -656,7 +661,7 @@ struct SubscriptionView: View {
                     Spacer()
                 }
                 .padding(.vertical, 5.5)
-                .background(Color.primary.opacity(0.05))
+                .background(Color.settingsInset)
                 .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
             } else {
                 Button(action: {
@@ -680,8 +685,8 @@ struct SubscriptionView: View {
                     }
                     .font(.system(size: 10.5, weight: .semibold))
                     .padding(.vertical, 5.5)
-                    .background(canUpgrade ? Color.brandOrange : Color.adaptiveHighlight)
-                    .foregroundColor(canUpgrade ? .black : .primary)
+                    .background(canUpgrade ? Color.brandOrange : Color.settingsInset)
+                    .foregroundStyle(canUpgrade ? .white : .primary)
                     .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                     .shadow(color: canUpgrade ? Color.brandOrange.opacity(0.2) : .clear, radius: 4, x: 0, y: 1)
                 }
@@ -693,13 +698,13 @@ struct SubscriptionView: View {
         .frame(minHeight: 135)
         .background(
             RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .fill(isCurrent ? Color.brandOrangeSoft.opacity(0.08) : Color.adaptiveBackground)
+                .fill(isCurrent ? Color.brandOrangeSoft.opacity(0.08) : Color.settingsSurface)
                 .overlay(
                     RoundedRectangle(cornerRadius: 11, style: .continuous)
                         .stroke(
                             isCurrent
                                 ? Color.brandOrangeSoft.opacity(0.45)
-                                : (isHovered ? Color.brandOrange.opacity(0.4) : Color.adaptiveStroke),
+                                : (isHovered ? Color.brandOrange.opacity(0.4) : Color.settingsStroke),
                             lineWidth: isCurrent || isHovered ? 1.2 : 0.8
                         )
                 )
@@ -752,10 +757,10 @@ struct SubscriptionView: View {
         .padding(12)
         .background(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color.adaptiveBackground)
+                .fill(Color.settingsSurface)
                 .overlay(
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(Color.adaptiveStroke, lineWidth: 1)
+                        .stroke(Color.settingsStroke, lineWidth: 1)
                 )
         )
     }
@@ -808,8 +813,8 @@ struct SubscriptionView: View {
                 }
                 .font(.system(size: 9.5, weight: .semibold))
                 .padding(.vertical, 4)
-                .background(localPaymentPending ? Color.adaptiveHighlight : Color.brandOrange)
-                .foregroundColor(localPaymentPending ? .secondary : .black)
+                .background(localPaymentPending ? Color.settingsInset : Color.brandOrange)
+                .foregroundStyle(localPaymentPending ? Color.secondary : Color.white)
                 .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
             }
             .buttonStyle(.plain)
@@ -817,11 +822,11 @@ struct SubscriptionView: View {
             .help(localPaymentPending ? "Local payments are not connected yet" : "Buy non-expiring credits with Stripe")
         }
         .padding(8)
-        .background(Color.adaptiveHighlight)
+        .background(Color.settingsInset)
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .stroke(Color.adaptiveStroke, lineWidth: 0.8)
+                .stroke(Color.settingsStroke, lineWidth: 0.8)
         )
     }
 
@@ -858,11 +863,11 @@ struct SubscriptionView: View {
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 7)
-                .background(Color.primary.opacity(0.04))
+                .background(Color.settingsInset)
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .stroke(Color.adaptiveStroke, lineWidth: 0.8)
+                        .stroke(Color.settingsStroke, lineWidth: 0.8)
                 )
 
                 Button(action: checkPromo) {
@@ -877,13 +882,13 @@ struct SubscriptionView: View {
                     .padding(.vertical, 7)
                     .background(
                         promoCode.trimmingCharacters(in: .whitespaces).isEmpty
-                            ? Color.primary.opacity(0.06)
+                            ? Color.settingsInset
                             : Color.brandOrange
                     )
                     .foregroundColor(
                         promoCode.trimmingCharacters(in: .whitespaces).isEmpty
                             ? Color.secondary
-                            : Color.black
+                            : Color.white
                     )
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 }
@@ -906,10 +911,10 @@ struct SubscriptionView: View {
         .padding(10)
         .background(
             RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .fill(Color.adaptiveBackground)
+                .fill(Color.settingsSurface)
                 .overlay(
                     RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        .stroke(Color.adaptiveStroke, lineWidth: 1)
+                        .stroke(Color.settingsStroke, lineWidth: 1)
                 )
         )
     }
@@ -977,11 +982,11 @@ struct SubscriptionView: View {
                         }
                         .font(.system(size: 11.5, weight: .medium))
                         .padding(.vertical, 7)
-                        .background(Color.adaptiveHighlight)
+                        .background(Color.settingsInset)
                         .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                         .overlay(
                             RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .stroke(Color.adaptiveStroke, lineWidth: 0.8)
+                                .stroke(Color.settingsStroke, lineWidth: 0.8)
                         )
                     }
                     .buttonStyle(.plain)
@@ -1013,11 +1018,11 @@ struct SubscriptionView: View {
                     .font(.system(size: 11.5, weight: .medium))
                     .foregroundStyle(isSyncing ? .primary : .secondary)
                     .padding(.vertical, 7)
-                    .background(Color.adaptiveHighlight)
+                    .background(Color.settingsInset)
                     .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                     .overlay(
                         RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .stroke(Color.adaptiveStroke, lineWidth: 0.8)
+                            .stroke(Color.settingsStroke, lineWidth: 0.8)
                     )
                 }
                 .buttonStyle(.plain)
@@ -1027,10 +1032,10 @@ struct SubscriptionView: View {
         .padding(12)
         .background(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color.adaptiveBackground)
+                .fill(Color.settingsSurface)
                 .overlay(
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(Color.adaptiveStroke, lineWidth: 1)
+                        .stroke(Color.settingsStroke, lineWidth: 1)
                 )
         )
     }

@@ -636,7 +636,7 @@ enum OverlayWindowLayout {
     static let codeExpandedHeight: CGFloat = 860
     /// Transcript open but nothing said yet — enough for the empty state and no
     /// more, so an idle overlay isn't a large blank pane over the user's meeting.
-    static let idleHeight: CGFloat = 300
+    static let idleHeight: CGFloat = 240
     /// Code panel with no transcript above it.
     static let codeOnlyHeight: CGFloat = 620
     static let minWidth: CGFloat = 900

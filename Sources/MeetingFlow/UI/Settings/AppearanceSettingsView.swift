@@ -45,6 +45,7 @@ public struct AppearanceSettingsView: View {
                             }
                         }
                         .labelsHidden()
+                        .accessibilityLabel("Show or hide overlay shortcut")
                         .frame(width: 130)
                     }
 
@@ -75,6 +76,8 @@ public struct AppearanceSettingsView: View {
                         Toggle("", isOn: $isGlanceMode)
                             .labelsHidden()
                             .toggleStyle(.switch)
+                            .accessibilityLabel("Glance Mode")
+                            .accessibilityHint("Show short key points instead of full answers")
                     }
 
                     HStack(alignment: .top) {
@@ -90,6 +93,8 @@ public struct AppearanceSettingsView: View {
                         Toggle("", isOn: $answerReadyChime)
                             .labelsHidden()
                             .toggleStyle(.switch)
+                            .accessibilityLabel("Answer Ready Sound")
+                            .accessibilityHint("Play a sound when an answer is ready and the overlay is hidden")
                     }
                 }
             }
@@ -118,6 +123,8 @@ public struct AppearanceSettingsView: View {
                         }
                         Slider(value: $overlayOpacity, in: 0.5...1.0, step: 0.05)
                             .controlSize(.regular)
+                            .accessibilityLabel("Transcript panel opacity")
+                            .accessibilityValue("\(Int(overlayOpacity * 100)) percent")
                     }
 
                     // Font Size
@@ -136,6 +143,8 @@ public struct AppearanceSettingsView: View {
                         }
                         Slider(value: $transcriptFontSize, in: 10...24, step: 1)
                             .controlSize(.regular)
+                            .accessibilityLabel("Transcript font size")
+                            .accessibilityValue("\(Int(transcriptFontSize)) points")
                     }
 
                 }
@@ -144,9 +153,14 @@ public struct AppearanceSettingsView: View {
             // --- SECTION 2: INTERACTION MODES ---
             ModernSettingsSection("Interaction & Discretion", icon: "eye.slash.fill") {
                 VStack(alignment: .leading, spacing: 20) {
-                    ToggleRow(title: "Stealth Mode (Shielded)", 
-                              description: "Hides the transcript panel from screen sharing and recordings.",
-                              isOn: $isStealthMode)
+                    VStack(alignment: .leading, spacing: 8) {
+                        ToggleRow(
+                            title: "Stealth Mode",
+                            description: "Keeps the transcript out of supported macOS window-sharing captures.",
+                            isOn: $isStealthMode
+                        )
+                        StealthProtectionIndicator(isEnabled: isStealthMode)
+                    }
                     
                     ToggleRow(title: "Teleprompter Mode", 
                               description: "Auto-scrolls AI responses at natural reading pace.", 
@@ -190,6 +204,8 @@ public struct AppearanceSettingsView: View {
                 .toggleStyle(.switch)
                 .labelsHidden()
                 .controlSize(.small)
+                .accessibilityLabel(title)
+                .accessibilityHint(description)
         }
     }
 

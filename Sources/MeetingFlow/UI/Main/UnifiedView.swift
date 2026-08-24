@@ -79,9 +79,18 @@ struct UnifiedView: View {
         // panel height and content shows up as visible empty glass rather than
         // as an invisible region that silently eats clicks.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(panelBackground)
+        .background {
+            if #unavailable(macOS 26.0) {
+                panelBackground
+            }
+        }
         .clipShape(backgroundShape)
-        .overlay(panelEdge)
+        .overlay {
+            if #unavailable(macOS 26.0) {
+                panelEdge
+            }
+        }
+        .meetingFlowOverlayGlass(cornerRadius: isMinimized ? 18 : 28)
         .onChange(of: isBannerVisible) { _, isVisible in
             NotificationCenter.default.post(
                 name: .overlayBannerVisibilityChanged,

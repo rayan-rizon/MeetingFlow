@@ -15,30 +15,21 @@ public struct InterviewSetupView: View {
     public init() {}
     
     public var body: some View {
-        VStack(alignment: .leading, spacing: 32) {
+        VStack(alignment: .leading, spacing: 20) {
             ProfileHeaderView()
             
-            VStack(alignment: .leading, spacing: 28) {
+            VStack(alignment: .leading, spacing: 18) {
                 
                 // --- SECTION 1: YOUR PROFILE ---
                 ModernSettingsSection("Smart Profile Fill", icon: "wand.and.stars") {
-                    VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 8) {
                         Text("Paste your Resume or LinkedIn profile here. AI will extract your details automatically.")
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
                             .lineSpacing(2)
                             
                         TextEditor(text: profileBinding(\.resumeText))
-                            .scrollContentBackground(.hidden)
-                            .frame(height: 90)
-                            .padding(8)
-                            .background(Color.primary.opacity(0.04))
-                            .background(.ultraThinMaterial)
-                            .cornerRadius(12)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 12)
-                                    .stroke(Color.primary.opacity(0.1), lineWidth: 0.5)
-                            )
+                            .frame(height: 72)
                             .font(.system(size: 13))
                             
                         if let error = parseError {
@@ -59,7 +50,7 @@ public struct InterviewSetupView: View {
                                 }
                             }
                             .buttonStyle(.bordered)
-                            .controlSize(.large)
+                            .controlSize(.regular)
                             .disabled(isParsing)
                             
                             Button(action: {
@@ -77,9 +68,16 @@ public struct InterviewSetupView: View {
                                     }
                                 }
                             }
-                            .buttonStyle(.borderedProminent)
-                            .tint(.brandOrangeSoft)
-                            .controlSize(.large)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 13)
+                            .padding(.vertical, 7)
+                            .background(
+                                Color.brandOrange.opacity(canParseResume ? 1 : 0.45),
+                                in: Capsule()
+                            )
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Parse and autofill profile")
                             .disabled(isParsing || profileManager.activeProfile.resumeText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         }
                     }
@@ -87,35 +85,17 @@ public struct InterviewSetupView: View {
                 
                 // --- SECTION 2: TARGET JOB ---
                 ModernSettingsSection("Target Job Details", icon: "briefcase.fill") {
-                    VStack(alignment: .leading, spacing: 18) {
-                        VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        VStack(alignment: .leading, spacing: 6) {
                             label("Company Name")
                             TextField("e.g. Google, Apple...", text: profileBinding(\.companyName))
-                                .textFieldStyle(.plain)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 10)
-                                .background(Color.primary.opacity(0.04))
-                                .background(.ultraThinMaterial)
-                                .cornerRadius(12)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 12)
-                                        .stroke(Color.primary.opacity(0.1), lineWidth: 0.5)
-                                )
+                                .textFieldStyle(.roundedBorder)
                         }
                         
-                        VStack(alignment: .leading, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 6) {
                             label("Job Description")
                             TextEditor(text: profileBinding(\.jobDescription))
-                                .scrollContentBackground(.hidden)
-                                .frame(height: 80)
-                                .padding(8)
-                                .background(Color.primary.opacity(0.04))
-                                .background(.ultraThinMaterial)
-                                .cornerRadius(12)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 12)
-                                        .stroke(Color.primary.opacity(0.1), lineWidth: 0.5)
-                                )
+                                .frame(height: 60)
                                 .font(.system(size: 13))
                         }
                         
@@ -128,15 +108,15 @@ public struct InterviewSetupView: View {
                                 }
                             }
                             .pickerStyle(.menu)
-                            .controlSize(.large)
-                            .frame(width: 220)
+                            .controlSize(.regular)
+                            .frame(width: 200)
                         }
                     }
                 }
                 
                 // --- SECTION 3: AI BEHAVIOR ---
                 ModernSettingsSection("AI Response Persona", icon: "sparkles") {
-                    VStack(alignment: .leading, spacing: 20) {
+                    VStack(alignment: .leading, spacing: 14) {
                         HStack {
                             label("Response Tone")
                             Spacer()
@@ -146,8 +126,8 @@ public struct InterviewSetupView: View {
                                 }
                             }
                             .pickerStyle(.menu)
-                            .controlSize(.large)
-                            .frame(width: 220)
+                            .controlSize(.regular)
+                            .frame(width: 200)
                         }
                         
                         HStack {
@@ -159,8 +139,8 @@ public struct InterviewSetupView: View {
                                 }
                             }
                             .pickerStyle(.menu)
-                            .controlSize(.large)
-                            .frame(width: 220)
+                            .controlSize(.regular)
+                            .frame(width: 200)
                         }
 
                         Text("Adaptive: short prompts stay short, while deeper questions can expand up to your selected level.")
@@ -173,7 +153,7 @@ public struct InterviewSetupView: View {
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         } else {
-                            VStack(alignment: .leading, spacing: 12) {
+                            VStack(alignment: .leading, spacing: 8) {
                                 HStack {
                                     label("Use Bullet Points")
                                     Spacer()
@@ -181,6 +161,7 @@ public struct InterviewSetupView: View {
                                         .toggleStyle(.switch)
                                         .labelsHidden()
                                         .controlSize(.small)
+                                        .accessibilityLabel("Use Bullet Points")
                                 }
 
                                 HStack {
@@ -190,23 +171,15 @@ public struct InterviewSetupView: View {
                                         .toggleStyle(.switch)
                                         .labelsHidden()
                                         .controlSize(.small)
+                                        .accessibilityLabel("Simple Language")
                                 }
                             }
                         }
                         
-                        VStack(alignment: .leading, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 6) {
                             label("Extra Context / Instructions")
                             TextEditor(text: profileBinding(\.extraContext))
-                                .scrollContentBackground(.hidden)
-                                .frame(height: 80)
-                                .padding(8)
-                                .background(Color.primary.opacity(0.04))
-                                .background(.ultraThinMaterial)
-                                .cornerRadius(12)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 12)
-                                        .stroke(Color.primary.opacity(0.1), lineWidth: 0.5)
-                                )
+                                .frame(height: 60)
                                 .font(.system(size: 13))
                         }
                     }
@@ -214,7 +187,7 @@ public struct InterviewSetupView: View {
                 
                 // --- SECTION 4: LANGUAGE ---
                 ModernSettingsSection("Language", icon: "globe") {
-                    VStack(alignment: .leading, spacing: 20) {
+                    VStack(alignment: .leading, spacing: 14) {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 label("Output Language")
@@ -229,8 +202,8 @@ public struct InterviewSetupView: View {
                                 }
                             }
                             .pickerStyle(.menu)
-                            .controlSize(.large)
-                            .frame(width: 220)
+                            .controlSize(.regular)
+                            .frame(width: 200)
                         }
                         
                         HStack {
@@ -247,8 +220,8 @@ public struct InterviewSetupView: View {
                                 }
                             }
                             .pickerStyle(.menu)
-                            .controlSize(.large)
-                            .frame(width: 220)
+                            .controlSize(.regular)
+                            .frame(width: 200)
                         }
                     }
                 }
@@ -282,6 +255,12 @@ public struct InterviewSetupView: View {
             },
             set: { meetingAudioLanguage = $0 }
         )
+    }
+
+    private var canParseResume: Bool {
+        !isParsing && !profileManager.activeProfile.resumeText
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .isEmpty
     }
 
     private func label(_ text: String) -> some View {
