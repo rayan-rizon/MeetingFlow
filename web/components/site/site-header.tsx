@@ -85,16 +85,9 @@ function HeaderCta({ cta, size }: { cta: DownloadCta; size: "sm" | "lg" }) {
   );
 }
 
-function useHeaderState(pathname: string) {
+function useScrollProgress(progressRef: React.RefObject<HTMLSpanElement | null>) {
   const [scrolled, setScrolled] = useState(false);
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const [observedSection, setObservedSection] = useState("");
-  const progressRef = useRef<HTMLSpanElement>(null);
 
-  // Anchors only exist on the home page, so scroll-spy state is scoped to it
-  const activeSection = pathname === "/" ? observedSection : "";
-
-  // Scroll listener for progress bar and frosted header appearance
   useEffect(() => {
     const onScroll = () => {
       const y = window.scrollY;
@@ -114,8 +107,15 @@ function useHeaderState(pathname: string) {
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onScroll);
     };
-  }, []);
+  }, [progressRef]);
 
+  return scrolled;
+}
+
+function useMobileMenuLock(
+  mobileOpen: boolean,
+  setMobileOpen: React.Dispatch<React.SetStateAction<boolean>>,
+) {
   // Lock body scroll when mobile menu is open
   useEffect(() => {
     document.body.style.overflow = mobileOpen ? "hidden" : "";
@@ -131,9 +131,13 @@ function useHeaderState(pathname: string) {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, []);
+  }, [setMobileOpen]);
+}
 
-  // Scroll spy with IntersectionObserver
+function useScrollSpy(pathname: string) {
+  const [observedSection, setObservedSection] = useState("");
+
+  // Scroll spy with IntersectionObserver (only on home page)
   useEffect(() => {
     if (pathname !== "/") return;
 
@@ -168,6 +172,17 @@ function useHeaderState(pathname: string) {
     sections.forEach((section) => observer.observe(section));
     return () => observer.disconnect();
   }, [pathname]);
+
+  return pathname === "/" ? observedSection : "";
+}
+
+function useHeaderState(pathname: string) {
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const progressRef = useRef<HTMLSpanElement>(null);
+
+  const scrolled = useScrollProgress(progressRef);
+  const activeSection = useScrollSpy(pathname);
+  useMobileMenuLock(mobileOpen, setMobileOpen);
 
   const isActive = (href: string) => {
     if (href.startsWith("/#")) {
@@ -298,7 +313,7 @@ function HeaderActionButtons({
         aria-controls="site-mobile-nav"
         aria-label={mobileOpen ? "Close menu" : "Open menu"}
         style={{ borderRadius: "9999px" }}
-        className="flex size-8 shrink-0 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.04] text-ink transition-all duration-200 hover:border-white/[0.16] hover:bg-white/[0.08] active:scale-90 lg:hidden"
+        className="flex size-11 shrink-0 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.04] text-ink transition-all duration-200 hover:border-white/[0.16] hover:bg-white/[0.08] active:scale-90 lg:hidden"
       >
         <AnimatePresence mode="wait" initial={false}>
           {mobileOpen ? (

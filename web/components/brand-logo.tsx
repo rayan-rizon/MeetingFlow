@@ -19,7 +19,7 @@ export function BrandLogo({
     <>
       <Image
         src="/logo.svg"
-        alt="Meeting Flow"
+        alt=""
         width={32}
         height={32}
         priority

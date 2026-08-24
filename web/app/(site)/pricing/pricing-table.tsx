@@ -128,7 +128,7 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
 
       {/* ── Plan cards ──────────────────────────────────────────────────── */}
       <div className="mx-auto mt-10 grid max-w-[1360px] gap-4.5 px-4 md:px-6 lg:grid-cols-4">
-        {plans.map((plan) => {
+        {plans.map((plan, planIndex) => {
           const base = currency === "BDT" ? plan.bdtCents : plan.usdCents;
           const shown =
             billing === "annual" && base > 0 ? annualMonthlyCents(base) : base;
@@ -136,6 +136,20 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
           const credits = currency === "BDT" ? plan.bdtCredits : plan.usdCredits;
           const assistedMinutes = estimateAssistedMinutes(credits);
           const includedFeatures = plan.features.filter((f) => f.included);
+          const previousPlan = plans[planIndex - 1];
+          const newlyIncluded = previousPlan
+            ? includedFeatures
+                .filter(
+                  (feature) =>
+                    !previousPlan.features.some(
+                      (previousFeature) =>
+                        previousFeature.label === feature.label &&
+                        previousFeature.included,
+                    ),
+                )
+                .slice(0, 2)
+                .map((feature) => feature.label)
+            : [];
 
           return (
             <article
@@ -158,13 +172,23 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
                 ) : null}
 
                 {/* Plan Title & Tagline */}
-                <h3 className="font-display text-lg font-bold text-white">
+                <h2 className="font-display text-lg font-bold text-white">
                   {plan.name}
-                </h3>
+                </h2>
 
                 <p className="mt-1.5 min-h-[34px] text-[12.5px] leading-snug text-ink-secondary">
                   {plan.tagline}
                 </p>
+                <p className="mt-2 text-[11px] leading-snug text-ink-tertiary">
+                  <span className="font-semibold text-ink-secondary">Best for</span>{" "}
+                  {plan.bestFor}
+                </p>
+                {newlyIncluded.length > 0 ? (
+                  <p className="mt-1 text-[11px] leading-snug text-brand-300">
+                    <span className="font-semibold">Adds</span>{" "}
+                    {newlyIncluded.join(" · ")}
+                  </p>
+                ) : null}
 
                 {/* Price Display */}
                 <div className="mt-3.5 border-t border-white/[0.06] pt-3.5">
@@ -277,7 +301,7 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
                     </span>
                     <ChevronDown
                       className={cn(
-                        "size-4 shrink-0 text-ink-tertiary transition-transform duration-300",
+                        "size-4 shrink-0 text-ink-tertiary transition-transform duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]",
                         open && "rotate-180 text-brand-400",
                       )}
                     />
@@ -285,7 +309,7 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
                 </h3>
                 <div
                   className={cn(
-                    "grid transition-all duration-300 ease-out-quint",
+                    "grid transition-all duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]",
                     open
                       ? "grid-rows-[1fr] opacity-100"
                       : "grid-rows-[0fr] opacity-0",

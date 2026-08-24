@@ -54,7 +54,7 @@ export function FAQ() {
             <SectionBadge className="mb-4">FAQ</SectionBadge>
             <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.04] tracking-[-0.035em] text-[#f5f5f7]">
               Frequently asked{" "}
-              <span className="bg-gradient-to-r from-[#ffb37a] via-[#ff5500] to-[#e63900] bg-clip-text text-transparent">
+            <span className="text-brand-300">
                 questions
               </span>
             </h2>
@@ -75,7 +75,7 @@ export function FAQ() {
           </div>
 
           {/* Right Column: Compact Accordion List */}
-          <dl className="mf-cascade space-y-2.5">
+          <div className="mf-cascade space-y-2.5">
             {FAQS.map((item) => (
               <details
                 key={item.q}
@@ -83,9 +83,9 @@ export function FAQ() {
                 className="group rounded-2xl border border-white/[0.06] bg-white/[0.02] p-4 transition-all duration-200 hover:border-white/[0.12] hover:bg-white/[0.035] open:border-white/[0.12] open:bg-white/[0.035]"
               >
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-left [&::-webkit-details-marker]:hidden">
-                  <dt className="font-display text-[14.5px] font-bold text-ink transition-colors group-hover:text-white group-open:text-brand-300">
+                  <span className="font-display text-[14.5px] font-bold text-ink transition-colors group-hover:text-white group-open:text-brand-300">
                     {item.q}
-                  </dt>
+                  </span>
                   <span
                     aria-hidden="true"
                     className="flex size-6 shrink-0 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.04] text-ink-tertiary transition-all duration-300 group-hover:border-brand-400/40 group-hover:text-brand-300 group-open:rotate-45 group-open:border-brand-400/40 group-open:bg-brand-400/10 group-open:text-brand-300"
@@ -93,15 +93,14 @@ export function FAQ() {
                     <Plus className="size-3.5" />
                   </span>
                 </summary>
-                <dd className="mf-reveal pt-2.5 pr-8 text-[13.5px] leading-[1.65] text-ink-secondary">
+                <p className="mf-reveal pt-2.5 pr-8 text-[13.5px] leading-[1.65] text-ink-secondary">
                   {item.a}
-                </dd>
+                </p>
               </details>
             ))}
-          </dl>
+          </div>
         </div>
       </div>
     </section>
   );
 }
-

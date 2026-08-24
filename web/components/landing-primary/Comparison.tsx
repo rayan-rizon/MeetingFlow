@@ -48,7 +48,7 @@ const MEETING_FLOW_BADGE = (
   <span className="flex size-6 shrink-0 items-center justify-center rounded-md overflow-hidden">
     <Image
       src="/logo.svg"
-      alt="Meeting Flow"
+      alt=""
       width={24}
       height={24}
       priority
@@ -270,6 +270,202 @@ function CellMark({
 }
 
 /* ────────────────────────────────────────────────────────────────────────────
+   Comparison Sub-Components
+   ──────────────────────────────────────────────────────────────────────────── */
+
+function ComparisonHeader() {
+  return (
+    <div className="mf-enter max-w-2xl">
+      <SectionBadge className="mb-4">Comparison</SectionBadge>
+      <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.04] tracking-[-0.035em] text-[#f5f5f7]">
+        Meeting Flow vs. the{" "}
+        <span className="text-brand-300">
+          interview copilots
+        </span>
+      </h2>
+      <p className="mt-4 text-[15px] leading-relaxed text-[#a1a1aa]">
+        Cluely, Final Round AI, and LockedIn AI focus strictly on job interviews.
+        Meeting Flow assists you across every call on your calendar, with stealth
+        included on every tier.
+      </p>
+    </div>
+  );
+}
+
+function ComparisonDesktopTable() {
+  return (
+    <div className="mf-enter mt-10 hidden overflow-hidden rounded-2xl border border-white/[0.06] bg-[#0c0c10] shadow-[0_24px_60px_rgba(0,0,0,0.85)] md:block">
+      <table className="w-full border-collapse text-left">
+        <caption className="sr-only">
+          Feature comparison between Meeting Flow, Cluely, Final Round AI, LockedIn AI, and Meeting Bots
+        </caption>
+        <thead>
+          <tr className="border-b border-white/[0.06] bg-white/[0.015]">
+            <th
+              scope="col"
+              className="w-[32%] px-6 py-4 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-tertiary"
+            >
+              <div className="flex items-center gap-2 whitespace-nowrap">
+                <span className="flex size-6 shrink-0 items-center justify-center rounded-md border border-white/[0.06] bg-white/[0.03] text-zinc-400">
+                  <LayoutGrid className="size-3.5" />
+                </span>
+                <span className="whitespace-nowrap">Features &amp; Capabilities</span>
+              </div>
+            </th>
+            <th
+              scope="col"
+              className="w-[18%] border-x border-brand-400/25 bg-gradient-to-b from-brand-400/15 via-brand-400/[0.05] to-transparent px-2.5 py-4 text-center font-display text-[13.5px] font-bold text-brand-300 shadow-[inset_0_1px_0_rgba(255,85,0,0.2)]"
+            >
+              <div className="flex items-center justify-center gap-1.5 whitespace-nowrap">
+                {MEETING_FLOW_BADGE}
+                <span className="whitespace-nowrap">Meeting Flow</span>
+              </div>
+            </th>
+            {RIVALS.map((rival) => (
+              <th
+                key={rival.name}
+                scope="col"
+                className="w-[12.5%] px-2 py-4 text-center font-display text-[12.5px] font-semibold text-ink-secondary"
+              >
+                <div className="flex items-center justify-center gap-1.5 whitespace-nowrap">
+                  {rival.badge}
+                  <span className="whitespace-nowrap">{rival.name}</span>
+                </div>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-white/[0.03]">
+          {FEATURES.map((feature, i) => {
+            const Icon = feature.icon;
+            return (
+              <tr
+                key={feature.name}
+                className={`group/row transition-colors hover:bg-white/[0.015] ${
+                  i % 2 === 1 ? "bg-white/[0.008]" : ""
+                }`}
+              >
+                {/* Feature Name & Subtitle */}
+                <th
+                  scope="row"
+                  className="px-6 py-3.5"
+                >
+                  <div className="flex items-center gap-3">
+                    <span className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-white/[0.06] bg-white/[0.025] text-ink-tertiary transition-colors group-hover/row:border-white/[0.1] group-hover/row:bg-white/[0.05] group-hover/row:text-ink">
+                      <Icon className="size-3.5" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-[13.5px] font-medium text-[#f5f5f7]">
+                        {feature.name}
+                      </div>
+                      {feature.subtitle && (
+                        <div className="text-[11.5px] text-ink-faint">
+                          {feature.subtitle}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </th>
+
+                {/* Meeting Flow Highlighted Pillar */}
+                <td className="border-x border-brand-400/20 bg-brand-400/[0.025] px-3 py-3.5 text-center">
+                  <CellMark cell={feature.us} isUs />
+                </td>
+
+                {/* Competitors */}
+                {feature.them.map((cell, j) => (
+                  <td key={RIVALS[j].name} className="px-3 py-3.5 text-center">
+                    <CellMark cell={cell} rivalIndex={j} />
+                  </td>
+                ))}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function ComparisonMobileCards() {
+  return (
+    <div className="mf-cascade mt-6 space-y-3 md:hidden">
+      {FEATURES.map((feature) => {
+        const Icon = feature.icon;
+        return (
+          <article
+            key={feature.name}
+            className="overflow-hidden rounded-xl border border-white/[0.06] bg-[#0c0c10] p-4 shadow-sm"
+          >
+            <div className="flex items-center gap-3">
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-white/[0.06] bg-white/[0.03] text-ink-tertiary">
+                <Icon className="size-3.5" />
+              </span>
+              <div>
+                <h3 className="text-[13.5px] font-semibold text-[#f5f5f7]">
+                  {feature.name}
+                </h3>
+                {feature.subtitle && (
+                  <p className="text-[11.5px] text-ink-faint">{feature.subtitle}</p>
+                )}
+              </div>
+            </div>
+
+            <div className="mt-3.5 flex items-center justify-between rounded-lg border border-brand-400/25 bg-brand-400/[0.06] px-3.5 py-2.5">
+              <div className="flex items-center gap-2">
+                {MEETING_FLOW_BADGE}
+                <span className="font-display text-[13px] font-bold text-brand-300">
+                  Meeting Flow
+                </span>
+              </div>
+              <CellMark cell={feature.us} isUs />
+            </div>
+
+            <dl className="mt-2 divide-y divide-white/[0.03]">
+              {feature.them.map((cell, i) => (
+                <div
+                  key={RIVALS[i].name}
+                  className="flex items-center justify-between py-2 text-[12px]"
+                >
+                  <dt className="flex items-center gap-2 font-medium text-ink-secondary">
+                    {RIVALS[i].badge}
+                    <span>{RIVALS[i].name}</span>
+                  </dt>
+                  <dd>
+                    <CellMark cell={cell} rivalIndex={i} />
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </article>
+        );
+      })}
+    </div>
+  );
+}
+
+function ComparisonFooter() {
+  return (
+    <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex items-center gap-2 text-[11.5px] leading-relaxed text-[#a1a1aa]">
+        <ShieldCheck className="size-3.5 shrink-0 text-zinc-500" />
+        <p>
+          Competitor names are trademarks of their owners. Figures reflect
+          published list prices from each vendor&rsquo;s pricing page, verified May 2026.
+        </p>
+      </div>
+      <Link
+        href="/pricing"
+        className="group inline-flex shrink-0 items-center gap-1.5 text-[13px] font-semibold text-brand-300 transition-colors hover:text-brand-200"
+      >
+        See our plans in full
+        <ArrowRight className="size-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
+      </Link>
+    </div>
+  );
+}
+
+/* ────────────────────────────────────────────────────────────────────────────
    Comparison Component
    ──────────────────────────────────────────────────────────────────────────── */
 
@@ -285,185 +481,10 @@ export function Comparison() {
       </div>
 
       <div className="mx-auto max-w-[64rem]">
-        {/* ── Section Header ─────────────────────────────────────────────── */}
-        <div className="mf-enter max-w-2xl">
-          <SectionBadge className="mb-4">Comparison</SectionBadge>
-          <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.04] tracking-[-0.035em] text-[#f5f5f7]">
-            Meeting Flow vs. the{" "}
-            <span className="bg-gradient-to-r from-[#ffb37a] via-[#ff5500] to-[#e63900] bg-clip-text text-transparent">
-              interview copilots
-            </span>
-          </h2>
-          <p className="mt-4 text-[15px] leading-relaxed text-[#a1a1aa]">
-            Cluely, Final Round AI, and LockedIn AI focus strictly on job interviews.
-            Meeting Flow assists you across every call on your calendar, with stealth
-            included on every tier.
-          </p>
-        </div>
-
-        {/* ── Desktop: Scorecard Table ────────────────────────────────────── */}
-        <div className="mf-enter mt-10 hidden overflow-hidden rounded-2xl border border-white/[0.06] bg-[#0c0c10] shadow-[0_24px_60px_rgba(0,0,0,0.85)] md:block">
-          <table className="w-full border-collapse text-left">
-            <caption className="sr-only">
-              Feature comparison between Meeting Flow, Cluely, Final Round AI, LockedIn AI, and Meeting Bots
-            </caption>
-            <thead>
-              <tr className="border-b border-white/[0.06] bg-white/[0.015]">
-                <th
-                  scope="col"
-                  className="w-[32%] px-6 py-4 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-tertiary"
-                >
-                  <div className="flex items-center gap-2 whitespace-nowrap">
-                    <span className="flex size-6 shrink-0 items-center justify-center rounded-md border border-white/[0.06] bg-white/[0.03] text-zinc-400">
-                      <LayoutGrid className="size-3.5" />
-                    </span>
-                    <span className="whitespace-nowrap">Features &amp; Capabilities</span>
-                  </div>
-                </th>
-                <th
-                  scope="col"
-                  className="w-[18%] border-x border-brand-400/25 bg-gradient-to-b from-brand-400/15 via-brand-400/[0.05] to-transparent px-2.5 py-4 text-center font-display text-[13.5px] font-bold text-brand-300 shadow-[inset_0_1px_0_rgba(255,85,0,0.2)]"
-                >
-                  <div className="flex items-center justify-center gap-1.5 whitespace-nowrap">
-                    {MEETING_FLOW_BADGE}
-                    <span className="whitespace-nowrap">Meeting Flow</span>
-                  </div>
-                </th>
-                {RIVALS.map((rival) => (
-                  <th
-                    key={rival.name}
-                    scope="col"
-                    className="w-[12.5%] px-2 py-4 text-center font-display text-[12.5px] font-semibold text-ink-secondary"
-                  >
-                    <div className="flex items-center justify-center gap-1.5 whitespace-nowrap">
-                      {rival.badge}
-                      <span className="whitespace-nowrap">{rival.name}</span>
-                    </div>
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/[0.03]">
-              {FEATURES.map((feature, i) => {
-                const Icon = feature.icon;
-                return (
-                  <tr
-                    key={feature.name}
-                    className={`group/row transition-colors hover:bg-white/[0.015] ${
-                      i % 2 === 1 ? "bg-white/[0.008]" : ""
-                    }`}
-                  >
-                    {/* Feature Name & Subtitle */}
-                    <th
-                      scope="row"
-                      className="px-6 py-3.5"
-                    >
-                      <div className="flex items-center gap-3">
-                        <span className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-white/[0.06] bg-white/[0.025] text-ink-tertiary transition-colors group-hover/row:border-white/[0.1] group-hover/row:bg-white/[0.05] group-hover/row:text-ink">
-                          <Icon className="size-3.5" />
-                        </span>
-                        <div className="min-w-0">
-                          <div className="text-[13.5px] font-medium text-[#f5f5f7]">
-                            {feature.name}
-                          </div>
-                          {feature.subtitle && (
-                            <div className="text-[11.5px] text-[#71717a]">
-                              {feature.subtitle}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    </th>
-
-                    {/* Meeting Flow Highlighted Pillar */}
-                    <td className="border-x border-brand-400/20 bg-brand-400/[0.025] px-3 py-3.5 text-center">
-                      <CellMark cell={feature.us} isUs />
-                    </td>
-
-                    {/* Competitors */}
-                    {feature.them.map((cell, j) => (
-                      <td key={RIVALS[j].name} className="px-3 py-3.5 text-center">
-                        <CellMark cell={cell} rivalIndex={j} />
-                      </td>
-                    ))}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-
-        {/* ── Mobile: Clean Capability Cards ─────────────────────────────── */}
-        <div className="mf-cascade mt-6 space-y-3 md:hidden">
-          {FEATURES.map((feature) => {
-            const Icon = feature.icon;
-            return (
-              <article
-                key={feature.name}
-                className="overflow-hidden rounded-xl border border-white/[0.06] bg-[#0c0c10] p-4 shadow-sm"
-              >
-                <div className="flex items-center gap-3">
-                  <span className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-white/[0.06] bg-white/[0.03] text-ink-tertiary">
-                    <Icon className="size-3.5" />
-                  </span>
-                  <div>
-                    <h3 className="text-[13.5px] font-semibold text-[#f5f5f7]">
-                      {feature.name}
-                    </h3>
-                    {feature.subtitle && (
-                      <p className="text-[11.5px] text-[#71717a]">{feature.subtitle}</p>
-                    )}
-                  </div>
-                </div>
-
-                <div className="mt-3.5 flex items-center justify-between rounded-lg border border-brand-400/25 bg-brand-400/[0.06] px-3.5 py-2.5">
-                  <div className="flex items-center gap-2">
-                    {MEETING_FLOW_BADGE}
-                    <span className="font-display text-[13px] font-bold text-brand-300">
-                      Meeting Flow
-                    </span>
-                  </div>
-                  <CellMark cell={feature.us} isUs />
-                </div>
-
-                <dl className="mt-2 divide-y divide-white/[0.03]">
-                  {feature.them.map((cell, i) => (
-                    <div
-                      key={RIVALS[i].name}
-                      className="flex items-center justify-between py-2 text-[12px]"
-                    >
-                      <dt className="flex items-center gap-2 font-medium text-ink-secondary">
-                        {RIVALS[i].badge}
-                        <span>{RIVALS[i].name}</span>
-                      </dt>
-                      <dd>
-                        <CellMark cell={cell} rivalIndex={i} />
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-              </article>
-            );
-          })}
-        </div>
-
-        {/* ── Transparent Verified Source Footer ──────────────────────────── */}
-        <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-2 text-[11.5px] leading-relaxed text-[#a1a1aa]">
-            <ShieldCheck className="size-3.5 shrink-0 text-zinc-500" />
-            <p>
-              Competitor names are trademarks of their owners. Figures reflect
-              published list prices from each vendor&rsquo;s pricing page, verified May 2026.
-            </p>
-          </div>
-          <Link
-            href="/pricing"
-            className="group inline-flex shrink-0 items-center gap-1.5 text-[13px] font-semibold text-brand-300 transition-colors hover:text-brand-200"
-          >
-            See our plans in full
-            <ArrowRight className="size-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
-          </Link>
-        </div>
+        <ComparisonHeader />
+        <ComparisonDesktopTable />
+        <ComparisonMobileCards />
+        <ComparisonFooter />
       </div>
     </section>
   );

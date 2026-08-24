@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { MotionProvider } from "@/components/ui/motion-provider";
 import "@/app/globals.css";
 import { fontClassNames } from "@/lib/fonts";
 import { appConfig } from "@/lib/config";
@@ -76,7 +77,12 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={fontClassNames} suppressHydrationWarning>
+    <html
+      lang="en"
+      className={fontClassNames}
+      data-scroll-behavior="smooth"
+      suppressHydrationWarning
+    >
       <body className="min-h-screen overflow-x-hidden bg-surface-base font-sans text-ink-primary antialiased">
         <a
           href="#main"
@@ -84,7 +90,7 @@ export default function RootLayout({
         >
           Skip to content
         </a>
-        {children}
+        <MotionProvider>{children}</MotionProvider>
       </body>
     </html>
   );

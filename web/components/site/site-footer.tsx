@@ -107,6 +107,36 @@ function FooterSocialLinks() {
         </svg>
       </SocialIconLink>
 
+      <SocialIconLink href="https://www.facebook.com" label="Facebook">
+        <svg
+          viewBox="0 0 24 24"
+          width="13"
+          height="13"
+          fill="currentColor"
+          aria-hidden="true"
+        >
+          <path d="M13.5 21v-8h2.75l.5-3h-3.25V8.05c0-.87.28-1.55 1.6-1.55h1.7V3.82c-.3-.04-1.32-.12-2.5-.12-2.47 0-4.16 1.5-4.16 4.25V10H7.35v3h2.79v8h3.36Z" />
+        </svg>
+      </SocialIconLink>
+
+      <SocialIconLink href="https://www.instagram.com" label="Instagram">
+        <svg
+          viewBox="0 0 24 24"
+          width="14"
+          height="14"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <rect width="18" height="18" x="3" y="3" rx="5" />
+          <circle cx="12" cy="12" r="4" />
+          <path d="M17.5 6.5h.01" />
+        </svg>
+      </SocialIconLink>
+
       <SocialIconLink href="/contact" label="Contact">
         <svg
           viewBox="0 0 24 24"
@@ -304,4 +334,3 @@ export function SiteFooter() {
     </footer>
   );
 }
-

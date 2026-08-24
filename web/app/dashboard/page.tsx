@@ -115,14 +115,12 @@ export default async function DashboardOverviewPage() {
   const doneCount = steps.filter((step) => step.done).length;
 
   /*
-   * Shown to new accounts only.
-   *
-   * The test is whether the account has ever actually used the product — a
-   * completed meeting, or any request at all, over its whole life rather than
-   * this billing period. Past that point it is not getting started, whatever
-   * is still unticked.
+   * Keep the first-meeting action visible until a session is actually saved.
+   * A request without a completed session still leaves the user without the
+   * product's primary aha moment, so hiding this band based on usage alone
+   * made partially active accounts lose their next best action.
    */
-  const showGettingStarted = !hasSession && !hasUsage;
+  const showGettingStarted = !hasSession;
 
   return (
     <div className="mf-stagger space-y-6">
@@ -234,6 +232,7 @@ export default async function DashboardOverviewPage() {
             used={creditsUsed}
             limit={creditLimit}
             packCredits={packCredits}
+            className="-my-2 scale-[0.9] sm:my-0 sm:scale-100"
           />
 
           <dl className="mf-stagger-tight grid w-full flex-1 gap-x-8 gap-y-5 sm:grid-cols-2">
@@ -363,7 +362,7 @@ export default async function DashboardOverviewPage() {
         </Panel>
 
         {/* ── Aside ─────────────────────────────────────────────────────── */}
-        <aside className="space-y-5">
+        <aside aria-label="Plan and account summary" className="space-y-5">
           {/* Plan first: it is the thing most likely to be acted on. */}
           <Card className="p-5">
             <p className="mf-eyebrow mb-4">Plan</p>

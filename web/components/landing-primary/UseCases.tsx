@@ -207,7 +207,7 @@ export function UseCases() {
 
             <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.04] tracking-[-0.035em] text-[#f5f5f7]">
               Real-time intelligence for{" "}
-              <span className="bg-gradient-to-r from-[#ffb37a] via-[#ff5500] to-[#e63900] bg-clip-text text-transparent">
+            <span className="text-brand-300">
                 every conversation
               </span>
             </h2>
@@ -267,7 +267,7 @@ export function UseCases() {
               <span className="size-3 rounded-full bg-[#ff5f57]/80" />
               <span className="size-3 rounded-full bg-[#febc2e]/80" />
               <span className="size-3 rounded-full bg-[#28c840]/80" />
-              <span className="ml-3 font-mono text-[11px] text-[#636366]">
+              <span className="ml-3 font-mono text-[11px] text-ink-faint">
                 {current.meetingTitle}
               </span>
             </div>
@@ -296,9 +296,9 @@ export function UseCases() {
                       {current.speaker.initials}
                     </span>
                     <div>
-                      <h4 className="text-[13.5px] font-semibold text-[#f5f5f7]">
+                      <p className="text-[13.5px] font-semibold text-[#f5f5f7]">
                         {current.speaker.name}
-                      </h4>
+                      </p>
                       <p className="text-[11.5px] text-[#8e8e93]">
                         {current.speaker.role}
                       </p>
@@ -312,7 +312,7 @@ export function UseCases() {
                 </div>
 
                 {/* Platform Badge */}
-                <div className="mt-3.5 flex items-center gap-1.5 font-mono text-[10.5px] text-[#636366]">
+                <div className="mt-3.5 flex items-center gap-1.5 font-mono text-[10.5px] text-ink-faint">
                   {current.platform === "zoom" && <ZoomIcon size={13} />}
                   {current.platform === "meet" && <GoogleMeetIcon size={13} />}
                   {current.platform === "teams" && <TeamsIcon size={13} />}
@@ -326,7 +326,7 @@ export function UseCases() {
                   <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#8e8e93]">
                     Heard Live on Call
                   </span>
-                  <span className="font-mono text-[10px] text-[#636366]">
+                  <span className="font-mono text-[10px] text-ink-faint">
                     VAD Sub-second
                   </span>
                 </div>
@@ -399,7 +399,7 @@ export function UseCases() {
                   ))}
                 </div>
 
-                <div className="mt-3 flex items-center justify-between font-mono text-[10px] text-[#636366]">
+                <div className="mt-3 flex items-center justify-between font-mono text-[10px] text-ink-faint">
                   <span className="flex items-center gap-1">
                     <Shield className="size-3 text-ok" />
                     Invisible on screen share &bull; Zero bots
@@ -417,9 +417,9 @@ export function UseCases() {
             <div className="flex size-9 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03] text-brand-300">
               <TrendingUp className="size-4" />
             </div>
-            <h4 className="mt-3 text-[14px] font-semibold text-[#f5f5f7]">
+            <h3 className="mt-3 text-[14px] font-semibold text-[#f5f5f7]">
               Enterprise Sales
-            </h4>
+            </h3>
             <p className="mt-1 text-[12px] leading-relaxed text-[#8e8e93]">
               Answers pricing and competitor objections directly from your uploaded sales battlecards.
             </p>
@@ -429,9 +429,9 @@ export function UseCases() {
             <div className="flex size-9 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03] text-brand-300">
               <Code2 className="size-4" />
             </div>
-            <h4 className="mt-3 text-[14px] font-semibold text-[#f5f5f7]">
+            <h3 className="mt-3 text-[14px] font-semibold text-[#f5f5f7]">
               Technical Interviews
-            </h4>
+            </h3>
             <p className="mt-1 text-[12px] leading-relaxed text-[#8e8e93]">
               Cites your real projects, past metrics, and architecture trade-offs with zero hesitation.
             </p>
@@ -441,9 +441,9 @@ export function UseCases() {
             <div className="flex size-9 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03] text-brand-300">
               <Presentation className="size-4" />
             </div>
-            <h4 className="mt-3 text-[14px] font-semibold text-[#f5f5f7]">
+            <h3 className="mt-3 text-[14px] font-semibold text-[#f5f5f7]">
               Investor Pitches
-            </h4>
+            </h3>
             <p className="mt-1 text-[12px] leading-relaxed text-[#8e8e93]">
               Keeps exact unit economics, cohort retention, and growth figures right on your screen.
             </p>
@@ -453,9 +453,9 @@ export function UseCases() {
             <div className="flex size-9 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03] text-brand-300">
               <Headphones className="size-4" />
             </div>
-            <h4 className="mt-3 text-[14px] font-semibold text-[#f5f5f7]">
+            <h3 className="mt-3 text-[14px] font-semibold text-[#f5f5f7]">
               Client &amp; SLA Reviews
-            </h4>
+            </h3>
             <p className="mt-1 text-[12px] leading-relaxed text-[#8e8e93]">
               Explains incident post-mortems and SLA timelines calmly with verified resolution dates.
             </p>

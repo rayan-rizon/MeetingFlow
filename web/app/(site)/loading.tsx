@@ -5,7 +5,10 @@
  */
 export default function SiteLoading() {
   return (
-    <div className="mx-auto max-w-content px-6 pt-32 pb-24 md:px-10" aria-busy="true">
+    <div
+      className="mx-auto min-h-screen max-w-content px-6 pt-32 pb-24 md:px-10"
+      aria-busy="true"
+    >
       <span className="sr-only">Loading…</span>
 
       <div className="mx-auto max-w-2xl space-y-4 text-center">

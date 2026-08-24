@@ -838,7 +838,7 @@ export function Features() {
           <SectionBadge className="mb-3">Features</SectionBadge>
           <h2 className="font-display text-[clamp(2.4rem,5vw,3.8rem)] font-extrabold leading-[1.06] tracking-[-0.035em] text-[#f5f5f7]">
             Your private AI copilot for{" "}
-            <span className="bg-gradient-to-r from-[#ffb37a] via-[#ff5500] to-[#e63900] bg-clip-text text-transparent">
+            <span className="text-brand-300">
               interviews and meetings
             </span>
           </h2>

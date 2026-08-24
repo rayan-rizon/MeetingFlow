@@ -2,6 +2,7 @@
 
 import { useId, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertCircle,
   ArrowRight,
@@ -15,7 +16,7 @@ import {
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { absoluteUrl } from "@/lib/config";
-import { normalizeNextPath } from "@/lib/safe-next";
+import { normalizeNextPath, withRequestedPlan } from "@/lib/safe-next";
 import { cn } from "@/lib/utils";
 
 type Mode = "signin" | "signup";
@@ -117,6 +118,7 @@ export function AuthForm() {
 
   const requestedPlan = searchParams.get("plan");
   const next = normalizeNextPath(searchParams.get("next"));
+  const postAuthPath = withRequestedPlan(next, requestedPlan);
 
   const [mode, setMode] = useState<Mode>("signin");
   const [fullName, setFullName] = useState("");
@@ -159,7 +161,7 @@ export function AuthForm() {
           options: {
             data: { full_name: fullName.trim() },
             emailRedirectTo: absoluteUrl(
-              `/auth/callback?next=${encodeURIComponent(next)}`,
+              `/auth/callback?next=${encodeURIComponent(postAuthPath)}`,
             ),
           },
         });
@@ -168,7 +170,7 @@ export function AuthForm() {
         // Supabase returns a session immediately only when email confirmation
         // is disabled; otherwise the user must click the emailed link.
         if (data.session) {
-          router.push(next);
+          router.push(postAuthPath);
           router.refresh();
           return;
         }
@@ -179,7 +181,7 @@ export function AuthForm() {
           password,
         });
         if (signInError) throw signInError;
-        router.push(next);
+        router.push(postAuthPath);
         router.refresh();
       }
     } catch (caught) {
@@ -195,9 +197,7 @@ export function AuthForm() {
     setError(null);
     setBusy(true);
     const redirectTo = absoluteUrl(
-      `/auth/callback?next=${encodeURIComponent(next)}${
-        requestedPlan ? `&plan=${encodeURIComponent(requestedPlan)}` : ""
-      }`,
+      `/auth/callback?next=${encodeURIComponent(postAuthPath)}`,
     );
     const { error: oauthError } = await supabase.auth.signInWithOAuth({
       provider: "google",
@@ -250,7 +250,7 @@ export function AuthForm() {
           <div
             aria-hidden="true"
             className={cn(
-              "absolute inset-y-1 w-[calc(50%-4px)] rounded-lg border border-white/[0.08] bg-white/[0.09] shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]",
+              "absolute inset-y-1 w-[calc(50%-4px)] rounded-lg border border-white/[0.08] bg-white/[0.09] shadow-sm transition-transform duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]",
               mode === "signin" ? "left-1 translate-x-0" : "left-1 translate-x-full",
             )}
           />
@@ -323,8 +323,10 @@ export function AuthForm() {
         <form onSubmit={onSubmit} className="space-y-3.5" noValidate={false}>
           {/* Full name field (Sign Up only) */}
           <div
+            aria-hidden={!isSignup}
+            inert={!isSignup}
             className={cn(
-              "grid transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]",
+              "grid transition-all duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]",
               isSignup
                 ? "grid-rows-[1fr] opacity-100"
                 : "grid-rows-[0fr] opacity-0 pointer-events-none",
@@ -407,8 +409,10 @@ export function AuthForm() {
 
             {/* Strength meter: only while typing a new password. */}
             <div
+              aria-hidden={!(isSignup && password.length > 0)}
+              inert={!(isSignup && password.length > 0)}
               className={cn(
-                "grid transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]",
+                "grid transition-all duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]",
                 isSignup && password.length > 0
                   ? "grid-rows-[1fr] opacity-100 pt-0.5"
                   : "grid-rows-[0fr] opacity-0 pointer-events-none",
@@ -452,8 +456,10 @@ export function AuthForm() {
 
           {/* Confirm password field (Sign Up only) */}
           <div
+            aria-hidden={!isSignup}
+            inert={!isSignup}
             className={cn(
-              "grid transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]",
+              "grid transition-all duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]",
               isSignup
                 ? "grid-rows-[1fr] opacity-100"
                 : "grid-rows-[0fr] opacity-0 pointer-events-none",
@@ -483,24 +489,41 @@ export function AuthForm() {
 
           {/* ── Feedback ────────────────────────────────────────────────── */}
           <div aria-live="polite" aria-atomic="true">
+            <AnimatePresence mode="wait" initial={false}>
             {error ? (
-              <p className="flex items-start gap-2 rounded-xl border border-danger/25 bg-danger-dim px-3.5 py-2.5 text-[13px] leading-relaxed text-danger">
+              <motion.p
+                key="error"
+                role="alert"
+                initial={{ opacity: 0, y: 6, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 3, scale: 0.99 }}
+                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                className="flex items-start gap-2 rounded-xl border border-danger/25 bg-danger-dim px-3.5 py-2.5 text-[13px] leading-relaxed text-danger"
+              >
                 <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
                 {error}
-              </p>
-            ) : null}
-            {success ? (
-              <p className="flex items-start gap-2 rounded-xl border border-ok/25 bg-ok-dim px-3.5 py-2.5 text-[13px] leading-relaxed text-ok">
+              </motion.p>
+            ) : success ? (
+              <motion.p
+                key="success"
+                role="status"
+                initial={{ opacity: 0, y: 6, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 3, scale: 0.99 }}
+                transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+                className="flex items-start gap-2 rounded-xl border border-ok/25 bg-ok-dim px-3.5 py-2.5 text-[13px] leading-relaxed text-ok"
+              >
                 <Check className="mt-0.5 size-3.5 shrink-0" />
                 {success}
-              </p>
+              </motion.p>
             ) : null}
+            </AnimatePresence>
           </div>
 
           <button
             type="submit"
             disabled={busy}
-            className="group relative mt-1 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand-400 text-xs font-bold uppercase tracking-wider text-brand-fg transition-all duration-200 hover:bg-brand-300 hover:shadow-[0_0_24px_rgba(255,85,0,0.35)] active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+            className="group relative mt-1 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand-400 text-[13px] font-bold text-brand-fg transition-all duration-200 hover:bg-brand-300 hover:shadow-[0_0_24px_rgba(255,85,0,0.35)] active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
           >
             {busy ? (
               <Loader2 className="size-4 animate-spin" />
@@ -526,8 +549,10 @@ export function AuthForm() {
 
         {/* Legal terms (Sign Up only) */}
         <div
+          aria-hidden={!isSignup}
+          inert={!isSignup}
           className={cn(
-            "grid transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]",
+            "grid transition-all duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]",
             isSignup
               ? "grid-rows-[1fr] opacity-100"
               : "grid-rows-[0fr] opacity-0 pointer-events-none",

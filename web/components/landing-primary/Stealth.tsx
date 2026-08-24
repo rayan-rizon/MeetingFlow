@@ -65,7 +65,7 @@ function SignalBars() {
           className="w-[2.5px] rounded-[1px] bg-[#34d399] shadow-[0_0_8px_rgba(52,211,153,0.9)]"
           style={{
             height: `${h}px`,
-            animation: `mf-hero-bounce 0.9s ease-in-out infinite ${i * 0.15}s`,
+            animation: `mf-signal-pulse 0.9s ease-in-out infinite ${i * 0.15}s`,
           }}
         />
       ))}
@@ -461,7 +461,7 @@ export function Stealth() {
 
           <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.04] tracking-[-0.035em] text-[#f5f5f7]">
             The same screen,{" "}
-            <span className="bg-gradient-to-r from-[#ffb37a] via-[#ff5500] to-[#e63900] bg-clip-text text-transparent">
+            <span className="text-brand-300">
               twice
             </span>
           </h2>

@@ -92,7 +92,7 @@ const NAV: { label: string; items: NavItem[] }[] = [
   },
 ];
 
-const MICRO = "font-mono text-[10px] font-semibold uppercase tracking-[0.16em]";
+const MICRO = "font-mono text-[11px] font-semibold uppercase tracking-[0.12em]";
 
 const COLLAPSE_KEY = "mf.admin.sidebar-collapsed";
 const WIDTH_OPEN = "264px";
@@ -317,7 +317,7 @@ export function AdminShell({
         } as React.CSSProperties
       }
     >
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-(--sidebar-width) border-r border-hairline-subtle bg-surface-sunken transition-[width] duration-200 ease-out-expo lg:block">
+      <aside aria-label="Admin navigation" className="fixed inset-y-0 left-0 z-30 hidden w-(--sidebar-width) border-r border-hairline-subtle bg-surface-sunken transition-[width] duration-200 ease-out-expo lg:block">
         {sidebar(collapsed)}
       </aside>
 
@@ -330,6 +330,7 @@ export function AdminShell({
             className="fixed inset-0 z-40 bg-black/70 backdrop-blur-sm lg:hidden"
           />
           <aside
+            aria-label="Admin navigation"
             className="fixed inset-y-0 left-0 z-50 border-r border-hairline bg-surface-sunken lg:hidden"
             style={{ width: WIDTH_OPEN }}
           >

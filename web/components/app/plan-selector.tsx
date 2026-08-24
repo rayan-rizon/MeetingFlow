@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { AlertCircle, Check, ExternalLink, Loader2, Minus } from "lucide-react";
 import { StatusPill } from "@/components/ui/primitives";
@@ -24,11 +24,13 @@ export function PlanSelector({
   currentPlanId,
   currency = "USD",
   hasPaidPlan,
+  requestedPlanId,
 }: {
   plans: SelectablePlan[];
   currentPlanId: string;
   currency?: "USD" | "BDT";
   hasPaidPlan: boolean;
+  requestedPlanId?: string;
 }) {
   const [billing, setBilling] = useState<Billing>("monthly");
   const [pending, setPending] = useState<string | null>(null);
@@ -38,6 +40,23 @@ export function PlanSelector({
   const paid = plans
     .filter((plan) => plan.price_usd_cents > 0)
     .sort((a, b) => a.price_usd_cents - b.price_usd_cents);
+
+  useEffect(() => {
+    if (!requestedPlanId) return;
+    const card = document.getElementById(`plan-${requestedPlanId}`);
+    if (!card) return;
+
+    const frame = requestAnimationFrame(() => {
+      card.scrollIntoView({
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? "auto"
+          : "smooth",
+        block: "center",
+      });
+    });
+
+    return () => cancelAnimationFrame(frame);
+  }, [requestedPlanId]);
 
   async function checkout(planId: string) {
     setPending(planId);
@@ -190,6 +209,7 @@ export function PlanSelector({
         {paid.map((plan) => {
           const copy: PlanCopy | undefined = planCopy(plan.id);
           const isCurrent = plan.id === currentPlanId;
+          const isRequested = plan.id === requestedPlanId;
           const priceCents =
             currency === "BDT" ? plan.price_bdt_cents : plan.price_usd_cents;
           const shown =
@@ -204,11 +224,14 @@ export function PlanSelector({
           return (
             <article
               key={plan.id}
+              id={`plan-${plan.id}`}
               className={cn(
-                "relative flex flex-col rounded-2xl border p-5 transition-colors",
-                copy?.featured
-                  ? "border-brand-400/35 bg-brand-400/[0.05]"
-                  : "border-hairline-subtle bg-white/[0.02] hover:border-hairline",
+                "relative flex scroll-mt-24 flex-col rounded-2xl border p-5 transition-colors",
+                isRequested
+                  ? "border-brand-400/70 bg-brand-400/[0.08] ring-2 ring-brand-400/15"
+                  : copy?.featured
+                    ? "border-brand-400/35 bg-brand-400/[0.05]"
+                    : "border-hairline-subtle bg-white/[0.02] hover:border-hairline",
               )}
             >
               {copy?.badge ? (
@@ -221,10 +244,14 @@ export function PlanSelector({
               ) : null}
 
               <div className="flex items-start justify-between gap-3">
-                <h3 className="font-display text-xl font-bold text-ink">
+                <h2 className="font-display text-xl font-bold text-ink">
                   {plan.name}
-                </h3>
-                {isCurrent ? <StatusPill tone="ok">Current</StatusPill> : null}
+                </h2>
+                {isCurrent ? (
+                  <StatusPill tone="ok">Current</StatusPill>
+                ) : isRequested ? (
+                  <StatusPill tone="brand">Selected</StatusPill>
+                ) : null}
               </div>
 
               <p className="mt-2 min-h-10 text-[13px] leading-relaxed text-ink-tertiary">

@@ -60,7 +60,7 @@ export function CreditPackSelector({
           return (
             <article key={pack.id} className="rounded-2xl border border-hairline-subtle bg-white/[0.02] p-5">
               <div className="flex items-center justify-between gap-3">
-                <h3 className="font-display text-lg font-bold text-ink">{pack.name}</h3>
+                <h2 className="font-display text-lg font-bold text-ink">{pack.name}</h2>
                 <Coins className="size-4 text-brand-300" />
               </div>
               <p className="mt-3 tabular text-3xl font-bold text-ink">{credits.toLocaleString()}</p>

@@ -47,6 +47,7 @@ export type PlanCopy = {
   name: string;
   badge: string | null;
   tagline: string;
+  bestFor: string;
   /** Feature rows, in a fixed order so the comparison reads down cleanly. */
   features: { label: string; included: boolean }[];
   cta: string;
@@ -68,6 +69,7 @@ export const FREE_PLAN: PlanCopy = {
   name: "Free",
   badge: null,
   tagline: "Enough for a short real meeting so you can judge the live experience.",
+  bestFor: "Trying Meeting Flow for the first time",
   features: [
     { label: "Fast streaming AI model", included: true },
     { label: "Secure live cloud transcription", included: true },
@@ -93,6 +95,7 @@ export const PAID_PLANS: PlanCopy[] = [
     name: "Starter",
     badge: null,
     tagline: "For the occasional interview or client call.",
+    bestFor: "Occasional interviews and client calls",
     features: [
       { label: "Fast streaming AI model", included: true },
       { label: "10 languages", included: true },
@@ -117,6 +120,7 @@ export const PAID_PLANS: PlanCopy[] = [
     name: "Pro",
     badge: "Most popular",
     tagline: "The daily driver — enough headroom for a full interview loop.",
+    bestFor: "Frequent interviews and weekly calls",
     features: [
       { label: "Fast + advanced AI models", included: true },
       { label: "15+ languages", included: true },
@@ -140,6 +144,7 @@ export const PAID_PLANS: PlanCopy[] = [
     name: "Premium",
     badge: "Highest limits",
     tagline: "For an interview loop that runs for weeks, not an afternoon.",
+    bestFor: "Heavy use across a busy interview loop",
     features: [
       { label: "Fast + advanced AI models", included: true },
       { label: "15+ languages", included: true },

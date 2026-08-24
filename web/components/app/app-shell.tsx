@@ -423,7 +423,7 @@ export function AppShell({
       }
     >
       {/* ── Desktop sidebar ─────────────────────────────────────────────── */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-(--sidebar-width) border-r border-hairline-subtle bg-surface-sunken transition-[width] duration-200 ease-out-expo lg:block">
+      <aside aria-label="Dashboard navigation" className="fixed inset-y-0 left-0 z-30 hidden w-(--sidebar-width) border-r border-hairline-subtle bg-surface-sunken transition-[width] duration-200 ease-out-expo lg:block">
         <SidebarContent
           pathname={pathname}
           plan={plan}
@@ -447,6 +447,7 @@ export function AppShell({
               className="fixed inset-0 z-40 bg-black/70 backdrop-blur-sm lg:hidden"
             />
             <motion.aside
+              aria-label="Dashboard navigation"
               initial={{ x: "-100%" }}
               animate={{ x: 0 }}
               exit={{ x: "-100%" }}
@@ -474,7 +475,7 @@ export function AppShell({
             type="button"
             onClick={() => setDrawerOpen(true)}
             aria-label="Open navigation"
-            className="flex size-9 items-center justify-center rounded-lg border border-hairline bg-white/[0.04] text-ink lg:hidden"
+            className="flex size-11 items-center justify-center rounded-lg border border-hairline bg-white/[0.04] text-ink lg:hidden"
           >
             <Menu className="size-4" />
           </button>
@@ -503,7 +504,7 @@ export function AppShell({
               }}
               aria-haspopup="menu"
               aria-expanded={menuOpen}
-              className="flex items-center gap-2 rounded-full border border-hairline bg-white/[0.04] py-1 pl-1 pr-2.5 transition-colors hover:bg-white/[0.08]"
+              className="flex min-h-11 items-center gap-2 rounded-full border border-hairline bg-white/[0.04] py-1 pl-1 pr-2.5 transition-colors hover:bg-white/[0.08]"
             >
               <span className="flex size-7 items-center justify-center rounded-full bg-brand-400 font-mono text-[11px] font-bold text-brand-fg">
                 {user.initials}
@@ -518,9 +519,18 @@ export function AppShell({
                 <motion.div
                   role="menu"
                   initial={{ opacity: 0, y: -6, scale: 0.97 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -6, scale: 0.97 }}
-                  transition={{ duration: 0.14 }}
+                  animate={{
+                    opacity: 1,
+                    y: 0,
+                    scale: 1,
+                    transition: { duration: 0.25, ease: [0.22, 1, 0.36, 1] },
+                  }}
+                  exit={{
+                    opacity: 0,
+                    y: -3,
+                    scale: 0.99,
+                    transition: { duration: 0.15, ease: [0.22, 1, 0.36, 1] },
+                  }}
                   onClick={(event) => event.stopPropagation()}
                   className="absolute right-0 top-[calc(100%+0.5rem)] w-60 overflow-hidden rounded-xl border border-hairline bg-surface-overlay shadow-pop"
                 >

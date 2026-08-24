@@ -29,7 +29,7 @@ export const NUM = "tabular-nums tracking-tight";
 
 /** Meta label: the small-caps rule above a value. */
 export const MICRO =
-  "font-sans text-[11px] font-semibold uppercase tracking-[0.06em]";
+  "font-sans text-[11.5px] font-semibold uppercase tracking-[0.04em]";
 
 /** Panel/card title — legible on its own, distinct from a MICRO label. */
 export const TITLE = "text-[14.5px] font-bold tracking-tight text-[#f5f5f7]";
@@ -159,7 +159,7 @@ export function Chip({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-sans text-[10.5px] font-semibold uppercase leading-tight tracking-wider",
+        "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-sans text-[11px] font-semibold uppercase leading-tight tracking-wider",
         CHIP_TONE[tone],
         className,
       )}
@@ -191,7 +191,7 @@ export function SectionLabel({
   return (
     <div
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-sans text-[10.5px] font-semibold uppercase tracking-wider",
+        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-sans text-[11px] font-semibold uppercase tracking-wider",
         SECTION_BADGE_TONE[tone],
         className,
       )}

@@ -277,7 +277,7 @@ function HeroAppTranscript() {
               key={i}
               className="size-1.5 rounded-full bg-brand-400 shadow-[0_0_6px_rgba(255,85,0,0.8)]"
               style={{
-                animation: `mf-hero-bounce 1.1s ease-in-out infinite ${i * 0.18}s`,
+                animation: `mf-signal-pulse 1.1s ease-in-out infinite ${i * 0.18}s`,
               }}
             />
           ))}
@@ -350,7 +350,7 @@ function HeroAppAiResponse() {
 function HeroAppReplica() {
   return (
     <div
-      className="animate-rise relative mx-auto mt-16 max-w-[1020px]"
+      className="animate-rise relative mx-auto mt-10 max-w-[1020px] md:mt-16"
       style={{ animationDelay: "460ms" }}
     >
       {/* Ambient floor bloom */}

@@ -53,11 +53,22 @@ function Figure({ label, value }: { label: string; value: string }) {
   );
 }
 
-export default async function BillingPage() {
+export default async function BillingPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ plan?: string }>;
+}) {
   const snapshot = await getAccountSnapshot();
   if (!snapshot) redirect("/sign-in?next=/dashboard/billing");
 
   const { plan, plans, subscription, usage, currency, packCredits } = snapshot;
+  const requestedPlanId = (await searchParams).plan;
+  const validRequestedPlanId = plans.some(
+    (candidate) =>
+      candidate.id === requestedPlanId && candidate.id !== subscription?.plan_id,
+  )
+    ? requestedPlanId
+    : undefined;
 
   // Currency comes from the snapshot, which resolves it from where the request
   // actually came from. This page used to read `profiles.currency` directly,
@@ -271,6 +282,7 @@ export default async function BillingPage() {
           currentPlanId={subscription?.plan_id ?? "free"}
           currency={currency}
           hasPaidPlan={isPaid}
+          requestedPlanId={validRequestedPlanId}
         />
       </section>
     </div>
