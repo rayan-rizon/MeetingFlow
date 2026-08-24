@@ -190,17 +190,10 @@ public struct AudioModelSettingsView: View {
             // --- SECTION 2: TRANSCRIPTION ENGINE ---
             ModernSettingsSection("Speech Recognition", icon: "ear") {
                 VStack(alignment: .leading, spacing: 16) {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Engine")
-                                .font(.system(size: 13, weight: .medium))
-                            if let description = TranscriptionEngine(rawValue: transcriptionEngine)?.description {
-                                Text(description)
-                                    .font(.system(size: 12))
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        Spacer()
+                    settingPickerRow(
+                        title: "Engine",
+                        description: TranscriptionEngine(rawValue: transcriptionEngine)?.description
+                    ) {
                         Picker("", selection: $transcriptionEngine) {
                             ForEach(TranscriptionEngine.allCases, id: \.rawValue) { engine in
                                 Text(engine.displayName).tag(engine.rawValue)
@@ -231,9 +224,9 @@ public struct AudioModelSettingsView: View {
                         HStack(alignment: .top, spacing: 16) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Whisper Model")
-                                    .font(.system(size: 13, weight: .medium))
+                                    .font(.system(size: 13, weight: .semibold))
                                 Text("On-device processing. Accuracy vs memory.")
-                                    .font(.system(size: 12))
+                                    .font(.system(size: 11))
                                     .foregroundStyle(.secondary)
                             }
                             // Nudge the label down so it lines up with the picker's text.
@@ -294,15 +287,10 @@ public struct AudioModelSettingsView: View {
             // --- SECTION 3: INTELLIGENCE MODELS ---
             ModernSettingsSection("AI Intelligence", icon: "cpu.fill") {
                 VStack(alignment: .leading, spacing: 16) {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Answer Model")
-                                .font(.system(size: 13, weight: .semibold))
-                            Text("Used for detailed coaching answers.")
-                                .font(.system(size: 11))
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
+                    settingPickerRow(
+                        title: "Answer Model",
+                        description: "Used for detailed coaching answers."
+                    ) {
                         Picker("", selection: selectedModelBinding) {
                             ForEach(allModelOptions, id: \.rawValue) { model in
                                 Text(modelOptionLabel(for: model)).tag(model.rawValue)
@@ -324,20 +312,16 @@ public struct AudioModelSettingsView: View {
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(.primary.opacity(0.9))
                     }
-                    .padding(.horizontal, 10)
+                    .padding(.horizontal, 12)
                     .padding(.vertical, 10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Color.secondary.opacity(0.08))
                     .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
 
-                    HStack {
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text("Adaptive Routing")
-                                .font(.system(size: 13, weight: .medium))
-                            Text(adaptiveRoutingDescription)
-                                .font(.system(size: 10))
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
+                    settingPickerRow(
+                        title: "Adaptive Routing",
+                        description: adaptiveRoutingDescription
+                    ) {
                         Toggle("", isOn: $adaptiveModelSelection)
                             .toggleStyle(.switch)
                             .labelsHidden()
@@ -402,6 +386,38 @@ public struct AudioModelSettingsView: View {
 
     // MARK: - Handlers
     
+    // MARK: - Shared Row Layout
+
+    /// Standard settings row: title + description on the left, control pinned
+    /// to the trailing edge and vertically centered against the title line so
+    /// multi-line descriptions don't push the control off-axis.
+    @ViewBuilder
+    private func settingPickerRow<Control: View>(
+        title: String,
+        description: String?,
+        @ViewBuilder control: () -> Control
+    ) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 13, weight: .semibold))
+                if let description, !description.isEmpty {
+                    Text(description)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 16)
+            control()
+                // First-line alignment: lift the control so its text sits on
+                // the title's baseline rather than the block's center.
+                .alignmentGuide(.firstTextBaseline) { dimensions in
+                    dimensions[VerticalAlignment.firstTextBaseline] - 6
+                }
+        }
+    }
+
     private func handleSystemAudioChange(_ enabled: Bool) {
         Task { @MainActor in
             #if canImport(AppKit)
@@ -631,15 +647,17 @@ struct EngineCostDisclosure: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            HStack(spacing: 18) {
-                attribute("Accuracy", engine.accuracyGrade.rawValue, "checkmark.seal")
-                attribute("Speed", engine.latencyLabel, "bolt.fill")
+            HStack(spacing: 0) {
+                attribute("Accuracy", engine.accuracyGrade.rawValue, "checkmark.seal", tint: .statusSuccess)
+                attribute("Speed", engine.latencyLabel, "bolt.fill", tint: .brandOrange)
                 attribute(
                     "Audio",
                     engine.runsOnDevice ? "On this Mac" : "Cloud processing",
-                    engine.runsOnDevice ? "lock.fill" : "arrow.up.forward.app"
+                    engine.runsOnDevice ? "lock.fill" : "arrow.up.forward.app",
+                    tint: .statusInfo
                 )
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
 
         }
         .padding(12)
@@ -651,14 +669,30 @@ struct EngineCostDisclosure: View {
         .padding(.top, -4)
     }
 
-    private func attribute(_ label: String, _ value: String, _ icon: String) -> some View {
+    private func attribute(_ label: String, _ value: String, _ icon: String, tint: Color) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Label(label, systemImage: icon)
                 .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
+                .labelStyle(AttributeLabelStyle(iconTint: tint))
             Text(value)
                 .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.primary.opacity(0.85))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Tints only the icon of a Label, keeping the title text in the inherited style.
+private struct AttributeLabelStyle: LabelStyle {
+    let iconTint: Color
+
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 4) {
+            configuration.icon
+                .foregroundStyle(iconTint)
+            configuration.title
         }
     }
 }

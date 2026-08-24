@@ -49,6 +49,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
     private let presentation = OverlayPresentationState.shared
     private var collapsedBarFrame: NSRect?
     private var isApplyingFrame = false
+    private var frameAnimationGeneration = 0
     private var isBannerVisible = false
     private var isCodePanelVisible = false
     private var interactionEnabled = true
@@ -195,7 +196,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         logWindowState("user-moved")
     }
 
-    private func reconcilePanelFrame() {
+    private func reconcilePanelFrame(animated: Bool = false) {
         guard let panel, let collapsedBarFrame else { return }
         let visibleFrame = activeVisibleFrame(for: panel)
         let desired: NSRect
@@ -218,41 +219,76 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
             )
         }
 
-        applyPanelFrame(desired)
+        applyPanelFrame(desired, animated: animated)
     }
 
-    private func applyPanelFrame(_ frame: NSRect) {
+    private func applyPanelFrame(_ frame: NSRect, animated: Bool = false) {
         guard let panel else { return }
         guard panel.frame != frame else { return }
 
+        frameAnimationGeneration += 1
+        let generation = frameAnimationGeneration
         isApplyingFrame = true
-        lockPanelSize(to: frame.size)
-        // AppKit's window animator can leave a frame a few points short of its
-        // target while SwiftUI has already committed the new content. Commit
-        // the native geometry atomically so the hit surface and rendered panel
-        // can never disagree during a show/hide or stop transition.
-        panel.setFrame(frame, display: true, animate: false)
-        isApplyingFrame = false
-    }
 
-    private func setTranscriptVisible(_ visible: Bool) {
-        guard interactionEnabled else {
-            presentation.setTranscriptVisible(visible)
+        guard animated else {
+            lockPanelSize(to: frame.size)
+            // Non-animated geometry changes remain atomic for settings,
+            // banners, and screen changes. Invalidate any older animation first
+            // so its completion cannot restore stale size constraints.
+            panel.setFrame(frame, display: true, animate: false)
+            isApplyingFrame = false
             return
         }
 
-        // Commit SwiftUI and native geometry together. A non-animated
-        // transaction prevents a tall transcript subtree from staying alive
-        // while the panel is already shrinking underneath it.
-        var transaction = Transaction()
-        transaction.disablesAnimations = true
+        // Exact min/max constraints make AppKit refuse intermediate frames.
+        // Loosen them for the duration of the native resize, then restore the
+        // exact target size in the completion handler so the panel still cannot
+        // be resized by the user after the animation settles.
+        panel.minSize = NSSize(width: 1, height: 1)
+        panel.maxSize = NSSize(width: 10_000, height: 10_000)
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = OverlayWindowLayout.frameAnimationDuration
+            context.allowsImplicitAnimation = true
+            panel.animator().setFrame(frame, display: true)
+        } completionHandler: { [weak self] in
+            guard let self, self.frameAnimationGeneration == generation else { return }
+            self.lockPanelSize(to: frame.size)
+            self.isApplyingFrame = false
+        }
+    }
+
+    private func setTranscriptVisible(_ visible: Bool) {
+        let shouldAnimate = interactionEnabled && !prefersReducedMotion
+
+        guard interactionEnabled else {
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                presentation.setTranscriptVisible(visible)
+            }
+            return
+        }
+
+        // Commit SwiftUI and native geometry together. The same duration is
+        // used by the content transition and the AppKit frame animation, so
+        // showing and hiding reads as one continuous surface change.
+        var transaction = Transaction(
+            animation: shouldAnimate
+                ? .easeInOut(duration: OverlayWindowLayout.frameAnimationDuration)
+                : nil
+        )
+        transaction.disablesAnimations = !shouldAnimate
         withTransaction(transaction) {
             presentation.setTranscriptVisible(visible)
         }
-        reconcilePanelFrame()
+        reconcilePanelFrame(animated: shouldAnimate)
         panel?.ignoresMouseEvents = false
         panel?.orderFrontRegardless()
         logWindowState(visible ? "transcript-shown" : "transcript-hidden")
+    }
+
+    private var prefersReducedMotion: Bool {
+        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     }
 
     private var currentBarHeight: CGFloat {
@@ -644,8 +680,8 @@ enum OverlayWindowLayout {
     static let minHeight: CGFloat = 320
     static let maxHeight: CGFloat = 1_000
     static let screenMargin: CGFloat = 20
-    /// Shared settling budget retained for layout tests and callers that yield
-    /// after a presentation change; frame commits themselves are synchronous.
+    /// Shared duration for the native panel resize and SwiftUI content
+    /// transition when transcript visibility changes.
     static let frameAnimationDuration: TimeInterval = 0.28
 
     static func visibleBarHeight(isMinimized: Bool) -> CGFloat {

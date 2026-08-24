@@ -314,6 +314,7 @@ struct ControlBarView: View {
                 }
             }
             .animation(.spring(response: 0.32, dampingFraction: 0.7), value: liveAssist.hasUnseenAnswer)
+            .animation(.easeInOut(duration: 0.18), value: isTranscriptVisible)
 
             // Collapses to its 12pt minimum when the bar is sized to its content
             // (the pill state), and only opens up once the panel is stretched to
@@ -634,12 +635,14 @@ struct ControlActionButton: View {
             .padding(.horizontal, 9)
             .padding(.vertical, 6)
             .contentShape(Rectangle())
+            .contentTransition(.opacity)
         }
         .buttonStyle(.plain)
         .meetingFlowCapsuleGlass()
         .fixedSize(horizontal: true, vertical: false)
         .scaleEffect(isHovered ? 1.01 : 1.0)
         .animation(.easeOut(duration: 0.12), value: isHovered)
+        .animation(.easeInOut(duration: 0.18), value: title)
         .onHover { h in
             isHovered = h
         }

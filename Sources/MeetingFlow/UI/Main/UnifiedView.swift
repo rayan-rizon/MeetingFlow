@@ -5,6 +5,7 @@ import Combine
 /// controller shrinks the actual panel to the bar while the transcript is hidden.
 struct UnifiedView: View {
     @Environment(\.colorScheme) var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var presentation = OverlayPresentationState.shared
     @ObservedObject private var sttService = STTService.shared
     @ObservedObject private var systemAudioStatus = SystemAudioStatus.shared
@@ -66,11 +67,13 @@ struct UnifiedView: View {
                 )
             }
 
-            // The native panel owns show/hide geometry. Keeping this subtree
-            // synchronous prevents a SwiftUI removal transition from racing
-            // the AppKit frame update and leaving a clipped stale surface.
+            // The native panel owns show/hide geometry while SwiftUI owns the
+            // content transition. Both are driven by the same transaction, so
+            // the panel grows around the incoming surface instead of popping
+            // between two independently-timed layouts.
             if presentation.isTranscriptVisible {
                 OverlayView()
+                    .transition(transcriptTransition)
             }
         }
         // Fill the panel *before* the chrome is applied. The glass then covers
@@ -176,6 +179,12 @@ struct UnifiedView: View {
     @ViewBuilder
     private var backgroundShape: some Shape {
         RoundedRectangle(cornerRadius: isMinimized ? 18 : 28, style: .continuous)
+    }
+
+    private var transcriptTransition: AnyTransition {
+        reduceMotion
+            ? .identity
+            : .offset(y: -12).combined(with: .opacity)
     }
 
     private var liquidSweepGradient: LinearGradient {
