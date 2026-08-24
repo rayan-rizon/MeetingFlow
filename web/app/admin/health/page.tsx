@@ -79,7 +79,7 @@ const LANE_TONE: Record<string, SignalTone> = {
 
 function statusTone(status: string): SignalTone {
   if (status === "ok") return "ok";
-  if (status === "stale") return "idle";
+  if (status === "idle" || status === "stale") return "idle";
   return "warn";
 }
 
@@ -121,7 +121,13 @@ export default async function AdminHealthPage({
     0,
   );
 
-  const degraded = health.filter((row) => row.status !== "ok");
+  // Provider health is event-driven, not polled. No calls/webhooks in the
+  // window are useful activity context, but never an outage on their own.
+  const degraded = health.filter((row) => row.status === "degraded");
+  const idle = health.filter(
+    (row) => row.status === "idle" || row.status === "stale",
+  );
+  const active = health.length - idle.length;
   const modelMax = Math.max(
     ...models.map((row) => Number(row.estimated_cost_usd)),
     0,
@@ -212,15 +218,17 @@ export default async function AdminHealthPage({
           tip="Whole-call duration for the slowest one in twenty answer calls — not time to first token. Transcription lanes are excluded because their duration is audio length."
         />
         <RailCell
-          label="Components ok"
-          value={`${health.length - degraded.length}/${health.length}`}
+          label="Components active"
+          value={`${active}/${health.length}`}
           tone={degraded.length ? "warn" : "ok"}
           sub={
             degraded.length
-              ? `${degraded.length} degraded or silent`
-              : "all reporting healthy"
+              ? `${degraded.length} degraded`
+              : idle.length
+                ? `${idle.length} idle — no traffic`
+                : "all reporting healthy"
           }
-          tip="A component is degraded below 95% success over 24 hours, and stale when it has sent no telemetry at all in that time."
+          tip="A component is degraded below 95% success over 24 hours. Idle means no event-driven traffic arrived in that window; it is not a failed health check."
         />
         <RailCell
           label="Flux leases"
@@ -361,29 +369,21 @@ export default async function AdminHealthPage({
           <DeckHeader
             label="Attention"
             tone="warn"
-            title={
-              degraded.every((row) => row.status === "stale")
-                ? `${degraded.length} component${degraded.length === 1 ? " has" : "s have"} sent no telemetry`
-                : `${degraded.length} component${degraded.length === 1 ? "" : "s"} not fully healthy`
-            }
+            title={`${degraded.length} component${degraded.length === 1 ? "" : "s"} not fully healthy`}
             className="border-warn/15"
           />
           <div className="space-y-0.5 p-2">
             {degraded.map((row) => (
               <AttentionRow
                 key={row.component}
-                tone={row.status === "stale" ? "idle" : "warn"}
+                tone="warn"
                 label={COMPONENT[row.component]?.label ?? row.component}
                 detail={
-                  row.status === "stale"
-                    ? `${row.provider} — no telemetry in the last 24 hours`
-                    : `${row.provider} — ${Number(row.success_rate).toFixed(1)}% success over 24h${
-                        row.last_error_code
-                          ? `, last error ${row.last_error_code}`
-                          : ""
-                      }`
+                  `${row.provider} — ${Number(row.success_rate).toFixed(1)}% success over 24h${
+                    row.last_error_code ? `, last error ${row.last_error_code}` : ""
+                  }`
                 }
-                href="/admin/health"
+                href={`#component-${row.component}`}
               />
             ))}
           </div>
@@ -413,14 +413,18 @@ export default async function AdminHealthPage({
               const rate = Number(row.success_rate);
               const meta = COMPONENT[row.component];
               return (
-                <Row key={row.component}>
+                <Row key={row.component} id={`component-${row.component}`}>
                   <Cell>
                     <span className="flex items-center gap-2.5">
                       <HeartPulse
                         aria-hidden="true"
                         className={cn(
                           "size-3.5 shrink-0",
-                          row.status === "ok" ? "text-ok" : "text-warn",
+                          row.status === "ok"
+                            ? "text-ok"
+                            : row.status === "degraded"
+                              ? "text-warn"
+                              : "text-ink-faint",
                         )}
                       />
                       <span className="min-w-0">
@@ -435,7 +439,7 @@ export default async function AdminHealthPage({
                   </Cell>
                   <Cell className="text-[11px] text-ink-faint">{row.provider}</Cell>
                   <Cell align="right">
-                    {row.status === "stale" ? (
+                    {row.status === "idle" || row.status === "stale" ? (
                       <span className={cn(NUM, "text-ink-faint")}>no data</span>
                     ) : (
                       <span className="flex items-center justify-end gap-2">

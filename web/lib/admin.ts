@@ -50,10 +50,11 @@ export type AIUsageBreakdownRow = {
 export type SystemHealthRow = {
   component: string;
   provider: string;
-  status: "ok" | "degraded" | "stale";
+  /** `idle` means no event-driven traffic in the last 24h, not a failed check. */
+  status: "ok" | "degraded" | "idle" | "stale";
   success_rate: number;
   p95_latency_ms: number | null;
-  last_checked_at: string;
+  last_checked_at: string | null;
   last_error_code: string | null;
 };
 

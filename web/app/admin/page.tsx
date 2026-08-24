@@ -195,7 +195,10 @@ export default async function AdminOverviewPage({
     0,
   );
 
-  const degraded = health.filter((row) => row.status !== "ok");
+  const degraded = health.filter((row) => row.status === "degraded");
+  const idle = health.filter(
+    (row) => row.status === "idle" || row.status === "stale",
+  );
   const margin = economics.gross_margin_pct;
   const contextCoverage =
     context && context.users > 0
@@ -224,12 +227,20 @@ export default async function AdminOverviewPage({
         <span className="flex items-center gap-1.5">
           <LiveDot tone={degraded.length ? "warn" : "ok"} />
           <span className={cn(MICRO, MUTED)}>
-            {degraded.length ? `${degraded.length} degraded` : "All systems ok"}
+            {degraded.length
+              ? `${degraded.length} degraded`
+              : idle.length
+                ? `${idle.length} idle — no traffic`
+                : "All systems ok"}
           </span>
         </span>
         {health.map((row) => {
           const tone: SignalTone =
-            row.status === "ok" ? "ok" : row.status === "stale" ? "idle" : "warn";
+            row.status === "ok"
+              ? "ok"
+              : row.status === "idle" || row.status === "stale"
+                ? "idle"
+                : "warn";
           return (
             <Tip
               key={row.component}
@@ -239,8 +250,8 @@ export default async function AdminOverviewPage({
                     {COMPONENT_LABEL[row.component] ?? row.component} · {row.provider}
                   </span>
                   <span className="block">
-                    {row.status === "stale"
-                      ? "No telemetry in the last 24 hours"
+                    {row.status === "idle" || row.status === "stale"
+                      ? "No activity in the last 24 hours"
                       : `${Number(row.success_rate).toFixed(1)}% success over 24h`}
                     {row.p95_latency_ms ? ` · p95 ${row.p95_latency_ms}ms` : ""}
                   </span>
