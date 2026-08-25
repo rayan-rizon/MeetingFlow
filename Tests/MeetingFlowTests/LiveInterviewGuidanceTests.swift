@@ -77,6 +77,39 @@ final class LiveInterviewGuidanceEngineTests: XCTestCase {
         XCTAssertEqual(snapshot.checklistItems.map(\.isCovered), [true, false])
     }
 
+    func testBehavioralAnswerCoverageUsesACompactFrameworkWithoutProviderWork() {
+        let snapshot = LiveInterviewGuidanceEngine.snapshot(
+            for: [turn(.interviewer, "Tell me about a time you resolved a team conflict.")],
+            candidateDraft: "On my team, I coordinated a discussion and reduced the support backlog by 30%."
+        )
+
+        XCTAssertEqual(snapshot.answerCoverage?.label, "ANSWER")
+        XCTAssertEqual(snapshot.answerCoverage?.items.map(\.text), ["Context", "Action", "Result"])
+        XCTAssertEqual(snapshot.answerCoverage?.items.map(\.isCovered), [true, true, true])
+        XCTAssertNil(snapshot.clarification)
+    }
+
+    func testAmbiguousSystemDesignQuestionSuggestsAnAssumptionBeforeSpeech() {
+        let snapshot = LiveInterviewGuidanceEngine.snapshot(for: [
+            turn(.interviewer, "Design a notification system.")
+        ])
+
+        XCTAssertEqual(snapshot.clarification?.kind, .stateAssumption)
+        XCTAssertEqual(snapshot.clarification?.prompt, "State scale before the design")
+    }
+
+    func testDeliveryCoachOnlyAppearsAfterEnoughSpeechAndPointsToMissingCoverage() {
+        let draft = """
+        I would begin with a versioned API so clients can evolve safely. For example, a mobile client can keep using v1 while the service introduces a small v2 endpoint. I would document the contract, validate requests at the boundary, keep response shapes predictable, and publish a migration window so teams can adopt the change without an outage.
+        """
+        let snapshot = LiveInterviewGuidanceEngine.snapshot(
+            for: [turn(.interviewer, "How would you explain an API design trade-off?")],
+            candidateDraft: draft
+        )
+
+        XCTAssertEqual(snapshot.delivery?.prompt, "Get to trade-off")
+    }
+
     private func turn(_ speaker: SpeakerLabel, _ text: String) -> ConversationTurn {
         ConversationTurn(
             speaker: speaker,

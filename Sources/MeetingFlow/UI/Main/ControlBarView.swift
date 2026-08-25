@@ -20,6 +20,7 @@ struct ControlBarView: View {
     @State private var isHoveringMinimize = false
     @State private var meetingStartedAt: Date?
     @State private var isStartingMeeting = false
+    @State private var showInterviewPreflight = false
     @AppStorage("isControlBarMinimized") private var isMinimized: Bool = false
 
     var body: some View {
@@ -251,6 +252,13 @@ struct ControlBarView: View {
                     .accessibilityLabel(isStartingMeeting ? "Starting meeting" : (sttService.isListening ? "Stop Meeting" : "Start Meeting"))
                     .accessibilityHint(sttService.isListening ? "Stops the current meeting session" : "Starts a new meeting session")
                     .transition(.opacity.combined(with: .scale(scale: 0.95)))
+                    .popover(isPresented: $showInterviewPreflight, arrowEdge: .bottom) {
+                        InterviewPreflightView(
+                            isPresented: $showInterviewPreflight,
+                            service: .shared,
+                            onStart: startMeeting
+                        )
+                    }
                 }
             }
             .animation(.spring(response: 0.35, dampingFraction: 0.82), value: authService.isLoading)
@@ -405,17 +413,24 @@ struct ControlBarView: View {
             appDelegate.finishMeeting()
             meetingStartedAt = nil
         } else {
-            isStartingMeeting = true
-            Task { @MainActor in
-                let started = await appDelegate.startAudioPipeline()
-                isStartingMeeting = false
-                guard started else { return }
+            showInterviewPreflight = true
+        }
+    }
 
-                meetingStartedAt = sttService.listeningStartedAt ?? Date()
-                // Dismiss any lingering report only after a real session starts.
-                MeetingReportService.shared.dismissReport()
-                NotificationCenter.default.post(name: .showTranscript, object: nil)
-            }
+    private func startMeeting() {
+        guard let appDelegate = NSApp.delegate as? AppDelegate else { return }
+        guard !isStartingMeeting, !sttService.isListening else { return }
+
+        isStartingMeeting = true
+        Task { @MainActor in
+            let started = await appDelegate.startAudioPipeline()
+            isStartingMeeting = false
+            guard started else { return }
+
+            meetingStartedAt = sttService.listeningStartedAt ?? Date()
+            // Dismiss any lingering report only after a real session starts.
+            MeetingReportService.shared.dismissReport()
+            NotificationCenter.default.post(name: .showTranscript, object: nil)
         }
     }
     

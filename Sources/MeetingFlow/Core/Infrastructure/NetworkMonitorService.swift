@@ -1,6 +1,13 @@
 import Foundation
 import Network
 
+public struct NetworkMonitorSnapshot: Equatable, Sendable {
+    public let isOnline: Bool
+    public let qualityTier: NetworkQualityTier
+    public let connectionType: String
+    public let lastLatencyMs: Int
+}
+
 /// Monitors network connectivity proactively and publishes state changes to the Event Bus.
 /// Phase 4: Enhanced with latency probing, quality tier classification, and connection type detection.
 public final class NetworkMonitorService: @unchecked Sendable {
@@ -15,6 +22,19 @@ public final class NetworkMonitorService: @unchecked Sendable {
     private(set) var qualityTier: NetworkQualityTier = .good
     private(set) var connectionType: String = "unknown"
     private(set) var lastLatencyMs: Int = 0
+
+    /// Returns a consistent point-in-time copy for UI diagnostics. Reads happen
+    /// on the monitor's serial queue so preflight never races a path update.
+    public func currentSnapshot() -> NetworkMonitorSnapshot {
+        queue.sync {
+            NetworkMonitorSnapshot(
+                isOnline: isOnline,
+                qualityTier: qualityTier,
+                connectionType: connectionType,
+                lastLatencyMs: lastLatencyMs
+            )
+        }
+    }
 
     // Latency probing
     private var latencyTimer: DispatchSourceTimer?

@@ -1,32 +1,100 @@
 name: CI
 
 on:
-  pull_request:
-  push:
-    branches: [main]
+  # Keep CI available for release/manual validation without spending minutes
+  # on every pull request or push while the project is pre-release.
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
-  macos-and-rust:
-    runs-on: macos-15
-    timeout-minutes: 35
+  changes:
+    name: Detect Changed Paths
+    runs-on: ubuntu-latest
+    outputs:
+      macos: ${{ steps.filter.outputs.macos }}
+      rust: ${{ steps.filter.outputs.rust }}
+      web: ${{ steps.filter.outputs.web }}
+      edge: ${{ steps.filter.outputs.edge }}
+      windows: ${{ steps.filter.outputs.windows }}
     steps:
       - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
         with:
-          submodules: recursive
+          filters: |
+            macos:
+              - 'Sources/**'
+              - 'Tests/**'
+              - 'Package.*'
+              - 'Makefile'
+              - 'shared/bindings/swift/**'
+              - '.github/workflows/ci.yml'
+            rust:
+              - 'shared/**'
+              - '.github/workflows/ci.yml'
+            web:
+              - 'web/**'
+              - '.github/workflows/ci.yml'
+            edge:
+              - 'supabase/**'
+              - '.github/workflows/ci.yml'
+            windows:
+              - 'windows/**'
+              - 'shared/**'
+              - '.github/workflows/ci.yml'
+
+  rust:
+    name: Rust Core Tests (Linux)
+    needs: changes
+    if: github.ref == 'refs/heads/main' || needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: shared -> target
       - name: Rust tests
         run: cargo test --manifest-path shared/Cargo.toml --locked
+
+  macos:
+    name: macOS & Swift Tests
+    needs: changes
+    if: github.ref == 'refs/heads/main' || needs.changes.outputs.macos == 'true'
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache Swift Package Manager
+        uses: actions/cache@v4
+        with:
+          path: |
+            .build/repositories
+            .build/checkouts
+            .build/artifacts
+          key: ${{ runner.os }}-spm-${{ hashFiles('Package.resolved') }}
+          restore-keys: |
+            ${{ runner.os }}-spm-
       - name: Swift deterministic tests
         run: make test-unit
-      - name: Swift release build
+      - name: Swift release build (main branch only)
+        if: github.ref == 'refs/heads/main'
         run: swift build -c release
 
   web:
+    name: Web App CI
+    needs: changes
+    if: github.ref == 'refs/heads/main' || needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: web
@@ -42,8 +110,11 @@ jobs:
       - run: npm run build
 
   edge-functions:
+    name: Supabase Edge Functions
+    needs: changes
+    if: github.ref == 'refs/heads/main' || needs.changes.outputs.edge == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: denoland/setup-deno@v2
@@ -52,18 +123,21 @@ jobs:
       - run: deno check supabase/functions/ai-proxy/index.ts
 
   windows:
+    name: Windows CI (.NET)
+    needs: changes
+    if: github.ref == 'refs/heads/main' || needs.changes.outputs.windows == 'true'
     runs-on: windows-2025
-    timeout-minutes: 35
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+          cache: true
       - name: Test shared Windows logic
         run: dotnet test windows/MeetingFlow.Tests/MeetingFlow.Tests.csproj --configuration Release
       - name: Build WinUI x64
         run: dotnet build windows/MeetingFlow.WinUI/MeetingFlow.WinUI.csproj --configuration Release --runtime win-x64
-      - name: Build WinUI arm64
+      - name: Build WinUI arm64 (main branch only)
+        if: github.ref == 'refs/heads/main'
         run: dotnet build windows/MeetingFlow.WinUI/MeetingFlow.WinUI.csproj --configuration Release --runtime win-arm64

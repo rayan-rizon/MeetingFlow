@@ -10,7 +10,7 @@ struct LiveInterviewGuidanceView: View {
     }
 
     var body: some View {
-        if !guidance.checklistItems.isEmpty || guidance.recovery != nil {
+        if !guidance.checklistItems.isEmpty || guidance.recovery != nil || guidance.answerCoverage != nil || guidance.clarification != nil || guidance.delivery != nil {
             VStack(alignment: .leading, spacing: 8) {
                 if let recovery = guidance.recovery {
                     HStack(spacing: 6) {
@@ -22,6 +22,28 @@ struct LiveInterviewGuidanceView: View {
                     .foregroundStyle(.brandOrange)
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel("Follow-up recovery: \(recovery.label)")
+                }
+
+                if let clarification = guidance.clarification {
+                    GuidanceCue(
+                        icon: clarification.kind == .clarify ? "questionmark.bubble.fill" : "arrowshape.turn.up.right.fill",
+                        label: clarification.kind == .clarify ? "CLARIFY FIRST" : "STATE ASSUMPTION",
+                        prompt: clarification.prompt,
+                        color: .brandOrange
+                    )
+                }
+
+                if let delivery = guidance.delivery {
+                    GuidanceCue(
+                        icon: "arrow.right.circle.fill",
+                        label: "ANSWER COACH",
+                        prompt: delivery.prompt,
+                        color: .statusSuccess
+                    )
+                }
+
+                if let coverage = guidance.answerCoverage {
+                    AnswerCoverageView(coverage: coverage)
                 }
 
                 if !guidance.checklistItems.isEmpty {
@@ -75,6 +97,64 @@ struct LiveInterviewGuidanceView: View {
         case .interruptedFollowUp: return "arrowshape.turn.up.right.fill"
         case .freshQuestion, .none: return "arrow.right"
         }
+    }
+}
+
+private struct GuidanceCue: View {
+    let icon: String
+    let label: String
+    let prompt: String
+    let color: Color
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon)
+                .font(.system(size: 10, weight: .semibold))
+            Text(label)
+                .font(.system(size: 9, weight: .bold, design: .rounded))
+                .tracking(0.7)
+            Text(prompt)
+                .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                .lineLimit(1)
+        }
+        .foregroundStyle(color)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(label): \(prompt)")
+    }
+}
+
+private struct AnswerCoverageView: View {
+    let coverage: AnswerCoverageState
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                Text(coverage.label)
+                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                    .tracking(0.9)
+                Spacer()
+                Text("\(coverage.completedCount)/\(coverage.items.count)")
+                    .font(.system(size: 9, weight: .semibold, design: .monospaced))
+            }
+            .foregroundStyle(.secondary.opacity(0.85))
+
+            FlowLayout(spacing: 5) {
+                ForEach(coverage.items) { item in
+                    Text(item.text)
+                        .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                        .foregroundStyle(item.isCovered ? .statusSuccess : .secondary)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(
+                            Capsule()
+                                .fill(item.isCovered ? Color.statusSuccess.opacity(0.12) : Color.primary.opacity(0.05))
+                        )
+                        .accessibilityLabel("\(item.text), \(item.isCovered ? "covered" : "not covered")")
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(coverage.label) answer coverage")
     }
 }
 

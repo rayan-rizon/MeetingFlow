@@ -11,9 +11,15 @@ extension ResponseQualityValidator {
         question: String,
         profile: UserProfile
     ) -> Bool {
-        let contextPercentages = percentageValues(in: profile.extraContext)
-        let contextMultipliers = multiplierValues(in: profile.extraContext)
-        let contextNumericFacts = numericFacts(in: profile.extraContext)
+        // A resume is just as authoritative as the profile's additional notes.
+        // Job descriptions describe the target role, not the candidate, so they
+        // must never become a source of personal claims.
+        let authoritativeContext = [profile.resumeText, profile.extraContext]
+            .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            .joined(separator: "\n")
+        let contextPercentages = percentageValues(in: authoritativeContext)
+        let contextMultipliers = multiplierValues(in: authoritativeContext)
+        let contextNumericFacts = numericFacts(in: authoritativeContext)
         guard !contextPercentages.isEmpty || !contextMultipliers.isEmpty || !contextNumericFacts.isEmpty else {
             return false
         }

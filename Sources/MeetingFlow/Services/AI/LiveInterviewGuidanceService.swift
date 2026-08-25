@@ -7,10 +7,16 @@ import MeetingFlowCore
 public struct LiveInterviewGuidanceSnapshot: Equatable {
     public let checklistItems: [QuestionChecklistItem]
     public let recovery: FollowUpRecoverySuggestion?
+    public let answerCoverage: AnswerCoverageState?
+    public let clarification: ClarificationGuidance?
+    public let delivery: AnswerDeliveryGuidance?
 
     public static let empty = LiveInterviewGuidanceSnapshot(
         checklistItems: [],
-        recovery: nil
+        recovery: nil,
+        answerCoverage: nil,
+        clarification: nil,
+        delivery: nil
     )
 }
 
@@ -40,10 +46,34 @@ public enum LiveInterviewGuidanceEngine {
                 items: baseChecklist,
                 candidateSpeech: candidateSpeech
             )
+        let questionCategory = currentQuestion.questionCategory == .unknown
+            ? QuestionClassifier.shared.classify(currentQuestion.text)
+            : currentQuestion.questionCategory
+        let answerCoverage = AnswerCoverageState(
+            question: currentQuestion.text,
+            category: questionCategory,
+            candidateSpeech: candidateSpeech
+        )
+        let clarification = ClarificationGuidance(
+            question: currentQuestion.text,
+            category: questionCategory,
+            candidateSpeech: candidateSpeech
+        )
+        let delivery = AnswerDeliveryGuidance(
+            category: questionCategory,
+            candidateSpeech: candidateSpeech,
+            coverage: answerCoverage
+        )
 
         let earlierTurns = history[..<currentQuestionIndex]
         guard let previousQuestionIndex = earlierTurns.lastIndex(where: { $0.speaker == .interviewer }) else {
-            return LiveInterviewGuidanceSnapshot(checklistItems: checklist, recovery: nil)
+            return LiveInterviewGuidanceSnapshot(
+                checklistItems: checklist,
+                recovery: nil,
+                answerCoverage: answerCoverage,
+                clarification: clarification,
+                delivery: delivery
+            )
         }
 
         let answerStart = history.index(after: previousQuestionIndex)
@@ -59,7 +89,10 @@ public enum LiveInterviewGuidanceEngine {
 
         return LiveInterviewGuidanceSnapshot(
             checklistItems: checklist,
-            recovery: suggestion.mode == .freshQuestion ? nil : suggestion
+            recovery: suggestion.mode == .freshQuestion ? nil : suggestion,
+            answerCoverage: answerCoverage,
+            clarification: clarification,
+            delivery: delivery
         )
     }
 }
@@ -73,6 +106,9 @@ public final class LiveInterviewGuidanceService: ObservableObject {
 
     public var checklistItems: [QuestionChecklistItem] { snapshot.checklistItems }
     public var recovery: FollowUpRecoverySuggestion? { snapshot.recovery }
+    public var answerCoverage: AnswerCoverageState? { snapshot.answerCoverage }
+    public var clarification: ClarificationGuidance? { snapshot.clarification }
+    public var delivery: AnswerDeliveryGuidance? { snapshot.delivery }
 
     private var historySubscription: AnyCancellable?
 

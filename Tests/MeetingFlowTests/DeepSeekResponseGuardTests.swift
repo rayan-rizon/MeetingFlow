@@ -74,4 +74,16 @@ final class DeepSeekResponseGuardTests: XCTestCase {
         ))
     }
 
+    func testResumeMetricIsAlsoAuthoritativeForClaimChecking() {
+        let profile = UserProfile(
+            resumeText: "Migrated the API gateway and reduced p95 latency by 34%."
+        )
+
+        XCTAssertTrue(ResponseQualityValidator.hasProfileFactConflict(
+            responseText: "That migration reduced p95 latency by 50%.",
+            question: "What was the measurable result?",
+            profile: profile
+        ))
+    }
+
 }
