@@ -48,11 +48,13 @@ async function verifyStripeSignature(
   try {
     const parts = signature.split(",");
     const tPart = parts.find((p) => p.startsWith("t="));
-    const v1Part = parts.find((p) => p.startsWith("v1="));
-    if (!tPart || !v1Part) return false;
+    const v1Signatures = parts
+      .filter((part) => part.startsWith("v1="))
+      .map((part) => part.slice(3))
+      .filter(Boolean);
+    if (!tPart || v1Signatures.length === 0) return false;
 
     const timestamp = tPart.slice(2);
-    const expectedSig = v1Part.slice(3);
 
     // Replay protection: reject events whose timestamp is outside the tolerance
     // window. Without this, a captured-but-valid webhook could be re-sent later
@@ -84,7 +86,10 @@ async function verifyStripeSignature(
       .map((b) => b.toString(16).padStart(2, "0"))
       .join("");
 
-    return timingSafeEqual(computed, expectedSig);
+    // Stripe can include more than one v1 signature while a signing secret is
+    // being rotated. A delivery is authentic when it matches any valid v1
+    // signature, not only the first value in the header.
+    return v1Signatures.some((expectedSig) => timingSafeEqual(computed, expectedSig));
   } catch {
     return false;
   }
@@ -539,6 +544,13 @@ Deno.serve(async (req: Request) => {
   if (!signature) {
     console.error("Missing stripe-signature header");
     return new Response("Missing stripe-signature", { status: 400 });
+  }
+
+  if (!stripeWebhookSecret) {
+    // Do not accept an unauthenticated webhook if deployment secrets drift.
+    // The detail stays in server logs; callers receive no configuration data.
+    console.error("STRIPE_WEBHOOK_SECRET is not configured");
+    return new Response("Webhook configuration error", { status: 503 });
   }
 
   let payload: string;
