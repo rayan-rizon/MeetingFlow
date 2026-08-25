@@ -39,6 +39,11 @@ public struct MobileSyncView: View {
                                     server.stop()
                                 }
                             }
+
+                        Text("Local network only. A new pairing link is generated each time you enable the companion.")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
 
                     if isCompanionEnabled {
@@ -65,6 +70,15 @@ public struct MobileSyncView: View {
                                 }
                                 .frame(width: 170, height: 170)
                                 .frame(maxWidth: .infinity)
+                                .accessibilityElement(children: .ignore)
+                                .accessibilityLabel("Phone companion QR code")
+                                .accessibilityHint("Scan this code on a trusted device connected to the same local network")
+
+                                Text("Scan only on a trusted Wi-Fi network. Turning off Phone Companion invalidates this link.")
+                                    .font(.system(size: 10.5, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                                    .multilineTextAlignment(.center)
+                                    .frame(maxWidth: 300)
 
                                 // Action Buttons
                                 HStack(spacing: 12) {
@@ -105,7 +119,7 @@ public struct MobileSyncView: View {
                                     Divider()
                                         .frame(height: 12)
 
-                                    Text(url.host.map { "LAN IP: \($0)" } ?? "Ready")
+                                        Text(url.host.map { "Local address: \($0)" } ?? "Ready")
                                         .font(.system(size: 11, weight: .medium, design: .monospaced))
                                         .foregroundStyle(.secondary)
                                 }
@@ -158,7 +172,7 @@ public struct MobileSyncView: View {
                     securityFeature(
                         icon: "eye.slash.fill",
                         title: "Zero Log Footprint",
-                        description: "Disappears instantly when you close the session."
+                        description: "Turning it off closes connections and clears the pairing credentials."
                     )
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

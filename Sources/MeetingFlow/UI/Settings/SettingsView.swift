@@ -45,18 +45,45 @@ struct SettingsView: View {
     var body: some View {
         NavigationSplitView {
             // Sidebar
-            List(SettingsTab.allCases, id: \.self, selection: $selectedTab) { tab in
-                Label(tab.displayName, systemImage: tab.icon)
-                    .font(.system(size: 14, weight: .medium))
-                    .tag(tab)
-                    .padding(.vertical, 4)
+            // `List(selection:)` can expose a selected row to Accessibility
+            // while dropping the actual mouse activation in a borderless
+            // NavigationSplitView hosted by an LSUIElement app. Keep the
+            // selection state explicit so click, keyboard, and VoiceOver all
+            // use the same action path.
+            ScrollView(.vertical) {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(SettingsTab.allCases, id: \.self) { tab in
+                        Button {
+                            selectedTab = tab
+                        } label: {
+                            Label(tab.displayName, systemImage: tab.icon)
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(tab == selectedTab ? .primary : .secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 8)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                        .fill(tab == selectedTab
+                                              ? Color.primary.opacity(0.14)
+                                              : Color.clear)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                        .contentShape(Rectangle())
+                        .accessibilityLabel(tab.displayName)
+                        .accessibilityValue(tab == selectedTab ? "Selected" : "Not selected")
+                        .accessibilityHint("Shows \(tab.displayName) settings")
+                    }
+                }
+                .padding(10)
             }
-            .listStyle(.sidebar)
+            .scrollIndicators(.visible)
             .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 260)
         } detail: {
             // Content
             ScrollViewReader { proxy in
-                ScrollView {
+                ScrollView(.vertical) {
                     // Invisible anchor pinned to the very top of the content.
                     // We scroll to this whenever the selected tab changes so each
                     // tab always opens at the top instead of inheriting the previous
@@ -72,18 +99,21 @@ struct SettingsView: View {
                 .onChange(of: selectedTab) { _, _ in
                     proxy.scrollTo(Self.scrollTopAnchor, anchor: .top)
                 }
+                .scrollIndicators(.visible)
                 .background(Color(nsColor: .windowBackgroundColor))
             }
             .navigationTitle("")
         }
-        .frame(minWidth: 700, idealWidth: 800, maxWidth: 1000,
-               minHeight: 500, idealHeight: 650, maxHeight: 900)
+        .frame(minWidth: 760, idealWidth: 860, maxWidth: 1100,
+               minHeight: 560, idealHeight: 740, maxHeight: 1000)
         .onReceive(NotificationCenter.default.publisher(for: .settingsTabChange)) { note in
             if let tabRaw = note.object as? String,
                let tab = SettingsTab(rawValue: tabRaw) {
-                withAnimation {
-                    selectedTab = tab
-                }
+                // Settings content is a replacement surface, not a stack of
+                // cards. An animated swap can briefly paint the previous tab
+                // over the new one when a deep link or rapid sidebar change
+                // arrives, so change the selection atomically.
+                selectedTab = tab
             }
         }
     }

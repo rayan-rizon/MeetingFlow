@@ -21,6 +21,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     private var audioCaptureService: AudioCaptureService?
     private var systemAudioService: SystemAudioCaptureService?
     private var systemAudioRestartTask: Task<Void, Never>?
+    private var systemAudioHealthTask: Task<Void, Never>?
     private var systemAudioRestartAttempt = 0
     private var settingsWindow: NSWindow?
     private var onboardingWindow: NSWindow?
@@ -72,6 +73,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         STTService.shared.stopListening()
         audioCaptureService?.stopCapture()
         systemAudioRestartTask?.cancel()
+        systemAudioHealthTask?.cancel()
         systemAudioService?.stopCapture()
         LocalWebServer.shared.stop()
     }
@@ -722,6 +724,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             AppLogger.audio.info("System audio capture already running")
             SystemAudioStatus.shared.setActive()
             STTService.shared.activateSystemAudioMode()
+            startSystemAudioHealthMonitoring(for: existingService)
             return
         }
 
@@ -748,8 +751,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             STTService.shared.activateSystemAudioMode()
             systemAudioRestartAttempt = 0
             systemAudioRestartTask = nil
+            startSystemAudioHealthMonitoring(for: service)
             AppLogger.audio.info("✅ System audio capture active — dual-source mode ON")
         } catch {
+            systemAudioHealthTask?.cancel()
+            systemAudioHealthTask = nil
             let errorMsg = error.localizedDescription
             AppLogger.logError(error, context: "SystemAudioCapture.start", logger: AppLogger.audio)
             systemAudioService = nil
@@ -808,9 +814,59 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     private func handleUnexpectedSystemAudioStop(_ error: Error) {
         guard systemAudioService?.isCapturing == false else { return }
 
+        systemAudioHealthTask?.cancel()
+        systemAudioHealthTask = nil
         systemAudioService = nil
+        SystemAudioStatus.shared.setDegraded("The speaker stream stopped unexpectedly")
         STTService.shared.deactivateSystemAudioMode()
+        STTService.shared.warningMessage = "⚠️ Speaker audio stopped. Meeting Flow is reconnecting."
         AppLogger.audio.warning("System audio interrupted; scheduling recovery: \(error.localizedDescription, privacy: .public)")
+        scheduleSystemAudioRecovery()
+    }
+
+    /// ScreenCaptureKit does not always call `didStopWithError` when its output
+    /// queue disappears. Poll the last decoded buffer instead of trusting only
+    /// the stream's `isCapturing` flag, then route the failure through the same
+    /// bounded recovery path used for explicit stream errors.
+    private func startSystemAudioHealthMonitoring(for service: SystemAudioCaptureService) {
+        systemAudioHealthTask?.cancel()
+        guard let startedAt = service.captureStartedAt else { return }
+
+        systemAudioHealthTask = Task { [weak self, weak service] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(2))
+                guard !Task.isCancelled,
+                      let self,
+                      let service,
+                      self.systemAudioService === service,
+                      service.isCapturing,
+                      STTService.shared.isListening else {
+                    return
+                }
+
+                if SystemAudioOutputHealth.requiresRecovery(
+                    lastOutputAt: service.lastAudioOutputAt,
+                    startedAt: startedAt,
+                    now: Date()
+                ) {
+                    self.handleStalledSystemAudioOutput(for: service)
+                    return
+                }
+            }
+        }
+    }
+
+    private func handleStalledSystemAudioOutput(for service: SystemAudioCaptureService) {
+        guard systemAudioService === service, service.isCapturing else { return }
+
+        systemAudioHealthTask?.cancel()
+        systemAudioHealthTask = nil
+        systemAudioService = nil
+        service.stopCapture()
+        SystemAudioStatus.shared.setDegraded()
+        STTService.shared.deactivateSystemAudioMode()
+        STTService.shared.warningMessage = "⚠️ Speaker audio paused. Meeting Flow is reconnecting."
+        AppLogger.audio.error("System audio output stalled while SCStream remained active; rebuilding capture")
         scheduleSystemAudioRecovery()
     }
 
@@ -847,6 +903,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     public func stopSystemAudioCapture() {
         systemAudioRestartTask?.cancel()
         systemAudioRestartTask = nil
+        systemAudioHealthTask?.cancel()
+        systemAudioHealthTask = nil
         systemAudioRestartAttempt = 0
         systemAudioService?.stopCapture()
         systemAudioService = nil
@@ -929,8 +987,16 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     public func showSettings(tabIdentifier: String? = nil) {
         if let existing = settingsWindow, existing.isVisible {
             UnifiedWindowController.shared.setInteractionEnabled(false)
+            // An LSUIElement app can order a window above another app without
+            // actually becoming active. Use a regular activation policy while
+            // Settings is open so sidebar rows, keyboard focus, and VoiceOver
+            // actions target Meeting Flow.
+            NSApp.setActivationPolicy(.regular)
             existing.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
+            existing.makeKey()
+            existing.orderFrontRegardless()
+            NSRunningApplication.current.activate(options: [])
             // Push tab change if window is already open
             if let tabIdentifier = tabIdentifier {
                 NotificationCenter.default.post(name: .settingsTabChange, object: tabIdentifier)
@@ -960,13 +1026,14 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         window.isMovable = true
         window.collectionBehavior = [.managed, .participatesInCycle]
         
-        // Set standard macOS minimum size
-        window.minSize = NSSize(width: 700, height: 500)
+        // Set a comfortable minimum so long settings sections do not feel
+        // trapped below the fold on the default frame.
+        window.minSize = NSSize(width: 760, height: 560)
 
         // Position at top middle of the main screen
         if let screen = NSScreen.main {
-            let width: CGFloat = 800
-            let height: CGFloat = 650
+            let width: CGFloat = 860
+            let height: CGFloat = 740
             let x = (screen.visibleFrame.width - width) / 2 + screen.visibleFrame.minX
             let y = screen.visibleFrame.maxY - height - 80 // 80pt margin from the top
             window.setFrame(NSRect(x: x, y: y, width: width, height: height), display: true)
@@ -974,7 +1041,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             window.center()
         }
 
-        // 1. Activate the application FIRST
+        // 1. Temporarily become a regular app before activation. An accessory
+        // app may render the window but remain non-frontmost, making visible
+        // Settings feel inert.
+        NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         
         // 2. Make the window key and front
@@ -982,7 +1052,14 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         
         // 3. Explicitly force key window status (fixes LSUIElement focus lag)
         window.makeKey()
-        
+        window.orderFrontRegardless()
+        // Re-activate after ordering the window. With an accessory app, the
+        // policy switch can complete between the first activation call and
+        // the window becoming key, leaving a visible but non-interactive
+        // Settings surface behind the previously active app.
+        NSApp.activate(ignoringOtherApps: true)
+        NSRunningApplication.current.activate(options: [])
+
         settingsWindow = window
 
         // Clear reference when settings window closes
@@ -994,6 +1071,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             MainActor.assumeIsolated {
                 self?.settingsWindow = nil
                 UnifiedWindowController.shared.setInteractionEnabled(true)
+                // Restore the menu-bar-only lifecycle once the supplementary
+                // window is gone.
+                NSApp.setActivationPolicy(.accessory)
             }
         }
     }

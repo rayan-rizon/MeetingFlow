@@ -59,6 +59,8 @@ struct WarningBannerView: View {
                 )
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(actionTitle ?? "Open settings")
+            .accessibilityHint(actionTitle == nil ? "Open settings to resolve this issue" : actionTitle!)
             .help(actionTitle == nil ? "Open Settings to resolve this issue" : actionTitle!)
 
             // Dismiss button

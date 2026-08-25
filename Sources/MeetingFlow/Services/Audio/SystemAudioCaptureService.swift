@@ -25,8 +25,21 @@ public final class SystemAudioCaptureService: NSObject, ObservableObject {
     private var stream: SCStream?
     private var streamOutput: SystemAudioStreamOutput?
     private var streamDelegate: SystemAudioStreamDelegate?
+    private let outputClock = SystemAudioOutputClock()
     private let audioAccumulator = AudioChunkAccumulator()
     private let onUnexpectedStop: @MainActor @Sendable (Error) -> Void
+
+    /// The time at which ScreenCaptureKit reported a successful start.
+    /// Used by the app-level health monitor to distinguish startup grace from
+    /// a stream that has gone quiet after working normally.
+    public private(set) var captureStartedAt: Date?
+
+    /// Last decoded audio buffer received from ScreenCaptureKit.
+    /// A stream can remain `isCapturing == true` while its output queue has
+    /// disappeared, so this is the signal the live UI can trust.
+    public var lastAudioOutputAt: Date? {
+        outputClock.lastOutputAt
+    }
 
     public override convenience init() {
         self.init(onUnexpectedStop: { _ in })
@@ -59,6 +72,9 @@ public final class SystemAudioCaptureService: NSObject, ObservableObject {
     public func startCapture() async throws {
         guard !isCapturing else { return }
 
+        captureStartedAt = nil
+        outputClock.reset()
+
         // 1. Check if we can get shareable content (this triggers the prompt if needed)
         let content: SCShareableContent
         do {
@@ -78,15 +94,13 @@ public final class SystemAudioCaptureService: NSObject, ObservableObject {
         }
         AppLogger.audio.info("📺 System audio: Using display \(display.displayID)")
 
-        // 3. Configure the stream — audio only, minimal video
+        // 3. Configure the stream — audio plus a tiny, discarded screen lane.
         let filter = SCContentFilter(display: display, excludingWindows: [])
         let config = SCStreamConfiguration()
         config.capturesAudio = true
         config.excludesCurrentProcessAudio = true
         config.sampleRate = Int(AppConfig.audioSampleRate) // 16kHz
         config.channelCount = 1
-
-        // Minimal video to save resources
         config.width = 2
         config.height = 2
         config.minimumFrameInterval = CMTime(value: 1, timescale: 1)
@@ -105,15 +119,27 @@ public final class SystemAudioCaptureService: NSObject, ObservableObject {
 
         // 5. Create output handler — accumulator handles threading
         let accumulator = self.audioAccumulator
-        let output = SystemAudioStreamOutput { samples in
-            accumulator.append(samples: samples)
-        }
+        let outputClock = self.outputClock
+        let output = SystemAudioStreamOutput(
+            onSamples: { samples in
+                accumulator.append(samples: samples)
+            },
+            onOutput: {
+                outputClock.markOutput()
+            }
+        )
         self.streamOutput = output
 
         let processingQueue = DispatchQueue(
             label: "com.interviewai.systemaudio.processing",
             qos: .userInitiated
         )
+        // On macOS 14, this configuration does not expose a capturesVideo
+        // switch. Register the same lightweight delegate for the 2×2 screen
+        // lane so ScreenCaptureKit has an output target instead of logging a
+        // missing remote video queue on every frame. The delegate discards
+        // screen samples immediately.
+        try stream.addStreamOutput(output, type: SCStreamOutputType.screen, sampleHandlerQueue: processingQueue)
         try stream.addStreamOutput(output, type: SCStreamOutputType.audio, sampleHandlerQueue: processingQueue)
 
         AppLogger.audio.info("🚀 System audio: Starting SCStream capture...")
@@ -127,6 +153,7 @@ public final class SystemAudioCaptureService: NSObject, ObservableObject {
 
         self.stream = stream
         isCapturing = true
+        captureStartedAt = Date()
         AppLogger.audio.info("✅ System audio capture STARTED successfully via ScreenCaptureKit")
     }
 
@@ -140,6 +167,7 @@ public final class SystemAudioCaptureService: NSObject, ObservableObject {
         streamOutput = nil
         streamDelegate = nil
         isCapturing = false
+        captureStartedAt = nil
         audioAccumulator.reset()
 
         Task {
@@ -159,9 +187,60 @@ public final class SystemAudioCaptureService: NSObject, ObservableObject {
         streamOutput = nil
         streamDelegate = nil
         isCapturing = false
+        captureStartedAt = nil
         audioAccumulator.reset()
         AppLogger.audio.error("❌ System audio capture stopped unexpectedly: \(error.localizedDescription, privacy: .public)")
         onUnexpectedStop(error)
+    }
+}
+
+/// Deterministic policy for detecting a ScreenCaptureKit stream whose output
+/// queue has stopped delivering decoded audio while the stream still reports
+/// itself as capturing.
+public enum SystemAudioOutputHealth {
+    /// Give ScreenCaptureKit a short window to create its output queue after a
+    /// successful `startCapture()` call.
+    public static let startupGracePeriod: TimeInterval = 6
+
+    /// Once output has been observed, this is the maximum acceptable silence
+    /// from the output queue before the stream should be rebuilt.
+    public static let stallTimeout: TimeInterval = 4
+
+    public static func requiresRecovery(
+        lastOutputAt: Date?,
+        startedAt: Date,
+        now: Date
+    ) -> Bool {
+        if let lastOutputAt {
+            return now.timeIntervalSince(lastOutputAt) >= stallTimeout
+        }
+        return now.timeIntervalSince(startedAt) >= startupGracePeriod
+    }
+}
+
+/// Thread-safe clock shared by the ScreenCaptureKit callback queue and the
+/// main-actor health monitor. It deliberately stores timestamps only; the UI
+/// never receives one task per audio buffer.
+private final class SystemAudioOutputClock: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: Date?
+
+    var lastOutputAt: Date? {
+        lock.lock()
+        defer { lock.unlock() }
+        return value
+    }
+
+    func reset() {
+        lock.lock()
+        value = nil
+        lock.unlock()
+    }
+
+    func markOutput(at date: Date = Date()) {
+        lock.lock()
+        value = date
+        lock.unlock()
     }
 }
 
@@ -235,10 +314,15 @@ private final class SystemAudioStreamDelegate: NSObject, SCStreamDelegate, @unch
 private final class SystemAudioStreamOutput: NSObject, SCStreamOutput, @unchecked Sendable {
 
     private let onSamples: @Sendable ([Float]) -> Void
+    private let onOutput: @Sendable () -> Void
     private var callbackCount = 0
 
-    init(onSamples: @escaping @Sendable ([Float]) -> Void) {
+    init(
+        onSamples: @escaping @Sendable ([Float]) -> Void,
+        onOutput: @escaping @Sendable () -> Void
+    ) {
         self.onSamples = onSamples
+        self.onOutput = onOutput
     }
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
@@ -264,6 +348,7 @@ private final class SystemAudioStreamOutput: NSObject, SCStreamOutput, @unchecke
         }
 
         guard let samples = decodeMonoSamples(from: sampleBuffer, format: format) else { return }
+        onOutput()
         emitNormalized(samples, sourceSampleRate: format.sampleRate)
     }
 

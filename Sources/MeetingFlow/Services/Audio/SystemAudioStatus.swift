@@ -31,6 +31,9 @@ public final class SystemAudioStatus: ObservableObject {
         case permissionRequired
         /// Capture failed for some other reason.
         case failed(String)
+        /// The stream is still alive but its output queue stopped delivering
+        /// decoded audio. The app is rebuilding it in the background.
+        case degraded(String)
     }
 
     @Published public private(set) var state: State = .idle
@@ -48,6 +51,7 @@ public final class SystemAudioStatus: ObservableObject {
         case .active:             return "Active"
         case .permissionRequired: return "Permission needed"
         case .failed:             return "Failed"
+        case .degraded:           return "Reconnecting…"
         }
     }
 
@@ -60,12 +64,14 @@ public final class SystemAudioStatus: ObservableObject {
             return "Meeting Flow needs Screen Recording permission to hear the other speaker. Grant access once, then start the meeting."
         case .failed(let reason):
             return "Speaker capture could not start: \(reason)"
+        case .degraded(let reason):
+            return "Speaker audio paused: \(reason). Meeting Flow is trying to reconnect."
         }
     }
 
     public var needsAttention: Bool {
         switch state {
-        case .permissionRequired, .failed: return true
+        case .permissionRequired, .failed, .degraded: return true
         default: return false
         }
     }
@@ -79,6 +85,9 @@ public final class SystemAudioStatus: ObservableObject {
     public func setIdle()      { state = .idle }
     public func setStarting()  { state = .starting }
     public func setActive()    { state = .active }
+    public func setDegraded(_ reason: String = "No audio output received recently") {
+        state = .degraded(reason)
+    }
 
     public func setFailure(_ error: Error) {
         if let appError = error as? AppError, case .audioPermissionDenied = appError {

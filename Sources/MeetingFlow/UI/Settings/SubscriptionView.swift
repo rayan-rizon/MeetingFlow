@@ -246,7 +246,7 @@ struct SubscriptionView: View {
                         }
                         .foregroundStyle(.secondary)
                     } else {
-                        Text("Default Starter Tier")
+                        Text(subscriptionStatusLine)
                             .font(.system(size: 10.5, weight: .medium))
                             .foregroundStyle(.secondary)
                     }
@@ -270,7 +270,7 @@ struct SubscriptionView: View {
                                 .foregroundStyle(.secondary)
                         }
 
-                        Text("Active Subscription")
+                        Text(subscriptionService.subscription == nil ? "Plan access" : "Active subscription")
                             .font(.system(size: 9.5, weight: .medium))
                             .foregroundColor(.statusSuccess)
                     }
@@ -402,6 +402,13 @@ struct SubscriptionView: View {
         case "unlimited": return "crown.fill"
         default: return "person.fill"
         }
+    }
+
+    private var subscriptionStatusLine: String {
+        if subscriptionService.isFreePlan {
+            return "Free access · no active subscription"
+        }
+        return "Plan access · billing details unavailable"
     }
 
     private var tierAccentColor: Color {
@@ -655,7 +662,7 @@ struct SubscriptionView: View {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.system(size: 10))
                         .foregroundColor(.statusSuccess)
-                    Text("Active Plan")
+                    Text("Current plan")
                         .font(.system(size: 10.5, weight: .semibold))
                         .foregroundColor(.secondary)
                     Spacer()
@@ -663,6 +670,8 @@ struct SubscriptionView: View {
                 .padding(.vertical, 5.5)
                 .background(Color.settingsInset)
                 .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("Current plan: \(plan.name)")
             } else {
                 Button(action: {
                     if auth.isAuthenticated {
@@ -679,7 +688,9 @@ struct SubscriptionView: View {
                                 .scaleEffect(0.6)
                             Text("Opening…")
                         } else {
-                            Text(auth.isAuthenticated ? (canUpgrade ? "Upgrade" : "Switch") : "Get Started")
+                            Text(auth.isAuthenticated
+                                 ? (canUpgrade ? "Upgrade" : (plan.sort_order < (subscriptionService.currentPlan?.sort_order ?? 0) ? "Downgrade" : "Change plan"))
+                                 : "Get Started")
                         }
                         Spacer()
                     }
@@ -692,6 +703,10 @@ struct SubscriptionView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(upgradingPlanId != nil)
+                .accessibilityLabel(auth.isAuthenticated
+                                    ? (canUpgrade ? "Upgrade to \(plan.name)" : (plan.sort_order < (subscriptionService.currentPlan?.sort_order ?? 0) ? "Downgrade to \(plan.name)" : "Change to \(plan.name)"))
+                                    : "Get started with \(plan.name)")
+                .accessibilityHint("Opens checkout for the \(plan.name) plan")
             }
         }
         .padding(11)

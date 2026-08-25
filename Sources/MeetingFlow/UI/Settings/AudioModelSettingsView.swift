@@ -480,7 +480,7 @@ public struct AudioModelSettingsView: View {
         switch systemAudioStatus.state {
         case .active:                     return .statusSuccess
         case .starting:                   return .brandOrange
-        case .permissionRequired, .failed: return .brandOrange
+        case .permissionRequired, .failed, .degraded: return .brandOrange
         case .idle:                       return enableSystemAudio ? .brandOrange : .secondary
         case .disabled:                   return .secondary
         }
@@ -488,7 +488,7 @@ public struct AudioModelSettingsView: View {
 
     private var systemAudioIconName: String {
         switch systemAudioStatus.state {
-        case .permissionRequired, .failed: return "speaker.slash.fill"
+        case .permissionRequired, .failed, .degraded: return "speaker.slash.fill"
         case .disabled:                    return "speaker.fill"
         default:                           return "speaker.wave.3.fill"
         }

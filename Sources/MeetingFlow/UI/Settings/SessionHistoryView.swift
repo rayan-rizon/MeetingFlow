@@ -180,6 +180,9 @@ private struct SessionDetailView: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(isDisabled)
+                    .accessibilityLabel(tab.rawValue)
+                    .accessibilityValue(selectedTab == tab ? "Selected" : (isDisabled ? "Unavailable" : "Available"))
+                    .accessibilityHint(isDisabled ? "No report is available for this session" : "Shows the session \(tab.rawValue.lowercased())")
                     .help(isDisabled ? "No report available for this session" : "")
                 }
                 Spacer()

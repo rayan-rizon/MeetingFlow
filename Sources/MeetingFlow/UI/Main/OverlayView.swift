@@ -603,19 +603,11 @@ struct OverlayView: View {
                     // "speaker capture off" read like a deliberate setting even when
                     // the start had actually failed. Say what went wrong and make it
                     // one click to fix.
-                    Button(action: {
-                        if SystemAudioStatus.requestScreenRecordingPermission() {
-                            SystemAudioStatus.shared.setIdle()
-                        } else {
-                            SystemAudioStatus.shared.setFailure(AppError.audioPermissionDenied)
-                        }
-                    }) {
+                    Button(action: retrySystemAudioCapture) {
                         HStack(spacing: 5) {
                             Image(systemName: "exclamationmark.triangle.fill")
                                 .font(.system(size: 10, weight: .semibold))
-                            Text(systemAudioStatus.state == .permissionRequired
-                                 ? "Speaker capture blocked — grant Screen Recording"
-                                 : "Speaker capture failed — click to fix")
+                            Text(speakerStatusMessage)
                                 .font(.system(size: 11, weight: .semibold, design: .rounded))
                             Image(systemName: "arrow.up.forward.square")
                                 .font(.system(size: 9, weight: .bold))
@@ -624,6 +616,10 @@ struct OverlayView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(systemAudioStatus.state == .permissionRequired
+                                        ? "Grant Screen Recording permission"
+                                        : "Retry speaker audio")
+                    .accessibilityHint("Restores interviewer audio capture")
                     .help("Grant Screen Recording access for speaker audio")
                 } else {
                     Image(systemName: "mic.fill")
@@ -656,6 +652,37 @@ struct OverlayView: View {
                     .transition(.opacity.combined(with: .scale))
                     .animation(.easeInOut(duration: 0.4), value: sttService.voiceDeliveryState)
             }
+        }
+    }
+
+    private func retrySystemAudioCapture() {
+        if systemAudioStatus.state == .permissionRequired {
+            if SystemAudioStatus.requestScreenRecordingPermission() {
+                SystemAudioStatus.shared.setIdle()
+            } else {
+                SystemAudioStatus.shared.setFailure(AppError.audioPermissionDenied)
+            }
+            return
+        }
+
+        guard STTService.shared.isListening else {
+            SystemAudioStatus.shared.setIdle()
+            return
+        }
+
+        Task { @MainActor in
+            await (NSApp.delegate as? AppDelegate)?.startSystemAudioCapture()
+        }
+    }
+
+    private var speakerStatusMessage: String {
+        switch systemAudioStatus.state {
+        case .permissionRequired:
+            return "Speaker capture blocked — grant Screen Recording"
+        case .degraded:
+            return "Speaker audio paused — reconnecting"
+        default:
+            return "Speaker capture failed — click to fix"
         }
     }
 

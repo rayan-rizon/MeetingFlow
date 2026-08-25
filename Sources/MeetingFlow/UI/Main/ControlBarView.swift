@@ -209,6 +209,8 @@ struct ControlBarView: View {
                     .buttonStyle(.plain)
                     .onHover { h in isHoveringSignIn = h }
                     .fixedSize(horizontal: true, vertical: false)
+                    .accessibilityLabel("Sign in")
+                    .accessibilityHint("Opens the Meeting Flow sign-in window")
                     .transition(.opacity.combined(with: .scale(scale: 0.95)))
                 } else {
                     // Start/Stop Meeting Button
@@ -442,6 +444,8 @@ struct ControlBarView: View {
     ) -> some View {
         ControlActionButton(title: title, icon: icon, action: action)
             .help(helpText)
+            .accessibilityLabel(title)
+            .accessibilityHint(helpText)
     }
 
     private var profileChipButton: some View {
@@ -654,6 +658,7 @@ struct ControlActionButton: View {
         }
         .buttonStyle(.plain)
         .meetingFlowCapsuleGlass()
+        .accessibilityLabel(title)
         .fixedSize(horizontal: true, vertical: false)
         .scaleEffect(isHovered ? 1.01 : 1.0)
         .animation(.easeOut(duration: 0.12), value: isHovered)
@@ -706,7 +711,8 @@ struct ControlBarProfilePopover: View {
                     }
                 }
             }
-            .frame(maxHeight: profileManager.profiles.count > 6 ? 260 : nil)
+            .frame(maxHeight: profileManager.profiles.count > 6 ? 240 : nil)
+            .scrollIndicators(.visible)
 
             if matchingProfiles.isEmpty {
                 Text("No matching profiles")
@@ -736,10 +742,12 @@ struct ControlBarProfilePopover: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Manage profiles in Settings")
+                .accessibilityHint("Opens the full profile settings")
             }
         }
         .padding(16)
-        .frame(width: 280)
+        .frame(width: 320)
         .background(
             ZStack {
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
@@ -770,6 +778,9 @@ struct ControlBarProfilePopover: View {
                     .frame(width: 16, alignment: .center)
                 Text(profile.profileName)
                     .font(.system(size: 13, weight: profile.id == profileManager.activeProfile.id ? .semibold : .medium))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: 235, alignment: .leading)
                 Spacer()
             }
             .padding(.horizontal, 10)
@@ -782,6 +793,9 @@ struct ControlBarProfilePopover: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(profile.profileName)
+        .accessibilityValue(profile.id == profileManager.activeProfile.id ? "Active profile" : "")
+        .accessibilityHint("Use this profile for live coaching")
     }
 }
 
@@ -830,13 +844,11 @@ struct ControlBarSettingsPopover: View {
                 // Surfaced here too so the user doesn't have to open full settings
                 // to learn that speaker capture silently failed.
                 if systemAudioStatus.needsAttention {
-                    Button(action: requestScreenRecordingAccess) {
+                    Button(action: resolveSystemAudioIssue) {
                         HStack(spacing: 6) {
                             Image(systemName: "exclamationmark.triangle.fill")
                                 .font(.system(size: 10))
-                            Text(systemAudioStatus.state == .permissionRequired
-                                 ? "Screen Recording permission needed"
-                                 : "Speaker capture failed")
+                            Text(speakerStatusActionLabel)
                                 .font(.system(size: 10, weight: .medium))
                                 .lineLimit(2)
                                 .multilineTextAlignment(.leading)
@@ -852,7 +864,11 @@ struct ControlBarSettingsPopover: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .help("Grant Screen Recording access for speaker audio")
+                    .accessibilityLabel(systemAudioStatus.state == .permissionRequired
+                                        ? "Grant Screen Recording permission"
+                                        : "Retry speaker audio")
+                    .accessibilityHint("Restores the interviewer audio capture")
+                    .help("Restore interviewer audio capture")
                 }
 
                 Toggle("Stealth Mode", isOn: $isStealthMode)
@@ -930,11 +946,34 @@ struct ControlBarSettingsPopover: View {
         SettingsActionRow(title: title, icon: icon, color: color, action: action)
     }
 
-    private func requestScreenRecordingAccess() {
-        if SystemAudioStatus.requestScreenRecordingPermission() {
+    private func resolveSystemAudioIssue() {
+        if systemAudioStatus.state == .permissionRequired {
+            if SystemAudioStatus.requestScreenRecordingPermission() {
+                SystemAudioStatus.shared.setIdle()
+            } else {
+                SystemAudioStatus.shared.setFailure(AppError.audioPermissionDenied)
+            }
+            return
+        }
+
+        guard STTService.shared.isListening else {
             SystemAudioStatus.shared.setIdle()
-        } else {
-            SystemAudioStatus.shared.setFailure(AppError.audioPermissionDenied)
+            return
+        }
+
+        Task { @MainActor in
+            await (NSApp.delegate as? AppDelegate)?.startSystemAudioCapture()
+        }
+    }
+
+    private var speakerStatusActionLabel: String {
+        switch systemAudioStatus.state {
+        case .permissionRequired:
+            return "Screen Recording permission needed"
+        case .degraded:
+            return "Reconnecting speaker audio…"
+        default:
+            return "Retry speaker capture"
         }
     }
 }
@@ -967,6 +1006,8 @@ struct SettingsActionRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityHint("Activates \(title.lowercased())")
         .onHover { h in
             isHovered = h
         }

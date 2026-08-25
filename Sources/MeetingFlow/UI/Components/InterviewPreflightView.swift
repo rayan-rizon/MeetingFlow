@@ -51,6 +51,8 @@ struct InterviewPreflightView: View {
                 .tint(.brandOrange)
                 .controlSize(.large)
                 .keyboardShortcut(.return, modifiers: [])
+                .accessibilityLabel("Start interview")
+                .accessibilityValue(service.snapshot.statusLabel)
                 .accessibilityHint("Starts audio capture using the settings shown above")
             }
         }
