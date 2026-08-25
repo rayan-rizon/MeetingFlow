@@ -162,7 +162,7 @@ public enum TranscriptionEngine: String, CaseIterable, Sendable {
         case .appleDictation:
             return "Built-in macOS dictation. Free and efficient; may miss technical terms."
         case .nova3:
-            return "Fast cloud transcription. Uses credits and sends audio for processing."
+            return "Live cloud transcription with revisable interim words. Uses credits and sends audio for processing."
         case .deepgramFlux:
             return "Live cloud transcription with the lowest delay. Uses credits and sends audio for processing."
         }
@@ -170,12 +170,11 @@ public enum TranscriptionEngine: String, CaseIterable, Sendable {
 
     /// Whether the engine detects end-of-turn itself.
     ///
-    /// The batch engines cannot: the app has to wait out its own VAD silence
-    /// hangover before it even sends the audio, which is the largest fixed delay
-    /// in the pipeline. A streaming engine reports the turn boundary directly,
-    /// so that wait disappears rather than being tuned down.
+    /// Batch engines cannot detect turn boundaries themselves. Streaming
+    /// Deepgram engines report the boundary directly, so the app can commit as
+    /// soon as the provider finalizes the utterance.
     public var detectsEndOfTurn: Bool {
-        self == .deepgramFlux
+        self == .deepgramFlux || self == .nova3
     }
 
     // MARK: - Cost and quality disclosure
@@ -199,7 +198,7 @@ public enum TranscriptionEngine: String, CaseIterable, Sendable {
         case .whisper, .appleDictation:
             return 0
         case .nova3:
-            return AppConfig.creditCostSTTPerMinute
+            return AppConfig.creditCostNovaStreamingPerLaneMinute
         case .deepgramFlux:
             return WhisperModelResolver.currentLanguageCode() == "en"
                 ? AppConfig.creditCostFluxPerLaneMinute
@@ -235,7 +234,7 @@ public enum TranscriptionEngine: String, CaseIterable, Sendable {
     public var latencyLabel: String {
         switch self {
         case .deepgramFlux:   return "Fastest — live"
-        case .nova3:          return "Moderate — phrase by phrase"
+        case .nova3:          return "Fast — live interim words"
         case .whisper:        return "Slower — depends on your Mac"
         case .appleDictation: return "Fast — live"
         }

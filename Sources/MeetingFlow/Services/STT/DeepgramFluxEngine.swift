@@ -2,20 +2,29 @@ import Foundation
 
 // MARK: - DeepgramFluxEngine
 
-/// Live transcription over Deepgram Flux through Meeting Flow's authenticated,
-/// metered relay. The desktop never receives or contacts the provider with a key.
+/// Live transcription over Deepgram Flux or Nova-3 through Meeting Flow's
+/// authenticated, metered relay. The desktop never receives or contacts the
+/// provider with a key.
 ///
-/// Flux differs from the Nova-3 batch path in the one way that matters here: it
-/// detects end-of-turn *inside* the model. The batch path has to wait for our own
-/// VAD to declare silence before it can even send the audio, and that hangover —
-/// not the network — was the largest single delay between a speaker finishing a
-/// question and an answer starting. Flux emits `EndOfTurn` on its own, and
-/// `EagerEndOfTurn` earlier still so a response can be started speculatively and
-/// withdrawn if the speaker turns out to be mid-thought (`TurnResumed`).
-///
-/// It also streams `Update` messages continuously, so the live caption no longer
-/// depends on a per-segment budget of billed batch requests.
+/// Both engines stream interim transcript updates while the speaker is talking
+/// and provider turn events when speech ends. Flux has eager/retracted turn
+/// events; Nova-3 uses revisable interim results plus final/speech-final results.
+/// This keeps live captions independent of the slower per-segment batch path.
 public actor DeepgramFluxEngine {
+
+    /// Flux and Nova-3 share the authenticated relay and ordered PCM transport,
+    /// but their provider message formats and turn semantics differ.
+    public enum StreamKind: Sendable, Equatable {
+        case flux
+        case nova3
+
+        fileprivate var logName: String {
+            switch self {
+            case .flux: return "Flux"
+            case .nova3: return "Nova-3"
+            }
+        }
+    }
 
     // MARK: - Events
 
@@ -55,12 +64,18 @@ public actor DeepgramFluxEngine {
     /// Microphone and system audio are separate speakers on separate sockets, so
     /// each needs its own connection and its own turn state. This is also what
     /// lets the app keep attributing speakers itself rather than paying for
-    /// diarization — Flux does not offer it.
+    /// provider diarization.
     public static let microphone = DeepgramFluxEngine(lane: "microphone")
     public static let systemAudio = DeepgramFluxEngine(lane: "system-audio")
+    public static let novaMicrophone = DeepgramFluxEngine(lane: "microphone", kind: .nova3)
+    public static let novaSystemAudio = DeepgramFluxEngine(lane: "system-audio", kind: .nova3)
 
     private let lane: String
-    private init(lane: String) { self.lane = lane }
+    private let kind: StreamKind
+    private init(lane: String, kind: StreamKind = .flux) {
+        self.lane = lane
+        self.kind = kind
+    }
 
     // MARK: - State
 
@@ -82,6 +97,7 @@ public actor DeepgramFluxEngine {
     private var receiveTask: Task<Void, Never>?
     private var silencePumpTask: Task<Void, Never>?
     private var onEvent: (@Sendable (Event) -> Void)?
+    private var novaFinalSegments: [String] = []
 
     /// True while this lane is deliberately closed to stop the meter during
     /// silence. Distinct from "disconnected", which means something failed.
@@ -198,8 +214,8 @@ public actor DeepgramFluxEngine {
         lastLanguageHint = languageHint
         isSuspended = false
 
-        guard let url = Self.relayURL(lane: lane, languageHint: languageHint) else {
-            throw AppError.transcriptionFailed(reason: "Could not build Deepgram Flux URL")
+        guard let url = Self.relayURL(kind: kind, lane: lane, languageHint: languageHint) else {
+            throw AppError.transcriptionFailed(reason: "Could not build Deepgram streaming URL")
         }
 
         var request = URLRequest(url: url)
@@ -214,19 +230,34 @@ public actor DeepgramFluxEngine {
         task.resume()
         startSilencePump()
 
-        AppLogger.stt.info("🔌 Flux connected (\(self.lane, privacy: .public), \(languageHint, privacy: .public))")
+        AppLogger.stt.info("🔌 Deepgram \(self.kind.logName, privacy: .public) connected (\(self.lane, privacy: .public), \(languageHint, privacy: .public))")
     }
 
     /// Only non-secret routing metadata belongs in the client URL. The model,
     /// thresholds, provider host, and provider key are fixed by the relay.
     nonisolated static func relayURL(lane: String, languageHint: String) -> URL? {
+        relayURL(kind: .flux, lane: lane, languageHint: languageHint)
+    }
+
+    nonisolated static func relayURL(kind: StreamKind, lane: String, languageHint: String) -> URL? {
         var components = URLComponents(url: SupabaseService.fluxRelayURL, resolvingAgainstBaseURL: false)
         components?.scheme = "wss"
         components?.queryItems = [
             URLQueryItem(name: "lane", value: lane == "system-audio" ? lane : "microphone"),
             URLQueryItem(name: "language", value: TranscriptLanguagePolicy.normalize(languageHint)),
         ]
+        if kind == .nova3 {
+            components?.queryItems?.append(URLQueryItem(name: "engine", value: "nova3"))
+        }
         return components?.url
+    }
+
+    nonisolated static func novaEngine(for source: AudioSource) -> DeepgramFluxEngine {
+        source == .microphone ? .novaMicrophone : .novaSystemAudio
+    }
+
+    nonisolated static func engine(for kind: StreamKind, source: AudioSource) -> DeepgramFluxEngine {
+        kind == .nova3 ? novaEngine(for: source) : (source == .microphone ? .microphone : .systemAudio)
     }
 
     /// Flux ships an English model and a multilingual one; everything else the
@@ -247,6 +278,25 @@ public actor DeepgramFluxEngine {
     /// The socket then never opens, which is why Flux transcribed nothing at all
     /// for an English meeting. It is not a soft failure the server ignores.
     nonisolated static func queryItems(languageHint: String) -> [URLQueryItem] {
+        queryItems(kind: .flux, languageHint: languageHint)
+    }
+
+    nonisolated static func queryItems(kind: StreamKind, languageHint: String) -> [URLQueryItem] {
+        if kind == .nova3 {
+            return [
+                URLQueryItem(name: "model", value: "nova-3"),
+                URLQueryItem(name: "encoding", value: "linear16"),
+                URLQueryItem(name: "sample_rate", value: String(Int(AppConfig.audioSampleRate))),
+                URLQueryItem(name: "language", value: TranscriptLanguagePolicy.normalize(languageHint)),
+                URLQueryItem(name: "interim_results", value: "true"),
+                URLQueryItem(name: "endpointing", value: "300"),
+                URLQueryItem(name: "utterance_end_ms", value: "1000"),
+                URLQueryItem(name: "punctuate", value: "true"),
+                URLQueryItem(name: "smart_format", value: "true"),
+                URLQueryItem(name: "vad_events", value: "true"),
+            ]
+        }
+
         let model = model(for: languageHint)
         var items = [
             URLQueryItem(name: "model", value: model),
@@ -277,6 +327,7 @@ public actor DeepgramFluxEngine {
         isConnected = false
         isSuspended = false
         preRoll.clear()
+        novaFinalSegments.removeAll()
     }
 
     // MARK: - Idle suspension
@@ -316,8 +367,8 @@ public actor DeepgramFluxEngine {
         while true {
             attempt += 1
             do {
-                guard let url = Self.relayURL(lane: lane, languageHint: lastLanguageHint) else {
-                    throw AppError.transcriptionFailed(reason: "Could not build Deepgram Flux URL")
+                guard let url = Self.relayURL(kind: kind, lane: lane, languageHint: lastLanguageHint) else {
+                    throw AppError.transcriptionFailed(reason: "Could not build Deepgram streaming URL")
                 }
                 var request = URLRequest(url: url)
                 request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
@@ -471,8 +522,50 @@ public actor DeepgramFluxEngine {
         @unknown default: return
         }
 
-        guard let event = Self.parse(data) else { return }
-        onEvent?(event)
+        if kind == .nova3 {
+            handleNova(data)
+        } else if let event = Self.parse(data) {
+            onEvent?(event)
+        }
+    }
+
+    /// Nova's `is_final` frames are stable segments, while `speech_final`
+    /// marks the end of the utterance. Keep the stable segments in the engine
+    /// so a long sentence is committed as one turn instead of only its last
+    /// 300ms result.
+    private func handleNova(_ data: Data) {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let type = json["type"] as? String else { return }
+
+        switch type {
+        case "Connected":
+            onEvent?(.connected(json["source"] as? String == "relay" ? .relay : .provider))
+        case "Metadata":
+            onEvent?(.connected(.provider))
+        case "SpeechStarted":
+            novaFinalSegments.removeAll()
+            onEvent?(.turnStarted)
+        case "Results":
+            let text = Self.novaTranscript(from: json)
+            guard !text.isEmpty else { return }
+            let isFinal = json["is_final"] as? Bool == true
+            let speechFinal = json["speech_final"] as? Bool == true
+            if isFinal { novaFinalSegments.append(text) }
+            let assembled = (novaFinalSegments + (isFinal ? [] : [text])).joined(separator: " ")
+            if speechFinal {
+                onEvent?(.turnEnded(text: assembled, confidence: Self.novaConfidence(from: json)))
+                novaFinalSegments.removeAll()
+            } else {
+                onEvent?(.draft(assembled))
+            }
+        case "UtteranceEnd":
+            let text = novaFinalSegments.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { return }
+            onEvent?(.turnEnded(text: text, confidence: 0.95))
+            novaFinalSegments.removeAll()
+        default:
+            break
+        }
     }
 
     // MARK: - Parsing
@@ -514,6 +607,56 @@ public actor DeepgramFluxEngine {
         default:
             return nil
         }
+    }
+
+    /// Stateless Nova parser used as the protocol seam in tests. The actor's
+    /// live handler additionally assembles multiple stable result segments.
+    nonisolated static func parseNova(_ data: Data) -> Event? {
+        guard
+            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let type = json["type"] as? String
+        else { return nil }
+
+        switch type {
+        case "Connected":
+            return .connected(json["source"] as? String == "relay" ? .relay : .provider)
+        case "Metadata":
+            return .connected(.provider)
+        case "SpeechStarted":
+            return .turnStarted
+        case "Results":
+            let text = novaTranscript(from: json)
+            guard !text.isEmpty else { return nil }
+            if json["speech_final"] as? Bool == true {
+                return .turnEnded(text: text, confidence: novaConfidence(from: json))
+            }
+            return .draft(text)
+        default:
+            return nil
+        }
+    }
+
+    nonisolated private static func novaTranscript(from json: [String: Any]) -> String {
+        guard
+            let channel = json["channel"] as? [String: Any],
+            let alternatives = channel["alternatives"] as? [[String: Any]],
+            let transcript = alternatives.first?["transcript"] as? String
+        else { return "" }
+        return transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    nonisolated private static func novaConfidence(from json: [String: Any]) -> Float {
+        guard
+            let channel = json["channel"] as? [String: Any],
+            let alternatives = channel["alternatives"] as? [[String: Any]],
+            let alternative = alternatives.first
+        else { return 0.95 }
+
+        if let words = alternative["words"] as? [[String: Any]], !words.isEmpty {
+            let values = words.compactMap { $0["confidence"] as? Double }
+            if !values.isEmpty { return Float(values.reduce(0, +) / Double(values.count)) }
+        }
+        return Float(alternative["confidence"] as? Double ?? 0.95)
     }
 
     /// Flux puts the turn's text on the frame itself, with the word list as the

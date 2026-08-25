@@ -184,6 +184,9 @@ public enum AppConfig {
     /// Buffered credits per 60s of OpenRouter Nova-3 audio. The server remains
     /// authoritative; this is only the optimistic usage shown before refresh.
     public static let creditCostSTTPerMinute: Double = 5.44
+    /// Buffered credits per 60 seconds of one direct Deepgram Nova-3 stream.
+    /// Nova streaming is metered separately from the legacy batch path.
+    public static let creditCostNovaStreamingPerLaneMinute: Double = 5.76
     /// Buffered credits per 60 seconds of ONE live Flux lane, English model.
     /// The multilingual model is 1.2× this.
     public static let creditCostFluxPerLaneMinute: Double = 7.8

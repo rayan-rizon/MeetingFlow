@@ -30,6 +30,19 @@ final class UsageCostModelTests: XCTestCase {
         XCTAssertEqual(AppConfig.creditCostSTTPerMinute, 0.0043 * 1.055 * 1.20 / 0.001, accuracy: 0.02)
     }
 
+    func testNovaStreamingRateMatchesTheDirectDeepgramLease() {
+        XCTAssertEqual(
+            AppConfig.creditCostNovaStreamingPerLaneMinute,
+            0.0048 * 1.20 / 0.001,
+            accuracy: 0.001
+        )
+        XCTAssertEqual(
+            TranscriptionEngine.nova3.creditsPerLaneMinute,
+            AppConfig.creditCostNovaStreamingPerLaneMinute,
+            accuracy: 0.001
+        )
+    }
+
     func testFluxLaneRatesMatchTheServerLeaseTable() {
         // These must track `start_flux_usage_lease`, which is what actually
         // bills. A drift here shows the user a number they are not charged.

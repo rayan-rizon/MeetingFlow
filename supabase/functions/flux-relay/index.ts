@@ -2,9 +2,9 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { BoundedAudioFrameBuffer } from "./frame-buffer.ts";
 
-// Authenticated, metered WebSocket relay for Deepgram Flux. The permanent
-// provider key stays inside this function; clients can neither extract it nor
-// use it to open unmetered sockets outside the app.
+// Authenticated, metered WebSocket relay for Deepgram streaming STT. Flux and
+// Nova-3 use different provider protocols, but both stay behind this relay so
+// the permanent provider key and usage lease never reach the desktop client.
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -22,15 +22,27 @@ function json(body: unknown, status: number): Response {
   });
 }
 
-function deepgramURL(model: string, language: string): string {
-  const url = new URL("wss://api.deepgram.com/v2/listen");
+function deepgramURL(engine: "flux" | "nova3", model: string, language: string): string {
+  const url = new URL(engine === "nova3"
+    ? "wss://api.deepgram.com/v1/listen"
+    : "wss://api.deepgram.com/v2/listen");
   url.searchParams.set("model", model);
   url.searchParams.set("encoding", "linear16");
   url.searchParams.set("sample_rate", "16000");
-  url.searchParams.set("eot_threshold", "0.7");
-  url.searchParams.set("eager_eot_threshold", "0.5");
-  url.searchParams.set("eot_timeout_ms", "1800");
-  if (model === "flux-general-multi") url.searchParams.set("language_hint", language);
+  if (engine === "nova3") {
+    url.searchParams.set("language", language);
+    url.searchParams.set("interim_results", "true");
+    url.searchParams.set("endpointing", "300");
+    url.searchParams.set("utterance_end_ms", "1000");
+    url.searchParams.set("punctuate", "true");
+    url.searchParams.set("smart_format", "true");
+    url.searchParams.set("vad_events", "true");
+  } else {
+    url.searchParams.set("eot_threshold", "0.7");
+    url.searchParams.set("eager_eot_threshold", "0.5");
+    url.searchParams.set("eot_timeout_ms", "1800");
+    if (model === "flux-general-multi") url.searchParams.set("language_hint", language);
+  }
   return url.toString();
 }
 
@@ -52,11 +64,14 @@ Deno.serve(async (request) => {
   if (userError || !userData.user) return json({ error: "Invalid session" }, 401);
 
   const input = new URL(request.url);
+  const engine = input.searchParams.get("engine") === "nova3" ? "nova3" : "flux";
   const lane = input.searchParams.get("lane") === "system-audio" ? "system-audio" : "microphone";
   const language = (input.searchParams.get("language") || "en").toLowerCase().slice(0, 8);
-  const model = language === "en" || language.startsWith("en-")
-    ? "flux-general-en"
-    : "flux-general-multi";
+  const model = engine === "nova3"
+    ? "nova-3"
+    : language === "en" || language.startsWith("en-")
+      ? "flux-general-en"
+      : "flux-general-multi";
 
   const startedAt = Date.now();
   let finalizationPromise: Promise<void> | null = null;
@@ -78,7 +93,7 @@ Deno.serve(async (request) => {
   const finalize = (): Promise<void> => {
     if (finalizationPromise || !leaseId) return finalizationPromise ?? Promise.resolve();
     finalizationPromise = (async () => {
-      const { error } = await supabase.rpc("finalize_flux_usage_lease", {
+      const { error } = await supabase.rpc("finalize_deepgram_stream_usage_lease", {
         p_user_id: userData.user.id,
         p_lease_id: leaseId,
       });
@@ -164,7 +179,7 @@ Deno.serve(async (request) => {
 
   const startProvider = async () => {
     try {
-      const { data: leaseRows, error: leaseError } = await supabase.rpc("start_flux_usage_lease", {
+      const { data: leaseRows, error: leaseError } = await supabase.rpc("start_deepgram_stream_usage_lease", {
         p_user_id: userData.user.id,
         p_model: model,
         p_lane_count: 1,
@@ -178,7 +193,7 @@ Deno.serve(async (request) => {
         const reason = leaseError.code === "P0002" || /not verified/i.test(leaseError.message ?? "")
           ? "Confirm your email address to start live transcription."
           : leaseError.message?.includes("already active")
-            ? "This audio lane is already active"
+            ? `This ${engine === "nova3" ? "Nova-3" : "Flux"} lane is already active`
             : "Usage reservation failed";
         closeRelay(1013, reason);
         return;
@@ -193,7 +208,7 @@ Deno.serve(async (request) => {
         return;
       }
 
-      upstream = new WebSocket(deepgramURL(model, language), ["token", deepgramApiKey]);
+      upstream = new WebSocket(deepgramURL(engine, model, language), ["token", deepgramApiKey]);
     } catch (error) {
       console.error("Flux provider startup failed:", error);
       closeRelay(1011, "Transcription provider could not be initialized");
@@ -215,7 +230,7 @@ Deno.serve(async (request) => {
       }
       try {
         const frame = JSON.parse(event.data);
-        if (frame?.type === "Connected") void recordHealth("ok");
+      if (frame?.type === "Connected" || frame?.type === "Metadata") void recordHealth("ok");
       } catch {
         // Frame validity is enforced by the desktop parser; telemetry only needs
         // the provider's explicit Connected event.

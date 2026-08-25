@@ -105,11 +105,12 @@ final class DeepgramFluxTests: XCTestCase {
         XCTAssertEqual(DeepgramFluxEngine.model(for: "bn"), "flux-general-multi")
     }
 
-    /// Only a streaming engine reports its own turn boundaries; the batch ones
-    /// depend on the local VAD hangover, which is the delay Flux removes.
+    /// Streaming Deepgram engines report their own turn boundaries; the batch
+    /// engines depend on the local VAD hangover.
     func testOnlyFluxDetectsEndOfTurn() {
         XCTAssertTrue(TranscriptionEngine.deepgramFlux.detectsEndOfTurn)
-        for engine in [TranscriptionEngine.whisper, .appleDictation, .nova3] {
+        XCTAssertTrue(TranscriptionEngine.nova3.detectsEndOfTurn)
+        for engine in [TranscriptionEngine.whisper, .appleDictation] {
             XCTAssertFalse(engine.detectsEndOfTurn, "\(engine.rawValue) has no turn detection")
         }
     }
@@ -228,5 +229,47 @@ final class DeepgramFluxTests: XCTestCase {
     func testFluxUsesProviderRecommendedEightyMillisecondFrames() {
         XCTAssertEqual(DeepgramFluxEngine.recommendedFrameSampleCount, 1_280)
         XCTAssertEqual(DeepgramFluxEngine.silenceFrameDuration, 0.08, accuracy: 0.001)
+    }
+
+    // MARK: - Nova-3 streaming contract
+
+    func testNovaRelayUsesTheAuthenticatedRelayAndStreamingConfiguration() throws {
+        let url = try XCTUnwrap(
+            DeepgramFluxEngine.relayURL(kind: .nova3, lane: "microphone", languageHint: "en")
+        )
+        XCTAssertEqual(url.scheme, "wss")
+        XCTAssertEqual(url.host, "rapewbvtyyscdjrmpqxc.supabase.co")
+        XCTAssertEqual(url.path, "/functions/v1/flux-relay")
+        XCTAssertTrue(url.query?.contains("engine=nova3") == true)
+        XCTAssertFalse(url.absoluteString.contains("deepgram.com"))
+        XCTAssertFalse(url.query?.contains("key") == true)
+
+        let items = DeepgramFluxEngine.queryItems(kind: .nova3, languageHint: "en-US")
+        XCTAssertEqual(items.first(where: { $0.name == "model" })?.value, "nova-3")
+        XCTAssertEqual(items.first(where: { $0.name == "interim_results" })?.value, "true")
+        XCTAssertEqual(items.first(where: { $0.name == "endpointing" })?.value, "300")
+        XCTAssertEqual(items.first(where: { $0.name == "utterance_end_ms" })?.value, "1000")
+        XCTAssertEqual(items.first(where: { $0.name == "language" })?.value, "en")
+    }
+
+    func testNovaInterimResultsBecomeRevisableDrafts() {
+        let result = #"{"type":"Results","is_final":false,"speech_final":false,"channel":{"alternatives":[{"transcript":"Tell me about","confidence":0.98}]}}"#
+        XCTAssertEqual(DeepgramFluxEngine.parseNova(Data(result.utf8)), .draft("Tell me about"))
+    }
+
+    func testNovaSpeechFinalResultBecomesACommittedTurn() {
+        let result = #"{"type":"Results","is_final":true,"speech_final":true,"channel":{"alternatives":[{"transcript":"Tell me about your experience","confidence":0.96}]}}"#
+        guard case .turnEnded(let text, let confidence)? = DeepgramFluxEngine.parseNova(Data(result.utf8)) else {
+            return XCTFail("Expected Nova speech-final result")
+        }
+        XCTAssertEqual(text, "Tell me about your experience")
+        XCTAssertEqual(Double(confidence), 0.96, accuracy: 0.0001)
+    }
+
+    func testNovaProviderMetadataIsAReadinessSignal() {
+        XCTAssertEqual(
+            DeepgramFluxEngine.parseNova(Data(#"{"type":"Metadata","request_id":"nova"}"#.utf8)),
+            .connected(.provider)
+        )
     }
 }

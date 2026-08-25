@@ -214,6 +214,7 @@ public final class STTService: ObservableObject {
     /// failure — the pipeline then behaves exactly as it does for Nova-3, so a
     /// server without `DEEPGRAM_API_KEY` degrades instead of going silent.
     private var isFluxConnected = false
+    private var activeStreamingKind: DeepgramFluxEngine.StreamKind = .flux
     private var connectedFluxSources = Set<AudioSource>()
     private var requiredFluxSources = Set<AudioSource>()
     private var isFluxShutdownInProgress = false
@@ -529,12 +530,13 @@ public final class STTService: ObservableObject {
             lastSpeechEndTime = Date()
 
         case .nova3:
-            // Nova owns the finals. The live caption is drafted on-device so it
-            // can appear within a few hundred milliseconds and keep revising,
-            // instead of arriving in two billed lumps per speech segment.
-            // Do not warm local Whisper merely because a cloud service is chosen.
-            await prepareAppleSpeechLanes(announce: false)
-            refreshLocalDraftLaneAvailability()
+            // Nova-3 now owns the live WebSocket transcript. Keep the Apple
+            // lane ready as a bounded fallback if relay admission fails.
+            await connectStreamingLanes(kind: .nova3)
+            if !isFluxConnected {
+                await prepareAppleSpeechLanes(announce: false)
+                refreshLocalDraftLaneAvailability()
+            }
             lastSpeechEndTime = Date()
 
         case .deepgramFlux:
@@ -546,6 +548,10 @@ public final class STTService: ObservableObject {
     // MARK: - Deepgram Flux
 
     private func connectFluxLanes() async {
+        await connectStreamingLanes(kind: .flux)
+    }
+
+    private func connectStreamingLanes(kind: DeepgramFluxEngine.StreamKind) async {
         let languageHint = WhisperModelResolver.currentLanguageCode()
         let sources: [AudioSource] = isSystemAudioServiceRunning
             ? [.microphone, .systemAudio]
@@ -553,6 +559,7 @@ public final class STTService: ObservableObject {
         requiredFluxSources = Set(sources)
         connectedFluxSources.removeAll()
         isFluxConnected = false
+        activeStreamingKind = kind
         isFluxShutdownInProgress = false
         // A rebuilt lane set starts unsuspended; the idle audit re-suspends any
         // lane that is still quiet within one threshold.
@@ -566,7 +573,7 @@ public final class STTService: ObservableObject {
             let accessToken = try await SupabaseService.shared.getAccessToken()
             await installFluxHandlers(for: sources)
             for source in sources {
-                try await Self.fluxEngine(for: source).connect(
+                try await DeepgramFluxEngine.engine(for: kind, source: source).connect(
                     accessToken: accessToken,
                     languageHint: languageHint
                 )
@@ -578,7 +585,7 @@ public final class STTService: ObservableObject {
             // expired key) still routed all audio into a dead socket while
             // disabling the batch fallback — silence, with no error raised. The
             // `Connected` frame flips the flag instead.
-            AppLogger.stt.info("⚡ Deepgram Flux connecting (\(languageHint, privacy: .public))…")
+            AppLogger.stt.info("⚡ Deepgram \(kind == .nova3 ? "Nova-3" : "Flux", privacy: .public) connecting (\(languageHint, privacy: .public))…")
 
             // Prepare the batch path's draft lane too: it stays in charge until
             // the socket confirms, and takes over again if it ever drops.
@@ -588,7 +595,7 @@ public final class STTService: ObservableObject {
             isFluxConnected = false
             connectedFluxSources.removeAll()
             disconnectFluxLanes()
-            AppLogger.stt.error("⚡ Flux unavailable, falling back to batch Nova-3: \(error.localizedDescription, privacy: .public)")
+            AppLogger.stt.error("⚡ Deepgram \(kind == .nova3 ? "Nova-3" : "Flux", privacy: .public) unavailable, falling back to batch transcription: \(error.localizedDescription, privacy: .public)")
             warningMessage = "Live streaming transcription is unavailable; using the slower batch engine for this meeting."
             // The batch path still needs its on-device draft lane resolved.
             await prepareAppleSpeechLanes(announce: false)
@@ -597,7 +604,7 @@ public final class STTService: ObservableObject {
 
     private func installFluxHandlers(for sources: [AudioSource]) async {
         for source in sources {
-            let engine = Self.fluxEngine(for: source)
+            let engine = Self.streamingEngine(for: source, kind: activeStreamingKind)
             await engine.setOnEvent { @Sendable [weak self] event in
                 Task { @MainActor in
                     self?.handleFluxEvent(event, source: source)
@@ -608,6 +615,13 @@ public final class STTService: ObservableObject {
 
     nonisolated static func fluxEngine(for source: AudioSource) -> DeepgramFluxEngine {
         source == .microphone ? .microphone : .systemAudio
+    }
+
+    nonisolated static func streamingEngine(
+        for source: AudioSource,
+        kind: DeepgramFluxEngine.StreamKind
+    ) -> DeepgramFluxEngine {
+        DeepgramFluxEngine.engine(for: kind, source: source)
     }
 
     private func handleFluxEvent(_ event: DeepgramFluxEngine.Event, source: AudioSource) {
@@ -625,12 +639,22 @@ public final class STTService: ObservableObject {
             scheduleFluxLeaseRenewal()
             startFluxIdleAudit()
             Task { await SubscriptionService.shared.refresh() }
+            if activeStreamingKind == .nova3 {
+                // Nova owns the live row once the relay is ready. An Apple
+                // fallback session may have been opened during admission, so
+                // close it before its callback can overwrite Nova's interim.
+                endLocalDraftSession(source: .microphone)
+                endLocalDraftSession(source: .systemAudio)
+                setPartialTranscript("", for: .microphone)
+                setPartialTranscript("", for: .systemAudio)
+                refreshLocalDraftLaneAvailability()
+            }
             // Chunks captured while connecting went down the VAD path and are
             // orphaned — no Flux frame covers them.
             micPipeline.flushSpeech()
             systemPipeline.flushSpeech()
             let readySource = readiness == .relay ? "relay" : "provider"
-            AppLogger.stt.info("⚡ Flux socket live via \(readySource, privacy: .public) — streaming turns")
+            AppLogger.stt.info("⚡ Deepgram \(self.activeStreamingKind == .nova3 ? "Nova-3" : "Flux", privacy: .public) socket live via \(readySource, privacy: .public) — streaming turns")
 
         case .disconnected(let reason):
             // A dead socket must never keep swallowing audio with the batch
@@ -640,7 +664,7 @@ public final class STTService: ObservableObject {
             guard requiredFluxSources.contains(source), !isFluxShutdownInProgress else { return }
             connectedFluxSources.remove(source)
             isFluxConnected = false
-            AppLogger.stt.error("⚡ Flux socket lost — reverting to batch transcription: \(reason, privacy: .public)")
+            AppLogger.stt.error("⚡ Deepgram \(self.activeStreamingKind == .nova3 ? "Nova-3" : "Flux", privacy: .public) socket lost — reverting to batch transcription: \(reason, privacy: .public)")
             warningMessage = "Live streaming transcription dropped; using the slower batch engine."
             disconnectFluxLanes()
             Task { [weak self] in
@@ -766,7 +790,7 @@ public final class STTService: ObservableObject {
 
             suspendedFluxSources.insert(source)
             fluxSuspendStartedAt[source] = now
-            let engine = Self.fluxEngine(for: source)
+            let engine = Self.streamingEngine(for: source, kind: activeStreamingKind)
             Task { await engine.suspend() }
         }
     }
@@ -788,7 +812,7 @@ public final class STTService: ObservableObject {
 
         Task { [weak self] in
             guard let self else { return }
-            let engine = Self.fluxEngine(for: source)
+            let engine = Self.streamingEngine(for: source, kind: activeStreamingKind)
             do {
                 let token = try await SupabaseService.shared.getAccessToken()
                 try await engine.resume(accessToken: token)
@@ -820,7 +844,8 @@ public final class STTService: ObservableObject {
             // during the brief handoff.
             try? await Task.sleep(for: .seconds(90))
             guard !Task.isCancelled, let self, self.isListening,
-                  self.currentTranscriptionEngine() == .deepgramFlux else { return }
+                  self.currentTranscriptionEngine() == .deepgramFlux ||
+                  self.currentTranscriptionEngine() == .nova3 else { return }
             self.disconnectFluxLanes(cancelRenewal: false, reconnectAfter: true)
         }
     }
@@ -849,7 +874,7 @@ public final class STTService: ObservableObject {
         requiredFluxSources.removeAll()
         Task {
             for source in sources {
-                let engine = Self.fluxEngine(for: source)
+                let engine = Self.streamingEngine(for: source, kind: activeStreamingKind)
                 await engine.setOnEvent(nil)
                 await engine.disconnect()
             }
@@ -948,18 +973,17 @@ public final class STTService: ObservableObject {
         await installApplePartialCallback(on: .systemAudio, source: .systemAudio)
     }
 
-    /// Nova's live caption is drafted on-device rather than polled from the
-    /// selected cloud/local engine on a fixed cadence — see
-    /// `AppleSpeechEngine.beginStreamingSegment()` for why the cadence-based
-    /// approach was the slow path.
+    /// Nova's live caption is drafted on-device only until the authenticated
+    /// relay confirms readiness. Once Nova is live, its revisable interim
+    /// result is the sole source for the row.
     private var usesLocalDraftLane: Bool {
-        currentTranscriptionEngine() == .nova3 && isLocalDraftLaneAvailable
+        currentTranscriptionEngine() == .nova3 && isLocalDraftLaneAvailable && !isFluxConnected
     }
 
-    /// Flux owns segmentation end to end: it decides when a turn starts and ends,
-    /// so the local VAD hangover, the streaming-partial budget and the
-    /// post-final continuation window are all bypassed for it.
-    private var usesFluxStreaming: Bool {
+    /// A connected Deepgram stream owns segmentation end to end: it decides when
+    /// a turn starts and ends, so the local VAD hangover and batch path are
+    /// bypassed for both Flux and Nova-3.
+    private var usesStreamingTurnDetection: Bool {
         currentTranscriptionEngine().detectsEndOfTurn && isFluxConnected
     }
 
@@ -1032,7 +1056,7 @@ public final class STTService: ObservableObject {
             return
         }
 
-        if usesFluxStreaming {
+        if usesStreamingTurnDetection {
             // Drive idle-lane suspension from the local VAD, which observes
             // every chunk whether or not the socket is open. Speech onset on a
             // suspended lane reopens it; the chunk still goes to `send` below,
@@ -1049,7 +1073,10 @@ public final class STTService: ObservableObject {
             // Synchronous and ordered — see `DeepgramFluxEngine.send`. Wrapping
             // this in `Task {}` let consecutive frames race each other to the
             // socket.
-            Self.fluxEngine(for: source).send(chunk.samples)
+            Self.streamingEngine(
+                for: source,
+                kind: activeStreamingKind
+            ).send(chunk.samples)
 
             if decision.isSpeech {
                 // Speaker attribution compares how loud this lane was against the
