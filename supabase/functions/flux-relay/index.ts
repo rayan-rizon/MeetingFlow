@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { BoundedAudioFrameBuffer } from "./frame-buffer.ts";
 
 // Authenticated, metered WebSocket relay for Deepgram Flux. The permanent
 // provider key stays inside this function; clients can neither extract it nor
@@ -57,69 +58,11 @@ Deno.serve(async (request) => {
     ? "flux-general-en"
     : "flux-general-multi";
 
-  const { data: leaseRows, error: leaseError } = await supabase.rpc("start_flux_usage_lease", {
-    p_user_id: userData.user.id,
-    p_model: model,
-    p_lane_count: 1,
-    p_lane: lane,
-  });
-  const lease = leaseRows?.[0];
-  if (leaseError) {
-    // Verification is enforced inside the reservation the lease takes out, so
-    // it surfaces here as well as on the AI proxy. Keep it distinguishable —
-    // "confirm your email" and "you're out of credits" need different UI.
-    if (leaseError.code === "P0002" || /not verified/i.test(leaseError.message ?? "")) {
-      return json({
-        error: "Confirm your email address to start live transcription.",
-        verification_required: true,
-      }, 403);
-    }
-    const conflict = leaseError.message?.includes("already active");
-    return json({
-      error: conflict ? "This audio lane is already active" : "Usage reservation failed",
-      // A lane resuming from idle suspension can briefly race its own
-      // finalization. Tell the client this is worth retrying rather than a
-      // reason to fall back to the batch engine.
-      retryable: conflict,
-    }, conflict ? 409 : 503);
-  }
-  if (!lease?.allowed || !lease?.lease_id) {
-    return json({
-      error: "Usage limit exceeded",
-      upgrade_required: true,
-      credits_used: lease?.credits_used ?? 0,
-      credits_limit: lease?.credit_limit ?? 0,
-    }, 429);
-  }
-
   const startedAt = Date.now();
   let finalizationPromise: Promise<void> | null = null;
   let healthRecorded = false;
-
-  const finalize = (): Promise<void> => {
-    if (finalizationPromise) return finalizationPromise;
-    finalizationPromise = (async () => {
-      const { error } = await supabase.rpc("finalize_flux_usage_lease", {
-        p_user_id: userData.user.id,
-        p_lease_id: lease.lease_id,
-      });
-      if (error) console.error("Flux lease finalization failed:", error.message);
-    })();
-    return finalizationPromise;
-  };
-
-  // Construct the provider socket before accepting the client upgrade. If the
-  // runtime rejects a provider URL/protocol, return a normal debuggable HTTP
-  // response instead of turning an already-created 101 response into an opaque
-  // gateway 502.
-  let upstream: WebSocket;
-  try {
-    upstream = new WebSocket(deepgramURL(model, language), ["token", deepgramApiKey]);
-  } catch (error) {
-    console.error("Flux upstream initialization failed:", error);
-    await finalize();
-    return json({ error: "Transcription provider could not be initialized" }, 502);
-  }
+  let leaseId: string | null = null;
+  let upstream: WebSocket | null = null;
 
   let client: WebSocket;
   let response: Response;
@@ -129,10 +72,26 @@ Deno.serve(async (request) => {
     response = upgraded.response;
   } catch (error) {
     console.error("Flux client upgrade failed:", error);
-    upstream.close(1011, "Client upgrade failed");
-    await finalize();
     return json({ error: "WebSocket upgrade failed" }, 400);
   }
+
+  const finalize = (): Promise<void> => {
+    if (finalizationPromise || !leaseId) return finalizationPromise ?? Promise.resolve();
+    finalizationPromise = (async () => {
+      const { error } = await supabase.rpc("finalize_flux_usage_lease", {
+        p_user_id: userData.user.id,
+        p_lease_id: leaseId,
+      });
+      if (error) console.error("Flux lease finalization failed:", error.message);
+    })();
+    return finalizationPromise;
+  };
+
+  const pendingAudio = new BoundedAudioFrameBuffer(MAX_BUFFERED_BYTES);
+  const closeRelay = (code: number, reason: string) => {
+    if (client.readyState < WebSocket.CLOSING) client.close(code, reason);
+    if (upstream && upstream.readyState < WebSocket.CLOSING) upstream.close(code, reason);
+  };
 
   const recordHealth = async (status: "ok" | "error", errorCode?: string) => {
     if (healthRecorded && status === "ok") return;
@@ -149,64 +108,136 @@ Deno.serve(async (request) => {
   };
 
   const lifetime = setTimeout(() => {
-    client.close(1000, "Session renewal required");
-    upstream.close(1000, "Session renewal required");
+    closeRelay(1000, "Session renewal required");
   }, MAX_SESSION_MS);
 
-  client.onmessage = async (event) => {
-    if (upstream.readyState !== WebSocket.OPEN) return;
-    const bytes = event.data instanceof ArrayBuffer
-      ? event.data.byteLength
+  // The relay is ready to receive audio as soon as the authenticated client
+  // upgrade completes. Provider admission and the metered lease continue in
+  // the background, while `pendingAudio` preserves the first words instead of
+  // silently dropping them during the provider handshake.
+  client.onopen = () => {
+    client.send(JSON.stringify({ type: "Connected", source: "relay" }));
+  };
+
+  const handleClientFrame = async (event: MessageEvent) => {
+    const frame = event.data instanceof ArrayBuffer
+      ? event.data
       : event.data instanceof Blob
-        ? event.data.size
-        : -1;
-    if (bytes < 1 || bytes > MAX_AUDIO_FRAME_BYTES || upstream.bufferedAmount > MAX_BUFFERED_BYTES) {
-      client.close(1008, "Invalid or excessive audio frame");
-      upstream.close(1008, "Invalid or excessive audio frame");
+        ? await event.data.arrayBuffer()
+        : null;
+    const bytes = frame?.byteLength ?? -1;
+    if (!frame || bytes < 1 || bytes > MAX_AUDIO_FRAME_BYTES) {
+      closeRelay(1008, "Invalid or excessive audio frame");
       return;
     }
-    upstream.send(event.data instanceof Blob ? await event.data.arrayBuffer() : event.data);
+
+    if (!upstream || upstream.readyState === WebSocket.CONNECTING) {
+      if (!pendingAudio.enqueue(frame)) closeRelay(1009, "Provider startup buffer exceeded");
+      return;
+    }
+    if (upstream.readyState !== WebSocket.OPEN || upstream.bufferedAmount > MAX_BUFFERED_BYTES) {
+      closeRelay(1011, "Transcription provider unavailable");
+      return;
+    }
+    upstream.send(frame);
+  };
+
+  // WebSocket messages can arrive while a Blob is being converted. Serialize
+  // the small handler chain so the first frames cannot be reordered.
+  let clientFrameChain = Promise.resolve();
+  client.onmessage = (event) => {
+    clientFrameChain = clientFrameChain
+      .then(() => handleClientFrame(event))
+      .catch((error) => {
+        console.error("Flux client frame handling failed:", error);
+        closeRelay(1011, "Invalid client frame");
+      });
   };
   client.onclose = () => {
     clearTimeout(lifetime);
-    if (upstream.readyState < WebSocket.CLOSING) upstream.close(1000, "Client closed");
+    if (upstream && upstream.readyState < WebSocket.CLOSING) upstream.close(1000, "Client closed");
     void finalize();
   };
   client.onerror = () => {
-    if (upstream.readyState < WebSocket.CLOSING) upstream.close(1011, "Client error");
+    if (upstream && upstream.readyState < WebSocket.CLOSING) upstream.close(1011, "Client error");
   };
 
-  upstream.onmessage = (event) => {
-    if (client.readyState !== WebSocket.OPEN) return;
-    if (typeof event.data !== "string" || event.data.length > 1_000_000 || client.bufferedAmount > MAX_BUFFERED_BYTES) {
-      client.close(1011, "Invalid provider frame");
-      upstream.close(1011, "Invalid provider frame");
+  const startProvider = async () => {
+    try {
+      const { data: leaseRows, error: leaseError } = await supabase.rpc("start_flux_usage_lease", {
+        p_user_id: userData.user.id,
+        p_model: model,
+        p_lane_count: 1,
+        p_lane: lane,
+      });
+      const lease = leaseRows?.[0];
+      if (leaseError) {
+        // Verification is enforced inside the reservation the lease takes out,
+        // so an already-upgraded client receives a clean close rather than a
+        // delayed HTTP response that makes the first connection look hung.
+        const reason = leaseError.code === "P0002" || /not verified/i.test(leaseError.message ?? "")
+          ? "Confirm your email address to start live transcription."
+          : leaseError.message?.includes("already active")
+            ? "This audio lane is already active"
+            : "Usage reservation failed";
+        closeRelay(1013, reason);
+        return;
+      }
+      if (!lease?.allowed || !lease?.lease_id) {
+        closeRelay(1013, "Usage limit exceeded");
+        return;
+      }
+      leaseId = lease.lease_id;
+      if (client.readyState >= WebSocket.CLOSING) {
+        await finalize();
+        return;
+      }
+
+      upstream = new WebSocket(deepgramURL(model, language), ["token", deepgramApiKey]);
+    } catch (error) {
+      console.error("Flux provider startup failed:", error);
+      closeRelay(1011, "Transcription provider could not be initialized");
+      await finalize();
       return;
     }
-    try {
-      const frame = JSON.parse(event.data);
-      if (frame?.type === "Connected") void recordHealth("ok");
-    } catch {
-      // Frame validity is enforced by the desktop parser; telemetry only needs
-      // the provider's explicit Connected event.
-    }
-    client.send(event.data);
+
+    upstream.onopen = () => {
+      for (const frame of pendingAudio.drain()) {
+        if (upstream?.readyState !== WebSocket.OPEN) break;
+        upstream.send(frame);
+      }
+    };
+    upstream.onmessage = (event) => {
+      if (client.readyState !== WebSocket.OPEN) return;
+      if (typeof event.data !== "string" || event.data.length > 1_000_000 || client.bufferedAmount > MAX_BUFFERED_BYTES) {
+        closeRelay(1011, "Invalid provider frame");
+        return;
+      }
+      try {
+        const frame = JSON.parse(event.data);
+        if (frame?.type === "Connected") void recordHealth("ok");
+      } catch {
+        // Frame validity is enforced by the desktop parser; telemetry only needs
+        // the provider's explicit Connected event.
+      }
+      client.send(event.data);
+    };
+    upstream.onerror = () => {
+      void recordHealth("error", "UPSTREAM_SOCKET_ERROR");
+      closeRelay(1011, "Transcription provider unavailable");
+    };
+    upstream.onclose = () => {
+      if (!healthRecorded) void recordHealth("error", "UPSTREAM_CLOSED_BEFORE_READY");
+      clearTimeout(lifetime);
+      if (client.readyState === WebSocket.OPEN) client.close(1012, "Transcription stream ended");
+      void finalize();
+    };
   };
-  upstream.onerror = () => {
-    void recordHealth("error", "UPSTREAM_SOCKET_ERROR");
-    if (client.readyState === WebSocket.OPEN) client.close(1011, "Transcription provider unavailable");
-  };
-  upstream.onclose = () => {
-    if (!healthRecorded) void recordHealth("error", "UPSTREAM_CLOSED_BEFORE_READY");
-    clearTimeout(lifetime);
-    if (client.readyState === WebSocket.OPEN) client.close(1012, "Transcription stream ended");
-    void finalize();
-  };
+  void startProvider();
 
   const closed = new Promise<void>((resolve) => {
     const complete = () => resolve();
     client.addEventListener("close", complete, { once: true });
-    upstream.addEventListener("close", complete, { once: true });
   });
   // A close event is not guaranteed when an intermediary disappears. Always
   // settle the waitUntil task shortly after the enforced socket lifetime so a
@@ -219,7 +250,7 @@ Deno.serve(async (request) => {
     clearTimeout(lifetime);
     if (hardStop !== undefined) clearTimeout(hardStop);
     if (client.readyState < WebSocket.CLOSING) client.close(1000, "Relay lifecycle ended");
-    if (upstream.readyState < WebSocket.CLOSING) upstream.close(1000, "Relay lifecycle ended");
+    if (upstream && upstream.readyState < WebSocket.CLOSING) upstream.close(1000, "Relay lifecycle ended");
     await finalize();
   });
   (globalThis as any).EdgeRuntime?.waitUntil?.(lifecycle);

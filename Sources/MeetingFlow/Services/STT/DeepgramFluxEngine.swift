@@ -20,12 +20,21 @@ public actor DeepgramFluxEngine {
     // MARK: - Events
 
     public enum Event: Sendable, Equatable {
-        /// Deepgram accepted the upgrade and the socket is live. This is the only
-        /// trustworthy readiness signal: `URLSessionWebSocketTask.resume()`
-        /// returns immediately whether or not the handshake will succeed, so a
-        /// rejected request (bad parameter, bad key) looked identical to a
-        /// working one until audio silently went nowhere.
-        case connected
+        public enum ConnectionReadiness: Sendable, Equatable {
+            /// The Meeting Flow relay accepted the client and has a bounded
+            /// first-audio queue. This is the latency-critical ready state.
+            case relay
+            /// Upstream Deepgram admission completed. Kept for telemetry and
+            /// compatibility with relays that predate the relay-ready frame.
+            case provider
+        }
+
+        /// The authenticated relay accepted the client and can buffer audio.
+        /// The relay emits this before the outbound Deepgram socket is ready so
+        /// the first word is not lost during provider admission. A provider
+        /// failure still arrives as `disconnected`, and the relay drains its
+        /// bounded queue only after the upstream socket opens.
+        case connected(ConnectionReadiness)
         /// The socket closed or failed. Callers must fall back to a batch engine.
         case disconnected(reason: String)
         /// The speaker started a new turn.
@@ -201,8 +210,8 @@ public actor DeepgramFluxEngine {
         socketBox.set(task)
         // Not "connected" yet — only the `Connected` frame proves that.
         isConnected = true
-        task.resume()
         listen(on: task)
+        task.resume()
         startSilencePump()
 
         AppLogger.stt.info("🔌 Flux connected (\(self.lane, privacy: .public), \(languageHint, privacy: .public))")
@@ -318,8 +327,8 @@ public actor DeepgramFluxEngine {
                 socketBox.set(task)
                 isConnected = true
                 isSuspended = false
-                task.resume()
                 listen(on: task)
+                task.resume()
                 startSilencePump()
 
                 // Everything captured while the lane was closed, in order,
@@ -482,7 +491,9 @@ public actor DeepgramFluxEngine {
         // of frames, so the socket connected, streamed, and produced nothing.
         // Other `type` values (`Connected`, errors, keepalives) carry no
         // transcript and are ignored here.
-        if type == "Connected" { return .connected }
+        if type == "Connected" {
+            return .connected(json["source"] as? String == "relay" ? .relay : .provider)
+        }
         guard type == "TurnInfo", let event = json["event"] as? String else { return nil }
 
         switch event {

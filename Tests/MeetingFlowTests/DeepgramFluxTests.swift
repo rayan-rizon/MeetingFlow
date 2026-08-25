@@ -161,7 +161,14 @@ final class DeepgramFluxTests: XCTestCase {
     func testConnectedFrameIsSurfacedAsAReadinessSignal() {
         XCTAssertEqual(
             event(#"{"type":"Connected","request_id":"019ff42a","sequence_id":0}"#),
-            .connected
+            .connected(.provider)
+        )
+    }
+
+    func testRelayConnectedFrameIsSurfacedBeforeProviderMetadataArrives() {
+        XCTAssertEqual(
+            event(#"{"type":"Connected","source":"relay"}"#),
+            .connected(.relay)
         )
     }
 

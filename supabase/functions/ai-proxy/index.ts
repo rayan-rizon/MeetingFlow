@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createModeratedOpenRouterSSEStream } from "./openrouter-stream.ts";
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -918,50 +919,6 @@ async function fetchOpenRouter(model: string, options: GeminiRequestOptions): Pr
   };
 }
 
-function compatibleOpenRouterSSE(raw: string): {
-  body: string;
-  text: string;
-  tokenCounts: TokenCounts;
-  hasProviderError: boolean;
-} {
-  let body = "";
-  let text = "";
-  let tokensIn = 0;
-  let tokensOut = 0;
-  let sawDone = false;
-  let hasProviderError = false;
-
-  for (const line of raw.split(/\r?\n/)) {
-    if (!line.startsWith("data:")) continue;
-    const payloadText = line.slice("data:".length).trim();
-    if (!payloadText) continue;
-    if (payloadText === "[DONE]") {
-      sawDone = true;
-      body += "data: [DONE]\n\n";
-      continue;
-    }
-
-    try {
-      const parsed = JSON.parse(payloadText);
-      if (parsed?.error) {
-        hasProviderError = true;
-        continue;
-      }
-      text += openRouterResponseText(parsed);
-      if (parsed?.usage) {
-        tokensIn = parsed.usage.prompt_tokens ?? tokensIn;
-        tokensOut = parsed.usage.completion_tokens ?? tokensOut;
-      }
-      body += `data: ${JSON.stringify(toGeminiCompatibleOpenRouterPayload(parsed))}\n\n`;
-    } catch {
-      // Ignore malformed provider keepalive chunks, matching the old adapter.
-    }
-  }
-
-  if (!sawDone) body += "data: [DONE]\n\n";
-  return { body, text, tokenCounts: { tokensIn, tokensOut }, hasProviderError };
-}
-
 async function proxyOpenRouterStream(model: string, options: GeminiRequestOptions): Promise<{
   response: Response;
   tokenCounts: Promise<TokenCounts>;
@@ -974,36 +931,36 @@ async function proxyOpenRouterStream(model: string, options: GeminiRequestOption
     headers: { "Authorization": `Bearer ${openRouterApiKey}`, "Content-Type": "application/json" },
     body: JSON.stringify(openRouterRequestBody(model, options, true)),
   });
-  if (!upstream.body) throw new Error("OpenRouter returned empty response body");
-  // Buffer the provider stream so generated content is not exposed before
-  // the independent moderation pass completes. The API remains SSE-shaped
-  // for the client, but moderation is now an intentional latency tradeoff.
-  const raw = await upstream.text();
   if (!upstream.ok) {
     return {
       response: jsonResponse({ error: "OpenRouter request failed" }, upstream.status),
       tokenCounts: Promise.resolve({ tokensIn: 0, tokensOut: 0 }),
     };
   }
+  if (!upstream.body) throw new Error("OpenRouter returned empty response body");
 
-  const compatible = compatibleOpenRouterSSE(raw);
-  if (compatible.hasProviderError) {
-    return {
-      response: jsonResponse({ error: "OpenRouter returned an error" }, 502),
-      tokenCounts: Promise.resolve({ tokensIn: 0, tokensOut: 0 }),
-    };
-  }
-  const safetyError = await moderateOpenRouterText(compatible.text, 502);
-  if (safetyError) {
-    return { response: safetyError, tokenCounts: Promise.resolve({ tokensIn: 0, tokensOut: 0 }) };
-  }
+  // Screen bounded, sentence-sized output segments before releasing them. This
+  // retains independent output moderation without holding every DeepSeek token
+  // until the whole answer has completed.
+  const adapted = createModeratedOpenRouterSSEStream(upstream.body, {
+    moderate: async (text) => {
+      const safetyError = await moderateOpenRouterText(text, 502);
+      if (!safetyError) return null;
+      return new Error("OpenRouter output blocked by safety policy");
+    },
+  });
 
   return {
-    response: new Response(compatible.body, {
+    response: new Response(adapted.stream, {
       status: 200,
-      headers: { ...corsHeaders, "Content-Type": "text/event-stream", "Cache-Control": "no-cache" },
+      headers: {
+        ...corsHeaders,
+        "Content-Type": "text/event-stream",
+        "Cache-Control": "no-cache",
+        "Connection": "keep-alive",
+      },
     }),
-    tokenCounts: Promise.resolve(compatible.tokenCounts),
+    tokenCounts: adapted.tokenCounts,
   };
 }
 

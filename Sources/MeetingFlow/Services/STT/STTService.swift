@@ -614,9 +614,10 @@ public final class STTService: ObservableObject {
         let turn = turnAssembly(for: source)
 
         switch event {
-        case .connected:
-            // Deepgram accepted the upgrade. Only now is it safe to route audio
-            // away from the batch path.
+        case .connected(let readiness):
+            // The authenticated relay accepted the upgrade and buffers audio
+            // while Deepgram finishes opening upstream. It is now safe to route
+            // audio away from the batch path without clipping the first word.
             guard requiredFluxSources.contains(source), !isFluxShutdownInProgress else { return }
             connectedFluxSources.insert(source)
             guard connectedFluxSources.isSuperset(of: requiredFluxSources), !isFluxConnected else { return }
@@ -628,7 +629,8 @@ public final class STTService: ObservableObject {
             // orphaned — no Flux frame covers them.
             micPipeline.flushSpeech()
             systemPipeline.flushSpeech()
-            AppLogger.stt.info("⚡ Flux socket live — streaming turns")
+            let readySource = readiness == .relay ? "relay" : "provider"
+            AppLogger.stt.info("⚡ Flux socket live via \(readySource, privacy: .public) — streaming turns")
 
         case .disconnected(let reason):
             // A dead socket must never keep swallowing audio with the batch
@@ -1980,6 +1982,11 @@ public final class STTService: ObservableObject {
         )
         let localEnvelope = TranscriptionEnvelope(result: localResult, engine: .whisper)
 
+        // Local Whisper is explicitly sold and labelled as on-device, free, and
+        // private. Do not silently upload a final transcript for a cloud rescue:
+        // users who want Nova's cloud accuracy choose Nova directly.
+        guard Self.selectedWhisperPermitsCloudRescue else { return localEnvelope }
+
         guard let rescueReason = whisperCloudRescueReason(
             localEnvelope: localEnvelope,
             samples: samples,
@@ -2020,6 +2027,10 @@ public final class STTService: ObservableObject {
 
         return localEnvelope
     }
+
+    /// Kept as an explicit policy seam so the UI promise has a regression test.
+    /// Changing this requires changing the user-visible privacy/cost contract.
+    nonisolated static let selectedWhisperPermitsCloudRescue = false
 
     // MARK: - Language enforcement
 

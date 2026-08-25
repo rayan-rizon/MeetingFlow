@@ -4,6 +4,13 @@ import XCTest
 
 final class STTHardeningTests: XCTestCase {
 
+    func testSelectedWhisperNeverEscalatesMeetingAudioToCloudRescue() {
+        XCTAssertFalse(
+            STTService.selectedWhisperPermitsCloudRescue,
+            "The Local Whisper picker promises on-device, no-credit transcription."
+        )
+    }
+
     func testAppleFinalTextWinsOverPartialHypothesis() {
         XCTAssertEqual(
             AppleSpeechEngine.resolvedFinalText(
