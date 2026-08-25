@@ -505,6 +505,19 @@ public final class STTService: ObservableObject {
         let engine = currentTranscriptionEngine()
         isLocalDraftLaneAvailable = false
 
+        if currentTranscriptionRoutingMode() == .smartSaver {
+            if !(await WhisperEngine.shared.isLoaded) {
+                isModelLoading = true
+                try? await WhisperEngine.shared.loadModel(WhisperModelResolver.resolvedModel())
+                isModelLoading = false
+            }
+            if isSystemAudioServiceRunning {
+                await connectStreamingLanes(kind: .nova3)
+            }
+            lastSpeechEndTime = Date()
+            return
+        }
+
         switch engine {
         case .whisper:
             let alreadyLoaded = await WhisperEngine.shared.isLoaded
@@ -553,9 +566,13 @@ public final class STTService: ObservableObject {
 
     private func connectStreamingLanes(kind: DeepgramFluxEngine.StreamKind) async {
         let languageHint = WhisperModelResolver.currentLanguageCode()
-        let sources: [AudioSource] = isSystemAudioServiceRunning
-            ? [.microphone, .systemAudio]
-            : [.microphone]
+        let sources: [AudioSource]
+        if currentTranscriptionRoutingMode() == .smartSaver {
+            sources = isSystemAudioServiceRunning ? [.systemAudio] : []
+        } else {
+            sources = isSystemAudioServiceRunning ? [.microphone, .systemAudio] : [.microphone]
+        }
+        guard !sources.isEmpty else { return }
         requiredFluxSources = Set(sources)
         connectedFluxSources.removeAll()
         isFluxConnected = false
@@ -643,10 +660,10 @@ public final class STTService: ObservableObject {
                 // Nova owns the live row once the relay is ready. An Apple
                 // fallback session may have been opened during admission, so
                 // close it before its callback can overwrite Nova's interim.
-                endLocalDraftSession(source: .microphone)
-                endLocalDraftSession(source: .systemAudio)
-                setPartialTranscript("", for: .microphone)
-                setPartialTranscript("", for: .systemAudio)
+                for connectedSource in requiredFluxSources {
+                    endLocalDraftSession(source: connectedSource)
+                    setPartialTranscript("", for: connectedSource)
+                }
                 refreshLocalDraftLaneAvailability()
             }
             // Chunks captured while connecting went down the VAD path and are
@@ -981,22 +998,25 @@ public final class STTService: ObservableObject {
     /// Nova's live caption is drafted on-device only until the authenticated
     /// relay confirms readiness. Once Nova is live, its revisable interim
     /// result is the sole source for the row.
-    private var usesLocalDraftLane: Bool {
-        currentTranscriptionEngine() == .nova3 && isLocalDraftLaneAvailable && !isFluxConnected
+    private func usesLocalDraftLane(for source: AudioSource) -> Bool {
+        currentTranscriptionEngine(for: source) == .nova3 &&
+            isLocalDraftLaneAvailable &&
+            !connectedFluxSources.contains(source)
     }
 
     /// A connected Deepgram stream owns segmentation end to end: it decides when
     /// a turn starts and ends, so the local VAD hangover and batch path are
     /// bypassed for both Flux and Nova-3.
-    private var usesStreamingTurnDetection: Bool {
-        currentTranscriptionEngine().detectsEndOfTurn && isFluxConnected
+    private func usesStreamingTurnDetection(for source: AudioSource) -> Bool {
+        currentTranscriptionEngine(for: source).detectsEndOfTurn &&
+            connectedFluxSources.contains(source)
     }
 
     /// Deepgram's interim result is already the provider's current full
     /// hypothesis. The transcript UI must render it directly instead of
     /// waiting for three identical recognizer hypotheses.
     var usesStreamingTranscriptPresentation: Bool {
-        usesStreamingTurnDetection
+        !connectedFluxSources.isEmpty
     }
 
     private func handleVADSpeechStart(pipeline: STTPipelineState, turn: TurnAssembly, source: AudioSource) {
@@ -1007,7 +1027,7 @@ public final class STTService: ObservableObject {
         pipeline.beginSegment()
         turn.segmentID += 1
 
-        if usesLocalDraftLane {
+        if usesLocalDraftLane(for: source) {
             beginLocalDraftSession(source: source)
         }
         // Preserve the first audio timestamp across short pauses. Cloud/system
@@ -1068,7 +1088,7 @@ public final class STTService: ObservableObject {
             return
         }
 
-        if usesStreamingTurnDetection {
+        if usesStreamingTurnDetection(for: source) {
             // Drive idle-lane suspension from the local VAD, which observes
             // every chunk whether or not the socket is open. Speech onset on a
             // suspended lane reopens it; the chunk still goes to `send` below,
@@ -1194,7 +1214,7 @@ public final class STTService: ObservableObject {
             isSpeechDetected = true
         }
 
-        if usesLocalDraftLane {
+        if usesLocalDraftLane(for: source) {
             // Feed just the newest slice into the open continuous session —
             // never the whole growing window. That is the entire fix: the
             // recognizer decodes incrementally instead of re-decoding an
@@ -1740,7 +1760,7 @@ public final class STTService: ObservableObject {
         source: AudioSource,
         durationSeconds: Double
     ) async throws -> TranscriptionEnvelope? {
-        let selectedEngine = currentTranscriptionEngine()
+        let selectedEngine = currentTranscriptionEngine(for: source)
         let engine = Self.executionEngine(
             selectedEngine: selectedEngine,
             isFinal: isFinal,
@@ -1922,7 +1942,7 @@ public final class STTService: ObservableObject {
             return
         }
 
-        guard shouldStartStreamingPartial(pipeline: pipeline) else {
+        guard shouldStartStreamingPartial(pipeline: pipeline, source: source) else {
             return
         }
 
@@ -1932,16 +1952,16 @@ public final class STTService: ObservableObject {
     /// The engine that actually runs a live caption pass. For Nova this is the
     /// on-device draft lane whenever it is available, so the cadence, the window
     /// and the per-segment budget below are all the cheap local ones.
-    func partialExecutionEngine() -> TranscriptionEngine {
+    func partialExecutionEngine(for source: AudioSource) -> TranscriptionEngine {
         Self.executionEngine(
-            selectedEngine: currentTranscriptionEngine(),
+            selectedEngine: currentTranscriptionEngine(for: source),
             isFinal: false,
             isLocalDraftLaneAvailable: isLocalDraftLaneAvailable
         )
     }
 
-    private func shouldStartStreamingPartial(pipeline: STTPipelineState) -> Bool {
-        let policy = Self.streamingPartialPolicy(for: partialExecutionEngine())
+    private func shouldStartStreamingPartial(pipeline: STTPipelineState, source: AudioSource) -> Bool {
+        let policy = Self.streamingPartialPolicy(for: partialExecutionEngine(for: source))
 
         if let maximum = policy.maximumRequestsPerSegment,
            pipeline.streamingPartialRequestCount >= maximum {
@@ -1966,7 +1986,7 @@ public final class STTService: ObservableObject {
     }
 
     private func startStreamingPartialTask(pipeline: STTPipelineState, source: AudioSource) {
-        let policy = Self.streamingPartialPolicy(for: partialExecutionEngine())
+        let policy = Self.streamingPartialPolicy(for: partialExecutionEngine(for: source))
         pipeline.partialRefreshQueued = false
         pipeline.streamingPartialRequestCount += 1
         pipeline.transcriptionGeneration += 1
@@ -2348,7 +2368,7 @@ public final class STTService: ObservableObject {
     private func scheduleTurnCommit(source: AudioSource, delayOverride: TimeInterval? = nil) {
         let turn = turnAssembly(for: source)
         let delay = delayOverride ?? Self.commitDelay(.init(
-            engine: currentTranscriptionEngine(),
+            engine: currentTranscriptionEngine(for: source),
             hasConfirmedText: turn.hasConfirmedText
         ))
 

@@ -407,18 +407,15 @@ struct SubscriptionView: View {
 
                 // Mini Stat Chips
                 HStack(spacing: 12) {
-                    let totalUsedForRemaining = Int(subscriptionService.creditsUsed + subscriptionService.pendingLocalCredits)
                     let remaining = subscriptionService.creditLimit == -1
                         ? "Unlimited"
-                        : estimatedTimeRemaining(
-                            credits: max(0, subscriptionService.creditLimit - totalUsedForRemaining)
-                          )
+                        : "\(max(0, subscriptionService.creditLimit - Int(subscriptionService.creditsUsed + subscriptionService.pendingLocalCredits)))"
 
                     HStack(spacing: 4) {
-                        Image(systemName: "hourglass")
+                        Image(systemName: "bolt.circle")
                             .font(.system(size: 9))
                             .foregroundColor(.secondary)
-                        Text("Est. time: \(remaining)")
+                        Text("Credits left: \(remaining)")
                             .font(.system(size: 10.5, weight: .medium))
                     }
                     .foregroundStyle(.secondary)
@@ -621,11 +618,18 @@ struct SubscriptionView: View {
                         Text("Unlimited credits")
                             .font(.system(size: 10.5, weight: .medium))
                     } else {
-                        let mins = Int(Double(regionalCreditLimit) / AppConfig.estimatedMixedCreditsPerMinute)
-                        let timeStr = mins >= 60 ? "≈ \(mins / 60)h" : "≈ \(mins)m"
-                        Text("\(regionalCreditLimit) cr/mo (\(timeStr))")
+                        Text("\(regionalCreditLimit) credits / month")
                             .font(.system(size: 10.5, weight: .medium))
                     }
+                }
+                .foregroundStyle(.secondary)
+
+                HStack(spacing: 4) {
+                    Image(systemName: "person.crop.rectangle.stack")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundColor(.secondary)
+                    Text(plan.max_profiles < 0 ? "Unlimited profiles" : "\(plan.max_profiles) saved profiles")
+                        .font(.system(size: 10.5, weight: .medium))
                 }
                 .foregroundStyle(.secondary)
 
@@ -811,7 +815,6 @@ struct SubscriptionView: View {
             usdCents: pack.price_usd_cents,
             bdtCents: pack.price_bdt_cents
         )
-        let estimatedMinutes = max(1, Int(Double(regionalCredits) / AppConfig.estimatedMixedCreditsPerMinute))
         let localPaymentPending = subscriptionService.isBangladeshi
 
         return VStack(alignment: .leading, spacing: 8) {
@@ -835,7 +838,7 @@ struct SubscriptionView: View {
                 Text("\(regionalCredits) credits")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.secondary)
-                Text("≈ \(estimatedMinutes)m estimated time")
+                Text("Cloud usage balance")
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(.secondary)
 
@@ -1228,16 +1231,6 @@ struct SubscriptionView: View {
     }
 
     // MARK: - Helpers
-
-    private func estimatedTimeRemaining(credits: Int) -> String {
-        let minutes = Int(Double(credits) / AppConfig.estimatedMixedCreditsPerMinute)
-        if minutes >= 60 {
-            let h = minutes / 60
-            let m = minutes % 60
-            return m > 0 ? "\(h)h \(m)m" : "\(h)h"
-        }
-        return "\(minutes) min"
-    }
 
     private func formattedDate(_ isoString: String) -> String {
         let formatter = ISO8601DateFormatter()

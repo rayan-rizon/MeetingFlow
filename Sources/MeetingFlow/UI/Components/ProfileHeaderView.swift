@@ -2,10 +2,13 @@ import SwiftUI
 
 public struct ProfileHeaderView: View {
     @ObservedObject private var profileManager = ProfileManager.shared
+    @ObservedObject private var subscriptionService = SubscriptionService.shared
     @Environment(\.colorScheme) private var colorScheme
     @State private var showingProfileMenu = false
     @State private var showingAddProfile = false
     @State private var newProfileName = ""
+    @State private var profileError: String?
+    @State private var isCreatingProfile = false
     
     public init() {}
     
@@ -76,6 +79,7 @@ public struct ProfileHeaderView: View {
             }
 
             Button {
+                profileError = nil
                 showingAddProfile = true
             } label: {
                 Image(systemName: "plus.circle.fill")
@@ -84,6 +88,7 @@ public struct ProfileHeaderView: View {
             .buttonStyle(.bordered)
             .controlSize(.regular)
             .help("Add New Profile")
+            .disabled(!subscriptionCanAddProfile)
         }
     }
 
@@ -135,6 +140,18 @@ public struct ProfileHeaderView: View {
             TextField("e.g. Google SWE Meeting", text: $newProfileName)
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 250)
+
+            if let profileError {
+                Text(profileError)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(width: 250, alignment: .leading)
+            } else {
+                Text(profileLimitDescription)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
             
             HStack {
                 Button("Cancel") {
@@ -143,16 +160,40 @@ public struct ProfileHeaderView: View {
                 }
                 
                 Button("Create") {
-                    let newProfile = UserProfile(profileName: newProfileName)
-                    profileManager.saveProfile(newProfile)
-                    profileManager.setActiveProfile(id: newProfile.id)
-                    showingAddProfile = false
-                    newProfileName = ""
+                    createProfile()
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(newProfileName.trimmingCharacters(in: .whitespaces).isEmpty)
+                .disabled(newProfileName.trimmingCharacters(in: .whitespaces).isEmpty || isCreatingProfile)
             }
         }
         .padding()
+    }
+
+    private var subscriptionCanAddProfile: Bool {
+        subscriptionService.canCreateProfile
+    }
+
+    private var profileLimitDescription: String {
+        let limit = subscriptionService.maxProfiles
+        return limit < 0
+            ? "Unlimited saved profiles on Premium"
+            : "\(profileManager.profiles.count) of \(limit) saved profiles used"
+    }
+
+    private func createProfile() {
+        let name = newProfileName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        isCreatingProfile = true
+        profileError = nil
+        Task {
+            do {
+                _ = try await profileManager.createProfile(named: name)
+                showingAddProfile = false
+                newProfileName = ""
+            } catch {
+                profileError = error.localizedDescription
+            }
+            isCreatingProfile = false
+        }
     }
 }

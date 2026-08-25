@@ -4,7 +4,13 @@ import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { AlertCircle, Check, ExternalLink, Loader2, Minus } from "lucide-react";
 import { StatusPill } from "@/components/ui/primitives";
-import { annualMonthlyCents, formatMoney, planCopy, type PlanCopy } from "@/lib/plans";
+import {
+  annualMonthlyCents,
+  annualTotalCents,
+  formatMoney,
+  planCopy,
+  type PlanCopy,
+} from "@/lib/plans";
 import { cn } from "@/lib/utils";
 
 export type SelectablePlan = {
@@ -148,7 +154,7 @@ export function PlanSelector({
                         : "text-brand-300",
                     )}
                   >
-                    −20%
+                    Save ~17%
                   </span>
                 ) : null}
               </button>
@@ -217,9 +223,6 @@ export function PlanSelector({
           const effectiveCredits = currency === "BDT"
             ? (plan.credit_limit_bdt ?? plan.credit_limit)
             : plan.credit_limit;
-          const assistedMinutes = effectiveCredits < 0
-            ? null
-            : Math.max(1, Math.floor(effectiveCredits / 17));
 
           return (
             <article
@@ -266,7 +269,7 @@ export function PlanSelector({
               </p>
               {billing === "annual" ? (
                 <p className="mt-1 text-xs text-ink-faint">
-                  Billed yearly · {formatMoney(shown * 12, currency)} up front
+                  Billed yearly · {formatMoney(annualTotalCents(priceCents), currency)} up front
                 </p>
               ) : (
                 <p className="mt-1 text-xs text-ink-faint">Billed monthly</p>
@@ -285,13 +288,12 @@ export function PlanSelector({
                 </div>
                 <div>
                   <dt className="text-[10px] font-semibold uppercase tracking-wider text-ink-tertiary">
-                    Typical assisted time
+                    Saved profiles
                   </dt>
                   <dd className="tabular mt-1 text-[15px] font-bold text-ink">
-                    {assistedMinutes === null ? "Flexible" : `~${assistedMinutes}`}
-                    <span className="ml-1 text-xs font-normal text-ink-tertiary">
-                      {assistedMinutes === null ? "" : "min"}
-                    </span>
+                    {(copy?.maxProfiles ?? 1) < 0
+                      ? "Unlimited"
+                      : (copy?.maxProfiles ?? 1).toLocaleString()}
                   </dd>
                 </div>
               </dl>

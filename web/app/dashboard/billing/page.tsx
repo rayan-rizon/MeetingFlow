@@ -19,11 +19,7 @@ import {
 } from "@/components/console/kit";
 import { PlanSelector, type SelectablePlan } from "@/components/app/plan-selector";
 import { CreditPackSelector, type CreditPack } from "@/components/app/credit-pack-selector";
-import {
-  assistedMinutes,
-  formatDate,
-  getAccountSnapshot,
-} from "@/lib/account";
+import { formatDate, getAccountSnapshot } from "@/lib/account";
 import { createClient } from "@/lib/supabase/server";
 import { formatMoney } from "@/lib/plans";
 import { cn } from "@/lib/utils";
@@ -90,10 +86,9 @@ export default async function BillingPage({
   const effectiveCreditLimit = currency === "BDT"
     ? (plan?.credit_limit_bdt ?? plan?.credit_limit ?? 0)
     : (plan?.credit_limit ?? 0);
-  const monthlyRemaining = effectiveCreditLimit < 0
+  const creditsRemaining = effectiveCreditLimit < 0
     ? Number.POSITIVE_INFINITY
-    : Math.max(0, effectiveCreditLimit - (usage?.total_credits ?? 0));
-  const mixedMinutesRemaining = assistedMinutes(monthlyRemaining + packBalance);
+    : Math.max(0, effectiveCreditLimit - (usage?.total_credits ?? 0)) + packBalance;
   const usedShare =
     effectiveCreditLimit > 0
       ? ((usage?.total_credits ?? 0) / effectiveCreditLimit) * 100
@@ -170,11 +165,11 @@ export default async function BillingPage({
           }
         />
         <RailCell
-          label="Assisted time left"
-          value={mixedMinutesRemaining === null ? "Flexible" : `~${num(mixedMinutesRemaining)}`}
-          unit={mixedMinutesRemaining === null ? undefined : "min"}
+          label="Credits remaining"
+          value={Number.isFinite(creditsRemaining) ? num(creditsRemaining, 1) : "Flexible"}
+          unit={Number.isFinite(creditsRemaining) ? "credits" : undefined}
           sub={`monthly balance + ${num(packBalance, 1)} pack credits`}
-          tip="An estimate: answers, both audio lanes, screen understanding and reports running together."
+          tip="Local transcription uses no cloud transcription credits."
         />
         <RailCell
           label={cancelling ? "Access ends" : "Renews"}

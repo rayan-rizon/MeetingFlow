@@ -34,15 +34,6 @@ export type EditablePlan = {
   is_active: boolean | null;
 };
 
-/** Keep the console's estimate on the same constant the product ships with. */
-const CREDITS_PER_ASSISTED_MINUTE = 17;
-
-function estimateMinutes(credits: number | null | undefined): string {
-  if (credits == null) return "—";
-  if (credits < 0) return "unmetered";
-  return `~${Math.max(1, Math.floor(credits / CREDITS_PER_ASSISTED_MINUTE))} min`;
-}
-
 function SaveButton({ disabled }: { disabled: boolean }) {
   const { pending } = useFormStatus();
 
@@ -146,7 +137,7 @@ function PlanForm({
         <Field
           label="Global credits (USD)"
           htmlFor={`${plan.id}-credits`}
-          hint={`−1 unlimited · ${estimateMinutes(plan.credit_limit)}`}
+          hint="−1 means unmetered"
         >
           <input
             id={`${plan.id}-credits`}
@@ -162,7 +153,7 @@ function PlanForm({
         <Field
           label="Bangladesh credits (BDT)"
           htmlFor={`${plan.id}-credits-bdt`}
-          hint={`Charged to ৳ accounts · ${estimateMinutes(plan.credit_limit_bdt ?? plan.credit_limit)}`}
+          hint="Credits granted to ৳ accounts"
         >
           <input
             id={`${plan.id}-credits-bdt`}
@@ -173,12 +164,6 @@ function PlanForm({
             disabled={readOnly}
             className={cn(FIELD, NUM)}
           />
-        </Field>
-
-        <Field label="Runtime shown to users" hint="Auto-derived on save">
-          <div className={cn(FIELD, NUM, "flex items-center text-ink-secondary")}>
-            {estimateMinutes(plan.credit_limit)}
-          </div>
         </Field>
 
         <Field

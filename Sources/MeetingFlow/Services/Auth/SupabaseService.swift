@@ -604,6 +604,51 @@ public final class SupabaseService: ObservableObject, @unchecked Sendable {
         )
     }
 
+    /// Claims one opaque server-side profile slot. Profile contents stay local;
+    /// the database trigger derives the live plan and enforces its slot count.
+    public func claimSavedProfileSlot(profileID: UUID) async throws {
+        guard let userId = currentUser?.id, let token = accessToken else {
+            throw SupabaseError.notAuthenticated
+        }
+
+        var request = URLRequest(url: URL(string: "\(Self.restURL)/saved_profile_slots")!)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(Self.anonKey, forHTTPHeaderField: "apikey")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("resolution=ignore-duplicates,return=minimal", forHTTPHeaderField: "Prefer")
+        request.httpBody = try JSONSerialization.data(withJSONObject: [
+            "user_id": userId,
+            "profile_id": profileID.uuidString.lowercased(),
+        ])
+
+        let (data, response) = try await session.data(for: request)
+        do {
+            try validateResponse(response, data: data)
+        } catch let SupabaseError.apiError(_, message) where message.contains("P0003") || message.localizedCaseInsensitiveContains("profile limit") {
+            throw SavedProfileSlotError.limitReached
+        }
+    }
+
+    public func releaseSavedProfileSlot(profileID: UUID) async {
+        guard let userId = currentUser?.id, let token = accessToken,
+              let url = URL(string: "\(Self.restURL)/saved_profile_slots?user_id=eq.\(userId)&profile_id=eq.\(profileID.uuidString.lowercased())") else {
+            return
+        }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "DELETE"
+        request.setValue(Self.anonKey, forHTTPHeaderField: "apikey")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("return=minimal", forHTTPHeaderField: "Prefer")
+        do {
+            let (data, response) = try await session.data(for: request)
+            try validateResponse(response, data: data)
+        } catch {
+            AppLogger.network.warning("Could not release saved profile slot: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
     // MARK: - Networking Helpers
 
     private func get<T: Decodable>(path: String, authenticated: Bool, extraHeaders: [String: String] = [:]) async throws -> T {
@@ -691,6 +736,14 @@ public final class SupabaseService: ObservableObject, @unchecked Sendable {
             }
             throw SupabaseError.apiError(statusCode: httpResponse.statusCode, message: errorBody)
         }
+    }
+}
+
+public enum SavedProfileSlotError: LocalizedError, Sendable {
+    case limitReached
+
+    public var errorDescription: String? {
+        "Your current plan has no saved profile slots left. Delete a profile or upgrade your plan."
     }
 }
 
@@ -823,6 +876,8 @@ public struct PlanRow: Codable {
     public let allowed_models: [String]
     public let max_languages: Int
     public let max_history_sessions: Int
+    public let max_profiles: Int
+    public let ai_insights_enabled: Bool
     public let features: [String: Bool]?
     /// Which multimodal path this plan reaches: "none", "basic" (Gemini vision)
     /// or "advanced" (Gemini plus the sharper OpenAI model). The server enforces
@@ -847,6 +902,8 @@ public struct PlanRow: Codable {
         allowed_models              = try c.decode([String].self, forKey: .allowed_models)
         max_languages               = try c.decode(Int.self,      forKey: .max_languages)
         max_history_sessions        = try c.decode(Int.self,      forKey: .max_history_sessions)
+        max_profiles                = try c.decodeIfPresent(Int.self, forKey: .max_profiles) ?? 1
+        ai_insights_enabled         = try c.decodeIfPresent(Bool.self, forKey: .ai_insights_enabled) ?? false
         features                    = try c.decodeIfPresent([String: Bool].self, forKey: .features)
         // Absent on a database that predates multimodal tiering. Defaulting to
         // "none" fails closed: the worst outcome is a paid user seeing the
@@ -881,6 +938,7 @@ public struct PlanRow: Codable {
         credit_limit: Int, credit_limit_bdt: Int? = nil, usage_limit_minutes: Int,
         max_rpm: Int, allowed_models: [String],
         max_languages: Int, max_history_sessions: Int,
+        max_profiles: Int = 1, ai_insights_enabled: Bool = false,
         features: [String: Bool]?,
         vision_tier: String = "none",
         stripe_price_id_usd: String?, stripe_price_id_bdt: String?,
@@ -892,6 +950,7 @@ public struct PlanRow: Codable {
         self.credit_limit = credit_limit; self.credit_limit_bdt = credit_limit_bdt; self.usage_limit_minutes = usage_limit_minutes
         self.max_rpm = max_rpm; self.allowed_models = allowed_models
         self.max_languages = max_languages; self.max_history_sessions = max_history_sessions
+        self.max_profiles = max_profiles; self.ai_insights_enabled = ai_insights_enabled
         self.features = features
         self.vision_tier = vision_tier
         self.stripe_price_id_usd = stripe_price_id_usd; self.stripe_price_id_bdt = stripe_price_id_bdt

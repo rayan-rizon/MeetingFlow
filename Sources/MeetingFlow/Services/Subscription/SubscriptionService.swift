@@ -101,7 +101,9 @@ public final class SubscriptionService: ObservableObject {
             .deepSeekV4Flash,
             .gemini25FlashLite,
             .gemini25Flash,
+            .gemini3Flash,
             .gemini25Pro,
+            .gemini3Pro,
         ]
 
         let source = resolved.isEmpty ? preferredOrder : resolved
@@ -120,6 +122,14 @@ public final class SubscriptionService: ObservableObject {
 
     /// Current plan's max RPM.
     public var maxRPM: Int { currentPlan?.max_rpm ?? 8 }
+
+    /// Saved profile slots are enforced by the database as well as the UI.
+    /// -1 means unlimited.
+    public var maxProfiles: Int { currentPlan?.max_profiles ?? 1 }
+    public var canCreateProfile: Bool {
+        maxProfiles < 0 || ProfileManager.shared.profiles.count < maxProfiles
+    }
+    public var canUseAIInsights: Bool { currentPlan?.ai_insights_enabled ?? false }
 
     // MARK: - Multimodal access
     //
@@ -357,8 +367,9 @@ public final class SubscriptionService: ObservableObject {
             id: "free", name: "Free",
             price_usd_cents: 0, price_bdt_cents: 0,
             credit_limit: 200, credit_limit_bdt: 200, usage_limit_minutes: 11,
-            max_rpm: 10, allowed_models: ["deepseek/deepseek-v4-flash-0731", "gemini-2.5-flash-lite"],
+            max_rpm: 10, allowed_models: ["gemini-2.5-flash-lite"],
             max_languages: 1, max_history_sessions: 3,
+            max_profiles: 1, ai_insights_enabled: false,
             features: nil, vision_tier: "none",
             stripe_price_id_usd: nil, stripe_price_id_bdt: nil,
             stripe_price_id_usd_annual: nil, stripe_price_id_bdt_annual: nil,
@@ -368,8 +379,9 @@ public final class SubscriptionService: ObservableObject {
             id: "starter", name: "Starter",
             price_usd_cents: 999, price_bdt_cents: 49900,
             credit_limit: 1600, credit_limit_bdt: 650, usage_limit_minutes: 94,
-            max_rpm: 20, allowed_models: ["deepseek/deepseek-v4-flash-0731", "gemini-2.5-flash-lite", "gemini-2.5-flash"],
+            max_rpm: 20, allowed_models: ["deepseek/deepseek-v4-flash-0731", "gemini-2.5-flash-lite"],
             max_languages: 3, max_history_sessions: 10,
+            max_profiles: 3, ai_insights_enabled: false,
             features: nil, vision_tier: "basic",
             stripe_price_id_usd: "price_1T82jO87jcnM05LFzQQPoEb7",
             stripe_price_id_bdt: "price_1T82jP87jcnM05LFEonQI4ot",
@@ -380,8 +392,9 @@ public final class SubscriptionService: ObservableObject {
             id: "pro", name: "Pro",
             price_usd_cents: 1499, price_bdt_cents: 79900,
             credit_limit: 4200, credit_limit_bdt: 1600, usage_limit_minutes: 247,
-            max_rpm: 40, allowed_models: ["deepseek/deepseek-v4-flash-0731", "gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.5-pro"],
+            max_rpm: 40, allowed_models: ["deepseek/deepseek-v4-flash-0731", "gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-3.0-flash"],
             max_languages: 10, max_history_sessions: 50,
+            max_profiles: 10, ai_insights_enabled: true,
             features: nil, vision_tier: "advanced",
             stripe_price_id_usd: "price_1T82jP87jcnM05LFYLuCGIv9",
             stripe_price_id_bdt: "price_1T82jQ87jcnM05LFkUNH8Hr2",
@@ -392,8 +405,9 @@ public final class SubscriptionService: ObservableObject {
             id: "unlimited", name: "Premium",
             price_usd_cents: 1999, price_bdt_cents: 149900,
             credit_limit: 9000, credit_limit_bdt: 4200, usage_limit_minutes: 529,
-            max_rpm: 60, allowed_models: ["deepseek/deepseek-v4-flash-0731", "gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.5-pro"],
+            max_rpm: 60, allowed_models: ["deepseek/deepseek-v4-flash-0731", "gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-3.0-flash", "gemini-2.5-pro", "gemini-3.0-pro"],
             max_languages: -1, max_history_sessions: -1,
+            max_profiles: -1, ai_insights_enabled: true,
             features: nil, vision_tier: "advanced",
             stripe_price_id_usd: "price_1T82jR87jcnM05LFvwh96Cj8",
             stripe_price_id_bdt: "price_1T82jR87jcnM05LFnGoARCTf",

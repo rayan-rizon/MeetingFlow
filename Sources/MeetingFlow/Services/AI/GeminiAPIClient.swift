@@ -390,7 +390,8 @@ public actor GeminiAPIClient {
         model: GeminiModel = .gemini25Flash,
         temperature: Double = 0.7,
         maxOutputTokens: Int? = nil,
-        priority: RequestPriority = .interactive
+        priority: RequestPriority = .interactive,
+        capability: String? = nil
     ) async throws -> String {
         self.latestTokenUsage = nil
         try await rateLimiter.waitForAvailableSlot()
@@ -405,7 +406,8 @@ public actor GeminiAPIClient {
                 temperature: temperature,
                 maxOutputTokens: maxOutputTokens,
                 requestType: Self.proxyRequestType(for: model, streaming: false),
-                priority: priority
+                priority: priority,
+                capability: capability
             )
 
             await rateLimiter.recordRequest()
@@ -439,7 +441,8 @@ public actor GeminiAPIClient {
                     temperature: temperature,
                     maxOutputTokens: maxOutputTokens,
                     requestType: Self.proxyRequestType(for: fallback, streaming: false),
-                    priority: priority
+                    priority: priority,
+                    capability: capability
                 )
 
                 await rateLimiter.recordRequest()
@@ -503,6 +506,10 @@ public actor GeminiAPIClient {
             useAdvancedVision ? "gpt-5.6-luna" : GeminiModel.gemini25FlashLite.rawValue,
             forHTTPHeaderField: "x-model"
         )
+        let profileID = await MainActor.run {
+            ProfileManager.shared.activeProfile.id.uuidString.lowercased()
+        }
+        request.setValue(profileID, forHTTPHeaderField: "x-profile-id")
 
         // Rebuild the body to include image data for the proxy
         var body: [String: Any] = [
@@ -582,7 +589,8 @@ public actor GeminiAPIClient {
         topK: Int? = nil,
         maxOutputTokens: Int?,
         requestType: String,
-        priority: RequestPriority = .interactive
+        priority: RequestPriority = .interactive,
+        capability: String? = nil
     ) async throws -> URLRequest {
         let proxyURL = SupabaseService.proxyURL
         let token = try await SupabaseService.shared.getAccessToken()
@@ -597,6 +605,13 @@ public actor GeminiAPIClient {
         request.setValue(requestModel.rawValue, forHTTPHeaderField: "x-model")
         request.setValue(model.rawValue, forHTTPHeaderField: "x-requested-model")
         request.setValue(priority.rawValue, forHTTPHeaderField: "x-request-priority")
+        let profileID = await MainActor.run {
+            ProfileManager.shared.activeProfile.id.uuidString.lowercased()
+        }
+        request.setValue(profileID, forHTTPHeaderField: "x-profile-id")
+        if let capability {
+            request.setValue(capability, forHTTPHeaderField: "x-capability")
+        }
 
         if requestType.hasSuffix("_stream") {
             request.setValue("text/event-stream", forHTTPHeaderField: "Accept")

@@ -60,7 +60,7 @@ public final class MeetingReportService: ObservableObject {
 
         // Auto-generate AI insights for paid users. Needs a transcript to say
         // anything useful — a capture-only session has nothing to reflect on.
-        if SubscriptionService.shared.planId != "free" && !turns.isEmpty {
+        if SubscriptionService.shared.canUseAIInsights && !turns.isEmpty {
             generateAIInsights(for: report, turns: turns, responses: responses)
         }
     }
@@ -138,7 +138,8 @@ public final class MeetingReportService: ObservableObject {
                     prompt: prompt,
                     model: .gemini25FlashLite,
                     temperature: 0.4,
-                    maxOutputTokens: 512
+                    maxOutputTokens: 512,
+                    capability: "meeting_insights"
                 )
 
                 guard !Task.isCancelled else { return }

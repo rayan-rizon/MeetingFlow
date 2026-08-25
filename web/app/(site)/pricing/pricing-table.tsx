@@ -8,7 +8,7 @@ import {
   ALL_PLAN_COPY,
   PRICING_FAQ,
   annualMonthlyCents,
-  assistedMinutes as estimateAssistedMinutes,
+  annualTotalCents,
   formatMoney,
   type PlanCopy,
 } from "@/lib/plans";
@@ -24,6 +24,7 @@ export type DbPlan = {
   credit_limit_bdt: number | null;
   usage_limit_minutes: number;
   vision_tier: string | null;
+  max_profiles: number | null;
   sort_order: number | null;
 };
 
@@ -34,6 +35,7 @@ type ResolvedPlan = PlanCopy & {
   bdtCents: number;
   usdCredits: number;
   bdtCredits: number;
+  maxProfiles: number;
 };
 
 export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
@@ -52,6 +54,7 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
       bdtCents: row?.price_bdt_cents ?? copy.fallbackBdtCents,
       usdCredits: row?.credit_limit ?? copy.fallbackCredits,
       bdtCredits: row?.credit_limit_bdt ?? copy.fallbackBdtCredits,
+      maxProfiles: row?.max_profiles ?? copy.maxProfiles,
       visionTier,
       // The multimodal rows are the one feature the server genuinely gates, so
       // they are driven by the plan's stored tier rather than by static copy.
@@ -117,7 +120,7 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
                         : "bg-brand-400/15 text-brand-300 ring-1 ring-brand-400/35 shadow-[0_0_12px_rgba(255,85,0,0.18)]",
                     )}
                   >
-                    −20%
+                    Save ~17%
                   </span>
                 ) : null}
               </button>
@@ -134,7 +137,6 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
             billing === "annual" && base > 0 ? annualMonthlyCents(base) : base;
           const free = plan.usdCents === 0;
           const credits = currency === "BDT" ? plan.bdtCredits : plan.usdCredits;
-          const assistedMinutes = estimateAssistedMinutes(credits);
           const includedFeatures = plan.features.filter((f) => f.included);
           const previousPlan = plans[planIndex - 1];
           const newlyIncluded = previousPlan
@@ -204,7 +206,7 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
                     {free
                       ? "Free forever · No card required"
                       : billing === "annual"
-                        ? `${formatMoney(shown * 12, currency)} billed yearly`
+                        ? `${formatMoney(annualTotalCents(base), currency)} billed yearly`
                         : "Billed monthly"}
                   </p>
                 </div>
@@ -222,10 +224,10 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
                   <div className="h-5 w-px bg-white/[0.08]" />
                   <div className="text-right">
                     <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-tertiary">
-                      Typical Use
+                      Saved profiles
                     </p>
                     <p className="tabular mt-0.5 text-[13px] font-bold text-white">
-                      {assistedMinutes === null ? "Flexible" : `~${assistedMinutes} min`}
+                      {plan.maxProfiles < 0 ? "Unlimited" : plan.maxProfiles.toLocaleString()}
                     </p>
                   </div>
                 </div>
@@ -271,8 +273,8 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
       </div>
 
       <p className="mx-auto mt-8 max-w-2xl px-6 text-center text-[13px] leading-relaxed text-ink-tertiary md:px-10">
-        Credits cover secure live transcription, AI answers, vision, reports,
-        and retry reserve. Time is an estimate based on typical overall usage, not an STT-only limit.
+        Credits cover cloud transcription and AI work. Smart Saver keeps your
+        microphone transcription on-device, so that lane uses no cloud transcription credits.
       </p>
 
       {/* ── FAQ ─────────────────────────────────────────────────────────── */}

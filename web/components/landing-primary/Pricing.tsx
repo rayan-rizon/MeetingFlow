@@ -50,7 +50,6 @@ export function Pricing() {
             const credits = currency === "BDT"
               ? plan.fallbackBdtCredits
               : plan.fallbackCredits;
-            const assistedMinutes = Math.max(1, Math.floor(credits / 17));
 
             return (
               <article
@@ -106,10 +105,10 @@ export function Pricing() {
                     <div className="h-5 w-px bg-white/[0.08]" />
                     <div className="text-right">
                       <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-tertiary">
-                        Typical Use
+                        Saved profiles
                       </p>
                       <p className="tabular mt-0.5 text-[13px] font-bold text-white">
-                        ~{assistedMinutes} min
+                        {plan.maxProfiles < 0 ? "Unlimited" : plan.maxProfiles}
                       </p>
                     </div>
                   </div>

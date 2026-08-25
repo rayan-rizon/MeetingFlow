@@ -276,6 +276,32 @@ public enum TranscriptionEngine: String, CaseIterable, Sendable {
     }
 }
 
+/// How microphone and system-audio transcription are routed.
+public enum TranscriptionRoutingMode: String, CaseIterable, Sendable {
+    case smartSaver = "smart_saver"
+    case cloudQuality = "cloud_quality"
+    case localPrivacy = "local_privacy"
+
+    public var displayName: String {
+        switch self {
+        case .smartSaver: return "Smart Saver"
+        case .cloudQuality: return "Cloud Quality"
+        case .localPrivacy: return "Local Privacy"
+        }
+    }
+
+    public var description: String {
+        switch self {
+        case .smartSaver:
+            return "Your microphone uses local Whisper; interviewer audio uses Nova-3 cloud accuracy."
+        case .cloudQuality:
+            return "Both audio lanes use the selected cloud engine and consume cloud credits."
+        case .localPrivacy:
+            return "Both audio lanes stay on this Mac and use no transcription credits."
+        }
+    }
+}
+
 
 // MARK: - Supported Language
 

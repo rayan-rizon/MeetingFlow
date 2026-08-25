@@ -10,7 +10,7 @@ const openRouterApiKey = Deno.env.get("OPENROUTER_API_KEY") || "";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-request-type, x-model, x-streaming, x-audio-duration, x-language, x-cached-content, x-request-priority",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-request-type, x-model, x-streaming, x-audio-duration, x-language, x-cached-content, x-request-priority, x-profile-id, x-capability",
   // The desktop reads these to pause speculation before it is ever rejected.
   "Access-Control-Expose-Headers": "x-budget-remaining, x-shed-background, retry-after",
 };
@@ -146,6 +146,36 @@ function jsonResponse(body: Record<string, unknown>, status: number): Response {
 function isAllowedModel(model: string, allowedModels: string[]): boolean {
   const normalized = model.trim().toLowerCase();
   return allowedModels.some((allowed) => allowed.trim().toLowerCase() === normalized);
+}
+
+const LEGACY_PROFILE_ID = "00000000-0000-0000-0000-000000000000";
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+async function claimSavedProfileSlot(
+  supabase: any,
+  userId: string,
+  requestedProfileId: string | null,
+): Promise<Response | null> {
+  const profileId = requestedProfileId?.trim() || LEGACY_PROFILE_ID;
+  if (!UUID_PATTERN.test(profileId) && profileId !== LEGACY_PROFILE_ID) {
+    return jsonResponse({ error: "Invalid profile identifier" }, 400);
+  }
+
+  const { error } = await supabase.from("saved_profile_slots").upsert({
+    user_id: userId,
+    profile_id: profileId.toLowerCase(),
+  }, { onConflict: "user_id,profile_id", ignoreDuplicates: true });
+
+  if (!error) return null;
+  if (error.code === "P0003" || /profile limit/i.test(error.message ?? "")) {
+    return jsonResponse({
+      error: "Saved profile limit reached for your current plan.",
+      upgrade_required: true,
+    }, 403);
+  }
+
+  console.error("saved profile slot claim failed:", error.message, error.code);
+  return jsonResponse({ error: "Profile entitlement check unavailable" }, 503);
 }
 
 function openRouterContentText(value: unknown): string {
@@ -450,10 +480,10 @@ async function consumeRequestBudget(
   });
 
   if (error) {
-    // Never let a limiter outage break a live meeting. Credits remain the hard
-    // ceiling on spend, so admitting the request is the safe failure here.
-    console.error("DEGRADED consume_request_budget RPC error:", error.message, error.code);
-    return { allowed: true, scope: "degraded", burstRemaining: 0, retryAfterSeconds: 0, shedBackground: true };
+    // Fail closed: a broken limiter must not turn a provider outage or bot loop
+    // into unbounded AI spend. The client can retry after the short backoff.
+    console.error("BLOCKED consume_request_budget RPC error:", error.message, error.code);
+    return { allowed: false, scope: "limiter_unavailable", burstRemaining: 0, retryAfterSeconds: 3, shedBackground: true };
   }
 
   const row = data?.[0];
@@ -1127,6 +1157,7 @@ Deno.serve(async (req: Request) => {
 
   const requestType = req.headers.get("x-request-type") || "gemini_stream";
   const requestedModel = req.headers.get("x-model") || "gemini-2.5-flash";
+  const requestedCapability = req.headers.get("x-capability")?.trim().toLowerCase() || null;
   const cachedContentHeader = req.headers.get("x-cached-content");
   let trustedAudioDurationSeconds: number | null = null;
 
@@ -1189,8 +1220,29 @@ Deno.serve(async (req: Request) => {
     }, 403);
   }
 
+  if (requestedCapability === "meeting_insights" &&
+      plan.planId !== "pro" && plan.planId !== "unlimited") {
+    return jsonResponse({
+      error: "AI meeting insights are available on Pro and Premium.",
+      plan_id: plan.planId,
+      upgrade_required: true,
+    }, 403);
+  }
+
   const startTime = Date.now();
   const supabase = createClient(supabaseUrl, supabaseServiceKey);
+
+  // Generation and vision are profile-aware. Claiming an opaque UUID here
+  // makes the database plan limit authoritative even for a modified desktop
+  // client. Older clients share one legacy slot and continue to work.
+  if (!STT_REQUEST_TYPES.has(requestType)) {
+    const profileError = await claimSavedProfileSlot(
+      supabase,
+      user.id,
+      req.headers.get("x-profile-id"),
+    );
+    if (profileError) return profileError;
+  }
 
   // 3. RATE LIMIT — durable token bucket, priority-aware.
   //

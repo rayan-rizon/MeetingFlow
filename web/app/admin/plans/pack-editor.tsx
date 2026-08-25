@@ -18,8 +18,6 @@ import { cn } from "@/lib/utils";
 import { updateCreditPack } from "../actions";
 import { IDLE } from "../action-state";
 
-/** Same rate the product quotes everywhere else. */
-const CREDITS_PER_ASSISTED_MINUTE = 17;
 /** Mid-market rate, August 2026. Only used to compare value across currencies. */
 const BDT_PER_USD = 122.4;
 /** A credit is a buffered $0.001 of provider cost; the real cost is that ÷ 1.2. */
@@ -143,7 +141,7 @@ function PackForm({
         <Field
           label="Credits granted (USD)"
           htmlFor={`${pack.id}-credits`}
-          hint={`${usdPerCredit.toFixed(0)} cr/$ · ~${Math.floor(pack.credits / CREDITS_PER_ASSISTED_MINUTE)} min`}
+          hint={`${usdPerCredit.toFixed(0)} credits per dollar`}
         >
           <input
             id={`${pack.id}-credits`}
@@ -159,7 +157,7 @@ function PackForm({
         <Field
           label="Credits granted (BDT)"
           htmlFor={`${pack.id}-credits-bdt`}
-          hint={`${bdtPerCredit.toFixed(0)} cr/$ · ~${Math.floor(pack.credits_bdt / CREDITS_PER_ASSISTED_MINUTE)} min`}
+          hint={`${bdtPerCredit.toFixed(0)} credits per dollar equivalent`}
         >
           <input
             id={`${pack.id}-credits-bdt`}
@@ -306,4 +304,3 @@ export function PackEditor({
     />
   );
 }
-

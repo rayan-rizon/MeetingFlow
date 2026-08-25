@@ -12,6 +12,7 @@ public struct AudioModelSettingsView: View {
 
     // Transcription & Audio settings
     @AppStorage("transcriptionEngine")    private var transcriptionEngine = TranscriptionEngine.whisper.rawValue
+    @AppStorage("transcriptionRoutingMode") private var transcriptionRoutingMode = TranscriptionRoutingMode.smartSaver.rawValue
     @AppStorage("selectedWhisper")        private var selectedWhisper = WhisperModelResolver.resolvedModel().rawValue
     @AppStorage("enableSystemAudio")      private var enableSystemAudio: Bool = true
     
@@ -191,34 +192,68 @@ public struct AudioModelSettingsView: View {
             ModernSettingsSection("Speech Recognition", icon: "ear") {
                 VStack(alignment: .leading, spacing: 16) {
                     settingPickerRow(
-                        title: "Engine",
-                        description: TranscriptionEngine(rawValue: transcriptionEngine)?.description
+                        title: "Mode",
+                        description: activeRoutingMode.description
                     ) {
-                        Picker("", selection: $transcriptionEngine) {
-                            ForEach(TranscriptionEngine.allCases, id: \.rawValue) { engine in
-                                Text(engine.displayName).tag(engine.rawValue)
+                        Picker("", selection: $transcriptionRoutingMode) {
+                            ForEach(TranscriptionRoutingMode.allCases, id: \.rawValue) { mode in
+                                Text(mode.displayName).tag(mode.rawValue)
                             }
                         }
                         .labelsHidden()
-                        .accessibilityLabel("Speech recognition engine")
+                        .accessibilityLabel("Transcription routing mode")
                         .pickerStyle(.menu)
                         .controlSize(.large)
                         .frame(width: 220)
-                        .onChange(of: transcriptionEngine) { _, newValue in
-                            handleEngineChange(newValue)
+                        .onChange(of: transcriptionRoutingMode) { _, newValue in
+                            handleRoutingModeChange(newValue)
                         }
                     }
-                    
+
+                    if activeRoutingMode == .smartSaver {
+                        HStack(spacing: 10) {
+                            Label("Candidate: Local Whisper", systemImage: "mic.fill")
+                            Spacer()
+                            Label("Interviewer: Nova-3", systemImage: "cloud.fill")
+                        }
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(10)
+                        .background(Color.secondary.opacity(0.08))
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    } else {
+                        settingPickerRow(
+                            title: "Engine",
+                            description: TranscriptionEngine(rawValue: transcriptionEngine)?.description
+                        ) {
+                            Picker("", selection: $transcriptionEngine) {
+                                ForEach(availableTranscriptionEngines, id: \.rawValue) { engine in
+                                    Text(engine.displayName).tag(engine.rawValue)
+                                }
+                            }
+                            .labelsHidden()
+                            .accessibilityLabel("Speech recognition engine")
+                            .pickerStyle(.menu)
+                            .controlSize(.large)
+                            .frame(width: 220)
+                            .onChange(of: transcriptionEngine) { _, newValue in
+                                handleEngineChange(newValue)
+                            }
+                        }
+                    }
+
                     // Transcription is roughly 88% of what an assisted minute
                     // costs, and the local engines are free. That makes this the
                     // single largest spending decision in the app, so the price
                     // is shown next to the accuracy rather than left to be
                     // discovered on the usage page afterwards.
-                    if let engine = TranscriptionEngine(rawValue: transcriptionEngine) {
+                    if activeRoutingMode != .smartSaver,
+                       let engine = TranscriptionEngine(rawValue: transcriptionEngine) {
                         EngineCostDisclosure(engine: engine)
                     }
 
-                    if transcriptionEngine == TranscriptionEngine.whisper.rawValue {
+                    if activeRoutingMode == .localPrivacy &&
+                        transcriptionEngine == TranscriptionEngine.whisper.rawValue {
                         Divider().opacity(0.2).padding(.vertical, 0)
                         
                         HStack(alignment: .top, spacing: 16) {
@@ -522,6 +557,35 @@ public struct AudioModelSettingsView: View {
         }
     }
 
+    private var activeRoutingMode: TranscriptionRoutingMode {
+        TranscriptionRoutingMode(rawValue: transcriptionRoutingMode) ?? .smartSaver
+    }
+
+    private var availableTranscriptionEngines: [TranscriptionEngine] {
+        switch activeRoutingMode {
+        case .smartSaver: return []
+        case .cloudQuality: return [.nova3, .deepgramFlux]
+        case .localPrivacy: return [.whisper, .appleDictation]
+        }
+    }
+
+    private func handleRoutingModeChange(_ rawValue: String) {
+        let mode = TranscriptionRoutingMode(rawValue: rawValue) ?? .smartSaver
+        switch mode {
+        case .smartSaver:
+            handleEngineChange(TranscriptionEngine.whisper.rawValue)
+        case .cloudQuality:
+            if TranscriptionEngine(rawValue: transcriptionEngine)?.runsOnDevice != false {
+                transcriptionEngine = TranscriptionEngine.nova3.rawValue
+            }
+        case .localPrivacy:
+            if TranscriptionEngine(rawValue: transcriptionEngine)?.runsOnDevice != true {
+                transcriptionEngine = TranscriptionEngine.whisper.rawValue
+            }
+            handleEngineChange(transcriptionEngine)
+        }
+    }
+
     private func handleModelSizeChange(_ sizeRaw: String) {
         Task.detached(priority: .userInitiated) {
             if let size = WhisperModelSize(rawValue: sizeRaw) {
@@ -562,6 +626,9 @@ public struct AudioModelSettingsView: View {
             .deepSeekV4Flash,
             .gemini25FlashLite,
             .gemini25Flash,
+            .gemini3Flash,
+            .gemini25Pro,
+            .gemini3Pro,
         ]
     }
 

@@ -7,7 +7,6 @@ import {
   History,
   MessageSquareText,
   Sparkles,
-  Timer,
   Zap,
 } from "lucide-react";
 import { AllowanceGauge } from "@/components/app/allowance-gauge";
@@ -20,7 +19,6 @@ import {
   StatusPill,
 } from "@/components/ui/primitives";
 import {
-  assistedMinutes,
   displayName,
   formatDate,
   formatRelative,
@@ -82,7 +80,6 @@ export default async function DashboardOverviewPage() {
       : Math.max(creditLimit - creditsUsed, 0) + packCredits;
   const usedShare = creditLimit > 0 ? creditsUsed / creditLimit : 0;
   const nearLimit = creditLimit > 0 && usedShare >= 0.8;
-  const minutesLeft = assistedMinutes(creditsLeft);
 
   const totalSessions = sessionCount ?? 0;
   const totalMeetingMinutes = sessions.reduce(
@@ -237,11 +234,10 @@ export default async function DashboardOverviewPage() {
 
           <dl className="mf-stagger-tight grid w-full flex-1 gap-x-8 gap-y-5 sm:grid-cols-2">
             <Figure
-              icon={Timer}
-              label="Typical assisted time left"
-              value={minutesLeft === null ? "Flexible" : `~${minutesLeft.toLocaleString()}`}
-              unit={minutesLeft === null ? undefined : "min"}
-              hint="AI, two audio lanes, vision and reports together"
+              icon={Zap}
+              label="Credits remaining"
+              value={Number.isFinite(creditsLeft) ? Math.round(creditsLeft).toLocaleString() : "Flexible"}
+              hint="Local transcription does not use cloud credits"
             />
             <Figure
               icon={Zap}
@@ -384,12 +380,8 @@ export default async function DashboardOverviewPage() {
                 }
               />
               <PlanRow
-                label="Typical assisted time"
-                value={
-                  creditLimit < 0
-                    ? "Flexible"
-                    : `~${(assistedMinutes(creditLimit) ?? 0).toLocaleString()} min`
-                }
+                label="Saved profiles"
+                value={plan?.max_profiles === -1 ? "Unlimited" : String(plan?.max_profiles ?? 1)}
               />
               {plan?.max_languages ? (
                 <PlanRow label="Languages" value={String(plan.max_languages)} />

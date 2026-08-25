@@ -61,6 +61,20 @@ public final class ProfileManager: ObservableObject {
         }
 
         persistProfiles()
+        Task { await SupabaseService.shared.releaseSavedProfileSlot(profileID: id) }
+    }
+
+    /// Creates a new local profile only after the server has atomically claimed
+    /// a slot for the authenticated account.
+    public func createProfile(named name: String) async throws -> UserProfile {
+        guard SubscriptionService.shared.canCreateProfile else {
+            throw SavedProfileSlotError.limitReached
+        }
+        let profile = UserProfile(profileName: name)
+        try await SupabaseService.shared.claimSavedProfileSlot(profileID: profile.id)
+        saveProfile(profile)
+        setActiveProfile(id: profile.id)
+        return profile
     }
 
     // MARK: - Debounced Save

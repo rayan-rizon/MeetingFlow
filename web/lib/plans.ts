@@ -1,7 +1,7 @@
 /**
  * Marketing copy for the paid tiers.
  *
- * Numbers (price, credits, runtime) are NOT stored here — they come from the
+ * Numbers (price and credits) are NOT stored here — they come from the
  * `subscription_plans` table at request time and are merged over these entries.
  * Anything numeric written below is a fallback for when the table is
  * unreachable, and the ids must match the database exactly: the Premium tier's
@@ -23,15 +23,6 @@ export type Currency = "USD" | "BDT";
  * import, because the figure was previously duplicated as a bare `17` in three
  * files and as a stale `fallbackMinutes` field in a fourth.
  */
-export const CREDITS_PER_ASSISTED_MINUTE = 17;
-
-/** Estimated assisted minutes for a credit balance. `null` means unmetered. */
-export function assistedMinutes(credits: number): number | null {
-  if (!Number.isFinite(credits)) return null;
-  if (credits < 0) return null;
-  return Math.max(1, Math.floor(credits / CREDITS_PER_ASSISTED_MINUTE));
-}
-
 /** One formatter for every price on the site — landing teaser, /pricing, billing. */
 export function formatMoney(cents: number, currency: Currency): string {
   if (cents === 0) return currency === "BDT" ? "৳0" : "$0";
@@ -57,6 +48,8 @@ export type PlanCopy = {
    * vision_tier`, which is what the server actually enforces.
    */
   visionTier: "none" | "basic" | "advanced";
+  /** Saved profile slots. -1 means unlimited. */
+  maxProfiles: number;
   /** Fallbacks, overwritten by the DB row when present. */
   fallbackUsdCents: number;
   fallbackBdtCents: number;
@@ -74,7 +67,7 @@ export const FREE_PLAN: PlanCopy = {
     { label: "Fast streaming AI model", included: true },
     { label: "Secure live cloud transcription", included: true },
     { label: "Stealth overlay", included: true },
-    { label: "Context profiles", included: false },
+    { label: "1 saved profile", included: true },
     { label: "Job description matching", included: false },
     { label: "Screen capture & multimodal", included: false },
     { label: "AI feedback & analytics", included: false },
@@ -83,6 +76,7 @@ export const FREE_PLAN: PlanCopy = {
   cta: "Start free",
   featured: false,
   visionTier: "none",
+  maxProfiles: 1,
   fallbackUsdCents: 0,
   fallbackBdtCents: 0,
   fallbackCredits: 200,
@@ -97,9 +91,10 @@ export const PAID_PLANS: PlanCopy[] = [
     tagline: "For the occasional interview or client call.",
     bestFor: "Occasional interviews and client calls",
     features: [
-      { label: "Fast streaming AI model", included: true },
-      { label: "10 languages", included: true },
-      { label: "Resume parsing & context profiles", included: true },
+      { label: "Fast live AI model", included: true },
+      { label: "3 saved profiles", included: true },
+      { label: "Smart Saver transcription", included: true },
+      { label: "Resume parsing & profile context", included: true },
       { label: "Job description matching", included: true },
       { label: "Stealth overlay", included: true },
       { label: "Screen capture & multimodal", included: true },
@@ -110,6 +105,7 @@ export const PAID_PLANS: PlanCopy[] = [
     cta: "Choose Starter",
     featured: false,
     visionTier: "basic",
+    maxProfiles: 3,
     fallbackUsdCents: 999,
     fallbackBdtCents: 49900,
     fallbackBdtCredits: 650,
@@ -123,8 +119,9 @@ export const PAID_PLANS: PlanCopy[] = [
     bestFor: "Frequent interviews and weekly calls",
     features: [
       { label: "Fast + advanced AI models", included: true },
-      { label: "15+ languages", included: true },
-      { label: "Resume parsing & context profiles", included: true },
+      { label: "10 saved profiles", included: true },
+      { label: "Smart Saver transcription", included: true },
+      { label: "Resume parsing & profile context", included: true },
       { label: "Job description matching", included: true },
       { label: "Stealth overlay", included: true },
       { label: "AI feedback & analytics", included: true },
@@ -134,6 +131,7 @@ export const PAID_PLANS: PlanCopy[] = [
     cta: "Choose Pro",
     featured: true,
     visionTier: "advanced",
+    maxProfiles: 10,
     fallbackUsdCents: 1499,
     fallbackBdtCents: 79900,
     fallbackCredits: 4200,
@@ -146,9 +144,10 @@ export const PAID_PLANS: PlanCopy[] = [
     tagline: "For an interview loop that runs for weeks, not an afternoon.",
     bestFor: "Heavy use across a busy interview loop",
     features: [
-      { label: "Fast + advanced AI models", included: true },
-      { label: "15+ languages", included: true },
-      { label: "Resume parsing & context profiles", included: true },
+      { label: "Full advanced AI model access", included: true },
+      { label: "Unlimited saved profiles", included: true },
+      { label: "Smart Saver transcription", included: true },
+      { label: "Resume parsing & profile context", included: true },
       { label: "Job description matching", included: true },
       { label: "Stealth overlay", included: true },
       { label: "AI feedback & analytics", included: true },
@@ -158,6 +157,7 @@ export const PAID_PLANS: PlanCopy[] = [
     cta: "Choose Premium",
     featured: false,
     visionTier: "advanced",
+    maxProfiles: -1,
     fallbackUsdCents: 1999,
     fallbackBdtCents: 149900,
     fallbackCredits: 9000,
@@ -171,11 +171,22 @@ export function planCopy(id: string): PlanCopy | undefined {
   return ALL_PLAN_COPY.find((plan) => plan.id === id);
 }
 
-/** Annual billing is a 20% discount, applied to the monthly list price. */
-export const ANNUAL_DISCOUNT = 0.2;
+/** Exact annual totals already configured in Stripe for the current prices. */
+export function annualTotalCents(monthlyCents: number): number {
+  const configuredTotals: Record<number, number> = {
+    999: 9999,
+    1499: 14999,
+    1999: 19999,
+    49900: 499900,
+    79900: 799900,
+    149900: 1499900,
+  };
+
+  return configuredTotals[monthlyCents] ?? Math.floor(monthlyCents * 12 * 0.84);
+}
 
 export function annualMonthlyCents(monthlyCents: number): number {
-  return Math.round(monthlyCents * (1 - ANNUAL_DISCOUNT));
+  return Math.floor(annualTotalCents(monthlyCents) / 12);
 }
 
 export const PRICING_FAQ = [
@@ -193,7 +204,7 @@ export const PRICING_FAQ = [
   },
   {
     q: "How do I make my credits last longer?",
-    a: "Three things. Run one audio lane instead of two when you only need the other person transcribed. Switch to the on-device engine in Settings, which costs no credits at all. And leave the app running — lanes nobody is speaking into disconnect on their own, so silence is not billed.",
+    a: "Use Smart Saver: your microphone is transcribed locally while the interviewer's audio uses the higher-accuracy cloud engine. You can also choose fully local transcription, and inactive cloud lanes suspend automatically so silence is not billed.",
   },
   {
     q: "Do I need to verify my email?",

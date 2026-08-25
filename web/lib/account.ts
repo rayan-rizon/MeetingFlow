@@ -16,6 +16,7 @@ export type Plan = {
   max_rpm: number | null;
   max_languages: number | null;
   max_history_sessions: number | null;
+  max_profiles: number | null;
   allowed_models: string[] | null;
   features: Record<string, boolean> | null;
   is_active: boolean | null;
@@ -257,4 +258,3 @@ export function subscriptionTone(
  * here is what stops the figure drifting between the pricing page and the
  * usage gauge, as it previously did.
  */
-export { CREDITS_PER_ASSISTED_MINUTE, assistedMinutes } from "@/lib/plans";

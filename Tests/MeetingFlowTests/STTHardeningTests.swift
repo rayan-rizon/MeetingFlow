@@ -4,6 +4,25 @@ import XCTest
 
 final class STTHardeningTests: XCTestCase {
 
+    @MainActor
+    func testSmartSaverRoutesCandidateLocallyAndInterviewerToNova3() {
+        let defaults = UserDefaults.standard
+        let previousMode = defaults.object(forKey: "transcriptionRoutingMode")
+        let previousEngine = defaults.object(forKey: "transcriptionEngine")
+        defer {
+            if let previousMode { defaults.set(previousMode, forKey: "transcriptionRoutingMode") }
+            else { defaults.removeObject(forKey: "transcriptionRoutingMode") }
+            if let previousEngine { defaults.set(previousEngine, forKey: "transcriptionEngine") }
+            else { defaults.removeObject(forKey: "transcriptionEngine") }
+        }
+
+        defaults.set(TranscriptionRoutingMode.smartSaver.rawValue, forKey: "transcriptionRoutingMode")
+        defaults.set(TranscriptionEngine.deepgramFlux.rawValue, forKey: "transcriptionEngine")
+
+        XCTAssertEqual(STTService.shared.currentTranscriptionEngine(for: .microphone), .whisper)
+        XCTAssertEqual(STTService.shared.currentTranscriptionEngine(for: .systemAudio), .nova3)
+    }
+
     func testSelectedWhisperNeverEscalatesMeetingAudioToCloudRescue() {
         XCTAssertFalse(
             STTService.selectedWhisperPermitsCloudRescue,

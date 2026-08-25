@@ -47,6 +47,34 @@ extension STTService {
     }
 
     func currentTranscriptionEngine() -> TranscriptionEngine {
+        switch currentTranscriptionRoutingMode() {
+        case .smartSaver:
+            return .nova3
+        case .cloudQuality:
+            let selected = selectedTranscriptionEngine()
+            return selected.runsOnDevice ? .nova3 : selected
+        case .localPrivacy:
+            let selected = selectedTranscriptionEngine()
+            return selected.runsOnDevice ? selected : .whisper
+        }
+    }
+
+    func currentTranscriptionEngine(for source: AudioSource) -> TranscriptionEngine {
+        switch currentTranscriptionRoutingMode() {
+        case .smartSaver:
+            return source == .microphone ? .whisper : .nova3
+        case .cloudQuality, .localPrivacy:
+            return currentTranscriptionEngine()
+        }
+    }
+
+    func currentTranscriptionRoutingMode() -> TranscriptionRoutingMode {
+        let raw = UserDefaults.standard.string(forKey: "transcriptionRoutingMode")
+            ?? TranscriptionRoutingMode.smartSaver.rawValue
+        return TranscriptionRoutingMode(rawValue: raw) ?? .smartSaver
+    }
+
+    private func selectedTranscriptionEngine() -> TranscriptionEngine {
         let raw = UserDefaults.standard.string(forKey: "transcriptionEngine")
             ?? TranscriptionEngine.whisper.rawValue
         return TranscriptionEngine(rawValue: raw) ?? .whisper

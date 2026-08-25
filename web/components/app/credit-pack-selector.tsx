@@ -56,7 +56,6 @@ export function CreditPackSelector({
         {packs.map((pack) => {
           const credits = currency === "BDT" ? pack.credits_bdt : pack.credits;
           const price = currency === "BDT" ? pack.price_bdt_cents : pack.price_usd_cents;
-          const assistedMinutes = Math.max(1, Math.floor(credits / 17));
           return (
             <article key={pack.id} className="rounded-2xl border border-hairline-subtle bg-white/[0.02] p-5">
               <div className="flex items-center justify-between gap-3">
@@ -64,7 +63,7 @@ export function CreditPackSelector({
                 <Coins className="size-4 text-brand-300" />
               </div>
               <p className="mt-3 tabular text-3xl font-bold text-ink">{credits.toLocaleString()}</p>
-              <p className="text-xs text-ink-tertiary">non-expiring credits · estimated {assistedMinutes} min</p>
+              <p className="text-xs text-ink-tertiary">non-expiring cloud credits</p>
               <p className="mt-4 text-lg font-semibold text-ink">{formatMoney(price, currency)}</p>
               <button
                 type="button"
@@ -81,7 +80,7 @@ export function CreditPackSelector({
       </div>
       <p className="text-xs leading-relaxed text-ink-faint">
         Pack credits are used only after your monthly allowance and do not expire.
-        Estimates include two-lane live STT plus typical AI answers, vision, reports, and retry reserve.
+        Local transcription does not use pack credits. Cloud transcription and AI work are billed from this balance.
       </p>
     </div>
   );
