@@ -35,9 +35,6 @@ struct SettingsView: View {
 
     @State private var selectedTab: SettingsTab
 
-    /// Stable id for the top-of-content scroll anchor.
-    private static let scrollTopAnchor = "settings-content-top"
-
     init(initialTab: SettingsTab = .interviewSetup) {
         _selectedTab = State(initialValue: initialTab)
     }
@@ -54,22 +51,26 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(SettingsTab.allCases, id: \.self) { tab in
                         Button {
-                            selectedTab = tab
+                            selectTab(tab)
                         } label: {
-                            Label(tab.displayName, systemImage: tab.icon)
-                                .font(.system(size: 14, weight: .medium))
-                                .foregroundStyle(tab == selectedTab ? .primary : .secondary)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 8)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                        .fill(tab == selectedTab
-                                              ? Color.primary.opacity(0.14)
-                                              : Color.clear)
-                                )
+                            HStack(spacing: 8) {
+                                Label(tab.displayName, systemImage: tab.icon)
+                                    .font(.system(size: 14, weight: .medium))
+                                    .foregroundStyle(tab == selectedTab ? .primary : .secondary)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 8)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .fill(tab == selectedTab
+                                          ? Color.primary.opacity(0.14)
+                                          : Color.clear)
+                            )
                         }
                         .buttonStyle(.plain)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
                         .accessibilityLabel(tab.displayName)
                         .accessibilityValue(tab == selectedTab ? "Selected" : "Not selected")
@@ -77,31 +78,23 @@ struct SettingsView: View {
                     }
                 }
                 .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .scrollIndicators(.visible)
             .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 260)
         } detail: {
             // Content
-            ScrollViewReader { proxy in
-                ScrollView(.vertical) {
-                    // Invisible anchor pinned to the very top of the content.
-                    // We scroll to this whenever the selected tab changes so each
-                    // tab always opens at the top instead of inheriting the previous
-                    // tab's scroll offset.
-                    Color.clear
-                        .frame(height: 0)
-                        .id(Self.scrollTopAnchor)
-
-                    tabContent(selectedTab)
-                        .padding(32)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .onChange(of: selectedTab) { _, _ in
-                    proxy.scrollTo(Self.scrollTopAnchor, anchor: .top)
-                }
-                .scrollIndicators(.visible)
-                .background(Color(nsColor: .windowBackgroundColor))
+            ScrollView(.vertical) {
+                tabContent(selectedTab)
+                    .padding(32)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
+            // Recreate only the detail scroll surface for a new tab. This resets
+            // the scroll position synchronously without ScrollViewReader's second
+            // layout pass or an animated jump from the previous page.
+            .id(selectedTab)
+            .scrollIndicators(.visible)
+            .background(Color(nsColor: .windowBackgroundColor))
             .navigationTitle("")
         }
         .frame(minWidth: 760, idealWidth: 860, maxWidth: 1100,
@@ -113,8 +106,19 @@ struct SettingsView: View {
                 // cards. An animated swap can briefly paint the previous tab
                 // over the new one when a deep link or rapid sidebar change
                 // arrives, so change the selection atomically.
-                selectedTab = tab
+                selectTab(tab)
             }
+        }
+    }
+
+    private func selectTab(_ tab: SettingsTab) {
+        guard selectedTab != tab else { return }
+
+        var transaction = Transaction()
+        transaction.animation = nil
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            selectedTab = tab
         }
     }
 

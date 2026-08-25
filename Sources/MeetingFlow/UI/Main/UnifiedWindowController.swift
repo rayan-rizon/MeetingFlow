@@ -677,7 +677,10 @@ enum OverlayWindowLayout {
     static let codeOnlyHeight: CGFloat = 620
     static let minWidth: CGFloat = 900
     static let maxWidth: CGFloat = 1_200
-    static let minHeight: CGFloat = 320
+    /// The empty live state only needs the header, status, and listening cue.
+    /// Keeping the old 320pt floor left a large unused glass rectangle over the
+    /// meeting before the first transcript line arrived.
+    static let minHeight: CGFloat = 240
     static let maxHeight: CGFloat = 1_000
     static let screenMargin: CGFloat = 20
     /// Shared duration for the native panel resize and SwiftUI content

@@ -328,7 +328,6 @@ struct OverlayView: View {
         // text goes empty and non-empty again — once at each end of every
         // utterance — and a spring here animates the whole transcript subtree,
         // so the words that just arrived spring into place instead of appearing.
-        .animation(.spring(response: 0.35, dampingFraction: 0.82), value: hasResponse)
         .animation(.spring(response: 0.35, dampingFraction: 0.82), value: transcriptFontSize)
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: whisperState.isDownloading)
         .modifier(FollowUpCacheModifier(

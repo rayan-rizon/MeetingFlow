@@ -434,7 +434,7 @@ struct TranscriptPanelView: View {
 
             ScrollViewReader { proxy in
                 ScrollView(.vertical, showsIndicators: true) {
-                    VStack(alignment: .leading, spacing: 2) {
+                    LazyVStack(alignment: .leading, spacing: 2) {
                         filterEmptyState
 
                         timelineRows

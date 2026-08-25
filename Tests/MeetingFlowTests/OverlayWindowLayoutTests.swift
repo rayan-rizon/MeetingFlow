@@ -100,6 +100,17 @@ final class OverlayWindowLayoutTests: XCTestCase {
         XCTAssertLessThanOrEqual(expanded.maxY, visible.maxY - OverlayWindowLayout.screenMargin)
     }
 
+    func testIdleExpandedFrameUsesCompactReadableHeight() {
+        let expanded = OverlayWindowLayout.expandedFrame(
+            from: barFrame(),
+            within: visible,
+            height: OverlayWindowLayout.idleHeight
+        )
+
+        XCTAssertEqual(expanded.height, OverlayWindowLayout.idleHeight)
+        XCTAssertEqual(expanded.height, OverlayWindowLayout.minHeight)
+    }
+
     func testCollapseRestoresOnlyBarHitSurfaceAtSameTopEdge() {
         let expanded = OverlayWindowLayout.expandedFrame(
             from: barFrame(),
@@ -179,7 +190,11 @@ final class OverlayWindowLayoutTests: XCTestCase {
         // Opening the transcript must widen out from the narrow toolbar to the
         // width the transcript is actually readable at, regardless of what
         // width the collapsed bar started from.
-        XCTAssertEqual(shown.frame.width, OverlayWindowLayout.defaultWidth)
+        // The active test display can be narrower than the preferred 900pt
+        // transcript width. The contract is that the panel grows beyond the
+        // toolbar-only frame without exceeding the preferred maximum.
+        XCTAssertGreaterThan(shown.frame.width, OverlayWindowLayout.barOnlyWidth)
+        XCTAssertLessThanOrEqual(shown.frame.width, OverlayWindowLayout.defaultWidth)
 
         controller.toggleTranscript()
         settleFrameAnimation()
