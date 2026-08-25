@@ -80,6 +80,14 @@ enum TranscriptLanguagePolicy {
         let configured = normalize(context.configuredLanguage)
         let reported = normalize(context.resultLanguage)
 
+        // Auto-detect is an explicit user choice: preserve what was actually
+        // said rather than trying to translate or force it back into English.
+        // This is particularly important for live captions, where an invented
+        // English approximation is worse than waiting for the real words.
+        if configured == WhisperModelResolver.automaticLanguageCode {
+            return .accept
+        }
+
         // Script first: a pinned decoder that emits another script is wrong even
         // when it reports the right language code.
         if isScriptMismatch(configuredLanguage: configured, text: context.resultText) {

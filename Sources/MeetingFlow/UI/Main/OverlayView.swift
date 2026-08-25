@@ -86,6 +86,12 @@ struct OverlayView: View {
         responseManager.isGenerating || 
         !responseManager.responseHistory.isEmpty
     }
+
+    private var hasActiveResponse: Bool {
+        !responseManager.streamingText.isEmpty
+            || responseManager.isGenerating
+            || responseManager.currentResponse != nil
+    }
     
     // Whether there is any content to clear
     private var hasTranscriptContent: Bool {
@@ -397,7 +403,25 @@ struct OverlayView: View {
 
             Spacer()
 
-            HStack(spacing: 8) {
+            headerActions
+        }
+    }
+
+    private var headerActions: some View {
+        Group {
+            if #available(macOS 26.0, *) {
+                GlassEffectContainer(spacing: 8) {
+                    headerActionsBody
+                }
+            } else {
+                headerActionsBody
+            }
+        }
+        .opacity(hovering ? 1.0 : 0.88)
+    }
+
+    private var headerActionsBody: some View {
+        HStack(spacing: 8) {
                 TranscriptActionButton(icon: isFocusMode ? "eye.fill" : "eye",
                                      color: isFocusMode ? .statusInfo : .secondary,
                                      tooltip: "Focus Mode (Enlarge text)",
@@ -480,9 +504,14 @@ struct OverlayView: View {
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 8)
                             .frame(height: 24)
-                            .background(Color.primary.opacity(0.06), in: Capsule())
+                            .background {
+                                if #unavailable(macOS 26.0) {
+                                    Capsule().fill(Color.primary.opacity(0.06))
+                                }
+                            }
                         }
                         .buttonStyle(.plain)
+                        .meetingFlowCapsuleGlass()
                         .help("Change capture window")
                     }
                 } else {
@@ -516,8 +545,6 @@ struct OverlayView: View {
                     .transition(.opacity.combined(with: .scale))
                 }
             }
-            .opacity(hovering ? 1.0 : 0.88)
-        }
     }
 
     // ── Whisper Download Banner ──────────────────────────────────────
@@ -711,7 +738,7 @@ struct OverlayView: View {
                     ScrollView(.vertical, showsIndicators: true) {
                         VStack(alignment: .leading, spacing: 0) {
                             responseHistoryList
-                            activeResponseBlock
+                            activeResponseSection
                                 .id("active-response")
 
                             // Focused controls for reshaping the active answer.
@@ -778,9 +805,11 @@ struct OverlayView: View {
         .background(
             ZStack {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Color.primary.opacity(0.04))
+                    .fill(.regularMaterial)
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(.ultraThinMaterial)
+                    .fill(colorScheme == .dark ? Color.black.opacity(0.28) : Color.white.opacity(0.70))
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .stroke(Color.statusInfo.opacity(colorScheme == .dark ? 0.22 : 0.30), lineWidth: 0.7)
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
@@ -788,14 +817,21 @@ struct OverlayView: View {
     }
 
     private var responseHistoryList: some View {
-        let history = responseManager.responseHistory.dropLast()
-        let isStreamingOrDisplayed = !responseManager.streamingText.isEmpty || responseManager.isGenerating || responseManager.displayedResponse != nil
+        let visibleHistory: ArraySlice<AIResponse>
+        if let currentResponseID = responseManager.currentResponse?.id,
+           responseManager.responseHistory.last?.id == currentResponseID {
+            visibleHistory = responseManager.responseHistory.dropLast()
+        } else {
+            visibleHistory = responseManager.responseHistory[...]
+        }
         
-        // Only show history in a compact collapsed section, not expanded cards
-        return ForEach(Array(history.suffix(2).enumerated()), id: \.element.id) { index, pastResponse in
+        // Keep history compact and secondary. When the active request fails,
+        // the last successful answer stays here instead of being misrepresented
+        // as the failed request's current answer.
+        return ForEach(visibleHistory.suffix(2).map { $0 }, id: \.id) { pastResponse in
             CompactResponseCard(
                 response: pastResponse,
-                isLatest: index == history.count - 1 && !isStreamingOrDisplayed,
+                isLatest: false,
                 fontSize: CGFloat(transcriptFontSize) + (isFocusMode ? 8.0 : 0.0)
             )
         }
@@ -855,13 +891,30 @@ struct OverlayView: View {
             .buttonStyle(.plain)
             .background(
                 RoundedRectangle(cornerRadius: isExpanded ? 14 : 10, style: .continuous)
-                    .fill(Color.primary.opacity(colorScheme == .dark ? (isExpanded ? 0.1 : 0.06) : (isExpanded ? 0.06 : 0.03)))
+                    .fill(colorScheme == .dark
+                        ? Color.white.opacity(isExpanded ? 0.08 : 0.035)
+                        : Color.black.opacity(isExpanded ? 0.045 : 0.018))
             )
             .overlay(
                 RoundedRectangle(cornerRadius: isExpanded ? 14 : 10, style: .continuous)
-                    .stroke(Color.statusInfo.opacity(isExpanded ? 0.25 : 0.1), lineWidth: isExpanded ? 1 : 0.5)
+                    .stroke(Color.statusInfo.opacity(isExpanded ? 0.22 : 0.08), lineWidth: isExpanded ? 0.8 : 0.5)
             )
             .padding(.bottom, 6)
+        }
+    }
+
+    @ViewBuilder
+    private var activeResponseSection: some View {
+        if hasActiveResponse {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("CURRENT ANSWER")
+                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                    .foregroundStyle(.statusInfo)
+                    .tracking(1.0)
+                    .padding(.horizontal, 4)
+
+                activeResponseBlock
+            }
         }
     }
 
@@ -1425,8 +1478,13 @@ struct TranscriptActionButton: View {
     var body: some View {
         Button(action: action) {
             ZStack {
-                Circle()
-                    .fill(isActive ? color.opacity(0.25) : (isHovered ? color.opacity(0.15) : (colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.05))))
+                if #unavailable(macOS 26.0) {
+                    Circle()
+                        .fill(isActive ? color.opacity(0.25) : (isHovered ? color.opacity(0.15) : (colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.05))))
+                        .frame(width: 28, height: 28)
+                }
+
+                Color.clear
                     .frame(width: 28, height: 28)
 
                 Image(systemName: icon)
@@ -1446,6 +1504,7 @@ struct TranscriptActionButton: View {
             }
         }
         .buttonStyle(TranscriptActionButtonStyle(color: color, isHovered: isHovered, isActive: isActive))
+        .meetingFlowCircleGlass()
         .help(tooltip)
         .accessibilityLabel(tooltip)
         .onHover { isHovered = $0 }

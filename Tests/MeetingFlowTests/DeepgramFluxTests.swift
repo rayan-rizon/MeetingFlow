@@ -249,7 +249,20 @@ final class DeepgramFluxTests: XCTestCase {
         XCTAssertEqual(items.first(where: { $0.name == "interim_results" })?.value, "true")
         XCTAssertEqual(items.first(where: { $0.name == "endpointing" })?.value, "300")
         XCTAssertEqual(items.first(where: { $0.name == "utterance_end_ms" })?.value, "1000")
-        XCTAssertEqual(items.first(where: { $0.name == "language" })?.value, "en")
+        XCTAssertEqual(items.first(where: { $0.name == "language" })?.value, "multi")
+    }
+
+    func testNovaUsesMultilingualStreamingForForeignSpeech() {
+        XCTAssertEqual(
+            DeepgramFluxEngine.streamingLanguage(for: .nova3, languageHint: "en"),
+            "multi"
+        )
+    }
+
+    func testAutoDetectFluxUsesMultilingualModelWithoutABiasedHint() {
+        let items = DeepgramFluxEngine.queryItems(languageHint: "auto")
+        XCTAssertEqual(items.first(where: { $0.name == "model" })?.value, "flux-general-multi")
+        XCTAssertFalse(items.map(\.name).contains("language_hint"))
     }
 
     func testNovaInterimResultsBecomeRevisableDrafts() {

@@ -209,12 +209,14 @@ public struct InterviewSetupView: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 label("Meeting Audio Language")
-                                Text("Primary language spoken in the meeting")
+                                Text("Choose Auto-detect when speakers may change languages")
                                     .font(.system(size: 11))
                                     .foregroundStyle(.secondary)
                             }
                             Spacer()
                             Picker("", selection: meetingAudioLanguageBinding) {
+                                Text(WhisperModelResolver.automaticLanguageDisplayName)
+                                    .tag(WhisperModelResolver.automaticLanguageDisplayName)
                                 ForEach(SupportedLanguage.all) { lang in
                                     Text(lang.displayName).tag(lang.displayName)
                                 }

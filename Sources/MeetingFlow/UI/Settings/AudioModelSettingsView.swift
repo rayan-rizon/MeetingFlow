@@ -513,10 +513,11 @@ public struct AudioModelSettingsView: View {
     }
 
     private func handleEngineChange(_ engineRaw: String) {
+        let requested = WhisperModelSize(rawValue: selectedWhisper) ?? .baseEn
         Task.detached(priority: .userInitiated) {
             let engine = TranscriptionEngine(rawValue: engineRaw) ?? .whisper
             if engine == .whisper {
-                try? await WhisperEngine.shared.loadModel(WhisperModelSize(rawValue: selectedWhisper) ?? .baseEn)
+                try? await WhisperEngine.shared.loadModel(WhisperModelResolver.compatibleModel(requested))
             }
         }
     }
@@ -524,7 +525,7 @@ public struct AudioModelSettingsView: View {
     private func handleModelSizeChange(_ sizeRaw: String) {
         Task.detached(priority: .userInitiated) {
             if let size = WhisperModelSize(rawValue: sizeRaw) {
-                try? await WhisperEngine.shared.loadModel(size)
+                try? await WhisperEngine.shared.loadModel(WhisperModelResolver.compatibleModel(size))
             }
         }
     }

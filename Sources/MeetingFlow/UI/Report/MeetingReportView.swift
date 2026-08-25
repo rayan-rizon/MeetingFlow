@@ -30,6 +30,10 @@ struct MeetingReportView: View {
         report.questionsAsked.filter { ($0.answerWordCount ?? 0) > 0 }.count
     }
 
+    private var aiAnsweredQuestionCount: Int {
+        report.questionsAsked.filter { ($0.aiAnswerWordCount ?? 0) > 0 }.count
+    }
+
     private var visibleQuestions: ArraySlice<ReportQuestion> {
         showAllQuestions
             ? report.questionsAsked[...]
@@ -150,9 +154,17 @@ struct MeetingReportView: View {
                         HStack(spacing: 6) {
                             if answeredQuestionCount > 0 {
                                 reportPill(
-                                    "\(answeredQuestionCount)/\(report.questionsAsked.count) answered",
+                                    "\(answeredQuestionCount)/\(report.questionsAsked.count) candidate answers",
                                     icon: "checkmark.circle.fill",
                                     color: .statusSuccess
+                                )
+                            }
+
+                            if aiAnsweredQuestionCount > 0 {
+                                reportPill(
+                                    "\(aiAnsweredQuestionCount)/\(report.questionsAsked.count) AI assists",
+                                    icon: "sparkles",
+                                    color: .statusInfo
                                 )
                             }
 
@@ -447,6 +459,9 @@ struct MeetingReportView: View {
                     if let words = question.answerWordCount, words > 0 {
                         Label("\(words) words", systemImage: "checkmark.circle.fill")
                             .foregroundStyle(.statusSuccess)
+                    } else if let words = question.aiAnswerWordCount, words > 0 {
+                        Label("\(words) words · AI assist", systemImage: "sparkles")
+                            .foregroundStyle(.statusInfo)
                     } else {
                         Label("No answer captured", systemImage: "circle.dashed")
                             .foregroundStyle(.brandOrange)
@@ -729,8 +744,14 @@ struct MeetingReportView: View {
             lines.append("")
             lines.append("Questions")
             for (index, question) in report.questionsAsked.enumerated() {
-                let answer = question.answerWordCount.map { $0 > 0 ? "\($0) words" : "no answer captured" }
-                    ?? "no answer captured"
+                let answer: String
+                if let words = question.answerWordCount, words > 0 {
+                    answer = "\(words) words"
+                } else if let words = question.aiAnswerWordCount, words > 0 {
+                    answer = "\(words) words · AI assist"
+                } else {
+                    answer = "no answer captured"
+                }
                 lines.append("\(index + 1). \(question.text)")
                 lines.append("   \(categoryDisplayName(question.category)) · \(answer)")
             }

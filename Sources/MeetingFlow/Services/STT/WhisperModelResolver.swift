@@ -4,6 +4,9 @@ import Foundation
 
 enum WhisperModelResolver {
     static let preferenceKey = "selectedWhisper"
+    /// Stored UI value for a meeting where speakers may change languages.
+    static let automaticLanguageCode = "auto"
+    static let automaticLanguageDisplayName = "Auto-detect"
 
     /// Languages that use non-Latin scripts and require `distil-large-v3`
     /// for native script output. Smaller models romanize these languages.
@@ -17,8 +20,13 @@ enum WhisperModelResolver {
     ]
 
     /// Returns the user's selected audio language code, or "en" by default.
+    /// `auto` deliberately remains distinct from an unknown/legacy value: it
+    /// means the recognizer may identify the language from the audio.
     static func currentLanguageCode(userDefaults: UserDefaults = .standard) -> String {
         let savedAudioLang = userDefaults.string(forKey: "onboardingMeetingAudioLanguage") ?? "English"
+        if savedAudioLang == automaticLanguageDisplayName {
+            return automaticLanguageCode
+        }
         if let matched = SupportedLanguage.all.first(where: { savedAudioLang.contains($0.displayName) }) {
             return matched.code
         }
@@ -33,6 +41,18 @@ enum WhisperModelResolver {
 
     static func resolvedModel(userDefaults: UserDefaults = .standard) -> WhisperModelSize {
         let langCode = currentLanguageCode(userDefaults: userDefaults)
+        if langCode == automaticLanguageCode {
+            // `.en` models cannot identify or transcribe another language.
+            // Use Whisper's multilingual base model whenever the user opted
+            // into auto-detection, even if an old English-only preference is
+            // still stored.
+            if let raw = userDefaults.string(forKey: preferenceKey),
+               let model = WhisperModelSize(rawValue: raw),
+               !model.rawValue.hasSuffix(".en") {
+                return model
+            }
+            return .base
+        }
         let isNonEnglish = langCode != "en"
         let isNonLatin = nonLatinLanguageCodes.contains(langCode)
 
@@ -59,5 +79,18 @@ enum WhisperModelResolver {
             return recommended == .tinyEn ? .base : .small
         }
         return recommended
+    }
+
+    /// Settings can request an immediate model reload without going through
+    /// `resolvedModel()`. Keep that shortcut from accidentally reloading an
+    /// English-only model after the user opted into Auto-detect.
+    static func compatibleModel(
+        _ requested: WhisperModelSize,
+        userDefaults: UserDefaults = .standard
+    ) -> WhisperModelSize {
+        currentLanguageCode(userDefaults: userDefaults) == automaticLanguageCode
+            && requested.rawValue.hasSuffix(".en")
+            ? .base
+            : requested
     }
 }

@@ -10,13 +10,24 @@ public struct ReportQuestion: Codable, Identifiable, Sendable, Hashable {
     public let askedAt: Date
     /// Words in the candidate's reply to this question, or nil if never answered.
     public let answerWordCount: Int?
+    /// Words in the AI assist generated for this question, kept separate from
+    /// the candidate's own speaking performance.
+    public let aiAnswerWordCount: Int?
 
-    public init(id: UUID = UUID(), text: String, category: String, askedAt: Date, answerWordCount: Int?) {
+    public init(
+        id: UUID = UUID(),
+        text: String,
+        category: String,
+        askedAt: Date,
+        answerWordCount: Int?,
+        aiAnswerWordCount: Int? = nil
+    ) {
         self.id = id
         self.text = text
         self.category = category
         self.askedAt = askedAt
         self.answerWordCount = answerWordCount
+        self.aiAnswerWordCount = aiAnswerWordCount
     }
 }
 
@@ -253,7 +264,7 @@ public struct MeetingReport: Codable, Identifiable, Sendable, Hashable {
             ? Int((Double(totalCandidateWords) / candidateSpeakingSeconds) * 60.0)
             : 0
 
-        let questions = buildQuestionList(turns: turns)
+        let questions = buildQuestionList(turns: turns, responses: responses)
 
         return MeetingReport(
             id: UUID(),
@@ -290,10 +301,20 @@ public struct MeetingReport: Codable, Identifiable, Sendable, Hashable {
         text.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).count
     }
 
-    /// Pairs each speaker question with the candidate's next reply, so the report
-    /// can show what was asked alongside how fully it was answered.
-    private static func buildQuestionList(turns: [ConversationTurn]) -> [ReportQuestion] {
+    /// Pairs each speaker question with the candidate's next reply and the
+    /// authoritative AI response for the same question. The two counts remain
+    /// separate so AI help never inflates candidate speaking metrics.
+    private static func buildQuestionList(
+        turns: [ConversationTurn],
+        responses: [AIResponse]
+    ) -> [ReportQuestion] {
         var questions: [ReportQuestion] = []
+        let assistByQuestion = responses.reduce(into: [String: AIResponse]()) { result, response in
+            guard !response.isTemplate,
+                  response.confidence > 0,
+                  let questionText = response.questionText else { return }
+            result[normalizedQuestion(questionText)] = response
+        }
 
         for (index, turn) in turns.enumerated() where turn.speaker == .interviewer {
             let trimmed = turn.text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -309,15 +330,28 @@ public struct MeetingReport: Codable, Identifiable, Sendable, Hashable {
                 }
             }
 
+            let aiAnswerWords = assistByQuestion[normalizedQuestion(trimmed)].map {
+                wordCount(of: $0.text)
+            }
+
             questions.append(ReportQuestion(
                 text: trimmed,
                 category: turn.questionCategory.rawValue,
                 askedAt: turn.timestamp,
-                answerWordCount: answerWords
+                answerWordCount: answerWords,
+                aiAnswerWordCount: aiAnswerWords
             ))
         }
 
         return questions
+    }
+
+    private static func normalizedQuestion(_ text: String) -> String {
+        text
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .split(whereSeparator: { $0.isWhitespace || $0.isNewline })
+            .joined(separator: " ")
+            .lowercased()
     }
 
     /// Approximates how long the candidate actually spoke. Each turn is measured

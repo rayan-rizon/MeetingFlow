@@ -322,9 +322,12 @@ private struct SessionDetailView: View {
 
                             ForEach(Array(report.questionsAsked.enumerated()), id: \.element.id) { index, question in
                                 let answerWords = question.answerWordCount ?? 0
+                                let aiAnswerWords = question.aiAnswerWordCount ?? 0
                                 let answerCoverage = answerWords > 0
                                     ? "\(answerWords)-word answer captured"
-                                    : "No answer captured"
+                                    : (aiAnswerWords > 0
+                                        ? "\(aiAnswerWords)-word AI assist captured"
+                                        : "No answer captured")
                                 HStack(alignment: .top, spacing: 10) {
                                     Text("\(index + 1)")
                                         .font(.system(size: 10, weight: .bold, design: .monospaced))
@@ -336,7 +339,9 @@ private struct SessionDetailView: View {
                                             .textSelection(.enabled)
                                         Text(answerCoverage)
                                             .font(.system(size: 9, weight: .semibold, design: .rounded))
-                                            .foregroundStyle(answerWords > 0 ? Color.secondary : Color.brandOrange)
+                                            .foregroundStyle(answerWords > 0
+                                                ? Color.secondary
+                                                : (aiAnswerWords > 0 ? Color.statusInfo : Color.brandOrange))
                                     }
                                     Spacer(minLength: 0)
                                 }

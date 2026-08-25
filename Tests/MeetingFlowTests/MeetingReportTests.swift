@@ -83,6 +83,36 @@ final class MeetingReportTests: XCTestCase {
         XCTAssertNil(report.questionsAsked[1].answerWordCount)
     }
 
+    func testQuestionsRecordAIAnswerSeparatelyWhenCandidateIsSilent() {
+        let start = Date(timeIntervalSince1970: 0)
+        let question = ConversationTurn(
+            speaker: .interviewer,
+            text: "Summarize the launch plan.",
+            timestamp: start,
+            confidence: 0.9
+        )
+        let response = AIResponse(
+            text: "The launch is planned for next Tuesday.",
+            questionText: question.text,
+            model: .gemini25Flash,
+            confidence: 0.9
+        )
+
+        let report = MeetingReport.build(
+            turns: [question],
+            responses: [response],
+            profileName: "T",
+            sessionCost: 0,
+            inputTokens: 0,
+            outputTokens: 0,
+            sessionStartedAt: start,
+            generatedAt: start.addingTimeInterval(10)
+        )
+
+        XCTAssertNil(report.questionsAsked[0].answerWordCount)
+        XCTAssertEqual(report.questionsAsked[0].aiAnswerWordCount, 7)
+    }
+
     func testAnswerSpanIsReportedAcrossMultipleAnswers() {
         let start = Date(timeIntervalSince1970: 0)
         let report = MeetingReport.build(

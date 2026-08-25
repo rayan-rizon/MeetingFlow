@@ -476,46 +476,42 @@ struct ControlBarView: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
-            .background(
-                ZStack {
-                    // 1. Lightweight liquid foundation
-                    Capsule()
-                        .fill(colorScheme == .dark ? Color.black.opacity(0.34) : Color.white.opacity(0.42))
-                    
-                    // 2. Reflective layer
-                    Capsule()
-                        .fill(
-                            LinearGradient(
-                                colors: [
-                                    Color.white.opacity(colorScheme == .light ? 0.36 : 0.08),
-                                    Color.primary.opacity(isHoveringProfile ? 0.06 : 0.025)
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
+            .background {
+                if #unavailable(macOS 26.0) {
+                    ZStack {
+                        Capsule()
+                            .fill(colorScheme == .dark ? Color.black.opacity(0.34) : Color.white.opacity(0.42))
+                        Capsule()
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        Color.white.opacity(colorScheme == .light ? 0.36 : 0.08),
+                                        Color.primary.opacity(isHoveringProfile ? 0.06 : 0.025)
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
                             )
-                        )
-                    
-                    // 3. Glass material
-                    Capsule()
-                        .fill(.ultraThinMaterial)
+                        Capsule().fill(.ultraThinMaterial)
+                    }
                 }
-            )
-            .overlay(
-                ZStack {
-                    // Crisp Specular Edge
-                    Capsule()
-                        .stroke(Color.white.opacity(colorScheme == .light ? 0.35 : 0.10), lineWidth: 0.5)
-                    
-                    // Glass border
-                    Capsule()
-                        .strokeBorder(
-                            Color.primary.opacity(colorScheme == .dark ? (isHoveringProfile ? 0.10 : 0.05) : (isHoveringProfile ? 0.25 : 0.15)),
-                            lineWidth: isHoveringProfile ? 0.8 : 0.4
-                        )
+            }
+            .overlay {
+                if #unavailable(macOS 26.0) {
+                    ZStack {
+                        Capsule()
+                            .stroke(Color.white.opacity(colorScheme == .light ? 0.35 : 0.10), lineWidth: 0.5)
+                        Capsule()
+                            .strokeBorder(
+                                Color.primary.opacity(colorScheme == .dark ? (isHoveringProfile ? 0.10 : 0.05) : (isHoveringProfile ? 0.25 : 0.15)),
+                                lineWidth: isHoveringProfile ? 0.8 : 0.4
+                            )
+                    }
                 }
-            )
+            }
         }
         .buttonStyle(.plain)
+        .meetingFlowCapsuleGlass()
         .fixedSize(horizontal: true, vertical: false)
         .help("Active profile: \(profileManager.activeProfile.profileName) — click to switch")
         .accessibilityLabel("Active profile: \(profileManager.activeProfile.profileName)")
@@ -536,6 +532,7 @@ struct ControlBarView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .meetingFlowCircleGlass()
         .help("Quick settings")
         .accessibilityLabel("Settings")
         .accessibilityHint("Opens settings menu")

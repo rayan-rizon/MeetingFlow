@@ -30,7 +30,10 @@ function deepgramURL(engine: "flux" | "nova3", model: string, language: string):
   url.searchParams.set("encoding", "linear16");
   url.searchParams.set("sample_rate", "16000");
   if (engine === "nova3") {
-    url.searchParams.set("language", language);
+    // `multi` is Nova's streaming code-switching mode. Do not force foreign
+    // speech through an English decoder: that produces convincing but wrong
+    // interim captions before a final transcript can correct them.
+    url.searchParams.set("language", "multi");
     url.searchParams.set("interim_results", "true");
     url.searchParams.set("endpointing", "300");
     url.searchParams.set("utterance_end_ms", "1000");
@@ -41,7 +44,9 @@ function deepgramURL(engine: "flux" | "nova3", model: string, language: string):
     url.searchParams.set("eot_threshold", "0.7");
     url.searchParams.set("eager_eot_threshold", "0.5");
     url.searchParams.set("eot_timeout_ms", "1800");
-    if (model === "flux-general-multi") url.searchParams.set("language_hint", language);
+    if (model === "flux-general-multi" && language !== "auto") {
+      url.searchParams.set("language_hint", language);
+    }
   }
   return url.toString();
 }

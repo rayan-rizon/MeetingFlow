@@ -31,6 +31,25 @@ final class TranscriptLanguagePolicyTests: XCTestCase {
         XCTAssertEqual(decide(configured: "bn", result: "bn"), .accept)
     }
 
+    func testAutoDetectKeepsTheLanguageThatWasActuallySpoken() {
+        XCTAssertEqual(
+            decide(configured: "auto", result: "es", text: "¿Puedes explicar la arquitectura?"),
+            .accept
+        )
+    }
+
+    func testAutoDetectNeverReloadsAnEnglishOnlyWhisperModel() {
+        let defaults = UserDefaults(suiteName: #function)!
+        defer { defaults.removePersistentDomain(forName: #function) }
+        defaults.set("Auto-detect", forKey: "onboardingMeetingAudioLanguage")
+
+        XCTAssertEqual(WhisperModelResolver.resolvedModel(userDefaults: defaults), .base)
+        XCTAssertEqual(
+            WhisperModelResolver.compatibleModel(.baseEn, userDefaults: defaults),
+            .base
+        )
+    }
+
     func testLocaleTagsAreTreatedAsTheirBaseLanguage() {
         XCTAssertEqual(decide(configured: "en", result: "en-US"), .accept)
         XCTAssertEqual(decide(configured: "en", result: "EN_gb"), .accept)

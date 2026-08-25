@@ -572,7 +572,7 @@ private struct PersonalizeStep: View {
     @Environment(\.accessibilityReduceMotion) var reduceMotion
 
     let outputLangs = ["English", "Spanish", "French", "German", "Japanese", "Chinese", "Hindi", "Portuguese"]
-    let meetingLangs = ["English", "Spanish", "French", "German", "Japanese", "Chinese"]
+    let meetingLangs = ["Auto-detect", "English", "Spanish", "French", "German", "Japanese", "Chinese"]
 
     let roles = [
         "Software Engineer", "Product Manager",

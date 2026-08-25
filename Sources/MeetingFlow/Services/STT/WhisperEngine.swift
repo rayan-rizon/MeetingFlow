@@ -292,16 +292,17 @@ public actor WhisperEngine {
         //
         // noSpeechThreshold lowered to 0.3 (from 0.6) — the higher value was too
         // aggressive and caused valid speech segments to return empty results.
-        // Pin the decoder to the configured meeting language. Leaving this nil
-        // let the decoder pick a language per segment, so one turn could come
-        // back in a language the meeting was never configured for. `.en` models
-        // only speak English, so they are pinned to it outright.
+        // Pin the decoder to the configured meeting language, except when the
+        // user explicitly selected Auto-detect. `.en` models only speak English,
+        // so they are pinned to it outright.
         //
         // In translate mode Whisper always targets English, and passing the
         // *source* language would fight that — leave it to auto-detect.
+        let configuredLanguage = WhisperModelResolver.currentLanguageCode()
+        let shouldDetectLanguage = configuredLanguage == WhisperModelResolver.automaticLanguageCode
         var targetLangCode: String? = translateToEnglish
             ? nil
-            : (isEnglishOnly ? "en" : WhisperModelResolver.currentLanguageCode())
+            : (isEnglishOnly ? "en" : (shouldDetectLanguage ? nil : configuredLanguage))
 
         if isEnglishOnly && translateToEnglish {
             // An English-only model cannot translate; it just decodes English.
@@ -322,7 +323,7 @@ public actor WhisperEngine {
                 topK: 5,
                 usePrefillPrompt: false,
                 usePrefillCache: false,
-                detectLanguage: false,
+                detectLanguage: shouldDetectLanguage,
                 skipSpecialTokens: true,
                 withoutTimestamps: false,
                 wordTimestamps: true,
@@ -346,7 +347,7 @@ public actor WhisperEngine {
                 topK: 3,
                 usePrefillPrompt: false,
                 usePrefillCache: false,
-                detectLanguage: false,
+                detectLanguage: shouldDetectLanguage,
                 skipSpecialTokens: true,
                 withoutTimestamps: true,
                 wordTimestamps: false,

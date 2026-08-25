@@ -72,36 +72,30 @@ struct StreamingResponseView: View {
         .padding(.top, 12)
         .background(
             ZStack {
-                // 1. Foundation
+                // The active answer needs a readable adaptive foundation even
+                // when the overlay is over a bright desktop or moving meeting UI.
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(colorScheme == .dark ? Color.black.opacity(0.32) : Color.white.opacity(0.50))
+                    .fill(.regularMaterial)
                 
-                // 2. Tint reflection
+                // Stronger than historical response cards: this is the answer
+                // the user is acting on right now.
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Color.statusInfo.opacity(colorScheme == .light ? 0.08 : 0.05))
-                
-                // 3. Glass material
+                    .fill(colorScheme == .dark ? Color.black.opacity(0.44) : Color.white.opacity(0.78))
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(.thinMaterial)
-                
-                // 4. Subtle depth overlay for dark mode
-                if colorScheme == .dark {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(Color.primary.opacity(0.04))
-                }
+                    .fill(Color.statusInfo.opacity(colorScheme == .light ? 0.06 : 0.04))
             }
         )
         .overlay(
             ZStack {
                  // Crisp Specular Edge
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(Color.white.opacity(colorScheme == .light ? 0.25 : 0.10), lineWidth: 0.5)
+                    .stroke(Color.white.opacity(colorScheme == .light ? 0.34 : 0.12), lineWidth: 0.6)
                 
                 // Tinted Border
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .strokeBorder(
-                        Color.statusInfo.opacity(colorScheme == .light ? 0.35 : 0.15),
-                        lineWidth: 0.4
+                        Color.statusInfo.opacity(colorScheme == .light ? 0.48 : 0.24),
+                        lineWidth: 0.6
                     )
             }
         )

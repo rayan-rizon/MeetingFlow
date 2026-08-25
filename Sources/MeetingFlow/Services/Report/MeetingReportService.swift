@@ -101,9 +101,11 @@ public final class MeetingReportService: ObservableObject {
         if let pace = report.paceAssessment {
             measured.append("Speaking pace: \(report.candidateWordsPerMinute) words/min (\(pace.label))")
         }
-        let unanswered = report.questionsAsked.filter { ($0.answerWordCount ?? 0) == 0 }
+        let unanswered = report.questionsAsked.filter {
+            ($0.answerWordCount ?? 0) == 0 && ($0.aiAnswerWordCount ?? 0) == 0
+        }
         if !unanswered.isEmpty {
-            measured.append("Questions with no captured answer: \(unanswered.count)")
+            measured.append("Questions with no captured candidate answer or AI assist: \(unanswered.count)")
         }
 
         let prompt = """

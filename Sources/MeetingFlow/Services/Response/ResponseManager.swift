@@ -39,7 +39,14 @@ public final class ResponseManager: ObservableObject {
     /// Convenience accessor for the first alternative response.
     public var alternativeResponse: AIResponse? { alternatives.first }
     public var latestPrimaryResponse: AIResponse? { responseHistory.last }
-    public var displayedResponse: AIResponse? { currentResponse ?? latestPrimaryResponse }
+    /// Never present an older answer as the active answer after the current
+    /// request fails. The old answer remains available in the compact history
+    /// list, while the error banner accurately describes the active request.
+    public var displayedResponse: AIResponse? {
+        if let currentResponse { return currentResponse }
+        guard lastErrorMessage == nil else { return nil }
+        return latestPrimaryResponse
+    }
 
     /// Dismiss the error banner.
     public func dismissError() { lastErrorMessage = nil }
@@ -1814,7 +1821,8 @@ public final class ResponseManager: ObservableObject {
         isGenerating: Bool = false,
         isGeneratingAlternatives: Bool = false,
         latestInterviewerTurn: ConversationTurn? = nil,
-        isOnline: Bool = true
+        isOnline: Bool = true,
+        lastErrorMessage: String? = nil
     ) {
         self.currentResponse = currentResponse
         self.responseHistory = responseHistory
@@ -1828,7 +1836,7 @@ public final class ResponseManager: ObservableObject {
         self.streamingText = ""
         self.lastFailedTurn = nil
         self.canRetryLastResponse = false
-        self.lastErrorMessage = nil
+        self.lastErrorMessage = lastErrorMessage
     }
 
     // MARK: - Cost Tracking

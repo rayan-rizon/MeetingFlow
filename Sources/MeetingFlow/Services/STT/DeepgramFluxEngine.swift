@@ -252,6 +252,14 @@ public actor DeepgramFluxEngine {
         return components?.url
     }
 
+    /// Nova's `multi` mode is the provider-supported streaming mode for
+    /// code-switching. It prevents a meeting configured as English from
+    /// producing a plausible-but-wrong English phonetic guess when someone
+    /// begins speaking another language.
+    nonisolated static func streamingLanguage(for kind: StreamKind, languageHint: String) -> String {
+        kind == .nova3 ? "multi" : TranscriptLanguagePolicy.normalize(languageHint)
+    }
+
     nonisolated static func novaEngine(for source: AudioSource) -> DeepgramFluxEngine {
         source == .microphone ? .novaMicrophone : .novaSystemAudio
     }
@@ -287,7 +295,7 @@ public actor DeepgramFluxEngine {
                 URLQueryItem(name: "model", value: "nova-3"),
                 URLQueryItem(name: "encoding", value: "linear16"),
                 URLQueryItem(name: "sample_rate", value: String(Int(AppConfig.audioSampleRate))),
-                URLQueryItem(name: "language", value: TranscriptLanguagePolicy.normalize(languageHint)),
+                URLQueryItem(name: "language", value: streamingLanguage(for: kind, languageHint: languageHint)),
                 URLQueryItem(name: "interim_results", value: "true"),
                 URLQueryItem(name: "endpointing", value: "300"),
                 URLQueryItem(name: "utterance_end_ms", value: "1000"),
@@ -297,7 +305,10 @@ public actor DeepgramFluxEngine {
             ]
         }
 
-        let model = model(for: languageHint)
+        let normalizedLanguage = TranscriptLanguagePolicy.normalize(languageHint)
+        let model = normalizedLanguage == WhisperModelResolver.automaticLanguageCode
+            ? "flux-general-multi"
+            : model(for: languageHint)
         var items = [
             URLQueryItem(name: "model", value: model),
             // The app's pipeline is already 16kHz mono float32; Flux takes the
@@ -311,8 +322,8 @@ public actor DeepgramFluxEngine {
             URLQueryItem(name: "eager_eot_threshold", value: "0.5"),
             URLQueryItem(name: "eot_timeout_ms", value: "1800"),
         ]
-        if model == "flux-general-multi" {
-            items.append(URLQueryItem(name: "language_hint", value: TranscriptLanguagePolicy.normalize(languageHint)))
+        if model == "flux-general-multi", normalizedLanguage != WhisperModelResolver.automaticLanguageCode {
+            items.append(URLQueryItem(name: "language_hint", value: normalizedLanguage))
         }
         return items
     }

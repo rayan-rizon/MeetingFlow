@@ -403,6 +403,23 @@ final class ResponseManagerReliabilityTests: XCTestCase {
         XCTAssertEqual(manager.displayedResponse?.text, primary.text)
     }
 
+    func testFailedCurrentRequestDoesNotReuseHistoricalAnswerAsActive() {
+        let previous = AIResponse(
+            text: "The previous answer.",
+            questionText: "Earlier question",
+            model: .gemini25Flash
+        )
+
+        manager.replaceStateForTesting(
+            currentResponse: nil,
+            responseHistory: [previous],
+            lastErrorMessage: "No answer was generated. Try again."
+        )
+
+        XCTAssertNil(manager.displayedResponse)
+        XCTAssertEqual(manager.responseHistory.last?.text, previous.text)
+    }
+
     func testAlternativeFailureStateStillAllowsRetry() {
         let turn = ConversationTurn(speaker: .interviewer, text: "Tell me about your communication style.", confidence: 0.95)
         let primary = AIResponse(text: "Primary answer", questionText: turn.text, model: .gemini25Flash, questionCategory: .behavioral)

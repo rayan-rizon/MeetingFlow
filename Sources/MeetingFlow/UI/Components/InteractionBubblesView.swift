@@ -28,36 +28,52 @@ struct InteractionBubblesView: View {
                     .tracking(0.9)
 
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(Array(InteractionIntent.allCases.enumerated()), id: \.element.id) { index, intent in
-                            IntentBubbleButton(
-                                intent: intent,
-                                isEnabled: subscriptionService.canTapIntentBubble &&
-                                           subscriptionService.canPerformAction("intentBubble"),
-                                isLoading: false
-                            ) {
-                                responseManager.generateIntentResponse(intent: intent)
-                            }
-                            .transition(
-                                reduceMotion
-                                    ? .opacity
-                                    : .asymmetric(
-                                        insertion: .move(edge: .bottom).combined(with: .opacity),
-                                        removal: .opacity
-                                      )
-                            )
-                            .animation(
-                                reduceMotion
-                                    ? .easeInOut(duration: 0.2)
-                                    : .interpolatingSpring(stiffness: 280, damping: 22)
-                                        .delay(Double(index) * 0.04),
-                                value: isVisible
-                            )
-                        }
-                    }
+                    refineControls
                 }
             }
             .padding(.top, 6)
+        }
+    }
+
+    private var refineControls: some View {
+        Group {
+            if #available(macOS 26.0, *) {
+                GlassEffectContainer(spacing: 6) {
+                    refineControlsBody
+                }
+            } else {
+                refineControlsBody
+            }
+        }
+    }
+
+    private var refineControlsBody: some View {
+        HStack(spacing: 6) {
+            ForEach(Array(InteractionIntent.allCases.enumerated()), id: \.element.id) { index, intent in
+                IntentBubbleButton(
+                    intent: intent,
+                    isEnabled: subscriptionService.canTapIntentBubble &&
+                               subscriptionService.canPerformAction("intentBubble"),
+                    isLoading: false
+                ) {
+                    responseManager.generateIntentResponse(intent: intent)
+                }
+                .transition(
+                    reduceMotion
+                        ? .opacity
+                        : .asymmetric(
+                            insertion: .move(edge: .bottom).combined(with: .opacity),
+                            removal: .opacity
+                          )
+                )
+                .animation(
+                    reduceMotion
+                        ? .easeInOut(duration: 0.2)
+                        : .interpolatingSpring(stiffness: 280, damping: 22)
+                            .delay(Double(index) * 0.04),
+                    value: isVisible
+                )
+            }
         }
     }
 }
@@ -104,35 +120,29 @@ private struct IntentBubbleButton: View {
             .foregroundStyle(isEnabled ? accentColor : accentColor.opacity(0.4))
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
-            .background(
-                ZStack {
-                    // 1. Foundation
-                    Capsule()
-                        .fill(colorScheme == .dark ? Color.black.opacity(0.32) : Color.white.opacity(0.40))
-                    
-                    // 2. Tint reflection
-                    Capsule()
-                        .fill(accentColor.opacity(isHovered ? 0.12 : 0.05))
-                    
-                    // 3. Glass material
-                    Capsule()
-                        .fill(.thinMaterial)
+            .background {
+                if #unavailable(macOS 26.0) {
+                    ZStack {
+                        Capsule()
+                            .fill(colorScheme == .dark ? Color.black.opacity(0.32) : Color.white.opacity(0.40))
+                        Capsule().fill(accentColor.opacity(isHovered ? 0.12 : 0.05))
+                        Capsule().fill(.thinMaterial)
+                    }
                 }
-            )
-            .overlay(
-                ZStack {
-                    // Crisp Specular Edge
-                    Capsule()
-                        .stroke(Color.white.opacity(colorScheme == .light ? 0.25 : 0.10), lineWidth: 0.5)
-                    
-                    // Tinted Border
-                    Capsule()
-                        .strokeBorder(
-                            accentColor.opacity(isHovered ? 0.45 : 0.25),
-                            lineWidth: isHovered ? 0.8 : 0.4
-                        )
+            }
+            .overlay {
+                if #unavailable(macOS 26.0) {
+                    ZStack {
+                        Capsule()
+                            .stroke(Color.white.opacity(colorScheme == .light ? 0.25 : 0.10), lineWidth: 0.5)
+                        Capsule()
+                            .strokeBorder(
+                                accentColor.opacity(isHovered ? 0.45 : 0.25),
+                                lineWidth: isHovered ? 0.8 : 0.4
+                            )
+                    }
                 }
-            )
+            }
             .scaleEffect(isPressed ? 0.95 : (isHovered ? 1.04 : 1.0))
             .animation(
                 reduceMotion
@@ -148,6 +158,7 @@ private struct IntentBubbleButton: View {
             )
         }
         .buttonStyle(.plain)
+        .meetingFlowCapsuleGlass()
         .disabled(!isEnabled)
         .onHover { hovering in
             isHovered = hovering
