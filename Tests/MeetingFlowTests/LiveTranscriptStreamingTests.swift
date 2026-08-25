@@ -6,6 +6,30 @@ import XCTest
 /// sentence only arrived as one block when the speaker stopped talking.
 final class LiveTranscriptStreamingTests: XCTestCase {
 
+    @MainActor
+    func testProviderStreamingHypothesesRenderWithoutThreeAgreementGate() {
+        let presence = LiveTranscriptPresence()
+        let startedAt = Date()
+
+        presence.update(
+            .speaker,
+            hasActivity: true,
+            text: "Tell me how you would",
+            turnStartedAt: startedAt,
+            usesStreamingHypothesis: true
+        )
+        XCTAssertEqual(presence.speaker.text, "Tell me how you would")
+
+        presence.update(
+            .speaker,
+            hasActivity: true,
+            text: "Tell me how you would design a reliable service",
+            turnStartedAt: startedAt,
+            usesStreamingHypothesis: true
+        )
+        XCTAssertEqual(presence.speaker.text, "Tell me how you would design a reliable service")
+    }
+
     // MARK: - Stable draft presentation
 
     func testDraftWaitsForAgreementBeforeShowingWords() {

@@ -54,12 +54,19 @@ final class LiveTranscriptPresence: ObservableObject {
         _ lane: SpeakerLane,
         hasActivity: Bool,
         text: String,
-        turnStartedAt: Date?
+        turnStartedAt: Date?,
+        usesStreamingHypothesis: Bool = false
     ) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
 
         if !trimmed.isEmpty {
-            let stableText = stabilize(trimmed, for: lane)
+            // Deepgram already sends a continuously revised full hypothesis.
+            // Requiring three identical hypotheses here hides the live words:
+            // Nova normally changes the sentence on every Results frame.
+            // Local/on-device recognizers still use the consensus stabilizer.
+            let stableText = usesStreamingHypothesis
+                ? trimmed
+                : stabilize(trimmed, for: lane)
             cancelHide(lane)
             mutate(lane) { current in
                 if !current.isVisible {

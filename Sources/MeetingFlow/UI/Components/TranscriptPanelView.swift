@@ -239,7 +239,8 @@ struct TranscriptPanelView: View {
             .speaker,
             hasActivity: speakerHasActivity,
             text: sttService.speakerPartialTranscript,
-            turnStartedAt: sttService.systemTurn.startedAt
+            turnStartedAt: sttService.systemTurn.startedAt,
+            usesStreamingHypothesis: sttService.usesStreamingTranscriptPresentation
         )
 
         presence.update(
@@ -248,7 +249,8 @@ struct TranscriptPanelView: View {
             // Suppressed candidate audio must never occupy the lane, even if a
             // stale partial is still hanging around.
             text: candidateSuppressed ? "" : sttService.partialTranscript,
-            turnStartedAt: sttService.micTurn.startedAt
+            turnStartedAt: sttService.micTurn.startedAt,
+            usesStreamingHypothesis: sttService.usesStreamingTranscriptPresentation
         )
     }
 

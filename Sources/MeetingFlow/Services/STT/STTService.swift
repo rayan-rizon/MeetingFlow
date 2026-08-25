@@ -695,6 +695,9 @@ public final class STTService: ObservableObject {
             turn.finalState = .streaming
 
         case .turnEnded(let text, let confidence):
+            let streamingEngine: TranscriptionEngine = activeStreamingKind == .nova3
+                ? .nova3
+                : .deepgramFlux
             let envelope = TranscriptionEnvelope(
                 result: TranscriptionResult(
                     text: text,
@@ -702,7 +705,7 @@ public final class STTService: ObservableObject {
                     detectedLanguage: WhisperModelResolver.currentLanguageCode(),
                     isFinal: true
                 ),
-                engine: .deepgramFlux
+                engine: streamingEngine
             )
             guard let processed = processedTranscriptionText(from: envelope) else { return }
 
@@ -776,7 +779,8 @@ public final class STTService: ObservableObject {
 
     private func suspendIdleFluxLanes() {
         guard isFluxConnected, !isFluxShutdownInProgress,
-              currentTranscriptionEngine() == .deepgramFlux else { return }
+              (currentTranscriptionEngine() == .deepgramFlux ||
+               currentTranscriptionEngine() == .nova3) else { return }
 
         let now = Date()
         for source in requiredFluxSources where !suspendedFluxSources.contains(source) {
@@ -888,7 +892,8 @@ public final class STTService: ObservableObject {
             }
             if reconnectAfter,
                self.isListening,
-               self.currentTranscriptionEngine() == .deepgramFlux {
+               (self.currentTranscriptionEngine() == .deepgramFlux ||
+                self.currentTranscriptionEngine() == .nova3) {
                 await self.connectFluxLanes()
             }
         }
@@ -985,6 +990,13 @@ public final class STTService: ObservableObject {
     /// bypassed for both Flux and Nova-3.
     private var usesStreamingTurnDetection: Bool {
         currentTranscriptionEngine().detectsEndOfTurn && isFluxConnected
+    }
+
+    /// Deepgram's interim result is already the provider's current full
+    /// hypothesis. The transcript UI must render it directly instead of
+    /// waiting for three identical recognizer hypotheses.
+    var usesStreamingTranscriptPresentation: Bool {
+        usesStreamingTurnDetection
     }
 
     private func handleVADSpeechStart(pipeline: STTPipelineState, turn: TurnAssembly, source: AudioSource) {

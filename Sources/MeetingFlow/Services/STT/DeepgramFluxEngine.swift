@@ -543,7 +543,9 @@ public actor DeepgramFluxEngine {
         case "Metadata":
             onEvent?(.connected(.provider))
         case "SpeechStarted":
-            novaFinalSegments.removeAll()
+            // A new speech onset can follow a short pause inside the same
+            // utterance. Keep stable segments until `speech_final` or
+            // `UtteranceEnd` proves that the turn is complete.
             onEvent?(.turnStarted)
         case "Results":
             let text = Self.novaTranscript(from: json)
