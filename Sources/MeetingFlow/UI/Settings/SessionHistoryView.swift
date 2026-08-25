@@ -5,52 +5,62 @@ import SwiftUI
 struct SessionHistoryView: View {
     @ObservedObject private var store = SessionStore.shared
     @State private var selectedSession: InterviewSession?
+    @State private var searchQuery = ""
+    @State private var filter: HistoryFilter = .all
+    @Environment(\.colorScheme) private var colorScheme
+
+    private enum HistoryFilter: String, CaseIterable, Identifiable {
+        case all = "All sessions"
+        case withReports = "With reports"
+        case transcripts = "With transcripts"
+
+        var id: String { rawValue }
+    }
+
+    private var filteredSummaries: [SessionSummary] {
+        store.summaries.filter { summary in
+            let matchesFilter: Bool
+            switch filter {
+            case .all:
+                matchesFilter = true
+            case .withReports:
+                matchesFilter = summary.hasReport
+            case .transcripts:
+                matchesFilter = summary.turnCount > 0
+            }
+
+            let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+            let matchesQuery = query.isEmpty || summary.profileName.localizedCaseInsensitiveContains(query)
+            return matchesFilter && matchesQuery
+        }
+    }
+
+    private var reportCount: Int {
+        store.summaries.filter(\.hasReport).count
+    }
 
     var body: some View {
-        Group {
-            // Use summaries (always populated from the index) for the empty check and list.
-            // Full session data is loaded on demand when a row is tapped.
+        VStack(spacing: 0) {
+            historyToolbar
+
             if store.summaries.isEmpty {
-                VStack(spacing: 16) {
-                    Image(systemName: "clock.badge.xmark")
-                        .font(.system(size: 40))
-                        .foregroundStyle(.tertiary)
-                    Text("No session history yet.")
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(.secondary)
-                    Text("Completed meetings will appear here.")
-                        .font(.system(size: 13))
-                        .foregroundStyle(.tertiary)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                HistoryEmptyState(
+                    icon: "clock.badge.xmark",
+                    title: "No meetings saved yet",
+                    message: "Completed meetings will appear here with their transcript and report."
+                )
+            } else if filteredSummaries.isEmpty {
+                HistoryEmptyState(
+                    icon: "line.3.horizontal.decrease.circle",
+                    title: "No sessions match",
+                    message: "Try a different profile name or clear the current filter."
+                )
             } else {
                 HStack(spacing: 0) {
-                    // Left list
-                    ScrollView {
-                        VStack(spacing: 8) {
-                            ForEach(store.summaries) { summary in
-                                Button {
-                                    // Load full session data (turns + report) on demand
-                                    selectedSession = store.loadFullSession(id: summary.id)
-                                } label: {
-                                    SessionRow(
-                                        summary: summary,
-                                        isSelected: selectedSession?.id == summary.id
-                                    )
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel("\(summary.profileName), \(summary.questionCount) questions, \(summary.date.formatted(date: .abbreviated, time: .shortened))")
-                                .accessibilityAddTraits(selectedSession?.id == summary.id ? .isSelected : [])
-                            }
-                        }
-                        .padding(16)
-                    }
-                    .frame(minWidth: 240, idealWidth: 280, maxWidth: 320)
-                    .background(Color(NSColor.windowBackgroundColor).opacity(0.5))
+                    sessionList
 
                     Divider()
 
-                    // Right detail
                     if let session = selectedSession {
                         SessionDetailView(session: session) { id in
                             store.deleteSession(id: id)
@@ -59,27 +69,176 @@ struct SessionHistoryView: View {
                             }
                         }
                     } else {
-                        VStack(spacing: 12) {
-                            Image(systemName: "text.bubble")
-                                .font(.system(size: 32))
-                                .foregroundStyle(.tertiary)
-                            Text("Select a session")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(.secondary)
-                            Text("Pick a session from the list to view its transcript and report.")
-                                .font(.system(size: 12))
-                                .foregroundStyle(.tertiary)
-                                .multilineTextAlignment(.center)
-                                .frame(maxWidth: 200)
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        HistoryEmptyState(
+                            icon: "text.bubble",
+                            title: "Choose a meeting",
+                            message: "Select a session to open its transcript and report."
+                        )
                     }
                 }
             }
         }
+        .background(Color.settingsInset)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(Color.settingsStroke.opacity(0.8), lineWidth: 0.8)
+        }
         .task {
             store.loadSessions()
+            selectFirstSessionIfNeeded()
         }
+        .onChange(of: store.summaries) {
+            selectFirstSessionIfNeeded()
+        }
+    }
+
+    private var historyToolbar: some View {
+        HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 8) {
+                    Image(systemName: "clock.arrow.circlepath")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(Color.brandOrange)
+                    Text("Meeting history")
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                }
+
+                Text("\(store.summaries.count) sessions · \(reportCount) reports ready")
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer(minLength: 12)
+
+            HStack(spacing: 8) {
+                HStack(spacing: 7) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    TextField("Search profiles", text: $searchQuery)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 11, weight: .medium, design: .rounded))
+                        .frame(width: 126)
+                        .accessibilityLabel("Search meeting profiles")
+                }
+                .padding(.horizontal, 9)
+                .padding(.vertical, 7)
+                .background(Color.primary.opacity(colorScheme == .dark ? 0.07 : 0.05), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .stroke(Color.settingsStroke.opacity(0.7), lineWidth: 0.6)
+                }
+
+                Menu {
+                    ForEach(HistoryFilter.allCases) { option in
+                        Button {
+                            filter = option
+                        } label: {
+                            Label(option.rawValue, systemImage: filter == option ? "checkmark" : "")
+                        }
+                    }
+                } label: {
+                    Image(systemName: "line.3.horizontal.decrease.circle")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(filter == .all ? .secondary : Color.brandOrange)
+                        .frame(width: 30, height: 30)
+                }
+                .menuStyle(.borderlessButton)
+                .help("Filter meeting history")
+                .accessibilityLabel("Filter meeting history")
+                .accessibilityValue(filter.rawValue)
+            }
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 14)
+        .background(Color.settingsSurface.opacity(0.72))
+        .overlay(alignment: .bottom) {
+            Divider()
+        }
+    }
+
+    private var sessionList: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text("RECENT SESSIONS")
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .foregroundStyle(.secondary)
+                    .tracking(1.0)
+                Spacer()
+                Text("\(filteredSummaries.count)")
+                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 14)
+            .padding(.bottom, 8)
+
+            ScrollView {
+                LazyVStack(spacing: 5) {
+                    ForEach(filteredSummaries) { summary in
+                        Button {
+                            select(summary)
+                        } label: {
+                            SessionRow(
+                                summary: summary,
+                                isSelected: selectedSession?.id == summary.id
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(sessionAccessibilityLabel(summary))
+                        .accessibilityAddTraits(selectedSession?.id == summary.id ? .isSelected : [])
+                    }
+                }
+                .padding(.horizontal, 9)
+                .padding(.bottom, 12)
+            }
+        }
+        // Keep the archive rail intentionally compact. The transcript is the
+        // primary reading surface and should take the majority of the split
+        // view at both the default and enlarged settings-window sizes.
+        .frame(width: 270)
+        .frame(maxHeight: .infinity)
+        .layoutPriority(-1)
+        .background(Color.settingsSurface.opacity(0.44))
+    }
+
+    private func select(_ summary: SessionSummary) {
+        selectedSession = store.loadFullSession(id: summary.id)
+    }
+
+    private func selectFirstSessionIfNeeded() {
+        guard selectedSession == nil, let first = filteredSummaries.first else { return }
+        select(first)
+    }
+
+    private func sessionAccessibilityLabel(_ summary: SessionSummary) -> String {
+        let transcript = summary.turnCount == 0 ? "no transcript" : "\(summary.turnCount) turns"
+        let report = summary.hasReport ? "report ready" : "no report"
+        return "\(summary.profileName), \(summary.date.formatted(date: .abbreviated, time: .shortened)), \(summary.questionCount) questions, \(transcript), \(report)"
+    }
+}
+
+private struct HistoryEmptyState: View {
+    let icon: String
+    let title: String
+    let message: String
+
+    var body: some View {
+        VStack(spacing: 11) {
+            Image(systemName: icon)
+                .font(.system(size: 30, weight: .medium))
+                .foregroundStyle(Color.brandOrange.opacity(0.78))
+            Text(title)
+                .font(.system(size: 15, weight: .semibold, design: .rounded))
+            Text(message)
+                .font(.system(size: 12, weight: .medium, design: .rounded))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 280)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(30)
     }
 }
 
@@ -87,33 +246,73 @@ private struct SessionRow: View {
     let summary: SessionSummary
     let isSelected: Bool
 
+    @Environment(\.colorScheme) private var colorScheme
     @State private var isHovering = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(summary.date, style: .date)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
-
-            HStack {
-                Text(summary.profileName)
-                Spacer()
-                Text("\(summary.questionCount) Qs")
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(summary.date, format: .dateTime.month(.abbreviated).day())
+                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                Text(summary.date, format: .dateTime.hour().minute())
+                    .font(.system(size: 10, weight: .medium, design: .monospaced))
+                    .foregroundStyle(isSelected ? .secondary : .tertiary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
-            .font(.system(size: 11))
-            .foregroundStyle(isSelected ? AnyShapeStyle(.white.opacity(0.9)) : AnyShapeStyle(.secondary))
+            .frame(width: 58, alignment: .leading)
 
-            Text(summary.date, style: .time)
-                .font(.system(size: 11))
-                .foregroundStyle(isSelected ? AnyShapeStyle(.white.opacity(0.7)) : AnyShapeStyle(.tertiary))
+            VStack(alignment: .leading, spacing: 5) {
+                Text(summary.profileName)
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .lineLimit(1)
+
+                HStack(spacing: 7) {
+                    Label("\(summary.questionCount) Q", systemImage: "questionmark.bubble")
+                    Label(summary.turnCount == 0 ? "No transcript" : "\(summary.turnCount) turns", systemImage: "text.bubble")
+                }
+                .font(.system(size: 9, weight: .medium, design: .rounded))
+                .foregroundStyle(isSelected ? .secondary : .tertiary)
+                .lineLimit(1)
+            }
+
+            Spacer(minLength: 4)
+
+            VStack(alignment: .trailing, spacing: 5) {
+                if summary.hasReport {
+                    Image(systemName: "chart.bar.doc.horizontal.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(isSelected ? Color.brandOrangeSoft : Color.statusInfo)
+                        .help("Report available")
+                }
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(isSelected ? .secondary : .quaternary)
+            }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .foregroundStyle(.primary)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 11)
         .background(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(isSelected ? Color.statusInfo : (isHovering ? Color.primary.opacity(0.05) : Color.clear))
+                .fill(isSelected
+                      ? Color.statusInfo.opacity(colorScheme == .dark ? 0.18 : 0.12)
+                      : (isHovering ? Color.primary.opacity(0.06) : Color.clear))
+                .overlay(alignment: .leading) {
+                    Capsule()
+                        .fill(isSelected ? Color.statusInfo : Color.clear)
+                        .frame(width: 3)
+                        .padding(.vertical, 9)
+                }
+                .overlay {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(isSelected ? Color.statusInfo.opacity(0.28) : Color.clear, lineWidth: 0.8)
+                }
         )
-        .animation(.default, value: isSelected)
+        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .animation(.easeInOut(duration: 0.16), value: isSelected)
         .onHover { isHovering = $0 }
     }
 }
@@ -132,23 +331,45 @@ private struct SessionDetailView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Header
-            HStack {
+            HStack(spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Color.brandOrange.opacity(0.12))
+                    Image(systemName: "text.bubble.fill")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Color.brandOrange)
+                }
+                .frame(width: 38, height: 38)
+
                 VStack(alignment: .leading, spacing: 4) {
                     Text(session.profileName)
-                        .font(.system(size: 18, weight: .bold))
-                    Text("\(session.date.formatted(date: .abbreviated, time: .shortened)) • \(session.totalQuestions) Questions")
-                        .font(.system(size: 13))
+                        .font(.system(size: 17, weight: .bold, design: .rounded))
+                        .lineLimit(1)
+                    Text(session.date.formatted(date: .abbreviated, time: .omitted))
+                        .font(.system(size: 11, weight: .medium, design: .rounded))
                         .foregroundStyle(.secondary)
                 }
-                Spacer()
+
+                Spacer(minLength: 12)
 
                 DeleteButton {
                     onDelete(session.id)
                 }
             }
-            .padding(20)
-            .background(Color(NSColor.controlBackgroundColor))
+            .padding(.horizontal, 18)
+            .padding(.top, 16)
+            .padding(.bottom, 13)
+            .background(Color.settingsSurface.opacity(0.75))
+
+            HStack(spacing: 0) {
+                detailMetric(value: session.date.formatted(date: .omitted, time: .shortened), label: "Started", icon: "clock")
+                detailMetric(value: "\(session.turns.count)", label: "Turns", icon: "text.bubble")
+                detailMetric(value: "\(session.totalQuestions)", label: "Questions", icon: "questionmark.bubble")
+                detailMetric(value: session.report == nil ? "Not ready" : "Ready", label: "Report", icon: session.report == nil ? "doc" : "doc.text.fill")
+            }
+            .padding(.horizontal, 18)
+            .padding(.bottom, 15)
+            .background(Color.settingsSurface.opacity(0.75))
 
             // Tabs
             HStack(spacing: 0) {
@@ -165,7 +386,7 @@ private struct SessionDetailView: View {
                             HStack(spacing: 5) {
                                 Image(systemName: tab == .transcript ? "text.bubble" : "chart.bar.doc.horizontal.fill")
                                     .font(.system(size: 11, weight: .medium))
-                                Text(tab.rawValue)
+                                Text(tab == .transcript ? "Transcript" : "Report")
                                     .font(.system(size: 12, weight: .semibold, design: .rounded))
                                     .lineLimit(1)
                             }
@@ -188,7 +409,7 @@ private struct SessionDetailView: View {
                 Spacer()
             }
             .padding(.horizontal, 12)
-            .background(Color(NSColor.controlBackgroundColor).opacity(0.5))
+            .background(Color.settingsSurface.opacity(0.55))
 
             Divider()
 
@@ -225,41 +446,52 @@ private struct SessionDetailView: View {
     // MARK: - Transcript Tab
 
     private var transcriptContent: some View {
-        ScrollView {
-            VStack(spacing: 12) {
-                ForEach(session.turns) { turn in
+        Group {
+            if session.turns.isEmpty {
+                HistoryEmptyState(
+                    icon: "text.bubble",
+                    title: "No transcript captured",
+                    message: "This meeting did not contain a saved spoken exchange."
+                )
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        transcriptLegend
+
+                        ForEach(Array(session.turns.enumerated()), id: \.element.id) { index, turn in
                     let isInterviewer = turn.speaker == .interviewer
                     let isAI = turn.speaker == .ai
-                    let isLeft = isInterviewer || isAI
+                    let isUnattributed = turn.transcriptSource == .microphoneOnly
+                    let isLeft = isInterviewer || isAI || isUnattributed
+                    let roleLabel = isAI ? "AI ASSISTANT" : (isInterviewer ? "INTERVIEWER" : (isUnattributed ? "MIC · UNATTRIBUTED" : "YOU"))
+                    let roleColor = isAI ? Color.brandOrangeSoft : (isInterviewer ? Color.statusInfo : (isUnattributed ? Color.brandOrange : Color.statusSuccess))
+                    let previousTurn = index > 0 ? session.turns[index - 1] : nil
+                    let shouldShowTimestamp = previousTurn.map {
+                        !Calendar.current.isDate(turn.timestamp, equalTo: $0.timestamp, toGranularity: .minute)
+                    } ?? true
 
                     HStack(alignment: .top, spacing: 10) {
                         if !isLeft { Spacer(minLength: 40) }
 
                         VStack(alignment: isLeft ? .leading : .trailing, spacing: 4) {
                             HStack(spacing: 4) {
-                                if isAI {
-                                    Image(systemName: "brain.fill")
-                                        .font(.system(size: 7, weight: .bold))
-                                        .foregroundStyle(.brandOrangeSoft)
-                                } else if isInterviewer {
-                                    Image(systemName: "person.fill")
-                                        .font(.system(size: 7, weight: .bold))
-                                        .foregroundStyle(.statusInfo)
-                                } else {
-                                    Image(systemName: "waveform")
-                                        .font(.system(size: 7, weight: .bold))
-                                        .foregroundStyle(.statusSuccess)
-                                }
-                                Text(isAI ? "AI ASSISTANT" : (isInterviewer ? "INTERVIEWER" : "YOU"))
+                                Image(systemName: isAI ? "brain.fill" : (isInterviewer ? "person.fill" : "waveform"))
+                                    .font(.system(size: 8, weight: .bold))
+                                    .foregroundStyle(roleColor)
+                                Text(roleLabel)
                                     .font(.system(size: 9, weight: .bold))
-                                    .foregroundStyle(isAI ? .brandOrangeSoft : (isInterviewer ? .statusInfo : .statusSuccess))
+                                    .foregroundStyle(roleColor)
+
+                                if isInterviewer && turn.questionCategory != .unknown {
+                                    CategoryBadge(category: turn.questionCategory)
+                                }
                             }
 
-                            let bubbleFill: Color = isAI ? Color.brandOrangeSoft.opacity(0.08) : (isInterviewer ? Color.statusInfo.opacity(0.08) : Color.statusSuccess.opacity(0.08))
-                            let bubbleStroke: Color = isAI ? Color.brandOrangeSoft.opacity(0.15) : (isInterviewer ? Color.statusInfo.opacity(0.15) : Color.statusSuccess.opacity(0.15))
+                            let bubbleFill: Color = roleColor.opacity(0.08)
+                            let bubbleStroke: Color = roleColor.opacity(0.18)
                             let displayText: String = isAI ? stripMarkdown(turn.text) : turn.text
                             Text(verbatim: displayText)
-                                .font(.system(size: 13))
+                                .font(.system(size: 13, weight: .regular, design: .rounded))
                                 .foregroundStyle(.primary)
                                 .lineSpacing(2)
                                 .textSelection(.enabled)
@@ -274,17 +506,62 @@ private struct SessionDetailView: View {
                                         )
                                 )
 
-                            Text(turn.timestamp, style: .time)
-                                .font(.system(size: 9))
-                                .foregroundStyle(.quaternary)
+                            if shouldShowTimestamp {
+                                Text(turn.timestamp, style: .time)
+                                    .font(.system(size: 9))
+                                    .foregroundStyle(.quaternary)
+                            }
                         }
                         .frame(maxWidth: 500, alignment: isLeft ? .leading : .trailing)
 
                         if isLeft { Spacer(minLength: 40) }
                     }
+                        }
+                    }
+                    .padding(18)
                 }
             }
-            .padding(20)
+        }
+    }
+
+    private var transcriptLegend: some View {
+        HStack(spacing: 12) {
+            transcriptLegendItem("You", color: .statusSuccess)
+            transcriptLegendItem("Interviewer", color: .statusInfo)
+            transcriptLegendItem("AI assist", color: .brandOrangeSoft)
+            Spacer(minLength: 0)
+            Text("Select text to copy")
+                .font(.system(size: 9, weight: .medium, design: .rounded))
+                .foregroundStyle(.tertiary)
+        }
+        .padding(.horizontal, 3)
+    }
+
+    private func transcriptLegendItem(_ title: String, color: Color) -> some View {
+        HStack(spacing: 5) {
+            Circle()
+                .fill(color)
+                .frame(width: 6, height: 6)
+            Text(title)
+                .font(.system(size: 9, weight: .semibold, design: .rounded))
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func detailMetric(value: String, label: String, icon: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(Color.brandOrange.opacity(0.8))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(value)
+                    .font(.system(size: 10, weight: .semibold, design: .rounded))
+                    .lineLimit(1)
+                Text(label)
+                    .font(.system(size: 8, weight: .medium, design: .rounded))
+                    .foregroundStyle(.tertiary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
