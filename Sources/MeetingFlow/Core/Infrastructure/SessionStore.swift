@@ -135,19 +135,40 @@ public final class SessionStore: ObservableObject {
         persistIndex()
     }
 
+    /// Block until every queued session write has reached disk.
+    ///
+    /// `saveSession` returns as soon as the encode is queued, so a meeting that
+    /// ends with the user immediately quitting could be lost: the process exits
+    /// while the write is still sitting on `persistenceQueue`. Called from
+    /// `applicationWillTerminate`.
+    public func flushPendingWrites() {
+        persistenceQueue.sync {}
+    }
+
     /// Load the full session data on demand (for viewing a specific session).
-    public func loadFullSession(id: UUID) -> InterviewSession? {
-        // Check if already loaded
+    ///
+    /// The read and JSON decode run on `persistenceQueue`, not the main actor.
+    /// A session holds every turn of a meeting, so decoding a long one is tens
+    /// of milliseconds of work that used to land on whichever run loop tick the
+    /// user clicked in — a visible stall in the history list, and on the same
+    /// queue as the writes, so it also cannot race a pending save.
+    public func loadFullSession(id: UUID) async -> InterviewSession? {
+        // Already in memory: no I/O needed.
         if let existing = sessions.first(where: { $0.id == id }) {
             return existing
         }
-        // Load from individual file
+
         let fileURL = sessionsDir.appendingPathComponent("\(id.uuidString).json")
-        guard let data = try? Data(contentsOf: fileURL),
-              let session = try? JSONDecoder().decode(InterviewSession.self, from: data) else {
-            return nil
+        return await withCheckedContinuation { continuation in
+            persistenceQueue.async {
+                guard let data = try? Data(contentsOf: fileURL),
+                      let session = try? JSONDecoder().decode(InterviewSession.self, from: data) else {
+                    continuation.resume(returning: nil)
+                    return
+                }
+                continuation.resume(returning: session)
+            }
         }
-        return session
     }
 
     public func deleteSession(id: UUID) {

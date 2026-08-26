@@ -99,6 +99,14 @@ public actor ResponseCache {
     }
 
     /// Wait until the database is initialized before performing operations.
+    ///
+    /// Every public entry point must await this. SQLite setup runs in a detached
+    /// task from `init`, and until it lands `database` is nil — which the read
+    /// and write paths both treat as "nothing here" rather than "not ready yet".
+    /// A lookup in that window is a false miss, and a `set` is silently dropped:
+    /// `persistToDatabase` returns early on `guard let db`, so the answer lives
+    /// only in L1 and is gone at the next launch. This was defined and then
+    /// never called, so the whole startup window behaved that way.
     private func ensureReady() async {
         guard !isReady else { return }
         await withCheckedContinuation { continuation in
@@ -137,7 +145,8 @@ public actor ResponseCache {
     /// The candidate set is the union of both tiers for the same reason: keys
     /// that were persisted but never warmed into memory do not appear in
     /// `memoryCache`, so scanning L1 alone could not see them at all.
-    public func invalidateStaleProfileEntries(currentProfile: UserProfile) {
+    public func invalidateStaleProfileEntries(currentProfile: UserProfile) async {
+        await ensureReady()
         let currentHash = Self.sha256(currentProfile.cacheFingerprintSource)
 
         var candidates = Set(memoryCache.keys)
@@ -209,13 +218,15 @@ public actor ResponseCache {
         profile: UserProfile,
         category: QuestionCategory,
         policy: AdaptiveResponsePolicy? = nil
-    ) -> CacheEntry? {
-        exactLookup(scopedKey: normalize(Self.scopedKey(for: question, profile: profile, category: category, policy: policy)))
+    ) async -> CacheEntry? {
+        await ensureReady()
+        return exactLookup(scopedKey: normalize(Self.scopedKey(for: question, profile: profile, category: category, policy: policy)))
     }
 
     /// Look up a cached response for the given (normalized) question key.
     /// P2: Falls back to NLEmbedding semantic similarity if exact key match fails.
-    public func get(key: String) -> CacheEntry? {
+    public func get(key: String) async -> CacheEntry? {
+        await ensureReady()
         let start = Date()
         let normalizedKey = normalize(key)
 
@@ -225,10 +236,10 @@ public actor ResponseCache {
                 evictFromMemory(normalizedKey)
                 return nil
             }
-            touchLRU(normalizedKey)
+            let hit = recordHit(normalizedKey) ?? entry
             let ms = Int(Date().timeIntervalSince(start) * 1000)
             AppLogger.logCache(hit: true, keyHash: normalizedKey.hashValue, latencyMs: ms)
-            return entry
+            return hit
         }
 
         // L2: SQLite (exact match)
@@ -267,9 +278,9 @@ public actor ResponseCache {
         model: GeminiModel,
         confidence: Float,
         storedCategory: QuestionCategory
-    ) {
+    ) async {
         let scopedKey = Self.scopedKey(for: question, profile: profile, category: category, policy: policy)
-        set(key: scopedKey, answer: answer, model: model, confidence: confidence, category: storedCategory)
+        await set(key: scopedKey, answer: answer, model: model, confidence: confidence, category: storedCategory)
     }
 
     /// Store an AI response in the cache.
@@ -279,7 +290,8 @@ public actor ResponseCache {
         model: GeminiModel,
         confidence: Float,
         category: QuestionCategory
-    ) {
+    ) async {
+        await ensureReady()
         let normalizedKey = normalize(key)
         let entry = CacheEntry(
             key: normalizedKey,
@@ -306,19 +318,21 @@ public actor ResponseCache {
         profile: UserProfile,
         category: QuestionCategory,
         policy: AdaptiveResponsePolicy? = nil
-    ) {
-        remove(key: Self.scopedKey(for: question, profile: profile, category: category, policy: policy))
+    ) async {
+        await remove(key: Self.scopedKey(for: question, profile: profile, category: category, policy: policy))
     }
 
     /// Remove a single entry from both caches.
-    public func remove(key: String) {
+    public func remove(key: String) async {
+        await ensureReady()
         let normalizedKey = normalize(key)
         evictFromMemory(normalizedKey)
         deleteFromDatabase(normalizedKey)
     }
 
     /// Wipe all cached responses (called on "Clear Data").
-    public func clearAll() {
+    public func clearAll() async {
+        await ensureReady()
         memoryCache.removeAll()
         accessTimestamps.removeAll()
         _ = try? database?.run(table.delete())
@@ -338,7 +352,8 @@ public actor ResponseCache {
 
     /// Evict LRU entries until estimated memory usage is below `targetBytes`.
     /// Called by `MemoryPressureHandler` when the system reports memory pressure.
-    public func trimToSize(_ targetBytes: Int) {
+    public func trimToSize(_ targetBytes: Int) async {
+        await ensureReady()
         while estimatedMemoryBytes > targetBytes {
             guard let lruKey = accessTimestamps.min(by: { $0.value < $1.value })?.key else { break }
             evictFromMemory(lruKey)
@@ -363,10 +378,10 @@ public actor ResponseCache {
                 evictFromMemory(scopedKey)
                 return nil
             }
-            touchLRU(scopedKey)
+            let hit = recordHit(scopedKey) ?? entry
             let ms = Int(Date().timeIntervalSince(start) * 1000)
             AppLogger.logCache(hit: true, keyHash: scopedKey.hashValue, latencyMs: ms)
-            return entry
+            return hit
         }
 
         if let entry = fetchFromDatabase(scopedKey) {
@@ -454,14 +469,48 @@ public actor ResponseCache {
             return nil
         }
 
-        touchLRU(match.key)
-        return entry
+        return recordHit(match.key) ?? entry
     }
 
     // MARK: - LRU Helpers
 
+    /// Refresh an entry's recency stamp without counting a read.
     private func touchLRU(_ key: String) {
         accessTimestamps[key] = Date()
+    }
+
+    /// Record a cache *hit*: refresh recency and increment `hitCount`.
+    ///
+    /// `hitCount` was written as 0 at insert and never moved again, so the
+    /// `- 0.5 * hitCount` term in `evictionScore` was always zero and eviction
+    /// ran on recency and confidence alone. That is the wrong shape for this
+    /// cache: a question asked in every interview is precisely the entry worth
+    /// keeping, and it was being discarded at the same rate as one asked once.
+    ///
+    /// Kept separate from `touchLRU` because inserting is not reading —
+    /// `insertToMemory` must not start a fresh entry at one hit, nor write it to
+    /// SQLite twice.
+    /// - Returns: the entry as it stands *after* this read, so callers return
+    ///   state consistent with what was just recorded rather than the stale copy
+    ///   they happened to be holding.
+    @discardableResult
+    private func recordHit(_ key: String) -> CacheEntry? {
+        touchLRU(key)
+        guard let entry = memoryCache[key] else { return nil }
+        let hit = CacheEntry(
+            key: entry.key,
+            answer: entry.answer,
+            model: entry.model,
+            confidence: entry.confidence,
+            questionCategory: entry.questionCategory,
+            hitCount: entry.hitCount + 1,
+            createdAt: entry.createdAt,
+            lastAccessedAt: Date(),
+            tokenCount: entry.tokenCount
+        )
+        memoryCache[key] = hit
+        persistToDatabase(hit)
+        return hit
     }
 
     private func insertToMemory(_ entry: CacheEntry) {

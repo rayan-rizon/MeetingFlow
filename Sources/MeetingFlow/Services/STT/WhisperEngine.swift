@@ -422,6 +422,23 @@ public actor WhisperEngine {
 
     /// Unload the model from memory (e.g., to free RAM under memory pressure).
     public func unload() {
+        // Cancel the in-flight load first. `loadModel` assigns `self.whisper`
+        // and `self.isLoaded = true` when its task resumes, so an unload that
+        // only cleared the fields was undone moments later by a download that
+        // was already running — the ~150MB model came back after the memory
+        // pressure handler had explicitly released it.
+        loadTask?.cancel()
+        loadTask = nil
+
+        // Pending inference holds the model alive and is now producing a result
+        // nobody will read.
+        for task in activePartialTasks.values { task.cancel() }
+        for task in activeFinalTasks.values { task.cancel() }
+        activePartialTasks.removeAll()
+        activeFinalTasks.removeAll()
+        inferenceTail?.cancel()
+        inferenceTail = nil
+
         whisper = nil
         isLoaded = false
         AppLogger.stt.info("Whisper model unloaded")

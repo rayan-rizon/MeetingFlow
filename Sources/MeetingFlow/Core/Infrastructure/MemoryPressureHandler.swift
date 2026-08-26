@@ -123,11 +123,22 @@ public final class MemoryPressureHandler: @unchecked Sendable {
         EventBus.shared.publish(.memoryPressureChanged(level: .normal))
     }
 
+    /// Claim the cleanup slot, or decline if one is already running.
+    ///
+    /// `.critical` is allowed to pre-empt an in-progress `.warning`. The kernel
+    /// escalates warning → critical precisely when trimming was not enough, and
+    /// the plain "already handling" guard dropped that second notification —
+    /// so the response to running out of memory was whatever the warning had
+    /// already decided to do, and the Whisper model was never released. A
+    /// critical pass is never itself pre-empted.
     private func beginHandlingPressure(level: MemoryPressureLevel) -> Bool {
         cleanupQueue.sync {
-            guard !isHandlingPressure else {
-                AppLogger.app.debug("Memory pressure cleanup already in progress")
-                return false
+            if isHandlingPressure {
+                guard level == .critical, _currentLevel != .critical else {
+                    AppLogger.app.debug("Memory pressure cleanup already in progress")
+                    return false
+                }
+                AppLogger.app.warning("Memory pressure escalated to CRITICAL mid-cleanup — pre-empting")
             }
             isHandlingPressure = true
             _currentLevel = level

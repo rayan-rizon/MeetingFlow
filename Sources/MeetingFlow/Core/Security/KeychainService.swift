@@ -79,26 +79,48 @@ public enum KeychainService {
     }
 
     /// Store raw Data in the Keychain.
+    ///
+    /// Updates in place when the item exists, rather than deleting and re-adding.
+    /// The delete-then-add form left a window in which the key genuinely did not
+    /// exist, and `retrieve` would return `errSecItemNotFound` for a credential
+    /// that was only being refreshed. That was harmless while stores ran
+    /// synchronously on the main actor — nothing else could observe the gap —
+    /// but stores now run on `writeQueue` while reads do not, so the window
+    /// became reachable. `SecItemUpdate` closes it: the item is never absent.
     public static func storeData(key: String, data: Data) throws {
-        // Delete existing item first (update pattern)
-        delete(key: key)
-
         let query: [CFString: Any] = [
-            kSecClass:            kSecClassGenericPassword,
-            kSecAttrService:      AppConfig.keychainService,
-            kSecAttrAccount:      key,
-            kSecValueData:        data,
-            // Device-bound: not in iCloud backup, not migratable
-            kSecAttrAccessible:   kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+            kSecClass:       kSecClassGenericPassword,
+            kSecAttrService: AppConfig.keychainService,
+            kSecAttrAccount: key,
         ]
 
-        let status = SecItemAdd(query as CFDictionary, nil)
-        guard status == errSecSuccess else {
-            AppLogger.security.error("Keychain store failed for key=\(key, privacy: .public) status=\(status, privacy: .public)")
-            throw AppError.keychainAccessFailed(status: status)
-        }
+        let updateStatus = SecItemUpdate(
+            query as CFDictionary,
+            [kSecValueData: data] as CFDictionary
+        )
 
-        AppLogger.security.info("Keychain: stored key=\(key, privacy: .public)")
+        switch updateStatus {
+        case errSecSuccess:
+            AppLogger.security.info("Keychain: updated key=\(key, privacy: .public)")
+            return
+
+        case errSecItemNotFound:
+            var insert = query
+            insert[kSecValueData] = data
+            // Device-bound: not in iCloud backup, not migratable
+            insert[kSecAttrAccessible] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+
+            let addStatus = SecItemAdd(insert as CFDictionary, nil)
+            guard addStatus == errSecSuccess else {
+                AppLogger.security.error("Keychain store failed for key=\(key, privacy: .public) status=\(addStatus, privacy: .public)")
+                throw AppError.keychainAccessFailed(status: addStatus)
+            }
+            AppLogger.security.info("Keychain: stored key=\(key, privacy: .public)")
+
+        default:
+            AppLogger.security.error("Keychain update failed for key=\(key, privacy: .public) status=\(updateStatus, privacy: .public)")
+            throw AppError.keychainAccessFailed(status: updateStatus)
+        }
     }
 
     // MARK: - Retrieve

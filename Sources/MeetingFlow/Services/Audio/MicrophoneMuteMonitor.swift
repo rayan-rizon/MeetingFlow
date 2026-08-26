@@ -112,6 +112,13 @@ public final class MicrophoneMuteMonitor: ObservableObject {
     /// in a headset, AirPods connecting — means unregistering from the old
     /// device and registering on the new one.
     private func rebindToDefaultInputDevice() {
+        // A HAL notification already dispatched on `listenerQueue` still runs
+        // its block after `stop()` has removed the registrations, and that block
+        // hops here on the main actor. Without this guard it would re-register
+        // listeners on the hardware device while `isObserving` is already false
+        // — and the `guard isObserving` in `stop()` then makes every later stop
+        // a no-op, so the resurrected listeners live for the rest of the process.
+        guard isObserving else { return }
         removeDeviceMuteListener()
 
         guard let deviceID = defaultInputDeviceID() else {
@@ -158,6 +165,9 @@ public final class MicrophoneMuteMonitor: ObservableObject {
     // MARK: - Reading CoreAudio
 
     private func refresh() {
+        // Same reasoning as `rebindToDefaultInputDevice`: an in-flight mute
+        // notification must not write `isMuted` after the monitor was stopped.
+        guard isObserving else { return }
         guard let deviceID = defaultInputDeviceID() else {
             if isMuted { isMuted = false }
             return

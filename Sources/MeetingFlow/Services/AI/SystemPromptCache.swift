@@ -30,15 +30,18 @@ import CryptoKit
 
 /// Gemini's cached-content resources are bound to the model that created them:
 /// a name minted for `gemini-2.5-pro` is rejected outright when replayed against
-/// `gemini-2.5-flash`. The cache key must therefore carry the model as well as
-/// the prompt and the profile, or a model switch — which `AdaptiveModelSelector`
-/// performs on its own whenever network quality drops, and which the compat
-/// fallback performs on error — replays the wrong name and the request fails.
+/// `gemini-2.5-flash`. The cache must therefore be *partitioned* by model.
 ///
-/// The model is folded into the profile dimension rather than added as a third
-/// key in the shared core, so the Rust/Windows ports keep one key shape. The
-/// combiner only has to be stable for the life of the process: the cache is
-/// in-memory and does not survive a launch.
+/// One slot shared by every model was not merely a missing key — it thrashed.
+/// A turn is answered on the primary model while alternatives, filler intents
+/// and background prefetch run on Flash / Flash-Lite, and whichever finished
+/// last overwrote the single slot. The next user turn then missed its own
+/// cache and resent the whole system instruction — 1,000–3,000 tokens billed
+/// at full rate, on the latency-critical path, once per turn.
+///
+/// Each model therefore gets its own cache instance rather than sharing one
+/// keyed slot, which keeps the shared core's state machine as the single source
+/// of truth for *what* a valid entry is while letting several coexist.
 func systemPromptCacheKeyHash(profileHash: Int, model: GeminiModel) -> Int {
     var hasher = Hasher()
     hasher.combine(profileHash)
@@ -54,9 +57,19 @@ public actor SystemPromptCache {
 
     public static let shared = SystemPromptCache()
 
-    private let core = MeetingFlowCore.SystemPromptCache()
+    /// One shared-core cache per model. The core keeps a single entry, which is
+    /// correct *per model*; partitioning here is what stops a Flash-Lite
+    /// prefetch evicting the primary model's entry.
+    private var cores: [GeminiModel: MeetingFlowCore.SystemPromptCache] = [:]
 
     private init() {}
+
+    private func core(for model: GeminiModel) -> MeetingFlowCore.SystemPromptCache {
+        if let existing = cores[model] { return existing }
+        let created = MeetingFlowCore.SystemPromptCache()
+        cores[model] = created
+        return created
+    }
 
     // MARK: - Public API
 
@@ -67,7 +80,7 @@ public actor SystemPromptCache {
     /// request (or after invalidation) and store the resulting cached-content
     /// name via `store(name:for:profileHash:)`.
     public func getIfValid(for systemPrompt: String, profileHash: Int, model: GeminiModel) -> String? {
-        core.getIfValid(
+        core(for: model).getIfValid(
             systemPrompt: systemPrompt,
             profileHash: Int64(systemPromptCacheKeyHash(profileHash: profileHash, model: model))
         )
@@ -76,23 +89,26 @@ public actor SystemPromptCache {
     /// Store a cached content name returned by the Gemini caching API.
     /// Blank names are ignored (core-side guard).
     public func store(name: String, for systemPrompt: String, profileHash: Int, model: GeminiModel) {
-        if core.store(
+        if core(for: model).store(
             name: name,
             systemPrompt: systemPrompt,
             profileHash: Int64(systemPromptCacheKeyHash(profileHash: profileHash, model: model))
         ) {
-            AppLogger.ai.info("SystemPromptCache: stored \(name, privacy: .public)")
+            AppLogger.ai.info("SystemPromptCache: stored \(name, privacy: .public) for \(model.rawValue, privacy: .public)")
         }
     }
 
     /// Invalidate the cache (profile changed, explicit clear, etc.)
+    /// Invalidate every model's entry — the profile changed, so no prompt that
+    /// any of them cached is still current.
     public func invalidate() {
-        core.invalidate()
+        for core in cores.values { core.invalidate() }
+        cores.removeAll()
         AppLogger.ai.info("SystemPromptCache: invalidated")
     }
 
-    /// True when a valid cached content name exists.
-    public var isCached: Bool { core.isCached() }
+    /// True when any model holds a valid cached content name.
+    public var isCached: Bool { cores.values.contains { $0.isCached() } }
 }
 
 #else
@@ -106,47 +122,52 @@ public actor SystemPromptCache {
 
     // MARK: - State
 
-    /// The server-side "cached content" resource name returned by Gemini's caching API.
-    /// nil means no cache exists yet — caller must send the full system instruction.
-    private var cachedContentName: String?
+    /// One entry per model. See the note on `systemPromptCacheKeyHash` for why
+    /// a single shared slot thrashed rather than merely mis-keying.
+    private struct Entry {
+        /// The server-side "cached content" resource name from Gemini's caching API.
+        let cachedContentName: String
+        /// SHA-256 of the system prompt this name was minted for.
+        let contentHash: String
+        /// Combined profile + model key at the time of storage.
+        let keyHash: Int
+    }
 
-    /// SHA-256 hash of the last system prompt that was cached.
-    private var contentHash: String?
-
-    /// Profile hash when the cache was last valid.
-    private var profileHash: Int?
+    private var entries: [GeminiModel: Entry] = [:]
 
     // MARK: - Public API
 
     /// Returns the cached content name if the system prompt hasn't changed,
     /// or nil if the cache is stale / not yet created.
     public func getIfValid(for systemPrompt: String, profileHash: Int, model: GeminiModel) -> String? {
+        guard let entry = entries[model] else { return nil }
         let hash = Self.sha256(systemPrompt)
         let key = systemPromptCacheKeyHash(profileHash: profileHash, model: model)
-        guard hash == contentHash, key == self.profileHash else {
-            return nil // stale, a different model, or not yet cached
+        guard hash == entry.contentHash, key == entry.keyHash else {
+            return nil // stale, a different profile, or not yet cached
         }
-        return cachedContentName
+        return entry.cachedContentName
     }
 
     /// Store a cached content name returned by the Gemini caching API.
     public func store(name: String, for systemPrompt: String, profileHash: Int, model: GeminiModel) {
-        self.cachedContentName = name
-        self.contentHash = Self.sha256(systemPrompt)
-        self.profileHash = systemPromptCacheKeyHash(profileHash: profileHash, model: model)
-        AppLogger.ai.info("SystemPromptCache: stored \(name, privacy: .public)")
+        guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        entries[model] = Entry(
+            cachedContentName: name,
+            contentHash: Self.sha256(systemPrompt),
+            keyHash: systemPromptCacheKeyHash(profileHash: profileHash, model: model)
+        )
+        AppLogger.ai.info("SystemPromptCache: stored \(name, privacy: .public) for \(model.rawValue, privacy: .public)")
     }
 
-    /// Invalidate the cache (profile changed, explicit clear, etc.)
+    /// Invalidate every model's entry (profile changed, explicit clear, etc.)
     public func invalidate() {
-        cachedContentName = nil
-        contentHash = nil
-        profileHash = nil
+        entries.removeAll()
         AppLogger.ai.info("SystemPromptCache: invalidated")
     }
 
-    /// True when a valid cached content name exists.
-    public var isCached: Bool { cachedContentName != nil }
+    /// True when any model holds a valid cached content name.
+    public var isCached: Bool { !entries.isEmpty }
 
     // MARK: - Helpers
 

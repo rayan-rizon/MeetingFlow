@@ -15,12 +15,25 @@ import MeetingFlowCore
 
 extension ConversationTurn {
     /// Convert macOS Swift ConversationTurn to the Rust UniFFI equivalent.
+    ///
+    /// `timestampMs` carries the turn's own `timestamp`. It used to be stamped
+    /// with `Date()` at conversion time, which is not a rounding error — it
+    /// silently disabled a guard in the shared core.
+    ///
+    /// `is_cross_speaker_duplicate` only treats two turns as the same utterance
+    /// bleeding across microphone and speaker if they fall within
+    /// `CROSS_SPEAKER_DEDUP_WINDOW_MS` (8s) of each other. Callers convert whole
+    /// histories in one go — `recentTurns.map { $0.toRust() }` — so every turn
+    /// in the batch received the same "now", every pair computed `gap_ms ≈ 0`,
+    /// and the window admitted every pair in the meeting. Two turns twenty
+    /// minutes apart that happened to share vocabulary were then eligible to be
+    /// deduplicated against each other, deleting a real utterance.
     func toRust() -> MeetingFlowCore.ConversationTurn {
         return MeetingFlowCore.ConversationTurn(
             id: id.uuidString,
             speaker: speaker.toRust(),
             text: text,
-            timestampMs: Int64(Date().timeIntervalSince1970 * 1000),
+            timestampMs: Int64(timestamp.timeIntervalSince1970 * 1000),
             confidence: confidence,
             detectedLanguage: detectedLanguage,
             questionCategory: questionCategory.toRust(),
@@ -31,11 +44,22 @@ extension ConversationTurn {
 
 extension MeetingFlowCore.ConversationTurn {
     /// Convert Rust UniFFI ConversationTurn back to the macOS Swift type.
+    ///
+    /// `timestamp` is reconstructed from `timestampMs` rather than left to
+    /// default to `Date()`, so a turn survives a round trip through the core
+    /// with its original time intact.
+    ///
+    /// `transcriptSource` cannot survive: the shared record has no such field,
+    /// so it necessarily falls back to the initializer default. Anything that
+    /// depends on provenance — `ResponseManager` skips turns whose source is
+    /// `.microphoneOnly` — must read it from the Swift-side turn and never from
+    /// one that has been through this conversion.
     func toSwift() -> ConversationTurn {
         return ConversationTurn(
             id: UUID(uuidString: id) ?? UUID(),
             speaker: speaker.toSwift(),
             text: text,
+            timestamp: Date(timeIntervalSince1970: Double(timestampMs) / 1000.0),
             confidence: confidence,
             detectedLanguage: detectedLanguage,
             questionCategory: questionCategory.toSwift(),

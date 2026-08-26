@@ -549,7 +549,12 @@ public actor GeminiAPIClient {
         request.timeoutInterval = 30.0 // Vision requests may take longer
 
         do {
-            let (data, response) = try await URLSession.shared.data(for: request)
+            // `session`, not `URLSession.shared`: the configured session is what
+            // carries the connection pooling, the TLS 1.3 floor and the resource
+            // timeouts every other call in this client relies on. Vision requests
+            // ran outside all of it, opening their own connection to the same
+            // host instead of multiplexing over the existing one.
+            let (data, response) = try await session.data(for: request)
             guard let httpResponse = response as? HTTPURLResponse else {
                 throw AppError.apiResponseMalformed
             }

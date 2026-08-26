@@ -5,6 +5,10 @@ import SwiftUI
 struct SessionHistoryView: View {
     @ObservedObject private var store = SessionStore.shared
     @State private var selectedSession: InterviewSession?
+
+    /// The selection the user most recently made. Loading is asynchronous now,
+    /// so a slow read for an earlier click must not overwrite a later one.
+    @State private var pendingSelectionID: UUID?
     @State private var searchQuery = ""
     @State private var filter: HistoryFilter = .all
     @Environment(\.colorScheme) private var colorScheme
@@ -204,7 +208,15 @@ struct SessionHistoryView: View {
     }
 
     private func select(_ summary: SessionSummary) {
-        selectedSession = store.loadFullSession(id: summary.id)
+        // Reading the session is off-main now, so this hands back on a later
+        // tick. Guard against a slower load for an earlier click overwriting a
+        // later selection the user has already made.
+        pendingSelectionID = summary.id
+        Task {
+            let loaded = await store.loadFullSession(id: summary.id)
+            guard pendingSelectionID == summary.id else { return }
+            selectedSession = loaded
+        }
     }
 
     private func selectFirstSessionIfNeeded() {

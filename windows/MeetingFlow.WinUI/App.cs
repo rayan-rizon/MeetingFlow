@@ -119,6 +119,14 @@ public sealed partial class App : Application
         // Initialize core systems
         EventBus.Initialize(_dispatcherQueue);
         WhisperState.Initialize(_dispatcherQueue);
+        // Captures the UI dispatcher for PropertyChanged marshalling. Without
+        // it, SubscriptionService falls back to DispatcherQueue.GetForCurrentThread()
+        // at notification time — which returns null on the worker thread that
+        // RefreshAsync/SyncSubscriptionAsync run on — and then raises
+        // PropertyChanged directly on that thread, which surfaces to bound XAML
+        // as "the application called an interface that was marshalled for a
+        // different thread".
+        SubscriptionService.Shared.InitializeDispatcher();
         AppLogger.Initialize();
 
         // Register meetingflow:// URL scheme so OAuth callbacks launch this app

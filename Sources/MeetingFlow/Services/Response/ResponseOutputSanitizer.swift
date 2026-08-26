@@ -17,6 +17,50 @@ enum ResponseOutputSanitizer {
         #endif
     }
 
+    // MARK: - Regex memoization
+
+    /// Compiled-once regexes, keyed by pattern and options.
+    ///
+    /// Every site below builds its `NSRegularExpression` inline, several of them
+    /// inside loops over pattern tables, so a single `sanitizeNative` call
+    /// compiled the same dozen-odd ICU patterns from scratch — on the response
+    /// delivery path, every response. Compiling a pattern is far more expensive
+    /// than matching one against a few hundred characters of text.
+    ///
+    /// This is the `#else` fallback: the shipping build sanitizes in the shared
+    /// Rust core and never reaches any of it. Kept correct for parity, since a
+    /// build without `MeetingFlowCore` is exactly the build that runs this.
+    private static let regexCacheLock = NSLock()
+    nonisolated(unsafe) private static var regexCache: [RegexKey: NSRegularExpression] = [:]
+
+    private struct RegexKey: Hashable {
+        let pattern: String
+        let options: NSRegularExpression.Options.RawValue
+    }
+
+    private static func cachedRegex(
+        _ pattern: String,
+        _ options: NSRegularExpression.Options
+    ) -> NSRegularExpression? {
+        let key = RegexKey(pattern: pattern, options: options.rawValue)
+
+        regexCacheLock.lock()
+        if let hit = regexCache[key] {
+            regexCacheLock.unlock()
+            return hit
+        }
+        regexCacheLock.unlock()
+
+        guard let built = try? NSRegularExpression(pattern: pattern, options: options) else {
+            return nil
+        }
+
+        regexCacheLock.lock()
+        regexCache[key] = built
+        regexCacheLock.unlock()
+        return built
+    }
+
     private static func sanitizeNative(_ text: String) -> String {
         var result = text
 
@@ -55,7 +99,7 @@ enum ResponseOutputSanitizer {
             #"^\*?Based on what I think they're asking.*$"#,
         ]
         for pattern in metaPatterns {
-            result = (try? NSRegularExpression(pattern: pattern, options: [.anchorsMatchLines, .caseInsensitive]))
+            result = (cachedRegex(pattern, [.anchorsMatchLines, .caseInsensitive]))
                 .flatMap { regex in
                     let range = NSRange(result.startIndex..., in: result)
                     return regex.stringByReplacingMatches(in: result, range: range, withTemplate: "")
@@ -71,7 +115,7 @@ enum ResponseOutputSanitizer {
             #"\[[A-Z]{2,}[^\]]*\]"#,           // ALL CAPS start: [YOUR EXPERIENCE]
         ]
         for pattern in placeholderPatterns {
-            result = (try? NSRegularExpression(pattern: pattern, options: []))
+            result = (cachedRegex(pattern, []))
                 .flatMap { regex in
                     let range = NSRange(result.startIndex..., in: result)
                     return regex.stringByReplacingMatches(in: result, range: range, withTemplate: "")
@@ -115,7 +159,7 @@ enum ResponseOutputSanitizer {
             #"^HTTP \d+ error:.*$"#,
         ]
         for pattern in errorPatterns {
-            result = (try? NSRegularExpression(pattern: pattern, options: [.anchorsMatchLines, .caseInsensitive]))
+            result = (cachedRegex(pattern, [.anchorsMatchLines, .caseInsensitive]))
                 .flatMap { regex in
                     let range = NSRange(result.startIndex..., in: result)
                     return regex.stringByReplacingMatches(in: result, range: range, withTemplate: "")
@@ -124,7 +168,7 @@ enum ResponseOutputSanitizer {
         
         // Strip lines containing common error indicators
         let inlineErrorPattern = #"\b(ERROR|error|failed|timeout|exception|crash|fatal)\b.*\bAPI\b.*"#
-        if let regex = try? NSRegularExpression(pattern: inlineErrorPattern, options: []) {
+        if let regex = cachedRegex(inlineErrorPattern, []) {
             let range = NSRange(result.startIndex..., in: result)
             result = regex.stringByReplacingMatches(in: result, range: range, withTemplate: "")
         }
@@ -140,7 +184,7 @@ enum ResponseOutputSanitizer {
             #"\*\*\*\n[\s\S]*?\*\*\*"#,
         ]
         for pattern in patterns {
-            guard let regex = try? NSRegularExpression(pattern: pattern, options: []) else { continue }
+            guard let regex = cachedRegex(pattern, []) else { continue }
             let range = NSRange(result.startIndex..., in: result)
             result = regex.stringByReplacingMatches(in: result, range: range, withTemplate: "")
         }
@@ -153,7 +197,7 @@ enum ResponseOutputSanitizer {
         let tags = ["thinking", "reasoning", "reflection", "analysis", "scratchpad", "internal", "meta"]
         for tag in tags {
             let pattern = #"<\#(tag)>[\s\S]*?</\#(tag)>"#
-            guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { continue }
+            guard let regex = cachedRegex(pattern, [.caseInsensitive]) else { continue }
             let range = NSRange(result.startIndex..., in: result)
             result = regex.stringByReplacingMatches(in: result, range: range, withTemplate: "")
         }
@@ -163,7 +207,7 @@ enum ResponseOutputSanitizer {
     /// Strips HTML comment blocks.
     private static func stripHTMLComments(_ text: String) -> String {
         let pattern = #"<!--[\s\S]*?-->"#
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: []) else { return text }
+        guard let regex = cachedRegex(pattern, []) else { return text }
         let range = NSRange(text.startIndex..., in: text)
         return regex.stringByReplacingMatches(in: text, range: range, withTemplate: "")
     }
@@ -173,13 +217,13 @@ enum ResponseOutputSanitizer {
 
         // 1. Repair camelCase mergers (e.g. "myExperience", "Tobuild", "Myfirst")
         // Match: lowercase+uppercase OR capital+lowercase mid-word
-        if let camelRegex = try? NSRegularExpression(pattern: #"([a-z])([A-Z])"#, options: []) {
+        if let camelRegex = cachedRegex(#"([a-z])([A-Z])"#, []) {
             let range = NSRange(result.startIndex..., in: result)
             result = camelRegex.stringByReplacingMatches(in: result, range: range, withTemplate: "$1 $2")
         }
         
         // 1b. Repair start-of-word capital mergers (e.g., "Tobuild", "Myfirst")
-        if let startCapRegex = try? NSRegularExpression(pattern: #"\b([A-Z])([a-z]+[a-z])([a-z]+)\b"#, options: []) {
+        if let startCapRegex = cachedRegex(#"\b([A-Z])([a-z]+[a-z])([a-z]+)\b"#, []) {
             let range = NSRange(result.startIndex..., in: result)
             // This will catch words like "Tobuild" and split into "To build"
             let matches = startCapRegex.matches(in: result, range: range).reversed()
@@ -240,13 +284,13 @@ enum ResponseOutputSanitizer {
         
         for (merger, replacement) in commonMergers {
             let pattern = #"\b\#(merger)\b"#
-            if let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) {
+            if let regex = cachedRegex(pattern, [.caseInsensitive]) {
                 let range = NSRange(result.startIndex..., in: result)
                 result = regex.stringByReplacingMatches(in: result, range: range, withTemplate: replacement)
             }
         }
 
-        if let bulletRegex = try? NSRegularExpression(pattern: #"(^|\n)([\-\•\*])(?=[A-Za-z])"#, options: []) {
+        if let bulletRegex = cachedRegex(#"(^|\n)([\-\•\*])(?=[A-Za-z])"#, []) {
             let range = NSRange(result.startIndex..., in: result)
             result = bulletRegex.stringByReplacingMatches(in: result, range: range, withTemplate: "$1$2 ")
         }
@@ -273,14 +317,14 @@ enum ResponseOutputSanitizer {
         var result = text
         for (broken, fixed) in splitProperNounMap {
             let pattern = #"\b\#(broken)\b"#
-            if let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) {
+            if let regex = cachedRegex(pattern, [.caseInsensitive]) {
                 let range = NSRange(result.startIndex..., in: result)
                 result = regex.stringByReplacingMatches(in: result, range: range, withTemplate: fixed)
             }
         }
         
         // Also fix percentage splitting e.g. "3 0%" -> "30%", "4 5%" -> "45%"
-        if let regex = try? NSRegularExpression(pattern: #"\b(\d)\s(\d+%)\b"#, options: []) {
+        if let regex = cachedRegex(#"\b(\d)\s(\d+%)\b"#, []) {
             let range = NSRange(result.startIndex..., in: result)
             result = regex.stringByReplacingMatches(in: result, range: range, withTemplate: "$1$2")
         }

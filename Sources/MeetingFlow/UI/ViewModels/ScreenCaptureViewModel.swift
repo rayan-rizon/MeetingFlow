@@ -17,6 +17,17 @@ public final class ScreenCaptureViewModel: ObservableObject {
 
     @Published public var isCapturing: Bool = false
     @Published public var isAnalyzing: Bool = false
+
+    /// True for the whole capture-then-analyze flow.
+    ///
+    /// `isCapturing` and `isAnalyzing` are *display* state and do not overlap:
+    /// `isCapturing` is cleared as soon as the thumbnail is ready so the user
+    /// sees it immediately, while `isAnalyzing` only becomes true once the
+    /// vision service sets it and the Combine binding propagates. Between those
+    /// two moments both were false, and the entry guard read them directly — so
+    /// a second hotkey press in that window started a second capture and a
+    /// second billable vision call for one user intent.
+    private var isCaptureFlowActive = false
     @Published public var isSolving: Bool = false
     @Published public var screenAnalysis: ScreenAnalysis?
 
@@ -195,7 +206,7 @@ public final class ScreenCaptureViewModel: ObservableObject {
             return
         }
 
-        guard !isCapturing, !isAnalyzing else {
+        guard !isCaptureFlowActive, !isCapturing, !isAnalyzing else {
             // Let user know a capture is already in progress
             captureStatus = "Already processing…"
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
@@ -209,6 +220,7 @@ public final class ScreenCaptureViewModel: ObservableObject {
             return
         }
 
+        isCaptureFlowActive = true
         isCapturing = true
         errorMessage = nil
         screenAnalysis = nil
@@ -222,6 +234,9 @@ public final class ScreenCaptureViewModel: ObservableObject {
         selectedTab = .screen
 
         Task {
+            // Released on every exit path, including the early returns below.
+            defer { isCaptureFlowActive = false }
+
             // 1. Capture screen
             guard let base64 = await captureService.captureScreen() else {
                 isCapturing = false

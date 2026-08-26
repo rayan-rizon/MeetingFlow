@@ -297,6 +297,7 @@ public final class LocalWebServer: ObservableObject {
                     Task { @MainActor in
                         self?.webSocketUpgradeReservations = max(0, (self?.webSocketUpgradeReservations ?? 1) - 1)
                         self?.wsConnections.append(connection)
+                        self?.markActivity(on: connection)
                         self?.connectedDevices = self?.wsConnections.count ?? 0
                         AppLogger.app.info("LocalWebServer: WebSocket connected. Total: \(self?.connectedDevices ?? 0, privacy: .public)")
                         // Push initial state
@@ -357,6 +358,13 @@ public final class LocalWebServer: ObservableObject {
                 Task { @MainActor in self.removeConnection(connection) }
                 return
             }
+            // Any inbound bytes prove the peer is alive. The heartbeat's pong
+            // arrives here like anything else the client sends; this loop does
+            // not parse frames, and for liveness it does not need to — the
+            // distinction that matters is "heard from" versus "silent".
+            if let data, !data.isEmpty {
+                Task { @MainActor in self.markActivity(on: connection) }
+            }
             // Continue receiving
             Task { @MainActor [weak self] in
                 self?.startReceivingWebSocket(connection)
@@ -364,8 +372,42 @@ public final class LocalWebServer: ObservableObject {
         }
     }
 
+    // MARK: - Liveness
+
+    /// Last time each connection sent us anything, keyed by object identity.
+    private var lastActivity: [ObjectIdentifier: Date] = [:]
+
+    /// How long a client may stay silent before its slot is reclaimed.
+    ///
+    /// Three missed heartbeats. A phone that drops Wi-Fi or sleeps does not send
+    /// a TCP FIN, so its `NWConnection` stays `.ready` and the socket occupied
+    /// indefinitely. With `maxWebSocketConnections` at 8, eight such ghosts
+    /// meant every later pairing got a 503 and companion mode stayed broken
+    /// until the app was restarted. Pings were already being sent; nothing was
+    /// checking whether anything came back.
+    private static let peerSilenceTimeout: TimeInterval = 45
+
+    private func markActivity(on connection: NWConnection) {
+        lastActivity[ObjectIdentifier(connection)] = Date()
+    }
+
+    /// Drop connections that have not been heard from within the timeout.
+    private func pruneSilentConnections() {
+        let cutoff = Date().addingTimeInterval(-Self.peerSilenceTimeout)
+        let silent = wsConnections.filter { connection in
+            // A connection with no record yet is treated as just-seen; the
+            // upgrade path seeds it, and this avoids reaping on a clock edge.
+            guard let seen = lastActivity[ObjectIdentifier(connection)] else { return false }
+            return seen < cutoff
+        }
+        guard !silent.isEmpty else { return }
+        AppLogger.app.info("LocalWebServer: reclaiming \(silent.count, privacy: .public) unresponsive WebSocket slot(s)")
+        silent.forEach { removeConnection($0) }
+    }
+
     private func removeConnection(_ connection: NWConnection) {
         connection.cancel()
+        lastActivity.removeValue(forKey: ObjectIdentifier(connection))
         wsConnections.removeAll { $0 === connection }
         connectedDevices = wsConnections.count
         AppLogger.app.info("LocalWebServer: WebSocket disconnected. Total: \(self.connectedDevices, privacy: .public)")
@@ -486,6 +528,8 @@ public final class LocalWebServer: ObservableObject {
         // RFC 6455 ping frame: FIN=1 opcode=0x9 length=0
         let pingFrame = Data([0x89, 0x00])
         pruneDeadConnections()
+        pruneSilentConnections()
+        guard !wsConnections.isEmpty else { return }
 
         wsConnections.forEach { conn in
             conn.send(content: pingFrame, completion: .contentProcessed { [weak self] error in

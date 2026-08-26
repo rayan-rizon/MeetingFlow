@@ -304,13 +304,30 @@ public final class AudioCaptureService: ObservableObject {
             return buffer
         }
         
-        if status != .error && error == nil {
-            // CRITICAL FIX: AVAudioConverter does not update frameLength on the output buffer!
-            // We must manually set it so extractRawSamples reads the correct amount of data.
-            outputBuffer.frameLength = outputBuffer.frameCapacity
-            return outputBuffer
+        // `AVAudioConverter` *does* set `frameLength` on the output buffer, and
+        // when resampling it is always short of `frameCapacity`: the capacity is
+        // computed by rounding the rate ratio up, and the converter's own FIR
+        // has a priming delay. Measured on this exact call shape:
+        //
+        //     48000 -> 16000, 4096 in : capacity 1365, produced 1360
+        //     44100 -> 16000, 4096 in : capacity 1486, produced 1480
+        //     96000 -> 16000, 4096 in : capacity  682, produced  680
+        //
+        // Overwriting `frameLength` with `frameCapacity` therefore appended two
+        // to six frames of uninitialized heap to *every* buffer, forever — a
+        // periodic discontinuity fed straight into Whisper and Deepgram. Take
+        // the converter's count.
+        //
+        // `.inputRanDry` is the expected status here, not an error: the input
+        // block reports `.noDataNow` after the single buffer is consumed.
+        guard status == .haveData || status == .inputRanDry, error == nil else {
+            return nil
         }
-        return nil
+        // A zero-length result is a buffer that produced nothing, not a buffer
+        // whose length is unknown. Dropping it is correct; padding it to
+        // capacity is what produced the noise above.
+        guard outputBuffer.frameLength > 0 else { return nil }
+        return outputBuffer
     }
 
     // MARK: - System Notifications

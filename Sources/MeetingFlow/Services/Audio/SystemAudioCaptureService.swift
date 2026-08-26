@@ -175,6 +175,9 @@ public final class SystemAudioCaptureService: NSObject, ObservableObject {
         guard isCapturing || stream != nil else { return }
 
         let streamToStop = stream
+        // Silence the handler *first*: dropping our reference does not stop
+        // ScreenCaptureKit from delivering frames it has already queued.
+        streamOutput?.isActive = false
         stream = nil
         streamOutput = nil
         streamDelegate = nil
@@ -200,6 +203,7 @@ public final class SystemAudioCaptureService: NSObject, ObservableObject {
     private func handleUnexpectedStop(_ error: Error) {
         guard isCapturing else { return }
 
+        streamOutput?.isActive = false
         stream = nil
         streamOutput = nil
         streamDelegate = nil
@@ -330,6 +334,26 @@ private final class SystemAudioStreamDelegate: NSObject, SCStreamDelegate, @unch
 /// SCStreamOutput delegate that extracts float samples from CMSampleBuffer.
 private final class SystemAudioStreamOutput: NSObject, SCStreamOutput, @unchecked Sendable {
 
+    /// Cleared by `stopCapture` before it begins the asynchronous teardown.
+    ///
+    /// `SCStream.stopCapture` is async, and ScreenCaptureKit keeps delivering
+    /// already-queued audio frames to this handler until it completes. Those
+    /// frames were still being decoded and published to `EventBus` after
+    /// `stopCapture()` had returned and the service considered itself stopped,
+    /// so the STT pipeline received speaker audio for a capture the user had
+    /// already ended.
+    ///
+    /// Read and written from the ScreenCaptureKit delivery queue and the main
+    /// actor, hence the lock; the critical section is a single Bool.
+    private let activeLock = NSLock()
+    private var _isActive = true
+
+    var isActive: Bool {
+        get { activeLock.lock(); defer { activeLock.unlock() }; return _isActive }
+        set { activeLock.lock(); defer { activeLock.unlock() }; _isActive = newValue }
+    }
+
+
     private let onSamples: @Sendable ([Float]) -> Void
     private let onOutput: @Sendable () -> Void
     private var callbackCount = 0
@@ -343,6 +367,7 @@ private final class SystemAudioStreamOutput: NSObject, SCStreamOutput, @unchecke
     }
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
+        guard isActive else { return }
         guard type == .audio, sampleBuffer.isValid else { return }
 
         callbackCount += 1
@@ -629,7 +654,7 @@ enum SystemAudioSampleConverter {
     /// far enough down that what does survive is below the noise floor of the
     /// capture, and is cheap enough to run on every buffer.
     static func lowPassed(_ input: [Float], cutoffHz: Double, sampleRate: Double) -> [Float] {
-        let kernel = sincKernel(cutoffHz: cutoffHz, sampleRate: sampleRate)
+        let kernel = cachedKernel(cutoffHz: cutoffHz, sampleRate: sampleRate)
         guard kernel.count > 1, input.count >= kernel.count else { return input }
 
         // vDSP_conv consumes `count + filterLength - 1` inputs, so pad by half
@@ -649,6 +674,49 @@ enum SystemAudioSampleConverter {
             vDSP_Length(input.count), vDSP_Length(kernel.count)
         )
         return output
+    }
+
+    /// Memoized kernels, keyed by the rate pair that produced them.
+    ///
+    /// The kernel depends only on `cutoffHz / sampleRate`, and in practice there
+    /// is exactly one pair for a whole meeting (48k→16k). Recomputing it per
+    /// buffer meant 63 sines, 63 cosines and 63 divisions on every callback —
+    /// ~100 times a second on the capture path — to rebuild an identical array.
+    ///
+    /// Guarded by a lock rather than left bare: `lowPassed` is reached from the
+    /// ScreenCaptureKit output queue, and a dictionary is not safe to mutate
+    /// from two threads. The critical section is a dictionary lookup that hits
+    /// after the first buffer.
+    private static let kernelCacheLock = NSLock()
+    nonisolated(unsafe) private static var kernelCache: [KernelKey: [Float]] = [:]
+
+    private struct KernelKey: Hashable {
+        let cutoffHz: Double
+        let sampleRate: Double
+    }
+
+    private static func cachedKernel(cutoffHz: Double, sampleRate: Double) -> [Float] {
+        let key = KernelKey(cutoffHz: cutoffHz, sampleRate: sampleRate)
+
+        kernelCacheLock.lock()
+        if let cached = kernelCache[key] {
+            kernelCacheLock.unlock()
+            return cached
+        }
+        kernelCacheLock.unlock()
+
+        // Built outside the lock: it is pure, so a rare duplicate build during a
+        // rate change is cheaper than holding the lock across the computation.
+        let kernel = sincKernel(cutoffHz: cutoffHz, sampleRate: sampleRate)
+
+        kernelCacheLock.lock()
+        // Bounded: a handful of hardware rates exist, but never let a pathological
+        // stream of distinct rates grow this without limit.
+        if kernelCache.count >= 8 { kernelCache.removeAll(keepingCapacity: true) }
+        kernelCache[key] = kernel
+        kernelCacheLock.unlock()
+
+        return kernel
     }
 
     private static func sincKernel(cutoffHz: Double, sampleRate: Double) -> [Float] {

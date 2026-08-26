@@ -22,6 +22,50 @@ final class SystemPromptCacheTests: XCTestCase {
         XCTAssertNil(afterInvalidation)
     }
 
+    /// A secondary model storing its own entry must not evict the primary's.
+    ///
+    /// One turn is answered on the primary model while alternatives, filler
+    /// intents and background prefetch run on Flash / Flash-Lite. With a single
+    /// shared slot, whichever finished last won, and the next user turn missed
+    /// its own cache and resent the entire system instruction at full token
+    /// price — every turn, on the latency-critical path.
+    func testSecondaryModelDoesNotEvictPrimaryEntry() async {
+        let primary = GeminiModel.gemini25Pro
+        let secondary = GeminiModel.gemini25FlashLite
+
+        let cache = SystemPromptCache.shared
+        await cache.invalidate()
+
+        await cache.store(name: "cached-primary", for: "system prompt", profileHash: 7, model: primary)
+        await cache.store(name: "cached-secondary", for: "system prompt", profileHash: 7, model: secondary)
+
+        let primaryHit = await cache.getIfValid(for: "system prompt", profileHash: 7, model: primary)
+        let secondaryHit = await cache.getIfValid(for: "system prompt", profileHash: 7, model: secondary)
+
+        XCTAssertEqual(
+            primaryHit, "cached-primary",
+            "A background call on another model must not evict the primary model's cached prompt."
+        )
+        XCTAssertEqual(secondaryHit, "cached-secondary")
+
+        await cache.invalidate()
+    }
+
+    /// A profile change must clear every model, not just the one queried.
+    func testInvalidateClearsAllModels() async {
+        let cache = SystemPromptCache.shared
+        await cache.invalidate()
+
+        await cache.store(name: "a", for: "system prompt", profileHash: 7, model: .gemini25Pro)
+        await cache.store(name: "b", for: "system prompt", profileHash: 7, model: .gemini25Flash)
+        await cache.invalidate()
+
+        let pro = await cache.getIfValid(for: "system prompt", profileHash: 7, model: .gemini25Pro)
+        let flash = await cache.getIfValid(for: "system prompt", profileHash: 7, model: .gemini25Flash)
+        XCTAssertNil(pro)
+        XCTAssertNil(flash)
+    }
+
     /// Gemini rejects a cached-content name replayed against a different model,
     /// so a name minted under one model must not be served for another. The
     /// adaptive selector switches models mid-session without the caller asking,

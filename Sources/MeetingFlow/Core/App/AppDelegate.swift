@@ -49,6 +49,12 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         setupStatusBar()
         subscribeToGlobalEvents()
         NetworkMonitorService.shared.start()
+        // The kernel memory-pressure source is created here or not at all. This
+        // was never called, so `DispatchSource.makeMemoryPressureSource` was
+        // never made: under an OS memory warning nothing trimmed the response
+        // cache and nothing released the Whisper model, on a process that holds
+        // a ~150MB model plus an audio pipeline.
+        MemoryPressureHandler.shared.start()
 
         // Subscribe to auth state changes
         subscribeToAuthState()
@@ -76,6 +82,19 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         systemAudioHealthTask?.cancel()
         systemAudioService?.stopCapture()
         LocalWebServer.shared.stop()
+        MicrophoneMuteMonitor.shared.stop()
+        MemoryPressureHandler.shared.stop()
+
+        // Let anything holding unsaved state know before the process goes away.
+        EventBus.shared.publish(.appWillTerminate)
+
+        // Persistence is asynchronous in both stores — a debounced profile edit
+        // sits in a 400ms timer, and session writes sit on a serial queue — so
+        // quitting right after ending a meeting or editing a profile dropped the
+        // write with the process. Both calls block until the data is on disk.
+        // Ordering: profiles first, since flushing them can enqueue a final save.
+        ProfileManager.shared.flushPendingSave()
+        SessionStore.shared.flushPendingWrites()
     }
 
     // MARK: - Setup
