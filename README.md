@@ -19,6 +19,12 @@ Meeting Flow is a desktop interview-assistance application with native macOS and
 - [Runtime Flows](docs/02-runtime-flows.md)
 - [Security and Privacy](docs/03-security-and-privacy.md)
 - [Development Workflow](docs/04-development-workflow.md)
+- [Release Readiness](docs/05-release-readiness.md)
+- [Testing and QA](docs/06-testing-and-qa.md)
+- [Cross-Platform Parity Ledger](PARITY.md) — which logic is shared and which is native
+
+`docs/plans/` holds the two live decision records (pricing/STT, cross-platform parity);
+`docs/archive/` holds point-in-time analyses and designs whose work has shipped.
 
 ## Repository Layout
 
@@ -31,6 +37,10 @@ windows/MeetingFlow.Tests/     Windows test project
 windows/MeetingFlow.Core/      Shared Windows-side support library
 shared/crates/core/            Rust shared core
 shared/bindings/               Generated Swift and C# bindings
+supabase/                      Migrations and edge functions
+scripts/qa-eval/               Model-agnostic QA harness (see docs/06)
+scripts/                       Benchmarks and dev helpers
+assets/                        Brand masters and UI screenshots
 docs/                          Maintained contributor documentation
 web/                           Primary Next.js web app served on port 3000
 ```
@@ -60,7 +70,9 @@ web/                           Primary Next.js web app served on port 3000
 ```bash
 make help
 make run
-make test
+make test          # whole Swift suite, ~10s
+make test-probes   # context QA probes
+make test-core     # shared Rust core
 make whisper-model
 ```
 
@@ -69,6 +81,7 @@ Notes:
 - `make run` builds a `.app` bundle and launches it.
 - `make bundle` is the safer choice when you want to preserve macOS permission prompts across rebuilds.
 - `make whisper-model` downloads the bundled local Whisper model if it is missing.
+- Suites that call a live AI provider skip themselves unless `RUN_LIVE_API_TESTS=1`.
 
 ### Windows
 
@@ -92,4 +105,4 @@ Notes:
 
 - Authenticated AI and subscription flows depend on the configured Supabase project and network access.
 - Some runtime behavior is platform-specific even where the repo also contains shared Rust abstractions.
-- `islands-dark/` is unrelated to the Meeting Flow app itself and is not part of the maintained app docs set.
+- Prompt text is split across copies: the user prompt is built in Rust, the macOS system instruction in Swift. `PARITY.md` and [Testing and QA](docs/06-testing-and-qa.md) explain which copy is authoritative and how the goldens enforce it.

@@ -14,11 +14,21 @@ A releasable meeting/interview helper should provide reliable capture-state visi
 - [x] macOS focused regression tests and release build
 - [x] Live Mac UI checks for remote `SPEAKER`, mic-only `YOU`, unclipped transcript/answer layout, stop flow, and nonzero report duration
 - [x] Shared Rust tests
+- [x] Whole Swift suite runs unfiltered and green (`make test`)
+- [x] Context QA probes green (`make test-probes`)
+- [x] Prompt goldens agree across the Rust and Swift harnesses
+- [x] Supabase migrations applied in production (verified 2026-08-26)
+- [x] All edge functions deployed, including `admin-users` (2026-08-26)
+- [x] Admin RPCs verified to reject non-admin callers
 - [ ] Windows build/test on Windows with .NET 10
-- [ ] Supabase migration applied in staging and production
-- [ ] `ai-proxy` deployed with `OPENROUTER_API_KEY`
+- [ ] C# bindings regenerated (`sync-rust-core.ps1`) so `ExtractLiveFacts` is callable
+- [ ] Supabase leaked-password protection enabled
+- [ ] Graded model QA run against the production model (`--model deepseek-v4-flash --repeat 3`)
 - [ ] Signed Developer ID distribution artifact notarized and stapled
 - [ ] Real Zoom/Meet/Teams dual-speaker acceptance matrix completed
+
+See [Testing and QA](06-testing-and-qa.md) for what each gate runs, and
+[the latest QA findings](archive/2026-08-26-qa-findings.md) for the last full pass.
 
 ## Acceptance matrix
 

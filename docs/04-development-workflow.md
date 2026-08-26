@@ -11,20 +11,26 @@
 ## Deterministic checks
 
 ```bash
-swift build
-swift test --filter STTHardeningTests
-swift test --skip 'ModelLatencyBenchmarkTests|SmokeTest|RoleSpecificResponseTests|SettingsImpactTests|ContextRelevanceTests|ComprehensiveAIEvaluationTests|AllModelsQualityTests|NaturalnessValidationTests'
-cargo test --manifest-path shared/Cargo.toml
+make test          # whole Swift suite (~10s); live-API suites skip themselves
+make test-probes   # context QA probes — recall, attribution, prompt budget
+make test-core     # shared Rust core
+make bundle        # build check
 cd web && npm ci && npm run lint && npm run build
 ```
 
-Live model tests require explicit test credentials and are not part of deterministic CI. For a direct OpenRouter smoke benchmark:
+No `--skip` list is needed: suites that call a live provider gate themselves
+behind `RUN_LIVE_API_TESTS=1`. See [Testing and QA](06-testing-and-qa.md) for the
+three testing layers and the prompt-golden procedure.
+
+Live model work needs a key in the environment — never in the repository:
 
 ```bash
-OPENROUTER_API_KEY=... node scripts/benchmark-openrouter.mjs
+export OPENROUTER_API_KEY=...
+node scripts/qa-eval/run.mjs --model deepseek-v4-flash --repeat 3   # graded QA suite
+node scripts/benchmark-openrouter.mjs                                # latency smoke
 ```
 
-The script never prints the key. Do not save the key in the repository.
+Neither script prints the key.
 
 ## Cross-platform rule
 
