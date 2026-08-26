@@ -13,8 +13,9 @@
     <Grid x:Name="RootGrid">
         <Grid.Resources>
             <!-- Dark acrylic palette -->
-            <SolidColorBrush x:Key="Bg" Color="#FF07070A"/>
-            <SolidColorBrush x:Key="SidebarBg" Color="#A6131318"/>
+            <!-- The window background stays translucent so the liquid layer reads through it. -->
+            <SolidColorBrush x:Key="Bg" Color="#F207070A"/>
+            <SolidColorBrush x:Key="SidebarBg" Color="#B0131318"/>
             <SolidColorBrush x:Key="CardBg" Color="#730D0D11"/>
             <!-- macOS adaptiveStroke: #1FFFFFFF (12%) not 24% -->
             <SolidColorBrush x:Key="CardBorder" Color="#1FFFFFFF"/>
@@ -29,6 +30,8 @@
             <SolidColorBrush x:Key="TextDimmed" Color="#66FFFFFF"/>
             <SolidColorBrush x:Key="Divider" Color="#1FFFFFFF"/>
             <SolidColorBrush x:Key="SidebarSelected" Color="#2DFFFFFF"/>
+            <SolidColorBrush x:Key="SidebarAccent" Color="#167DD3FC"/>
+            <SolidColorBrush x:Key="GlassHighlight" Color="#26FFFFFF"/>
             <SolidColorBrush x:Key="ProBadge" Color="#7DD3FC"/>
             <SolidColorBrush x:Key="EntBadge" Color="#FF9D5C"/>
             <CornerRadius x:Key="CardRadius">10</CornerRadius>
@@ -42,6 +45,11 @@
                 <Setter Property="BorderThickness" Value="1"/>
                 <Setter Property="CornerRadius" Value="{StaticResource CardRadius}"/>
                 <Setter Property="Padding" Value="14"/>
+                <Setter Property="Shadow">
+                    <Setter.Value>
+                        <ThemeShadow/>
+                    </Setter.Value>
+                </Setter>
             </Style>
 
             <!-- Section header style (macOS SF Pro Rounded parity) - slightly larger -->
@@ -107,7 +115,11 @@
         <!-- XAML runtime workaround: UserControl reference needed for XBF loading in unpackaged WinAppSDK -->
         <controls:TranscriptSearchBar Width="0" Height="0" Visibility="Collapsed" IsHitTestVisible="False"/>
 
-        <!-- Background -->
+        <!-- Animated liquid color exists beneath the translucent material, instead of
+             competing with the settings content. It mirrors the macOS Settings surface. -->
+        <controls:LiquidBackground Grid.ColumnSpan="2"
+                                   LiquidStyle="Onboarding"
+                                   Opacity="0.56"/>
         <Border Grid.ColumnSpan="2" Background="{StaticResource Bg}"/>
 
         <!-- ═══ Sidebar ═══ -->
@@ -124,14 +136,24 @@
 
                 <!-- Sidebar header — macOS-style, cleaner -->
                 <Grid Grid.Row="0" Margin="16,18,12,16">
-                    <StackPanel Orientation="Horizontal" Spacing="10">
-                        <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE713;"
-                                  FontSize="20" Foreground="{StaticResource TextPrimary}"/>
-                        <TextBlock Text="Settings"
-                                   FontSize="20" FontWeight="Bold"
-                                   FontFamily="Segoe UI Variable Display"
-                                   Foreground="{StaticResource TextPrimary}"
-                                   VerticalAlignment="Center"/>
+                    <StackPanel Spacing="5">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Border Width="28" Height="28" CornerRadius="14"
+                                    Background="{StaticResource SidebarAccent}"
+                                    BorderBrush="{StaticResource GlassHighlight}" BorderThickness="1">
+                                <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE713;"
+                                          FontSize="15" Foreground="{StaticResource AccentBlue}"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <TextBlock Text="Settings"
+                                       FontSize="20" FontWeight="Bold"
+                                       FontFamily="Segoe UI Variable Display"
+                                       Foreground="{StaticResource TextPrimary}"
+                                       VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <TextBlock Text="MEETING FLOW"
+                                   FontSize="10" FontWeight="SemiBold" CharacterSpacing="110"
+                                   Foreground="{StaticResource TextMuted}" Margin="3,0,0,0"/>
                     </StackPanel>
                 </Grid>
 
@@ -1558,7 +1580,7 @@
                                                     <TextBlock Text="{x:Bind Name}" FontSize="13.5" FontWeight="Bold"
                                                                Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
                                                 </StackPanel>
-                                                <TextBlock Text="{x:Bind Credits, StringFormat='{}{0} credits'}"
+                                                <TextBlock Text="{x:Bind CreditsDisplay}"
                                                            FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}"/>
                                                 <TextBlock Text="{x:Bind EstimatedTimeText}"
                                                            FontSize="10" Foreground="{StaticResource TextMuted}"/>

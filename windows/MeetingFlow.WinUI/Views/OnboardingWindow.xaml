@@ -510,20 +510,40 @@
 
                     <!-- â•â•â• PAGE 5: READY â•â•â• -->
                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="20">
-                        <Border Width="80" Height="80" CornerRadius="40" HorizontalAlignment="Center">
-                            <Border.Background><SolidColorBrush Color="#10B981" Opacity="0.15"/></Border.Background>
-                            <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE73E;"
-                                      FontSize="40" Foreground="#10B981"
-                                      HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
                         <StackPanel HorizontalAlignment="Center" Spacing="8">
-                            <TextBlock Text="You're All Set!" FontSize="28" FontWeight="Bold"
+                            <TextBlock Text="How it works" FontSize="28" FontWeight="Bold"
                                        FontFamily="Segoe UI Variable Small"
                                        Foreground="#F0F0F0" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Meeting Flow is ready to use."
+                            <TextBlock Text="Watch the assistant turn a question into a ready-to-say answer."
                                        FontSize="14" Foreground="#99FFFFFF"
-                                       HorizontalAlignment="Center"/>
+                                       HorizontalAlignment="Center" TextAlignment="Center"/>
                         </StackPanel>
+                        <!-- The same staged, live-overlay preview as macOS onboarding. -->
+                        <Border CornerRadius="16" Padding="14" Width="480" BorderThickness="1" BorderBrush="#1AFFFFFF">
+                            <Border.Background><SolidColorBrush Color="#FFFFFF" Opacity="0.04"/></Border.Background>
+                            <StackPanel Spacing="10">
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <Ellipse x:Name="DemoStatusDot" Width="7" Height="7" Fill="#33FFFFFF" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="DemoStatusText" Grid.Column="1" Text="Ready" Margin="8,0,0,0" FontSize="11" Foreground="#99FFFFFF"/>
+                                    <TextBlock Grid.Column="2" Text="□  ×" FontSize="11" Foreground="#55FFFFFF"/>
+                                </Grid>
+                                <Grid ColumnSpacing="14">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <StackPanel x:Name="DemoTranscriptPanel" Spacing="8" Opacity="0">
+                                        <TextBlock Text="SPEAKER" FontSize="10" FontWeight="SemiBold" Foreground="#7DD3FC"/>
+                                        <TextBlock Text="Tell me about your experience with Swift." TextWrapping="Wrap" FontSize="12" Foreground="#D9FFFFFF"/>
+                                        <TextBlock x:Name="DemoCandidateText" Text="YOU  I've been working with Swift for…" TextWrapping="Wrap" FontSize="12" Foreground="#10B981" Opacity="0"/>
+                                    </StackPanel>
+                                    <Border Grid.Column="1" x:Name="DemoResponseCard" CornerRadius="12" Padding="12" BorderThickness="1" BorderBrush="#337DD3FC" Opacity="0">
+                                        <StackPanel Spacing="7">
+                                            <TextBlock Text="✦  AI RESPONSE" FontSize="10" FontWeight="SemiBold" Foreground="#7DD3FC"/>
+                                            <TextBlock x:Name="DemoResponseText" Text="Architecting answer…" TextWrapping="Wrap" FontSize="12" Foreground="#E6FFFFFF"/>
+                                        </StackPanel>
+                                    </Border>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
                         <Border CornerRadius="12" Padding="16"
                                 HorizontalAlignment="Center" MinWidth="260">
                             <Border.Background><SolidColorBrush Color="#FFFFFF" Opacity="0.05"/></Border.Background>
@@ -548,7 +568,7 @@
                                 </StackPanel>
                             </StackPanel>
                         </Border>
-                        <TextBlock Text="Use Ctrl+Shift+Space to show/hide the overlay at any time."
+                        <TextBlock x:Name="DemoHintText" Text="1. Start a meeting — 2. speak naturally — 3. answers appear automatically"
                                    FontSize="12" Foreground="#66FFFFFF"
                                    HorizontalAlignment="Center" TextAlignment="Center"/>
                     </StackPanel>

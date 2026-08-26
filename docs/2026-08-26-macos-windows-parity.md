@@ -1,6 +1,6 @@
 # macOS ↔ Windows Platform Parity Audit
 
-**Date:** 2026-08-26
+**Date:** 2026-08-27
 **Source of truth:** macOS app (`Sources/MeetingFlow/`, Swift/SwiftUI)
 **Target:** Windows app (`windows/MeetingFlow.WinUI/`, WinUI 3 / .NET 10)
 **Method:** Full re-verification against current code (not carried over from the 2026-08-25 audit). Every claim below was checked against the tree today via direct search of Swift, C#, XAML, Rust, and TypeScript sources.
@@ -10,15 +10,15 @@
 
 ## 1. Executive Summary
 
-The core runtime pipeline (audio capture → dual-lane live STT → AI response generation → overlay delivery) is **at functional parity**, including the Tier-2 decision logic served by the shared Rust core. The implementation pass on 2026-08-26 closed the stale-binding, live-assist, converter, cache, cooldown, watchdog, subscription-sync, and proxy-backpressure findings locally.
+The core runtime pipeline (audio capture → dual-lane live STT → AI response generation → overlay delivery) is **at functional parity**, including the Tier-2 decision logic served by the shared Rust core. The implementation passes on 2026-08-26 and 2026-08-27 closed the stale-binding, live-assist, converter, cache, cooldown, watchdog, subscription-sync, proxy-backpressure, onboarding-preview, and crash-reporting findings locally.
 
 Windows still requires a Windows-host build and runtime pass before it can be called release-ready:
 
 1. **Screen capture** — target enumeration, multi-monitor capture, bounded JPEG encoding, 17×16 dHash dedup (Hamming threshold 4), and plan-gated capture cooldowns are implemented. Windows Graphics Capture/picker polish and host validation remain open.
 2. **Shared bindings** — all three checked-in C# copies were regenerated from the current macOS release core and now contain screen insight, glance, facts, and checklist exports. The Windows DLL must be rebuilt by `sync-rust-core.ps1` on Windows and compiled against those bindings.
 3. **Release engineering** — Windows remains unpackaged/unsigned without an updater; macOS still lacks notarization/stapling. This remains a release blocker.
-4. **Host proof** — this Mac environment has no .NET SDK or Windows runtime, so the Windows build, DLL ABI, Win32 capture, DPAPI, WinUI/XAML, audio devices, and packaging are not claimed as verified here.
-5. **Remaining product gaps** — crash reporting, accessibility breadth, packaging/update distribution, and host-only verification remain open; the source-level parity gaps found in the first pass have been closed below.
+4. **Host proof** — the Windows host, .NET 10 SDK, Rust core sync, Visual Studio MSBuild Release build, rebuilt parity suites, and release-host launch are verified. `OverlayWindow` now binds its `FrameworkElement` root directly to `OverlayViewModel`, replacing the compiler-incompatible `Window`-rooted `x:Bind` expressions without changing binding paths or commands. The Windows DLL ABI, Win32 capture, DPAPI, rendered updated UI at every DPI, and packaging remain separate release gates.
+5. **Remaining product gaps** — accessibility breadth, packaging/update distribution, and host-only verification remain open; the source-level feature gaps found in the first pass are closed below.
 
 **Bottom line:** the code-level parity queue is materially smaller, but Windows-host validation and distribution are still mandatory gates.
 
@@ -40,6 +40,8 @@ Windows still requires a Windows-host build and runtime pass before it can be ca
 | `SubscriptionView` was redesigned around a Plans & billing header, monthly/annual toggle, unified usage hero, two-column plan cards, and Credit Boosts. | Windows now has the same page hierarchy, annual price/detail state, plan taglines/badges, credit/profile/model summary lines, signed-out hero, usage hero, and non-expiring credit boost cards. | XAML bindings and pricing calculations checked locally; checkout rendering and regional payment behavior remain host-open. |
 | `HistoryDataView` / `SessionHistoryView` added search/filter controls, report-ready counts, recent-session rail, detail metrics, transcript legend, first-session selection, and clearer empty states. | Windows keeps its working two-pane reader and adds the search/filter toolbar, report count, filtered recent-session rail, detail metrics, transcript legend, first-session selection, and matching no-session/no-transcript states. | XAML/view-model structure checked locally; rendered WinUI layout and DPI behavior remain host-open. |
 | macOS reduced the overlay expanded minimum height to 240 pt and removed broad response-change animation. | Windows expanded overlay minimum height is now 240 logical px; existing WinUI transitions remain scoped to expand/collapse rather than every transcript update. | Source-level geometry/transition check; host rendering remains open. |
+| `PreviewStep` has a staged question → listening → transcript → answer animation. | The final Windows onboarding page now carries the same staged live-overlay preview, including ready/listening state, speaker/candidate transcript, architecting state, and answer reveal. | Source-level/XAML proof; visual timing needs a successful WinUI host build. |
+| macOS configures Sentry with an environment-supplied DSN, build-aware trace sampling, and no default PII. | Windows now initializes Sentry from the same `MEETINGFLOW_SENTRY_*` configuration contract and captures both AppDomain and WinUI unhandled exceptions without sending default PII. | Source-level/package restore proof; production DSN event delivery remains a release test. |
 
 The rest of this document is the corrected ledger. Rows marked “implemented — host open” are not release claims.
 
@@ -104,7 +106,7 @@ Legend: ✅ parity · ⚠ partial/divergent · ❌ missing on Windows · ➖ n/a
 | 3 | Session persistence | ✅ Keychain refresh token | ✅ DPAPI Credential Manager chunks | ✅ |
 | 4 | Session restore | ✅ async restore + 30 s watchdog fallback to sign-in | ✅ refresh-based recovery + cancellable 30 s watchdog | ✅ implemented; host network test open |
 | 5 | Deep links (`meetingflow://`) | ✅ checkout return, OAuth | ✅ UrlSchemeRegistrar + checkout/portal/OAuth handling | ✅ |
-| 6 | Onboarding wizard | ✅ 6 steps incl. animated demo | ✅ multi-page wizard, no animated demo step | ⚠ polish gap |
+| 6 | Onboarding wizard | ✅ 6 steps incl. animated demo | ✅ multi-page wizard with staged live-overlay demo | ✅ source parity; rendered motion proof open |
 | 7 | Interview preflight degraded states | ✅ `InterviewPreflight` + view | ✅ non-invasive start checklist for mic/audio/STT/network/AI/screen context | ✅ source parity; host dialog proof open |
 
 ### Audio & STT
@@ -177,7 +179,7 @@ Legend: ✅ parity · ⚠ partial/divergent · ❌ missing on Windows · ➖ n/a
 | 51 | Session history store + wipe | ✅ per-user scoped index | ✅ JSON store + SessionHistoryItem UI | ✅ |
 | 52 | Multi-profile management | ✅ debounced save, per-account scope, server-backed saved-profile slot claim/release | ✅ ProfileManager.cs + `saved_profile_slots` claim/release + plan-aware active-profile header | ✅ source parity; authenticated host enforcement open |
 | 53 | Resume parsing/import | ✅ Rust parsing + file import | ✅ PdfPig extraction + Rust façade | ✅ |
-| 54 | Settings IA | ✅ 6 tabs with latest profile, routing, history, and subscription surfaces | ✅ 6 nav sections plus active-profile header, three-way STT routing, search/filter history, and Plans & billing hierarchy | ✅ source/UI parity; WinUI render proof open |
+| 54 | Settings IA | ✅ 6 tabs with latest profile, routing, history, and subscription surfaces | ✅ 6 nav sections plus active-profile header, three-way STT routing, search/filter history, Plans & billing hierarchy, adaptive liquid-material frame, and light/dark navigation palette | ✅ source/UI parity; WinUI render proof open |
 | 55 | Stealth mode | ✅ `sharingType = .none` | ✅ WDA_EXCLUDEFROMCAPTURE + retries | ✅ |
 | 56 | Global hotkeys | ✅ Carbon rebindable, default Option+Space | ✅ Win32 RegisterHotKey, toggle/stop/next/prev/move actions | ✅ |
 
@@ -198,7 +200,7 @@ Legend: ✅ parity · ⚠ partial/divergent · ❌ missing on Windows · ➖ n/a
 |---|---|---|---|---|
 | 63 | Mobile companion WebSocket | ✅ pairing key + HMAC challenge + XOR-HMAC-keystream frames (`mf-v1-frame`, 16 B nonce, HMAC-SHA256 tag), fixed-time compare | ✅ **same scheme** (`EncryptFrameText`: nonce+ciphertext+tag JSON, `CryptographicOperations.FixedTimeEquals`) | ✅ *(crypto converged since last audit)* |
 | 64 | Companion heartbeat | ✅ 15 s RFC 6455 ping, 5 s handshake timeout, max 8 WS / 32 pending | ✅ 15 s heartbeat (`HeartbeatIntervalMs = 15_000`, documented "Matches macOS") | ✅ *(aligned)* |
-| 65 | Crash reporting | ✅ Sentry-Cocoa (DSN, env-driven debug + trace sampling) | ❌ nothing | ❌ Gap P1 |
+| 65 | Crash reporting | ✅ Sentry-Cocoa (DSN, env-driven debug + trace sampling) | ✅ Sentry .NET (same environment contract, build-aware sampling, no default PII, AppDomain + WinUI exception capture) | ✅ source parity; production event proof open |
 | 66 | Memory pressure budgets | ✅ 512 MB → 128 MB | ✅ identical | ✅ |
 | 67 | Performance profiling | ✅ feeds auto-downgrade | ✅ local profiler | ✅ |
 | 68 | Packaging / signing | ⚠ `.app` bundle + hardened-runtime codesign (dev identity or ad-hoc); **no notarization/stapling targets** | ❌ unpackaged, unsigned, no MSIX, no updater | ❌ Gap P0 (both sides incomplete; Windows further behind) |
@@ -312,7 +314,7 @@ The Rust functions were already exported and re-exported; the checked-in C# bind
 | W-02 | C# binding copies were stale | Regenerated binding contains live/screen exports; three copies hash to `49c365b8…`; sync script has hash guard | Rebuild the Windows DLL and run the Windows sync/build gate |
 | W-03 | No packaging/signing/update story (Windows); no notarization (macOS) | csproj `WindowsPackageType=None`; Makefile has no notarytool/stapler | Windows: MSIX or signed installer + auto-update (e.g., Velopack). macOS: add notarize+staple targets. Mirror each other as release gates |
 | W-04 | 8 dead converters throw `NotImplementedException` | All eight reverse paths now return WinUI `DependencyProperty.UnsetValue`; regression test added | Run the Windows test project |
-| W-05 | Windows-host validation gates never executed | No .NET SDK/Windows runtime is available in this Mac workspace | Run full host gate list (§9) before any release claim |
+| W-05 | Windows-host validation gates incomplete | **Build/test/runtime gate fixed 2026-08-27.** Rust-core sync completed; Visual Studio MSBuild produces the Release app and test binaries; all 149 tests pass (31 focused parity tests); the freshly built app launches and is responsive. The pass also fixed an invalid compiled-binding format, duplicate constant, missing Win32 declaration, ambiguous JPEG encoder, stale credit-limit fallback, and overlay `Window`-rooted binding incompatibility. | Execute remaining device- and distribution-specific gates in §9 (capture hardware, DPAPI persistence, checkout return, multi-DPI rendering, signing/package) before any release claim |
 
 ### P1 — Feature parity gaps
 
@@ -323,7 +325,7 @@ The Rust functions were already exported and re-exported; the checked-in C# bind
 | W-08 | Screen-insight prompt unwired | `CodeAnalysisService.cs` uses shared screen-insight prompt/parser and maps the code result | Build against the Windows DLL and run a real capture |
 | W-09 | Mic mute monitoring absent | **Fixed in source.** `MicrophoneMuteMonitor` polls the Communications capture endpoint, drives a visible muted chip, and only treats positive system mute as authoritative; Windows-host endpoint proof remains |
 | W-10 | Response cache encryption host proof | `ResponseCache.cs` now DPAPI-protects entries, atomically writes them, and migrates legacy plaintext | Run Windows DPAPI persistence/wipe test |
-| W-11 | No crash reporting | Still open: add a Windows crash-reporting provider with the same privacy, DSN, environment, and sampling policy as macOS |
+| W-11 | No crash reporting | **Fixed 2026-08-27.** `CrashReporter` initializes Sentry only when `MEETINGFLOW_SENTRY_DSN` is supplied, keeps macOS-equivalent debug/trace defaults, excludes default PII, and receives AppDomain and WinUI unhandled exceptions. |
 | W-12 | `sync-subscription` host-return proof | Billing/subscription deep link now syncs then refreshes before opening settings | Run checkout-return test on Windows |
 | W-13 | Credit-pack purchase surface missing | **Fixed in source.** Windows now loads the server pack catalogue/balance, renders non-expiring packs, and uses the same `pack_id` checkout contract; BDT remains explicitly unavailable until its provider is connected |
 | W-14 | Cooldown gate host proof | `SubscriptionService` owns all three plan-indexed gates; capture, retry/regeneration, and focused intent-response rewrites consume them | Run timing/entitlement tests on Windows |
@@ -343,12 +345,12 @@ The Rust functions were already exported and re-exported; the checked-in C# bind
 | W-23 | Accessibility: only 11 `AutomationProperties.Name` in XAML | Audit all interactive controls |
 | W-24 | Test coverage holes (companion E2E, subscription network paths, Whisper inference, UI automation) — 85 tests across 8 files | The new stabilizer has a regression test; companion/network/inference/UI automation still require Windows-host coverage |
 | W-25 | Parity documentation split across multiple files | **Fixed.** This audit now contains the shared-core ledger, gap ledger, and host gates; parity-specific duplicate Markdown files were removed |
-| W-26 | Latest macOS settings redesign was not reflected in Windows | **Fixed in source.** Windows now mirrors the active-profile header, three-way transcription routing, plan-aware answer-model picker, Plans & billing hierarchy, annual plan cards, Credit Boosts, and history search/filter/detail/legend states; overlay minimum height is 240 logical px. Run Windows visual/DPI smoke checks and authenticated profile/checkout flows. |
+| W-26 | Latest macOS settings redesign was not reflected in Windows | **Fixed in source.** Windows now mirrors the active-profile header, three-way transcription routing, plan-aware answer-model picker, Plans & billing hierarchy, annual plan cards, Credit Boosts, and history search/filter/detail/legend states. Its frame now uses the same restrained liquid-material treatment; the always-visible overlay control bar and popovers use adaptive light/dark glass brushes. Run Windows visual/DPI smoke checks and authenticated profile/checkout flows. |
 
 ### P3 — Nice-to-have
 
 - Localization infrastructure (both platforms hardcoded English).
-- Onboarding animated demo step (Windows).
+- WinUI XAML compiler diagnostic failure on the current host; unblock this before asserting rendered-motion parity.
 - Diagnostics/log-export UI (Windows).
 
 ---
@@ -418,7 +420,7 @@ gantt
     Live guidance host smoke (W-07)       :w07, after w06, 1d
     Screen-insight host smoke (W-08)     :w08, after w02, 1d
     Cache encryption host test (W-10)     :w10, 2026-09-01, 1d
-    Sentry (W-11)                         :w11, 2026-09-02, 1d
+    Sentry production-event smoke (W-11)  :w11, 2026-09-02, 1d
     sync-subscription host return (W-12)  :w12, 2026-09-02, 1d
     Cooldown host tests (W-14)            :w14, 2026-09-03, 1d
     section P2 Hardening

@@ -5,6 +5,7 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.Windows.AppLifecycle;
 using Microsoft.Windows.ApplicationModel.DynamicDependency;
+using MeetingFlow.WinUI.Services;
 
 namespace MeetingFlow.WinUI;
 
@@ -24,7 +25,11 @@ public static class Program
         }
 
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
+            if (e.ExceptionObject is Exception exception)
+                CrashReporter.Capture(exception);
             File.WriteAllText(Path.Combine(Path.GetTempPath(), "mf_unhandled.txt"), e.ExceptionObject?.ToString() ?? "null");
+        };
 
         WinRT.ComWrappersSupport.InitializeComWrappers();
 
@@ -51,6 +56,7 @@ public static class Program
         {
             var context = new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread());
             SynchronizationContext.SetSynchronizationContext(context);
+            CrashReporter.Initialize();
             new App();
         });
     }

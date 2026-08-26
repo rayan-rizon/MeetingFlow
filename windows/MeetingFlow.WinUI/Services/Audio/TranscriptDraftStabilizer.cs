@@ -70,7 +70,7 @@ public sealed class TranscriptDraftStabilizer
         .Where(word => word.Comparison.Length > 0)
         .ToList();
 
-    private static string Normalize(string value) => new(value
+    private static string Normalize(string value) => new string(value
         .Where(character => !char.IsPunctuation(character))
         .ToArray())
         .Trim()
@@ -85,7 +85,9 @@ public sealed class TranscriptDraftStabilizer
         {
             var comparison = hypotheses[0][index].Comparison;
             if (hypotheses.Any(hypothesis => hypothesis[index].Comparison != comparison)) break;
-            result.Add(hypotheses[^1][index]);
+            // Preserve the original spoken casing while comparing normalized
+            // hypotheses. Later recognizer revisions often lowercase text.
+            result.Add(hypotheses[0][index]);
         }
         return result;
     }

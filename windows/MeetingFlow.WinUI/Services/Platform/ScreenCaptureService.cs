@@ -261,7 +261,7 @@ public sealed class ScreenCaptureService
         if (jpegCodec is not null)
         {
             using var encoderParameters = new EncoderParameters(1);
-            encoderParameters.Param[0] = new EncoderParameter(Encoder.Quality, JpegQuality);
+            encoderParameters.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, JpegQuality);
             resized.Save(stream, jpegCodec, encoderParameters);
         }
         else
@@ -308,6 +308,7 @@ public sealed class ScreenCaptureService
     private delegate bool MonitorEnumProc(IntPtr monitor, IntPtr monitorDc, ref RECT rect, IntPtr parameter);
 
     [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc callback, IntPtr parameter);
+    [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowTextLength(IntPtr window);

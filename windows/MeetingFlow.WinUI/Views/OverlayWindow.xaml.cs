@@ -103,6 +103,7 @@ public sealed partial class OverlayWindow : Window
     {
         ViewModel = new OverlayViewModel();
         this.InitializeComponent();
+        RootGrid.DataContext = ViewModel;
 
         Title = "Meeting Flow";
 
@@ -1233,6 +1234,12 @@ public sealed partial class OverlayWindow : Window
         SetLocalBrush("TextDimmed", isDark ? Color.FromArgb(128, 255, 255, 255) : Color.FromArgb(255, 107, 114, 128));
         SetLocalBrush("GlassCapsuleFill", isDark ? Color.FromArgb(92, 0, 0, 0) : Color.FromArgb(210, 255, 255, 255));
         SetLocalBrush("GlassCapsuleFillHover", isDark ? Color.FromArgb(115, 0, 0, 0) : Color.FromArgb(235, 255, 255, 255));
+        SetLocalBrush("ControlBarDivider", isDark ? Color.FromArgb(51, 255, 255, 255) : Color.FromArgb(40, 17, 24, 39));
+        SetLocalBrush("ControlBarKeycapFill", isDark ? Color.FromArgb(13, 255, 255, 255) : Color.FromArgb(18, 17, 24, 39));
+        SetLocalBrush("ControlBarKeycapBorder", isDark ? Color.FromArgb(51, 255, 255, 255) : Color.FromArgb(45, 17, 24, 39));
+        SetLocalBrush("ControlBarHover", isDark ? Color.FromArgb(20, 255, 255, 255) : Color.FromArgb(18, 17, 24, 39));
+        SetLocalBrush("GlassPopoverBg", isDark ? Color.FromArgb(242, 17, 19, 24) : Color.FromArgb(248, 250, 252, 255));
+        SetLocalBrush("GlassPopoverDivider", isDark ? Color.FromArgb(31, 255, 255, 255) : Color.FromArgb(28, 17, 24, 39));
         SetLocalBrush("BrandIconRim", isDark ? Color.FromArgb(61, 255, 255, 255) : Color.FromArgb(128, 184, 92, 0));
         ViewModel.RefreshThemePresentation();
         WindowHelper.UpdateBackdropTheme(isDark);

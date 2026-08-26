@@ -49,6 +49,7 @@ public sealed partial class App : Application
         try { OnLaunchedCore(args); }
         catch (Exception ex)
         {
+            CrashReporter.Capture(ex);
             try
             {
                 AppLogger.Initialize();
@@ -126,6 +127,7 @@ public sealed partial class App : Application
         // Global exception handler
         UnhandledException += (_, e) =>
         {
+            CrashReporter.Capture(e.Exception);
             AppLogger.Core.Error("Unhandled exception", e.Exception);
             e.Handled = true;
         };

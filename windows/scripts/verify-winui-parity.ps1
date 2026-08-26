@@ -24,6 +24,17 @@ if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
     throw "dotnet SDK is not installed or not in PATH. Install .NET 10 SDK first."
 }
 
+# WinUI's XAML compiler is a .NET Framework tool. Prefer the Visual Studio
+# MSBuild host when present so XAML diagnostics include the actual file and
+# line number instead of the opaque MSB3073 emitted by dotnet MSBuild.
+$vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
+$msbuild = if (Test-Path $vswhere) {
+    & $vswhere -latest -products * -requires Microsoft.Component.MSBuild -find "MSBuild\Current\Bin\amd64\MSBuild.exe" | Select-Object -First 1
+}
+if (-not $msbuild) {
+    $msbuild = Get-Command msbuild -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source -First 1
+}
+
 $solutionPath = Join-Path $repoRoot "MeetingFlow.sln"
 $testsPath = Join-Path $repoRoot "MeetingFlow.Tests/MeetingFlow.Tests.csproj"
 
@@ -37,12 +48,14 @@ if (-not (Test-Path $testsPath)) {
 
 if (-not $SkipRestore) {
     Write-Host "[verify] Restoring solution..." -ForegroundColor Yellow
-    dotnet restore $solutionPath
+    if ($msbuild) { & $msbuild $solutionPath /restore /p:Configuration=$Configuration /m /v:minimal }
+    else { dotnet restore $solutionPath }
 }
 
 if (-not $SkipBuild) {
     Write-Host "[verify] Building solution..." -ForegroundColor Yellow
-    dotnet build $solutionPath --configuration $Configuration --no-restore
+    if ($msbuild) { & $msbuild $solutionPath /p:Configuration=$Configuration /m /v:minimal }
+    else { dotnet build $solutionPath --configuration $Configuration --no-restore }
 }
 
 $testArgs = @(

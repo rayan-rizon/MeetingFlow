@@ -8,6 +8,7 @@ public static class AppConfig
 {
     public const double TeleprompterScrollSpeed = 18.0;
     public const double EstimatedMixedCreditsPerMinute = 17.0;
+    public const double CreditCostSttPerMinute = 5.44;
 
     // Audio
     public const int AudioSampleRate = 16_000;
@@ -134,14 +135,13 @@ public static class AppConfig
     public const float MetronomeMonotoneThreshold = 0.02f;
     public const double MetronomeAnalysisWindow = 4.0;
 
-    // Teleprompter
-    public const double TeleprompterScrollSpeed = 18.0;
-
     // Plan-indexed feature cooldowns (free, starter, pro, premium/unlimited).
     // Keep these aligned with macOS AppConfig cooldown arrays.
     public static readonly double[] ScreenCaptureCooldowns = [0.0, 2.0, 1.0, 0.75];
     public static readonly double[] RegenerationCooldowns = [2.0, 1.5, 1.0, 0.75];
-    public static readonly double[] IntentCooldowns = [1.5, 1.0, 0.75, 0.5];
+    public static readonly double[] IntentBubbleCooldowns = [1.5, 1.0, 0.75, 0.5];
+    public static readonly double[] IntentCooldowns = IntentBubbleCooldowns;
+    public static readonly int[] HourlyCaps = [120, 300, 700, 1200];
 
     // Identifiers
     public const string AppName = "Meeting Flow";

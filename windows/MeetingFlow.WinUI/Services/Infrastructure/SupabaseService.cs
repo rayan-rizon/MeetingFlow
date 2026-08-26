@@ -797,15 +797,23 @@ public record PlanRow(
             }
         }
 
+        var id = json.GetProperty("id").GetString() ?? "";
         int usageMinutes = json.TryGetProperty("usage_limit_minutes", out var usageValue)
             ? usageValue.GetInt32()
             : 20;
         int creditLimit = json.TryGetProperty("credit_limit", out var creditValue)
             ? creditValue.GetInt32()
-            : usageMinutes < 0 ? -1 : usageMinutes * 5;
+            : id switch
+            {
+                "free" => 200,
+                "starter" => 1600,
+                "pro" => 4200,
+                "unlimited" => 9000,
+                _ => usageMinutes < 0 ? -1 : usageMinutes * 5,
+            };
 
         return new PlanRow(
-            json.GetProperty("id").GetString() ?? "",
+            id,
             json.GetProperty("name").GetString() ?? "",
             json.TryGetProperty("price_usd_cents", out var usd) ? usd.GetInt32() : 0,
             json.TryGetProperty("price_bdt_cents", out var bdt) ? bdt.GetInt32() : 0,
@@ -838,6 +846,7 @@ public record CreditPackRow(
     int PriceUsdCents, int PriceBdtCents,
     string? StripePriceIdUsd, string? StripePriceIdBdt, int SortOrder)
 {
+    public string CreditsDisplay => $"{Credits} credits";
     public string PriceUsdText => $"${PriceUsdCents / 100.0:F2}";
     public string PriceBdtText => $"৳{PriceBdtCents / 100.0:0}";
     public string EstimatedTimeText =>

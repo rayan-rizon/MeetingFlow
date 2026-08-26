@@ -845,8 +845,10 @@ public sealed partial class SettingsWindow : Window
     private void ApplyAdaptiveSettingsTheme()
     {
         bool isLight = RootGrid.ActualTheme == ElementTheme.Light;
-        SetSettingsBrush("Bg", isLight ? Color.FromArgb(255, 240, 244, 250) : Color.FromArgb(255, 16, 17, 20));
-        SetSettingsBrush("SidebarBg", isLight ? Color.FromArgb(235, 232, 237, 245) : Color.FromArgb(166, 26, 27, 32));
+        // Keep a little translucency in both palettes. The LiquidBackground sits below
+        // this surface, giving settings the same quiet depth as the macOS material.
+        SetSettingsBrush("Bg", isLight ? Color.FromArgb(242, 240, 244, 250) : Color.FromArgb(242, 16, 17, 20));
+        SetSettingsBrush("SidebarBg", isLight ? Color.FromArgb(222, 230, 237, 247) : Color.FromArgb(176, 26, 27, 32));
         SetSettingsBrush("CardBg", isLight ? Color.FromArgb(225, 255, 255, 255) : Color.FromArgb(115, 37, 41, 48));
         SetSettingsBrush("CardBorder", isLight ? Color.FromArgb(20, 17, 24, 39) : Color.FromArgb(31, 255, 255, 255));
         SetSettingsBrush("TextPrimary", isLight ? Color.FromArgb(255, 17, 24, 39) : Color.FromArgb(255, 241, 245, 249));
@@ -855,6 +857,8 @@ public sealed partial class SettingsWindow : Window
         SetSettingsBrush("TextDimmed", isLight ? Color.FromArgb(255, 107, 114, 128) : Color.FromArgb(102, 255, 255, 255));
         SetSettingsBrush("Divider", isLight ? Color.FromArgb(18, 17, 24, 39) : Color.FromArgb(31, 255, 255, 255));
         SetSettingsBrush("SidebarSelected", isLight ? Color.FromArgb(24, 17, 24, 39) : Color.FromArgb(45, 255, 255, 255));
+        SetSettingsBrush("SidebarAccent", isLight ? Color.FromArgb(32, 14, 116, 144) : Color.FromArgb(22, 125, 211, 252));
+        SetSettingsBrush("GlassHighlight", isLight ? Color.FromArgb(85, 255, 255, 255) : Color.FromArgb(38, 255, 255, 255));
 
         if (SideNav is not null)
         {

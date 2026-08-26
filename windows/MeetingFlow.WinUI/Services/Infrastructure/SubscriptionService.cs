@@ -33,6 +33,15 @@ public sealed class SubscriptionService : INotifyPropertyChanged
         "gemini-3.0-pro",
         "gemini-2.5-pro"
     ];
+
+    /// <summary>Matches the macOS optimistic credit display; server billing remains authoritative.</summary>
+    public static double CreditCostForModel(string model) => model switch
+    {
+        "deepseek/deepseek-v4-flash-0731" or "gemini-2.5-flash-lite" => 0.5,
+        "gemini-2.5-flash" or "gemini-3.0-flash" => 1.5,
+        "gemini-2.5-pro" or "gemini-3.0-pro" => 6.0,
+        _ => 0.5,
+    };
     private static readonly List<CreditPackRow> FallbackCreditPacks =
     [
         new("boost", "Boost", 400, 120, 499, 19900, null, null, 10),

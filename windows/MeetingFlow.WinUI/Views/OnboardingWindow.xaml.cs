@@ -52,6 +52,7 @@ public sealed partial class OnboardingWindow : Window
         MtPresentation.PointerPressed += (_, _) => Logic.SelectMeetingType(this, MtPresentation);
         MtOneOnOne.PointerPressed += (_, _) => Logic.SelectMeetingType(this, MtOneOnOne);
         MtBrainstorm.PointerPressed += (_, _) => Logic.SelectMeetingType(this, MtBrainstorm);
+        Closed += (_, _) => Logic.StopDemo(this);
 
         Logic.Initialize(this);
     }
@@ -71,6 +72,8 @@ public sealed partial class OnboardingWindow : Window
         {
             public int CurrentPage;
             public string SelectedMeetingType = "Interview";
+            public DispatcherTimer? DemoTimer;
+            public int DemoStep;
         }
 
         private static State GetState(OnboardingWindow window) => States.GetOrCreateValue(window);
@@ -115,7 +118,14 @@ public sealed partial class OnboardingWindow : Window
             UpdateNavButtons(window);
 
             if (state.CurrentPage == 5)
+            {
                 PopulateRecap(window);
+                StartDemo(window, state);
+            }
+            else
+            {
+                StopDemo(state);
+            }
         }
 
         public static void SelectMeetingType(OnboardingWindow window, object sender)
@@ -236,6 +246,44 @@ public sealed partial class OnboardingWindow : Window
             window.RecapMeetingType.Text = $"Meeting type: {AppPreferences.Shared.MeetingType}";
             var audioState = AppPreferences.Shared.EnableSystemAudio ? "System + Mic" : "Microphone only";
             window.RecapAudio.Text = $"Audio: {audioState}";
+        }
+
+        private static void StartDemo(OnboardingWindow window, State state)
+        {
+            StopDemo(state);
+            state.DemoStep = 0;
+            RenderDemo(window, state.DemoStep);
+            state.DemoTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(950) };
+            state.DemoTimer.Tick += (_, _) =>
+            {
+                state.DemoStep = state.DemoStep >= 5 ? 0 : state.DemoStep + 1;
+                RenderDemo(window, state.DemoStep);
+            };
+            state.DemoTimer.Start();
+        }
+
+        public static void StopDemo(OnboardingWindow window) => StopDemo(GetState(window));
+
+        private static void StopDemo(State state)
+        {
+            state.DemoTimer?.Stop();
+            state.DemoTimer = null;
+        }
+
+        private static void RenderDemo(OnboardingWindow window, int step)
+        {
+            window.DemoTranscriptPanel.Opacity = step >= 1 ? 1 : 0;
+            window.DemoStatusDot.Fill = new SolidColorBrush(step >= 2 ? Color.FromArgb(255, 16, 185, 129) : Color.FromArgb(51, 255, 255, 255));
+            window.DemoStatusText.Text = step >= 2 ? "Listening…" : "Ready";
+            window.DemoCandidateText.Opacity = step >= 3 ? 1 : 0;
+            window.DemoResponseCard.Opacity = step >= 4 ? 1 : 0;
+            window.DemoResponseText.Text = step switch
+            {
+                4 => "Architecting answer…",
+                5 => "I have 4+ years of Swift experience, building production iOS apps with SwiftUI and Combine.",
+                _ => "Architecting answer…"
+            };
+            window.DemoHintText.Foreground = new SolidColorBrush(step >= 5 ? Color.FromArgb(255, 246, 165, 13) : Color.FromArgb(102, 255, 255, 255));
         }
 
         private static void HighlightMeetingTypeCard(OnboardingWindow window, string selected)

@@ -31,9 +31,9 @@ public sealed class SubscriptionCreditParityTests
 
     [Theory]
     [InlineData("free", 200)]
-    [InlineData("starter", 1200)]
-    [InlineData("pro", 3200)]
-    [InlineData("unlimited", 5500)]
+    [InlineData("starter", 1600)]
+    [InlineData("pro", 4200)]
+    [InlineData("unlimited", 9000)]
     public void MissingCreditLimit_UsesMacBackwardCompatibleMapping(string id, int expected)
     {
         using var json = JsonDocument.Parse($$"""
@@ -45,21 +45,21 @@ public sealed class SubscriptionCreditParityTests
     }
 
     [Theory]
-    [InlineData("deepseek/deepseek-v4-flash-0731", 1)]
-    [InlineData("gemini-2.5-flash-lite", 1)]
-    [InlineData("gemini-2.5-flash", 2)]
-    [InlineData("gemini-2.5-pro", 5)]
-    public void ModelCreditCosts_MatchMac(string model, int expected)
+    [InlineData("deepseek/deepseek-v4-flash-0731", 0.5)]
+    [InlineData("gemini-2.5-flash-lite", 0.5)]
+    [InlineData("gemini-2.5-flash", 1.5)]
+    [InlineData("gemini-2.5-pro", 6.0)]
+    public void ModelCreditCosts_MatchMac(string model, double expected)
         => Assert.Equal(expected, SubscriptionService.CreditCostForModel(model));
 
     [Fact]
     public void PlanIndexedLimits_MatchMac()
     {
-        Assert.True(AppConfig.RegenerationCooldowns.SequenceEqual(new[] { 5d, 5d, 3d, 2d }));
-        Assert.True(AppConfig.ScreenCaptureCooldowns.SequenceEqual(new[] { 0d, 3d, 2d, 1d }));
-        Assert.True(AppConfig.IntentBubbleCooldowns.SequenceEqual(new[] { 3d, 2d, 1.5d, 1d }));
-        Assert.True(AppConfig.HourlyCaps.SequenceEqual(new[] { 40, 100, 200, 400 }));
+        Assert.True(AppConfig.RegenerationCooldowns.SequenceEqual(new[] { 2d, 1.5d, 1d, 0.75d }));
+        Assert.True(AppConfig.ScreenCaptureCooldowns.SequenceEqual(new[] { 0d, 2d, 1d, 0.75d }));
+        Assert.True(AppConfig.IntentBubbleCooldowns.SequenceEqual(new[] { 1.5d, 1d, 0.75d, 0.5d }));
+        Assert.True(AppConfig.HourlyCaps.SequenceEqual(new[] { 120, 300, 700, 1200 }));
         Assert.Equal(17d, AppConfig.EstimatedMixedCreditsPerMinute);
-        Assert.Equal(5.45d, AppConfig.CreditCostSttPerMinute);
+        Assert.Equal(5.44d, AppConfig.CreditCostSttPerMinute);
     }
 }
