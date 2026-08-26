@@ -18,6 +18,20 @@ public final class ProfileManager: ObservableObject {
 
     /// Pending profile to save (used by debounced save)
     private var pendingProfile: UserProfile?
+
+    /// Serial queue for profile writes.
+    ///
+    /// `UserProfile` carries `resumeText` and `jobDescription` — full documents,
+    /// not short fields — and `persistProfiles` encodes *every* profile on each
+    /// save. Editing a resume fires that through the 400 ms debounce, so the
+    /// main actor was doing a JSON encode plus two file writes of tens of
+    /// kilobytes several times a second while the user typed. Serial, so writes
+    /// land in the order they were issued and a wipe cannot be overtaken by a
+    /// save queued before it.
+    private let persistQueue = DispatchQueue(
+        label: "com.meetingflow.profilemanager.persistence",
+        qos: .utility
+    )
     
     private init() {
         let loadedProfiles = Self.loadProfiles(scopeID: currentScopeID) ?? [UserProfile(profileName: "Default Profile")]
@@ -95,7 +109,11 @@ public final class ProfileManager: ObservableObject {
         }
     }
 
-    /// Flush any pending debounced save immediately (call on view disappear)
+    /// Flush any pending debounced save immediately (call on view disappear).
+    ///
+    /// Returns only once the write has actually landed. Callers use this as a
+    /// barrier before re-reading or discarding profile files, and the writes it
+    /// flushes are now asynchronous, so "flushed" has to mean on disk.
     public func flushPendingSave() {
         saveDebounceTimer?.invalidate()
         saveDebounceTimer = nil
@@ -103,6 +121,7 @@ public final class ProfileManager: ObservableObject {
             pendingProfile = nil
             saveProfile(profile)
         }
+        drainPendingWrites()
     }
 
     public func reload(for userID: String?) {
@@ -123,6 +142,8 @@ public final class ProfileManager: ObservableObject {
     }
 
     public func wipeAllData() {
+        // Drains queued writes first, so none of them can recreate the files
+        // this is about to remove.
         flushPendingSave()
 
         let fileManager = FileManager.default
@@ -137,13 +158,37 @@ public final class ProfileManager: ObservableObject {
     }
 
     private func persistProfiles() {
-        let directory = Self.profileDirectory(scopeID: currentScopeID)
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        // Snapshot on the main actor, encode and write off it. The snapshot is
+        // what makes this safe: `profiles` keeps mutating while the write runs.
+        let snapshot = profiles
+        let activeID = activeProfile.id.uuidString
+        let scopeID = currentScopeID
 
-        if let data = try? JSONEncoder().encode(profiles) {
-            try? data.write(to: Self.profileFileURL(scopeID: currentScopeID), options: .atomic)
+        persistQueue.async {
+            let directory = Self.profileDirectory(scopeID: scopeID)
+            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+
+            if let data = try? JSONEncoder().encode(snapshot) {
+                try? data.write(to: Self.profileFileURL(scopeID: scopeID), options: .atomic)
+            }
+            try? activeID.write(
+                to: Self.activeProfileFileURL(scopeID: scopeID),
+                atomically: true,
+                encoding: .utf8
+            )
         }
-        try? activeProfile.id.uuidString.write(to: Self.activeProfileFileURL(scopeID: currentScopeID), atomically: true, encoding: .utf8)
+    }
+
+    /// Block until every queued profile write has reached disk.
+    ///
+    /// The read path (`loadProfiles`) reads the files directly rather than going
+    /// through this queue, so anything that is about to re-read them — a scope
+    /// change, a wipe — has to drain first or it races its own pending write.
+    /// Also the durability backstop: an async write is lost if the process exits
+    /// before it runs, and losing an edited resume is not an acceptable trade
+    /// for the main-thread time saved.
+    private func drainPendingWrites() {
+        persistQueue.sync {}
     }
 
     private static func profileDirectory(scopeID: String) -> URL {

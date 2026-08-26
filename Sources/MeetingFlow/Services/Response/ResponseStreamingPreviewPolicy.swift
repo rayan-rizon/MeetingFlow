@@ -145,10 +145,30 @@ enum ResponseStreamingPreviewPolicy {
         return !promptKeywords.contains { lowered.contains($0) }
     }
 
+    // Compiled once, not per call. `normalizedStreamingPreviewText` runs on
+    // every throttled stream flush (~60/second) and again from the timeout
+    // monitor twice a second, and `normalizedPreviewLine` runs once per line
+    // within each of those. Building an `NSRegularExpression` compiles an ICU
+    // pattern every time, which made the cost of rendering a preview scale with
+    // the length of the answer — on the main actor, mid-stream.
+    //
+    // `static let` is lazily initialized exactly once with thread-safe
+    // semantics, so these are safe to touch from any executor.
+
+    /// Leading `-`/`•`/`*` bullet markers, preserving indentation via `$1`.
+    private nonisolated static let leadingBulletRegex = try? NSRegularExpression(
+        pattern: #"(?m)^(\s*)[\-\•\*]\s*(?=[A-Za-z"'“])"#
+    )
+
+    /// A `1. ` style ordered-list prefix anchored at the start of a line.
+    private nonisolated static let orderedListPrefixRegex = try? NSRegularExpression(
+        pattern: #"^[0-9]+\.\s+"#
+    )
+
     nonisolated static func normalizedStreamingPreviewText(_ text: ResponsePreviewText) -> String {
         var output = normalizedResponseText(text)
 
-        if let leadingBulletRegex = try? NSRegularExpression(pattern: #"(?m)^(\s*)[\-\•\*]\s*(?=[A-Za-z"'“])"#) {
+        if let leadingBulletRegex {
             let range = NSRange(output.startIndex..., in: output)
             output = leadingBulletRegex.stringByReplacingMatches(in: output, range: range, withTemplate: "$1")
         }
@@ -169,7 +189,12 @@ enum ResponseStreamingPreviewPolicy {
             return "\(indent)\(strippedBullet)"
         }
 
-        if let range = trimmed.range(of: #"^[0-9]+\.\s+"#, options: .regularExpression) {
+        if let orderedListPrefixRegex,
+           let match = orderedListPrefixRegex.firstMatch(
+               in: trimmed,
+               range: NSRange(trimmed.startIndex..., in: trimmed)
+           ),
+           let range = Range(match.range, in: trimmed) {
             return "\(indent)\(trimmed[range.upperBound...])"
         }
 

@@ -218,34 +218,15 @@ public actor DeadLetterQueue {
 
     /// Write back an entry's updated `retryCount` in place, leaving entries that
     /// arrived during the retry untouched.
-    private func replace(_ entry: Entry) {
-        if let index = queue.firstIndex(where: { $0.id == entry.id }) {
-            queue[index] = entry
-        } else {
-            queue.append(entry)
-        }
-    }
-
-    // MARK: - Queue mutation by identity
-
-    /// Drop one entry by id.
     ///
-    /// Identity-based, never a wholesale `queue = remaining` assignment: that
-    /// wrote back a list snapshotted before the first `await`, so anything
-    /// `enqueue` added while a retry was in flight — exactly the reconnect burst
-    /// this queue exists for — was silently erased.
-    private func remove(_ id: UUID) {
-        queue.removeAll { $0.id == id }
-    }
-
-    /// Write back an entry's updated `retryCount` in place, leaving entries that
-    /// arrived during the retry untouched.
+    /// Update-only: an entry that is no longer queued is *not* re-appended.
+    /// `clearAll` can run while a retry is suspended on its network call, and
+    /// appending there would resurrect the one entry that happened to be in
+    /// flight when the user cleared the queue. Mirrors the shared core's
+    /// `record_retry_failure`, which likewise does nothing when the id is gone.
     private func replace(_ entry: Entry) {
-        if let index = queue.firstIndex(where: { $0.id == entry.id }) {
-            queue[index] = entry
-        } else {
-            queue.append(entry)
-        }
+        guard let index = queue.firstIndex(where: { $0.id == entry.id }) else { return }
+        queue[index] = entry
     }
 
     // MARK: - Query

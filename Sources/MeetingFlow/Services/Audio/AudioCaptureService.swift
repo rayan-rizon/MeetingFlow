@@ -38,6 +38,10 @@ public final class AudioCaptureService: ObservableObject {
     )
     private var cancellables = Set<AnyCancellable>()
     private var audioConverter: AVAudioConverter?
+
+    /// Debounced restart after an `AVAudioEngineConfigurationChange`. Declared
+    /// here rather than beside its handler because `stopCapture` cancels it.
+    private var reconfigurationTask: Task<Void, Never>?
     private let processingState = ProcessingState(
         chunkSize: Int(AppConfig.audioSampleRate * AppConfig.audioChunkDuration)
     )
@@ -163,6 +167,13 @@ public final class AudioCaptureService: ObservableObject {
 
     public func stopCapture() {
         guard isCapturing else { return }
+        // A route-change recovery may be sitting in its 2-second debounce. It
+        // ends by calling `startCapture()`, so leaving it pending means the
+        // microphone switches itself back on after the user has stopped it.
+        // The recovery path clears this handle before it calls `stopCapture`,
+        // so cancelling here never cancels the recovery in progress.
+        reconfigurationTask?.cancel()
+        reconfigurationTask = nil
         inputNode?.removeTap(onBus: 0)
         audioEngine?.stop()
         audioEngine = nil
@@ -313,8 +324,6 @@ public final class AudioCaptureService: ObservableObject {
             .store(in: &cancellables)
     }
 
-    private var reconfigurationTask: Task<Void, Never>?
-
     private func handleEngineReconfiguration() {
         guard isCapturing else { return }
         AppLogger.audio.warning("Audio engine reconfigured — triggered restart with debounce")
@@ -327,6 +336,19 @@ public final class AudioCaptureService: ObservableObject {
             guard !Task.isCancelled else { return }
             
             await MainActor.run {
+                // Hand off ownership before stopping: `stopCapture` cancels
+                // `reconfigurationTask`, which is this task. Clearing it first
+                // makes that a no-op instead of a self-cancellation.
+                self.reconfigurationTask = nil
+
+                // Re-check rather than trusting the entry guard from two seconds
+                // ago — capture may have been stopped while this was debouncing,
+                // and recovery must not resurrect it.
+                guard self.isCapturing else {
+                    AppLogger.audio.info("Audio reconfiguration recovery abandoned — capture was stopped while debouncing.")
+                    return
+                }
+
                 self.stopCapture()
                 do {
                     // Re-request permission check just in case

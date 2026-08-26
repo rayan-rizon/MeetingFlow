@@ -123,12 +123,30 @@ public actor ResponseCache {
 
     /// Evict memory cache entries whose keys don't match the current profile hash.
     /// Called when the user edits their profile (name, resume, job description, etc.).
+    /// Drop cached answers that were generated against a previous profile.
+    ///
+    /// Evicts from **both** tiers. Clearing only L1 left the stale rows in
+    /// SQLite, where two paths served them straight back:
+    ///
+    /// - `fetchFromDatabase` is consulted on an L1 miss, so a stale answer could
+    ///   be returned in the same session, moments after the profile changed —
+    ///   this was never only a relaunch problem.
+    /// - `warmMemoryCache` reloads the most recent 100 rows at launch, lifting
+    ///   the stale entries back into L1.
+    ///
+    /// The candidate set is the union of both tiers for the same reason: keys
+    /// that were persisted but never warmed into memory do not appear in
+    /// `memoryCache`, so scanning L1 alone could not see them at all.
     public func invalidateStaleProfileEntries(currentProfile: UserProfile) {
         let currentHash = Self.sha256(currentProfile.cacheFingerprintSource)
+
+        var candidates = Set(memoryCache.keys)
+        candidates.formUnion(allDatabaseKeys())
+
         // Cache keys are: normalizedQ_category_policy_profileHash. The stale-key
         // predicate (4-component shape + final-component mismatch) is delegated to
         // the Rust core; native fallback kept under #else.
-        let staleKeys = memoryCache.keys.filter { key in
+        let staleKeys = candidates.filter { key in
             #if canImport(MeetingFlowCore)
             return MeetingFlowCore.isStaleProfileKey(key: key, currentHash: currentHash)
             #else
@@ -140,9 +158,10 @@ public actor ResponseCache {
         for key in staleKeys {
             memoryCache.removeValue(forKey: key)
             accessTimestamps.removeValue(forKey: key)
+            deleteFromDatabase(key)
         }
         if !staleKeys.isEmpty {
-            AppLogger.cache.debug("Evicted \(staleKeys.count) stale cache entries after profile change")
+            AppLogger.cache.debug("Evicted \(staleKeys.count) stale cache entries (memory + disk) after profile change")
         }
     }
 
@@ -558,6 +577,16 @@ public actor ResponseCache {
             // Not encrypted (legacy data) or decryption failed — return as-is
             return stored
         }
+    }
+
+    /// Every key currently persisted in L2.
+    ///
+    /// Only the key column is read: the staleness test is a pure function of the
+    /// key, so there is no reason to decrypt answers to decide what to drop.
+    private func allDatabaseKeys() -> [String] {
+        guard let db = database else { return [] }
+        guard let rows = try? db.prepare(table.select(colKey)) else { return [] }
+        return rows.map { $0[colKey] }
     }
 
     private func deleteFromDatabase(_ key: String) {
