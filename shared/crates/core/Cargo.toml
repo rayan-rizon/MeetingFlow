@@ -12,6 +12,11 @@ name = "meeting_flow_core"
 name = "uniffi-bindgen"
 path = "src/bin/uniffi-bindgen.rs"
 
+# Prompt-building seam for the model-agnostic QA harness (scripts/qa-eval).
+[[bin]]
+name = "qa-prompt"
+path = "src/bin/qa-prompt.rs"
+
 [dependencies]
 # UniFFI — cross-language FFI bindings generator
 uniffi = { version = "0.28", features = ["cli"] }

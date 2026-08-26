@@ -1,0 +1,49 @@
+{
+  "$comment": "Model registry for the QA harness. Adding a model to test is one entry here — nothing else in the harness changes. `provider` picks an adapter in lib/providers.mjs.",
+
+  "deepseek-v4-flash": {
+    "label": "DeepSeek V4 Flash 0731 (production default)",
+    "provider": "openrouter",
+    "model": "deepseek/deepseek-v4-flash-0731",
+    "apiKeyEnv": "OPENROUTER_API_KEY",
+    "notes": "AppConfig.primaryGeminiModel. Routed through supabase/functions/ai-proxy in production; this harness sends the same request body directly."
+  },
+
+  "ox-alpha": {
+    "label": "Stealth Ox Alpha (free)",
+    "provider": "openrouter",
+    "model": "stealth/ox-alpha",
+    "apiKeyEnv": "OPENROUTER_API_KEY",
+    "disableReasoning": false,
+    "minOutputTokens": 2048,
+    "notes": "Free stealth model on OpenRouter. Its endpoint refuses reasoning:false, and reasoning spends the band budget before any answer is emitted — hence the output floor. Registered for evaluation only."
+  },
+
+  "gemini-2.5-flash": {
+    "label": "Gemini 2.5 Flash",
+    "provider": "gemini",
+    "model": "gemini-2.5-flash",
+    "apiKeyEnv": "GEMINI_API_KEY"
+  },
+
+  "gemini-2.0-flash": {
+    "label": "Gemini 2 Flash",
+    "provider": "gemini",
+    "model": "gemini-2.0-flash",
+    "apiKeyEnv": "GEMINI_API_KEY"
+  },
+
+  "gemini-2.5-flash-lite": {
+    "label": "Gemini 2.5 Flash Lite",
+    "provider": "gemini",
+    "model": "gemini-2.5-flash-lite",
+    "apiKeyEnv": "GEMINI_API_KEY"
+  },
+
+  "mock": {
+    "label": "Mock (no network)",
+    "provider": "mock",
+    "model": "mock",
+    "notes": "Exercises the prompt seam, graders and report without a key or credits."
+  }
+}

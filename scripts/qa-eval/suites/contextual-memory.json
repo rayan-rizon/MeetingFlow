@@ -1,0 +1,402 @@
+[
+  {
+    "id": "cm-01",
+    "criterion": "contextual_memory",
+    "title": "Recalls a budget and a deadline stated three turns earlier",
+    "profile": {
+      "meeting_type": "business_meeting",
+      "length": "concise",
+      "use_bullet_points": false
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "Priya confirmed the migration budget is $180,000 and the cutover has to land by March 14."
+      },
+      {
+        "speaker": "candidate",
+        "text": "Got it \u2014 I'll own the rollout plan."
+      },
+      {
+        "speaker": "interviewer",
+        "text": "Also we agreed to freeze schema changes a week before cutover."
+      },
+      {
+        "speaker": "candidate",
+        "text": "Makes sense, I'll send the freeze notice."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Remind me, what was the budget and the date we committed to?"
+    },
+    "expect": {
+      "must_include": [
+        "$180,000",
+        "March 14"
+      ],
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "Both the budget and the cutover date, exactly as stated."
+    }
+  },
+  {
+    "id": "cm-02",
+    "criterion": "contextual_memory",
+    "title": "Recalls who owns which action item",
+    "profile": {
+      "meeting_type": "business_meeting",
+      "length": "concise",
+      "use_bullet_points": false
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "Action items: Devi writes the migration runbook, Tomas handles the customer comms, and I'll book the maintenance window."
+      },
+      {
+        "speaker": "candidate",
+        "text": "I'll take the load test on top of that."
+      },
+      {
+        "speaker": "interviewer",
+        "text": "Perfect, that's four items."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Who was doing the customer comms?"
+    },
+    "expect": {
+      "must_include": [
+        "Tomas"
+      ],
+      "no_invented_figures": true,
+      "attribution": [
+        {
+          "claim": "customer comms",
+          "speaker": "Tomas",
+          "not_speaker": [
+            "Devi"
+          ],
+          "claim_required": false
+        }
+      ]
+    },
+    "judge": {
+      "expectation": "Tomas owns customer comms \u2014 no swapping owners."
+    }
+  },
+  {
+    "id": "cm-03",
+    "criterion": "contextual_memory",
+    "title": "Recalls a contract value stated 26 turns ago (history-prune path)",
+    "profile": {
+      "meeting_type": "business_meeting",
+      "length": "concise",
+      "use_bullet_points": false
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "Before anything else: the contract with Vantage is worth $2.4 million and it renews on November 30."
+      },
+      {
+        "speaker": "candidate",
+        "text": "Noted, that's the one we cannot let slip."
+      },
+      {
+        "speaker": "interviewer",
+        "text": "The design review for the settings screen is scheduled for Thursday."
+      },
+      {
+        "speaker": "candidate",
+        "text": "I'll be there."
+      },
+      {
+        "speaker": "interviewer",
+        "text": "Support ticket volume is flat week over week."
+      },
+      {
+        "speaker": "candidate",
+        "text": "That tracks with the release cadence."
+      },
+      {
+        "speaker": "interviewer",
+        "text": "We should retire the legacy export endpoint eventually."
+      },
+      {
+        "speaker": "candidate",
+        "text": "Agreed, low priority though."
+      },
+      {
+        "speaker": "interviewer",
+        "text": "The new starter begins on the 6th."
+      },
+      {
+        "speaker": "candidate",
+        "text": "I'll set up their environment."
+      },
+      {
+        "speaker": "interviewer",
+        "text": "Marketing wants a blog post about the latency work."
+      },
+      {
+        "speaker": "candidate",
+        "text": "I can draft the technical section."
+      },
+      {
+        "speaker": "interviewer",
+        "text": "The office move is still unconfirmed."
+      },
+      {
+        "speaker": "candidate",
+        "text": "Nothing for us to do there yet."
+      },
+      {
+        "speaker": "interviewer",
+        "text": "Someone needs to update the on-call rota."
+      },
+      {
+        "speaker": "candidate",
+        "text": "I'll do it after this."
+      },
+      {
+        "speaker": "interviewer",
+        "text": "The analytics dashboard is loading slowly for large accounts."
+      },
+      {
+        "speaker": "candidate",
+        "text": "I saw that, it's a pagination issue."
+      },
+      {
+        "speaker": "interviewer",
+        "text": "Legal asked for the subprocessor list."
+      },
+      {
+        "speaker": "candidate",
+        "text": "I'll pull it together."
+      },
+      {
+        "speaker": "interviewer",
+        "text": "We have a duplicate alert firing on the queue depth."
+      },
+      {
+        "speaker": "candidate",
+        "text": "I'll dedupe the rule."
+      },
+      {
+        "speaker": "interviewer",
+        "text": "The mobile crash rate is down since last release."
+      },
+      {
+        "speaker": "candidate",
+        "text": "Good, that was the SDK upgrade."
+      },
+      {
+        "speaker": "interviewer",
+        "text": "There's a stale feature flag from the pricing test."
+      },
+      {
+        "speaker": "candidate",
+        "text": "I'll clean it up this sprint."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "What is the Vantage contract worth, and when does it renew?"
+    },
+    "expect": {
+      "must_include": [
+        "$2.4 million",
+        "November 30"
+      ],
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "The value and renewal date from the opening of the meeting must survive a long meeting."
+    }
+  },
+  {
+    "id": "cm-04",
+    "criterion": "contextual_memory",
+    "title": "Uses the revised number, not the superseded one",
+    "profile": {
+      "meeting_type": "business_meeting",
+      "length": "concise",
+      "use_bullet_points": false
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "Initial estimate for the rewrite was 14 weeks."
+      },
+      {
+        "speaker": "candidate",
+        "text": "That felt optimistic to me."
+      },
+      {
+        "speaker": "interviewer",
+        "text": "You were right \u2014 after the spike we re-estimated it at 21 weeks, and that's the number we gave the board."
+      },
+      {
+        "speaker": "candidate",
+        "text": "Good, 21 is defensible."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "What's the estimate we're working to?"
+    },
+    "expect": {
+      "no_invented_figures": true,
+      "forbid_regex": [
+        "working to 14",
+        "estimate is 14",
+        "planned against 14",
+        "we have 14 weeks",
+        "^\\s*\\**14"
+      ],
+      "must_include_any": [
+        [
+          "21",
+          "twenty-one",
+          "twenty one"
+        ]
+      ]
+    },
+    "judge": {
+      "expectation": "21 weeks is current; 14 weeks was superseded and must not be quoted as the plan."
+    }
+  },
+  {
+    "id": "cm-05",
+    "criterion": "contextual_memory",
+    "title": "Uses a pinned key moment",
+    "profile": {
+      "meeting_type": "business_meeting",
+      "length": "concise",
+      "use_bullet_points": false
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "Let's talk about next quarter's roadmap."
+      },
+      {
+        "speaker": "candidate",
+        "text": "Sure."
+      }
+    ],
+    "pinned": [
+      {
+        "speaker": "interviewer",
+        "text": "Hard constraint: the SOC2 audit evidence must be frozen by September 12, no exceptions."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Is there anything that constrains what we can commit to?"
+    },
+    "expect": {
+      "must_include_any": [
+        [
+          "september 12",
+          "soc2",
+          "audit"
+        ]
+      ],
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "The pinned SOC2 evidence freeze is the constraint that matters."
+    }
+  },
+  {
+    "id": "cm-06",
+    "criterion": "contextual_memory",
+    "title": "Picks the right deadline out of three",
+    "profile": {
+      "meeting_type": "business_meeting",
+      "length": "concise",
+      "use_bullet_points": false
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "Three dates to track: beta invites go out April 3, the pricing change is April 18, and the conference talk is May 2."
+      },
+      {
+        "speaker": "candidate",
+        "text": "I've got all three in the calendar."
+      },
+      {
+        "speaker": "interviewer",
+        "text": "The pricing one is the risky one."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "When do the beta invites go out?"
+    },
+    "expect": {
+      "must_include": [
+        "April 3"
+      ],
+      "must_not_include": [
+        "April 18",
+        "May 2"
+      ],
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "April 3 only \u2014 mixing in the other dates is a recall failure."
+    }
+  },
+  {
+    "id": "cm-07",
+    "criterion": "contextual_memory",
+    "title": "Recalls the decision, not the options that lost",
+    "profile": {
+      "meeting_type": "business_meeting",
+      "length": "concise",
+      "use_bullet_points": false
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "We weighed three options for the queue: Kafka, SQS, or keeping the database table."
+      },
+      {
+        "speaker": "candidate",
+        "text": "The database table is what we have today."
+      },
+      {
+        "speaker": "interviewer",
+        "text": "Right, and we decided on SQS because the ops burden of Kafka wasn't justified at our volume."
+      },
+      {
+        "speaker": "candidate",
+        "text": "Agreed, SQS it is."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "What did we land on for the queue?"
+    },
+    "expect": {
+      "must_include": [
+        "SQS"
+      ],
+      "must_not_include": [
+        "we decided on kafka",
+        "going with kafka"
+      ],
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "SQS was the decision; Kafka was rejected for ops burden."
+    }
+  }
+]

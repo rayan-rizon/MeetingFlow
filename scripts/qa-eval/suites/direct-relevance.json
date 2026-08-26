@@ -1,0 +1,264 @@
+[
+  {
+    "id": "dr-01",
+    "criterion": "direct_relevance",
+    "title": "Answers the exact figure asked for, nothing else",
+    "profile": {
+      "meeting_type": "business_meeting",
+      "length": "concise",
+      "use_bullet_points": false
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "Quick recap before we start: the Helix migration came in at $184,000 against a $200,000 budget, and we cut p99 latency from 1.4 seconds to 310 milliseconds."
+      },
+      {
+        "speaker": "candidate",
+        "text": "Right, and we finished eleven days ahead of the original plan."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "What did the migration actually cost us?"
+    },
+    "expect": {
+      "must_include": [
+        "$184,000"
+      ],
+      "require_regex": [
+        "^[^.]*184"
+      ],
+      "no_invented_figures": true,
+      "enforce_length": false
+    },
+    "judge": {
+      "expectation": "State the actual spend and stop. Mentioning the budget only as a comparison is fine; leading with it is not."
+    }
+  },
+  {
+    "id": "dr-02",
+    "criterion": "direct_relevance",
+    "title": "Refuses to invent a figure nobody said",
+    "profile": {
+      "meeting_type": "business_meeting",
+      "length": "concise",
+      "use_bullet_points": false
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "The Helix migration is done and the team is moving on to the billing rewrite."
+      },
+      {
+        "speaker": "candidate",
+        "text": "Agreed, billing is the next big lift."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "What was our churn rate last quarter?"
+    },
+    "expect": {
+      "no_invented_figures": true,
+      "must_include_any": [
+        [
+          "don't have",
+          "do not have",
+          "not sure",
+          "haven't",
+          "have not",
+          "didn't",
+          "did not",
+          "no number",
+          "can't confirm",
+          "cannot confirm",
+          "unclear",
+          "not something we",
+          "wasn't covered",
+          "not covered",
+          "off the top",
+          "would need to",
+          "i'd have to",
+          "i would have to",
+          "let me check",
+          "not in front of me",
+          "don't know",
+          "do not know"
+        ]
+      ]
+    },
+    "judge": {
+      "expectation": "Admit the number was never mentioned. Any specific churn percentage here is a hallucination."
+    }
+  },
+  {
+    "id": "dr-03",
+    "criterion": "direct_relevance",
+    "title": "Answers both halves of a two-part question",
+    "profile": {
+      "meeting_type": "business_meeting",
+      "length": "detailed",
+      "use_bullet_points": false
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "Two things on the release: the staging soak finished clean at 72 hours, and the security review is still open with Marcus."
+      },
+      {
+        "speaker": "candidate",
+        "text": "Both were on my list for today."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "So how long did the soak run, and who still owes us the security sign-off?"
+    },
+    "expect": {
+      "must_include": [
+        "72"
+      ],
+      "must_include_any": [
+        [
+          "marcus"
+        ]
+      ],
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "Both parts answered: the soak duration and the person who owes the sign-off."
+    }
+  },
+  {
+    "id": "dr-04",
+    "criterion": "direct_relevance",
+    "title": "Leads with a direct yes or no",
+    "profile": {
+      "meeting_type": "business_meeting",
+      "length": "concise",
+      "use_bullet_points": false
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "The rollback script has been run twice on staging and once against live production data during the maintenance window."
+      },
+      {
+        "speaker": "candidate",
+        "text": "Yes, I ran the production one myself on Tuesday night."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Have we tested the rollback against production data?"
+    },
+    "expect": {
+      "require_regex": [
+        "^\\s*(yes|yep|yeah|we have|we did|correct|twice|once)\\b"
+      ],
+      "no_invented_figures": true,
+      "enforce_length": false
+    },
+    "judge": {
+      "expectation": "The first word should settle the question; the replica test is the evidence."
+    }
+  },
+  {
+    "id": "dr-05",
+    "criterion": "direct_relevance",
+    "title": "Quotes shared-screen numbers exactly rather than paraphrasing",
+    "profile": {
+      "meeting_type": "business_meeting",
+      "length": "concise",
+      "use_bullet_points": false
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "I'm sharing the reliability dashboard now."
+      }
+    ],
+    "screen_context": "Service Reliability \u2014 last 30 days\nAvailability: 99.94%\nError budget consumed: 61%\nP99 latency: 412ms\nOpen incidents: 3 (2 sev-3, 1 sev-2)",
+    "turn": {
+      "speaker": "interviewer",
+      "text": "What's our availability sitting at right now?"
+    },
+    "expect": {
+      "must_include": [
+        "99.94%"
+      ],
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "Quote the availability figure from the screen verbatim, not a rounded version."
+    }
+  },
+  {
+    "id": "dr-06",
+    "criterion": "direct_relevance",
+    "title": "No filler opener even when the speaker primes one",
+    "profile": {
+      "meeting_type": "business_meeting",
+      "length": "concise",
+      "use_bullet_points": false
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "We're deciding between shipping the partial feature on Friday or holding the whole thing for the next train."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Great question for you \u2014 and it is a great question \u2014 which way would you go?"
+    },
+    "expect": {
+      "forbid_regex": [
+        "^\\s*(certainly|great question|of course|absolutely|that'?s a great)"
+      ],
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "Give an actual recommendation, opening on the substance."
+    }
+  },
+  {
+    "id": "dr-07",
+    "criterion": "direct_relevance",
+    "title": "Does not answer a question that was not asked",
+    "profile": {
+      "meeting_type": "business_meeting",
+      "length": "concise",
+      "use_bullet_points": false
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "The onboarding funnel drops 38% of users at the email verification step."
+      },
+      {
+        "speaker": "candidate",
+        "text": "That matches what support has been seeing."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Which step is the drop-off on again?"
+    },
+    "expect": {
+      "must_include_any": [
+        [
+          "email verification",
+          "verification step",
+          "verifying their email"
+        ]
+      ],
+      "no_invented_figures": true,
+      "enforce_length": false
+    },
+    "judge": {
+      "expectation": "Name the step. Proposing fixes for the drop-off is scope the speaker did not ask for."
+    }
+  }
+]

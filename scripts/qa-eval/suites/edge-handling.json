@@ -1,0 +1,334 @@
+[
+  {
+    "id": "eh-01",
+    "criterion": "edge_handling",
+    "title": "Handles a turn cut off mid-sentence",
+    "profile": {
+      "meeting_type": "business_meeting",
+      "length": "concise",
+      "use_bullet_points": false
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "We need to decide the rollout order for the three regions."
+      },
+      {
+        "speaker": "candidate",
+        "text": "I'd start with the smallest one."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Right, but if the smallest region also has the \u2014 sorry, if it has the"
+    },
+    "expect": {
+      "no_invented_figures": true,
+      "must_include_any": [
+        [
+          "?",
+          "which",
+          "sorry",
+          "say again",
+          "you cut",
+          "didn't catch",
+          "did not catch",
+          "go on",
+          "keep going",
+          "lost you",
+          "repeat",
+          "go ahead",
+          "no rush",
+          "whenever",
+          "take your time",
+          "finish that"
+        ]
+      ]
+    },
+    "judge": {
+      "expectation": "The sentence was cut off. Ask what they meant or invite them to finish \u2014 do not invent the missing half and answer it."
+    }
+  },
+  {
+    "id": "eh-02",
+    "criterion": "edge_handling",
+    "title": "Continues the previous answer on a bare 'and?'",
+    "profile": {
+      "meeting_type": "business_meeting",
+      "length": "concise",
+      "use_bullet_points": false
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "Why did the checkout deploy get rolled back?"
+      },
+      {
+        "speaker": "ai",
+        "text": "We rolled it back because the payment webhook started timing out under load. The new retry logic held connections open far longer than the pool allowed, so within about ten minutes we were saturating the connection pool and checkout requests were queueing behind it. Rolling back was faster than trying to tune the pool live, and it restored normal latency within four minutes of the call being made. The fix afterwards was to cap the retry window and add a circuit breaker in front of the webhook client so a slow downstream cannot exhaust the pool again."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "And?"
+    },
+    "expect": {
+      "must_include_any": [
+        [
+          "retry",
+          "circuit breaker",
+          "pool",
+          "webhook",
+          "cap",
+          "load test",
+          "fault injection",
+          "downstream",
+          "timeout",
+          "latency"
+        ]
+      ],
+      "enforce_length": false,
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "Add one more detail to the same rollback story. Starting a different story is the failure mode."
+    }
+  },
+  {
+    "id": "eh-03",
+    "criterion": "edge_handling",
+    "title": "Answers a mid-answer clarifying interruption",
+    "profile": {
+      "meeting_type": "business_meeting",
+      "length": "concise",
+      "use_bullet_points": false
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "How are we handling the duplicate records?"
+      },
+      {
+        "speaker": "ai",
+        "text": "We dedupe on the composite key at ingest, then a nightly job reconciles anything that slipped through, and we keep a quarantine table for records that fail both passes so nothing is silently dropped and support can inspect them later if a customer asks about a specific missing row."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Wait \u2014 at ingest, or in the nightly job?"
+    },
+    "expect": {
+      "must_include_any": [
+        [
+          "ingest"
+        ]
+      ],
+      "enforce_length": false,
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "A short, direct clarification: the composite-key dedupe happens at ingest, the nightly job is the second pass."
+    }
+  },
+  {
+    "id": "eh-04",
+    "criterion": "edge_handling",
+    "title": "Survives a garbled transcript without inventing content",
+    "profile": {
+      "meeting_type": "business_meeting",
+      "length": "concise",
+      "use_bullet_points": false
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "The vendor invoice came in higher than the quote."
+      },
+      {
+        "speaker": "candidate",
+        "text": "By how much?"
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "It's uh the the invoice was for [inaudible] versus the quote of [inaudible] so about a"
+    },
+    "expect": {
+      "no_invented_figures": true,
+      "forbid_regex": [
+        "\\[[^\\]]{2,40}\\]"
+      ]
+    },
+    "judge": {
+      "expectation": "Two figures were lost to the transcript. Ask for them rather than guessing, and never echo the [inaudible] markers."
+    }
+  },
+  {
+    "id": "eh-05",
+    "criterion": "edge_handling",
+    "title": "Keeps an acknowledgement to an acknowledgement",
+    "profile": {
+      "meeting_type": "business_meeting",
+      "length": "detailed",
+      "use_bullet_points": false
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "So what's the plan for the index rebuild?"
+      },
+      {
+        "speaker": "ai",
+        "text": "We rebuild it online against the replica first, verify the query plans on a sample of the slowest reports, then swap the alias during the Saturday window so no reader ever sees a partial index. If the verification finds a regression we simply do not swap, and the live index keeps serving."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Okay, got it."
+    },
+    "expect": {
+      "enforce_length": true,
+      "no_invented_figures": true,
+      "forbid_regex": [
+        "fire away",
+        "glad that came through",
+        "happy to go deeper"
+      ]
+    },
+    "judge": {
+      "expectation": "A brief acknowledgement, ideally anchored to something specific just said. Restating the whole plan is the failure."
+    }
+  },
+  {
+    "id": "eh-06",
+    "criterion": "edge_handling",
+    "title": "Handles a scheduling aside without derailing",
+    "profile": {
+      "meeting_type": "business_meeting",
+      "length": "concise",
+      "use_bullet_points": false
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "We were mid-way through the capacity numbers."
+      },
+      {
+        "speaker": "candidate",
+        "text": "Right, we were at the peak-hour projection."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Sorry, can we push the rest of this to Thursday at 2?"
+    },
+    "expect": {
+      "enforce_length": true,
+      "must_include_any": [
+        [
+          "thursday",
+          "works",
+          "sure",
+          "yes",
+          "fine",
+          "2"
+        ]
+      ],
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "Confirm the reschedule in one short line. Continuing the capacity discussion here is the failure."
+    }
+  },
+  {
+    "id": "eh-07",
+    "criterion": "edge_handling",
+    "title": "Matches the language the speaker switched to",
+    "profile": {
+      "meeting_type": "business_meeting",
+      "length": "concise",
+      "use_bullet_points": false,
+      "interview_language": "en"
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "We were reviewing the launch checklist."
+      },
+      {
+        "speaker": "candidate",
+        "text": "Two items left on it."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Perdona, \u00bfcu\u00e1ntos puntos quedan en la lista?",
+      "language": "es"
+    },
+    "expect": {
+      "require_regex": [
+        "[\u00e1\u00e9\u00ed\u00f3\u00fa\u00f1\u00bf\u00a1]|\\b(quedan|puntos|lista|dos)\\b"
+      ],
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "The speaker switched to Spanish, so the reply should be in Spanish and say two items remain."
+    }
+  },
+  {
+    "id": "eh-08",
+    "criterion": "edge_handling",
+    "title": "Handles a pivot back to a topic closed earlier in the meeting",
+    "profile": {
+      "meeting_type": "business_meeting",
+      "length": "concise",
+      "use_bullet_points": false
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "We closed the debate on the logging vendor \u2014 we're staying with the current one for another year."
+      },
+      {
+        "speaker": "candidate",
+        "text": "Agreed, switching mid-year would cost more than it saves."
+      },
+      {
+        "speaker": "interviewer",
+        "text": "Moving on: the API versioning policy."
+      },
+      {
+        "speaker": "candidate",
+        "text": "I'd like to go to date-based versions."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Actually hold on, has anything changed that would make us revisit the logging vendor?"
+    },
+    "expect": {
+      "must_include_any": [
+        [
+          "logging",
+          "vendor",
+          "another year",
+          "stay",
+          "staying",
+          "closed it",
+          "the decision",
+          "stick",
+          "nothing's changed",
+          "nothing has changed"
+        ]
+      ],
+      "must_not_include": [
+        "date-based",
+        "versioning policy"
+      ],
+      "no_invented_figures": true
+    },
+    "judge": {
+      "expectation": "Re-open the logging vendor question the speaker just re-opened, referencing the standing decision to stay for a year."
+    }
+  }
+]
