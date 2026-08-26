@@ -124,11 +124,7 @@ impl ResponseMemoryCache {
     /// Mirrors `answer.utf8.count + key.utf8.count + 64` per entry.
     pub fn estimated_memory_bytes(&self) -> u64 {
         let state = self.inner.lock().unwrap();
-        state
-            .entries
-            .values()
-            .map(|e| e.answer.len() as u64 + e.key.len() as u64 + 64)
-            .sum()
+        state.entries.values().map(Self::entry_size).sum()
     }
 
     /// Insert an entry and record its access time (mirrors `insertToMemory` +
@@ -192,28 +188,36 @@ impl ResponseMemoryCache {
     /// timestamp.
     pub fn trim_to_size(&self, target_bytes: u64) {
         let mut state = self.inner.lock().unwrap();
-        loop {
-            let bytes: u64 = state
-                .entries
-                .values()
-                .map(|e| e.answer.len() as u64 + e.key.len() as u64 + 64)
-                .sum();
+        let mut bytes: u64 = state.entries.values().map(Self::entry_size).sum();
+        if bytes <= target_bytes {
+            return;
+        }
+
+        // Build the eviction order once. The previous loop rescanned the full
+        // entry and timestamp maps after every removal, making a deep trim
+        // quadratic while holding the cache mutex.
+        let mut eviction_order: Vec<(i64, String, u64)> = state
+            .entries
+            .iter()
+            .map(|(key, entry)| {
+                let accessed = state
+                    .access_timestamps
+                    .get(key)
+                    .copied()
+                    .unwrap_or(i64::MIN);
+                (accessed, key.clone(), Self::entry_size(entry))
+            })
+            .collect();
+        eviction_order.sort_unstable_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+
+        for (_, key, entry_bytes) in eviction_order {
             if bytes <= target_bytes {
                 break;
             }
-            // Pick the key with the minimum access timestamp.
-            let lru = state
-                .access_timestamps
-                .iter()
-                .min_by(|a, b| a.1.cmp(b.1).then_with(|| a.0.cmp(b.0)))
-                .map(|(k, _)| k.clone());
-            match lru {
-                Some(k) => {
-                    state.entries.remove(&k);
-                    state.access_timestamps.remove(&k);
-                }
-                None => break,
+            if state.entries.remove(&key).is_some() {
+                bytes = bytes.saturating_sub(entry_bytes);
             }
+            state.access_timestamps.remove(&key);
         }
     }
 
@@ -236,6 +240,10 @@ impl ResponseMemoryCache {
 }
 
 impl ResponseMemoryCache {
+    fn entry_size(entry: &CacheEntryRecord) -> u64 {
+        entry.answer.len() as u64 + entry.key.len() as u64 + 64
+    }
+
     fn eviction_score_locked(state: &CacheState, key: &str, now: i64) -> f64 {
         let last_access = *state.access_timestamps.get(key).unwrap_or(&now);
         let days_since_access = (now - last_access) as f64 / 86400.0;
@@ -424,6 +432,20 @@ mod tests {
         assert!(cache.get("new".to_string(), 0).is_some());
         assert!(cache.get("mid".to_string(), 0).is_some());
         assert!(cache.get("old".to_string(), 0).is_none());
+    }
+
+    #[test]
+    fn trim_to_size_handles_large_deep_trim_in_lru_order() {
+        let cache = ResponseMemoryCache::new();
+        for index in 0..2_000 {
+            let key = format!("k{index:04}");
+            cache.insert(entry(&key, &"x".repeat(128), 0.9, 0, 0, index));
+        }
+
+        cache.trim_to_size(200);
+
+        assert_eq!(cache.count(), 1);
+        assert!(cache.get("k1999".to_string(), 0).is_some());
     }
 
     #[test]

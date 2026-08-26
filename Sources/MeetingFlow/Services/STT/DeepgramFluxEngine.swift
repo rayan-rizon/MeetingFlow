@@ -109,7 +109,9 @@ public actor DeepgramFluxEngine {
 
     /// Audio captured while suspended, replayed on resume so the first syllable
     /// of the utterance that woke the lane is not lost.
-    private let preRoll = PreRollBuffer()
+    private let preRoll = RecentSampleBuffer(
+        capacity: Int(AppConfig.audioSampleRate * AppConfig.fluxResumePreRollSeconds)
+    )
 
     /// Gap after which the pump injects silence to keep the stream continuous.
     /// Slightly longer than one capture chunk, so a normally-arriving chunk
@@ -166,34 +168,6 @@ public actor DeepgramFluxEngine {
     /// hundred milliseconds during which the speaker has already started
     /// talking. Without this, every resume would clip the first word, which is
     /// the one that usually carries the question.
-    private final class PreRollBuffer: @unchecked Sendable {
-        private let lock = NSLock()
-        private var samples: [Float] = []
-        private let capacity = Int(AppConfig.audioSampleRate * AppConfig.fluxResumePreRollSeconds)
-
-        func append(_ incoming: [Float]) {
-            lock.lock(); defer { lock.unlock() }
-            samples.append(contentsOf: incoming)
-            if samples.count > capacity {
-                samples.removeFirst(samples.count - capacity)
-            }
-        }
-
-        /// Returns everything held and empties the ring in one critical section,
-        /// so a chunk arriving mid-drain cannot be sent twice or out of order.
-        func drain() -> [Float] {
-            lock.lock(); defer { lock.unlock() }
-            let held = samples
-            samples.removeAll(keepingCapacity: true)
-            return held
-        }
-
-        func clear() {
-            lock.lock(); defer { lock.unlock() }
-            samples.removeAll(keepingCapacity: true)
-        }
-    }
-
     private lazy var session: URLSession = {
         let config = URLSessionConfiguration.default
         config.waitsForConnectivity = true

@@ -1,5 +1,10 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { fetchWithDeadline } from "../_shared/outbound-fetch.ts";
+import {
+  stripeEventCursor,
+  type StripeEventCursor,
+} from "./subscription-event-ordering.ts";
 
 // ─── Environment ────────────────────────────────────────────
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
@@ -7,15 +12,16 @@ const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const stripeSecretKey = Deno.env.get("STRIPE_SECRET_KEY")!;
 const stripeWebhookSecret = Deno.env.get("STRIPE_WEBHOOK_SECRET")!;
 const stripeApiVersion = Deno.env.get("STRIPE_API_VERSION") || "2026-02-25.clover";
+const STRIPE_API_DEADLINE_MS = 10_000;
 
 // ─── Stripe API Helper ──────────────────────────────────────
 async function stripeGet(path: string): Promise<any> {
-  const res = await fetch(`https://api.stripe.com/v1${path}`, {
+  const res = await fetchWithDeadline(`https://api.stripe.com/v1${path}`, {
     headers: {
       Authorization: `Bearer ${stripeSecretKey}`,
       "Stripe-Version": stripeApiVersion,
     },
-  });
+  }, STRIPE_API_DEADLINE_MS);
   const data = await res.json();
   if (!res.ok) {
     throw new Error(
@@ -95,10 +101,11 @@ async function verifyStripeSignature(
   }
 }
 
-// ─── DB Upsert ──────────────────────────────────────────────
+// ─── Atomic, monotonic DB update ────────────────────────────
 async function upsertSubscription(
   supabase: ReturnType<typeof createClient>,
   userId: string,
+  event: StripeEventCursor,
   data: {
     plan_id: string;
     status: string;
@@ -109,19 +116,27 @@ async function upsertSubscription(
     cancel_at_period_end: boolean;
   },
 ): Promise<void> {
-  console.log(`Upserting subscription plan=${data.plan_id} status=${data.status}`);
-  const { error } = await supabase.from("user_subscriptions").upsert(
-    {
-      user_id: userId,
-      ...data,
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: "user_id" },
-  );
+  console.log(`Applying subscription plan=${data.plan_id} status=${data.status}`);
+  const { data: applied, error } = await supabase.rpc("apply_stripe_subscription_event", {
+    p_event_id: event.id,
+    p_event_type: event.type,
+    p_event_created: event.created,
+    p_object_id: data.stripe_subscription_id,
+    p_user_id: userId,
+    p_plan_id: data.plan_id,
+    p_status: data.status,
+    p_stripe_customer_id: data.stripe_customer_id,
+    p_stripe_subscription_id: data.stripe_subscription_id,
+    p_current_period_start: data.current_period_start,
+    p_current_period_end: data.current_period_end,
+    p_cancel_at_period_end: data.cancel_at_period_end,
+  });
   if (error) {
-    throw new Error(`DB upsert failed: ${error.message}`);
+    throw new Error(`Atomic subscription update failed: ${error.message}`);
   }
-  console.log(`Subscription upserted plan=${data.plan_id}`);
+  console.log(applied
+    ? `Subscription updated by ${event.id}`
+    : `Duplicate or stale subscription event ignored: ${event.id}`);
 }
 
 // ─── Plan Lookup by Stripe Price ID ─────────────────────────
@@ -297,6 +312,7 @@ async function paymentCountryFor(session: any): Promise<string | null> {
 async function handleCheckoutCompleted(
   supabase: ReturnType<typeof createClient>,
   session: any,
+  event: StripeEventCursor,
 ): Promise<void> {
   if (session.metadata?.purchase_type === "credit_pack") {
     const userId = session.client_reference_id;
@@ -355,7 +371,7 @@ async function handleCheckoutCompleted(
 
   const planId = await getPlanIdByPriceId(supabase, priceId);
 
-  await upsertSubscription(supabase, userId, {
+  await upsertSubscription(supabase, userId, event, {
     plan_id: planId,
     status: stripeSub.status,
     stripe_customer_id: customerId,
@@ -408,6 +424,7 @@ async function releaseCheckoutPromoReservation(
 async function handleSubscriptionCreatedOrUpdated(
   supabase: ReturnType<typeof createClient>,
   subscription: any,
+  event: StripeEventCursor,
 ): Promise<void> {
   const subscriptionId = subscription.id;
   const customerId = subscription.customer;
@@ -435,7 +452,7 @@ async function handleSubscriptionCreatedOrUpdated(
     return;
   }
 
-  await upsertSubscription(supabase, userId, {
+  await upsertSubscription(supabase, userId, event, {
     plan_id: planId,
     status: subscription.status,
     stripe_customer_id: customerId,
@@ -453,6 +470,7 @@ async function handleSubscriptionCreatedOrUpdated(
 async function handleSubscriptionDeleted(
   supabase: ReturnType<typeof createClient>,
   subscription: any,
+  event: StripeEventCursor,
 ): Promise<void> {
   const subscriptionId = subscription.id;
   const customerId = subscription.customer;
@@ -467,61 +485,41 @@ async function handleSubscriptionDeleted(
     return;
   }
 
-  console.log("Cancelling subscription");
-  const { error } = await supabase
-    .from("user_subscriptions")
-    .update({
-      plan_id: "free",
-      status: "canceled",
-      stripe_subscription_id: subscriptionId,
-      cancel_at_period_end: false,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("user_id", userId);
-
-  if (error) {
-    throw new Error(`Failed to cancel subscription: ${error.message}`);
-  }
-  console.log("Subscription cancelled");
+  await upsertSubscription(supabase, userId, event, {
+    plan_id: "free",
+    status: "canceled",
+    stripe_customer_id: customerId,
+    stripe_subscription_id: subscriptionId,
+    current_period_start: subscription.current_period_start
+      ? new Date(subscription.current_period_start * 1000).toISOString()
+      : null,
+    current_period_end: subscription.current_period_end
+      ? new Date(subscription.current_period_end * 1000).toISOString()
+      : null,
+    cancel_at_period_end: false,
+  });
 }
 
 async function handlePaymentFailed(
   supabase: ReturnType<typeof createClient>,
   invoice: any,
+  event: StripeEventCursor,
 ): Promise<void> {
-  const subscriptionId = invoice.subscription;
-  const customerId = invoice.customer;
-
+  const subscriptionId = typeof invoice.subscription === "string"
+    ? invoice.subscription
+    : invoice.subscription?.id;
   if (!subscriptionId) return; // One-time payment, not a subscription
 
-  const userId = await findUserId(supabase, {
-    stripeSubscriptionId: subscriptionId,
-    stripeCustomerId: customerId,
-  });
-
-  if (!userId) {
-    console.warn("No user found for failed payment invoice");
-    return;
-  }
-
-  console.log("Marking subscription as past_due");
-  const { error } = await supabase
-    .from("user_subscriptions")
-    .update({
-      status: "past_due",
-      updated_at: new Date().toISOString(),
-    })
-    .eq("user_id", userId);
-
-  if (error) {
-    throw new Error(`Failed to mark past_due: ${error.message}`);
-  }
-  console.log("Subscription marked past_due");
+  // The invoice snapshot can be older than the subscription. Fetch Stripe's
+  // current authoritative state, then let the event cursor serialize the write.
+  const subscription = await stripeGet(`/subscriptions/${subscriptionId}`);
+  await handleSubscriptionCreatedOrUpdated(supabase, subscription, event);
 }
 
 async function handleInvoicePaid(
   supabase: ReturnType<typeof createClient>,
   invoice: any,
+  event: StripeEventCursor,
 ): Promise<void> {
   const subscriptionId =
     typeof invoice.subscription === "string"
@@ -531,7 +529,7 @@ async function handleInvoicePaid(
   if (!subscriptionId) return;
 
   const subscription = await stripeGet(`/subscriptions/${subscriptionId}`);
-  await handleSubscriptionCreatedOrUpdated(supabase, subscription);
+  await handleSubscriptionCreatedOrUpdated(supabase, subscription, event);
 }
 
 // ─── Main Handler ───────────────────────────────────────────
@@ -581,9 +579,10 @@ Deno.serve(async (req: Request) => {
   console.log(`Processing Stripe event: ${eventType}`);
 
   try {
+    const cursor = stripeEventCursor(event);
     switch (eventType) {
       case "checkout.session.completed":
-        await handleCheckoutCompleted(supabase, event.data.object);
+        await handleCheckoutCompleted(supabase, event.data.object, cursor);
         break;
 
       case "checkout.session.expired":
@@ -592,20 +591,25 @@ Deno.serve(async (req: Request) => {
         break;
 
       case "customer.subscription.created":
-      case "customer.subscription.updated":
-        await handleSubscriptionCreatedOrUpdated(supabase, event.data.object);
+      case "customer.subscription.updated": {
+        // Snapshot events can arrive out of order. Read Stripe's current object
+        // so a delayed snapshot cannot reintroduce an already-replaced plan or
+        // status before the database cursor serializes the write.
+        const latest = await stripeGet(`/subscriptions/${event.data.object.id}`);
+        await handleSubscriptionCreatedOrUpdated(supabase, latest, cursor);
         break;
+      }
 
       case "customer.subscription.deleted":
-        await handleSubscriptionDeleted(supabase, event.data.object);
+        await handleSubscriptionDeleted(supabase, event.data.object, cursor);
         break;
 
       case "invoice.payment_failed":
-        await handlePaymentFailed(supabase, event.data.object);
+        await handlePaymentFailed(supabase, event.data.object, cursor);
         break;
 
       case "invoice.paid":
-        await handleInvoicePaid(supabase, event.data.object);
+        await handleInvoicePaid(supabase, event.data.object, cursor);
         break;
 
       default:

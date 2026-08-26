@@ -1,6 +1,11 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { createModeratedOpenRouterSSEStream } from "./openrouter-stream.ts";
+import {
+  fetchWithDeadline,
+  isOutboundRequestTimeout,
+  OutboundRequestTimeoutError,
+} from "../_shared/outbound-fetch.ts";
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -21,6 +26,10 @@ const MAX_PROMPT_CHARACTERS = 120_000;
 const MAX_SYSTEM_INSTRUCTION_CHARACTERS = 60_000;
 const MAX_OUTPUT_TOKENS = 2_048;
 const MAX_MODERATION_CHUNK_CHARACTERS = 12_000;
+const MODERATION_DEADLINE_MS = 15_000;
+const GENERATION_DEADLINE_MS = 90_000;
+const STREAM_DEADLINE_MS = 120_000;
+const TRANSCRIPTION_DEADLINE_MS = 90_000;
 
 const ALLOWED_REQUEST_TYPES = new Set([
   "openai_stt",
@@ -277,7 +286,7 @@ async function moderateOpenRouterText(
 
   let moderationResponse: Response;
   try {
-    moderationResponse = await fetch("https://api.openai.com/v1/moderations", {
+    moderationResponse = await fetchWithDeadline("https://api.openai.com/v1/moderations", {
       method: "POST",
       headers: {
         Authorization: `Bearer ${openaiApiKey}`,
@@ -287,7 +296,7 @@ async function moderateOpenRouterText(
         model: "omni-moderation-latest",
         input: moderationChunks(text),
       }),
-    });
+    }, MODERATION_DEADLINE_MS);
   } catch (error) {
     console.error("OpenRouter safety moderation request failed:", error instanceof Error ? error.name : "unknown");
     return jsonResponse({ error: "OpenRouter safety moderation is unavailable" }, 503);
@@ -365,8 +374,8 @@ function parseWavDurationSeconds(audioData: Uint8Array): number | null {
 }
 
 function tokenCountsTimeout(ms: number): Promise<TokenCounts> {
-  return new Promise((resolve) => {
-    setTimeout(() => resolve({ tokensIn: 0, tokensOut: 0 }), ms);
+  return new Promise((_resolve, reject) => {
+    setTimeout(() => reject(new OutboundRequestTimeoutError(ms)), ms);
   });
 }
 
@@ -746,14 +755,14 @@ async function extractTokensFromSSEStream(
 ): Promise<{ stream: ReadableStream<Uint8Array>; tokenCounts: Promise<TokenCounts> }> {
   const [clientStream, scanStream] = responseBody.tee();
 
-  const tokenCounts = new Promise<TokenCounts>(async (resolve) => {
+  const tokenCounts = (async (): Promise<TokenCounts> => {
     let tokensIn = 0;
     let tokensOut = 0;
-    try {
-      const reader = scanStream.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
+    const reader = scanStream.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
 
+    try {
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
@@ -780,12 +789,11 @@ async function extractTokensFromSSEStream(
           }
         }
       }
+      return { tokensIn, tokensOut };
+    } finally {
       reader.releaseLock();
-    } catch {
-      // Non-fatal: if scanning fails, fall back to zeros
     }
-    resolve({ tokensIn, tokensOut });
-  });
+  })();
 
   return { stream: clientStream, tokenCounts };
 }
@@ -834,11 +842,11 @@ async function fetchGeminiJSON(model: string, body: Record<string, unknown>): Pr
   tokenCounts: TokenCounts;
 }> {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiApiKey}`;
-  const geminiResponse = await fetch(url, {
+  const geminiResponse = await fetchWithDeadline(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
-  });
+  }, GENERATION_DEADLINE_MS);
   const data = await geminiResponse.json();
 
   return {
@@ -858,11 +866,11 @@ async function proxyGeminiStream(
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:${method}?alt=sse&key=${geminiApiKey}`;
   const body = buildGeminiRequestBody(options);
 
-  const geminiResponse = await fetch(url, {
+  const geminiResponse = await fetchWithDeadline(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
-  });
+  }, STREAM_DEADLINE_MS);
 
   if (!geminiResponse.body) {
     throw new Error("Gemini returned empty response body");
@@ -927,11 +935,11 @@ async function fetchOpenRouter(model: string, options: GeminiRequestOptions): Pr
   if (!openRouterApiKey) {
     return { response: jsonResponse({ error: "OpenRouter not configured" }, 503), tokenCounts: { tokensIn: 0, tokensOut: 0 } };
   }
-  const upstream = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+  const upstream = await fetchWithDeadline("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
     headers: { "Authorization": `Bearer ${openRouterApiKey}`, "Content-Type": "application/json" },
     body: JSON.stringify(openRouterRequestBody(model, options, false)),
-  });
+  }, GENERATION_DEADLINE_MS);
   const data = await upstream.json();
   if (upstream.ok) {
     const safetyError = await moderateOpenRouterText(openRouterResponseText(data), 502);
@@ -956,11 +964,11 @@ async function proxyOpenRouterStream(model: string, options: GeminiRequestOption
   if (!openRouterApiKey) {
     return { response: jsonResponse({ error: "OpenRouter not configured" }, 503), tokenCounts: Promise.resolve({ tokensIn: 0, tokensOut: 0 }) };
   }
-  const upstream = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+  const upstream = await fetchWithDeadline("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
     headers: { "Authorization": `Bearer ${openRouterApiKey}`, "Content-Type": "application/json" },
     body: JSON.stringify(openRouterRequestBody(model, options, true)),
-  });
+  }, STREAM_DEADLINE_MS);
   if (!upstream.ok) {
     return {
       response: jsonResponse({ error: "OpenRouter request failed" }, upstream.status),
@@ -1046,11 +1054,11 @@ async function proxyOpenAIVision(
   };
   if (options.systemInstruction) payload.instructions = options.systemInstruction;
 
-  const upstream = await fetch("https://api.openai.com/v1/responses", {
+  const upstream = await fetchWithDeadline("https://api.openai.com/v1/responses", {
     method: "POST",
     headers: { Authorization: `Bearer ${openaiApiKey}`, "Content-Type": "application/json" },
     body: JSON.stringify(payload),
-  });
+  }, GENERATION_DEADLINE_MS);
   const data = await upstream.json();
   const text = openAIResponseText(data);
   const compatible: Record<string, unknown> = {
@@ -1084,11 +1092,11 @@ async function proxyOpenAISTT(audioData: Uint8Array, model: string): Promise<Res
   formData.append("model", model || "gpt-4o-mini-transcribe");
   formData.append("response_format", "text");
 
-  const response = await fetch("https://api.openai.com/v1/audio/transcriptions", {
+  const response = await fetchWithDeadline("https://api.openai.com/v1/audio/transcriptions", {
     method: "POST",
     headers: { Authorization: `Bearer ${openaiApiKey}` },
     body: formData,
-  });
+  }, TRANSCRIPTION_DEADLINE_MS);
 
   const text = await response.text();
   return new Response(JSON.stringify({ text }), {
@@ -1127,14 +1135,14 @@ async function proxyOpenRouterSTT(
     payload.language = language.slice(0, 2).toLowerCase();
   }
 
-  const upstream = await fetch("https://openrouter.ai/api/v1/audio/transcriptions", {
+  const upstream = await fetchWithDeadline("https://openrouter.ai/api/v1/audio/transcriptions", {
     method: "POST",
     headers: {
       Authorization: `Bearer ${openRouterApiKey}`,
       "Content-Type": "application/json",
     },
     body: JSON.stringify(payload),
-  });
+  }, TRANSCRIPTION_DEADLINE_MS);
   const body = await upstream.text();
   return new Response(body, {
     status: upstream.status,
@@ -1451,9 +1459,25 @@ Deno.serve(async (req: Request) => {
     // For streaming: wait for token counts to resolve, then log.
     // For non-streaming: counts are already available synchronously.
     const doLog = async () => {
-      const counts = tokenCountsPromise
-        ? await Promise.race([tokenCountsPromise, tokenCountsTimeout(30_000)])
-        : finalTokenCounts;
+      let counts: TokenCounts;
+      try {
+        counts = tokenCountsPromise
+          ? await Promise.race([
+            tokenCountsPromise,
+            tokenCountsTimeout(STREAM_DEADLINE_MS + 5_000),
+          ])
+          : finalTokenCounts;
+      } catch (error) {
+        if (reservation) {
+          await refundReservedCredits(supabase, user.id, reservedCreditsCost);
+          reservation = null;
+        }
+        recordHealth(
+          "error",
+          isOutboundRequestTimeout(error) ? "PROVIDER_TIMEOUT" : "PROVIDER_STREAM_FAILED",
+        );
+        throw error;
+      }
 
       let actualCreditsCost = reservedCreditsCost;
       if (!STT_REQUEST_TYPES.has(requestType) && (counts.tokensIn > 0 || counts.tokensOut > 0)) {
@@ -1485,13 +1509,22 @@ Deno.serve(async (req: Request) => {
     if (budget.shedBackground) annotated.headers.set("x-shed-background", "1");
     return annotated;
   } catch (err) {
-    recordHealth("error", err instanceof Error ? err.name : "PROXY_ERROR");
+    recordHealth(
+      "error",
+      isOutboundRequestTimeout(err)
+        ? "PROVIDER_TIMEOUT"
+        : err instanceof Error ? err.name : "PROXY_ERROR",
+    );
     if (reservation) {
       await refundReservedCredits(supabase, user.id, reservedCreditsCost);
     }
     console.error("Proxy error:", err);
-    return new Response(JSON.stringify({ error: "AI service unavailable" }), {
-      status: 502,
+    return new Response(JSON.stringify({
+      error: isOutboundRequestTimeout(err)
+        ? "AI provider timed out"
+        : "AI service unavailable",
+    }), {
+      status: isOutboundRequestTimeout(err) ? 504 : 502,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }

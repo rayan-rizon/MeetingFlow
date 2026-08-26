@@ -1,11 +1,16 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import {
+  fetchWithDeadline,
+  isOutboundRequestTimeout,
+} from "../_shared/outbound-fetch.ts";
 
 // ─── Environment ────────────────────────────────────────────
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const stripeSecretKey = Deno.env.get("STRIPE_SECRET_KEY")!;
 const stripeApiVersion = Deno.env.get("STRIPE_API_VERSION") || "2026-02-25.clover";
+const STRIPE_API_DEADLINE_MS = 15_000;
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -20,7 +25,7 @@ async function stripePost(
   idempotencyKey?: string,
 ): Promise<any> {
   const body = new URLSearchParams(params);
-  const res = await fetch(`https://api.stripe.com/v1${path}`, {
+  const res = await fetchWithDeadline(`https://api.stripe.com/v1${path}`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${stripeSecretKey}`,
@@ -29,7 +34,7 @@ async function stripePost(
       ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
     },
     body: body.toString(),
-  });
+  }, STRIPE_API_DEADLINE_MS);
   const data = await res.json();
   if (!res.ok) {
     throw new Error(
@@ -40,12 +45,12 @@ async function stripePost(
 }
 
 async function stripeGet(path: string): Promise<any> {
-  const res = await fetch(`https://api.stripe.com/v1${path}`, {
+  const res = await fetchWithDeadline(`https://api.stripe.com/v1${path}`, {
     headers: {
       Authorization: `Bearer ${stripeSecretKey}`,
       "Stripe-Version": stripeApiVersion,
     },
-  });
+  }, STRIPE_API_DEADLINE_MS);
   const data = await res.json();
   if (!res.ok) {
     throw new Error(
@@ -622,7 +627,7 @@ Deno.serve(async (req: Request) => {
         error: "Checkout creation failed",
       }),
       {
-        status: 500,
+        status: isOutboundRequestTimeout(err) ? 504 : 500,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       },
     );
