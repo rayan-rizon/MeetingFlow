@@ -53,6 +53,7 @@ public sealed class MeetingSessionService : IDisposable
         EventBus.Shared.OnResponseToken += HandleResponseToken;
         EventBus.Shared.OnResponseComplete += HandleResponseComplete;
         EventBus.Shared.OnRetryLastResponseRequested += HandleRetryLastResponseRequested;
+        EventBus.Shared.OnIntentResponseRequested += HandleIntentResponseRequested;
         EventBus.Shared.OnSilenceSuggestionsRequested += HandleSilenceSuggestionsRequested;
         EventBus.Shared.OnError += HandleError;
         EventBus.Shared.OnSessionEvent += HandleSessionEvent;
@@ -103,6 +104,7 @@ public sealed class MeetingSessionService : IDisposable
                 _networkMonitor.CheckConnectivity();
                 _responseManager.BeginSession();
                 await _speechPipeline.StartAsync(enableSystemAudio || AppPreferences.Shared.EnableSystemAudio);
+                MicrophoneMuteMonitor.Shared.Start(Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread());
                 EventBus.Shared.PublishSessionEvent(new SessionEvent(SessionEventType.Started));
             }
             catch (Exception ex)
@@ -127,6 +129,7 @@ public sealed class MeetingSessionService : IDisposable
         }
 
         await _speechPipeline.StopAsync().ConfigureAwait(false);
+        MicrophoneMuteMonitor.Shared.Stop();
         EventBus.Shared.PublishSessionEvent(new SessionEvent(SessionEventType.Stopped));
 
         // macOS parity: stopping the meeting generates the post-meeting report and
@@ -152,11 +155,13 @@ public sealed class MeetingSessionService : IDisposable
         EventBus.Shared.OnResponseToken -= HandleResponseToken;
         EventBus.Shared.OnResponseComplete -= HandleResponseComplete;
         EventBus.Shared.OnRetryLastResponseRequested -= HandleRetryLastResponseRequested;
+        EventBus.Shared.OnIntentResponseRequested -= HandleIntentResponseRequested;
         EventBus.Shared.OnSilenceSuggestionsRequested -= HandleSilenceSuggestionsRequested;
         EventBus.Shared.OnError -= HandleError;
         EventBus.Shared.OnSessionEvent -= HandleSessionEvent;
 
         _speechPipeline.Dispose();
+        MicrophoneMuteMonitor.Shared.Stop();
         _responseManager.Dispose();
         _whisper.Dispose();
         _lifecycleLock.Dispose();
@@ -189,6 +194,11 @@ public sealed class MeetingSessionService : IDisposable
     private void HandleRetryLastResponseRequested()
     {
         _responseManager.RetryLastFailedResponse();
+    }
+
+    private void HandleIntentResponseRequested(string intent)
+    {
+        _responseManager.GenerateIntentResponse(intent);
     }
 
     private void HandleSilenceSuggestionsRequested()

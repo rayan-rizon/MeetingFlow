@@ -819,6 +819,32 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Spacing="2">
+                                    <TextBlock Text="Glance Mode" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
+                                    <TextBlock Text="Show short answer bullets for quick reading." FontSize="11" Foreground="{StaticResource TextMuted}"/>
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.GlanceMode, Mode=TwoWay}"
+                                              OnContent="" OffContent="" MinWidth="0"/>
+                            </Grid>
+
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Spacing="2">
+                                    <TextBlock Text="Answer-ready Chime" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
+                                    <TextBlock Text="Play a subtle sound when a collapsed answer is ready." FontSize="11" Foreground="{StaticResource TextMuted}"/>
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.AnswerReadyChime, Mode=TwoWay}"
+                                              OnContent="" OffContent="" MinWidth="0"/>
+                            </Grid>
+
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Spacing="2">
                                     <TextBlock Text="Process Disguise" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
                                     <TextBlock Text="Renames app in Task Manager. Effect on next launch." FontSize="11" Foreground="{StaticResource TextMuted}"/>
                                 </StackPanel>
@@ -1281,6 +1307,51 @@
                                     </DataTemplate>
                                 </ItemsRepeater.ItemTemplate>
                             </ItemsRepeater>
+                        </StackPanel>
+                    </controls:ModernSettingsSection>
+
+                    <!-- Credit packs — macOS SubscriptionView parity. These are
+                         non-expiring top-ups and use the same server-backed pack
+                         catalogue and create-checkout pack_id contract. -->
+                    <controls:ModernSettingsSection Title="Credit Packs" IconGlyph="">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="{x:Bind ViewModel.PackCreditsAvailableText, Mode=OneWay}"
+                                       FontSize="12"
+                                       Foreground="{StaticResource TextSecondary}"/>
+                            <ItemsRepeater ItemsSource="{x:Bind ViewModel.CreditPacks, Mode=OneWay}">
+                                <ItemsRepeater.Layout>
+                                    <UniformGridLayout MaximumRowsOrColumns="3" MinItemWidth="150" MinItemHeight="150" Orientation="Horizontal"/>
+                                </ItemsRepeater.Layout>
+                                <ItemsRepeater.ItemTemplate>
+                                    <DataTemplate x:DataType="services:CreditPackRow">
+                                        <Border Background="#14FFFFFF" CornerRadius="10" Padding="12"
+                                                BorderBrush="#263B82F6" BorderThickness="1">
+                                            <StackPanel Spacing="6">
+                                                <TextBlock Text="{x:Bind Name}" FontSize="14" FontWeight="SemiBold"
+                                                           Foreground="{StaticResource TextPrimary}"/>
+                                                <TextBlock Text="{x:Bind Credits, StringFormat='{}{0} credits'}"
+                                                           FontSize="12" Foreground="{StaticResource AccentBlue}"/>
+                                                <TextBlock Text="{x:Bind PriceUsdText}"
+                                                           FontSize="12" Foreground="{StaticResource TextPrimary}"/>
+                                                <TextBlock Text="{x:Bind PriceBdtText}"
+                                                           FontSize="11" Foreground="{StaticResource TextMuted}"/>
+                                                <TextBlock Text="One-time purchase"
+                                                           FontSize="10" Foreground="{StaticResource TextMuted}"/>
+                                                <Button Content="Buy pack"
+                                                        Command="{Binding ViewModel.BuyCreditPackCommand, ElementName=SettingsWindowRoot}"
+                                                        CommandParameter="{x:Bind Id}"
+                                                        IsEnabled="{Binding ViewModel.CreditPackPurchaseAvailable, ElementName=SettingsWindowRoot}"
+                                                        Padding="8,6"
+                                                        AutomationProperties.Name="Buy credit pack"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsRepeater.ItemTemplate>
+                            </ItemsRepeater>
+                            <TextBlock Text="Local BDT credit-pack payments are not connected yet."
+                                       Visibility="{x:Bind ViewModel.IsBangladeshiCreditPackNoticeVisible, Mode=OneWay}"
+                                       FontSize="11" Foreground="{StaticResource TextMuted}"
+                                       TextWrapping="Wrap"/>
                         </StackPanel>
                     </controls:ModernSettingsSection>
 

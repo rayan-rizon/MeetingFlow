@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
@@ -25,6 +26,12 @@ public enum CodeProblemType
 public sealed class CodeAnalysisResult
 {
     public bool ContainsCode { get; init; }
+    public string ScreenKind { get; init; } = string.Empty;
+    public string Headline { get; init; } = string.Empty;
+    public IReadOnlyList<string> KeyPoints { get; init; } = Array.Empty<string>();
+    public string Ask { get; init; } = string.Empty;
+    public string WatchOut { get; init; } = string.Empty;
+    public bool WarrantsSolutionCall { get; init; }
     public string Language { get; init; } = string.Empty;
     public CodeProblemType ProblemType { get; init; } = CodeProblemType.Unknown;
     public string ProblemStatement { get; init; } = string.Empty;
@@ -68,9 +75,10 @@ public sealed class CodeAnalysisService
     /// </summary>
     public async Task<CodeAnalysisResult> AnalyzeScreenshotAsync(string imageBase64, CancellationToken ct = default)
     {
-        // Prompt and parsing live in the shared Rust core (code_analysis.rs) —
-        // identical to macOS (true/false + sql/debugging taxonomy).
-        var prompt = uniffi.meeting_flow_core.MeetingFlowCoreMethods.BuildCodeAnalysisPrompt();
+        // The unified screen-insight contract is shared with macOS. It covers
+        // code, documents, slides, data, diagnostics, and design surfaces; a
+        // solution call is made only when the parsed result warrants it.
+        var prompt = uniffi.meeting_flow_core.MeetingFlowCoreMethods.BuildScreenInsightPrompt();
 
         try
         {
@@ -173,16 +181,25 @@ public sealed class CodeAnalysisService
 
     private static CodeAnalysisResult ParseAnalysisResponse(string raw)
     {
-        var core = uniffi.meeting_flow_core.MeetingFlowCoreMethods.ParseCodeAnalysisResponse(raw);
+        var core = uniffi.meeting_flow_core.MeetingFlowCoreMethods.ParseScreenInsightResponse(raw);
+        var code = core.@code;
         return new CodeAnalysisResult
         {
-            ContainsCode = core.containsCode,
-            Language = core.language,
-            ProblemType = ToAppProblemType(core.problemType),
-            ProblemStatement = core.problemStatement,
-            ExtractedCode = core.extractedCode,
-            Constraints = core.constraints,
-            ScreenContext = core.screenContext
+            ContainsCode = code.containsCode,
+            ScreenKind = core.@kind.ToString(),
+            Headline = core.@headline,
+            KeyPoints = core.@keyPoints,
+            Ask = core.@ask,
+            WatchOut = core.@watchOut,
+            WarrantsSolutionCall = uniffi.meeting_flow_core.MeetingFlowCoreMethods.ScreenAnalysisWarrantsSolutionCall(core),
+            Language = code.language,
+            ProblemType = ToAppProblemType(code.problemType),
+            ProblemStatement = code.problemStatement,
+            ExtractedCode = code.extractedCode,
+            Constraints = code.constraints,
+            ScreenContext = string.IsNullOrWhiteSpace(core.@screenContext)
+                ? core.@headline
+                : core.@screenContext
         };
     }
 

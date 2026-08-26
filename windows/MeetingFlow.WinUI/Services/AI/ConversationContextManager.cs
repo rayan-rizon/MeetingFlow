@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
-using System.Text.RegularExpressions;
 using CoreContextManager = uniffi.meeting_flow_core.ContextManager;
 using CoreConversationTurn = uniffi.meeting_flow_core.ConversationTurn;
 using CoreSpeakerLabel = uniffi.meeting_flow_core.SpeakerLabel;
@@ -1064,10 +1063,14 @@ public sealed class ConversationContextManager
         {
             var (facts, lines) = SplitSummary(_historicalSummary);
 
-            // Figures, dates and names are what a recall question asks about
-            // once the sentence containing them is gone. Extractive regex pass,
-            // so keeping them costs no model call.
-            facts = CapFacts(MergeUnique(facts, FactsFromText(oldest.Text)), AppConfig.HistorySummaryMaxFacts);
+            // Figures, dates, names and terms are what a recall question asks
+            // about once the sentence containing them is gone. Use the shared
+            // Rust extractor so macOS and Windows retain the same facts.
+            var extractedFacts = uniffi.meeting_flow_core.MeetingFlowCoreMethods
+                .ExtractLiveFacts(oldest.Text, (uint)AppConfig.HistorySummaryMaxFacts)
+                .Select(fact => fact.text)
+                .ToList();
+            facts = CapFacts(MergeUnique(facts, extractedFacts), AppConfig.HistorySummaryMaxFacts);
 
             if (oldest.Speaker == "interviewer")
             {
@@ -1114,26 +1117,6 @@ public sealed class ConversationContextManager
         parts.AddRange(lines);
         return string.Join("\n", parts);
     }
-
-    /// Recall-worthy items — money, percentages, durations, dates, versions.
-    ///
-    /// TODO: replace with CoreMethods.ExtractLiveFacts once the C# bindings are
-    /// regenerated (windows/scripts/sync-rust-core.ps1). The checked-in bindings
-    /// predate live_facts.rs, so the core function is not callable from here yet;
-    /// this is a deliberately narrower stand-in, not a second source of truth.
-    private static readonly Regex FactPattern = new(
-        @"(?i)[$£€]\s?\d[\d,]*(?:\.\d+)?\s*(?:million|billion|thousand|bn|k|m|b)?" +
-        @"|\d+(?:\.\d+)?\s?%" +
-        @"|\b\d+(?:\.\d+)?\s?(?:ms|seconds?|minutes?|hours?|days?|weeks?|months?|years?)\b" +
-        @"|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\s+\d{1,2}(?:st|nd|rd|th)?\b",
-        RegexOptions.Compiled);
-
-    private static List<string> FactsFromText(string text) =>
-        FactPattern.Matches(text)
-            .Select(match => match.Value.Trim())
-            .Where(value => value.Length > 0)
-            .Take(AppConfig.HistorySummaryMaxFacts)
-            .ToList();
 
     private static List<string> MergeUnique(List<string> existing, List<string> incoming)
     {

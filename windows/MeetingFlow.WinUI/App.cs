@@ -221,6 +221,8 @@ public sealed partial class App : Application
     {
         try
         {
+            if (!await ShowInterviewPreflightAsync())
+                return;
             await EnsureSession().StartSessionAsync(AppPreferences.Shared.EnableSystemAudio);
         }
         catch (Exception ex)
@@ -229,6 +231,42 @@ public sealed partial class App : Application
             EventBus.Shared.PublishSessionEvent(new SessionEvent(SessionEventType.Stopped));
         }
     }
+
+    private async Task<bool> ShowInterviewPreflightAsync()
+    {
+        var root = _overlayWindow?.Content as FrameworkElement;
+        if (root?.XamlRoot is null) return true;
+
+        var snapshot = InterviewPreflightService.Current();
+        var content = new StackPanel { Spacing = 8 };
+        foreach (var check in snapshot.Checks)
+        {
+            content.Children.Add(new TextBlock
+            {
+                Text = $"{StateGlyph(check.State)}  {check.Title}: {check.Detail}",
+                TextWrapping = TextWrapping.Wrap,
+                FontSize = 12,
+            });
+        }
+
+        var dialog = new ContentDialog
+        {
+            Title = snapshot.StatusLabel,
+            Content = content,
+            PrimaryButtonText = "Start interview",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = root.XamlRoot,
+        };
+        return await dialog.ShowAsync() == ContentDialogResult.Primary;
+    }
+
+    private static string StateGlyph(InterviewPreflightState state) => state switch
+    {
+        InterviewPreflightState.Ready => "✓",
+        InterviewPreflightState.Limited => "–",
+        _ => "!",
+    };
 
     private async Task StopMeetingAsync()
     {
@@ -598,7 +636,19 @@ public sealed partial class App : Application
             || uri.Host.Equals("billing", StringComparison.OrdinalIgnoreCase))
         {
             AppLogger.Core.Info("URL activation: opening subscription settings");
-            _dispatcherQueue?.TryEnqueue(() => ShowSettingsWindow(tabIndex: 6));
+            _dispatcherQueue?.TryEnqueue(async () =>
+            {
+                try
+                {
+                    await SubscriptionService.Shared.SyncSubscriptionAsync();
+                    await SubscriptionService.Shared.RefreshAsync();
+                }
+                catch (Exception ex)
+                {
+                    AppLogger.Net.Warning($"Post-checkout subscription sync failed: {ex.Message}");
+                }
+                ShowSettingsWindow(tabIndex: 6);
+            });
             return;
         }
 

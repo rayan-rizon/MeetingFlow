@@ -13,7 +13,7 @@ public class BoolToPlayStopConverter : IValueConverter
         => value is true ? "⏹" : "▶";
 
     public object ConvertBack(object value, Type targetType, object parameter, string language)
-        => throw new NotImplementedException();
+        => Microsoft.UI.Xaml.DependencyProperty.UnsetValue;
 }
 
 /// <summary>Converts non-empty string → Visible, empty/null → Collapsed.</summary>
@@ -25,7 +25,7 @@ public class StringToVisibilityConverter : IValueConverter
             : Microsoft.UI.Xaml.Visibility.Visible;
 
     public object ConvertBack(object value, Type targetType, object parameter, string language)
-        => throw new NotImplementedException();
+        => Microsoft.UI.Xaml.DependencyProperty.UnsetValue;
 }
 
 /// <summary>Converts bool → Visibility (true=Visible, false=Collapsed).</summary>
@@ -37,7 +37,7 @@ public class BoolToVisibilityConverter : IValueConverter
             : Microsoft.UI.Xaml.Visibility.Collapsed;
 
     public object ConvertBack(object value, Type targetType, object parameter, string language)
-        => throw new NotImplementedException();
+        => Microsoft.UI.Xaml.DependencyProperty.UnsetValue;
 }
 
 /// <summary>Converts SpeechConfidenceAnalyzer.ConfidenceScoreEnum → SolidColorBrush (green/amber/red).</summary>
@@ -62,7 +62,7 @@ public class ConfidenceScoreToForegroundConverter : IValueConverter
     }
 
     public object ConvertBack(object value, Type targetType, object parameter, string language)
-        => throw new NotImplementedException();
+        => Microsoft.UI.Xaml.DependencyProperty.UnsetValue;
 }
 
 /// <summary>Converts SpeechConfidenceAnalyzer.ConfidenceScoreEnum → background brush for coach badge.</summary>
@@ -87,7 +87,7 @@ public class ConfidenceScoreToBackgroundConverter : IValueConverter
     }
 
     public object ConvertBack(object value, Type targetType, object parameter, string language)
-        => throw new NotImplementedException();
+        => Microsoft.UI.Xaml.DependencyProperty.UnsetValue;
 }
 
 /// <summary>Converts SpeechConfidenceAnalyzer.ConfidenceScoreEnum → border brush for coach badge.</summary>
@@ -112,7 +112,7 @@ public class ConfidenceScoreToBorderConverter : IValueConverter
     }
 
     public object ConvertBack(object value, Type targetType, object parameter, string language)
-        => throw new NotImplementedException();
+        => Microsoft.UI.Xaml.DependencyProperty.UnsetValue;
 }
 
 /// <summary>Converts bool FocusMode → SolidColorBrush (blue when true, default when false).</summary>
@@ -125,7 +125,7 @@ public class BoolToFocusModeColorConverter : IValueConverter
         => value is true ? BlueBrush : DefaultBrush;
 
     public object ConvertBack(object value, Type targetType, object parameter, string language)
-        => throw new NotImplementedException();
+        => Microsoft.UI.Xaml.DependencyProperty.UnsetValue;
 }
 
 /// <summary>Converts (double fontSize, bool focusMode) → adjusted font size (adds 8pt when FocusMode=true).</summary>
@@ -140,5 +140,5 @@ public class FocusModeFontSizeConverter : IValueConverter
     }
 
     public object ConvertBack(object value, Type targetType, object parameter, string language)
-        => throw new NotImplementedException();
+        => Microsoft.UI.Xaml.DependencyProperty.UnsetValue;
 }

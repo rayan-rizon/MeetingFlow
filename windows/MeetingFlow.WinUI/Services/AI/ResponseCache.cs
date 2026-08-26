@@ -21,6 +21,7 @@ public sealed class ResponseCache
     public static readonly ResponseCache Shared = new();
 
     private const int WarmLimit = 100;
+    private const string ProtectedEntryPrefix = "MFDPAPI1:";
 
     private readonly ConcurrentDictionary<string, CacheEntry> _cache = new();
     private readonly object _cleanupLock = new();
@@ -293,6 +294,7 @@ public sealed class ResponseCache
 
     private void PersistEntry(CacheEntry entry)
     {
+        string? temporaryPath = null;
         try
         {
             Directory.CreateDirectory(CacheEntriesDirectory);
@@ -300,11 +302,27 @@ public sealed class ResponseCache
             {
                 WriteIndented = false
             });
-            File.WriteAllText(CacheEntryPath(entry.Key), json);
+            var protectedBytes = ProtectedData.Protect(
+                Encoding.UTF8.GetBytes(json), null, DataProtectionScope.CurrentUser);
+            var payload = ProtectedEntryPrefix + Convert.ToBase64String(protectedBytes);
+            temporaryPath = CacheEntryPath(entry.Key) + ".tmp";
+            File.WriteAllText(temporaryPath, payload, Encoding.UTF8);
+            File.Move(temporaryPath, CacheEntryPath(entry.Key), overwrite: true);
         }
         catch (Exception ex)
         {
             AppLogger.Core.Error("Failed to persist response cache entry", ex);
+        }
+        finally
+        {
+            if (temporaryPath is not null)
+            {
+                try
+                {
+                    if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
+                }
+                catch { }
+            }
         }
     }
 
@@ -342,8 +360,7 @@ public sealed class ResponseCache
         {
             try
             {
-                var json = System.IO.File.ReadAllText(file);
-                var entry = JsonSerializer.Deserialize<CacheEntry>(json);
+                var entry = ReadEntryFile(file, migratePlaintext: true);
                 if (entry == null) continue;
 
                 if ((DateTime.UtcNow - entry.CreatedAt).TotalSeconds > AppConfig.CacheExpirySeconds)
@@ -381,13 +398,41 @@ public sealed class ResponseCache
             var path = CacheEntryPath(key);
             if (!File.Exists(path)) return null;
 
-            var json = File.ReadAllText(path);
-            return JsonSerializer.Deserialize<CacheEntry>(json);
+            return ReadEntryFile(path, migratePlaintext: true);
         }
         catch
         {
             return null;
         }
+    }
+
+    private static CacheEntry? ReadEntryFile(string path, bool migratePlaintext)
+    {
+        var payload = File.ReadAllText(path, Encoding.UTF8);
+        if (payload.StartsWith(ProtectedEntryPrefix, StringComparison.Ordinal))
+        {
+            var protectedBytes = Convert.FromBase64String(payload[ProtectedEntryPrefix.Length..]);
+            var plaintext = ProtectedData.Unprotect(protectedBytes, null, DataProtectionScope.CurrentUser);
+            return JsonSerializer.Deserialize<CacheEntry>(Encoding.UTF8.GetString(plaintext));
+        }
+
+        var legacyEntry = JsonSerializer.Deserialize<CacheEntry>(payload);
+        if (legacyEntry is not null && migratePlaintext)
+            PersistMigratedEntry(path, legacyEntry);
+        return legacyEntry;
+    }
+
+    private static void PersistMigratedEntry(string path, CacheEntry entry)
+    {
+        try
+        {
+            var json = JsonSerializer.Serialize(entry);
+            var protectedBytes = ProtectedData.Protect(
+                Encoding.UTF8.GetBytes(json), null, DataProtectionScope.CurrentUser);
+            File.WriteAllText(path,
+                ProtectedEntryPrefix + Convert.ToBase64String(protectedBytes), Encoding.UTF8);
+        }
+        catch { }
     }
 
     private void LoadLegacyCacheIfPresent()

@@ -31,6 +31,12 @@ public sealed class SubscriptionService : INotifyPropertyChanged
         "gemini-2.5-pro",
         "gemini-2.5-flash-lite"
     ];
+    private static readonly List<CreditPackRow> FallbackCreditPacks =
+    [
+        new("boost", "Boost", 400, 120, 499, 19900, null, null, 10),
+        new("plus", "Plus", 1000, 300, 999, 39900, null, null, 20),
+        new("power", "Power", 2400, 650, 1999, 69900, null, null, 30),
+    ];
 
     // ── Dispatcher ────────────────────────────────────────
     private DispatcherQueue? _dispatcherQueue;
@@ -49,9 +55,15 @@ public sealed class SubscriptionService : INotifyPropertyChanged
     private UserSubscriptionRow? _subscription;
     private UsageSummaryRow? _usageSummary;
     private List<PlanRow> _allPlans = new();
+    private List<CreditPackRow> _creditPacks = new();
+    private double _packCreditsAvailable;
     private bool _isLoading;
     private bool _hasLoadedInitialData;
     private double _pendingLocalMinutes;
+    private readonly object _featureCooldownLock = new();
+    private DateTime _lastScreenCaptureAtUtc = DateTime.MinValue;
+    private DateTime _lastRegenerationAtUtc = DateTime.MinValue;
+    private DateTime _lastIntentAtUtc = DateTime.MinValue;
 
     public PlanRow? CurrentPlan
     {
@@ -77,6 +89,18 @@ public sealed class SubscriptionService : INotifyPropertyChanged
         private set { _allPlans = value; OnPropertyChanged(); }
     }
 
+    public List<CreditPackRow> CreditPacks
+    {
+        get => _creditPacks;
+        private set { _creditPacks = value; OnPropertyChanged(); }
+    }
+
+    public double PackCreditsAvailable
+    {
+        get => _packCreditsAvailable;
+        private set { _packCreditsAvailable = value; OnPropertyChanged(); }
+    }
+
     public bool IsLoading
     {
         get => _isLoading;
@@ -91,6 +115,7 @@ public sealed class SubscriptionService : INotifyPropertyChanged
 
     /// <summary>Optimistic local estimate of minutes consumed before server confirmation.</summary>
     public double PendingLocalMinutes => _pendingLocalMinutes;
+    public double PendingLocalCredits => _pendingLocalMinutes;
 
     // ── Computed ──────────────────────────────────────────
     public string PlanId => Subscription?.PlanId ?? "free";
@@ -110,13 +135,28 @@ public sealed class SubscriptionService : INotifyPropertyChanged
 
     public double MinutesUsed => UsageSummary?.TotalMinutes ?? 0;
     public int MinutesLimit => CurrentPlan?.UsageLimitMinutes ?? 20;
+    public double CreditsUsed => UsageSummary?.TotalCredits > 0
+        ? UsageSummary.TotalCredits
+        : MinutesUsed;
+    public int CreditLimit
+    {
+        get
+        {
+            if (CurrentPlan is { } plan)
+                return IsBangladeshi ? plan.CreditLimitBdt ?? plan.CreditLimit : plan.CreditLimit;
+            return 200;
+        }
+    }
+    public string VisionTier => CurrentPlan?.VisionTier ?? "none";
+    public bool CanUseVision => !string.Equals(VisionTier, "none", StringComparison.OrdinalIgnoreCase);
 
     public double UsagePercent
     {
         get
         {
-            if (MinutesLimit <= 0) return 0;
-            return Math.Min(1.0, MinutesUsed / MinutesLimit);
+            if (CreditLimit < 0) return 0;
+            if (CreditLimit == 0) return 1;
+            return Math.Min(1.0, (CreditsUsed + PendingLocalCredits) / CreditLimit);
         }
     }
 
@@ -140,12 +180,39 @@ public sealed class SubscriptionService : INotifyPropertyChanged
                 return false;
             }
 
-            if (CurrentPlan.UsageLimitMinutes < 0)
+            if (CreditLimit < 0)
             {
                 return true;
             }
 
-            return (UsageSummary.TotalMinutes + _pendingLocalMinutes) < CurrentPlan.UsageLimitMinutes;
+            return (CreditsUsed + PendingLocalCredits) < CreditLimit || PackCreditsAvailable > 0;
+        }
+    }
+
+    // macOS uses plan-indexed cooldown arrays to prevent accidental duplicate
+    // calls. Keep the same policy on Windows; the native UI only owns the
+    // capture mechanics, while this service owns entitlement timing.
+    public bool TryBeginScreenCapture() => TryBeginFeature(ref _lastScreenCaptureAtUtc, AppConfig.ScreenCaptureCooldowns);
+    public bool TryBeginRegeneration() => TryBeginFeature(ref _lastRegenerationAtUtc, AppConfig.RegenerationCooldowns);
+    public bool TryBeginIntentClassification() => TryBeginFeature(ref _lastIntentAtUtc, AppConfig.IntentCooldowns);
+
+    private bool TryBeginFeature(ref DateTime lastStartedAtUtc, IReadOnlyList<double> cooldowns)
+    {
+        var rank = PlanId switch
+        {
+            "starter" => 1,
+            "pro" => 2,
+            "premium" or "unlimited" => 3,
+            _ => 0
+        };
+        var cooldown = cooldowns[Math.Min(rank, cooldowns.Count - 1)];
+        lock (_featureCooldownLock)
+        {
+            var now = DateTime.UtcNow;
+            if ((now - lastStartedAtUtc).TotalSeconds < cooldown)
+                return false;
+            lastStartedAtUtc = now;
+            return true;
         }
     }
 
@@ -237,27 +304,74 @@ public sealed class SubscriptionService : INotifyPropertyChanged
         Subscription = null;
         UsageSummary = null;
         AllPlans = new List<PlanRow>();
+        CreditPacks = new List<CreditPackRow>();
+        PackCreditsAvailable = 0;
         IsLoading = false;
         HasLoadedInitialData = false;
         IsUsingCachedData = false;
         System.Threading.Interlocked.Exchange(ref _pendingLocalMinutes, 0);
+        lock (_featureCooldownLock)
+        {
+            _lastScreenCaptureAtUtc = DateTime.MinValue;
+            _lastRegenerationAtUtc = DateTime.MinValue;
+            _lastIntentAtUtc = DateTime.MinValue;
+        }
     }
 
     // ── Data Loading ──────────────────────────────────────
     public async Task RefreshAsync()
     {
-        if (!SupabaseService.Shared.IsAuthenticated) return;
         IsLoading = true;
 
         try
         {
-            AllPlans = await SupabaseService.Shared.FetchPlansAsync();
+            // Match macOS: public plan/pack catalogues load even while signed
+            // out; only the user subscription, usage, and balance need auth.
+            try
+            {
+                var fetchedPlans = await SupabaseService.Shared.FetchPlansAsync();
+                if (fetchedPlans.Count > 0) AllPlans = fetchedPlans;
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Net.Warning($"Plan catalogue fetch failed; keeping cached/fallback cards: {ex.Message}");
+            }
+
+            try
+            {
+                var fetchedPacks = await SupabaseService.Shared.FetchCreditPacksAsync();
+                CreditPacks = fetchedPacks.Count > 0
+                    ? fetchedPacks
+                    : new List<CreditPackRow>(FallbackCreditPacks);
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Net.Warning($"Credit-pack catalogue fetch failed; using fallbacks: {ex.Message}");
+                if (CreditPacks.Count == 0)
+                    CreditPacks = new List<CreditPackRow>(FallbackCreditPacks);
+            }
+
+            if (!SupabaseService.Shared.IsAuthenticated)
+            {
+                HasLoadedInitialData = true;
+                IsLoading = false;
+                return;
+            }
+
             // Billing region before anything is priced. A failure leaves the
             // last known value in place rather than guessing from the locale.
             ServerCurrency = await FetchBillingCurrencyAsync() ?? ServerCurrency;
             Subscription = await SupabaseService.Shared.FetchSubscriptionAsync();
             CurrentPlan = AllPlans.Find(p => p.Id == PlanId);
             UsageSummary = await SupabaseService.Shared.FetchUsageSummaryAsync(Subscription?.CurrentPeriodStart);
+            try
+            {
+                PackCreditsAvailable = await SupabaseService.Shared.FetchCreditPackBalanceAsync();
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Net.Warning($"Credit-pack balance fetch failed; keeping last known balance: {ex.Message}");
+            }
 
             // Reset usage warning threshold when billing period changes
             if (UsageSummary?.PeriodStart is { } newPeriod && newPeriod != _lastKnownPeriodStart)
@@ -297,6 +411,8 @@ public sealed class SubscriptionService : INotifyPropertyChanged
             var cache = new SubscriptionCacheData
             {
                 Plans = AllPlans,
+                CreditPacks = CreditPacks,
+                PackCreditsAvailable = PackCreditsAvailable,
                 Subscription = Subscription,
                 UsageSummary = UsageSummary,
                 CachedAtUnix = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
@@ -326,6 +442,8 @@ public sealed class SubscriptionService : INotifyPropertyChanged
             }
 
             if (cache.Plans?.Count > 0) AllPlans = cache.Plans;
+            if (cache.CreditPacks?.Count > 0) CreditPacks = cache.CreditPacks;
+            PackCreditsAvailable = cache.PackCreditsAvailable;
             Subscription = cache.Subscription;
             UsageSummary = cache.UsageSummary;
             CurrentPlan = AllPlans.Find(p => p.Id == PlanId);
@@ -343,12 +461,25 @@ public sealed class SubscriptionService : INotifyPropertyChanged
     private sealed class SubscriptionCacheData
     {
         public List<PlanRow>? Plans { get; set; }
+        public List<CreditPackRow>? CreditPacks { get; set; }
+        public double PackCreditsAvailable { get; set; }
         public UserSubscriptionRow? Subscription { get; set; }
         public UsageSummaryRow? UsageSummary { get; set; }
         public long CachedAtUnix { get; set; }
     }
 
     // ── Checkout ──────────────────────────────────────────
+    /// <summary>
+    /// Reconciles Stripe's post-checkout state before the billing screen opens.
+    /// The deep-link handler calls this after a successful checkout so Windows
+    /// does not show the stale pre-payment plan.
+    /// </summary>
+    public async Task SyncSubscriptionAsync()
+    {
+        if (!SupabaseService.Shared.IsAuthenticated) return;
+        await SupabaseService.Shared.CallEdgeFunctionAsync("sync-subscription", new { });
+    }
+
     public async Task<string> CreateCheckoutUrlAsync(string planId, string? promoCode = null, string billingInterval = "monthly")
     {
         var body = new Dictionary<string, object>
@@ -364,6 +495,21 @@ public sealed class SubscriptionService : INotifyPropertyChanged
             body["promo_code"] = promoCode;
 
         var result = await SupabaseService.Shared.CallEdgeFunctionAsync("create-checkout", body);
+        return result.GetProperty("url").GetString() ?? throw new SupabaseException("No checkout URL");
+    }
+
+    /// <summary>Creates a one-time checkout for a non-expiring credit pack.</summary>
+    public async Task<string> CreateCreditPackCheckoutUrlAsync(string packId)
+    {
+        if (IsBangladeshi)
+            throw new SupabaseException("Local credit-pack payments are coming soon.");
+
+        var result = await SupabaseService.Shared.CallEdgeFunctionAsync("create-checkout", new Dictionary<string, object>
+        {
+            ["pack_id"] = packId,
+            ["success_url"] = "meetingflow://subscription/success",
+            ["cancel_url"] = "meetingflow://subscription/cancel",
+        });
         return result.GetProperty("url").GetString() ?? throw new SupabaseException("No checkout URL");
     }
 

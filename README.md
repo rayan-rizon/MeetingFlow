@@ -21,9 +21,9 @@ Meeting Flow is a desktop interview-assistance application with native macOS and
 - [Development Workflow](docs/04-development-workflow.md)
 - [Release Readiness](docs/05-release-readiness.md)
 - [Testing and QA](docs/06-testing-and-qa.md)
-- [Cross-Platform Parity Ledger](PARITY.md) — which logic is shared and which is native
+- [macOS ↔ Windows parity audit](docs/2026-08-26-macos-windows-parity.md) — shared logic, native boundaries, and current host gates
 
-`docs/plans/` holds the two live decision records (pricing/STT, cross-platform parity);
+`docs/` holds the live decision records and the current cross-platform parity audit;
 `docs/archive/` holds point-in-time analyses and designs whose work has shipped.
 
 ## Repository Layout
@@ -105,4 +105,4 @@ Notes:
 
 - Authenticated AI and subscription flows depend on the configured Supabase project and network access.
 - Some runtime behavior is platform-specific even where the repo also contains shared Rust abstractions.
-- Prompt text is split across copies: the user prompt is built in Rust, the macOS system instruction in Swift. `PARITY.md` and [Testing and QA](docs/06-testing-and-qa.md) explain which copy is authoritative and how the goldens enforce it.
+- Prompt text is split across copies: the user prompt is built in Rust, the macOS system instruction in Swift. The [parity audit](docs/2026-08-26-macos-windows-parity.md) and [Testing and QA](docs/06-testing-and-qa.md) explain which copy is authoritative and how the goldens enforce it.

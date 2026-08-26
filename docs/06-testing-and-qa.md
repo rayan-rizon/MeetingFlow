@@ -51,7 +51,7 @@ swift test --filter ContextManagerGoldenTests          # 5. Swift must agree
 
 Step 3 before step 4 matters: regenerating the golden against stale bindings
 re-baselines it on the old binary and the divergence goes unnoticed. See
-`PARITY.md` for which copy of a given behaviour is authoritative.
+the [macOS ↔ Windows parity audit](2026-08-26-macos-windows-parity.md) for which copy of a given behaviour is authoritative.
 
 ## Context probes
 

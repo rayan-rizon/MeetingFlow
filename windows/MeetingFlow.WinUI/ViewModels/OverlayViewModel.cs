@@ -84,6 +84,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     private bool _isPausedForCandidate;
     private bool _isSpeakerSpeechActive;
     private bool _isGeneratingIntent;
+    private bool _isMicrophoneMuted;
     private bool _showMeetingReport;
     private MeetingReportModel? _currentMeetingReport;
 
@@ -142,6 +143,11 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         });
         DismissWarningCommand = new WinUIRelayCommand(() => WarningMessage = string.Empty);
         RequestScreenCaptureCommand = new WinUIRelayCommand(() => EventBus.Shared.PublishScreenCaptureRequested());
+        RequestIntentResponseCommand = new WinUIRelayCommand<string>(intent =>
+        {
+            if (!string.IsNullOrWhiteSpace(intent))
+                EventBus.Shared.PublishIntentResponseRequested(intent);
+        });
         SendFollowUpCommand = new WinUIRelayCommand<string>(text =>
         {
             if (!string.IsNullOrWhiteSpace(text))
@@ -190,6 +196,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         EventBus.Shared.OnNetworkStatusChanged += HandleNetworkStatusChanged;
         EventBus.Shared.OnMeetingReportReady += PresentReport;
         TranscriptItems.CollectionChanged += HandleTranscriptItemsChanged;
+        MicrophoneMuteMonitor.Shared.MuteChanged += HandleMicrophoneMuteChanged;
 
         // Re-notify dependent properties when preferences (Settings panel) change so
         // the running overlay updates LIVE — e.g. TranscriptFontSize slider, FocusMode,
@@ -563,6 +570,8 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public bool SystemAudioEnabled => AppPreferences.Shared.EnableSystemAudio;
     public bool TeleprompterEnabled => AppPreferences.Shared.TeleprompterMode;
     public bool MetronomeEnabled => AppPreferences.Shared.MetronomeEnabled;
+    public LiveAssistService LiveAssist => LiveAssistService.Shared;
+    public ScreenCaptureViewModel ScreenCapture => ScreenCaptureViewModel.Shared;
     public bool StealthEnabled => AppPreferences.Shared.StealthMode;
     public double TranscriptFontSize => AppPreferences.Shared.TranscriptFontSize;
     public double AdjustedTranscriptFontSize => TranscriptFontSize + (FocusMode ? 8.0 : 0.0);
@@ -866,6 +875,8 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
             _isExpanded = value;
             AppPreferences.Shared.OverlayExpanded = value;
+            if (value)
+                LiveAssist.MarkAnswerSeen();
 
             ExpansionChanged?.Invoke(value);
             OnPropertyChanged();
@@ -930,6 +941,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public ICommand RetryLastResponseCommand { get; private set; } = null!;
     public ICommand DismissWarningCommand { get; private set; } = null!;
     public ICommand RequestScreenCaptureCommand { get; private set; } = null!;
+    public ICommand RequestIntentResponseCommand { get; private set; } = null!;
     public ICommand SendFollowUpCommand { get; private set; } = null!;
 
     private void ToggleOverlayExpanded()
@@ -995,6 +1007,18 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     }
 
     public bool ShowConfidenceCoach => IsListening && ConfidenceScore > 0 && ConfidenceScore < 0.88;
+
+    public bool IsMicrophoneMuted
+    {
+        get => _isMicrophoneMuted;
+        private set
+        {
+            if (!SetField(ref _isMicrophoneMuted, value)) return;
+            OnPropertyChanged(nameof(ShowMicrophoneMuted));
+        }
+    }
+
+    public bool ShowMicrophoneMuted => IsListening && IsMicrophoneMuted;
 
     public string ConfidenceColor => ConfidenceScore >= 0.75 ? "#34D399" : ConfidenceScore >= 0.5 ? "#FBBF24" : "#F87171";
 
@@ -1484,6 +1508,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
                 ErrorMessage = string.Empty;
                 CanRetryLastResponse = false;
                 StartSilenceTimer();
+                IsMicrophoneMuted = MicrophoneMuteMonitor.Shared.IsMuted;
                 break;
             case SessionEventType.Stopped:
                 IsListening = false;
@@ -1494,6 +1519,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
                 SpeakerPartialTranscript = string.Empty;
                 StatusText = "Stopped";
                 StopSilenceTimer();
+                IsMicrophoneMuted = false;
                 break;
             case SessionEventType.Cleared:
                 IsLoadingFollowUps = false;
@@ -1639,6 +1665,12 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         AppPreferences.Shared.PropertyChanged -= HandlePreferencesChanged;
         SupabaseService.Shared.PropertyChanged -= HandleAuthStateChanged;
         TranscriptItems.CollectionChanged -= HandleTranscriptItemsChanged;
+        MicrophoneMuteMonitor.Shared.MuteChanged -= HandleMicrophoneMuteChanged;
+    }
+
+    private void HandleMicrophoneMuteChanged(bool muted)
+    {
+        IsMicrophoneMuted = muted;
     }
 }
 

@@ -6,6 +6,8 @@ namespace MeetingFlow.WinUI.Services;
 /// </summary>
 public static class AppConfig
 {
+    public const double TeleprompterScrollSpeed = 18.0;
+
     // Audio
     public const int AudioSampleRate = 16_000;
     public const double AudioChunkDuration = 0.3;
@@ -133,6 +135,12 @@ public static class AppConfig
 
     // Teleprompter
     public const double TeleprompterScrollSpeed = 18.0;
+
+    // Plan-indexed feature cooldowns (free, starter, pro, premium/unlimited).
+    // Keep these aligned with macOS AppConfig cooldown arrays.
+    public static readonly double[] ScreenCaptureCooldowns = [0.0, 2.0, 1.0, 0.75];
+    public static readonly double[] RegenerationCooldowns = [2.0, 1.5, 1.0, 0.75];
+    public static readonly double[] IntentCooldowns = [1.5, 1.0, 0.75, 0.5];
 
     // Identifiers
     public const string AppName = "Meeting Flow";

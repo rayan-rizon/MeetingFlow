@@ -1,6 +1,10 @@
 using Xunit;
+using System.Net.Http;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Data;
 
 using MeetingFlow.WinUI.Models;
+using MeetingFlow.WinUI.Converters;
 using WpfServices = MeetingFlow.WinUI.Services;
 using WinUiServices = MeetingFlow.WinUI.Services;
 
@@ -8,6 +12,60 @@ namespace MeetingFlow.Tests;
 
 public sealed class WinUiParityTests
 {
+    [Fact]
+    public void ConverterReversePaths_ReturnUnsetValueInsteadOfThrowing()
+    {
+        IValueConverter[] converters =
+        [
+            new BoolToPlayStopConverter(),
+            new StringToVisibilityConverter(),
+            new BoolToVisibilityConverter(),
+            new ConfidenceScoreToForegroundConverter(),
+            new ConfidenceScoreToBackgroundConverter(),
+            new ConfidenceScoreToBorderConverter(),
+            new BoolToFocusModeColorConverter(),
+            new FocusModeFontSizeConverter(),
+        ];
+
+        foreach (var converter in converters)
+        {
+            var result = converter.ConvertBack(null!, typeof(object), null!, "en-US");
+            Assert.Same(DependencyProperty.UnsetValue, result);
+        }
+    }
+
+    [Fact]
+    public void ProxyBackpressure_TracksBudgetAndBackgroundSheddingHeaders()
+    {
+        ProxyBackpressureState.Reset();
+        using var response = new HttpResponseMessage();
+        response.Headers.Add("x-budget-remaining", "12");
+        response.Headers.Add("x-shed-background", "true");
+
+        ProxyBackpressureState.Update(response.Headers);
+
+        Assert.Equal(12, ProxyBackpressureState.BudgetRemaining);
+        Assert.True(ProxyBackpressureState.ShouldShedBackground);
+
+        ProxyBackpressureState.Reset();
+        Assert.False(ProxyBackpressureState.ShouldShedBackground);
+    }
+
+    [Fact]
+    public void TranscriptDraftStabilizer_RevealsOnlyAgreedWordsAndGuardsTail()
+    {
+        var stabilizer = new TranscriptDraftStabilizer();
+
+        Assert.Equal(string.Empty, stabilizer.Ingest("Tell me about the cache"));
+        Assert.Equal(string.Empty, stabilizer.Ingest("Tell me about the cache"));
+        Assert.Equal("Tell me about the", stabilizer.Ingest("tell me about the cache"));
+
+        stabilizer.Reset();
+        Assert.Equal(string.Empty, stabilizer.Ingest("What is a cache"));
+        Assert.Equal(string.Empty, stabilizer.Ingest("What is a cache"));
+        Assert.Equal("What is a", stabilizer.Ingest("What is a cache"));
+    }
+
     [Fact]
     public void SessionSpeakerMapping_UsesReportCompatibleInterviewerRole()
     {

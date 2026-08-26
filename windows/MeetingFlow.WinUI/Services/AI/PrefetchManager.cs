@@ -55,6 +55,12 @@ public sealed class PrefetchManager
             return;
         }
 
+        if (ProxyBackpressureState.ShouldShedBackground)
+        {
+            AppLogger.Core.Debug("PrefetchManager: proxy requested background shedding, skipping");
+            return;
+        }
+
         // Cancel any in-flight prefetches from previous question
         CancelAll();
 

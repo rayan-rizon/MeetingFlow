@@ -211,10 +211,13 @@ internal sealed partial class WindowsSpeechPipeline
             if (string.IsNullOrWhiteSpace(text) ||
                 IsStalePartial(request.State, request.Generation)) return;
 
+            string stableDraft = DraftFor(request.Speaker).Ingest(text);
+            if (string.IsNullOrWhiteSpace(stableDraft)) return;
+
             string confirmed = TurnFor(request.Speaker).ConfirmedText;
             string displayText = string.IsNullOrWhiteSpace(confirmed)
-                ? text.Trim()
-                : $"{confirmed} {text.Trim()}";
+                ? stableDraft
+                : $"{confirmed} {stableDraft}";
             if (!AcceptPartial(new(displayText, request.Speaker))) return;
 
             EventBus.Shared.PublishPartialTranscription(new PartialTranscriptionEvent(
@@ -277,6 +280,9 @@ internal sealed partial class WindowsSpeechPipeline
         _lastSpeakerPartial = partial.Value;
         return true;
     }
+
+    private TranscriptDraftStabilizer DraftFor(SpeakerLabel speaker) =>
+        speaker == SpeakerLabel.Candidate ? _candidateDraft : _speakerDraft;
 
     private bool AcceptCandidatePartial(PartialText partial)
     {

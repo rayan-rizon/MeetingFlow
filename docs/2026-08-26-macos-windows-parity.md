@@ -1,0 +1,460 @@
+# macOS ↔ Windows Platform Parity Audit
+
+**Date:** 2026-08-26
+**Source of truth:** macOS app (`Sources/MeetingFlow/`, Swift/SwiftUI)
+**Target:** Windows app (`windows/MeetingFlow.WinUI/`, WinUI 3 / .NET 10)
+**Method:** Full re-verification against current code (not carried over from the 2026-08-25 audit). Every claim below was checked against the tree today via direct search of Swift, C#, XAML, Rust, and TypeScript sources.
+**Status:** authoritative parity ledger and audit. Earlier parity notes were consolidated here and removed so this is the only parity-specific Markdown file.
+
+---
+
+## 1. Executive Summary
+
+The core runtime pipeline (audio capture → dual-lane live STT → AI response generation → overlay delivery) is **at functional parity**, including the Tier-2 decision logic served by the shared Rust core. The implementation pass on 2026-08-26 closed the stale-binding, live-assist, converter, cache, cooldown, watchdog, subscription-sync, and proxy-backpressure findings locally.
+
+Windows still requires a Windows-host build and runtime pass before it can be called release-ready:
+
+1. **Screen capture** — target enumeration, multi-monitor capture, bounded JPEG encoding, 17×16 dHash dedup (Hamming threshold 4), and plan-gated capture cooldowns are implemented. Windows Graphics Capture/picker polish and host validation remain open.
+2. **Shared bindings** — all three checked-in C# copies were regenerated from the current macOS release core and now contain screen insight, glance, facts, and checklist exports. The Windows DLL must be rebuilt by `sync-rust-core.ps1` on Windows and compiled against those bindings.
+3. **Release engineering** — Windows remains unpackaged/unsigned without an updater; macOS still lacks notarization/stapling. This remains a release blocker.
+4. **Host proof** — this Mac environment has no .NET SDK or Windows runtime, so the Windows build, DLL ABI, Win32 capture, DPAPI, WinUI/XAML, audio devices, and packaging are not claimed as verified here.
+5. **Remaining product gaps** — crash reporting, accessibility breadth, packaging/update distribution, and host-only verification remain open; the source-level parity gaps found in the first pass have been closed below.
+
+**Bottom line:** the code-level parity queue is materially smaller, but Windows-host validation and distribution are still mandatory gates.
+
+### Implementation update — 2026-08-26
+
+| Area | Local implementation result | Evidence boundary |
+|---|---|---|
+| Screen capture | `ScreenCaptureService` now enumerates visible windows and displays, accepts a selected target, captures secondary monitors/windows with fallback, and keeps the 1280px JPEG contract. `ScreenCaptureViewModel` exposes targets and applies capture cooldowns. | Source-level only; Win32 capture and picker behavior still need Windows-host testing. |
+| UniFFI C# bindings | Regenerated from `shared/target/release/libmeeting_flow_core.dylib`; all three copies hash to `49c365b83c3c193524961507e48898a57de3c1307d18ee5a00af4c2d6eb9ab70`. Sync script now fails if copies diverge. | macOS binding generation/hash proof; Windows DLL ABI/build proof remains open. |
+| Screen insight + live assist | Windows now calls the shared screen-insight prompt/parser and renders deterministic glance bullets, live facts, checklist/recovery guidance, answer-ready state, and optional 4-second-gated notification chime. | Source-level/binding-shape proof; live WinUI rendering, audio, and native core loading remain open. |
+| Hardening | Converter reverse paths return `UnsetValue`; response-cache disk entries use DPAPI with legacy migration; session restore has a cancellable 30-second watchdog; post-checkout calls `sync-subscription`; backpressure headers gate background work. | Source-level proof; DPAPI, network, and UI behavior require Windows-host tests. |
+
+The rest of this document is the corrected ledger. Rows marked “implemented — host open” are not release claims.
+
+---
+
+## 2. Platform Inventories
+
+### 2.1 macOS — source of truth (`Sources/MeetingFlow/`, 138 Swift files, ~45,000 LOC)
+
+| Group | Files | Lines | Notable contents |
+|---|---|---|---|
+| `Core/App` | 2 | 1,110 | `AppDelegate.swift` (1,096 L: lifecycle, Sentry init, deep links, subscription sync), `main.swift` |
+| `Core/Infrastructure` | 15 | 3,179 | `AppConfig.swift` (constants), `LocalWebServer.swift` (761 L companion), `SessionStore`, `CircuitBreaker`, `RateLimitManager`, `DeadLetterQueue`, `MemoryPressureHandler`, `NetworkMonitorService`, `PerformanceProfiler`, `LocalDataScope`, `SettingsResetUtility`, `HardwareInfo`, `EventBus`, `Logger` |
+| `Core/Models` | 5 | 1,633 | `AppModels.swift` (726 L), `ProfileManager`, `MeetingReport`, `ToggleHotkeyBinding` |
+| `Core/Security` | 1 | 155 | `KeychainService` (tokens + DB encryption key) |
+| `RustCore` | 1 | 543 | `TypeConversions.swift` (Swift↔UniFFI bridge) |
+| `Services/AI` | 13 | 4,937 | `GeminiAPIClient` (1,009 L SSE), `ConversationContextManager` (1,729 L), `AdaptiveResponsePolicy` (609 L), `LiveInterviewGuidanceService`, `LiveAnswerCoaching`, `ScreenInsight`, `CaptureSignature`, `CodeAnalysisService`, `ResumeParsingService`, `FollowUpPredictor`, `AdaptiveModelSelector`, `SystemPromptCache` |
+| `Services/Audio` | 7 | 1,499 | `AudioCaptureService` (mic), `SystemAudioCaptureService` (548 L ScreenCaptureKit), `MicrophoneMuteMonitor`, `VADProcessor`, `AnswerReadyChime`, `FloatSampleChunkBuffer`, `SystemAudioStatus` |
+| `Services/Auth` | 1 | 1,031 | `SupabaseService` (email + Google OAuth, Keychain persistence, 30 s restore watchdog) |
+| `Services/Preflight` | 1 | 256 | `InterviewPreflight` (degraded-state surfacing) |
+| `Services/Report` | 1 | 368 | `MeetingReportService` (CGPDFContext export) |
+| `Services/Response` | 22 | 5,755 | `ResponseManager` (1,997 L), `ResponseCache` (613 L encrypted SQLite), quality validator family (9 files), stream consumer/recovery, delivery normalizer, sanitizers, budgets, preview policy, `LiveAssistService` (glance/facts) |
+| `Services/STT` | 17 | 6,445 | `STTService` (2,611 L + 5 extensions), `DeepgramFluxEngine` (707 L), `WhisperEngine` + resolver, `AppleSpeechEngine`, `OpenAITranscriptionEngine` (Nova-3 batch), turn assembly, attribution/dedup |
+| `Services/ScreenCapture` | 1 | 374 | Window/screen enumeration + capture + resize/base64 + plan-gated cooldowns |
+| `Services/Subscription` | 1 | 915 | Plans, credits, checkout, portal, promo, credit packs, offline grace cache |
+| `UI/**` | 49 | ~14,700 | Overlay (1,929 L), UnifiedView, ControlBar (1,020 L), CodePanel (1,207 L), Onboarding (1,274 L), Settings 8 files incl. SubscriptionView (1,244 L), Report view (826 L), SessionHistory (858 L), CaptureTargetPicker, LiveInterviewGuidanceView, InteractionBubblesView, TranscriptDraftStabilizer, TypewriterText |
+
+**Native stack:** SwiftUI/AppKit · CoreAudio · ScreenCaptureKit · Keychain · WhisperKit · Apple Speech · Sentry-Cocoa ≥ 8.40 · SQLite.swift · CryptoKit
+
+### 2.2 Windows (`windows/`, 112 C# + 14 XAML files, ~35,500 LOC incl. bindings)
+
+| Group | Files | Notable contents |
+|---|---|---|
+| `Services/Audio` | 16 | NAudio WASAPI mic + loopback, `DeepgramFluxEngine.cs` + protocol parser, `WhisperService.cs` (Whisper.net), `VADProcessor`, `TranscriptTurnCoordinator`, `WindowsSpeechPipeline` (1,115 L + 4 partials), `OpenAITranscriptionService`, `STTServiceAdapter`, `TranscriptionEnvelope` |
+| `Services/AI` | 18 | `WindowsResponseManager` (2,055 L + Generation/Refinement/Streaming/Coaching partials), `ConversationContextManager` (1,348 L), `ResponseQualityValidator` (838 L), `ResponseCache`, `PrefetchManager`, `FollowUpPredictor`, `AdaptiveModelSelector`, `AdaptiveResponsePolicy`, `QuestionClassifier`, `LanguageDetectionService`, `MeetingTypeNormalizer`, `ResponseAnalyzer`, `SpeechConfidenceAnalyzer`, `SystemPromptCache` |
+| `Services/Infrastructure` | 12 | `SupabaseService` (754 L), `SubscriptionService` (582 L incl. DPAPI grace cache), `SessionStore`, `EventBus`, `RateLimitManager`, `CircuitBreaker`, `DeadLetterQueue`, `MemoryPressureHandler`, `PerformanceProfiler`, `NetworkMonitor`, `LocalDataScope`, `AppLogger` |
+| `Services/Platform` | 8 | `LocalWebServer` (902 L companion), `ScreenCaptureService` (target-aware Win32 capture + JPEG bounds), `WindowStealthManager` (DWM affinity), `HotkeyService` (Win32), `CredentialService` (DPAPI), `UrlSchemeRegistrar`, `WindowHelper`, `HardwareInfo` |
+| `Services/Session` | 4 | `MeetingSessionService`, `CodeAnalysisService`, `ReportPdfBuilder`, `ResumeParsingService` (PdfPig) |
+| `Services/Config` | 4 | `AppConfig.cs` (93 constants), `AppPreferences`, `ProfileManager`, `ThemePalette` |
+| `Views` | 10 | OverlayWindow (1,986 L XAML + 1,204 L code-behind), SettingsWindow (1,448 L XAML + 739 L), OnboardingWindow, AuthWindow, HotkeyRow |
+| `ViewModels` | 6 | OverlayViewModel (1,697 L), SettingsViewModel (1,049 L), AuthViewModel, MainViewModel, ScreenCaptureViewModel (336 L), WinUIRelayCommand |
+| `Controls` | 22 | CodePanelView, MeetingReportPanel, ConfidenceCoachView, StreamingResponseView, TranscriptSearchBar, SyntaxHighlightedCodeBlock, TypewriterTextBlock, InstantText, AudioLevelBars, PillButton, LiquidBackground, … |
+| `Themes` | 4 | Light/Dark/Shared XAML + ThemeManager (Mica/Acrylic) |
+| `Converters` | 2 | `ValueConverters.cs` (reverse paths return WinUI `UnsetValue`), `InverseBooleanToVisibilityConverter` |
+| `Bindings` | 1 | Generated UniFFI C# (`meeting_flow_core.cs`, 11,275 L) — regenerated locally on 2026-08-26; Windows DLL rebuild remains open |
+| `MeetingFlow.Tests` | 8 files | 85 test methods (MSTest/xUnit): AdaptivePolicyParity (5), DeepgramFluxParity (12), Integration (24), OAuthRegression (3), ResponseAndSpeech (18), TranscriptionAndReportParity (7), WinUIParity (12), WindowStealthManager (4) |
+
+**Build config:** `net10.0-windows10.0.19041.0`, `win-x64;win-arm64`, `<WindowsPackageType>None</WindowsPackageType>`, unsafe enabled, self-contained=false, WinAppSDK 1.8, NAudio 2.2.1, Whisper.net 1.9.0, H.NotifyIcon, QRCoder, PdfPig. Build guard requires `Libraries\meeting_flow_core.dll` (produced by `windows/scripts/sync-rust-core.ps1`; DLL itself is not committed). Publish/signing proof for both RIDs remains open.
+
+---
+
+## 3. Feature Parity Matrix
+
+Legend: ✅ parity · ⚠ partial/divergent · ❌ missing on Windows · ➖ n/a by design
+
+### Auth & lifecycle
+
+| # | Feature | macOS | Windows | Verdict |
+|---|---|---|---|---|
+| 1 | Email/password auth | ✅ SupabaseService | ✅ | ✅ |
+| 2 | Google OAuth browser flow | ✅ ASWebAuthenticationSession | ✅ system browser + scheme + state validation, 5-min wait guard | ✅ |
+| 3 | Session persistence | ✅ Keychain refresh token | ✅ DPAPI Credential Manager chunks | ✅ |
+| 4 | Session restore | ✅ async restore + 30 s watchdog fallback to sign-in | ✅ refresh-based recovery + cancellable 30 s watchdog | ✅ implemented; host network test open |
+| 5 | Deep links (`meetingflow://`) | ✅ checkout return, OAuth | ✅ UrlSchemeRegistrar + checkout/portal/OAuth handling | ✅ |
+| 6 | Onboarding wizard | ✅ 6 steps incl. animated demo | ✅ multi-page wizard, no animated demo step | ⚠ polish gap |
+| 7 | Interview preflight degraded states | ✅ `InterviewPreflight` + view | ✅ non-invasive start checklist for mic/audio/STT/network/AI/screen context | ✅ source parity; host dialog proof open |
+
+### Audio & STT
+
+| # | Feature | macOS | Windows | Verdict |
+|---|---|---|---|---|
+| 8 | Mic capture 16 kHz mono / 0.3 s chunks | ✅ AVAudioEngine | ✅ NAudio WASAPI | ✅ |
+| 9 | System audio loopback | ✅ ScreenCaptureKit (6 s startup grace, 4 s stall timeout) | ✅ WASAPI loopback | ✅ |
+| 10 | Mic mute monitoring (system-level) | ✅ CoreAudio mute polling; drives verbosity policy | ✅ NAudio Communications-endpoint polling; visible muted chip; positive mute only | ✅ source parity; endpoint proof open |
+| 11 | VAD state machine | ✅ Rust core | ✅ Rust core | ✅ |
+| 12 | Deepgram Flux dual-lane live STT | ✅ silence pump, suspend/resume, 1.5 s pre-roll, ×4 resume retries @ 0.3 s, 80 ms keep-alive | ✅ same model, lease renewal scheduled before relay's 110 s boundary | ✅ |
+| 13 | Local Whisper lane | ✅ WhisperKit base.en, 30 s context | ✅ Whisper.net base.en, auto-download w/ disk precheck | ✅ |
+| 14 | Apple Speech lane | ✅ streaming drafts + batch finals | ➖ platform-native equivalent not required | ➖ |
+| 15 | Nova-3 batch cloud STT | ✅ OpenRouter relay, 10 s timeout | ✅ incl. cloud-rescue gates | ✅ |
+| 16 | Turn commit timing (2.0/5.0/1.2/0.35 s) | ✅ | ✅ identical literals | ✅ |
+| 17 | Speaker attribution (1.5/4.0/0.15 s) | ✅ + system-audio active window 0.45 s/2.0 s/10 s flow timeout | ✅ same attribution windows | ✅ |
+| 18 | Cross-lane dedup + bleed suppression | ✅ text dedup 8 s@0.50; cross-speaker 8 s@0.65; sequence 0.60; short-turn 1.5 s; containment 0.55 | ✅ same thresholds | ✅ |
+| 19 | Transcript post-processing (casing/hallucination policy) | ✅ Rust core | ✅ `CoreMethods.PostProcessTranscript` + blocked-hallucination filter | ✅ |
+| 20 | Answer-ready chime | ✅ `AnswerReadyChime` (4 s min interval) | ✅ optional `LiveAssistService` notification sound with 4 s gate | ✅ implemented; host audio test open |
+| 21 | Transcript draft stabilizer (multi-hypothesis) | ✅ `TranscriptDraftStabilizer` (4-partial budget) | ✅ three-hypothesis agreement, common prefix, guarded trailing word across Nova/Flux | ✅ source parity; live STT host proof open |
+
+### AI response pipeline
+
+| # | Feature | macOS | Windows | Verdict |
+|---|---|---|---|---|
+| 22 | Gemini/OpenRouter SSE via ai-proxy | ✅ | ✅ | ✅ |
+| 23 | Model roster + fallback (deepseek-v4-flash-0731 → gemini-2.5-flash-lite) | ✅ | ✅ identical literals | ✅ |
+| 24 | Adaptive model selection (300 ms downgrade threshold) | ✅ | ✅ | ✅ |
+| 25 | Adaptive response policy bands | ✅ Rust core | ✅ Rust core | ✅ |
+| 26 | Speculative answers (12 words / Jaccard 0.85 / 40 % hit-rate / 3 warm-up) | ✅ | ✅ identical | ✅ |
+| 27 | Response cache (256 MB / 500 items / 7-day TTL) | ✅ + AES-GCM field-level value encryption (Keychain key) | ✅ limits match; DPAPI-protected per-entry disk payload with legacy migration | ✅ implemented; host DPAPI test open |
+| 28 | Stream health (first-token 6 s / abort 14 s / idle 2.8 s / repetition 0.85 per 200 chars) | ✅ | ✅ + 200 k-char ceiling | ✅ |
+| 29 | Quality validator + retry coordinator (0.5× token multiplier) | ✅ 9-axis | ✅ validator + refinement loop via core | ✅ |
+| 30 | Output sanitizer / delivery normalizer / text processor | ✅ | ✅ via WindowsResponseManager + core | ✅ |
+| 31 | Alternatives generation + cycling | ✅ | ✅ | ✅ |
+| 32 | Intent bubbles (Shorter/Add example/More technical/Stronger result/Clarify) | ✅ InteractionBubblesView + focused rewrite API | ✅ five WinUI controls call `GenerateIntentResponse` and route to the existing response pipeline | ✅ implemented; host AI smoke test open |
+| 33 | Follow-up predictor + prefetch (concurrency 3, TTL 180 s) | ✅ | ✅ | ✅ |
+| 34 | Silence coach (>30 s gate) | ✅ ConfidenceCoachView + SpeechConfidenceAnalyzer | ✅ SilenceGateContext + prolonged-silence suggestions + ConfidenceCoachView control | ✅ |
+| 35 | System prompt cache (cached-content header) | ✅ | ✅ `select_cached_content_header` consumed | ✅ |
+| 36 | ai-proxy backpressure headers (`x-budget-remaining`, `x-shed-background`) | ✅ parsed by `GeminiAPIClient`; sheds background generation while preserving interactive work | ✅ parsed into `ProxyBackpressureState`; gates speculation/prefetch | ✅ source parity; proxy contract test remains open |
+
+### Live assistance surfaces
+
+| # | Feature | macOS | Windows | Verdict |
+|---|---|---|---|---|
+| 37 | Glance bullets | ✅ `LiveAssistService` → `GlanceBulletsView` (max 5), mute-aware | ✅ `LiveAssistService` + overlay panel; shared `glance_bullets` binding regenerated | ✅ implemented; host render test open |
+| 38 | Live facts strip | ✅ `LiveFactsStrip` (max 6 facts via `extract_live_facts`) | ✅ `LiveAssistService` uses shared `extract_live_facts` (max 6) | ✅ implemented; host render test open |
+| 39 | Live interview guidance snapshots | ✅ service + coaching + dedicated view | ✅ checklist/recovery façade and overlay panel use shared functions | ✅ implemented; host render test open |
+| 40 | Metronome pacing dot (80–160 WPM) | ✅ OverlayView | ✅ dot + label in OverlayWindow.xaml:1006+, params in AppConfig.cs | ✅ *(upgraded)* |
+| 41 | Teleprompter mode (18 px/s) | ✅ | ⚠ setting toggle plus `OverlayWindow` response auto-scroll at 18 px/s; host timing/render proof remains | ⚠ source parity; host proof open |
+| 42 | Transcript timeline + search + pin filter | ✅ TranscriptPanelView + search bar | ✅ TranscriptItems + FilteredTranscriptItems + search query + pinned-only filter | ✅ |
+| 43 | Typewriter streaming render | ✅ | ✅ StreamingResponseView + TypewriterTextBlock | ✅ |
+
+### Screen capture & code context
+
+| # | Feature | macOS | Windows | Verdict |
+|---|---|---|---|---|
+| 44 | Window/screen target enumeration + picker | ✅ CGWindowList + CaptureTargetPickerView + ScreenCaptureViewModel | ⚠ Win32 visible-window/display enumeration and selected-target capture API; UI picker still needs host review | ⚠ source implemented; picker/host proof open |
+| 45 | Multi-monitor secondary screens | ✅ | ✅ `EnumDisplayMonitors` target enumeration + bounded capture | ✅ source implemented; host proof open |
+| 46 | CaptureSignature dedup (90 s, 4-component match) | ✅ | ✅ 17×16 grayscale dHash, 90 s cache, Hamming threshold 4 | ✅ source implemented; host proof open |
+| 47 | Plan-gated capture cooldowns [0, 2.0, 1.0, 0.75 s] | ✅ indexed by plan sort_order | ✅ shared plan-indexed cooldown gate in `SubscriptionService` | ✅ implemented; host timing test open |
+| 48 | Screen-insight prompt wiring | ✅ `buildScreenInsightPrompt()` + parser in analysis path | ✅ `BuildScreenInsightPrompt` + `ParseScreenInsightResponse` from regenerated binding | ✅ source implemented; Windows DLL ABI test open |
+| 49 | Code analysis + solution panel | ✅ | ✅ CodeAnalysisService.cs + SyntaxHighlightedCodeBlock | ✅ |
+
+### Reports, history, profiles, settings
+
+| # | Feature | macOS | Windows | Verdict |
+|---|---|---|---|---|
+| 50 | Meeting report + PDF export | ✅ CGPDFContext | ✅ ReportPdfBuilder | ✅ |
+| 51 | Session history store + wipe | ✅ per-user scoped index | ✅ JSON store + SessionHistoryItem UI | ✅ |
+| 52 | Multi-profile management | ✅ debounced save, per-account scope | ✅ ProfileManager.cs | ✅ |
+| 53 | Resume parsing/import | ✅ Rust parsing + file import | ✅ PdfPig extraction + Rust façade | ✅ |
+| 54 | Settings IA | ✅ 6 tabs (interview setup, audio & models, appearance, mobile sync, history & data, subscription) | ✅ 6 nav sections matching exactly | ✅ |
+| 55 | Stealth mode | ✅ `sharingType = .none` | ✅ WDA_EXCLUDEFROMCAPTURE + retries | ✅ |
+| 56 | Global hotkeys | ✅ Carbon rebindable, default Option+Space | ✅ Win32 RegisterHotKey, toggle/stop/next/prev/move actions | ✅ |
+
+### Subscription & billing
+
+| # | Feature | macOS | Windows | Verdict |
+|---|---|---|---|---|
+| 57 | Plans display + checkout + portal | ✅ | ✅ create-checkout/create-portal, currency resolved server-side | ✅ |
+| 58 | Promo codes | ✅ validate_promo_code RPC | ✅ same RPC | ✅ |
+| 59 | Credit packs purchase UI | ✅ `creditPacks` list + mini cards | ✅ server-backed pack cards, balance, and `pack_id` checkout; BDT explicitly unavailable | ✅ source parity; Windows checkout host proof open |
+| 60 | Offline grace cache | ✅ 24 h warn / 72 h degrade to free | ✅ identical 24 h / 72 h DPAPI-cached | ✅ *(confirmed)* |
+| 61 | Post-checkout self-heal sync | ✅ calls `sync-subscription` edge function (+ AppDelegate poll on failure) | ✅ subscription/billing deep link calls `sync-subscription` then refreshes | ✅ implemented; host checkout return test open |
+| 62 | Usage metering path | ✅ server-authoritative settle | ✅ read-only usage/plan summaries for display; `ai-proxy` enforces the service-role-only limit RPC for both clients | ✅ source parity; host/network proof open |
+
+### Companion, telemetry, distribution
+
+| # | Feature | macOS | Windows | Verdict |
+|---|---|---|---|---|
+| 63 | Mobile companion WebSocket | ✅ pairing key + HMAC challenge + XOR-HMAC-keystream frames (`mf-v1-frame`, 16 B nonce, HMAC-SHA256 tag), fixed-time compare | ✅ **same scheme** (`EncryptFrameText`: nonce+ciphertext+tag JSON, `CryptographicOperations.FixedTimeEquals`) | ✅ *(crypto converged since last audit)* |
+| 64 | Companion heartbeat | ✅ 15 s RFC 6455 ping, 5 s handshake timeout, max 8 WS / 32 pending | ✅ 15 s heartbeat (`HeartbeatIntervalMs = 15_000`, documented "Matches macOS") | ✅ *(aligned)* |
+| 65 | Crash reporting | ✅ Sentry-Cocoa (DSN, env-driven debug + trace sampling) | ❌ nothing | ❌ Gap P1 |
+| 66 | Memory pressure budgets | ✅ 512 MB → 128 MB | ✅ identical | ✅ |
+| 67 | Performance profiling | ✅ feeds auto-downgrade | ✅ local profiler | ✅ |
+| 68 | Packaging / signing | ⚠ `.app` bundle + hardened-runtime codesign (dev identity or ad-hoc); **no notarization/stapling targets** | ❌ unpackaged, unsigned, no MSIX, no updater | ❌ Gap P0 (both sides incomplete; Windows further behind) |
+| 69 | ARM64 | ✅ native arm64 | ⚠ project declares `win-x64;win-arm64`; publish/signing proof remains | ⚠ source parity; host package proof open |
+| 70 | Localization | English hardcoded | English hardcoded | ⚠ Gap P3 (both) |
+
+---
+
+## 4. Behavioral Parameter Cross-Check (verified today)
+
+All sampled literals match between `AppConfig.swift` and `AppConfig.cs`:
+
+| Parameter | macOS | Windows | Match |
+|---|---|---|---|
+| Sample rate / chunk duration | 16 000 Hz / 0.3 s | same | ✅ |
+| VAD threshold / hangover / max hangover / onset | 0.010 / 800 ms / 1800 ms / 100 ms | same | ✅ |
+| System-audio VAD threshold / hangover / flush grace | 0.004 / 1400 ms / 2 chunks | same | ✅ |
+| Turn commits local/cloud/post-final/question | 2.0 / 5.0 / 1.2 / 0.35 s | same | ✅ |
+| Attribution resolution / pending-final / poll | 1.5 / 4.0 / 0.15 s | same | ✅ |
+| Max partial audio / min partial | 8.0 / 0.3 s | same | ✅ |
+| Online-Nova partials (min audio / interval / window / max reqs) | 1.0 / 2.4 / 4.0 s / 4 | same | ✅ |
+| Cloud gates (min duration / min RMS / subscription wait) | 1.0 s / 0.005 / 0.5 s | same | ✅ |
+| Primary / fallback model | deepseek/deepseek-v4-flash-0731 / gemini-2.5-flash-lite | same | ✅ |
+| Max output tokens / temperature | 2048 / 0.4 | same | ✅ |
+| Context tokens / history turns / summarized retention | 10 000 / 20 / 12 | same | ✅ |
+| API timeout / first-token / idle / abort | 12 / 6 / 2.8 / 14 s | same | ✅ |
+| Stream health interval / repetition threshold | 200 chars / 0.85 | same | ✅ |
+| Speculative (words / similarity / hit-rate / warm-up) | 12 / 0.85 / 40 % / 3 | same | ✅ |
+| Cache size / TTL / items | 256 MB / 7 days / 500 | same | ✅ |
+| Follow-up suggestion TTL | 180 s | same | ✅ |
+| Prefetch concurrency | 3 | same | ✅ |
+| Memory budget | 512 MB → 128 MB | same | ✅ |
+| Overlay auto-dismiss / alpha | 12 s / 0.94 | same | ✅ |
+| Metronome band / teleprompter speed | 80–160 WPM / 18 px/s | same | ✅ |
+| Prolonged-silence coach gate | 30 s | same | ✅ |
+| Grace cache warn / degrade | 24 h / 72 h | same | ✅ |
+| Whisper model / context | base.en / 30 s | same | ✅ |
+| Streamed-response char ceiling | — (macOS manages via health checks) | 200 000 chars | ✅ superset |
+| Regeneration cooldowns [2.0,1.5,1.0,0.75] | ✅ | ✅ SubscriptionService.TryBeginRegeneration | ✅ source |
+| Intent-bubble cooldowns [1.5,1.0,0.75,0.5] | ✅ | ✅ `SubscriptionService.TryBeginIntentClassification` consumed by `GenerateIntentResponse` | ✅ source |
+| Screen-capture cooldowns [0,2.0,1.0,0.75] | ✅ | ✅ `SubscriptionService.TryBeginScreenCapture` consumed by `ScreenCaptureViewModel` | ✅ source |
+
+**Conclusion:** numeric contract aligned. All three Windows cooldown gates now have consumers: capture, response retry/regeneration, and focused intent-response rewrites.
+
+---
+
+## 5. Shared Rust Core — Consumption Matrix
+
+`shared/crates/core/src/lib.rs` declares 34 modules. Binding status was rechecked against the regenerated C# (`meeting_flow_core.cs`, 11,275 lines) and Swift call sites:
+
+| Module | Swift consumer | C# consumer | Status |
+|---|---|---|---|
+| circuit_breaker | CircuitBreaker.swift | CircuitBreaker.cs | ✅ |
+| rate_limiter | RateLimitManager.swift | RateLimitManager.cs | ✅ |
+| dead_letter_queue | DeadLetterQueue.swift | DeadLetterQueue.cs | ✅ |
+| vad | VADProcessor.swift | VADProcessor.cs | ✅ |
+| question_classifier | QuestionClassifier.swift | QuestionClassifier.cs (`ClassifyQuestion`) | ✅ |
+| gemini_client | GeminiAPIClient.swift | WindowsResponseManager.Streaming.cs (`ParseSseChunk`) | ✅ |
+| context_manager | ConversationContextManager.swift | ConversationContextManager.cs | ✅ |
+| adaptive_model_selector | AdaptiveModelSelector.swift | AdaptiveModelSelector.cs | ✅ |
+| adaptive_response_policy | AdaptiveResponsePolicy.swift | AdaptiveResponsePolicy.cs | ✅ |
+| system_prompt_cache | SystemPromptCache.swift | SystemPromptCache.cs (`select_cached_content_header`) | ✅ |
+| models (TranscriptionEnvelope) | TypeConversions.swift | TranscriptionEnvelope.cs | ✅ |
+| resume_parsing | ResumeParsingService.swift | ResumeParsingService.cs (`parse_resume_profile`) | ✅ |
+| code_analysis | CodeAnalysisService.swift | CodeAnalysisService.cs (code-solution plus shared screen-insight façade) | ✅ |
+| speech_confidence | SpeechConfidenceAnalyzer.swift | SpeechConfidenceAnalyzer.cs | ✅ |
+| follow_up_context / follow_up_predictor | FollowUpPredictor.swift | FollowUpPredictor.cs (`build_follow_up_snapshot`, `predict_*`) | ✅ |
+| prefetch_prompts | PrefetchManager.swift | via WindowsResponseManager silence path | ✅ |
+| language_detection | via binding (unwired) | LanguageDetectionService.cs (`detect_language`) | ✅ |
+| meeting_type_normalizer | via binding (unwired) | MeetingTypeNormalizer.cs | ✅ |
+| response_analyzer | via binding (unwired) | ResponseAnalyzer.cs (direct uniffi calls) | ✅ |
+| response_text_processor / streaming_budget / alternatives / retry / sanitizer / quality | Response family | WindowsResponseManager.* + ResponseQualityValidator.cs | ✅ |
+| transcript_post_processing | STTService+TranscriptPostProcessing.swift | WindowsSpeechPipeline.Policies.cs | ✅ |
+| turn_assembly | TurnAssembly.swift (native runtime state) | TranscriptTurnCoordinator.cs (native) | ✅ by design |
+| **glance_mode** | LiveAssistService (`glance_bullets`, max 5) | Services/Response/LiveAssistService.cs | ✅ binding + façade implemented; host UI open |
+| **live_facts** | LiveAssistService (`extract_live_facts`, max 6) | Services/Response/LiveAssistService.cs | ✅ binding + façade implemented; host UI open |
+| **live_interview_guidance** | LiveInterviewGuidanceService + LiveAnswerCoaching | Services/Response/LiveAssistService.cs checklist/recovery façade | ✅ binding + façade implemented; host UI open |
+| **screen_insight** | CodeAnalysisService.swift (`build_screen_insight_prompt`, `parse_screen_insight_response`) | Services/Session/CodeAnalysisService.cs | ✅ regenerated binding + façade; Windows DLL ABI open |
+
+### Binding correction completed locally
+
+The Rust functions were already exported and re-exported; the checked-in C# binding was stale. Regeneration on macOS produced an 11,275-line binding containing `BuildQuestionChecklist`, `BuildScreenInsightPrompt`, `ExtractLiveFacts`, `GlanceBullets`, and `ParseScreenInsightResponse`. The three checked-in copies are byte-identical at SHA-256 `49c365b83c3c193524961507e48898a57de3c1307d18ee5a00af4c2d6eb9ab70`.
+
+**Consequence:** the C# façades can now be compiled against the updated contract. The Windows script still must build the Windows DLL and regenerate from that DLL on the Windows host; no macOS-only binding proof is treated as Windows ABI proof.
+
+### Binding hygiene
+
+- All three checked-in copies are currently **hash-identical** (`49c365b83c3c193524961507e48898a57de3c1307d18ee5a00af4c2d6eb9ab70`); `windows/scripts/sync-rust-core.ps1` now asserts that equality after every Windows regeneration.
+- The shared-core ownership ledger from the former standalone parity file is merged into Appendix B below.
+
+---
+
+## 6. Backend Contract Notes (shared by both clients)
+
+- **ai-proxy** exposes `x-budget-remaining` (every success), `x-shed-background: 1` (below background floor + on 429), `Retry-After` (429). Both clients now consume the background-shed signal before speculative/prefetch work; interactive answers remain allowed.
+- **flux-relay**: `MAX_SESSION_MS = 110 s` (Supabase Free wall-clock bound), close code 1000 "Session renewal required". Both clients schedule renewals around it (`WindowsSpeechPipeline.Flux.cs:215–232`; macOS resume/pre-roll logic). Environment-bound — revisit on tier upgrade.
+- **deepgram-token** is retired (HTTP 410); neither client calls it. ✅
+- **Model-roster drift risk (server-side)**: migration `20260825210225` reintroduces `gemini-3.0-flash`/`gemini-3.0-pro` into `allowed_models`, IDs that an earlier migration removed as invalid and that are absent from ai-proxy's `TOKEN_PRICES` (would bill at the unknown-model ceiling). Also `docs/01-architecture.md` names the unpinned alias while both clients pin `-0731`. Fix belongs in migrations/docs, not clients.
+- **Plan authority** lives in `subscription_plans` + server-side RPCs (`check_usage_limit_v2`, `consume_request_budget`). Both desktop clients use read-only usage summaries for display while `ai-proxy` remains the enforcement boundary; the restricted service-role RPC is not called directly by either client.
+- **Billing region** is server-owned (`lock_profile_billing_region` trigger); both clients correctly omit `currency` from checkout bodies. ✅
+
+---
+
+## 7. Prioritized Gap Ledger (current)
+
+### P0 — Release blockers
+
+| ID | Gap | Evidence | Remediation |
+|---|---|---|---|
+| W-01 | Screen capture needed target-aware capture, multi-monitor support, dedup, and cooldowns | `Platform/ScreenCaptureService.cs` now has window/display enumeration, selected-target capture, bounded JPEG encoding, fallback, and 90 s dHash dedup; Windows Graphics Capture/picker polish remains open | Complete the Windows-host picker/capture test |
+| W-02 | C# binding copies were stale | Regenerated binding contains live/screen exports; three copies hash to `49c365b8…`; sync script has hash guard | Rebuild the Windows DLL and run the Windows sync/build gate |
+| W-03 | No packaging/signing/update story (Windows); no notarization (macOS) | csproj `WindowsPackageType=None`; Makefile has no notarytool/stapler | Windows: MSIX or signed installer + auto-update (e.g., Velopack). macOS: add notarize+staple targets. Mirror each other as release gates |
+| W-04 | 8 dead converters throw `NotImplementedException` | All eight reverse paths now return WinUI `DependencyProperty.UnsetValue`; regression test added | Run the Windows test project |
+| W-05 | Windows-host validation gates never executed | No .NET SDK/Windows runtime is available in this Mac workspace | Run full host gate list (§9) before any release claim |
+
+### P1 — Feature parity gaps
+
+| ID | Gap | Remediation |
+|---|---|---|
+| W-06 | Glance bullets + live facts strip | `LiveAssistService.cs` calls shared functions and the overlay has live-assist sections; host UI proof remains | Run Windows WinUI rendering/session test |
+| W-07 | Live interview guidance | `LiveAssistService.cs` derives checklist/recovery state from shared functions and the overlay renders it | Run Windows transcript/guidance test |
+| W-08 | Screen-insight prompt unwired | `CodeAnalysisService.cs` uses shared screen-insight prompt/parser and maps the code result | Build against the Windows DLL and run a real capture |
+| W-09 | Mic mute monitoring absent | **Fixed in source.** `MicrophoneMuteMonitor` polls the Communications capture endpoint, drives a visible muted chip, and only treats positive system mute as authoritative; Windows-host endpoint proof remains |
+| W-10 | Response cache encryption host proof | `ResponseCache.cs` now DPAPI-protects entries, atomically writes them, and migrates legacy plaintext | Run Windows DPAPI persistence/wipe test |
+| W-11 | No crash reporting | Still open: add a Windows crash-reporting provider with the same privacy, DSN, environment, and sampling policy as macOS |
+| W-12 | `sync-subscription` host-return proof | Billing/subscription deep link now syncs then refreshes before opening settings | Run checkout-return test on Windows |
+| W-13 | Credit-pack purchase surface missing | **Fixed in source.** Windows now loads the server pack catalogue/balance, renders non-expiring packs, and uses the same `pack_id` checkout contract; BDT remains explicitly unavailable until its provider is connected |
+| W-14 | Cooldown gate host proof | `SubscriptionService` owns all three plan-indexed gates; capture, retry/regeneration, and focused intent-response rewrites consume them | Run timing/entitlement tests on Windows |
+| W-15 | `x-budget-remaining`/`x-shed-background` unconsumed on macOS | **Fixed in source.** `GeminiAPIClient` records proxy pressure and sheds background generation on both clients; run the proxy contract test |
+
+### P2 — Hardening
+
+| ID | Gap | Remediation |
+|---|---|---|
+| W-16 | ARM64 publish proof | **Fixed in project source.** WinUI now declares `win-x64;win-arm64`; run both publish targets on the Windows host |
+| W-17 | Teleprompter host rendering proof | **Fixed in source.** `OverlayWindow` auto-scrolls the response panel at the shared 18 px/s setting while the toggle is enabled; run the host scrolling test |
+| W-18 | Session restore watchdog host proof | Windows now has cancellable 30 s restore watchdog + sign-in fallback | Run delayed-network restore test on Windows |
+| W-19 | Usage path bypasses `check_usage_limit_v2` | **Reclassified.** The RPC is service-role-only and is correctly enforced inside `ai-proxy`; both desktop clients use read-only usage summaries for display. Windows now also consumes live credit limits/vision tier from plan rows |
+| W-20 | Interview preflight degraded-state UX missing | **Fixed in source.** Windows now shows a non-invasive start checklist for mic, system audio, transcription, network, AI access, and optional screen context; capture remains the final authority |
+| W-21 | Answer-ready chime host proof | Windows optional notification sound with 4 s minimum interval is implemented | Run collapsed-overlay audio test on Windows |
+| W-22 | Transcript draft stabilizer missing | **Fixed in source.** Windows now uses the same three-hypothesis/common-prefix/guarded-tail behavior for live partials, including the online-Nova and Flux lanes |
+| W-23 | Accessibility: only 11 `AutomationProperties.Name` in XAML | Audit all interactive controls |
+| W-24 | Test coverage holes (companion E2E, subscription network paths, Whisper inference, UI automation) — 85 tests across 8 files | The new stabilizer has a regression test; companion/network/inference/UI automation still require Windows-host coverage |
+| W-25 | Parity documentation split across multiple files | **Fixed.** This audit now contains the shared-core ledger, gap ledger, and host gates; parity-specific duplicate Markdown files were removed |
+
+### P3 — Nice-to-have
+
+- Localization infrastructure (both platforms hardcoded English).
+- Onboarding animated demo step (Windows).
+- Diagnostics/log-export UI (Windows).
+
+---
+
+## 8. Corrections to the 2026-08-25 Audit
+
+| Previous claim | Current reality |
+|---|---|
+| "macOS parses backpressure headers" (W-07 framed as Windows-only gap) | **Resolved.** Both desktop clients parse the proxy background-shed headers and protect interactive work from being starved by background generation. |
+| "Companion crypto diverges; cadence 5 s vs 15 s" (previous audit W-11) | **Resolved.** Both sides now use the same XOR-HMAC-keystream frame scheme (`mf-v1-frame`, HMAC-SHA256 tag, fixed-time compare) and 15 s heartbeat. |
+| "Intent bubbles UI surface unverified on Windows" (#27) | **Resolved in source.** Five WinUI controls now invoke focused rewrite intents through `GenerateIntentResponse`; Windows-host AI smoke proof remains open. |
+| "Metronome/teleprompter surfaces unverified" (#32/#33) | Metronome dot and teleprompter scrolling are now present in the Windows source; host rendering proof remains open. |
+| "Subscription grace cache parity unverified" (#49) | **Confirmed parity** — 24 h/72 h DPAPI-cached in `SubscriptionService.cs:228–334`. |
+| "WinUI missing many services (WAF-era analysis)" (older memory note) | Obsolete — WinUI is now the only Windows variant and carries the full service set. |
+| Flux cap described as client-encoded only | Both clients actively schedule renewals around the 110 s boundary; server closes with 1000 "Session renewal required". |
+
+---
+
+## 9. Verification Checklist (from the 2026-08-18 contract — Windows host still open)
+
+### Completed locally on macOS
+
+- [x] Direct source cross-check against macOS Swift, Windows C#/XAML, shared Rust, and sync script.
+- [x] Regenerated all three C# binding copies and verified SHA-256 equality.
+- [x] Added binding hash guard to `windows/scripts/sync-rust-core.ps1`.
+- [x] Added source-level parity implementations for capture targets, shared screen insight/live assist, converters, DPAPI cache, cooldowns, focused intent rewrites, restore watchdog, subscription sync, and Windows backpressure gating.
+- [x] Added source-level parity implementations for Windows mute monitoring, credit packs, teleprompter scrolling, interview preflight, ARM64 RID declaration, and transcript draft stabilization; macOS now consumes proxy background-shed headers too.
+- [x] Added regression coverage for converter reverse paths, proxy backpressure state, and transcript draft stabilization.
+- [x] Rust/core behavior remains the source of truth; no Windows runtime claim was inferred from the Mac-only checks.
+
+### Must run on the Windows machine
+
+- [ ] Full `MeetingFlow.Tests` run + Release WinUI build
+- [ ] `.\windows\scripts\sync-rust-core.ps1` succeeds for the Windows DLL and regenerated binding
+- [ ] `.\windows\scripts\verify-winui-parity.ps1 -Configuration Release` succeeds
+- [ ] Confirm the three generated C# copies remain hash-identical after Windows regeneration
+- [ ] Launch/auth/onboarding/settings at 100/125/150/200 % DPI
+- [ ] Mic-only and mic+loopback sessions in Zoom, Google Meet, Teams
+- [ ] Flux: ready / rejected / mid-turn drop / renewal / quota-exhaustion
+- [ ] Signed unpackaged launch, DPAPI persistence, DWM exclusion, hotkeys
+- [ ] Report persistence, companion pairing, clean upgrade/uninstall
+- [ ] Target-aware capture across visible windows, primary display, and secondary display; verify perceptual dedup *(W-01 host gate)*
+- [ ] Cross-platform companion pairing (macOS host ↔ mobile, Windows host ↔ mobile)
+- [ ] *(new)* Regenerated C# bindings compile + glance/facts/guidance façade smoke tests
+- [ ] *(new)* Intent bubble rewrite smoke test: each of the five controls replaces the current answer without adding a fake interviewer turn
+- [ ] *(new)* Screen-insight parse and code-solution path against a real Windows capture
+- [ ] *(new)* DPAPI cache persistence/wipe, 30-second restore timeout, checkout return sync, and notification chime
+
+---
+
+## 10. Remediation Roadmap
+
+```mermaid
+gantt
+    dateFormat YYYY-MM-DD
+    title Windows parity to macOS source-of-truth
+    section P0 Blockers
+    Run converter regression/build (W-04) :w04, 2026-08-26, 1d
+    Rebuild Windows DLL + bindings (W-02) :w02, 2026-08-26, 1d
+    Capture host picker proof (W-01)         :w01, 2026-08-27, 3d
+    Packaging/signing/update (W-03)       :w03, 2026-08-27, 7d
+    Host gate execution (W-05)            :w05, after w01 w03, 5d
+    section P1 Features
+    Glance/live-facts host smoke (W-06)   :w06, after w02, 1d
+    Live guidance host smoke (W-07)       :w07, after w06, 1d
+    Screen-insight host smoke (W-08)     :w08, after w02, 1d
+    Cache encryption host test (W-10)     :w10, 2026-09-01, 1d
+    Sentry (W-11)                         :w11, 2026-09-02, 1d
+    sync-subscription host return (W-12)  :w12, 2026-09-02, 1d
+    Cooldown host tests (W-14)            :w14, 2026-09-03, 1d
+    section P2 Hardening
+    ARM64 + teleprompter + preflight host proof (W-16..20) :w16, 2026-09-08, 3d
+    Accessibility + tests (W-23..24)    :w23, 2026-09-11, 3d
+```
+
+**Definition of done (per feature):** implemented against shared Rust core where applicable → regenerated bindings if core changed → C# syntax check → semantic build → unit test in `MeetingFlow.Tests` → this parity audit updated in the same change → relevant Windows-host gate executed.
+
+---
+
+## Appendix A — Sources analyzed (this audit)
+
+- `Sources/MeetingFlow/**` (138 Swift files, inventoried per directory)
+- `windows/MeetingFlow.WinUI/**` (112 C# + 14 XAML), `windows/MeetingFlow.Tests/**` (8 files, 85 tests), `windows/scripts/*.ps1`, `windows/BUILD-RUN-WINUI.md`
+- `shared/crates/core/src/lib.rs` + module list; generated bindings hash-compared (pre-fix baseline `f6cb9cb4…`, current `49c365b8…`)
+- `supabase/functions/*` (ai-proxy, flux-relay, create-checkout, create-portal, stripe-webhook, sync-subscription, admin-users, deepgram-token)
+- `supabase/migrations/**` (plans, credits, leases, promo, region lock)
+- `web/lib/plans.ts`, pricing page, Makefile, `Package.swift`, and this audit
+
+## Appendix B — Shared-core ownership ledger
+
+This section is the consolidated replacement for the former standalone parity
+ledger. The rule remains: new business decisions land in the shared Rust core
+first; Swift and C# own only platform UI, permissions, capture, and transport
+orchestration.
+
+| Shared module | Swift façade | C# façade | Status |
+|---|---|---|---|
+| Circuit breaker / rate limiter / dead-letter queue | `Core/Infrastructure/*.swift` | `Services/Infrastructure/*.cs` | ✅ |
+| Response cache keying and eviction | `Services/Response/ResponseCache.swift` | `Services/AI/ResponseCache.cs` | ✅; Windows adds DPAPI at rest |
+| Response quality, sanitizer, alternatives, retry, streaming budget | `Services/Response/*` | `Services/AI/WindowsResponseManager.*` | ✅ |
+| Question classification and VAD thresholds | `Services/STT/QuestionClassifier.swift`, `VADProcessor.swift` | `Services/AI/QuestionClassifier.cs`, `Services/Audio/VADProcessor.cs` | ✅ |
+| Conversation context and prompt contracts | `Services/AI/ConversationContextManager.swift` | `Services/AI/ConversationContextManager.cs` | ✅ |
+| Gemini/SSE parsing and model selection | `Services/AI/GeminiAPIClient.swift` | `Services/AI/WindowsResponseManager.Streaming.cs`, `AdaptiveModelSelector.cs` | ✅ |
+| System-prompt cache and transcription envelope | `Services/AI/SystemPromptCache.swift`, `RustCore/TypeConversions.swift` | `Services/AI/SystemPromptCache.cs`, `Services/CoreMappings.cs` | ✅ |
+| Adaptive response, resume parsing, code analysis | `Services/AI/*` | `Services/AI/*`, `Services/Session/*` | ✅ |
+| Speech confidence, follow-up context/predictor, prefetch prompts | `Services/STT/*`, `Services/AI/*` | `Services/AI/*` plus response manager façades | ✅ |
+| Transcript post-processing and turn assembly decisions | `Services/STT/*` | `Services/Audio/WindowsSpeechPipeline.*` | ✅; native ordered state by design |
+| Glance mode, live facts, live interview guidance | `Services/Response/LiveAssistService.swift` | `Services/Response/LiveAssistService.cs` | ✅ |
+| Screen insight prompt/parser | `Services/AI/CodeAnalysisService.swift` | `Services/Session/CodeAnalysisService.cs` | ✅ |
+
+The generated C# binding copies remain synchronized by hash, and
+`windows/scripts/sync-rust-core.ps1` verifies that equality after regeneration.
+The remaining binding/build/capture assertions in §9 are Windows-host evidence
+gates, not unresolved ownership gaps.
+
+Native by design on macOS: CoreAudio/ScreenCaptureKit, Keychain, process
+disguise, hotkeys, and SwiftUI. Native by design on Windows: WASAPI loopback,
+DPAPI credentials, DWM stealth, hotkeys, URI registration, and WinUI/XAML.
+Both platforms keep OAuth/session HTTP and Whisper host bindings native while
+sharing the backend contract and Rust decision modules.

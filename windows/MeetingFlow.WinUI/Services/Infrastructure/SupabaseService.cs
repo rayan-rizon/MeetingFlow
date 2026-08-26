@@ -7,6 +7,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace MeetingFlow.WinUI.Services;
@@ -259,11 +260,28 @@ public sealed class SupabaseService : INotifyPropertyChanged
     {
         lock (_restoreLock)
         {
-            return _restoreTask ??= RestoreSessionAsync();
+            return _restoreTask ??= RestoreSessionWithWatchdogAsync();
         }
     }
 
-    private async Task RestoreSessionAsync()
+    private async Task RestoreSessionWithWatchdogAsync()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        try
+        {
+            await RestoreSessionAsync(timeout.Token);
+        }
+        catch (OperationCanceledException) when (timeout.IsCancellationRequested)
+        {
+            ClearSession();
+            CurrentUser = null;
+            IsAuthenticated = false;
+            IsLoading = false;
+            AppLogger.Net.Warning("Session restore exceeded the 30 second watchdog");
+        }
+    }
+
+    private async Task RestoreSessionAsync(CancellationToken cancellationToken)
     {
         // No stored session at all — nothing to restore.
         if (_accessToken is null && _refreshToken is null)
@@ -278,10 +296,11 @@ public sealed class SupabaseService : INotifyPropertyChanged
         {
             try
             {
-                await RefreshSessionAsync();
-                CurrentUser = await GetUserAsync();
+                await RefreshSessionAsync(cancellationToken);
+                CurrentUser = await GetUserAsync(cancellationToken);
                 IsAuthenticated = true;
             }
+            catch (OperationCanceledException) { throw; }
             catch
             {
                 ClearSession();
@@ -297,19 +316,21 @@ public sealed class SupabaseService : INotifyPropertyChanged
 
         try
         {
-            var user = await GetUserAsync();
+            var user = await GetUserAsync(cancellationToken);
             CurrentUser = user;
             IsAuthenticated = true;
         }
+        catch (OperationCanceledException) { throw; }
         catch
         {
             try
             {
-                await RefreshSessionAsync();
-                var user = await GetUserAsync();
+                await RefreshSessionAsync(cancellationToken);
+                var user = await GetUserAsync(cancellationToken);
                 CurrentUser = user;
                 IsAuthenticated = true;
             }
+            catch (OperationCanceledException) { throw; }
             catch
             {
                 ClearSession();
@@ -323,13 +344,13 @@ public sealed class SupabaseService : INotifyPropertyChanged
         }
     }
 
-    private async Task RefreshSessionAsync()
+    private async Task RefreshSessionAsync(CancellationToken cancellationToken = default)
     {
         if (_refreshToken is null)
             throw new SupabaseException("No refresh token");
 
         var body = new { refresh_token = _refreshToken };
-        var result = await PostAsync<AuthResponse>("/auth/v1/token?grant_type=refresh_token", body, authenticated: false);
+        var result = await PostAsync<AuthResponse>("/auth/v1/token?grant_type=refresh_token", body, authenticated: false, cancellationToken: cancellationToken);
 
         if (result.AccessToken is null)
             throw new SupabaseException("Refresh failed");
@@ -397,9 +418,9 @@ public sealed class SupabaseService : INotifyPropertyChanged
     }
 
     // ── User ──────────────────────────────────────────────
-    private async Task<SupabaseUser> GetUserAsync()
+    private async Task<SupabaseUser> GetUserAsync(CancellationToken cancellationToken = default)
     {
-        var json = await GetJsonAsync("/auth/v1/user", authenticated: true);
+        var json = await GetJsonAsync("/auth/v1/user", authenticated: true, cancellationToken: cancellationToken);
         var id = json.GetProperty("id").GetString() ?? "";
         var email = json.TryGetProperty("email", out var e) ? e.GetString() : null;
         string? fullName = null, avatarUrl = null;
@@ -506,6 +527,31 @@ public sealed class SupabaseService : INotifyPropertyChanged
         return plans;
     }
 
+    public async Task<List<CreditPackRow>> FetchCreditPacksAsync()
+    {
+        var json = await GetJsonArrayAsync(
+            "/rest/v1/credit_packs?is_active=eq.true&select=id,name,credits,credits_bdt,price_usd_cents,price_bdt_cents,stripe_price_id_usd,stripe_price_id_bdt,sort_order&order=sort_order",
+            authenticated: false);
+        var packs = new List<CreditPackRow>();
+        foreach (var item in json.EnumerateArray())
+            packs.Add(CreditPackRow.FromJson(item));
+        return packs;
+    }
+
+    public async Task<double> FetchCreditPackBalanceAsync()
+    {
+        var userId = CurrentUser?.Id ?? throw new SupabaseException("Not authenticated");
+        var json = await GetJsonArrayAsync(
+            $"/rest/v1/credit_pack_balances?user_id=eq.{userId}&select=available_credits&limit=1",
+            authenticated: true);
+        foreach (var item in json.EnumerateArray())
+        {
+            if (item.TryGetProperty("available_credits", out var credits))
+                return credits.GetDouble();
+        }
+        return 0;
+    }
+
     public async Task<UserSubscriptionRow?> FetchSubscriptionAsync()
     {
         var json = await GetJsonArrayAsync("/rest/v1/user_subscriptions?select=plan_id,status,current_period_end,current_period_start,cancel_at_period_end&limit=1", authenticated: true);
@@ -550,7 +596,7 @@ public sealed class SupabaseService : INotifyPropertyChanged
     }
 
     // ── Networking Helpers ────────────────────────────────
-    private async Task<T> PostAsync<T>(string path, object body, bool authenticated)
+    private async Task<T> PostAsync<T>(string path, object body, bool authenticated, CancellationToken cancellationToken = default)
     {
         var request = new HttpRequestMessage(HttpMethod.Post, $"{ProjectURL}{path}");
         request.Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
@@ -558,8 +604,8 @@ public sealed class SupabaseService : INotifyPropertyChanged
         if (authenticated && _accessToken is not null)
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _accessToken);
 
-        var response = await _http.SendAsync(request);
-        var responseBody = await response.Content.ReadAsStringAsync();
+        var response = await _http.SendAsync(request, cancellationToken);
+        var responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
 
         if (!response.IsSuccessStatusCode)
         {
@@ -574,7 +620,7 @@ public sealed class SupabaseService : INotifyPropertyChanged
         return JsonSerializer.Deserialize<T>(responseBody, JsonOpts)!;
     }
 
-    private async Task<JsonElement> PostJsonAsync(string path, object body, bool authenticated)
+    private async Task<JsonElement> PostJsonAsync(string path, object body, bool authenticated, CancellationToken cancellationToken = default)
     {
         var request = new HttpRequestMessage(HttpMethod.Post, $"{ProjectURL}{path}");
         request.Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
@@ -582,23 +628,23 @@ public sealed class SupabaseService : INotifyPropertyChanged
         if (authenticated && _accessToken is not null)
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _accessToken);
 
-        var response = await _http.SendAsync(request);
-        var responseBody = await response.Content.ReadAsStringAsync();
+        var response = await _http.SendAsync(request, cancellationToken);
+        var responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
         if (!response.IsSuccessStatusCode)
             throw new SupabaseException($"API error ({(int)response.StatusCode}): {responseBody}");
 
         return JsonSerializer.Deserialize<JsonElement>(responseBody, JsonOpts);
     }
 
-    private async Task<JsonElement> GetJsonAsync(string path, bool authenticated)
+    private async Task<JsonElement> GetJsonAsync(string path, bool authenticated, CancellationToken cancellationToken = default)
     {
         var request = new HttpRequestMessage(HttpMethod.Get, $"{ProjectURL}{path}");
         request.Headers.Add("apikey", AnonKey);
         if (authenticated && _accessToken is not null)
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _accessToken);
 
-        var response = await _http.SendAsync(request);
-        var responseBody = await response.Content.ReadAsStringAsync();
+        var response = await _http.SendAsync(request, cancellationToken);
+        var responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
         if (!response.IsSuccessStatusCode)
             throw new SupabaseException($"API error ({(int)response.StatusCode}): {responseBody}");
 
@@ -677,6 +723,12 @@ public record PlanRow(
     string? StripePriceIdUsdAnnual, string? StripePriceIdBdtAnnual,
     Dictionary<string, bool>? Features)
 {
+    public int CreditLimit { get; init; }
+    public int? CreditLimitBdt { get; init; }
+    public string VisionTier { get; init; } = "none";
+    public int MaxProfiles { get; init; } = 1;
+    public bool AiInsightsEnabled { get; init; }
+
     /// <summary>Annual price in USD cents (15% discount vs monthly × 12).</summary>
     public int AnnualPriceUsdCents => (int)(PriceUsdCents * 12 * 0.85);
     /// <summary>Annual price in BDT cents (15% discount vs monthly × 12).</summary>
@@ -700,12 +752,19 @@ public record PlanRow(
             }
         }
 
+        int usageMinutes = json.TryGetProperty("usage_limit_minutes", out var usageValue)
+            ? usageValue.GetInt32()
+            : 20;
+        int creditLimit = json.TryGetProperty("credit_limit", out var creditValue)
+            ? creditValue.GetInt32()
+            : usageMinutes < 0 ? -1 : usageMinutes * 5;
+
         return new PlanRow(
             json.GetProperty("id").GetString() ?? "",
             json.GetProperty("name").GetString() ?? "",
             json.TryGetProperty("price_usd_cents", out var usd) ? usd.GetInt32() : 0,
             json.TryGetProperty("price_bdt_cents", out var bdt) ? bdt.GetInt32() : 0,
-            json.TryGetProperty("usage_limit_minutes", out var usage) ? usage.GetInt32() : 20,
+            usageMinutes,
             json.TryGetProperty("max_rpm", out var rpm) ? rpm.GetInt32() : 8,
             models,
             json.TryGetProperty("max_languages", out var langs) ? langs.GetInt32() : 1,
@@ -716,8 +775,37 @@ public record PlanRow(
             json.TryGetProperty("stripe_price_id_usd_annual", out var spusdA) ? spusdA.GetString() : null,
             json.TryGetProperty("stripe_price_id_bdt_annual", out var spbdtA) ? spbdtA.GetString() : null,
             features
-        );
+        )
+        {
+            CreditLimit = creditLimit,
+            CreditLimitBdt = json.TryGetProperty("credit_limit_bdt", out var creditsBdt) && creditsBdt.ValueKind != JsonValueKind.Null
+                ? creditsBdt.GetInt32()
+                : null,
+            VisionTier = json.TryGetProperty("vision_tier", out var vision) ? vision.GetString() ?? "none" : "none",
+            MaxProfiles = json.TryGetProperty("max_profiles", out var profiles) ? profiles.GetInt32() : 1,
+            AiInsightsEnabled = json.TryGetProperty("ai_insights_enabled", out var insights) && insights.GetBoolean(),
+        };
     }
+}
+
+public record CreditPackRow(
+    string Id, string Name, int Credits, int CreditsBdt,
+    int PriceUsdCents, int PriceBdtCents,
+    string? StripePriceIdUsd, string? StripePriceIdBdt, int SortOrder)
+{
+    public string PriceUsdText => $"${PriceUsdCents / 100.0:F2}";
+    public string PriceBdtText => $"৳{PriceBdtCents / 100.0:0}";
+
+    public static CreditPackRow FromJson(JsonElement json) => new(
+        json.GetProperty("id").GetString() ?? "",
+        json.GetProperty("name").GetString() ?? "",
+        json.TryGetProperty("credits", out var credits) ? credits.GetInt32() : 0,
+        json.TryGetProperty("credits_bdt", out var creditsBdt) ? creditsBdt.GetInt32() : 0,
+        json.TryGetProperty("price_usd_cents", out var usd) ? usd.GetInt32() : 0,
+        json.TryGetProperty("price_bdt_cents", out var bdt) ? bdt.GetInt32() : 0,
+        json.TryGetProperty("stripe_price_id_usd", out var stripeUsd) ? stripeUsd.GetString() : null,
+        json.TryGetProperty("stripe_price_id_bdt", out var stripeBdt) ? stripeBdt.GetString() : null,
+        json.TryGetProperty("sort_order", out var sort) ? sort.GetInt32() : 0);
 }
 
 public record UserSubscriptionRow(string PlanId, string Status, string? CurrentPeriodEnd, string? CurrentPeriodStart, bool CancelAtPeriodEnd)
@@ -736,6 +824,8 @@ public record UserSubscriptionRow(string PlanId, string Status, string? CurrentP
 
 public record UsageSummaryRow(double TotalMinutes, int TotalRequests, long TotalTokensIn, long TotalTokensOut, string PeriodStart)
 {
+    public double TotalCredits { get; init; }
+
     public static UsageSummaryRow FromJson(JsonElement json)
     {
         return new UsageSummaryRow(
@@ -744,7 +834,10 @@ public record UsageSummaryRow(double TotalMinutes, int TotalRequests, long Total
             json.TryGetProperty("total_tokens_in", out var ti) ? ti.GetInt64() : 0,
             json.TryGetProperty("total_tokens_out", out var to) ? to.GetInt64() : 0,
             json.TryGetProperty("period_start", out var ps) ? ps.GetString() ?? "" : ""
-        );
+        )
+        {
+            TotalCredits = json.TryGetProperty("total_credits", out var credits) ? credits.GetDouble() : 0,
+        };
     }
 }
 

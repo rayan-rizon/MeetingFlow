@@ -50,6 +50,11 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
             if (!string.IsNullOrWhiteSpace(planId))
                 _ = OpenUpgradeUrlAsync(planId);
         });
+        BuyCreditPackCommand = new WinUIRelayCommand<string>(packId =>
+        {
+            if (!string.IsNullOrWhiteSpace(packId))
+                _ = OpenCreditPackCheckoutAsync(packId);
+        });
         OpenBillingPortalCommand = new WinUIRelayCommand(() => _ = OpenBillingPortalAsync());
 
         DeleteSessionCommand = new WinUIRelayCommand<SessionHistoryItem>(item =>
@@ -111,6 +116,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     public ICommand ApplyPromoCodeCommand { get; }
     public ICommand RefreshSubscriptionCommand { get; }
     public ICommand UpgradePlanCommand { get; }
+    public ICommand BuyCreditPackCommand { get; }
     public ICommand OpenBillingPortalCommand { get; }
 
     // ── Session History ───────────────────────────────────────
@@ -576,6 +582,18 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         set { AppPreferences.Shared.MetronomeEnabled = value; OnPropertyChanged(); }
     }
 
+    public bool GlanceMode
+    {
+        get => AppPreferences.Shared.GlanceMode;
+        set { AppPreferences.Shared.GlanceMode = value; OnPropertyChanged(); }
+    }
+
+    public bool AnswerReadyChime
+    {
+        get => AppPreferences.Shared.AnswerReadyChime;
+        set { AppPreferences.Shared.AnswerReadyChime = value; OnPropertyChanged(); }
+    }
+
     public List<string> MeetingAudioLanguageOptions { get; } =
     [
         "English", "Spanish", "French", "German", "Japanese",
@@ -817,6 +835,18 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     /// </summary>
     public ObservableCollection<PlanCardModel> PlanCards { get; } = [];
 
+    public List<CreditPackRow> CreditPacks => Sub.CreditPacks;
+    public string PackCreditsAvailableText =>
+        $"{Sub.PackCreditsAvailable:0} non-expiring credits available";
+
+    public string CreditPackPriceText(CreditPackRow pack) =>
+        $"{Sub.FormatPrice(pack.PriceUsdCents, pack.PriceBdtCents)} one time";
+
+    public bool CreditPackPurchaseAvailable =>
+        Sub.IsBangladeshi ? false : SupabaseService.Shared.IsAuthenticated;
+
+    public bool IsBangladeshiCreditPackNoticeVisible => Sub.IsBangladeshi;
+
     private void RebuildPlanCards()
     {
         PlanCards.Clear();
@@ -838,9 +868,9 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     {
         get
         {
-            var limit = Sub.CurrentPlan?.UsageLimitMinutes ?? 20;
+            var limit = Sub.CreditLimit;
             if (limit < 0) return "Unlimited usage";
-            return Sub.IsFreePlan ? "25 questions per month" : $"{limit} minutes per month";
+            return $"{limit} credits per month";
         }
     }
 
@@ -857,8 +887,8 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     {
         get
         {
-            var used = (int)Math.Round(Sub.MinutesUsed + Sub.PendingLocalMinutes);
-            return $"{used} min";
+            var used = (int)Math.Round(Sub.CreditsUsed + Sub.PendingLocalCredits);
+            return $"{used} credits";
         }
     }
 
@@ -885,7 +915,12 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(ResetDateText));
         OnPropertyChanged(nameof(UsagePercentText));
         OnPropertyChanged(nameof(UsageProgressBarValue));
+        OnPropertyChanged(nameof(CreditPackPurchaseAvailable));
+        OnPropertyChanged(nameof(IsBangladeshiCreditPackNoticeVisible));
         RebuildPlanCards();
+        OnPropertyChanged(nameof(CreditPacks));
+        OnPropertyChanged(nameof(PackCreditsAvailableText));
+        OnPropertyChanged(nameof(CreditPackPurchaseAvailable));
     }
 
     // ── Command Implementations ───────────────────────────────
@@ -972,7 +1007,6 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
 
     private async void RefreshSubscription()
     {
-        if (!IsAuthenticated) return;
         try
         {
             await SubscriptionService.Shared.RefreshAsync();
@@ -1006,6 +1040,19 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    private async Task OpenCreditPackCheckoutAsync(string packId)
+    {
+        try
+        {
+            var url = await SubscriptionService.Shared.CreateCreditPackCheckoutUrlAsync(packId);
+            Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Core.Error("Failed to open credit-pack checkout", ex);
+        }
+    }
+
     private async Task OpenBillingPortalAsync()
     {
         try
@@ -1025,6 +1072,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(CurrentUserEmail));
         OnPropertyChanged(nameof(CurrentUserName));
         OnPropertyChanged(nameof(AccountStatusText));
+        OnPropertyChanged(nameof(CreditPackPurchaseAvailable));
     }
 
     public void Dispose()

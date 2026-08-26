@@ -32,6 +32,7 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
     private ScreenCaptureViewModel()
     {
         _dispatcherQueue = DispatcherQueue.GetForCurrentThread();
+        RefreshTargets();
     }
 
     // ── State ─────────────────────────────────────────────────
@@ -45,6 +46,9 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
     private string _screenContext = string.Empty;
     private Services.CodeAnalysisResult? _analysisResult;
     private Services.CodeSolution? _codeSolution;
+    private IReadOnlyList<Services.ScreenCaptureService.CaptureTarget> _availableTargets =
+        Array.Empty<Services.ScreenCaptureService.CaptureTarget>();
+    private Services.ScreenCaptureService.CaptureTarget? _selectedTarget;
     private CancellationTokenSource? _cts;
 
     // ── Bindable Properties ───────────────────────────────────
@@ -111,12 +115,41 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
         private set => SetField(ref _codeSolution, value);
     }
 
+    public IReadOnlyList<Services.ScreenCaptureService.CaptureTarget> AvailableTargets
+    {
+        get => _availableTargets;
+        private set => SetField(ref _availableTargets, value);
+    }
+
+    public Services.ScreenCaptureService.CaptureTarget? SelectedTarget
+    {
+        get => _selectedTarget;
+        set => SetField(ref _selectedTarget, value);
+    }
+
     // ── Derived ────────────────────────────────────────────────
 
     public bool IsAvailableForUser =>
         Services.SupabaseService.Shared.IsAuthenticated &&
         !Services.SubscriptionService.Shared.IsFreePlan &&
         Services.SubscriptionService.Shared.CanStartBillableRequest;
+
+    public void RefreshTargets()
+    {
+        try
+        {
+            var targets = Services.ScreenCaptureService.Shared.GetAvailableTargets();
+            AvailableTargets = targets;
+            if (SelectedTarget is null || !targets.Any(target => target.Id == SelectedTarget.Id))
+                SelectedTarget = targets.FirstOrDefault(target => target.IsMonitor);
+        }
+        catch (Exception ex)
+        {
+            Services.AppLogger.Core.Error("Could not enumerate screen capture targets", ex);
+            AvailableTargets = Array.Empty<Services.ScreenCaptureService.CaptureTarget>();
+            SelectedTarget = null;
+        }
+    }
 
     // ── Trigger ───────────────────────────────────────────────
 
@@ -137,6 +170,13 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
             return;
         }
 
+        if (!Services.SubscriptionService.Shared.TryBeginScreenCapture())
+        {
+            StatusText = "Screen capture is cooling down. Try again shortly.";
+            EventBus.Shared.PublishError(new Services.ErrorEvent("ScreenCapture", StatusText));
+            return;
+        }
+
         // Cancel any in-flight work
         _cts?.Cancel();
         _cts = new CancellationTokenSource();
@@ -149,12 +189,14 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
             NotifyBusy();
             StatusText = "Capturing screen…";
 
-            var imageBase64 = await Services.ScreenCaptureService.Shared.CaptureScreenBase64Async();
+            var imageBase64 = await Services.ScreenCaptureService.Shared.CaptureScreenBase64Async(SelectedTarget);
             ct.ThrowIfCancellationRequested();
 
             if (string.IsNullOrEmpty(imageBase64))
             {
-                StatusText = "Screen capture failed.";
+                StatusText = Services.ScreenCaptureService.Shared.LastCaptureWasDuplicate
+                    ? "Screen unchanged; skipped duplicate analysis."
+                    : "Screen capture failed.";
                 return;
             }
 
@@ -182,9 +224,12 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
             IsAnalyzing = false;
 
             // ── Phase 3: Solve (only if code found) ──────────
-            if (!analysis.ContainsCode || string.IsNullOrWhiteSpace(analysis.ProblemStatement))
+            if (!analysis.WarrantsSolutionCall || !analysis.ContainsCode ||
+                string.IsNullOrWhiteSpace(analysis.ProblemStatement))
             {
-                StatusText = "Screen analyzed. No coding problem detected.";
+                StatusText = string.IsNullOrWhiteSpace(analysis.Headline)
+                    ? "Screen analyzed."
+                    : analysis.Headline;
                 return;
             }
 

@@ -174,12 +174,13 @@ internal sealed partial class WindowsSpeechPipeline
     private void PublishFluxDraft(SpeakerLabel source, string text)
     {
         string normalized = text.Trim();
-        if (normalized.Length == 0 || !AcceptPartial(new(normalized, source)))
+        string stableDraft = DraftFor(source).Ingest(normalized);
+        if (stableDraft.Length == 0 || !AcceptPartial(new(stableDraft, source)))
         {
             return;
         }
         EventBus.Shared.PublishPartialTranscription(
-            new PartialTranscriptionEvent(normalized, source, true));
+            new PartialTranscriptionEvent(stableDraft, source, true));
     }
 
     private void CommitFluxTurn(SpeakerLabel source, string text, float confidence)

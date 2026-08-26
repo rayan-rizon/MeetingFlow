@@ -516,6 +516,12 @@ internal sealed partial class WindowsResponseManager : IDisposable
             request = _lastFailedRequest;
         }
 
+        if (!SubscriptionService.Shared.TryBeginRegeneration())
+        {
+            EventBus.Shared.PublishWarning(new WarningEvent("AI", "Regeneration is cooling down. Try again shortly."));
+            return;
+        }
+
         _ = GenerateResponseAsync(
             request.Question,
             request.Category,
@@ -709,6 +715,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
 
     private void ExtractRateLimitHeaders(HttpResponseMessage response)
     {
+        ProxyBackpressureState.Update(response.Headers);
         if (response.Headers.TryGetValues("x-ratelimit-limit", out var values))
         {
             var raw = values.FirstOrDefault();

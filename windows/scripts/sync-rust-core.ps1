@@ -95,6 +95,23 @@ Copy-GeneratedBinding (Join-Path $coreProject "meeting_flow_core.cs")
 Copy-GeneratedBinding (Join-Path $winuiBindings "meeting_flow_core.cs")
 Copy-Item $dllPath (Join-Path $winuiLibraries "meeting_flow_core.dll") -Force
 
+# The Windows app has two checked-in copies because the portable support
+# project and the WinUI executable are built independently. Keep the copies
+# byte-identical so a regenerated FFI contract cannot silently land in only one
+# project.
+$bindingCopies = @(
+    (Join-Path $sharedCsharpBindings "meeting_flow_core.cs"),
+    (Join-Path $coreProject "meeting_flow_core.cs"),
+    (Join-Path $winuiBindings "meeting_flow_core.cs")
+)
+$bindingHash = (Get-FileHash $bindingCopies[0] -Algorithm SHA256).Hash
+foreach ($bindingCopy in $bindingCopies[1..($bindingCopies.Count - 1)]) {
+    $copyHash = (Get-FileHash $bindingCopy -Algorithm SHA256).Hash
+    if ($copyHash -ne $bindingHash) {
+        throw "Generated C# binding copies differ: $($bindingCopies[0]) and $bindingCopy"
+    }
+}
+
 Remove-Item (Join-Path $coreProject "interview_ai_core.cs") -ErrorAction SilentlyContinue
 Remove-Item (Join-Path $winuiBindings "interview_ai_core.cs") -ErrorAction SilentlyContinue
 Remove-Item (Join-Path $winuiLibraries "interview_ai_core.dll") -ErrorAction SilentlyContinue

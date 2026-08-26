@@ -113,6 +113,18 @@ public sealed class AppPreferences : INotifyPropertyChanged
         set => Update(d => d.MetronomeEnabled = value);
     }
 
+    public bool GlanceMode
+    {
+        get => _data.GlanceMode;
+        set => Update(d => d.GlanceMode = value);
+    }
+
+    public bool AnswerReadyChime
+    {
+        get => _data.AnswerReadyChime;
+        set => Update(d => d.AnswerReadyChime = value);
+    }
+
     public bool FocusMode
     {
         get => _data.FocusMode;
@@ -328,6 +340,8 @@ public sealed class AppPreferences : INotifyPropertyChanged
         public bool EnableSystemAudio { get; set; }
         public bool TeleprompterMode { get; set; }
         public bool MetronomeEnabled { get; set; } = true;
+        public bool GlanceMode { get; set; }
+        public bool AnswerReadyChime { get; set; }
         public bool FocusMode { get; set; }
         public bool AdaptiveModelSelection { get; set; }
         public bool CompanionModeEnabled { get; set; }

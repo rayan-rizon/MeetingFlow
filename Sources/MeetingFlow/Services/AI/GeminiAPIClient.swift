@@ -43,6 +43,8 @@ public actor GeminiAPIClient {
     private let circuitBreaker = CircuitBreaker()
     private var latestTokenUsage: GeminiTokenUsage?
     private var latestTTFTMs: Int?
+    private var proxyBudgetRemaining: Double?
+    private var proxyShedBackground = false
 
     /// Stable device fingerprint for concurrent session detection.
     /// Uses the hardware UUID on macOS (persists across app reinstalls).
@@ -232,6 +234,7 @@ public actor GeminiAPIClient {
                         throw AppError.apiResponseMalformed
                     }
 
+                    updateProxyBackpressure(httpResponse)
                     try validateHTTPResponse(httpResponse)
                     // P5: Auto-detect rate limit from API headers
                     self.extractRateLimitHeaders(httpResponse)
@@ -289,6 +292,7 @@ public actor GeminiAPIClient {
                             guard let fbHttp = fbResponse as? HTTPURLResponse else {
                                 throw AppError.apiResponseMalformed
                             }
+                            updateProxyBackpressure(fbHttp)
                             try validateHTTPResponse(fbHttp)
                             let fbSawDone = try await self.processSSEStream(
                                 bytes: fbBytes, continuation: continuation,
@@ -349,6 +353,7 @@ public actor GeminiAPIClient {
                                 guard let fbHttp = fbResponse as? HTTPURLResponse else {
                                     throw AppError.apiResponseMalformed
                                 }
+                                updateProxyBackpressure(fbHttp)
                                 try validateHTTPResponse(fbHttp)
                                 let fbSawDone = try await self.processSSEStream(
                                     bytes: fbBytes,
@@ -393,6 +398,14 @@ public actor GeminiAPIClient {
         priority: RequestPriority = .interactive,
         capability: String? = nil
     ) async throws -> String {
+        if priority == .background && proxyShedBackground {
+            AppLogger.network.debug("Skipping background proxy request while the server is shedding background work")
+            throw AppError.rateLimitExceeded(
+                retryAfter: 1,
+                message: "Background assistance paused while the account is under request pressure."
+            )
+        }
+
         self.latestTokenUsage = nil
         try await rateLimiter.waitForAvailableSlot()
         try Task.checkCancellation()
@@ -416,6 +429,7 @@ public actor GeminiAPIClient {
             guard let httpResponse = response as? HTTPURLResponse else {
                 throw AppError.apiResponseMalformed
             }
+            updateProxyBackpressure(httpResponse)
             try validateHTTPResponse(httpResponse)
             await storeCachedContentIfPresent(httpResponse, systemInstruction: systemInstruction)
 
@@ -451,6 +465,7 @@ public actor GeminiAPIClient {
                 guard let fallbackHTTP = fallbackResponse as? HTTPURLResponse else {
                     throw AppError.apiResponseMalformed
                 }
+                updateProxyBackpressure(fallbackHTTP)
                 try validateHTTPResponse(fallbackHTTP)
                 await storeCachedContentIfPresent(fallbackHTTP, systemInstruction: systemInstruction)
 
@@ -685,6 +700,19 @@ public actor GeminiAPIClient {
 
 
     // MARK: - Rate Limit Auto-Detection
+
+    /// The proxy communicates durable token-bucket pressure through response
+    /// headers. Keep the latest verdict in the same actor that owns requests so
+    /// background speculation and prefetch stop before they consume another
+    /// request slot. Interactive responses are never blocked by this flag.
+    private func updateProxyBackpressure(_ response: HTTPURLResponse) {
+        if let remaining = response.value(forHTTPHeaderField: "x-budget-remaining")
+            .flatMap(Double.init)
+        {
+            proxyBudgetRemaining = remaining
+        }
+        proxyShedBackground = response.value(forHTTPHeaderField: "x-shed-background") == "1"
+    }
 
     /// Extract rate limit info from Gemini API response headers (informational only).
     /// Limits are now governed by plan-based burst caps in RateLimitManager, not auto-detected.

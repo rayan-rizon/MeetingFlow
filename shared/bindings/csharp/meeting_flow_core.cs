@@ -703,396 +703,422 @@ static class _UniFFILib {
         public IntPtr @onError;
         public IntPtr @uniffiFree;
     }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
         _UniFFILib.uniffiCheckApiChecksums();
-
+        
         UniffiCallbackInterfaceStreamCallback.Register();
         }
 
@@ -1489,11 +1515,23 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_func_build_question_checklist(RustBuffer @question,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_meeting_flow_core_fn_func_build_resume_parsing_prompt(RustBuffer @text,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_func_build_screen_insight_prompt(ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_meeting_flow_core_fn_func_build_silence_generation_prompt(RustBuffer @snapshot,RustBuffer @profile,uint @maxResults,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_func_classify_follow_up_recovery(RustBuffer @previousQuestion,RustBuffer @candidateAnswer,RustBuffer @currentQuestion,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1549,6 +1587,10 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_func_extract_live_facts(RustBuffer @text,uint @maxFacts,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_meeting_flow_core_fn_func_finalize_response_text(RustBuffer @generatedText,RustBuffer @turn,RustBuffer @profile,RustBuffer @priorResponse,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1562,6 +1604,14 @@ static class _UniFFILib {
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_meeting_flow_core_fn_func_follow_up_generation_system_instruction(RustBuffer @profile,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_func_glance_bullets(RustBuffer @text,uint @maxBullets,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern float uniffi_meeting_flow_core_fn_func_grounding_penalty(RustBuffer @responseText,RustBuffer @contextText,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1653,6 +1703,10 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_func_parse_screen_insight_response(RustBuffer @response,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_meeting_flow_core_fn_func_parse_sse_chunk(RustBuffer @jsonString,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1737,6 +1791,22 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern sbyte uniffi_meeting_flow_core_fn_func_screen_analysis_has_insight(RustBuffer @analysis,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern sbyte uniffi_meeting_flow_core_fn_func_screen_analysis_warrants_solution_call(RustBuffer @analysis,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_func_screen_kind_display_name(RustBuffer @kind,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_func_screen_kind_icon_name(RustBuffer @kind,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_meeting_flow_core_fn_func_select_cached_content_header(RustBuffer @headers,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1782,6 +1852,14 @@ static class _UniFFILib {
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_meeting_flow_core_fn_func_truncate_to_last_complete_sentence(RustBuffer @text,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_func_ungrounded_figures(RustBuffer @responseText,RustBuffer @contextText,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_func_update_question_checklist(RustBuffer @items,RustBuffer @candidateSpeech,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2037,11 +2115,23 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_build_question_checklist(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_func_build_resume_parsing_prompt(
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_build_screen_insight_prompt(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_func_build_silence_generation_prompt(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_classify_follow_up_recovery(
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2097,6 +2187,10 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_extract_live_facts(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_func_finalize_response_text(
     );
 
@@ -2110,6 +2204,14 @@ static class _UniFFILib {
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_func_follow_up_generation_system_instruction(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_glance_bullets(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_grounding_penalty(
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2201,6 +2303,10 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_parse_screen_insight_response(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_func_parse_sse_chunk(
     );
 
@@ -2285,6 +2391,22 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_screen_analysis_has_insight(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_screen_analysis_warrants_solution_call(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_screen_kind_display_name(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_screen_kind_icon_name(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_func_select_cached_content_header(
     );
 
@@ -2330,6 +2452,14 @@ static class _UniFFILib {
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_func_truncate_to_last_complete_sentence(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_ungrounded_figures(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_update_question_checklist(
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2636,7 +2766,7 @@ static class _UniFFILib {
     public static extern uint ffi_meeting_flow_core_uniffi_contract_version(
     );
 
-
+    
 
     static void uniffiCheckContractApiVersion() {
         var scaffolding_contract_version = _UniFFILib.ffi_meeting_flow_core_uniffi_contract_version();
@@ -2660,8 +2790,8 @@ static class _UniFFILib {
         }
         {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_build_code_solution_system_instruction();
-            if (checksum != 2781) {
-                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_build_code_solution_system_instruction` checksum `2781`, library returned `{checksum}`");
+            if (checksum != 17079) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_build_code_solution_system_instruction` checksum `17079`, library returned `{checksum}`");
             }
         }
         {
@@ -2683,15 +2813,33 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_build_question_checklist();
+            if (checksum != 40862) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_build_question_checklist` checksum `40862`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_build_resume_parsing_prompt();
             if (checksum != 41379) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_build_resume_parsing_prompt` checksum `41379`, library returned `{checksum}`");
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_build_screen_insight_prompt();
+            if (checksum != 17210) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_build_screen_insight_prompt` checksum `17210`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_build_silence_generation_prompt();
             if (checksum != 30826) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_build_silence_generation_prompt` checksum `30826`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_classify_follow_up_recovery();
+            if (checksum != 3094) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_classify_follow_up_recovery` checksum `3094`, library returned `{checksum}`");
             }
         }
         {
@@ -2773,6 +2921,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_extract_live_facts();
+            if (checksum != 59932) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_extract_live_facts` checksum `59932`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_finalize_response_text();
             if (checksum != 56281) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_finalize_response_text` checksum `56281`, library returned `{checksum}`");
@@ -2786,14 +2940,26 @@ static class _UniFFILib {
         }
         {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_fit_response_to_policy();
-            if (checksum != 18190) {
-                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_fit_response_to_policy` checksum `18190`, library returned `{checksum}`");
+            if (checksum != 31185) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_fit_response_to_policy` checksum `31185`, library returned `{checksum}`");
             }
         }
         {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_follow_up_generation_system_instruction();
             if (checksum != 59265) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_follow_up_generation_system_instruction` checksum `59265`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_glance_bullets();
+            if (checksum != 25577) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_glance_bullets` checksum `25577`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_grounding_penalty();
+            if (checksum != 37502) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_grounding_penalty` checksum `37502`, library returned `{checksum}`");
             }
         }
         {
@@ -2929,6 +3095,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_parse_screen_insight_response();
+            if (checksum != 56826) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_parse_screen_insight_response` checksum `56826`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_parse_sse_chunk();
             if (checksum != 4271) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_parse_sse_chunk` checksum `4271`, library returned `{checksum}`");
@@ -3055,6 +3227,30 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_screen_analysis_has_insight();
+            if (checksum != 12500) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_screen_analysis_has_insight` checksum `12500`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_screen_analysis_warrants_solution_call();
+            if (checksum != 28752) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_screen_analysis_warrants_solution_call` checksum `28752`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_screen_kind_display_name();
+            if (checksum != 7964) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_screen_kind_display_name` checksum `7964`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_screen_kind_icon_name();
+            if (checksum != 42548) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_screen_kind_icon_name` checksum `42548`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_select_cached_content_header();
             if (checksum != 58606) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_select_cached_content_header` checksum `58606`, library returned `{checksum}`");
@@ -3124,6 +3320,18 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_truncate_to_last_complete_sentence();
             if (checksum != 45150) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_truncate_to_last_complete_sentence` checksum `45150`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_ungrounded_figures();
+            if (checksum != 20729) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_ungrounded_figures` checksum `20729`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_update_question_checklist();
+            if (checksum != 54034) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_update_question_checklist` checksum `54034`, library returned `{checksum}`");
             }
         }
         {
@@ -3898,7 +4106,7 @@ internal class CircuitBreaker : ICircuitBreaker, IDisposable {
         GC.SuppressFinalize(this); // Suppress finalization to avoid unnecessary GC overhead.
     }
 
-    private void IncrementCallCounter()
+    private void IncrementCallCounter() 
     {
         // Check and increment the call counter, to keep the object alive.
         // This needs a compare-and-set retry loop in case of concurrent updates.
@@ -3912,7 +4120,7 @@ internal class CircuitBreaker : ICircuitBreaker, IDisposable {
         } while (Interlocked.CompareExchange(ref _callCounter, count + 1, count) != count);
     }
 
-    private void DecrementCallCounter()
+    private void DecrementCallCounter() 
     {
         // This decrement always matches the increment we performed above.
         if (Interlocked.Decrement(ref _callCounter) == 0) {
@@ -3932,7 +4140,7 @@ internal class CircuitBreaker : ICircuitBreaker, IDisposable {
     }
 
     internal T CallWithPointer<T>(Func<IntPtr, T> func)
-    {
+    {   
         IncrementCallCounter();
         try {
             return func(CloneRustArcPtr());
@@ -3942,7 +4150,7 @@ internal class CircuitBreaker : ICircuitBreaker, IDisposable {
         }
     }
 
-
+    
     /// <summary>
     /// Whether the circuit is currently open (denying primary requests).
     /// Does not mutate state. For diagnostics/UI.
@@ -3953,8 +4161,8 @@ internal class CircuitBreaker : ICircuitBreaker, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_circuitbreaker_is_open(thisPtr,  ref _status)
 )));
     }
-
-
+    
+    
     /// <summary>
     /// Record a failure — may open the circuit if thresholds are exceeded.
     /// </summary>
@@ -3964,9 +4172,9 @@ internal class CircuitBreaker : ICircuitBreaker, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_circuitbreaker_record_failure(thisPtr,  ref _status)
 ));
     }
-
-
-
+    
+    
+    
     /// <summary>
     /// Record a success — resets failure counters and closes the circuit.
     /// </summary>
@@ -3976,9 +4184,9 @@ internal class CircuitBreaker : ICircuitBreaker, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_circuitbreaker_record_success(thisPtr,  ref _status)
 ));
     }
-
-
-
+    
+    
+    
     /// <summary>
     /// Reset to closed (e.g. app restart / manual recovery).
     /// </summary>
@@ -3988,9 +4196,9 @@ internal class CircuitBreaker : ICircuitBreaker, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_circuitbreaker_reset(thisPtr,  ref _status)
 ));
     }
-
-
-
+    
+    
+    
     /// <summary>
     /// Whether the circuit allows a request to the primary service.
     /// Closed/half-open → true; open → true only once the recovery timeout has
@@ -4002,10 +4210,10 @@ internal class CircuitBreaker : ICircuitBreaker, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_circuitbreaker_should_allow_request(thisPtr,  ref _status)
 )));
     }
+    
+    
 
-
-
-
+    
 }
 class FfiConverterTypeCircuitBreaker: FfiConverter<CircuitBreaker, IntPtr> {
     public static FfiConverterTypeCircuitBreaker INSTANCE = new FfiConverterTypeCircuitBreaker();
@@ -4133,7 +4341,7 @@ internal class ContextManager : IContextManager, IDisposable {
         GC.SuppressFinalize(this); // Suppress finalization to avoid unnecessary GC overhead.
     }
 
-    private void IncrementCallCounter()
+    private void IncrementCallCounter() 
     {
         // Check and increment the call counter, to keep the object alive.
         // This needs a compare-and-set retry loop in case of concurrent updates.
@@ -4147,7 +4355,7 @@ internal class ContextManager : IContextManager, IDisposable {
         } while (Interlocked.CompareExchange(ref _callCounter, count + 1, count) != count);
     }
 
-    private void DecrementCallCounter()
+    private void DecrementCallCounter() 
     {
         // This decrement always matches the increment we performed above.
         if (Interlocked.Decrement(ref _callCounter) == 0) {
@@ -4167,7 +4375,7 @@ internal class ContextManager : IContextManager, IDisposable {
     }
 
     internal T CallWithPointer<T>(Func<IntPtr, T> func)
-    {
+    {   
         IncrementCallCounter();
         try {
             return func(CloneRustArcPtr());
@@ -4177,7 +4385,7 @@ internal class ContextManager : IContextManager, IDisposable {
         }
     }
 
-
+    
     /// <summary>
     /// Add a new turn to the conversation history.
     /// </summary>
@@ -4187,9 +4395,9 @@ internal class ContextManager : IContextManager, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_contextmanager_add_turn(thisPtr, FfiConverterTypeConversationTurn.INSTANCE.Lower(@turn), ref _status)
 ));
     }
-
-
-
+    
+    
+    
     /// <summary>
     /// Build the user prompt for a given turn + resolved policy.
     /// </summary>
@@ -4199,8 +4407,8 @@ internal class ContextManager : IContextManager, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_contextmanager_build_prompt_for_turn(thisPtr, FfiConverterTypeConversationTurn.INSTANCE.Lower(@turn), FfiConverterTypeUserProfile.INSTANCE.Lower(@profile), FfiConverterSequenceTypeConversationTurn.INSTANCE.Lower(@pinnedTurns), FfiConverterString.INSTANCE.Lower(@screenContext), ref _status)
 )));
     }
-
-
+    
+    
     /// <summary>
     /// Build the system instruction for Gemini's `system_instruction` field.
     /// </summary>
@@ -4210,8 +4418,8 @@ internal class ContextManager : IContextManager, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_contextmanager_build_system_instruction(thisPtr, FfiConverterTypeUserProfile.INSTANCE.Lower(@profile), ref _status)
 )));
     }
-
-
+    
+    
     /// <summary>
     /// Classify a question into a category.
     /// </summary>
@@ -4221,8 +4429,8 @@ internal class ContextManager : IContextManager, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_contextmanager_classify(thisPtr, FfiConverterString.INSTANCE.Lower(@text), ref _status)
 )));
     }
-
-
+    
+    
     /// <summary>
     /// Clear all conversation history (new session).
     /// </summary>
@@ -4232,9 +4440,9 @@ internal class ContextManager : IContextManager, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_contextmanager_clear_history(thisPtr,  ref _status)
 ));
     }
-
-
-
+    
+    
+    
     /// <summary>
     /// Get the last N turns as a snapshot (for platform UI display).
     /// </summary>
@@ -4244,8 +4452,8 @@ internal class ContextManager : IContextManager, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_contextmanager_recent_turns(thisPtr, FfiConverterInt32.INSTANCE.Lower(@n), ref _status)
 )));
     }
-
-
+    
+    
     /// <summary>
     /// Replace the prompt-history snapshot directly from the platform's already
     /// deduped + pruned history and its computed summary. No dedup/prune/
@@ -4258,9 +4466,9 @@ internal class ContextManager : IContextManager, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_contextmanager_set_history_snapshot(thisPtr, FfiConverterSequenceTypeConversationTurn.INSTANCE.Lower(@history), FfiConverterOptionalString.INSTANCE.Lower(@summary), ref _status)
 ));
     }
-
-
-
+    
+    
+    
     /// <summary>
     /// Get the current number of turns in history.
     /// </summary>
@@ -4270,10 +4478,10 @@ internal class ContextManager : IContextManager, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_contextmanager_turn_count(thisPtr,  ref _status)
 )));
     }
+    
+    
 
-
-
-
+    
 }
 class FfiConverterTypeContextManager: FfiConverter<ContextManager, IntPtr> {
     public static FfiConverterTypeContextManager INSTANCE = new FfiConverterTypeContextManager();
@@ -4409,7 +4617,7 @@ internal class DeadLetterQueue : IDeadLetterQueue, IDisposable {
         GC.SuppressFinalize(this); // Suppress finalization to avoid unnecessary GC overhead.
     }
 
-    private void IncrementCallCounter()
+    private void IncrementCallCounter() 
     {
         // Check and increment the call counter, to keep the object alive.
         // This needs a compare-and-set retry loop in case of concurrent updates.
@@ -4423,7 +4631,7 @@ internal class DeadLetterQueue : IDeadLetterQueue, IDisposable {
         } while (Interlocked.CompareExchange(ref _callCounter, count + 1, count) != count);
     }
 
-    private void DecrementCallCounter()
+    private void DecrementCallCounter() 
     {
         // This decrement always matches the increment we performed above.
         if (Interlocked.Decrement(ref _callCounter) == 0) {
@@ -4443,7 +4651,7 @@ internal class DeadLetterQueue : IDeadLetterQueue, IDisposable {
     }
 
     internal T CallWithPointer<T>(Func<IntPtr, T> func)
-    {
+    {   
         IncrementCallCounter();
         try {
             return func(CloneRustArcPtr());
@@ -4453,7 +4661,7 @@ internal class DeadLetterQueue : IDeadLetterQueue, IDisposable {
         }
     }
 
-
+    
     /// <summary>
     /// Clear all entries (e.g., on new session). Port of Swift `clearAll()`
     /// (minus the native `retryTask?.cancel()`, which has no Rust analogue).
@@ -4464,9 +4672,9 @@ internal class DeadLetterQueue : IDeadLetterQueue, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_deadletterqueue_clear_all(thisPtr,  ref _status)
 ));
     }
-
-
-
+    
+    
+    
     /// <summary>
     /// Number of pending entries. Port of Swift `count`.
     /// </summary>
@@ -4476,8 +4684,8 @@ internal class DeadLetterQueue : IDeadLetterQueue, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_deadletterqueue_count(thisPtr,  ref _status)
 )));
     }
-
-
+    
+    
     /// <summary>
     /// Add a failed request to the queue. Prunes expired entries first, exactly
     /// like Swift `enqueue(prompt:model:temperature:)`.
@@ -4488,9 +4696,9 @@ internal class DeadLetterQueue : IDeadLetterQueue, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_deadletterqueue_enqueue(thisPtr, FfiConverterString.INSTANCE.Lower(@prompt), FfiConverterTypeGeminiModel.INSTANCE.Lower(@model), FfiConverterDouble.INSTANCE.Lower(@temperature), ref _status)
 ));
     }
-
-
-
+    
+    
+    
     /// <summary>
     /// Whether there are any pending retries. Port of Swift `hasPendingRetries`.
     /// </summary>
@@ -4500,8 +4708,8 @@ internal class DeadLetterQueue : IDeadLetterQueue, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_deadletterqueue_has_pending_retries(thisPtr,  ref _status)
 )));
     }
-
-
+    
+    
     /// <summary>
     /// Remove all expired entries. Port of Swift private `pruneExpired()`.
     /// Returns the number of entries pruned.
@@ -4512,8 +4720,8 @@ internal class DeadLetterQueue : IDeadLetterQueue, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_deadletterqueue_prune_expired(thisPtr,  ref _status)
 )));
     }
-
-
+    
+    
     /// <summary>
     /// Record a failed retry: increment the attempt count, and drop the entry if
     /// it has now expired or exhausted its retries. Mirrors the Swift failure
@@ -4526,8 +4734,8 @@ internal class DeadLetterQueue : IDeadLetterQueue, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_deadletterqueue_record_retry_failure(thisPtr, FfiConverterString.INSTANCE.Lower(@id), ref _status)
 )));
     }
-
-
+    
+    
     /// <summary>
     /// Record a successful retry: increment the attempt count, then drop the
     /// entry from the queue. Mirrors the Swift success branch (`retryCount += 1`
@@ -4540,8 +4748,8 @@ internal class DeadLetterQueue : IDeadLetterQueue, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_deadletterqueue_record_retry_success(thisPtr, FfiConverterString.INSTANCE.Lower(@id), ref _status)
 )));
     }
-
-
+    
+    
     /// <summary>
     /// Snapshot the entries eligible for a retry pass, in queue order, after
     /// pruning expired ones. An entry is eligible when it is not expired and has
@@ -4555,10 +4763,10 @@ internal class DeadLetterQueue : IDeadLetterQueue, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_deadletterqueue_retryable_entries(thisPtr,  ref _status)
 )));
     }
+    
+    
 
-
-
-
+    
 }
 class FfiConverterTypeDeadLetterQueue: FfiConverter<DeadLetterQueue, IntPtr> {
     public static FfiConverterTypeDeadLetterQueue INSTANCE = new FfiConverterTypeDeadLetterQueue();
@@ -4663,7 +4871,7 @@ internal class GeminiClient : IGeminiClient, IDisposable {
         GC.SuppressFinalize(this); // Suppress finalization to avoid unnecessary GC overhead.
     }
 
-    private void IncrementCallCounter()
+    private void IncrementCallCounter() 
     {
         // Check and increment the call counter, to keep the object alive.
         // This needs a compare-and-set retry loop in case of concurrent updates.
@@ -4677,7 +4885,7 @@ internal class GeminiClient : IGeminiClient, IDisposable {
         } while (Interlocked.CompareExchange(ref _callCounter, count + 1, count) != count);
     }
 
-    private void DecrementCallCounter()
+    private void DecrementCallCounter() 
     {
         // This decrement always matches the increment we performed above.
         if (Interlocked.Decrement(ref _callCounter) == 0) {
@@ -4697,7 +4905,7 @@ internal class GeminiClient : IGeminiClient, IDisposable {
     }
 
     internal T CallWithPointer<T>(Func<IntPtr, T> func)
-    {
+    {   
         IncrementCallCounter();
         try {
             return func(CloneRustArcPtr());
@@ -4707,7 +4915,7 @@ internal class GeminiClient : IGeminiClient, IDisposable {
         }
     }
 
-
+    
     /// <summary>
     /// Generate a complete response (non-streaming).
     /// Used for alternative answer generation.
@@ -4733,7 +4941,7 @@ internal class GeminiClient : IGeminiClient, IDisposable {
         FfiConverterTypeAppError.INSTANCE
     );
     }
-
+    
     /// <summary>
     /// Update the API key (e.g., after user changes it in Settings).
     /// </summary>
@@ -4743,9 +4951,9 @@ internal class GeminiClient : IGeminiClient, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_geminiclient_set_api_key(thisPtr, FfiConverterString.INSTANCE.Lower(@key), ref _status)
 ));
     }
-
-
-
+    
+    
+    
     /// <summary>
     /// Stream response tokens via SSE.
     /// Calls the callback's `on_token` for each token, `on_complete` when done,
@@ -4765,12 +4973,12 @@ internal class GeminiClient : IGeminiClient, IDisposable {
         (IntPtr future) => _UniFFILib.ffi_meeting_flow_core_rust_future_free_void(future),
         // Error
         NullCallStatusErrorHandler.INSTANCE
-
+        
     );
     }
+    
 
-
-
+    
 }
 class FfiConverterTypeGeminiClient: FfiConverter<GeminiClient, IntPtr> {
     public static FfiConverterTypeGeminiClient INSTANCE = new FfiConverterTypeGeminiClient();
@@ -4899,7 +5107,7 @@ internal class RateLimitManager : IRateLimitManager, IDisposable {
         GC.SuppressFinalize(this); // Suppress finalization to avoid unnecessary GC overhead.
     }
 
-    private void IncrementCallCounter()
+    private void IncrementCallCounter() 
     {
         // Check and increment the call counter, to keep the object alive.
         // This needs a compare-and-set retry loop in case of concurrent updates.
@@ -4913,7 +5121,7 @@ internal class RateLimitManager : IRateLimitManager, IDisposable {
         } while (Interlocked.CompareExchange(ref _callCounter, count + 1, count) != count);
     }
 
-    private void DecrementCallCounter()
+    private void DecrementCallCounter() 
     {
         // This decrement always matches the increment we performed above.
         if (Interlocked.Decrement(ref _callCounter) == 0) {
@@ -4933,7 +5141,7 @@ internal class RateLimitManager : IRateLimitManager, IDisposable {
     }
 
     internal T CallWithPointer<T>(Func<IntPtr, T> func)
-    {
+    {   
         IncrementCallCounter();
         try {
             return func(CloneRustArcPtr());
@@ -4943,7 +5151,7 @@ internal class RateLimitManager : IRateLimitManager, IDisposable {
         }
     }
 
-
+    
     /// <summary>
     /// Whether a new request can be made immediately (both windows under cap).
     /// </summary>
@@ -4953,8 +5161,8 @@ internal class RateLimitManager : IRateLimitManager, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_ratelimitmanager_can_make_request(thisPtr,  ref _status)
 )));
     }
-
-
+    
+    
     /// <summary>
     /// Record an API error — increments backoff with jitter (anti-thundering-herd).
     /// Only for server-side errors (5xx/429), never burst-cap hits.
@@ -4965,9 +5173,9 @@ internal class RateLimitManager : IRateLimitManager, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_ratelimitmanager_record_error(thisPtr,  ref _status)
 ));
     }
-
-
-
+    
+    
+    
     /// <summary>
     /// Record that a request was made (call immediately after sending).
     /// </summary>
@@ -4977,9 +5185,9 @@ internal class RateLimitManager : IRateLimitManager, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_ratelimitmanager_record_request(thisPtr,  ref _status)
 ));
     }
-
-
-
+    
+    
+    
     /// <summary>
     /// Record a successful response — resets error backoff.
     /// </summary>
@@ -4989,9 +5197,9 @@ internal class RateLimitManager : IRateLimitManager, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_ratelimitmanager_record_success(thisPtr,  ref _status)
 ));
     }
-
-
-
+    
+    
+    
     /// <summary>
     /// Remaining burst slots before the per-minute cap.
     /// </summary>
@@ -5001,8 +5209,8 @@ internal class RateLimitManager : IRateLimitManager, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_ratelimitmanager_remaining_burst_slots(thisPtr,  ref _status)
 )));
     }
-
-
+    
+    
     /// <summary>
     /// Current requests in the rolling 60-second window.
     /// </summary>
@@ -5012,8 +5220,8 @@ internal class RateLimitManager : IRateLimitManager, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_ratelimitmanager_requests_in_current_window(thisPtr,  ref _status)
 )));
     }
-
-
+    
+    
     /// <summary>
     /// Seconds until the per-minute burst window clears.
     /// </summary>
@@ -5023,8 +5231,8 @@ internal class RateLimitManager : IRateLimitManager, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_ratelimitmanager_seconds_until_burst_clears(thisPtr,  ref _status)
 )));
     }
-
-
+    
+    
     /// <summary>
     /// Update caps when the subscription plan changes.
     /// </summary>
@@ -5034,9 +5242,9 @@ internal class RateLimitManager : IRateLimitManager, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_ratelimitmanager_update_for_plan(thisPtr, FfiConverterInt32.INSTANCE.Lower(@sortOrder), ref _status)
 ));
     }
-
-
-
+    
+    
+    
     /// <summary>
     /// If currently capped, returns Some(seconds to wait); else None.
     /// Mirrors Swift `waitForAvailableSlot`'s per-iteration decision: a minute-cap
@@ -5049,10 +5257,10 @@ internal class RateLimitManager : IRateLimitManager, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_ratelimitmanager_wait_duration_if_capped(thisPtr,  ref _status)
 )));
     }
+    
+    
 
-
-
-
+    
 }
 class FfiConverterTypeRateLimitManager: FfiConverter<RateLimitManager, IntPtr> {
     public static FfiConverterTypeRateLimitManager INSTANCE = new FfiConverterTypeRateLimitManager();
@@ -5187,7 +5395,7 @@ internal class ResponseMemoryCache : IResponseMemoryCache, IDisposable {
         GC.SuppressFinalize(this); // Suppress finalization to avoid unnecessary GC overhead.
     }
 
-    private void IncrementCallCounter()
+    private void IncrementCallCounter() 
     {
         // Check and increment the call counter, to keep the object alive.
         // This needs a compare-and-set retry loop in case of concurrent updates.
@@ -5201,7 +5409,7 @@ internal class ResponseMemoryCache : IResponseMemoryCache, IDisposable {
         } while (Interlocked.CompareExchange(ref _callCounter, count + 1, count) != count);
     }
 
-    private void DecrementCallCounter()
+    private void DecrementCallCounter() 
     {
         // This decrement always matches the increment we performed above.
         if (Interlocked.Decrement(ref _callCounter) == 0) {
@@ -5221,7 +5429,7 @@ internal class ResponseMemoryCache : IResponseMemoryCache, IDisposable {
     }
 
     internal T CallWithPointer<T>(Func<IntPtr, T> func)
-    {
+    {   
         IncrementCallCounter();
         try {
             return func(CloneRustArcPtr());
@@ -5231,7 +5439,7 @@ internal class ResponseMemoryCache : IResponseMemoryCache, IDisposable {
         }
     }
 
-
+    
     /// <summary>
     /// Remove all entries.
     /// </summary>
@@ -5241,9 +5449,9 @@ internal class ResponseMemoryCache : IResponseMemoryCache, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_responsememorycache_clear_all(thisPtr,  ref _status)
 ));
     }
-
-
-
+    
+    
+    
     /// <summary>
     /// Number of entries currently held in memory.
     /// </summary>
@@ -5253,8 +5461,8 @@ internal class ResponseMemoryCache : IResponseMemoryCache, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_responsememorycache_count(thisPtr,  ref _status)
 )));
     }
-
-
+    
+    
     /// <summary>
     /// Estimated memory used by in-memory entries (bytes).
     /// Mirrors `answer.utf8.count + key.utf8.count + 64` per entry.
@@ -5265,8 +5473,8 @@ internal class ResponseMemoryCache : IResponseMemoryCache, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_responsememorycache_estimated_memory_bytes(thisPtr,  ref _status)
 )));
     }
-
-
+    
+    
     /// <summary>
     /// Eviction score for a key at the given `now`. Higher = more evictable.
     /// Mirrors `evictionScore(for:)`:
@@ -5279,8 +5487,8 @@ internal class ResponseMemoryCache : IResponseMemoryCache, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_responsememorycache_eviction_score(thisPtr, FfiConverterString.INSTANCE.Lower(@key), FfiConverterInt64.INSTANCE.Lower(@now), ref _status)
 )));
     }
-
-
+    
+    
     /// <summary>
     /// Look up a non-expired entry, touching its LRU timestamp on hit. Mirrors
     /// the memory-tier path of `exactLookup`/`get`: expired entries are evicted
@@ -5292,8 +5500,8 @@ internal class ResponseMemoryCache : IResponseMemoryCache, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_responsememorycache_get(thisPtr, FfiConverterString.INSTANCE.Lower(@key), FfiConverterInt64.INSTANCE.Lower(@now), ref _status)
 )));
     }
-
-
+    
+    
     /// <summary>
     /// Insert an entry and record its access time (mirrors `insertToMemory` +
     /// `touchLRU`). Then evict if over the item-count capacity (mirrors `set`'s
@@ -5305,9 +5513,9 @@ internal class ResponseMemoryCache : IResponseMemoryCache, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_responsememorycache_insert(thisPtr, FfiConverterTypeCacheEntryRecord.INSTANCE.Lower(@entry), ref _status)
 ));
     }
-
-
-
+    
+    
+    
     /// <summary>
     /// Evict entries whose key's final component differs from `current_hash`.
     /// Mirrors `invalidateStaleProfileEntries`.
@@ -5318,8 +5526,8 @@ internal class ResponseMemoryCache : IResponseMemoryCache, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_responsememorycache_invalidate_stale_profile_entries(thisPtr, FfiConverterString.INSTANCE.Lower(@currentHash), ref _status)
 )));
     }
-
-
+    
+    
     /// <summary>
     /// Remove a single entry (mirrors `evictFromMemory`).
     /// </summary>
@@ -5329,9 +5537,9 @@ internal class ResponseMemoryCache : IResponseMemoryCache, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_responsememorycache_remove(thisPtr, FfiConverterString.INSTANCE.Lower(@key), ref _status)
 ));
     }
-
-
-
+    
+    
+    
     /// <summary>
     /// Evict LRU entries until estimated memory usage is at/below `target_bytes`.
     /// Mirrors `trimToSize`: repeatedly drop the entry with the oldest access
@@ -5343,11 +5551,11 @@ internal class ResponseMemoryCache : IResponseMemoryCache, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_responsememorycache_trim_to_size(thisPtr, FfiConverterUInt64.INSTANCE.Lower(@targetBytes), ref _status)
 ));
     }
+    
+    
+    
 
-
-
-
-
+    
 }
 class FfiConverterTypeResponseMemoryCache: FfiConverter<ResponseMemoryCache, IntPtr> {
     public static FfiConverterTypeResponseMemoryCache INSTANCE = new FfiConverterTypeResponseMemoryCache();
@@ -5442,7 +5650,7 @@ internal class SpeechConfidenceCoach : ISpeechConfidenceCoach, IDisposable {
         GC.SuppressFinalize(this); // Suppress finalization to avoid unnecessary GC overhead.
     }
 
-    private void IncrementCallCounter()
+    private void IncrementCallCounter() 
     {
         // Check and increment the call counter, to keep the object alive.
         // This needs a compare-and-set retry loop in case of concurrent updates.
@@ -5456,7 +5664,7 @@ internal class SpeechConfidenceCoach : ISpeechConfidenceCoach, IDisposable {
         } while (Interlocked.CompareExchange(ref _callCounter, count + 1, count) != count);
     }
 
-    private void DecrementCallCounter()
+    private void DecrementCallCounter() 
     {
         // This decrement always matches the increment we performed above.
         if (Interlocked.Decrement(ref _callCounter) == 0) {
@@ -5476,7 +5684,7 @@ internal class SpeechConfidenceCoach : ISpeechConfidenceCoach, IDisposable {
     }
 
     internal T CallWithPointer<T>(Func<IntPtr, T> func)
-    {
+    {   
         IncrementCallCounter();
         try {
             return func(CloneRustArcPtr());
@@ -5486,7 +5694,7 @@ internal class SpeechConfidenceCoach : ISpeechConfidenceCoach, IDisposable {
         }
     }
 
-
+    
     /// <summary>
     /// Feed a completed candidate transcript segment; returns the updated
     /// snapshot. `duration_seconds <= 0` means unknown (estimated at 150 WPM).
@@ -5497,8 +5705,8 @@ internal class SpeechConfidenceCoach : ISpeechConfidenceCoach, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_speechconfidencecoach_analyze(thisPtr, FfiConverterString.INSTANCE.Lower(@segment), FfiConverterDouble.INSTANCE.Lower(@durationSeconds), ref _status)
 )));
     }
-
-
+    
+    
     /// <summary>
     /// Reset state at the start of a new session.
     /// </summary>
@@ -5508,10 +5716,10 @@ internal class SpeechConfidenceCoach : ISpeechConfidenceCoach, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_speechconfidencecoach_reset(thisPtr,  ref _status)
 )));
     }
+    
+    
 
-
-
-
+    
 }
 class FfiConverterTypeSpeechConfidenceCoach: FfiConverter<SpeechConfidenceCoach, IntPtr> {
     public static FfiConverterTypeSpeechConfidenceCoach INSTANCE = new FfiConverterTypeSpeechConfidenceCoach();
@@ -5623,7 +5831,7 @@ internal class SystemPromptCache : ISystemPromptCache, IDisposable {
         GC.SuppressFinalize(this); // Suppress finalization to avoid unnecessary GC overhead.
     }
 
-    private void IncrementCallCounter()
+    private void IncrementCallCounter() 
     {
         // Check and increment the call counter, to keep the object alive.
         // This needs a compare-and-set retry loop in case of concurrent updates.
@@ -5637,7 +5845,7 @@ internal class SystemPromptCache : ISystemPromptCache, IDisposable {
         } while (Interlocked.CompareExchange(ref _callCounter, count + 1, count) != count);
     }
 
-    private void DecrementCallCounter()
+    private void DecrementCallCounter() 
     {
         // This decrement always matches the increment we performed above.
         if (Interlocked.Decrement(ref _callCounter) == 0) {
@@ -5657,7 +5865,7 @@ internal class SystemPromptCache : ISystemPromptCache, IDisposable {
     }
 
     internal T CallWithPointer<T>(Func<IntPtr, T> func)
-    {
+    {   
         IncrementCallCounter();
         try {
             return func(CloneRustArcPtr());
@@ -5667,7 +5875,7 @@ internal class SystemPromptCache : ISystemPromptCache, IDisposable {
         }
     }
 
-
+    
     /// <summary>
     /// Returns the cached content name if the system prompt hash AND the
     /// profile hash both match the stored entry, or `None` if the cache is
@@ -5682,8 +5890,8 @@ internal class SystemPromptCache : ISystemPromptCache, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_systempromptcache_get_if_valid(thisPtr, FfiConverterString.INSTANCE.Lower(@systemPrompt), FfiConverterOptionalInt64.INSTANCE.Lower(@profileHash), ref _status)
 )));
     }
-
-
+    
+    
     /// <summary>
     /// Invalidate the cache (profile changed, explicit clear, etc.).
     /// </summary>
@@ -5693,9 +5901,9 @@ internal class SystemPromptCache : ISystemPromptCache, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_systempromptcache_invalidate(thisPtr,  ref _status)
 ));
     }
-
-
-
+    
+    
+    
     /// <summary>
     /// True when a valid cached content name exists.
     /// </summary>
@@ -5705,8 +5913,8 @@ internal class SystemPromptCache : ISystemPromptCache, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_systempromptcache_is_cached(thisPtr,  ref _status)
 )));
     }
-
-
+    
+    
     /// <summary>
     /// Store a cached content name returned by the Gemini caching API.
     ///
@@ -5719,10 +5927,10 @@ internal class SystemPromptCache : ISystemPromptCache, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_systempromptcache_store(thisPtr, FfiConverterString.INSTANCE.Lower(@name), FfiConverterString.INSTANCE.Lower(@systemPrompt), FfiConverterOptionalInt64.INSTANCE.Lower(@profileHash), ref _status)
 )));
     }
+    
+    
 
-
-
-
+    
 }
 class FfiConverterTypeSystemPromptCache: FfiConverter<SystemPromptCache, IntPtr> {
     public static FfiConverterTypeSystemPromptCache INSTANCE = new FfiConverterTypeSystemPromptCache();
@@ -5832,7 +6040,7 @@ internal class TurnAssembly : ITurnAssembly, IDisposable {
         GC.SuppressFinalize(this); // Suppress finalization to avoid unnecessary GC overhead.
     }
 
-    private void IncrementCallCounter()
+    private void IncrementCallCounter() 
     {
         // Check and increment the call counter, to keep the object alive.
         // This needs a compare-and-set retry loop in case of concurrent updates.
@@ -5846,7 +6054,7 @@ internal class TurnAssembly : ITurnAssembly, IDisposable {
         } while (Interlocked.CompareExchange(ref _callCounter, count + 1, count) != count);
     }
 
-    private void DecrementCallCounter()
+    private void DecrementCallCounter() 
     {
         // This decrement always matches the increment we performed above.
         if (Interlocked.Decrement(ref _callCounter) == 0) {
@@ -5866,7 +6074,7 @@ internal class TurnAssembly : ITurnAssembly, IDisposable {
     }
 
     internal T CallWithPointer<T>(Func<IntPtr, T> func)
-    {
+    {   
         IncrementCallCounter();
         try {
             return func(CloneRustArcPtr());
@@ -5876,7 +6084,7 @@ internal class TurnAssembly : ITurnAssembly, IDisposable {
         }
     }
 
-
+    
     /// <summary>
     /// Append a confirmed segment, separated by a single space.
     /// </summary>
@@ -5886,9 +6094,9 @@ internal class TurnAssembly : ITurnAssembly, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_turnassembly_append_confirmed_text(thisPtr, FfiConverterString.INSTANCE.Lower(@text), ref _status)
 ));
     }
-
-
-
+    
+    
+    
     /// <summary>
     /// Track a cloud transcription request starting. Returns the new count.
     /// </summary>
@@ -5898,8 +6106,8 @@ internal class TurnAssembly : ITurnAssembly, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_turnassembly_begin_cloud_request(thisPtr,  ref _status)
 )));
     }
-
-
+    
+    
     /// <summary>
     /// Track a cloud transcription request finishing. Never goes below zero.
     /// </summary>
@@ -5909,8 +6117,8 @@ internal class TurnAssembly : ITurnAssembly, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_turnassembly_end_cloud_request(thisPtr,  ref _status)
 )));
     }
-
-
+    
+    
     /// <summary>
     /// Remove a previously appended trailing segment (Swift-parity semantics:
     /// exact match → clear; suffix → strip; otherwise remove first occurrence).
@@ -5921,73 +6129,73 @@ internal class TurnAssembly : ITurnAssembly, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_turnassembly_remove_trailing_segment(thisPtr, FfiConverterString.INSTANCE.Lower(@text), ref _status)
 ));
     }
-
-
-
+    
+    
+    
     public void Reset() {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_meeting_flow_core_fn_method_turnassembly_reset(thisPtr,  ref _status)
 ));
     }
-
-
-
+    
+    
+    
     public void SetCommitDeferred(bool @deferred) {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_meeting_flow_core_fn_method_turnassembly_set_commit_deferred(thisPtr, FfiConverterBoolean.INSTANCE.Lower(@deferred), ref _status)
 ));
     }
-
-
-
+    
+    
+    
     public void SetConfidence(float @confidence) {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_meeting_flow_core_fn_method_turnassembly_set_confidence(thisPtr, FfiConverterFloat.INSTANCE.Lower(@confidence), ref _status)
 ));
     }
-
-
-
+    
+    
+    
     public void SetDetectedLanguage(string @language) {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_meeting_flow_core_fn_method_turnassembly_set_detected_language(thisPtr, FfiConverterString.INSTANCE.Lower(@language), ref _status)
 ));
     }
-
-
-
+    
+    
+    
     public void SetFinalState(TurnFinalState @finalState) {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_meeting_flow_core_fn_method_turnassembly_set_final_state(thisPtr, FfiConverterTypeTurnFinalState.INSTANCE.Lower(@finalState), ref _status)
 ));
     }
-
-
-
+    
+    
+    
     public void SetSegmentId(int @segmentId) {
         CallWithPointer(thisPtr =>
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_meeting_flow_core_fn_method_turnassembly_set_segment_id(thisPtr, FfiConverterInt32.INSTANCE.Lower(@segmentId), ref _status)
 ));
     }
-
-
-
+    
+    
+    
     public TurnAssemblySnapshot Snapshot() {
         return CallWithPointer(thisPtr => FfiConverterTypeTurnAssemblySnapshot.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_meeting_flow_core_fn_method_turnassembly_snapshot(thisPtr,  ref _status)
 )));
     }
+    
+    
 
-
-
-
+    
 }
 class FfiConverterTypeTurnAssembly: FfiConverter<TurnAssembly, IntPtr> {
     public static FfiConverterTypeTurnAssembly INSTANCE = new FfiConverterTypeTurnAssembly();
@@ -6084,7 +6292,7 @@ internal class VadProcessor : IVadProcessor, IDisposable {
         GC.SuppressFinalize(this); // Suppress finalization to avoid unnecessary GC overhead.
     }
 
-    private void IncrementCallCounter()
+    private void IncrementCallCounter() 
     {
         // Check and increment the call counter, to keep the object alive.
         // This needs a compare-and-set retry loop in case of concurrent updates.
@@ -6098,7 +6306,7 @@ internal class VadProcessor : IVadProcessor, IDisposable {
         } while (Interlocked.CompareExchange(ref _callCounter, count + 1, count) != count);
     }
 
-    private void DecrementCallCounter()
+    private void DecrementCallCounter() 
     {
         // This decrement always matches the increment we performed above.
         if (Interlocked.Decrement(ref _callCounter) == 0) {
@@ -6118,7 +6326,7 @@ internal class VadProcessor : IVadProcessor, IDisposable {
     }
 
     internal T CallWithPointer<T>(Func<IntPtr, T> func)
-    {
+    {   
         IncrementCallCounter();
         try {
             return func(CloneRustArcPtr());
@@ -6128,7 +6336,7 @@ internal class VadProcessor : IVadProcessor, IDisposable {
         }
     }
 
-
+    
     /// <summary>
     /// Process a chunk of audio samples and return a VAD decision.
     /// </summary>
@@ -6138,8 +6346,8 @@ internal class VadProcessor : IVadProcessor, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_vadprocessor_process(thisPtr, FfiConverterSequenceFloat.INSTANCE.Lower(@samples), ref _status)
 )));
     }
-
-
+    
+    
     /// <summary>
     /// Reset the VAD state machine (keeps the learned adaptive noise floor).
     /// </summary>
@@ -6149,11 +6357,11 @@ internal class VadProcessor : IVadProcessor, IDisposable {
     _UniFFILib.uniffi_meeting_flow_core_fn_method_vadprocessor_reset(thisPtr,  ref _status)
 ));
     }
+    
+    
+    
 
-
-
-
-
+    
 }
 class FfiConverterTypeVadProcessor: FfiConverter<VadProcessor, IntPtr> {
     public static FfiConverterTypeVadProcessor INSTANCE = new FfiConverterTypeVadProcessor();
@@ -6193,27 +6401,27 @@ class FfiConverterTypeVadProcessor: FfiConverter<VadProcessor, IntPtr> {
 /// Per-band top-K sampling. Fewer candidates for fast micro replies.
 /// </param>
 internal record AdaptiveResponsePolicy (
-    UtteranceIntent @utteranceIntent,
-    ResponseBand @band,
-    uint @minSentences,
-    uint @maxSentences,
-    uint @minWords,
-    uint @maxWords,
-    uint @maxOutputTokens,
-    bool @prefersBullets,
-    bool @allowsMultipleParagraphs,
-    bool @shouldLeadWithDirectAnswer,
-    string @speakabilityHint,
-    bool @isBrief,
+    UtteranceIntent @utteranceIntent, 
+    ResponseBand @band, 
+    uint @minSentences, 
+    uint @maxSentences, 
+    uint @minWords, 
+    uint @maxWords, 
+    uint @maxOutputTokens, 
+    bool @prefersBullets, 
+    bool @allowsMultipleParagraphs, 
+    bool @shouldLeadWithDirectAnswer, 
+    string @speakabilityHint, 
+    bool @isBrief, 
     /// <summary>
     /// Per-band nucleus sampling probability. Tighter for micro/short.
     /// </summary>
-    double @topP,
+    double @topP, 
     /// <summary>
     /// Per-band top-K sampling. Fewer candidates for fast micro replies.
     /// </summary>
-    uint @topK,
-    uint @alternativeMaxOutputTokens,
+    uint @topK, 
+    uint @alternativeMaxOutputTokens, 
     string @cacheVariantKey
 ) {
 }
@@ -6288,19 +6496,19 @@ class FfiConverterTypeAdaptiveResponsePolicy: FfiConverterRustBuffer<AdaptiveRes
 /// An AI-generated interview response returned by Gemini.
 /// </summary>
 internal record AiResponse (
-    string @id,
-    string @text,
-    string? @questionText,
-    GeminiModel @model,
-    float @confidence,
-    QuestionCategory @questionCategory,
-    bool @isTemplate,
-    bool @isStreaming,
-    int @inputTokens,
-    int @outputTokens,
-    int @latencyMs,
-    long @timestampMs,
-    List<string> @alternativeTexts,
+    string @id, 
+    string @text, 
+    string? @questionText, 
+    GeminiModel @model, 
+    float @confidence, 
+    QuestionCategory @questionCategory, 
+    bool @isTemplate, 
+    bool @isStreaming, 
+    int @inputTokens, 
+    int @outputTokens, 
+    int @latencyMs, 
+    long @timestampMs, 
+    List<string> @alternativeTexts, 
     List<string> @reasoningHints
 ) {
 }
@@ -6369,8 +6577,8 @@ class FfiConverterTypeAiResponse: FfiConverterRustBuffer<AiResponse> {
 /// A chunk of raw audio samples ready for STT processing.
 /// </summary>
 internal record AudioChunk (
-    List<float> @samples,
-    int @sampleRate,
+    List<float> @samples, 
+    int @sampleRate, 
     long @timestampMs
 ) {
 }
@@ -6413,20 +6621,20 @@ class FfiConverterTypeAudioChunk: FfiConverterRustBuffer<AudioChunk> {
 /// Last access time, epoch seconds.
 /// </param>
 internal record CacheEntryRecord (
-    string @key,
-    string @answer,
-    string @model,
-    float @confidence,
-    string @questionCategory,
-    int @hitCount,
+    string @key, 
+    string @answer, 
+    string @model, 
+    float @confidence, 
+    string @questionCategory, 
+    int @hitCount, 
     /// <summary>
     /// Creation time, epoch seconds.
     /// </summary>
-    long @createdAt,
+    long @createdAt, 
     /// <summary>
     /// Last access time, epoch seconds.
     /// </summary>
-    long @lastAccessedAt,
+    long @lastAccessedAt, 
     int @tokenCount
 ) {
 }
@@ -6481,7 +6689,7 @@ class FfiConverterTypeCacheEntryRecord: FfiConverterRustBuffer<CacheEntryRecord>
 /// repeated entries in request order.
 /// </summary>
 internal record CacheHeaderEntry (
-    string @name,
+    string @name, 
     string @value
 ) {
 }
@@ -6514,12 +6722,12 @@ class FfiConverterTypeCacheHeaderEntry: FfiConverterRustBuffer<CacheHeaderEntry>
 /// Structured result of a screenshot analysis.
 /// </summary>
 internal record CodeAnalysisResult (
-    bool @containsCode,
-    string @screenContext,
-    string @problemStatement,
-    string @extractedCode,
-    string @language,
-    CodeProblemType @problemType,
+    bool @containsCode, 
+    string @screenContext, 
+    string @problemStatement, 
+    string @extractedCode, 
+    string @language, 
+    CodeProblemType @problemType, 
     string @constraints
 ) {
 }
@@ -6567,11 +6775,11 @@ class FfiConverterTypeCodeAnalysisResult: FfiConverterRustBuffer<CodeAnalysisRes
 /// AI-generated solution for a detected coding problem.
 /// </summary>
 internal record CodeSolution (
-    string @code,
-    string @language,
-    string @explanation,
-    string @timeComplexity,
-    string @spaceComplexity,
+    string @code, 
+    string @language, 
+    string @explanation, 
+    string @timeComplexity, 
+    string @spaceComplexity, 
     string @approach
 ) {
 }
@@ -6622,11 +6830,11 @@ internal record ConfidenceSnapshot (
     /// <summary>
     /// Overall delivery confidence: 0.0 (poor) → 1.0 (excellent).
     /// </summary>
-    double @confidenceLevel,
-    double @fillerWordsPerMinute,
-    int @hedgingPhraseCount,
-    bool @hasEnoughData,
-    ConfidenceScore @score,
+    double @confidenceLevel, 
+    double @fillerWordsPerMinute, 
+    int @hedgingPhraseCount, 
+    bool @hasEnoughData, 
+    ConfidenceScore @score, 
     CoachTip? @actionableTip
 ) {
 }
@@ -6671,13 +6879,13 @@ class FfiConverterTypeConfidenceSnapshot: FfiConverterRustBuffer<ConfidenceSnaps
 /// A single speaker utterance in the interview conversation.
 /// </summary>
 internal record ConversationTurn (
-    string @id,
-    SpeakerLabel @speaker,
-    string @text,
-    long @timestampMs,
-    float @confidence,
-    string @detectedLanguage,
-    QuestionCategory @questionCategory,
+    string @id, 
+    SpeakerLabel @speaker, 
+    string @text, 
+    long @timestampMs, 
+    float @confidence, 
+    string @detectedLanguage, 
+    QuestionCategory @questionCategory, 
     UtteranceIntent @utteranceIntent
 ) {
 }
@@ -6730,10 +6938,10 @@ class FfiConverterTypeConversationTurn: FfiConverterRustBuffer<ConversationTurn>
 /// Swift `retryAll` loop reads off each `Entry`.
 /// </summary>
 internal record DeadLetterEntry (
-    string @id,
-    string @prompt,
-    GeminiModel @model,
-    double @temperature,
+    string @id, 
+    string @prompt, 
+    GeminiModel @model, 
+    double @temperature, 
     int @retryCount
 ) {
 }
@@ -6772,12 +6980,12 @@ class FfiConverterTypeDeadLetterEntry: FfiConverterRustBuffer<DeadLetterEntry> {
 
 
 internal record FollowUpContextSnapshot (
-    List<ConversationTurn> @recentTurns,
-    ConversationTurn? @focusTurn,
-    ConversationTurn? @previousTurn,
-    ConversationDirection @direction,
-    List<string> @anchorTerms,
-    List<FollowUpIntent> @intents,
+    List<ConversationTurn> @recentTurns, 
+    ConversationTurn? @focusTurn, 
+    ConversationTurn? @previousTurn, 
+    ConversationDirection @direction, 
+    List<string> @anchorTerms, 
+    List<FollowUpIntent> @intents, 
     string @fingerprint
 ) {
 }
@@ -6826,7 +7034,7 @@ class FfiConverterTypeFollowUpContextSnapshot: FfiConverterRustBuffer<FollowUpCo
 /// empty when the entry is a fallback suggestion).
 /// </summary>
 internal record FollowUpGenerationItem (
-    string @question,
+    string @question, 
     string @answer
 ) {
 }
@@ -6855,12 +7063,50 @@ class FfiConverterTypeFollowUpGenerationItem: FfiConverterRustBuffer<FollowUpGen
 
 
 
+internal record FollowUpRecoverySuggestion (
+    FollowUpRecoveryMode @mode, 
+    string @label, 
+    string @promptInstruction, 
+    double @confidence
+) {
+}
+
+class FfiConverterTypeFollowUpRecoverySuggestion: FfiConverterRustBuffer<FollowUpRecoverySuggestion> {
+    public static FfiConverterTypeFollowUpRecoverySuggestion INSTANCE = new FfiConverterTypeFollowUpRecoverySuggestion();
+
+    public override FollowUpRecoverySuggestion Read(BigEndianStream stream) {
+        return new FollowUpRecoverySuggestion(
+            @mode: FfiConverterTypeFollowUpRecoveryMode.INSTANCE.Read(stream),
+            @label: FfiConverterString.INSTANCE.Read(stream),
+            @promptInstruction: FfiConverterString.INSTANCE.Read(stream),
+            @confidence: FfiConverterDouble.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(FollowUpRecoverySuggestion value) {
+        return 0
+            + FfiConverterTypeFollowUpRecoveryMode.INSTANCE.AllocationSize(value.@mode)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@label)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@promptInstruction)
+            + FfiConverterDouble.INSTANCE.AllocationSize(value.@confidence);
+    }
+
+    public override void Write(FollowUpRecoverySuggestion value, BigEndianStream stream) {
+            FfiConverterTypeFollowUpRecoveryMode.INSTANCE.Write(value.@mode, stream);
+            FfiConverterString.INSTANCE.Write(value.@label, stream);
+            FfiConverterString.INSTANCE.Write(value.@promptInstruction, stream);
+            FfiConverterDouble.INSTANCE.Write(value.@confidence, stream);
+    }
+}
+
+
+
 /// <summary>
 /// A single parsed SSE chunk: the joined text fragment plus any usage metadata.
 /// Mirrors the Swift `GeminiParsedChunk` struct (GeminiAPIClient.swift).
 /// </summary>
 internal record GeminiParsedChunk (
-    string @text,
+    string @text, 
     GeminiTokenUsage? @usage
 ) {
 }
@@ -6894,8 +7140,8 @@ class FfiConverterTypeGeminiParsedChunk: FfiConverterRustBuffer<GeminiParsedChun
 /// Mirrors the Swift `GeminiTokenUsage` struct (GeminiAPIClient.swift).
 /// </summary>
 internal record GeminiTokenUsage (
-    int @promptTokenCount,
-    int @candidatesTokenCount,
+    int @promptTokenCount, 
+    int @candidatesTokenCount, 
     int @totalTokenCount
 ) {
 }
@@ -6927,14 +7173,50 @@ class FfiConverterTypeGeminiTokenUsage: FfiConverterRustBuffer<GeminiTokenUsage>
 
 
 
+/// <param name="text">
+/// The text exactly as it was spoken.
+/// </param>
+internal record LiveFact (
+    LiveFactKind @kind, 
+    /// <summary>
+    /// The text exactly as it was spoken.
+    /// </summary>
+    string @text
+) {
+}
+
+class FfiConverterTypeLiveFact: FfiConverterRustBuffer<LiveFact> {
+    public static FfiConverterTypeLiveFact INSTANCE = new FfiConverterTypeLiveFact();
+
+    public override LiveFact Read(BigEndianStream stream) {
+        return new LiveFact(
+            @kind: FfiConverterTypeLiveFactKind.INSTANCE.Read(stream),
+            @text: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(LiveFact value) {
+        return 0
+            + FfiConverterTypeLiveFactKind.INSTANCE.AllocationSize(value.@kind)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@text);
+    }
+
+    public override void Write(LiveFact value, BigEndianStream stream) {
+            FfiConverterTypeLiveFactKind.INSTANCE.Write(value.@kind, stream);
+            FfiConverterString.INSTANCE.Write(value.@text, stream);
+    }
+}
+
+
+
 /// <summary>
 /// Extracted profile fields. `None` when the field was absent or blank.
 /// </summary>
 internal record ParsedProfileData (
-    string? @industry,
-    string? @role,
-    string? @experienceLevel,
-    string? @companyName,
+    string? @industry, 
+    string? @role, 
+    string? @experienceLevel, 
+    string? @companyName, 
     string? @extraContext
 ) {
 }
@@ -6976,9 +7258,9 @@ class FfiConverterTypeParsedProfileData: FfiConverterRustBuffer<ParsedProfileDat
 /// Retry flags mirroring the Swift `ResponseQualityRetryRequest` toggles.
 /// </summary>
 internal record QualityRetryFlags (
-    bool @forceRelevance,
-    bool @forcePlainLanguage,
-    bool @forceTextCleanup,
+    bool @forceRelevance, 
+    bool @forcePlainLanguage, 
+    bool @forceTextCleanup, 
     bool @forceContinuation
 ) {
 }
@@ -7013,15 +7295,49 @@ class FfiConverterTypeQualityRetryFlags: FfiConverterRustBuffer<QualityRetryFlag
 
 
 
+internal record QuestionChecklistItem (
+    string @id, 
+    string @text, 
+    bool @isCovered
+) {
+}
+
+class FfiConverterTypeQuestionChecklistItem: FfiConverterRustBuffer<QuestionChecklistItem> {
+    public static FfiConverterTypeQuestionChecklistItem INSTANCE = new FfiConverterTypeQuestionChecklistItem();
+
+    public override QuestionChecklistItem Read(BigEndianStream stream) {
+        return new QuestionChecklistItem(
+            @id: FfiConverterString.INSTANCE.Read(stream),
+            @text: FfiConverterString.INSTANCE.Read(stream),
+            @isCovered: FfiConverterBoolean.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(QuestionChecklistItem value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@id)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@text)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@isCovered);
+    }
+
+    public override void Write(QuestionChecklistItem value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@id, stream);
+            FfiConverterString.INSTANCE.Write(value.@text, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@isCovered, stream);
+    }
+}
+
+
+
 internal record ResponseQualityScore (
-    float @baseConfidence,
-    float @lengthAdherencePenalty,
-    float @fillerPenalty,
-    float @placeholderPenalty,
-    float @questionEchoPenalty,
-    float @substancePenalty,
-    float @languageMismatchPenalty,
-    float @coherencePenalty,
+    float @baseConfidence, 
+    float @lengthAdherencePenalty, 
+    float @fillerPenalty, 
+    float @placeholderPenalty, 
+    float @questionEchoPenalty, 
+    float @substancePenalty, 
+    float @languageMismatchPenalty, 
+    float @coherencePenalty, 
     float @truncationPenalty
 ) {
 }
@@ -7071,8 +7387,97 @@ class FfiConverterTypeResponseQualityScore: FfiConverterRustBuffer<ResponseQuali
 
 
 
+/// <summary>
+/// Everything one vision call returns about a shared window.
+/// </summary>
+/// <param name="headline">
+/// One line: what the screen is *saying*, not what it is.
+/// </param>
+/// <param name="key_points">
+/// The specific facts on screen — numbers, names, dates, verbatim.
+/// </param>
+/// <param name="ask">
+/// A question worth asking about this screen. Empty when there isn't one.
+/// </param>
+/// <param name="watch_out">
+/// The risk, gap, or inconsistency. Empty when nothing stands out.
+/// </param>
+/// <param name="screen_context">
+/// Compact prose form, for the conversation context the answer model reads.
+/// </param>
+/// <param name="code">
+/// Code-path detail. Populated only when `kind == Code`.
+/// </param>
+internal record ScreenAnalysis (
+    ScreenKind @kind, 
+    /// <summary>
+    /// One line: what the screen is *saying*, not what it is.
+    /// </summary>
+    string @headline, 
+    /// <summary>
+    /// The specific facts on screen — numbers, names, dates, verbatim.
+    /// </summary>
+    List<string> @keyPoints, 
+    /// <summary>
+    /// A question worth asking about this screen. Empty when there isn't one.
+    /// </summary>
+    string @ask, 
+    /// <summary>
+    /// The risk, gap, or inconsistency. Empty when nothing stands out.
+    /// </summary>
+    string @watchOut, 
+    /// <summary>
+    /// Compact prose form, for the conversation context the answer model reads.
+    /// </summary>
+    string @screenContext, 
+    /// <summary>
+    /// Code-path detail. Populated only when `kind == Code`.
+    /// </summary>
+    CodeAnalysisResult @code
+) {
+}
+
+class FfiConverterTypeScreenAnalysis: FfiConverterRustBuffer<ScreenAnalysis> {
+    public static FfiConverterTypeScreenAnalysis INSTANCE = new FfiConverterTypeScreenAnalysis();
+
+    public override ScreenAnalysis Read(BigEndianStream stream) {
+        return new ScreenAnalysis(
+            @kind: FfiConverterTypeScreenKind.INSTANCE.Read(stream),
+            @headline: FfiConverterString.INSTANCE.Read(stream),
+            @keyPoints: FfiConverterSequenceString.INSTANCE.Read(stream),
+            @ask: FfiConverterString.INSTANCE.Read(stream),
+            @watchOut: FfiConverterString.INSTANCE.Read(stream),
+            @screenContext: FfiConverterString.INSTANCE.Read(stream),
+            @code: FfiConverterTypeCodeAnalysisResult.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(ScreenAnalysis value) {
+        return 0
+            + FfiConverterTypeScreenKind.INSTANCE.AllocationSize(value.@kind)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@headline)
+            + FfiConverterSequenceString.INSTANCE.AllocationSize(value.@keyPoints)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@ask)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@watchOut)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@screenContext)
+            + FfiConverterTypeCodeAnalysisResult.INSTANCE.AllocationSize(value.@code);
+    }
+
+    public override void Write(ScreenAnalysis value, BigEndianStream stream) {
+            FfiConverterTypeScreenKind.INSTANCE.Write(value.@kind, stream);
+            FfiConverterString.INSTANCE.Write(value.@headline, stream);
+            FfiConverterSequenceString.INSTANCE.Write(value.@keyPoints, stream);
+            FfiConverterString.INSTANCE.Write(value.@ask, stream);
+            FfiConverterString.INSTANCE.Write(value.@watchOut, stream);
+            FfiConverterString.INSTANCE.Write(value.@screenContext, stream);
+            FfiConverterTypeCodeAnalysisResult.INSTANCE.Write(value.@code, stream);
+    }
+}
+
+
+
 internal record SilenceSuggestion (
-    string @text,
+    string @text, 
     SilenceSuggestionKind @kind
 ) {
 }
@@ -7127,28 +7532,28 @@ class FfiConverterTypeSilenceSuggestion: FfiConverterRustBuffer<SilenceSuggestio
 /// future ordering changes.
 /// </remarks>
 internal record TranscriptionEnvelope (
-    string @text,
-    float @confidence,
-    string @detectedLanguage,
+    string @text, 
+    float @confidence, 
+    string @detectedLanguage, 
     /// <summary>
     /// STT engine identifier. Must match the Swift `TranscriptionEngine` raw
     /// values: "whisper", "apple_dictation", "nova_3" (Windows
     /// additionally uses free-form engine ids, e.g. "unknown").
     /// </summary>
-    string @engine,
-    bool @isFinal,
+    string @engine, 
+    bool @isFinal, 
     /// <summary>
     /// Speaker attribution; `Unknown` when the platform doesn't diarize.
     /// </summary>
-    SpeakerLabel @speaker,
-    string? @failureReason = null,
-    int @durationMs = 0,
+    SpeakerLabel @speaker, 
+    string? @failureReason = null, 
+    int @durationMs = 0, 
     /// <summary>
     /// Unix epoch milliseconds; 0 = unset.
     /// </summary>
-    long @timestampMs = 0L,
-    int @turnIndex = 0,
-    QuestionCategory? @category = null,
+    long @timestampMs = 0L, 
+    int @turnIndex = 0, 
+    QuestionCategory? @category = null, 
     UtteranceIntent? @intent = null
 ) {
 }
@@ -7211,10 +7616,10 @@ class FfiConverterTypeTranscriptionEnvelope: FfiConverterRustBuffer<Transcriptio
 /// Result from the speech-to-text engine (platform-specific, but shared type).
 /// </summary>
 internal record TranscriptionResult (
-    string @text,
-    float @confidence,
-    string @detectedLanguage,
-    bool @isFinal,
+    string @text, 
+    float @confidence, 
+    string @detectedLanguage, 
+    bool @isFinal, 
     int @latencyMs
 ) {
 }
@@ -7256,13 +7661,13 @@ class FfiConverterTypeTranscriptionResult: FfiConverterRustBuffer<TranscriptionR
 /// Snapshot of a turn's assembly state.
 /// </summary>
 internal record TurnAssemblySnapshot (
-    string @confirmedText,
-    string @detectedLanguage,
-    float @confidence,
-    int @segmentId,
-    bool @commitDeferredUntilFinalsComplete,
-    TurnFinalState @finalState,
-    int @cloudInFlightCount,
+    string @confirmedText, 
+    string @detectedLanguage, 
+    float @confidence, 
+    int @segmentId, 
+    bool @commitDeferredUntilFinalsComplete, 
+    TurnFinalState @finalState, 
+    int @cloudInFlightCount, 
     bool @hasConfirmedText
 ) {
 }
@@ -7313,21 +7718,21 @@ class FfiConverterTypeTurnAssemblySnapshot: FfiConverterRustBuffer<TurnAssemblyS
 /// Defines a comprehensive user profile for tailoring AI responses.
 /// </summary>
 internal record UserProfile (
-    string @id,
-    string @profileName,
-    string @industry,
-    string @role,
-    string @experienceLevel,
-    MeetingType @meetingType,
-    ResponseTone @tone,
-    ResponseLength @length,
-    bool @useBulletPoints,
-    bool @simpleLanguage,
-    string @extraContext,
-    string @resumeText,
-    string @companyName,
-    string @jobDescription,
-    string @jobPostUrl,
+    string @id, 
+    string @profileName, 
+    string @industry, 
+    string @role, 
+    string @experienceLevel, 
+    MeetingType @meetingType, 
+    ResponseTone @tone, 
+    ResponseLength @length, 
+    bool @useBulletPoints, 
+    bool @simpleLanguage, 
+    string @extraContext, 
+    string @resumeText, 
+    string @companyName, 
+    string @jobDescription, 
+    string @jobPostUrl, 
     string @interviewLanguage
 ) {
 }
@@ -7411,7 +7816,7 @@ internal record VadDecision (
     /// <summary>
     /// Whether the current frame contains speech.
     /// </summary>
-    bool @isSpeech,
+    bool @isSpeech, 
     /// <summary>
     /// If a state transition occurred, the corresponding event.
     /// </summary>
@@ -7453,8 +7858,8 @@ internal class AppException: UniffiException {
     AppException(String @Message) : base(@Message) {}
 
     // Each variant is a nested class
-
-
+    
+    
     public class RateLimitExceeded : AppException {
         // Members
         public double @retryAfterSecs;
@@ -7462,7 +7867,7 @@ internal class AppException: UniffiException {
 
         // Constructor
         public RateLimitExceeded(
-                double @retryAfterSecs,
+                double @retryAfterSecs, 
                 string? @message) : base(
                 "@retryAfterSecs" + "=" + @retryAfterSecs+ ", " +
                 "@message" + "=" + @message) {
@@ -7472,23 +7877,23 @@ internal class AppException: UniffiException {
             this.@message = @message;
         }
     }
-
+    
     public class InvalidApiKey : AppException {
         public InvalidApiKey() : base() {}
     }
-
-
+    
+    
     public class ModelOverloaded : AppException {
         public ModelOverloaded() : base() {}
     }
-
-
+    
+    
     public class ContextWindowExceeded : AppException {
         public ContextWindowExceeded() : base() {}
     }
-
-
-
+    
+    
+    
     public class SafetyFiltered : AppException {
         // Members
         public string @reason;
@@ -7501,18 +7906,18 @@ internal class AppException: UniffiException {
             this.@reason = @reason;
         }
     }
-
+    
     public class ApiResponseMalformed : AppException {
         public ApiResponseMalformed() : base() {}
     }
-
-
+    
+    
     public class NetworkUnavailable : AppException {
         public NetworkUnavailable() : base() {}
     }
-
-
-
+    
+    
+    
     public class Timeout : AppException {
         // Members
         public double @afterSecs;
@@ -7525,8 +7930,8 @@ internal class AppException: UniffiException {
             this.@afterSecs = @afterSecs;
         }
     }
-
-
+    
+    
     public class RequestFailed : AppException {
         // Members
         public int @statusCode;
@@ -7534,7 +7939,7 @@ internal class AppException: UniffiException {
 
         // Constructor
         public RequestFailed(
-                int @statusCode,
+                int @statusCode, 
                 string @body) : base(
                 "@statusCode" + "=" + @statusCode+ ", " +
                 "@body" + "=" + @body) {
@@ -7544,18 +7949,18 @@ internal class AppException: UniffiException {
             this.@body = @body;
         }
     }
-
+    
     public class AudioInputUnavailable : AppException {
         public AudioInputUnavailable() : base() {}
     }
-
-
+    
+    
     public class AudioPermissionDenied : AppException {
         public AudioPermissionDenied() : base() {}
     }
-
-
-
+    
+    
+    
     public class TranscriptionFailed : AppException {
         // Members
         public string @reason;
@@ -7568,8 +7973,8 @@ internal class AppException: UniffiException {
             this.@reason = @reason;
         }
     }
-
-
+    
+    
     public class ModelNotFound : AppException {
         // Members
         public string @name;
@@ -7582,13 +7987,13 @@ internal class AppException: UniffiException {
             this.@name = @name;
         }
     }
-
+    
     public class CredentialStoreFailed : AppException {
         public CredentialStoreFailed() : base() {}
     }
-
-
-
+    
+    
+    
     public class DatabaseException : AppException {
         // Members
         public string @message;
@@ -7601,13 +8006,13 @@ internal class AppException: UniffiException {
             this.@message = @message;
         }
     }
-
+    
     public class CacheCorrupted : AppException {
         public CacheCorrupted() : base() {}
     }
-
-
-
+    
+    
+    
     public class General : AppException {
         // Members
         public string @message;
@@ -7620,9 +8025,9 @@ internal class AppException: UniffiException {
             this.@message = @message;
         }
     }
+    
 
-
-
+    
 }
 
 class FfiConverterTypeAppError : FfiConverterRustBuffer<AppException>, CallStatusErrorHandler<AppException> {
@@ -7822,7 +8227,7 @@ class FfiConverterTypeAppError : FfiConverterRustBuffer<AppException>, CallStatu
 
 
 internal enum CoachTip: int {
-
+    
     FillerWords,
     Hedging,
     TooFast,
@@ -7857,7 +8262,7 @@ class FfiConverterTypeCoachTip: FfiConverterRustBuffer<CoachTip> {
 
 
 internal enum CodeProblemType: int {
-
+    
     Algorithm,
     DataStructure,
     SystemDesign,
@@ -7894,7 +8299,7 @@ class FfiConverterTypeCodeProblemType: FfiConverterRustBuffer<CodeProblemType> {
 
 
 internal enum ConfidenceScore: int {
-
+    
     Excellent,
     Confident,
     NeedsImprovement
@@ -7928,7 +8333,7 @@ class FfiConverterTypeConfidenceScore: FfiConverterRustBuffer<ConfidenceScore> {
 
 
 internal enum ConversationDirection: int {
-
+    
     InterviewerLed,
     CandidateLed,
     Mixed,
@@ -7966,7 +8371,7 @@ class FfiConverterTypeConversationDirection: FfiConverterRustBuffer<Conversation
 /// Conversational intents detected in the focus turn.
 /// </summary>
 internal enum FollowUpIntent: int {
-
+    
     Timeline,
     Status,
     Response,
@@ -8005,11 +8410,47 @@ class FfiConverterTypeFollowUpIntent: FfiConverterRustBuffer<FollowUpIntent> {
 
 
 
+internal enum FollowUpRecoveryMode: int {
+    
+    FreshQuestion,
+    ContinuePrevious,
+    DirectFollowUp,
+    CorrectPrevious,
+    InterruptedFollowUp
+}
+
+class FfiConverterTypeFollowUpRecoveryMode: FfiConverterRustBuffer<FollowUpRecoveryMode> {
+    public static FfiConverterTypeFollowUpRecoveryMode INSTANCE = new FfiConverterTypeFollowUpRecoveryMode();
+
+    public override FollowUpRecoveryMode Read(BigEndianStream stream) {
+        var value = stream.ReadInt() - 1;
+        if (Enum.IsDefined(typeof(FollowUpRecoveryMode), value)) {
+            return (FollowUpRecoveryMode)value;
+        } else {
+            throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeFollowUpRecoveryMode.Read()", value));
+        }
+    }
+
+    public override int AllocationSize(FollowUpRecoveryMode value) {
+        return 4;
+    }
+
+    public override void Write(FollowUpRecoveryMode value, BigEndianStream stream) {
+        stream.WriteInt((int)value + 1);
+    }
+}
+
+
+
+
+
+
+
 /// <summary>
 /// Gemini model variants for response generation.
 /// </summary>
 internal enum GeminiModel: int {
-
+    
     Gemini25Flash,
     Gemini25Pro,
     Gemini2Flash,
@@ -8045,8 +8486,58 @@ class FfiConverterTypeGeminiModel: FfiConverterRustBuffer<GeminiModel> {
 
 
 
-internal enum MeetingType: int {
+/// <summary>
+/// What kind of thing a fact is, so the UI can group and icon them.
+/// </summary>
+internal enum LiveFactKind: int {
+    
+    /// <summary>
+    /// Money, percentages, counts, versions, durations.
+    /// </summary>
+    Figure,
+    /// <summary>
+    /// A date or a point in time.
+    /// </summary>
+    Date,
+    /// <summary>
+    /// A capitalised name — person, company, product.
+    /// </summary>
+    Name,
+    /// <summary>
+    /// An acronym or piece of domain jargon.
+    /// </summary>
+    Term
+}
 
+class FfiConverterTypeLiveFactKind: FfiConverterRustBuffer<LiveFactKind> {
+    public static FfiConverterTypeLiveFactKind INSTANCE = new FfiConverterTypeLiveFactKind();
+
+    public override LiveFactKind Read(BigEndianStream stream) {
+        var value = stream.ReadInt() - 1;
+        if (Enum.IsDefined(typeof(LiveFactKind), value)) {
+            return (LiveFactKind)value;
+        } else {
+            throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeLiveFactKind.Read()", value));
+        }
+    }
+
+    public override int AllocationSize(LiveFactKind value) {
+        return 4;
+    }
+
+    public override void Write(LiveFactKind value, BigEndianStream stream) {
+        stream.WriteInt((int)value + 1);
+    }
+}
+
+
+
+
+
+
+
+internal enum MeetingType: int {
+    
     Interview,
     BusinessMeeting,
     Casual,
@@ -8095,7 +8586,7 @@ class FfiConverterTypeMeetingType: FfiConverterRustBuffer<MeetingType> {
 /// < good < excellent).
 /// </summary>
 internal enum NetworkQualityTier: int {
-
+    
     Excellent,
     Good,
     Fair,
@@ -8134,7 +8625,7 @@ class FfiConverterTypeNetworkQualityTier: FfiConverterRustBuffer<NetworkQualityT
 /// Categorization of interview question types for tailored prompt engineering.
 /// </summary>
 internal enum QuestionCategory: int {
-
+    
     Behavioral,
     Technical,
     Situational,
@@ -8175,7 +8666,7 @@ class FfiConverterTypeQuestionCategory: FfiConverterRustBuffer<QuestionCategory>
 
 
 internal enum ResponseBand: int {
-
+    
     Micro,
     Short,
     Standard,
@@ -8210,7 +8701,7 @@ class FfiConverterTypeResponseBand: FfiConverterRustBuffer<ResponseBand> {
 
 
 internal enum ResponseLength: int {
-
+    
     Concise,
     Detailed,
     Comprehensive
@@ -8244,7 +8735,7 @@ class FfiConverterTypeResponseLength: FfiConverterRustBuffer<ResponseLength> {
 
 
 internal enum ResponseTone: int {
-
+    
     Formal,
     Casual,
     Technical,
@@ -8284,24 +8775,24 @@ internal class ResumeParsingException: UniffiException {
     ResumeParsingException(String @Message) : base(@Message) {}
 
     // Each variant is a nested class
-
+    
     public class EmptyInput : ResumeParsingException {
         public EmptyInput() : base() {}
     }
-
-
+    
+    
     public class InvalidResponseFormat : ResumeParsingException {
         public InvalidResponseFormat() : base() {}
     }
-
-
+    
+    
     public class NoDataExtracted : ResumeParsingException {
         public NoDataExtracted() : base() {}
     }
+    
+    
 
-
-
-
+    
 }
 
 class FfiConverterTypeResumeParsingError : FfiConverterRustBuffer<ResumeParsingException>, CallStatusErrorHandler<ResumeParsingException> {
@@ -8358,8 +8849,78 @@ class FfiConverterTypeResumeParsingError : FfiConverterRustBuffer<ResumeParsingE
 
 
 
-internal enum SilenceSuggestionKind: int {
+/// <summary>
+/// What kind of surface is being shared.
+///
+/// Deliberately coarse. The kind selects how the app presents the result and
+/// whether a second call is worth making; finer taxonomy would cost prompt
+/// tokens to define and buy nothing downstream.
+/// </summary>
+internal enum ScreenKind: int {
+    
+    /// <summary>
+    /// Source code, a coding problem, an editor, a terminal with code.
+    /// </summary>
+    Code,
+    /// <summary>
+    /// A presentation slide or deck.
+    /// </summary>
+    Slide,
+    /// <summary>
+    /// A spreadsheet, table, or chart — anything whose content is numbers.
+    /// </summary>
+    Data,
+    /// <summary>
+    /// Prose: a document, spec, contract, ticket, email, PDF.
+    /// </summary>
+    Document,
+    /// <summary>
+    /// A mockup, prototype, or design tool canvas.
+    /// </summary>
+    Design,
+    /// <summary>
+    /// Live metrics, monitoring, analytics.
+    /// </summary>
+    Dashboard,
+    /// <summary>
+    /// Something broken: a stack trace, failing test, error dialog, log.
+    /// </summary>
+    Diagnostic,
+    /// <summary>
+    /// Recognisable content that fits none of the above.
+    /// </summary>
+    Other
+}
 
+class FfiConverterTypeScreenKind: FfiConverterRustBuffer<ScreenKind> {
+    public static FfiConverterTypeScreenKind INSTANCE = new FfiConverterTypeScreenKind();
+
+    public override ScreenKind Read(BigEndianStream stream) {
+        var value = stream.ReadInt() - 1;
+        if (Enum.IsDefined(typeof(ScreenKind), value)) {
+            return (ScreenKind)value;
+        } else {
+            throw new InternalException(String.Format("invalid enum value '{0}' in FfiConverterTypeScreenKind.Read()", value));
+        }
+    }
+
+    public override int AllocationSize(ScreenKind value) {
+        return 4;
+    }
+
+    public override void Write(ScreenKind value, BigEndianStream stream) {
+        stream.WriteInt((int)value + 1);
+    }
+}
+
+
+
+
+
+
+
+internal enum SilenceSuggestionKind: int {
+    
     Question,
     Reply,
     Clarification
@@ -8396,7 +8957,7 @@ class FfiConverterTypeSilenceSuggestionKind: FfiConverterRustBuffer<SilenceSugge
 /// Identifies which participant in the conversation is speaking.
 /// </summary>
 internal enum SpeakerLabel: int {
-
+    
     Interviewer,
     Candidate,
     Ai,
@@ -8431,7 +8992,7 @@ class FfiConverterTypeSpeakerLabel: FfiConverterRustBuffer<SpeakerLabel> {
 
 
 internal enum StreamHealth: int {
-
+    
     Healthy,
     Warning,
     Degenerate
@@ -8468,7 +9029,7 @@ class FfiConverterTypeStreamHealth: FfiConverterRustBuffer<StreamHealth> {
 /// Lifecycle of a spoken turn from first partial to committed transcript.
 /// </summary>
 internal enum TurnFinalState: int {
-
+    
     Idle,
     Streaming,
     TranscribingFinal,
@@ -8508,7 +9069,7 @@ class FfiConverterTypeTurnFinalState: FfiConverterRustBuffer<TurnFinalState> {
 /// `UtteranceIntent` enum (AppModels.swift). Drives turn handling in STTService.
 /// </summary>
 internal enum UtteranceIntent: int {
-
+    
     Question,
     CheckIn,
     Acknowledgement,
@@ -8550,16 +9111,16 @@ class FfiConverterTypeUtteranceIntent: FfiConverterRustBuffer<UtteranceIntent> {
 /// The event emitted on a VAD state transition.
 /// </summary>
 internal record VadEvent {
-
+    
     public record SpeechStarted: VadEvent {}
-
-
+    
+    
     public record SpeechEnded (
         double @durationSeconds
     ) : VadEvent {}
+    
 
-
-
+    
 }
 
 class FfiConverterTypeVadEvent : FfiConverterRustBuffer<VadEvent>{
@@ -9351,6 +9912,90 @@ class FfiConverterSequenceTypeFollowUpGenerationItem: FfiConverterRustBuffer<Lis
 
 
 
+class FfiConverterSequenceTypeLiveFact: FfiConverterRustBuffer<List<LiveFact>> {
+    public static FfiConverterSequenceTypeLiveFact INSTANCE = new FfiConverterSequenceTypeLiveFact();
+
+    public override List<LiveFact> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<LiveFact>(length);
+        var readFn = FfiConverterTypeLiveFact.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<LiveFact> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeLiveFact.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<LiveFact> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeLiveFact.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
+class FfiConverterSequenceTypeQuestionChecklistItem: FfiConverterRustBuffer<List<QuestionChecklistItem>> {
+    public static FfiConverterSequenceTypeQuestionChecklistItem INSTANCE = new FfiConverterSequenceTypeQuestionChecklistItem();
+
+    public override List<QuestionChecklistItem> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<QuestionChecklistItem>(length);
+        var readFn = FfiConverterTypeQuestionChecklistItem.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<QuestionChecklistItem> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeQuestionChecklistItem.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<QuestionChecklistItem> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeQuestionChecklistItem.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
 class FfiConverterSequenceTypeSilenceSuggestion: FfiConverterRustBuffer<List<SilenceSuggestion>> {
     public static FfiConverterSequenceTypeSilenceSuggestion INSTANCE = new FfiConverterSequenceTypeSilenceSuggestion();
 
@@ -9457,7 +10102,7 @@ internal static class _UniFFIAsync {
             {
                 task.SetResult(pollResult);
             }
-            else
+            else 
             {
                 throw new InternalException($"Unable to find continuation handle: {continuationHandle}");
             }
@@ -9488,7 +10133,7 @@ internal static class _UniFFIAsync {
     private static async Task PollFuture(IntPtr rustFuture, Action<IntPtr, IntPtr, IntPtr> pollFunc)
     {
         byte pollResult;
-        do
+        do 
         {
             var tcs = new TaskCompletionSource<byte>(TaskCreationOptions.RunContinuationsAsynchronously);
             IntPtr callback = Marshal.GetFunctionPointerForDelegate(UniffiRustFutureContinuationCallback.callback);
@@ -9564,6 +10209,14 @@ internal static class MeetingFlowCoreMethods {
 
     /// <summary>
     /// System instruction for solution generation. `role` may be empty.
+    ///
+    /// Deliberately not interview-specific. The same screen-capture path now serves
+    /// design reviews, incident calls, and pairing sessions, where "coding interview
+    /// coach" produced answers pitched at an interviewer who is not in the room. The
+    /// explanation is written to be *said*, because that is what the user does with
+    /// it — see the length-floor note in
+    /// [`response_text_processor`](crate::response_text_processor) for the same
+    /// principle applied to spoken answers.
     /// </summary>
     public static string BuildCodeSolutionSystemInstruction(string @role) {
         return FfiConverterString.INSTANCE.Lift(
@@ -9607,6 +10260,14 @@ internal static class MeetingFlowCoreMethods {
     }
 
 
+    public static List<QuestionChecklistItem> BuildQuestionChecklist(string @question) {
+        return FfiConverterSequenceTypeQuestionChecklistItem.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_build_question_checklist(FfiConverterString.INSTANCE.Lower(@question), ref _status)
+));
+    }
+
+
     /// <summary>
     /// Build the profile-extraction prompt (Swift-canonical wording).
     /// </summary>
@@ -9619,12 +10280,41 @@ internal static class MeetingFlowCoreMethods {
 
 
     /// <summary>
+    /// The single vision prompt for any shared window.
+    ///
+    /// Written to be terse on purpose. Every field is capped in words because
+    /// output tokens are the part of a vision call the prompt can actually control
+    /// — the image cost is fixed once the pixels are chosen.
+    ///
+    /// `ASK` and `WATCH` are asymmetric on purpose. An unqualified `or "none"` is an
+    /// easy out, and the two fields should not be equally easy to skip: a screen
+    /// carrying a claim or a number almost always has a question worth asking,
+    /// whereas a forced `WATCH` invites the model to invent a concern to fill the
+    /// field. So `ASK` is pushed for and `WATCH` keeps the escape hatch.
+    /// </summary>
+    public static string BuildScreenInsightPrompt() {
+        return FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_build_screen_insight_prompt( ref _status)
+));
+    }
+
+
+    /// <summary>
     /// Silence-time suggestion generation prompt.
     /// </summary>
     public static string BuildSilenceGenerationPrompt(FollowUpContextSnapshot @snapshot, UserProfile @profile, uint @maxResults) {
         return FfiConverterString.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_meeting_flow_core_fn_func_build_silence_generation_prompt(FfiConverterTypeFollowUpContextSnapshot.INSTANCE.Lower(@snapshot), FfiConverterTypeUserProfile.INSTANCE.Lower(@profile), FfiConverterUInt32.INSTANCE.Lower(@maxResults), ref _status)
+));
+    }
+
+
+    public static FollowUpRecoverySuggestion ClassifyFollowUpRecovery(string @previousQuestion, string @candidateAnswer, string @currentQuestion) {
+        return FfiConverterTypeFollowUpRecoverySuggestion.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_classify_follow_up_recovery(FfiConverterString.INSTANCE.Lower(@previousQuestion), FfiConverterString.INSTANCE.Lower(@candidateAnswer), FfiConverterString.INSTANCE.Lower(@currentQuestion), ref _status)
 ));
     }
 
@@ -9776,6 +10466,21 @@ internal static class MeetingFlowCoreMethods {
 
 
     /// <summary>
+    /// Extract recall-worthy items from a window of transcript text.
+    ///
+    /// `max_facts` caps the result; the newest text should be passed last, and the
+    /// most specific kinds win when spans overlap. Order of the returned vector is
+    /// the order the items appear in the text.
+    /// </summary>
+    public static List<LiveFact> ExtractLiveFacts(string @text, uint @maxFacts) {
+        return FfiConverterSequenceTypeLiveFact.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_extract_live_facts(FfiConverterString.INSTANCE.Lower(@text), FfiConverterUInt32.INSTANCE.Lower(@maxFacts), ref _status)
+));
+    }
+
+
+    /// <summary>
     /// Sanitize + validate + apply meeting/profile footprints to generated text.
     /// </summary>
     public static string FinalizeResponseText(string @generatedText, ConversationTurn @turn, UserProfile @profile, string? @priorResponse) {
@@ -9816,6 +10521,34 @@ internal static class MeetingFlowCoreMethods {
         return FfiConverterString.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_meeting_flow_core_fn_func_follow_up_generation_system_instruction(FfiConverterTypeUserProfile.INSTANCE.Lower(@profile), ref _status)
+));
+    }
+
+
+    /// <summary>
+    /// Compress `text` into at most `max_bullets` short fragments.
+    ///
+    /// Returns an empty vector when there is nothing worth compressing — the caller
+    /// should fall back to showing the prose rather than an empty panel.
+    /// </summary>
+    public static List<string> GlanceBullets(string @text, uint @maxBullets) {
+        return FfiConverterSequenceString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_glance_bullets(FfiConverterString.INSTANCE.Lower(@text), FfiConverterUInt32.INSTANCE.Lower(@maxBullets), ref _status)
+));
+    }
+
+
+    /// <summary>
+    /// Confidence deduction for an answer that quotes figures nobody said.
+    ///
+    /// Steep on purpose: one invented number in a meeting recall answer is worse
+    /// than a clumsy sentence, and the existing penalties top out well below this.
+    /// </summary>
+    public static float GroundingPenalty(string @responseText, string @contextText) {
+        return FfiConverterFloat.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_grounding_penalty(FfiConverterString.INSTANCE.Lower(@responseText), FfiConverterString.INSTANCE.Lower(@contextText), ref _status)
 ));
     }
 
@@ -10078,6 +10811,21 @@ internal static class MeetingFlowCoreMethods {
 
 
     /// <summary>
+    /// Parse the unified screen-insight response.
+    ///
+    /// Tolerant by design: a missing optional section yields an empty field rather
+    /// than a failure, because a partial read of a screen is still useful mid-meeting
+    /// and there is no second chance to re-ask without spending another call.
+    /// </summary>
+    public static ScreenAnalysis ParseScreenInsightResponse(string @response) {
+        return FfiConverterTypeScreenAnalysis.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_parse_screen_insight_response(FfiConverterString.INSTANCE.Lower(@response), ref _status)
+));
+    }
+
+
+    /// <summary>
     /// Parse one SSE `data:` payload into text + usage metadata.
     ///
     /// Byte-exact port of `GeminiAPIClient.parseSSEChunk(_:)`. Returns `None` only
@@ -10306,6 +11054,41 @@ internal static class MeetingFlowCoreMethods {
     }
 
 
+    public static bool ScreenAnalysisHasInsight(ScreenAnalysis @analysis) {
+        return FfiConverterBoolean.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_screen_analysis_has_insight(FfiConverterTypeScreenAnalysis.INSTANCE.Lower(@analysis), ref _status)
+));
+    }
+
+
+    /// <summary>
+    /// Free function mirrors of the inherent methods, for the FFI surface.
+    /// </summary>
+    public static bool ScreenAnalysisWarrantsSolutionCall(ScreenAnalysis @analysis) {
+        return FfiConverterBoolean.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_screen_analysis_warrants_solution_call(FfiConverterTypeScreenAnalysis.INSTANCE.Lower(@analysis), ref _status)
+));
+    }
+
+
+    public static string ScreenKindDisplayName(ScreenKind @kind) {
+        return FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_screen_kind_display_name(FfiConverterTypeScreenKind.INSTANCE.Lower(@kind), ref _status)
+));
+    }
+
+
+    public static string ScreenKindIconName(ScreenKind @kind) {
+        return FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_screen_kind_icon_name(FfiConverterTypeScreenKind.INSTANCE.Lower(@kind), ref _status)
+));
+    }
+
+
     /// <summary>
     /// Pick the cached-content name out of a response's headers.
     ///
@@ -10452,6 +11235,30 @@ internal static class MeetingFlowCoreMethods {
         return FfiConverterString.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_meeting_flow_core_fn_func_truncate_to_last_complete_sentence(FfiConverterString.INSTANCE.Lower(@text), ref _status)
+));
+    }
+
+
+    /// <summary>
+    /// Figures the response states that the given context never contained.
+    ///
+    /// `context_text` should be everything the model was shown that counts as
+    /// something someone said — transcript, screen content, pinned moments — not
+    /// the instruction scaffolding around it, whose own numbers (word targets,
+    /// sentence counts) are directions rather than meeting facts.
+    /// </summary>
+    public static List<string> UngroundedFigures(string @responseText, string @contextText) {
+        return FfiConverterSequenceString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_ungrounded_figures(FfiConverterString.INSTANCE.Lower(@responseText), FfiConverterString.INSTANCE.Lower(@contextText), ref _status)
+));
+    }
+
+
+    public static List<QuestionChecklistItem> UpdateQuestionChecklist(List<QuestionChecklistItem> @items, string @candidateSpeech) {
+        return FfiConverterSequenceTypeQuestionChecklistItem.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_update_question_checklist(FfiConverterSequenceTypeQuestionChecklistItem.INSTANCE.Lower(@items), FfiConverterString.INSTANCE.Lower(@candidateSpeech), ref _status)
 ));
     }
 

@@ -75,6 +75,9 @@ public sealed class EventBus
     /// <summary>User requested a follow-up question (interaction bubble tap).</summary>
     public event Action<string>? OnFollowUpRequested;
 
+    /// <summary>User requested a focused rewrite of the current AI response.</summary>
+    public event Action<string>? OnIntentResponseRequested;
+
     /// <summary>Screen context text updated after a successful capture analysis.</summary>
     public event Action<string>? OnScreenContextUpdated;
 
@@ -201,6 +204,9 @@ public sealed class EventBus
     /// <summary>Triggered when user requests elaboration/follow-up on a topic.</summary>
     public void PublishFollowUpRequested(string text)
         => DispatchUI(() => OnFollowUpRequested?.Invoke(text));
+
+    public void PublishIntentResponseRequested(string intent)
+        => DispatchUI(() => OnIntentResponseRequested?.Invoke(intent));
 
     /// <summary>Publishes extracted screen context text from OCR/Vision.</summary>
     public void PublishScreenContextUpdated(string context)

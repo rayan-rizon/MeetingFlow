@@ -76,6 +76,7 @@ public sealed partial class OverlayWindow : Window
     // in a single frame while the content slides in over 280ms — that mismatch
     // is what reads as "the overlay is growing" to the user.
     private DispatcherTimer? _heightAnimTimer;
+    private DispatcherTimer? _teleprompterTimer;
     private double _heightAnimStart;
     private double _heightAnimTarget;
     private int _heightAnimWidth;
@@ -215,6 +216,7 @@ public sealed partial class OverlayWindow : Window
         // ── Apply initial overlay opacity from preferences and listen for changes ──
         ApplyOverlayOpacity(AppPreferences.Shared.OverlayOpacity);
         AppPreferences.Shared.PropertyChanged += OnPreferencesChanged;
+        UpdateTeleprompterTimer();
 
         // ── Wire hover animations (macOS scaleEffect + spring parity) ──
         WireHoverAnimations();
@@ -765,6 +767,10 @@ public sealed partial class OverlayWindow : Window
                 UpdateContentMode(animate: true);
                 SetReportPresented(ViewModel.ShowMeetingReport);
                 break;
+            case nameof(OverlayViewModel.IsGenerating):
+                if (ViewModel.IsGenerating && ViewModel.TeleprompterEnabled)
+                    ResponseScrollViewer?.ChangeView(null, 0, null);
+                break;
         }
     }
 
@@ -936,6 +942,11 @@ public sealed partial class OverlayWindow : Window
                     ViewModel.ShowCodePanel = true;
                 break;
         }
+    }
+
+    private void CaptureFlyout_Opened(object sender, object e)
+    {
+        _screenCapture.RefreshTargets();
     }
 
     // ── Orb Visual State ──────────────────────────────────────
@@ -1129,6 +1140,8 @@ public sealed partial class OverlayWindow : Window
     private void Window_Closed(object sender, WindowEventArgs args)
     {
         StopHeightAnimation();
+        _teleprompterTimer?.Stop();
+        _teleprompterTimer = null;
 
         ViewModel.Dispose();
         ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
@@ -1156,7 +1169,37 @@ public sealed partial class OverlayWindow : Window
                 // Apply stealth (hide from screen capture) live as the user toggles in Settings.
                 WindowStealthManager.Apply(this, AppPreferences.Shared.StealthMode);
                 break;
+            case nameof(AppPreferences.TeleprompterMode):
+                UpdateTeleprompterTimer();
+                break;
         }
+    }
+
+    private void UpdateTeleprompterTimer()
+    {
+        if (!AppPreferences.Shared.TeleprompterMode)
+        {
+            _teleprompterTimer?.Stop();
+            _teleprompterTimer = null;
+            return;
+        }
+
+        if (_teleprompterTimer is not null) return;
+        _teleprompterTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
+        _teleprompterTimer.Tick += TeleprompterTimer_Tick;
+        _teleprompterTimer.Start();
+    }
+
+    private void TeleprompterTimer_Tick(object? sender, object e)
+    {
+        if (!ViewModel.TeleprompterEnabled ||
+            ResponsePanel.Visibility != Visibility.Visible ||
+            !ViewModel.HasResponse)
+            return;
+
+        var nextOffset = ResponseScrollViewer.VerticalOffset + (AppConfig.TeleprompterScrollSpeed / 60.0);
+        if (nextOffset < ResponseScrollViewer.ScrollableHeight)
+            ResponseScrollViewer.ChangeView(null, nextOffset, null);
     }
 
     private void ApplyOverlayOpacity(double opacity)

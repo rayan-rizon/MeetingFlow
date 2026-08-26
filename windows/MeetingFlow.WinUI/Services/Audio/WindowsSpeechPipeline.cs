@@ -32,6 +32,8 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
     private readonly PartialTranscriptionState _speakerPartialState = new();
     private readonly TranscriptTurnCoordinator _candidateTurn = new();
     private readonly TranscriptTurnCoordinator _speakerTurn = new();
+    private readonly TranscriptDraftStabilizer _candidateDraft = new();
+    private readonly TranscriptDraftStabilizer _speakerDraft = new();
     private readonly object _finalTasksGate = new();
     private readonly HashSet<Task> _finalTasks = [];
     private readonly object _fluxGate = new();
@@ -272,6 +274,8 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         _speakerPartialState.Reset();
         _candidateTurn.Reset();
         _speakerTurn.Reset();
+        _candidateDraft.Reset();
+        _speakerDraft.Reset();
         IsListening = false;
     }
 
@@ -306,6 +310,8 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         _speakerPartialState.Reset();
         _candidateTurn.Reset();
         _speakerTurn.Reset();
+        _candidateDraft.Reset();
+        _speakerDraft.Reset();
         SpeechConfidenceAnalyzer.Shared.Reset();
     }
 
@@ -683,6 +689,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         if (sourceSpeaker == SpeakerLabel.Candidate)
         {
             _lastCandidatePartial = string.Empty;
+            _candidateDraft.Reset();
             if (speaker == SpeakerLabel.Candidate)
             {
                 SpeechConfidenceAnalyzer.Shared.Analyze(attempt.Text, attempt.DurationSeconds);
@@ -691,6 +698,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         else
         {
             _lastSpeakerPartial = string.Empty;
+            _speakerDraft.Reset();
         }
 
         var evt = new TranscriptionEvent(

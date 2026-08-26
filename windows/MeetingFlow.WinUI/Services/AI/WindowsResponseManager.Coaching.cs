@@ -50,6 +50,7 @@ internal sealed partial class WindowsResponseManager
         if (words < AppConfig.SpeculativeMinWords || !IsLikelyQuestion(text)) return false;
         if (!_networkMonitor.IsConnected || !SupabaseService.Shared.IsAuthenticated) return false;
         if (!SubscriptionService.Shared.CanStartBillableRequest) return false;
+        if (ProxyBackpressureState.ShouldShedBackground) return false;
         return PerformanceProfiler.Shared.ShouldAllowSpeculation;
     }
 

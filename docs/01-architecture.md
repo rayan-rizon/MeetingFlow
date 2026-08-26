@@ -37,4 +37,4 @@ When both channels hear the same remote speech, the system-audio transcript is a
 
 The default response model is the OpenRouter ID `deepseek/deepseek-v4-flash`. Requests stream through the Supabase proxy with provider routing sorted by latency and data-collection providers denied. Model reasoning is disabled for live coaching so the response budget cannot be consumed without visible output. Gemini 2.5 Flash remains the compatibility fallback.
 
-`PARITY.md` is the ownership ledger for shared versus native code.
+The [macOS ↔ Windows parity audit](2026-08-26-macos-windows-parity.md) is the ownership ledger for shared versus native code.

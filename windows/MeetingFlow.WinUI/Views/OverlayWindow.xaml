@@ -17,6 +17,7 @@
     <Grid x:Name="RootGrid" Background="#E6131318">
         <Grid.Resources>
             <converters:InverseBooleanToVisibilityConverter x:Key="BoolToInverseVisibilityConverter"/>
+            <converters:StringToVisibilityConverter x:Key="StringToVisibilityConverter"/>
             <!-- ── Local overrides (dark-mode defaults; code-behind updates on theme change) ── -->
             <SolidColorBrush x:Key="OverlayBg" Color="#B8131318"/>
             <!-- Glass card: macOS GlassCard semi-transparent dark -->
@@ -795,6 +796,7 @@
                                 <RowDefinition Height="Auto"/>    <!-- Search bar -->
                                 <RowDefinition Height="Auto"/>    <!-- Undo toast -->
                                 <RowDefinition Height="*"/>       <!-- Content area -->
+                                <RowDefinition Height="Auto"/>    <!-- Live assist -->
                                 <RowDefinition Height="Auto"/>    <!-- Reasoning hints -->
                                 <RowDefinition Height="Auto"/>    <!-- Interaction bubbles -->
                                 <RowDefinition Height="Auto"/>    <!-- Code panel -->
@@ -984,6 +986,31 @@
                                                VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Border>
+
+                            <!-- System mute chip — positive endpoint mute is reliable;
+                                 in-app meeting mute is intentionally not guessed. -->
+                            <Border
+                                    Visibility="{x:Bind ViewModel.ShowMicrophoneMuted, Mode=OneWay}"
+                                    CornerRadius="8"
+                                    Padding="7,3"
+                                    Margin="8,0,0,0"
+                                    VerticalAlignment="Center"
+                                    AutomationProperties.Name="Microphone muted">
+                                <Border.Background>
+                                    <SolidColorBrush Color="#FFF6A50D" Opacity="0.14"/>
+                                </Border.Background>
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <FontIcon FontFamily="Segoe Fluent Icons"
+                                              Glyph="&#xE720;"
+                                              FontSize="10"
+                                              Foreground="{StaticResource AccentOrange}"/>
+                                    <TextBlock Text="Muted"
+                                               FontSize="10"
+                                               FontWeight="SemiBold"
+                                               Foreground="{StaticResource AccentOrange}"/>
+                                </StackPanel>
+                            </Border>
+
                         </StackPanel>
 
                         <!-- Confidence Coach (conditionally visible) -->
@@ -1100,13 +1127,26 @@
                                 </Grid>
                             </Button>
                             <!-- Screen Capture -->
-                            <Button Command="{x:Bind ViewModel.RequestScreenCaptureCommand}"
-                                    Width="28" Height="28"
+                            <Button Width="28" Height="28"
                                     Padding="0"
                                     CornerRadius="14"
                                     Background="Transparent"
                                     BorderThickness="0"
                                     ToolTipService.ToolTip="Capture Screen">
+                                <Button.Flyout>
+                                    <Flyout Opened="CaptureFlyout_Opened" Placement="Bottom">
+                                        <StackPanel Spacing="8" MinWidth="240" Padding="4">
+                                            <TextBlock Text="Capture target" FontWeight="SemiBold"/>
+                                            <ComboBox ItemsSource="{x:Bind ViewModel.ScreenCapture.AvailableTargets, Mode=OneWay}"
+                                                      SelectedItem="{x:Bind ViewModel.ScreenCapture.SelectedTarget, Mode=TwoWay}"
+                                                      DisplayMemberPath="PickerLabel"
+                                                      PlaceholderText="Primary display"/>
+                                            <Button Content="Capture selected target"
+                                                    Command="{x:Bind ViewModel.RequestScreenCaptureCommand}"
+                                                    HorizontalAlignment="Stretch"/>
+                                        </StackPanel>
+                                    </Flyout>
+                                </Button.Flyout>
                                 <Grid Width="28" Height="28">
                                     <Ellipse Fill="#14FFFFFF"/>
                                     <FontIcon FontFamily="Segoe Fluent Icons"
@@ -1719,7 +1759,72 @@
                     </Grid>
 
                     <!-- ═══ REASONING HINTS (collapsible) ═══ -->
+                    <!-- ═══ LIVE ASSIST (shared deterministic guidance) ═══ -->
                     <Border Grid.Row="5"
+                            Visibility="{x:Bind ViewModel.LiveAssist.HasContent, Mode=OneWay}"
+                            CornerRadius="8"
+                            Padding="10,7"
+                            Margin="0,2,0,0">
+                        <Border.Background>
+                            <SolidColorBrush Color="#7DD3FC" Opacity="0.05"/>
+                        </Border.Background>
+                        <StackPanel Spacing="5">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8A7;" FontSize="10"
+                                          Foreground="{StaticResource AccentBlue}"/>
+                                <TextBlock Text="LIVE ASSIST" FontSize="9" FontWeight="Bold"
+                                           CharacterSpacing="35" Foreground="{StaticResource AccentBlue}"/>
+                                <TextBlock Text="Answer ready" FontSize="10"
+                                           Visibility="{x:Bind ViewModel.LiveAssist.HasUnseenAnswer, Mode=OneWay}"
+                                           Foreground="{StaticResource AccentGreen}"/>
+                            </StackPanel>
+                            <ItemsRepeater ItemsSource="{x:Bind ViewModel.LiveAssist.GlanceBullets, Mode=OneWay}"
+                                           Visibility="{x:Bind ViewModel.LiveAssist.IsGlanceMode, Mode=OneWay}">
+                                <ItemsRepeater.Layout>
+                                    <StackLayout Spacing="2"/>
+                                </ItemsRepeater.Layout>
+                                <ItemsRepeater.ItemTemplate>
+                                    <DataTemplate x:DataType="x:String">
+                                        <TextBlock Text="{x:Bind}" FontSize="11" TextWrapping="Wrap"
+                                                   Foreground="{StaticResource TextPrimary}"/>
+                                    </DataTemplate>
+                                </ItemsRepeater.ItemTemplate>
+                            </ItemsRepeater>
+                            <ItemsRepeater ItemsSource="{x:Bind ViewModel.LiveAssist.LiveFacts, Mode=OneWay}">
+                                <ItemsRepeater.Layout>
+                                    <StackLayout Orientation="Horizontal" Spacing="5"/>
+                                </ItemsRepeater.Layout>
+                                <ItemsRepeater.ItemTemplate>
+                                    <DataTemplate x:DataType="services:LiveFactItem">
+                                        <Border CornerRadius="8" Padding="6,2">
+                                            <TextBlock Text="{x:Bind Text}" FontSize="10"
+                                                       Foreground="{StaticResource TextSecondary}"/>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsRepeater.ItemTemplate>
+                            </ItemsRepeater>
+                            <ItemsRepeater ItemsSource="{x:Bind ViewModel.LiveAssist.ChecklistItems, Mode=OneWay}">
+                                <ItemsRepeater.Layout>
+                                    <StackLayout Spacing="2"/>
+                                </ItemsRepeater.Layout>
+                                <ItemsRepeater.ItemTemplate>
+                                    <DataTemplate x:DataType="services:GuidanceChecklistItem">
+                                        <StackPanel Orientation="Horizontal" Spacing="5">
+                                            <TextBlock Text="•" FontSize="10"
+                                                       Foreground="{StaticResource AccentGreen}"/>
+                                            <TextBlock Text="{x:Bind Text}" FontSize="10"
+                                                       TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsRepeater.ItemTemplate>
+                            </ItemsRepeater>
+                            <TextBlock Text="{x:Bind ViewModel.LiveAssist.RecoveryLabel, Mode=OneWay}"
+                                       Visibility="{x:Bind ViewModel.LiveAssist.RecoveryLabel, Converter={StaticResource StringToVisibilityConverter}}"
+                                       FontSize="10" TextWrapping="Wrap" Foreground="{StaticResource AccentAmber}"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Grid.Row="6"
                             x:Name="ReasoningSection"
                             Visibility="{x:Bind ViewModel.HasReasoningHints, Mode=OneWay}"
                             CornerRadius="{StaticResource SmallCardRadius}"
@@ -1778,15 +1883,15 @@
                     </Border>
 
                     <!-- ═══ INTERACTION BUBBLES ═══ -->
-                    <StackPanel Grid.Row="6"
+                    <StackPanel Grid.Row="7"
                                 Visibility="{x:Bind ViewModel.ShowInteractionBubbles, Mode=OneWay}"
                                 Orientation="Horizontal"
                                 Spacing="6"
                                 Margin="0,2"
                                 HorizontalAlignment="Center">
-                        <!-- Elaborate -->
-                        <Button CommandParameter="Can you elaborate on that?"
-                                Command="{x:Bind ViewModel.SendFollowUpCommand}"
+                        <!-- Shorter -->
+                        <Button CommandParameter="shorter"
+                                Command="{x:Bind ViewModel.RequestIntentResponseCommand}"
                                 CornerRadius="{StaticResource CardRadius}"
                                 Padding="10,6"
                                 BorderThickness="1">
@@ -1799,13 +1904,13 @@
                             <StackPanel Orientation="Horizontal" Spacing="4">
                                 <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8C1;" FontSize="11"
                                           Foreground="{StaticResource AccentBlue}"/>
-                                <TextBlock Text="Elaborate" FontSize="11"
+                                <TextBlock Text="Shorter" FontSize="11"
                                            Foreground="{StaticResource TextSecondary}"/>
                             </StackPanel>
                         </Button>
-                        <!-- Give Example -->
-                        <Button CommandParameter="Can you give me a specific example?"
-                                Command="{x:Bind ViewModel.SendFollowUpCommand}"
+                        <!-- Add example -->
+                        <Button CommandParameter="giveExample"
+                                Command="{x:Bind ViewModel.RequestIntentResponseCommand}"
                                 CornerRadius="{StaticResource CardRadius}"
                                 Padding="10,6"
                                 BorderThickness="1">
@@ -1818,13 +1923,13 @@
                             <StackPanel Orientation="Horizontal" Spacing="4">
                                 <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE946;" FontSize="11"
                                           Foreground="{StaticResource AccentBlue}"/>
-                                <TextBlock Text="Give Example" FontSize="11"
+                                <TextBlock Text="Add Example" FontSize="11"
                                            Foreground="{StaticResource TextSecondary}"/>
                             </StackPanel>
                         </Button>
-                        <!-- Next Point -->
-                        <Button CommandParameter="What's the next key point I should cover?"
-                                Command="{x:Bind ViewModel.SendFollowUpCommand}"
+                        <!-- More technical -->
+                        <Button CommandParameter="moreTechnical"
+                                Command="{x:Bind ViewModel.RequestIntentResponseCommand}"
                                 CornerRadius="{StaticResource CardRadius}"
                                 Padding="10,6"
                                 BorderThickness="1">
@@ -1837,14 +1942,52 @@
                             <StackPanel Orientation="Horizontal" Spacing="4">
                                 <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE76C;" FontSize="11"
                                           Foreground="{StaticResource AccentBlue}"/>
-                                <TextBlock Text="Next Point" FontSize="11"
+                                <TextBlock Text="More Technical" FontSize="11"
+                                           Foreground="{StaticResource TextSecondary}"/>
+                            </StackPanel>
+                        </Button>
+                        <!-- Stronger result -->
+                        <Button CommandParameter="strongerResult"
+                                Command="{x:Bind ViewModel.RequestIntentResponseCommand}"
+                                CornerRadius="{StaticResource CardRadius}"
+                                Padding="10,6"
+                                BorderThickness="1">
+                            <Button.Background>
+                                <SolidColorBrush Color="#000000" Opacity="0.32"/>
+                            </Button.Background>
+                            <Button.BorderBrush>
+                                <SolidColorBrush Color="#4080FF" Opacity="0.15"/>
+                            </Button.BorderBrush>
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8F1;" FontSize="11"
+                                          Foreground="{StaticResource AccentBlue}"/>
+                                <TextBlock Text="Stronger Result" FontSize="11"
+                                           Foreground="{StaticResource TextSecondary}"/>
+                            </StackPanel>
+                        </Button>
+                        <!-- Clarify -->
+                        <Button CommandParameter="clarify"
+                                Command="{x:Bind ViewModel.RequestIntentResponseCommand}"
+                                CornerRadius="{StaticResource CardRadius}"
+                                Padding="10,6"
+                                BorderThickness="1">
+                            <Button.Background>
+                                <SolidColorBrush Color="#000000" Opacity="0.32"/>
+                            </Button.Background>
+                            <Button.BorderBrush>
+                                <SolidColorBrush Color="#4080FF" Opacity="0.15"/>
+                            </Button.BorderBrush>
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE897;" FontSize="11"
+                                          Foreground="{StaticResource AccentBlue}"/>
+                                <TextBlock Text="Clarify" FontSize="11"
                                            Foreground="{StaticResource TextSecondary}"/>
                             </StackPanel>
                         </Button>
                     </StackPanel>
 
                     <!-- ═══ CODE PANEL ═══ -->
-                    <Border Grid.Row="7"
+                    <Border Grid.Row="8"
                             Visibility="{x:Bind ViewModel.ShowCodePanel, Mode=OneWay}"
                             Margin="0,4,0,0"
                             Padding="0,4,0,6">
@@ -1852,7 +1995,7 @@
                     </Border>
 
                     <!-- ═══ FOLLOW-UP SUGGESTIONS (Silence Coach) ═══ -->
-                    <Border Grid.Row="8"
+                    <Border Grid.Row="9"
                             x:Name="FollowUpBorder"
                             Visibility="{x:Bind ViewModel.ShowFollowUpSection, Mode=OneWay}"
                             Margin="0,2"
@@ -1903,7 +2046,7 @@
                     </Border>
 
                     <!-- ═══ FOOTER BAR ═══ -->
-                    <Grid Grid.Row="9"
+                    <Grid Grid.Row="10"
                           Visibility="{x:Bind ViewModel.ShowFooter, Mode=OneWay}"
                           Margin="0,4,0,0">
                         <Grid.ColumnDefinitions>

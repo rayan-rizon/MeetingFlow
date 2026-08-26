@@ -50,13 +50,13 @@ public sealed class PlanCardModel
     public Visibility ShowCurrentLabel => IsCurrent ? Visibility.Visible : Visibility.Collapsed;
 
     // ── Canonical fallback plans (parity with macOS SubscriptionService.fallbackPlans) ──
-    // Tuple: id, name, usdCents, bdtCents, creditLimit, models label, extra feature lines.
-    private static readonly (string Id, string Name, int UsdCents, int BdtCents, int CreditLimit, string Models, string[] Extra)[] DefaultPlans =
+    // Tuple: id, name, prices, USD/BDT credit limits, models label, extra feature lines.
+    private static readonly (string Id, string Name, int UsdCents, int BdtCents, int CreditLimitUsd, int CreditLimitBdt, string Models, string[] Extra)[] DefaultPlans =
     [
-        ("free",      "Free",      0,    0,      100,  "Flash Lite",              new[] { "Basic models (Flash Lite)" }),
-        ("starter",   "Starter",   999,  49900,  600,  "Flash + Flash Lite",      new[] { "Credits refresh each billing cycle" }),
-        ("pro",       "Pro",       1499, 79900,  3000, "All models (Flash, Pro)", new[] { "Screen capture support", "Priority support" }),
-        ("unlimited", "Premium",   1999, 149900, 7000, "All models incl. Gemini Pro", new[] { "Screen capture + code panel", "Early access to new features" }),
+        ("free",      "Free",      0,    0,      200, 200,  "Flash Lite",                 new[] { "Basic models (Flash Lite)" }),
+        ("starter",   "Starter",   999,  49900,  1600, 650,  "Flash + Flash Lite",         new[] { "Credits refresh each billing cycle" }),
+        ("pro",       "Pro",       1499, 79900,  4200, 1600, "All models (Flash, Pro)",    new[] { "Screen capture support", "Priority support" }),
+        ("unlimited", "Premium",   1999, 149900, 9000, 4200, "All models incl. Gemini Pro", new[] { "Screen capture + code panel", "Early access to new features" }),
     ];
 
     /// <summary>Build the ordered plan-card list from live plans, falling back to defaults.</summary>
@@ -88,7 +88,7 @@ public sealed class PlanCardModel
 
     private static PlanCardModel FromPlanRow(PlanRow plan, string currentPlanId, int currentSortOrder, SubscriptionService sub)
     {
-        var features = new List<string> { DescribePlan(plan.CreditLimitOrDefault(), plan.AllowedModels) };
+        var features = new List<string> { DescribePlan(plan.CreditLimitFor(sub.IsBangladeshi), plan.AllowedModels) };
         if (plan.Features is { Count: > 0 })
         {
             foreach (var kv in plan.Features.Where(kv => kv.Value))
@@ -113,10 +113,10 @@ public sealed class PlanCardModel
     }
 
     private static PlanCardModel FromDefault(
-        (string Id, string Name, int UsdCents, int BdtCents, int CreditLimit, string Models, string[] Extra) d,
+        (string Id, string Name, int UsdCents, int BdtCents, int CreditLimitUsd, int CreditLimitBdt, string Models, string[] Extra) d,
         int sortOrder, string currentPlanId, int currentSortOrder, SubscriptionService sub)
     {
-        var features = new List<string> { DescribePlan(d.CreditLimit, null, d.Models) };
+        var features = new List<string> { DescribePlan(sub.IsBangladeshi ? d.CreditLimitBdt : d.CreditLimitUsd, null, d.Models) };
         features.AddRange(d.Extra);
 
         return new PlanCardModel
@@ -205,7 +205,14 @@ public sealed class PlanCardModel
 
 internal static class PlanRowExtensions
 {
-    /// <summary>credit_limit isn't surfaced on PlanRow; derive from usage minutes (×5 credits/min) as a stable proxy, or unlimited.</summary>
+    /// <summary>Use the server's credit budget, retaining the legacy minutes fallback for staged databases.</summary>
     public static int CreditLimitOrDefault(this PlanRow plan)
-        => plan.UsageLimitMinutes < 0 ? -1 : plan.UsageLimitMinutes * 5;
+        => plan.CreditLimit != 0
+            ? plan.CreditLimit
+            : (plan.UsageLimitMinutes < 0 ? -1 : plan.UsageLimitMinutes * 5);
+
+    public static int CreditLimitFor(this PlanRow plan, bool isBangladeshi)
+        => isBangladeshi && plan.CreditLimitBdt is { } bdt
+            ? bdt
+            : plan.CreditLimitOrDefault();
 }
