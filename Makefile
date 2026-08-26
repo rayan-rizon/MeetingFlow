@@ -150,15 +150,30 @@ run-fresh: bundle reset-onboarding
 	@sleep 0.3
 	@/usr/bin/open -n "$(APP_DEBUG)"
 
-## Run all tests
+## Run all tests. Live-API suites skip themselves unless RUN_LIVE_API_TESTS=1.
+## Deliberately NOT --parallel: ResponseCacheTests, ComprehensiveAIEvaluationTests
+## and NaturalnessValidationTests all drive the on-disk `ResponseCache.shared`
+## singleton, so parallel workers race on one cache file and
+## `testRemoveDeletesEntry` fails roughly two runs in three. The whole suite
+## takes about ten seconds serially, so parallelism buys nothing here.
 test:
 	@echo "→ Running test suite..."
-	@swift test --parallel 2>&1
+	@swift test 2>&1
 
-## Deterministic suite for CI and release gates (no external AI/auth calls)
+## Deterministic suite for CI and release gates (no external AI/auth calls).
+## Identical to `make test` — LiveAPITestGate already excludes the paid suites,
+## so no --skip list is maintained here to drift out of date.
 test-unit:
-	@swift test \
-		--skip 'ModelLatencyBenchmarkTests|SmokeTest|RoleSpecificResponseTests|SettingsImpactTests|ContextRelevanceTests|ComprehensiveAIEvaluationTests|AllModelsQualityTests|NaturalnessValidationTests' 2>&1
+	@swift test 2>&1
+
+## Context-layer QA probes: recall, attribution and prompt budget (no API calls)
+test-probes:
+	@echo "→ Running context QA probes..."
+	@cd shared && MEETINGFLOW_QA_PROBES=1 cargo test -p meeting-flow-core --test qa_context_probes 2>&1
+
+## Shared Rust core tests
+test-core:
+	@cd shared && cargo test -p meeting-flow-core 2>&1
 
 ## Run the bounded five-scenario DeepSeek production-backed AI settings release gate.
 test-release-ai:
@@ -176,32 +191,32 @@ test-smoke:
 ## Run role-specific response tests (E2E, all 6 roles × 4 meeting types)
 test-roles:
 	@echo "🎭 Running Role×Type Matrix Tests (24 profiles, ~3-5 min)..."
-	@swift test --filter RoleSpecificResponseTests 2>&1
+	@RUN_LIVE_API_TESTS=1 swift test --filter RoleSpecificResponseTests 2>&1
 
 ## Run settings impact tests (tone, length, format)
 test-settings:
 	@echo "⚙️ Running Settings Impact Tests (~2 min)..."
-	@swift test --filter SettingsImpactTests 2>&1
+	@RUN_LIVE_API_TESTS=1 swift test --filter SettingsImpactTests 2>&1
 
 ## Run context relevance tests (multi-turn conversation)
 test-context:
 	@echo "🔗 Running Context Relevance Tests (~2 min)..."
-	@swift test --filter ContextRelevanceTests 2>&1
+	@RUN_LIVE_API_TESTS=1 swift test --filter ContextRelevanceTests 2>&1
 
 ## Run all response quality tests (smoke + roles + settings + context)
 test-quality:
 	@echo "✨ Running All Response Quality Tests (~5-10 min)..."
-	@swift test --filter "SmokeTest|RoleSpecificResponseTests|SettingsImpactTests|ContextRelevanceTests" 2>&1
+	@RUN_LIVE_API_TESTS=1 swift test --filter "SmokeTest|RoleSpecificResponseTests|SettingsImpactTests|ContextRelevanceTests" 2>&1
 
 ## Run comprehensive AI evaluation tests (deep E2E, ~120 API calls)
 test-comprehensive:
 	@echo "🧪 Running Comprehensive AI Evaluation Tests (~16-18 min, ~120 API calls)..."
-	@swift test --filter ComprehensiveAIEvaluationTests 2>&1
+	@RUN_LIVE_API_TESTS=1 swift test --filter ComprehensiveAIEvaluationTests 2>&1
 
 ## Run model latency benchmark tests (live API)
 test-latency:
 	@echo "⚡ Running model latency benchmark tests (all Gemini models)..."
-	@swift test --filter ModelLatencyBenchmarkTests 2>&1
+	@RUN_LIVE_API_TESTS=1 swift test --filter ModelLatencyBenchmarkTests 2>&1
 
 ## Reset app permissions (e.g., microphone TCC permission if stuck in denied state)
 reset-permissions:

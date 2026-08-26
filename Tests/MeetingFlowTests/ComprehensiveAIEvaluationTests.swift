@@ -20,6 +20,19 @@ final class ComprehensiveAIEvaluationTests: XCTestCase {
     private static var cacheCleared = false
     private static var signedIn = false
 
+    /// Skipped unless RUN_LIVE_API_TESTS=1 — this suite calls the live
+
+    /// provider, and without the gate a bare `swift test` waits on it forever.
+
+    override func setUpWithError() throws {
+
+        try LiveAPITestGate.skipUnlessEnabled()
+
+        try super.setUpWithError()
+
+    }
+
+
     override func setUp() {
         super.setUp()
         // Force Flash 2.0 for final comprehensive evaluation as requested.

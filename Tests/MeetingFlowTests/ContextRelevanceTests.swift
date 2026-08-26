@@ -11,6 +11,19 @@ final class ContextRelevanceTests: XCTestCase {
     var testHarness: ResponseTestHarness!
     var exportDirectory: URL!
     
+    /// Skipped unless RUN_LIVE_API_TESTS=1 — this suite calls the live
+    
+    /// provider, and without the gate a bare `swift test` waits on it forever.
+    
+    override func setUpWithError() throws {
+    
+        try LiveAPITestGate.skipUnlessEnabled()
+    
+        try super.setUpWithError()
+    
+    }
+
+    
     override func setUp() {
         super.setUp()
         testHarness = ResponseTestHarness(responseManager: ResponseManager.shared)
