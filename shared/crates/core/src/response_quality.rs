@@ -7,6 +7,7 @@
 mod coherence;
 mod constants;
 mod cutoff;
+mod grounding;
 mod stream;
 mod text;
 mod validation;
@@ -15,6 +16,7 @@ pub use coherence::check_session_coherence;
 pub use cutoff::{
     check_truncation_artifact, has_unbalanced_delimiters, is_likely_cut_off, CutOffPolicy,
 };
+pub use grounding::{grounding_penalty, ungrounded_figures};
 pub use stream::{jaccard_char_similarity, stream_checkpoint};
 pub use validation::{
     check_duplicate_sentences, check_filler_opening, check_language_mismatch,

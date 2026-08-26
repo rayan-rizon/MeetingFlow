@@ -238,13 +238,22 @@ pub fn classify_intent(text: &str, category: QuestionCategory) -> UtteranceInten
     if normalized.is_empty() {
         return UtteranceIntent::Filler;
     }
+    // A question that opens with an interruption word is still a question.
+    // "Wait — at ingest, or in the nightly job?" matched the instruction
+    // pattern on `^wait` and was answered with "go ahead" instead of the
+    // answer, because the instruction guidance says to signal readiness and
+    // explicitly not to address the topic. Interruptions in real meetings open
+    // with exactly these words, so the question test has to win.
+    let is_question = looks_like_full_question(&normalized);
     if let Some(intent) = pattern_intent(&normalized) {
-        return intent;
+        if !(is_question && intent == UtteranceIntent::Instruction) {
+            return intent;
+        }
     }
-    if ACKNOWLEDGEMENT_PATTERNS.is_match(&normalized) && !looks_like_full_question(&normalized) {
+    if ACKNOWLEDGEMENT_PATTERNS.is_match(&normalized) && !is_question {
         return UtteranceIntent::Acknowledgement;
     }
-    if looks_like_full_question(&normalized) {
+    if is_question {
         return UtteranceIntent::Question;
     }
     if category == QuestionCategory::SmallTalk {
@@ -273,7 +282,15 @@ fn pattern_intent(normalized: &str) -> Option<UtteranceIntent> {
 
 /// Mirrors Swift `looksLikeFullQuestion`: a literal '?' or a question-lead word.
 fn looks_like_full_question(text: &str) -> bool {
-    text.contains('?') || QUESTION_LEAD_PATTERNS.is_match(text)
+    if text.contains('?') || QUESTION_LEAD_PATTERNS.is_match(text) {
+        return true;
+    }
+    // "Wait, which region ships first" — the question lead word sits behind an
+    // interruption prefix, so test the clause after the first break too.
+    text.split(['—', ',', '-'])
+        .nth(1)
+        .map(|rest| QUESTION_LEAD_PATTERNS.is_match(rest.trim()))
+        .unwrap_or(false)
 }
 
 /// Mirrors Swift `normalize`: lowercase, trim, collapse internal whitespace runs.
@@ -282,6 +299,48 @@ fn normalize(text: &str) -> String {
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+#[cfg(test)]
+mod interruption_tests {
+    use super::*;
+
+    /// Interruptions in meetings open with the same words as instructions.
+    /// Classifying them as instructions routes them to "signal readiness only —
+    /// do NOT start answering", so a direct clarifying question came back as
+    /// "go ahead" instead of the answer.
+    #[test]
+    fn an_interrupting_question_is_a_question() {
+        for text in [
+            "Wait — at ingest, or in the nightly job?",
+            "Hold on, which region ships first?",
+            "Wait, is that the same number you gave the board?",
+            "Stop there — how many are left?",
+        ] {
+            assert_eq!(
+                classify_intent(text, QuestionCategory::Unknown),
+                UtteranceIntent::Question,
+                "{text}"
+            );
+        }
+    }
+
+    /// A genuine instruction that is not a question still classifies as one.
+    #[test]
+    fn a_plain_instruction_is_still_an_instruction() {
+        for text in [
+            "Hold on a second.",
+            "Wait for the deploy to finish.",
+            "Let me know once it lands.",
+            "Move on to the next item.",
+        ] {
+            assert_eq!(
+                classify_intent(text, QuestionCategory::Unknown),
+                UtteranceIntent::Instruction,
+                "{text}"
+            );
+        }
+    }
 }
 
 #[cfg(test)]

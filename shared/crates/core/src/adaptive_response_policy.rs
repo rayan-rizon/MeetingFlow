@@ -204,7 +204,7 @@ pub fn resolve_adaptive_policy(
 ) -> AdaptiveResponsePolicy {
     let context = PolicyContext::new(&turn, &profile);
     let band = resolved_band(&context);
-    let budget = sentence_and_word_budget(band, profile.length);
+    let budget = sentence_and_word_budget(band, profile.length, context.intent);
     let prefers_bullets =
         profile.use_bullet_points && should_use_bullets(&context.lowered, band, context.category);
     let max_output_tokens = token_budget(band, &profile, &speech_language_code);
@@ -495,9 +495,18 @@ const fn budget(
     }
 }
 
-fn sentence_and_word_budget(band: ResponseBand, length: ResponseLength) -> SentenceWordBudget {
+fn sentence_and_word_budget(
+    band: ResponseBand,
+    length: ResponseLength,
+    intent: UtteranceIntent,
+) -> SentenceWordBudget {
     use ResponseLength::{Comprehensive, Concise, Detailed};
     match band {
+        // The prompt tells the model to answer a plain acknowledgement in one to
+        // three words ("Got it.", "Makes sense."), so a four-word floor would
+        // charge a length penalty for doing exactly as it was told — and, worse,
+        // spend a retry re-asking for a longer version of a correct reply.
+        ResponseBand::Micro if is_minimal_reply_intent(intent) => budget(1, 1, 1, 24),
         ResponseBand::Micro => budget(1, 1, 4, 24),
         ResponseBand::Short => match length {
             Concise => budget(1, 3, 12, 48),
@@ -515,6 +524,14 @@ fn sentence_and_word_budget(band: ResponseBand, length: ResponseLength) -> Sente
             Comprehensive => budget(6, 10, 300, 520),
         },
     }
+}
+
+/// Intents whose correct reply is a couple of words.
+fn is_minimal_reply_intent(intent: UtteranceIntent) -> bool {
+    matches!(
+        intent,
+        UtteranceIntent::Acknowledgement | UtteranceIntent::Filler
+    )
 }
 
 fn token_budget(band: ResponseBand, profile: &UserProfile, speech_language_code: &str) -> u32 {
@@ -704,7 +721,17 @@ fn is_short_prompt(text: &str, word_count: u32, category: QuestionCategory) -> b
 }
 
 fn should_use_bullets(text: &str, band: ResponseBand, category: QuestionCategory) -> bool {
-    if band_rank(band) < band_rank(ResponseBand::Standard) {
+    // Micro only. A four-word acknowledgement must never be a list.
+    //
+    // The floor used to be Standard, which made the user's bullet-point setting
+    // dead in the app's most common meeting type: `band_after_meeting_type`
+    // caps Business Meeting and Casual at Short, so those turns could never
+    // reach Standard and never qualified for bullets however the setting was
+    // configured. Bullets still require the speech to signal a list (or a
+    // system-design/case-study question), and the response-mode line stays
+    // conditional — "if you need structure" — so a single-point answer is
+    // still prose.
+    if band_rank(band) < band_rank(ResponseBand::Short) {
         return false;
     }
     if matches!(

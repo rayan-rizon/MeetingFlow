@@ -256,6 +256,21 @@ fn history_and_intent_cases() -> Vec<Case> {
             question_intent: UtteranceIntent::Question,
         },
         Case {
+            // Guards the bounded summary. The overflow case above drops only a
+            // handful of turns; this one prunes ~40 times, which is where the
+            // summary used to grow a line per dropped turn until it crowded the
+            // live conversation out of the prompt entirely.
+            name: "long_meeting_summary_stays_bounded",
+            configure: |p| {
+                p.meeting_type = MeetingType::BusinessMeeting;
+                p.length = ResponseLength::Concise;
+            },
+            history: vec![], // populated specially in the run loop (30x2 turns)
+            question_text: "Remind me what the contract is worth and when it renews.",
+            question_category: QuestionCategory::Unknown,
+            question_intent: UtteranceIntent::Question,
+        },
+        Case {
             name: "user_prompt_scheduling_intent",
             configure: |_p| {},
             history: vec![],
@@ -362,6 +377,35 @@ fn seed_history(cm: &ContextManager, c: &Case) {
                 UtteranceIntent::Statement,
             ));
         }
+    } else if c.name == "long_meeting_summary_stays_bounded" {
+        // Opens with the facts a recall question will ask about, then buries
+        // them under thirty exchanges of ordinary meeting talk.
+        cm.add_turn(make_turn(
+            SpeakerLabel::Interviewer,
+            "Before anything else: the Vantage contract is worth $2.4 million and it renews on November 30.".to_string(),
+            QuestionCategory::Unknown,
+            UtteranceIntent::Statement,
+        ));
+        cm.add_turn(make_turn(
+            SpeakerLabel::Candidate,
+            "Noted — Priya owns that renewal and the SOC2 evidence is due before it.".to_string(),
+            QuestionCategory::Unknown,
+            UtteranceIntent::Statement,
+        ));
+        for i in 1..=30 {
+            cm.add_turn(make_turn(
+                SpeakerLabel::Interviewer,
+                format!("Agenda item {i}: a routine update with nothing worth recalling later."),
+                QuestionCategory::Unknown,
+                UtteranceIntent::Statement,
+            ));
+            cm.add_turn(make_turn(
+                SpeakerLabel::Candidate,
+                format!("Understood on item {i}; I will follow up after this call."),
+                QuestionCategory::Unknown,
+                UtteranceIntent::Statement,
+            ));
+        }
     } else {
         for h in &c.history {
             cm.add_turn(make_turn(
@@ -441,6 +485,14 @@ fn golden_path() -> std::path::PathBuf {
 fn golden_matches() {
     let snapshot = build_snapshot();
     let golden_path = golden_path();
+
+    // Mirrors the Swift harness's MEETINGFLOW_REGEN_GOLDEN, so a deliberate
+    // prompt change can be re-baselined from whichever side you are working on.
+    if std::env::var("MEETINGFLOW_REGEN_GOLDEN").is_ok() {
+        std::fs::write(&golden_path, &snapshot).expect("failed to write golden file");
+        return;
+    }
+
     let golden = std::fs::read_to_string(&golden_path)
         .unwrap_or_else(|e| panic!("Golden file missing at {}: {}", golden_path.display(), e));
     let golden = golden.replace("\r\n", "\n");

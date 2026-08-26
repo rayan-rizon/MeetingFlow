@@ -1,6 +1,8 @@
 use super::{clamp_profile_text, prompt_meeting_type, ContextState, PromptMeetingType};
 use crate::config::AppConfig;
+use crate::live_facts::extract_live_facts;
 use crate::models::{ConversationTurn, QuestionCategory, SpeakerLabel, UserProfile};
+use std::collections::HashSet;
 
 pub(super) fn build_history_section(state: &ContextState, profile: &UserProfile) -> String {
     let summary_section = build_summary_section(state);
@@ -27,18 +29,136 @@ pub(super) fn build_history_section(state: &ContextState, profile: &UserProfile)
     sections.join("\n\n")
 }
 
+/// Prefix of the summary's first line, which carries the recall-worthy items
+/// pulled out of turns that have scrolled out of verbatim history.
+pub(super) const SUMMARY_FACTS_PREFIX: &str = "Key facts mentioned earlier: ";
+
+/// Fold newly dropped turns into the rolled-up summary.
+///
+/// Two bounded parts, so the summary costs the same at turn 1,000 as at turn 30:
+///
+/// 1. one `Key facts mentioned earlier:` line — figures, dates and names
+///    extracted verbatim from the dropped turns and carried forward, capped at
+///    `HISTORY_SUMMARY_MAX_FACTS`. These are what recall questions ask about
+///    once the sentence containing them is gone.
+/// 2. at most `HISTORY_SUMMARY_MAX_ITEMS` narrative lines, newest kept.
+///
+/// The previous version passed the whole accumulated summary back in as a single
+/// segment, so the item cap never applied to it and the summary grew by a line
+/// per dropped turn until it crowded the live conversation out of the prompt
+/// entirely. Splitting it back into lines here is what makes the cap real.
 pub(super) fn merge_history_summary(
     existing: Option<String>,
     dropped_turns: &[ConversationTurn],
 ) -> Option<String> {
-    let next_summary = summarize_turns(dropped_turns);
-    if next_summary.is_empty() {
-        return existing;
+    let (existing_facts, existing_lines) = split_summary(existing.as_deref());
+
+    let facts = cap_facts(
+        merge_unique(existing_facts, facts_from_turns(dropped_turns)),
+        AppConfig::HISTORY_SUMMARY_MAX_FACTS,
+    );
+
+    let mut lines = existing_lines;
+    lines.extend(
+        summarize_turns(dropped_turns)
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .map(str::to_string),
+    );
+    let lines = suffix_owned(dedupe_lines(lines), AppConfig::HISTORY_SUMMARY_MAX_ITEMS);
+
+    render_summary(&facts, &lines)
+}
+
+/// Split a stored summary back into (facts, narrative lines).
+fn split_summary(existing: Option<&str>) -> (Vec<String>, Vec<String>) {
+    let Some(text) = existing else {
+        return (Vec::new(), Vec::new());
+    };
+    let mut facts = Vec::new();
+    let mut lines = Vec::new();
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        match trimmed.strip_prefix(SUMMARY_FACTS_PREFIX) {
+            Some(rest) => facts.extend(
+                rest.split(", ")
+                    .map(str::trim)
+                    .filter(|f| !f.is_empty())
+                    .map(str::to_string),
+            ),
+            None => lines.push(trimmed.to_string()),
+        }
     }
-    match existing {
-        Some(e) if !e.is_empty() => Some(summarize_summary_segments(&[e, next_summary])),
-        _ => Some(next_summary),
+    (facts, lines)
+}
+
+/// Every prune re-emits the same "Earlier topics:" line, and a repeated line
+/// buys nothing but tokens.
+fn dedupe_lines(lines: Vec<String>) -> Vec<String> {
+    let mut seen: HashSet<String> = HashSet::new();
+    lines
+        .into_iter()
+        .filter(|line| seen.insert(line.to_lowercase()))
+        .collect()
+}
+
+fn render_summary(facts: &[String], lines: &[String]) -> Option<String> {
+    let mut out: Vec<String> = Vec::new();
+    if !facts.is_empty() {
+        out.push(format!("{}{}", SUMMARY_FACTS_PREFIX, facts.join(", ")));
     }
+    out.extend(lines.iter().cloned());
+    if out.is_empty() {
+        None
+    } else {
+        Some(out.join("\n"))
+    }
+}
+
+/// Extractive and instant — the same regex pass the live-facts strip uses, so a
+/// long meeting costs no extra model call to stay recallable.
+fn facts_from_turns(turns: &[ConversationTurn]) -> Vec<String> {
+    turns
+        .iter()
+        .flat_map(|turn| {
+            extract_live_facts(turn.text.clone(), AppConfig::HISTORY_SUMMARY_MAX_FACTS as u32)
+        })
+        .map(|fact| fact.text)
+        .collect()
+}
+
+fn merge_unique(existing: Vec<String>, incoming: Vec<String>) -> Vec<String> {
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut out: Vec<String> = Vec::new();
+    for value in existing.into_iter().chain(incoming) {
+        let trimmed = value.trim().to_string();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if seen.insert(trimmed.to_lowercase()) {
+            out.push(trimmed);
+        }
+    }
+    out
+}
+
+/// Keep both ends of the meeting. The opening — a contract value, a deadline —
+/// is the most likely thing to be asked about and the least likely to still be
+/// in verbatim history, but the most recent facts matter too, so a full list is
+/// trimmed from the middle rather than from either end.
+fn cap_facts(facts: Vec<String>, max: usize) -> Vec<String> {
+    if facts.len() <= max {
+        return facts;
+    }
+    let head = max / 2;
+    let tail = max - head;
+    let mut out: Vec<String> = facts[..head].to_vec();
+    out.extend_from_slice(&facts[facts.len() - tail..]);
+    out
 }
 
 fn history_lines(
@@ -222,8 +342,7 @@ fn single_speaker_summary_segments(turns: &[ConversationTurn]) -> Vec<String> {
         .collect::<Vec<_>>()
         .into_iter()
         .rev()
-        .enumerate()
-        .map(|(index, turn)| format!("[Turn {}] Q: {}", index + 1, clamp_summary_text(&turn.text)))
+        .map(|turn| format!("Q: {}", clamp_summary_text(&turn.text)))
         .collect();
 
     segments.extend(
@@ -254,8 +373,7 @@ fn summarize_question_answer_pairs(turns: &[ConversationTurn]) -> Vec<String> {
             SpeakerLabel::Candidate | SpeakerLabel::Ai => {
                 if let Some(question) = pending_question.take() {
                     pairs.push(format!(
-                        "[Turn {}] Q: {}\n-> A: {}",
-                        pairs.len() + 1,
+                        "Q: {}\n-> A: {}",
                         question,
                         clamp_summary_text(&turn.text)
                     ));

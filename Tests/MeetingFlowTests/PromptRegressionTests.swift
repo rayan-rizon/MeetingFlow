@@ -49,9 +49,23 @@ final class ConversationContextSummaryRegressionTests: XCTestCase {
         let prompt = manager.buildPrompt(for: "What trade-offs mattered most?")
 
         XCTAssertTrue(prompt.contains("=== Earlier Conversation Summary ==="))
-        XCTAssertTrue(prompt.contains("[Turn 1] Q:"))
+        // Summary lines used to be labelled "[Turn 1]" regardless of which turn
+        // they came from — pruning happens one turn at a time, so the counter
+        // restarted every time. The label is gone rather than wrong.
+        XCTAssertFalse(prompt.contains("[Turn 1] Q:"))
+        XCTAssertTrue(prompt.contains("Q:"))
         XCTAssertTrue(prompt.contains("-> A:"))
         XCTAssertTrue(prompt.contains("What trade-offs mattered most?"))
+
+        // The summary is bounded: it must not grow a line per dropped turn.
+        let summary = prompt
+            .components(separatedBy: "=== Earlier Conversation Summary ===")[1]
+            .components(separatedBy: "=== Conversation History ===")[0]
+        let narrativeLines = summary
+            .components(separatedBy: "\n")
+            .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+            .filter { !$0.hasPrefix("Key facts mentioned earlier:") }
+        XCTAssertLessThanOrEqual(narrativeLines.count, AppConfig.historySummaryMaxItems)
     }
 
     func testBuildSystemInstructionTrimsHeavyProfileContextForCasualMeeting() {

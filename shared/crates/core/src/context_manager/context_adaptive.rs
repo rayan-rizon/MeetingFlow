@@ -458,7 +458,15 @@ fn should_lead_directly(intent: UtteranceIntent, category: QuestionCategory) -> 
 }
 
 fn should_use_bullets(text: &str, band: AdaptiveResponseBand, category: QuestionCategory) -> bool {
-    if band < AdaptiveResponseBand::Standard {
+    // Must stay in step with `adaptive_response_policy::should_use_bullets`.
+    // This copy decides the CURRENT RESPONSE MODE wording; that one decides the
+    // `prefers_bullets` flag the platform sees. When they disagreed, the prompt
+    // told the model to answer in prose while the policy reported that the user
+    // wanted bullets.
+    //
+    // Micro only: a Standard floor made the setting dead in Business Meeting and
+    // Casual, which `band_after_meeting_type` caps at Short.
+    if band < AdaptiveResponseBand::Short {
         return false;
     }
     if matches!(

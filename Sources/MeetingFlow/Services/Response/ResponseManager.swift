@@ -1,5 +1,8 @@
 import Combine
 import Foundation
+#if canImport(MeetingFlowCore)
+import MeetingFlowCore   // Shared Rust core (UniFFI) — figure grounding
+#endif
 
 // MARK: - ResponseManager
 
@@ -1092,6 +1095,7 @@ public final class ResponseManager: ObservableObject {
         )
 
         quality = applySessionCoherencePenalty(to: quality, responseText: fullText)
+        quality = applyGroundingPenalty(to: quality, responseText: fullText)
 
         fullText = autoFixedStreamResponse(fullText, quality: quality)
         guard let refinedText = await retryLowQualityStreamResponseIfNeeded(
@@ -1218,6 +1222,48 @@ public final class ResponseManager: ObservableObject {
             forceTextCleanup: forceTextCleanup,
             forceContinuation: forceContinuation
         )
+    }
+
+    /// Charge an answer for quoting figures nobody in the meeting said.
+    ///
+    /// A wrong number delivered confidently is the worst thing this product can
+    /// do, and it is the one failure the shape-based penalties cannot see. The
+    /// check is a regex pass over the transcript — no model call, no added cost
+    /// — so it runs on every response. It compares by magnitude, so an answer
+    /// that writes $184K for $184,000 is not punished for reformatting.
+    private func applyGroundingPenalty(
+        to quality: ResponseQualityScore,
+        responseText: String
+    ) -> ResponseQualityScore {
+        #if canImport(MeetingFlowCore)
+        let penalty = MeetingFlowCore.groundingPenalty(
+            responseText: responseText,
+            contextText: context.groundingContext
+        )
+        guard penalty > 0 else { return quality }
+
+        let invented = MeetingFlowCore.ungroundedFigures(
+            responseText: responseText,
+            contextText: context.groundingContext
+        )
+        AppLogger.ai.warning("Response quoted ungrounded figures: \(invented.joined(separator: ", "), privacy: .public)")
+
+        // Folded into substance: an answer built on numbers nobody said has not
+        // actually said anything about this meeting.
+        return ResponseQualityScore(
+            baseConfidence: quality.baseConfidence,
+            lengthAdherencePenalty: quality.lengthAdherencePenalty,
+            fillerPenalty: quality.fillerPenalty,
+            placeholderPenalty: quality.placeholderPenalty,
+            questionEchoPenalty: quality.questionEchoPenalty,
+            substancePenalty: quality.substancePenalty + penalty,
+            languageMismatchPenalty: quality.languageMismatchPenalty,
+            coherencePenalty: quality.coherencePenalty,
+            truncationPenalty: quality.truncationPenalty
+        )
+        #else
+        return quality
+        #endif
     }
 
     private func applySessionCoherencePenalty(

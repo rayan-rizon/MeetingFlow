@@ -284,6 +284,29 @@ final class ContextManagerGoldenTests: XCTestCase {
             questionIntent: .question
         ),
         Case(
+            // Guards the bounded summary. The overflow case above drops only a
+            // handful of turns; this one prunes ~40 times, which is where the
+            // summary used to grow a line per dropped turn until it crowded the
+            // live conversation out of the prompt entirely.
+            name: "long_meeting_summary_stays_bounded",
+            configure: {
+                $0.meetingType = .meeting
+                $0.length = .concise
+            },
+            history: [
+                HistoryTurn(speaker: .interviewer, text: "Before anything else: the Vantage contract is worth $2.4 million and it renews on November 30.", category: .unknown, intent: .statement),
+                HistoryTurn(speaker: .candidate, text: "Noted — Priya owns that renewal and the SOC2 evidence is due before it.", category: .unknown, intent: .statement),
+            ] + (1...30).flatMap { i in
+                [
+                    HistoryTurn(speaker: .interviewer, text: "Agenda item \(i): a routine update with nothing worth recalling later.", category: .unknown, intent: .statement),
+                    HistoryTurn(speaker: .candidate, text: "Understood on item \(i); I will follow up after this call.", category: .unknown, intent: .statement),
+                ]
+            },
+            questionText: "Remind me what the contract is worth and when it renews.",
+            questionCategory: .unknown,
+            questionIntent: .question
+        ),
+        Case(
             name: "user_prompt_scheduling_intent",
             configure: { _ in },
             questionText: "Okay, then we can start from next week.",

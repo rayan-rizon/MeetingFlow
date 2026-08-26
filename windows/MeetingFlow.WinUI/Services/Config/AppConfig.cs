@@ -59,6 +59,13 @@ public static class AppConfig
     public const double StreamIdleTimeoutSeconds = 2.8;       // macOS parity: 2.8s
     public const int SummarizedHistoryRetentionTurns = 12;
     public const int HistorySummaryMaxItems = 6;
+    /// <summary>
+    /// Recall-worthy items (figures, dates, names, terms) carried in the rolled-up
+    /// summary. These are what a meeting question actually asks about once the turn
+    /// containing them has scrolled out of verbatim history. Bounded, so the facts
+    /// line costs a few hundred characters however long the meeting runs.
+    /// </summary>
+    public const int HistorySummaryMaxFacts = 24;
     public const int PromptCompanyNameMaxCharacters = 80;     // macOS parity: 80
     public const int PromptJobDescriptionMaxCharacters = 1_200; // macOS parity: 1,200
     public const int PromptResumeMaxCharacters = 1_600;       // macOS parity: 1,600

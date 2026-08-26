@@ -150,6 +150,12 @@ public enum AppConfig {
     public static let summarizedHistoryRetentionTurns = 12
     /// Maximum number of lines retained in the deterministic history summary.
     public static let historySummaryMaxItems = 6
+    /// Recall-worthy items (figures, dates, names, terms) carried in the
+    /// rolled-up summary. These are what a meeting question actually asks about
+    /// once the turn containing them has scrolled out of verbatim history, so
+    /// they are kept even though the surrounding sentences are not. Bounded: the
+    /// facts line costs a few hundred characters however long the meeting runs.
+    public static let historySummaryMaxFacts = 24
     /// Character budgets for prompt profile sections.
     /// Reduced from (2400/1800/1200/120) — beyond ~1k chars LLMs average over injected text
     /// rather than using it precisely, and shorter limits save ~350 tokens per request.

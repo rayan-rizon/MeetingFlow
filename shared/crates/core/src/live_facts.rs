@@ -37,7 +37,7 @@ pub struct LiveFact {
 // Ordered most-specific first: a match consumes its span, so "$1.2 million"
 // must be tried before a bare number would claim the "1.2".
 static MONEY: Lazy<Regex> = Lazy::new(|| {
-    Regex::new(r"(?i)[$£€₹৳]\s?\d[\d,]*(?:\.\d+)?\s*(?:k|m|bn|b|million|billion|thousand)?")
+    Regex::new(r"(?i)[$£€₹৳]\s?\d[\d,]*(?:\.\d+)?\s*(?:million|billion|thousand|bn|k|m|b)?")
         .expect("static money regex")
 });
 
@@ -59,7 +59,7 @@ static DATE: Lazy<Regex> = Lazy::new(|| {
 });
 
 static SCALED_NUMBER: Lazy<Regex> = Lazy::new(|| {
-    Regex::new(r"(?i)\b\d[\d,]*(?:\.\d+)?\s*(?:k|m|bn|million|billion|thousand|x)\b")
+    Regex::new(r"(?i)\b\d[\d,]*(?:\.\d+)?\s*(?:million|billion|thousand|bn|k|m|x)\b")
         .expect("static scaled number regex")
 });
 
@@ -224,6 +224,18 @@ mod tests {
         assert!(!values.iter().any(|v| v == "OK"), "{values:?}");
         assert!(!values.iter().any(|v| v == "AI"), "{values:?}");
         assert!(values.iter().any(|v| v.starts_with("SOC")), "{values:?}");
+    }
+
+    #[test]
+    fn a_magnitude_word_is_kept_whole() {
+        // Alternation order matters: `m` must not claim the "m" of "million".
+        let facts = extract_live_facts(
+            "The contract is worth $2.4 million and the round was $18 billion.".to_string(),
+            10,
+        );
+        let values = texts(&facts);
+        assert!(values.iter().any(|v| v == "$2.4 million"), "{values:?}");
+        assert!(values.iter().any(|v| v == "$18 billion"), "{values:?}");
     }
 
     #[test]

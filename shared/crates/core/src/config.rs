@@ -70,6 +70,13 @@ impl AppConfig {
     pub const SUMMARIZED_HISTORY_RETENTION_TURNS: usize = 12;
     /// Maximum summary items retained for condensed earlier-history context.
     pub const HISTORY_SUMMARY_MAX_ITEMS: usize = 6;
+
+    /// Recall-worthy items (figures, dates, names, terms) carried in the rolled-up
+    /// summary. These are what a meeting question actually asks about once the
+    /// turn that contained them has scrolled out of verbatim history, so they are
+    /// kept even though the surrounding sentences are not. Bounded: the whole
+    /// facts line costs a few hundred characters no matter how long the meeting.
+    pub const HISTORY_SUMMARY_MAX_FACTS: usize = 24;
     /// Most recent turns kept verbatim in the history section before compression.
     pub const VERBATIM_HISTORY_TURNS: usize = 3;
     /// Max sentences retained per compressed (older) candidate turn.
