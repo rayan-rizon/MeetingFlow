@@ -121,9 +121,14 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         let sentryDebugEnabled = environment["MEETINGFLOW_SENTRY_DEBUG"] == "1" || isDevelopmentBuild
         let tracesSampleRate = environment["MEETINGFLOW_SENTRY_TRACE_SAMPLE_RATE"]
             .flatMap(Double.init) ?? defaultTraceSampleRate
+        let dsn = environment["MEETINGFLOW_SENTRY_DSN"]
+            ?? (Bundle.main.object(forInfoDictionaryKey: "SentryDSN") as? String)
+        guard let dsn, !dsn.isEmpty else {
+            return
+        }
 
         SentrySDK.start { options in
-            options.dsn = "https://6fafd6aa801fff7ddabd420c72a98177@o4511048158150656.ingest.de.sentry.io/4511150603501648"
+            options.dsn = dsn
             options.debug = sentryDebugEnabled
             options.tracesSampleRate = NSNumber(value: tracesSampleRate)
             options.environment = isDevelopmentBuild ? "development" : "production"

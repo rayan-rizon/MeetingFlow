@@ -52,8 +52,8 @@ export default withSentryConfig(nextConfig, {
 
   // Suppresses source map uploading logs during bundling
   silent: true,
-  org: "quantbyte",
-  project: "meetingflow-web",
+  org: process.env.SENTRY_ORG,
+  project: process.env.SENTRY_PROJECT,
 }, {
   // For all available options, see:
   // https://docs.sentry.io/platforms/javascript/guides/nextjs/manual-setup/

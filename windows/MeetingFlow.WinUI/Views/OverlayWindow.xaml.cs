@@ -31,7 +31,9 @@ public sealed partial class OverlayWindow : Window
     private const int MinimizedBarWidth = 74;
     private const int CompactBarHeight = 44;
     private const int MinimizedBarHeight = 32;
-    private const int MinExpandedHeight = 250;
+    // macOS OverlayWindowLayout.minHeight = 240; keep the expanded shell at the
+    // same compact floor so the Windows card does not feel vertically heavier.
+    private const int MinExpandedHeight = 240;
     private const int MinReportHeight = (int)ReportWindowLayout.PreferredHeight;
 
     // ── Canonical corner radii (single source of truth) ──

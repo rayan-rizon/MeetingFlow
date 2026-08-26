@@ -583,6 +583,51 @@ public sealed class SupabaseService : INotifyPropertyChanged
         return null;
     }
 
+    /// <summary>
+    /// Claims an opaque server-side saved-profile slot. Profile contents remain
+    /// local; the database trigger enforces the plan's slot count just like macOS.
+    /// </summary>
+    public async Task ClaimSavedProfileSlotAsync(Guid profileId)
+    {
+        if (CurrentUser?.Id is not { Length: > 0 } userId)
+            throw new SupabaseException("Not authenticated");
+
+        try
+        {
+            await PostAsync<JsonElement>(
+                "/rest/v1/saved_profile_slots",
+                new { user_id = userId, profile_id = profileId.ToString().ToLowerInvariant() },
+                authenticated: true);
+        }
+        catch (SupabaseException ex) when (
+            ex.Message.Contains("P0003", StringComparison.OrdinalIgnoreCase) ||
+            ex.Message.Contains("profile limit", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new SavedProfileSlotException();
+        }
+    }
+
+    /// <summary>Best-effort release of a previously claimed saved-profile slot.</summary>
+    public async Task ReleaseSavedProfileSlotAsync(Guid profileId)
+    {
+        if (CurrentUser?.Id is not { Length: > 0 } userId || string.IsNullOrEmpty(_accessToken)) return;
+        try
+        {
+            var request = new HttpRequestMessage(
+                HttpMethod.Delete,
+                $"{ProjectURL}/rest/v1/saved_profile_slots?user_id=eq.{userId}&profile_id=eq.{profileId:D}");
+            request.Headers.Add("apikey", AnonKey);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _accessToken);
+            var response = await _http.SendAsync(request);
+            if (!response.IsSuccessStatusCode)
+                AppLogger.Net.Warning($"Saved profile slot release failed: HTTP {(int)response.StatusCode}");
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Net.Warning($"Saved profile slot release failed: {ex.Message}");
+        }
+    }
+
     // ── Edge Function Calls ───────────────────────────────
     public async Task<JsonElement> CallEdgeFunctionAsync(string name, object? body = null)
     {
@@ -795,6 +840,8 @@ public record CreditPackRow(
 {
     public string PriceUsdText => $"${PriceUsdCents / 100.0:F2}";
     public string PriceBdtText => $"৳{PriceBdtCents / 100.0:0}";
+    public string EstimatedTimeText =>
+        $"≈ {Math.Max(1, (int)(Credits / AppConfig.EstimatedMixedCreditsPerMinute))}m estimated time";
 
     public static CreditPackRow FromJson(JsonElement json) => new(
         json.GetProperty("id").GetString() ?? "",
@@ -844,4 +891,10 @@ public record UsageSummaryRow(double TotalMinutes, int TotalRequests, long Total
 public class SupabaseException : Exception
 {
     public SupabaseException(string message) : base(message) { }
+}
+
+public sealed class SavedProfileSlotException : SupabaseException
+{
+    public SavedProfileSlotException()
+        : base("Your current plan has no saved profile slots left. Delete a profile or upgrade your plan.") { }
 }

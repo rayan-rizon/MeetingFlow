@@ -24,6 +24,12 @@ public sealed class PlanCardModel
     public string Id { get; init; } = "";
     public string Name { get; init; } = "";
     public string PriceText { get; init; } = "";
+    public string BillingDetailText { get; init; } = "";
+    public Visibility ShowBillingDetail => string.IsNullOrEmpty(BillingDetailText) ? Visibility.Collapsed : Visibility.Visible;
+    public string Tagline { get; init; } = "";
+    public string CreditsText { get; init; } = "";
+    public string ProfilesText { get; init; } = "";
+    public string ModelsText { get; init; } = "";
     public string BadgeText { get; init; } = "";
     public Visibility ShowBadge => string.IsNullOrEmpty(BadgeText) ? Visibility.Collapsed : Visibility.Visible;
 
@@ -40,12 +46,16 @@ public sealed class PlanCardModel
 
     public string PopularText { get; init; } = "";
     public Visibility ShowPopular => string.IsNullOrEmpty(PopularText) ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility ShowBestValue => Id == "unlimited" ? Visibility.Visible : Visibility.Collapsed;
     public List<string> Features { get; init; } = [];
+    public Visibility ShowFeatures => Features.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
 
     public bool IsCurrent { get; init; }
     public bool CanUpgrade { get; init; }
-    public Visibility ShowUpgradeButton => (!IsCurrent && Id != "free") ? Visibility.Visible : Visibility.Collapsed;
-    public string UpgradeButtonText => $"Upgrade to {Name}";
+    public Visibility ShowUpgradeButton => IsCurrent ? Visibility.Collapsed : Visibility.Visible;
+    public string UpgradeButtonText => Id == "free"
+        ? "Switch to Free"
+        : CanUpgrade ? $"Upgrade to {Name}" : $"Change to {Name}";
     public string CurrentLabel => "CURRENT PLAN";
     public Visibility ShowCurrentLabel => IsCurrent ? Visibility.Visible : Visibility.Collapsed;
 
@@ -60,7 +70,7 @@ public sealed class PlanCardModel
     ];
 
     /// <summary>Build the ordered plan-card list from live plans, falling back to defaults.</summary>
-    public static List<PlanCardModel> Build(SubscriptionService sub)
+    public static List<PlanCardModel> Build(SubscriptionService sub, bool isAnnualBilling = false)
     {
         var currentPlanId = sub.PlanId;
         var currentSortOrder = sub.CurrentPlan?.SortOrder ?? 0;
@@ -72,7 +82,7 @@ public sealed class PlanCardModel
         {
             foreach (var plan in livePlans.OrderBy(p => p.SortOrder))
             {
-                cards.Add(FromPlanRow(plan, currentPlanId, currentSortOrder, sub));
+                cards.Add(FromPlanRow(plan, currentPlanId, currentSortOrder, sub, isAnnualBilling));
             }
             return cards;
         }
@@ -81,14 +91,23 @@ public sealed class PlanCardModel
         int sortIndex = 0;
         foreach (var d in DefaultPlans)
         {
-            cards.Add(FromDefault(d, sortIndex++, currentPlanId, currentSortOrder, sub));
+            cards.Add(FromDefault(d, sortIndex++, currentPlanId, currentSortOrder, sub, isAnnualBilling));
         }
         return cards;
     }
 
-    private static PlanCardModel FromPlanRow(PlanRow plan, string currentPlanId, int currentSortOrder, SubscriptionService sub)
+    private static PlanCardModel FromPlanRow(
+        PlanRow plan,
+        string currentPlanId,
+        int currentSortOrder,
+        SubscriptionService sub,
+        bool isAnnualBilling)
     {
-        var features = new List<string> { DescribePlan(plan.CreditLimitFor(sub.IsBangladeshi), plan.AllowedModels) };
+        int regionalCredits = plan.CreditLimitFor(sub.IsBangladeshi);
+        string models = plan.AllowedModels.Count > 4
+            ? "All AI models"
+            : $"{Math.Max(1, plan.AllowedModels.Count)} model{(plan.AllowedModels.Count == 1 ? "" : "s")}";
+        var features = new List<string>();
         if (plan.Features is { Count: > 0 })
         {
             foreach (var kv in plan.Features.Where(kv => kv.Value))
@@ -99,8 +118,12 @@ public sealed class PlanCardModel
         {
             Id = plan.Id,
             Name = plan.Name,
-            // FormatPrice is locale-aware (৳ + Bangla digits for BD users, $ otherwise).
-            PriceText = plan.PriceUsdCents <= 0 ? FreePriceText(sub) : $"{sub.FormatPrice(plan.PriceUsdCents, plan.PriceBdtCents)} / month",
+            PriceText = PriceTextFor(sub, plan.PriceUsdCents, plan.PriceBdtCents, isAnnualBilling),
+            BillingDetailText = BillingDetailFor(sub, plan.PriceUsdCents, plan.PriceBdtCents, isAnnualBilling),
+            Tagline = PlanTagline(plan.Id),
+            CreditsText = FormatCreditsText(regionalCredits, perMonth: true),
+            ProfilesText = plan.MaxProfiles < 0 ? "Unlimited profiles" : $"{plan.MaxProfiles} saved profile{(plan.MaxProfiles == 1 ? "" : "s")}",
+            ModelsText = models,
             BadgeText = BadgeFor(plan.Id),
             BadgeBackgroundColor = BadgeBackgroundColorFor(plan.Id),
             BadgeForegroundColor = BadgeForegroundColorFor(plan.Id),
@@ -114,17 +137,25 @@ public sealed class PlanCardModel
 
     private static PlanCardModel FromDefault(
         (string Id, string Name, int UsdCents, int BdtCents, int CreditLimitUsd, int CreditLimitBdt, string Models, string[] Extra) d,
-        int sortOrder, string currentPlanId, int currentSortOrder, SubscriptionService sub)
+        int sortOrder,
+        string currentPlanId,
+        int currentSortOrder,
+        SubscriptionService sub,
+        bool isAnnualBilling)
     {
-        var features = new List<string> { DescribePlan(sub.IsBangladeshi ? d.CreditLimitBdt : d.CreditLimitUsd, null, d.Models) };
-        features.AddRange(d.Extra);
+        int regionalCredits = sub.IsBangladeshi ? d.CreditLimitBdt : d.CreditLimitUsd;
+        var features = new List<string>(d.Extra);
 
         return new PlanCardModel
         {
             Id = d.Id,
             Name = d.Name,
-            // Locale-aware: ৳499 / ৳799 / ৳1499 for Bangladeshi users, USD otherwise.
-            PriceText = d.UsdCents <= 0 ? FreePriceText(sub) : $"{sub.FormatPrice(d.UsdCents, d.BdtCents)} / month",
+            PriceText = PriceTextFor(sub, d.UsdCents, d.BdtCents, isAnnualBilling),
+            BillingDetailText = BillingDetailFor(sub, d.UsdCents, d.BdtCents, isAnnualBilling),
+            Tagline = PlanTagline(d.Id),
+            CreditsText = FormatCreditsText(regionalCredits, perMonth: true),
+            ProfilesText = d.Id == "unlimited" ? "Unlimited profiles" : d.Id == "free" ? "1 saved profile" : d.Id == "starter" ? "3 saved profiles" : "5 saved profiles",
+            ModelsText = d.Models.Contains("All", StringComparison.OrdinalIgnoreCase) ? "All AI models" : d.Models,
             BadgeText = BadgeFor(d.Id),
             BadgeBackgroundColor = BadgeBackgroundColorFor(d.Id),
             BadgeForegroundColor = BadgeForegroundColorFor(d.Id),
@@ -138,6 +169,37 @@ public sealed class PlanCardModel
 
     private static string FreePriceText(SubscriptionService sub) =>
         sub.IsBangladeshi ? "৳০ / month" : "$0 / month";
+
+    private static string PriceTextFor(SubscriptionService sub, int usdCents, int bdtCents, bool isAnnualBilling)
+    {
+        if (usdCents <= 0) return FreePriceText(sub);
+        var price = isAnnualBilling
+            ? sub.FormatAnnualMonthlyPrice(usdCents, bdtCents)
+            : sub.FormatPrice(usdCents, bdtCents);
+        return $"{price} / month";
+    }
+
+    private static string BillingDetailFor(SubscriptionService sub, int usdCents, int bdtCents, bool isAnnualBilling)
+        => isAnnualBilling && usdCents > 0
+            ? $"{sub.FormatAnnualPrice(usdCents, bdtCents)} /yr billed annually"
+            : string.Empty;
+
+    private static string PlanTagline(string id) => id switch
+    {
+        "free" => "A simple way to try Meeting Flow",
+        "starter" => "For focused, occasional meetings",
+        "pro" => "For frequent interview and work calls",
+        "unlimited" => "For teams that never want to slow down",
+        _ => "More room for your meeting workflow",
+    };
+
+    private static string FormatCreditsText(int credits, bool perMonth)
+    {
+        if (credits < 0) return "Unlimited credits";
+        int estimatedMinutes = (int)(credits / AppConfig.EstimatedMixedCreditsPerMinute);
+        string period = perMonth ? "/mo" : string.Empty;
+        return $"{credits} cr{period} (≈ {estimatedMinutes}m)";
+    }
 
     /// <summary>macOS planDescription parity: "{credits} credits/mo (≈ {time}) • {models}".</summary>
     private static string DescribePlan(int creditLimit, List<string>? allowedModels, string? modelsLabelOverride = null)

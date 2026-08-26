@@ -31,6 +31,16 @@ Windows still requires a Windows-host build and runtime pass before it can be ca
 | Screen insight + live assist | Windows now calls the shared screen-insight prompt/parser and renders deterministic glance bullets, live facts, checklist/recovery guidance, answer-ready state, and optional 4-second-gated notification chime. | Source-level/binding-shape proof; live WinUI rendering, audio, and native core loading remain open. |
 | Hardening | Converter reverse paths return `UnsetValue`; response-cache disk entries use DPAPI with legacy migration; session restore has a cancellable 30-second watchdog; post-checkout calls `sync-subscription`; backpressure headers gate background work. | Source-level proof; DPAPI, network, and UI behavior require Windows-host tests. |
 
+### Latest macOS UI cross-check — 2026-08-26
+
+| macOS source change | Windows parity action | Local evidence boundary |
+|---|---|---|
+| `ProfileHeaderView` now exposes an active-profile picker, profile-limit copy, add/delete controls, and server-backed saved-profile slots. | Interview Setup now has the same active-profile header; add/delete uses the Windows profile manager, plan limit, and `saved_profile_slots` claim/release contract. | C#/XAML and REST contract checked locally; authenticated Windows slot enforcement still needs host proof. |
+| `AudioModelSettingsView` now uses Smart Saver / Cloud Quality / Local Privacy routing, reveals engine details only when applicable, and locks answer models outside the active plan. | Windows persists the same raw routing values, displays the same three modes, routes Smart Saver microphone audio locally and interviewer audio through Nova-3, constrains cloud/local engine choices, and clamps locked answer-model selections after subscription refresh. | Source-level routing/entitlement parity; Windows audio devices and live STT behavior remain host gates. |
+| `SubscriptionView` was redesigned around a Plans & billing header, monthly/annual toggle, unified usage hero, two-column plan cards, and Credit Boosts. | Windows now has the same page hierarchy, annual price/detail state, plan taglines/badges, credit/profile/model summary lines, signed-out hero, usage hero, and non-expiring credit boost cards. | XAML bindings and pricing calculations checked locally; checkout rendering and regional payment behavior remain host-open. |
+| `HistoryDataView` / `SessionHistoryView` added search/filter controls, report-ready counts, recent-session rail, detail metrics, transcript legend, first-session selection, and clearer empty states. | Windows keeps its working two-pane reader and adds the search/filter toolbar, report count, filtered recent-session rail, detail metrics, transcript legend, first-session selection, and matching no-session/no-transcript states. | XAML/view-model structure checked locally; rendered WinUI layout and DPI behavior remain host-open. |
+| macOS reduced the overlay expanded minimum height to 240 pt and removed broad response-change animation. | Windows expanded overlay minimum height is now 240 logical px; existing WinUI transitions remain scoped to expand/collapse rather than every transcript update. | Source-level geometry/transition check; host rendering remains open. |
+
 The rest of this document is the corrected ledger. Rows marked “implemented — host open” are not release claims.
 
 ---
@@ -165,9 +175,9 @@ Legend: ✅ parity · ⚠ partial/divergent · ❌ missing on Windows · ➖ n/a
 |---|---|---|---|---|
 | 50 | Meeting report + PDF export | ✅ CGPDFContext | ✅ ReportPdfBuilder | ✅ |
 | 51 | Session history store + wipe | ✅ per-user scoped index | ✅ JSON store + SessionHistoryItem UI | ✅ |
-| 52 | Multi-profile management | ✅ debounced save, per-account scope | ✅ ProfileManager.cs | ✅ |
+| 52 | Multi-profile management | ✅ debounced save, per-account scope, server-backed saved-profile slot claim/release | ✅ ProfileManager.cs + `saved_profile_slots` claim/release + plan-aware active-profile header | ✅ source parity; authenticated host enforcement open |
 | 53 | Resume parsing/import | ✅ Rust parsing + file import | ✅ PdfPig extraction + Rust façade | ✅ |
-| 54 | Settings IA | ✅ 6 tabs (interview setup, audio & models, appearance, mobile sync, history & data, subscription) | ✅ 6 nav sections matching exactly | ✅ |
+| 54 | Settings IA | ✅ 6 tabs with latest profile, routing, history, and subscription surfaces | ✅ 6 nav sections plus active-profile header, three-way STT routing, search/filter history, and Plans & billing hierarchy | ✅ source/UI parity; WinUI render proof open |
 | 55 | Stealth mode | ✅ `sharingType = .none` | ✅ WDA_EXCLUDEFROMCAPTURE + retries | ✅ |
 | 56 | Global hotkeys | ✅ Carbon rebindable, default Option+Space | ✅ Win32 RegisterHotKey, toggle/stop/next/prev/move actions | ✅ |
 
@@ -175,9 +185,9 @@ Legend: ✅ parity · ⚠ partial/divergent · ❌ missing on Windows · ➖ n/a
 
 | # | Feature | macOS | Windows | Verdict |
 |---|---|---|---|---|
-| 57 | Plans display + checkout + portal | ✅ | ✅ create-checkout/create-portal, currency resolved server-side | ✅ |
+| 57 | Plans display + checkout + portal | ✅ Plans & billing header, monthly/annual pricing, unified usage hero, two-column cards | ✅ matching hierarchy, annual display, plan capability lines, checkout/portal contracts | ✅ source parity; Windows checkout host proof open |
 | 58 | Promo codes | ✅ validate_promo_code RPC | ✅ same RPC | ✅ |
-| 59 | Credit packs purchase UI | ✅ `creditPacks` list + mini cards | ✅ server-backed pack cards, balance, and `pack_id` checkout; BDT explicitly unavailable | ✅ source parity; Windows checkout host proof open |
+| 59 | Credit packs purchase UI | ✅ `creditPacks` list + Credit Boosts mini cards, non-expiring balance copy | ✅ matching Credit Boosts cards, regional price display, Coming soon state for BDT, and `pack_id` checkout | ✅ source parity; Windows checkout host proof open |
 | 60 | Offline grace cache | ✅ 24 h warn / 72 h degrade to free | ✅ identical 24 h / 72 h DPAPI-cached | ✅ *(confirmed)* |
 | 61 | Post-checkout self-heal sync | ✅ calls `sync-subscription` edge function (+ AppDelegate poll on failure) | ✅ subscription/billing deep link calls `sync-subscription` then refreshes | ✅ implemented; host checkout return test open |
 | 62 | Usage metering path | ✅ server-authoritative settle | ✅ read-only usage/plan summaries for display; `ai-proxy` enforces the service-role-only limit RPC for both clients | ✅ source parity; host/network proof open |
@@ -333,6 +343,7 @@ The Rust functions were already exported and re-exported; the checked-in C# bind
 | W-23 | Accessibility: only 11 `AutomationProperties.Name` in XAML | Audit all interactive controls |
 | W-24 | Test coverage holes (companion E2E, subscription network paths, Whisper inference, UI automation) — 85 tests across 8 files | The new stabilizer has a regression test; companion/network/inference/UI automation still require Windows-host coverage |
 | W-25 | Parity documentation split across multiple files | **Fixed.** This audit now contains the shared-core ledger, gap ledger, and host gates; parity-specific duplicate Markdown files were removed |
+| W-26 | Latest macOS settings redesign was not reflected in Windows | **Fixed in source.** Windows now mirrors the active-profile header, three-way transcription routing, plan-aware answer-model picker, Plans & billing hierarchy, annual plan cards, Credit Boosts, and history search/filter/detail/legend states; overlay minimum height is 240 logical px. Run Windows visual/DPI smoke checks and authenticated profile/checkout flows. |
 
 ### P3 — Nice-to-have
 
@@ -365,6 +376,7 @@ The Rust functions were already exported and re-exported; the checked-in C# bind
 - [x] Added binding hash guard to `windows/scripts/sync-rust-core.ps1`.
 - [x] Added source-level parity implementations for capture targets, shared screen insight/live assist, converters, DPAPI cache, cooldowns, focused intent rewrites, restore watchdog, subscription sync, and Windows backpressure gating.
 - [x] Added source-level parity implementations for Windows mute monitoring, credit packs, teleprompter scrolling, interview preflight, ARM64 RID declaration, and transcript draft stabilization; macOS now consumes proxy background-shed headers too.
+- [x] Cross-checked the latest macOS settings/history/overlay commits and updated Windows active-profile management, profile-slot enforcement, three-way transcription routing, plan-aware model roster, Plans & billing UI, annual pricing, Credit Boosts, history search/filter/detail/legend states, first-session selection, and 240 px overlay geometry.
 - [x] Added regression coverage for converter reverse paths, proxy backpressure state, and transcript draft stabilization.
 - [x] Rust/core behavior remains the source of truth; no Windows runtime claim was inferred from the Mac-only checks.
 
@@ -385,6 +397,7 @@ The Rust functions were already exported and re-exported; the checked-in C# bind
 - [ ] *(new)* Intent bubble rewrite smoke test: each of the five controls replaces the current answer without adding a fake interviewer turn
 - [ ] *(new)* Screen-insight parse and code-solution path against a real Windows capture
 - [ ] *(new)* DPAPI cache persistence/wipe, 30-second restore timeout, checkout return sync, and notification chime
+- [ ] *(new)* Visual parity smoke: active profile create/delete limits, Smart Saver lane summary, monthly/annual toggle, Credit Boosts regional state, and history search/filter at 100/125/150/200% DPI
 
 ---
 

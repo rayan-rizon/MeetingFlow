@@ -27,9 +27,11 @@ public sealed class SubscriptionService : INotifyPropertyChanged
     private static readonly string[] ModelPreferenceOrder =
     [
         "deepseek/deepseek-v4-flash-0731",
+        "gemini-3.0-flash",
         "gemini-2.5-flash",
-        "gemini-2.5-pro",
-        "gemini-2.5-flash-lite"
+        "gemini-2.5-flash-lite",
+        "gemini-3.0-pro",
+        "gemini-2.5-pro"
     ];
     private static readonly List<CreditPackRow> FallbackCreditPacks =
     [
@@ -170,6 +172,18 @@ public sealed class SubscriptionService : INotifyPropertyChanged
     public bool IsModelAllowed(string modelRawValue) => AllowedModels.Contains(modelRawValue);
 
     public int MaxRPM => CurrentPlan?.MaxRpm ?? 8;
+
+    /// <summary>Saved profile slots for the active plan. -1 means unlimited.</summary>
+    public int MaxProfiles => CurrentPlan?.MaxProfiles ?? 1;
+
+    /// <summary>
+    /// UI gate matching macOS ProfileHeaderView. The server remains authoritative
+    /// when a profile is persisted, but the settings surface should not invite an
+    /// action that the current plan cannot complete.
+    /// </summary>
+    public bool CanCreateProfile => MaxProfiles < 0 || ProfileManager.Shared.Profiles.Count < MaxProfiles;
+
+    public bool CanUseAIInsights => CurrentPlan?.AiInsightsEnabled ?? false;
 
     public bool CanStartBillableRequest
     {
@@ -679,6 +693,13 @@ public sealed class SubscriptionService : INotifyPropertyChanged
 
     public string ClampModelSelection(string? preferredModel)
     {
+        // Match macOS: before the initial plan fetch, preserve the user's stored
+        // choice and let the model picker show every known option.
+        if (CurrentPlan is null)
+            return string.IsNullOrWhiteSpace(preferredModel)
+                ? AppConfig.PrimaryGeminiModel
+                : preferredModel;
+
         var fallback = AvailableGeminiModels.FirstOrDefault() ?? "gemini-2.5-flash-lite";
         if (string.IsNullOrWhiteSpace(preferredModel))
         {

@@ -179,6 +179,17 @@ public sealed class AppPreferences : INotifyPropertyChanged
         set => Update(d => d.TranscriptionEngine = value);
     }
 
+    /// <summary>
+    /// Controls how the microphone and system-audio lanes are routed. This is the
+    /// Windows counterpart of macOS TranscriptionRoutingMode and deliberately uses
+    /// the same persisted raw values so the two shells share one preference contract.
+    /// </summary>
+    public string TranscriptionRoutingMode
+    {
+        get => _data.TranscriptionRoutingMode;
+        set => Update(d => d.TranscriptionRoutingMode = value);
+    }
+
     public bool MobileSyncEnabled
     {
         get => _data.MobileSyncEnabled;
@@ -351,6 +362,7 @@ public sealed class AppPreferences : INotifyPropertyChanged
         public double GenerationTemperature { get; set; } = AppConfig.GenerationTemperature;
         public int MaxOutputTokens { get; set; } = AppConfig.MaxOutputTokens;
         public string TranscriptionEngine { get; set; } = "whisper";
+        public string TranscriptionRoutingMode { get; set; } = "smart_saver";
         public bool MobileSyncEnabled { get; set; }
         public string MeetingAudioLanguage { get; set; } = "English";
         public string Theme { get; set; } = "system";

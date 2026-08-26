@@ -10,6 +10,7 @@ using MeetingFlow.WinUI.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Shapes;
 using Windows.UI;
 
 namespace MeetingFlow.WinUI.Views;
@@ -98,10 +99,13 @@ public sealed partial class SettingsWindow : Window
             SelectComboValue(LengthBox, ViewModel.ResponseLength);
             SelectComboValue(MeetingTypeBox, ViewModel.MeetingType);
             SelectLanguageOption();
-            SelectComboValue(ModelBox, ViewModel.SelectedModel);
+            SelectModelOption();
             SelectComboValue(MeetingAudioLangBox, ViewModel.MeetingAudioLanguage);
             SelectComboValue(WhisperModelBox, ViewModel.SelectedWhisperModel);
             SelectComboValue(ThemeBox, ViewModel.Theme);
+            if (ProfileBox is not null) ProfileBox.SelectedItem = ViewModel.ActiveProfile;
+            if (RoutingModeBox is not null)
+                RoutingModeBox.SelectedIndex = ViewModel.SelectedTranscriptionRoutingIndex;
             if (STTEngineBox is not null) STTEngineBox.SelectedIndex = ViewModel.SelectedSTTEngineIndex;
         }
         catch (Exception ex)
@@ -192,8 +196,104 @@ public sealed partial class SettingsWindow : Window
     private void ModelBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_initializingSelections) return;
-        if (ModelBox?.SelectedItem is string value)
-            ViewModel.SetSelectedModel(value);
+        if (ModelBox?.SelectedItem is SettingsViewModel.ModelOptionItem option)
+            ViewModel.SetSelectedModel(option.RawValue);
+    }
+
+    private void SelectModelOption()
+    {
+        if (ModelBox is null) return;
+        for (int i = 0; i < ModelBox.Items.Count; i++)
+        {
+            if (ModelBox.Items[i] is SettingsViewModel.ModelOptionItem option &&
+                string.Equals(option.RawValue, ViewModel.SelectedModel, StringComparison.OrdinalIgnoreCase))
+            {
+                ModelBox.SelectedIndex = i;
+                return;
+            }
+        }
+
+        ModelBox.SelectedIndex = ModelBox.Items.Count > 0 ? 0 : -1;
+    }
+
+    private void ProfileBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_initializingSelections) return;
+        if (ProfileBox?.SelectedItem is UserProfileModel profile)
+            ViewModel.SetActiveProfile(profile.Id);
+    }
+
+    private async void AddProfileBtn_Click(object sender, RoutedEventArgs e)
+    {
+        var nameBox = new TextBox { PlaceholderText = "e.g. Google SWE Meeting", MinWidth = 260 };
+        var dialog = new ContentDialog
+        {
+            Title = "New Profile",
+            Content = new StackPanel
+            {
+                Spacing = 10,
+                Children =
+                {
+                    nameBox,
+                    new TextBlock
+                    {
+                        Text = ViewModel.ProfileLimitDescription,
+                        FontSize = 11,
+                        TextWrapping = TextWrapping.Wrap,
+                        Foreground = SettingsBrush("TextSecondary")
+                    }
+                }
+            },
+            PrimaryButtonText = "Create",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = RootGrid.XamlRoot,
+            RequestedTheme = RootGrid.ActualTheme
+        };
+
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        var createResult = await ViewModel.TryCreateProfileAsync(nameBox.Text);
+        if (!createResult.Success)
+        {
+            await new ContentDialog
+            {
+                Title = "Profile not created",
+                Content = new TextBlock { Text = createResult.Error, TextWrapping = TextWrapping.Wrap },
+                CloseButtonText = "OK",
+                XamlRoot = RootGrid.XamlRoot,
+                RequestedTheme = RootGrid.ActualTheme
+            }.ShowAsync();
+        }
+    }
+
+    private async void DeleteProfileBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (!ViewModel.CanDeleteActiveProfile) return;
+        if (await ConfirmDestructiveAsync(
+                $"Delete {ViewModel.ActiveProfileName}?",
+                "This removes the saved profile and its interview preferences. This cannot be undone.",
+                "Delete Profile"))
+        {
+            ViewModel.DeleteActiveProfile();
+        }
+    }
+
+    private void RoutingModeBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_initializingSelections) return;
+        if (RoutingModeBox is null || RoutingModeBox.SelectedIndex < 0 ||
+            RoutingModeBox.SelectedIndex >= ViewModel.TranscriptionRoutingModeValues.Count) return;
+
+        ViewModel.SetTranscriptionRoutingMode(
+            ViewModel.TranscriptionRoutingModeValues[RoutingModeBox.SelectedIndex]);
+
+        _initializingSelections = true;
+        try
+        {
+            if (STTEngineBox is not null)
+                STTEngineBox.SelectedIndex = ViewModel.SelectedSTTEngineIndex;
+        }
+        finally { _initializingSelections = false; }
     }
 
     private void STTEngineBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -293,11 +393,18 @@ public sealed partial class SettingsWindow : Window
     {
         try
         {
+            var typedText = ResumeTextBox?.Text;
+            if (!string.IsNullOrWhiteSpace(typedText))
+            {
+                await ParseAndApplyResumeAsync(typedText);
+                return;
+            }
+
             var dataPackageView = Clipboard.GetContent();
             if (dataPackageView.Contains(StandardDataFormats.Text))
             {
-                var text = await dataPackageView.GetTextAsync();
-                await ParseAndApplyResumeAsync(text);
+                var clipboardText = await dataPackageView.GetTextAsync();
+                await ParseAndApplyResumeAsync(clipboardText);
             }
         }
         catch (Exception ex)
@@ -364,6 +471,21 @@ public sealed partial class SettingsWindow : Window
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName is nameof(SettingsViewModel.ModelOptionItems)
+            or nameof(SettingsViewModel.SelectedModel))
+        {
+            _initializingSelections = true;
+            try { SelectModelOption(); }
+            finally { _initializingSelections = false; }
+        }
+
+        if (e.PropertyName is nameof(SettingsViewModel.VisibleSessions)
+            or nameof(SettingsViewModel.HistorySearchQuery)
+            or nameof(SettingsViewModel.HistoryFilterIndex))
+        {
+            UpdateNoSessionsLabel();
+        }
+
         if (e.PropertyName == nameof(SettingsViewModel.SelectedTabIndex))
         {
             // Liquid tab transition animation
@@ -389,7 +511,10 @@ public sealed partial class SettingsWindow : Window
     private void UpdateNoSessionsLabel()
     {
         if (NoSessionsLabel is null) return;
-        NoSessionsLabel.Visibility = ViewModel.Sessions.Count == 0
+        NoSessionsLabel.Text = ViewModel.Sessions.Count == 0
+            ? "No session history yet."
+            : "No sessions match the current search or filter.";
+        NoSessionsLabel.Visibility = ViewModel.VisibleSessions.Count == 0
             ? Visibility.Visible
             : Visibility.Collapsed;
     }
@@ -437,6 +562,63 @@ public sealed partial class SettingsWindow : Window
     {
         if (DetailContentPanel is null) return;
         DetailContentPanel.Children.Clear();
+
+        var legend = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 12,
+            Margin = new Thickness(0, 0, 0, 4),
+        };
+        legend.Children.Add(TranscriptLegendItem("You", Color.FromArgb(255, 16, 185, 129)));
+        legend.Children.Add(TranscriptLegendItem("Interviewer", Color.FromArgb(255, 91, 155, 255)));
+        legend.Children.Add(TranscriptLegendItem("AI assist", Color.FromArgb(255, 168, 85, 247)));
+        legend.Children.Add(new TextBlock
+        {
+            Text = "Select text to copy",
+            FontSize = 9,
+            Foreground = SettingsBrush("TextMuted"),
+            HorizontalAlignment = HorizontalAlignment.Right,
+        });
+        DetailContentPanel.Children.Add(legend);
+
+        if (item.Session.Turns.Count == 0)
+        {
+            var empty = new StackPanel
+            {
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Spacing = 8,
+                Margin = new Thickness(20, 48, 20, 48),
+            };
+            empty.Children.Add(new FontIcon
+            {
+                FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Segoe Fluent Icons"),
+                Glyph = "\uE8BD",
+                FontSize = 30,
+                Foreground = SettingsBrush("AccentOrange"),
+                HorizontalAlignment = HorizontalAlignment.Center,
+            });
+            empty.Children.Add(new TextBlock
+            {
+                Text = "No transcript captured",
+                FontSize = 15,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                Foreground = SettingsBrush("TextPrimary"),
+                HorizontalAlignment = HorizontalAlignment.Center,
+            });
+            empty.Children.Add(new TextBlock
+            {
+                Text = "This meeting did not contain a saved spoken exchange.",
+                FontSize = 12,
+                Foreground = SettingsBrush("TextMuted"),
+                TextWrapping = TextWrapping.Wrap,
+                TextAlignment = TextAlignment.Center,
+                MaxWidth = 280,
+                HorizontalAlignment = HorizontalAlignment.Center,
+            });
+            DetailContentPanel.Children.Add(empty);
+            return;
+        }
 
         foreach (var turn in item.Session.Turns)
         {
@@ -492,6 +674,26 @@ public sealed partial class SettingsWindow : Window
             row.Children.Add(bubble);
             DetailContentPanel.Children.Add(row);
         }
+    }
+
+    private StackPanel TranscriptLegendItem(string title, Color color)
+    {
+        var item = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5 };
+        item.Children.Add(new Ellipse
+        {
+            Width = 6,
+            Height = 6,
+            Fill = new SolidColorBrush(color),
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        item.Children.Add(new TextBlock
+        {
+            Text = title,
+            FontSize = 9,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            Foreground = SettingsBrush("TextSecondary"),
+        });
+        return item;
     }
 
     // ── Tab button handlers ───────────────────────────────────
@@ -703,6 +905,10 @@ public sealed partial class SettingsWindow : Window
     /// <summary>x:Bind helper — returns Collapsed when value is true, Visible when false.</summary>
     public Visibility InverseVisibility(bool value) =>
         value ? Visibility.Collapsed : Visibility.Visible;
+
+    /// <summary>x:Bind helper for a bool-backed visibility gate.</summary>
+    public Visibility VisibilityFor(bool value) =>
+        value ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>
     /// x:Bind function helper — collapses element when text is null or empty.

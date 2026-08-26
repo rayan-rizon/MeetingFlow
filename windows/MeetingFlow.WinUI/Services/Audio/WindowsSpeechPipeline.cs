@@ -85,10 +85,27 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         UsesBatchNova || UsesFlux;
 
     private static bool UsesBatchNova =>
-        string.Equals(AppPreferences.Shared.TranscriptionEngine, "nova_3", StringComparison.OrdinalIgnoreCase);
+        UsesBatchNovaFor(SpeakerLabel.Candidate) || UsesBatchNovaFor(SpeakerLabel.Interviewer);
 
     private static bool UsesFlux =>
+        string.Equals(AppPreferences.Shared.TranscriptionRoutingMode, "cloud_quality", StringComparison.OrdinalIgnoreCase) &&
         string.Equals(AppPreferences.Shared.TranscriptionEngine, "deepgram_flux", StringComparison.OrdinalIgnoreCase);
+
+    private static bool UsesCloudTranscriptionFor(SpeakerLabel speaker) =>
+        AppPreferences.Shared.TranscriptionRoutingMode switch
+        {
+            "smart_saver" => speaker == SpeakerLabel.Interviewer,
+            "local_privacy" => false,
+            _ => true,
+        };
+
+    private static bool UsesBatchNovaFor(SpeakerLabel speaker) =>
+        AppPreferences.Shared.TranscriptionRoutingMode switch
+        {
+            "smart_saver" => speaker == SpeakerLabel.Interviewer,
+            "cloud_quality" => string.Equals(AppPreferences.Shared.TranscriptionEngine, "nova_3", StringComparison.OrdinalIgnoreCase),
+            _ => false,
+        };
 
     private bool UsesFluxStreaming => UsesFlux && _isFluxConnected;
 
@@ -480,7 +497,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         if (turn.PendingFinalCount == 1)
         {
             EventBus.Shared.PublishTranscriptionState(
-                new TranscriptionStateEvent(speaker, true, UsesCloudTranscription));
+                new TranscriptionStateEvent(speaker, true, UsesCloudTranscriptionFor(speaker)));
         }
 
         var task = RunFinalTranscriptionAsync(speaker, audio, sequence, generation);
@@ -564,7 +581,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         if (completion.PendingFinalCount == 0)
         {
             EventBus.Shared.PublishTranscriptionState(
-                new TranscriptionStateEvent(speaker, false, UsesCloudTranscription));
+                new TranscriptionStateEvent(speaker, false, UsesCloudTranscriptionFor(speaker)));
         }
 
         if (completion.ShouldCommitDeferred)
@@ -739,7 +756,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         double durationSeconds = audio.Length / (double)AppConfig.AudioSampleRate;
         float rms = ComputeRms(audio);
 
-        if (UsesCloudTranscription)
+        if (UsesCloudTranscriptionFor(speaker))
         {
             return await TranscribeCloudPrimaryAsync(audio, langCode, durationSeconds, rms);
         }

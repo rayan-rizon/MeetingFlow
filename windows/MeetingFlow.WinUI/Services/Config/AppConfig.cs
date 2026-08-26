@@ -7,6 +7,7 @@ namespace MeetingFlow.WinUI.Services;
 public static class AppConfig
 {
     public const double TeleprompterScrollSpeed = 18.0;
+    public const double EstimatedMixedCreditsPerMinute = 17.0;
 
     // Audio
     public const int AudioSampleRate = 16_000;

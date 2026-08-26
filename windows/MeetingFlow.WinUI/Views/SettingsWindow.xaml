@@ -260,6 +260,47 @@
                         <TextBlock Text="Interview Setup" Style="{StaticResource PageTitle}"/>
                     </StackPanel>
 
+                    <!-- Active Profile — macOS ProfileHeaderView parity. The picker is
+                         intentionally part of the setup page so changing profiles is
+                         visible before the user edits any persona fields. -->
+                    <Border Style="{StaticResource GlassCard}" Padding="12,10">
+                        <Grid ColumnSpacing="14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                                <TextBlock Text="Active Profile" FontSize="13" FontWeight="Bold" Foreground="{StaticResource TextPrimary}"/>
+                                <TextBlock Text="Choose or create a profile to customize settings"
+                                           FontSize="11" Foreground="{StaticResource TextMuted}"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                <ComboBox x:Name="ProfileBox"
+                                          ItemsSource="{x:Bind ViewModel.Profiles, Mode=OneWay}"
+                                          SelectedItem="{x:Bind ViewModel.ActiveProfile, Mode=OneWay}"
+                                          SelectionChanged="ProfileBox_SelectionChanged"
+                                          Width="200"
+                                          PlaceholderText="Active Profile">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding ProfileName}" TextTrimming="CharacterEllipsis"/>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                                <Button x:Name="DeleteProfileBtn" Content="&#xE74D;"
+                                        FontFamily="Segoe Fluent Icons" Width="32" Height="32" Padding="0"
+                                        ToolTipService.ToolTip="Delete active profile"
+                                        Click="DeleteProfileBtn_Click"
+                                        IsEnabled="{x:Bind ViewModel.CanDeleteActiveProfile, Mode=OneWay}"/>
+                                <Button Content="&#xE710;"
+                                        FontFamily="Segoe Fluent Icons" Width="32" Height="32" Padding="0"
+                                        ToolTipService.ToolTip="Add new profile"
+                                        Click="AddProfileBtn_Click"
+                                        IsEnabled="{x:Bind ViewModel.CanCreateProfile, Mode=OneWay}"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
                     <!-- SMART PROFILE FILL -->
                     <controls:ModernSettingsSection Title="Smart Profile Fill" IconGlyph="">
                         <StackPanel Spacing="12">
@@ -267,6 +308,16 @@
                                        FontSize="13"
                                        Foreground="{StaticResource TextSecondary}"
                                        TextWrapping="Wrap"/>
+                            <TextBox x:Name="ResumeTextBox"
+                                     Text="{x:Bind ViewModel.ResumeText, Mode=TwoWay}"
+                                     PlaceholderText="Paste your resume or LinkedIn profile here..."
+                                     AcceptsReturn="True"
+                                     Height="72"
+                                     TextWrapping="Wrap"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                     CornerRadius="8"
+                                     Background="{StaticResource CardBg}"
+                                     BorderBrush="{StaticResource CardBorder}"/>
                             <Grid ColumnSpacing="12">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
@@ -294,7 +345,7 @@
                                 </Button>
                                 <Button Grid.Column="1"
                                         x:Name="PasteParseBtn"
-                                        Content="Paste &amp; Autofill"
+                                        Content="Parse &amp; Autofill"
                                         Click="PasteParseBtn_Click"
                                         HorizontalAlignment="Stretch"
                                         Padding="0,12"
@@ -475,15 +526,26 @@
                                     <FontIcon Grid.Column="0" FontFamily="Segoe Fluent Icons" Glyph="&#xE945;"
                                               FontSize="24" Foreground="{StaticResource AccentBlue}" VerticalAlignment="Center"/>
                                     <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                                        <TextBlock Text="Gemini Model" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                        <TextBlock Text="Answer Model" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
                                         <TextBlock Text="Select the AI model for generating responses" FontSize="12" Foreground="{StaticResource TextMuted}"/>
                                     </StackPanel>
                                 </Grid>
                             </Border>
 
-                            <ComboBox x:Name="ModelBox" ItemsSource="{x:Bind ViewModel.ModelOptions}"
+                            <ComboBox x:Name="ModelBox" ItemsSource="{x:Bind ViewModel.ModelOptionItems, Mode=OneWay}"
                                       SelectionChanged="ModelBox_SelectionChanged"
-                                      HorizontalAlignment="Stretch"/>
+                                      HorizontalAlignment="Stretch">
+                                <ComboBox.ItemContainerStyle>
+                                    <Style TargetType="ComboBoxItem">
+                                        <Setter Property="IsEnabled" Value="{Binding IsSelectable}"/>
+                                    </Style>
+                                </ComboBox.ItemContainerStyle>
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding DisplayName}"/>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
 
                             <!-- Model info card: dynamic speed/quality pills + use-case hint + tip
                                  (macOS AudioModelSettingsView "AI Intelligence" parity) -->
@@ -543,7 +605,27 @@
                     <!-- Speech-to-Text -->
                     <controls:ModernSettingsSection Title="Speech Recognition" IconGlyph="">
                         <StackPanel Spacing="12">
-                            <ComboBox x:Name="STTEngineBox" ItemsSource="{x:Bind ViewModel.STTEngineDisplayOptions}"
+                            <TextBlock Text="Mode" FontSize="13" Foreground="{StaticResource TextSecondary}"/>
+                            <ComboBox x:Name="RoutingModeBox" ItemsSource="{x:Bind ViewModel.TranscriptionRoutingModeOptions}"
+                                      SelectionChanged="RoutingModeBox_SelectionChanged"
+                                      HorizontalAlignment="Stretch"/>
+                            <TextBlock Text="{x:Bind ViewModel.TranscriptionRoutingModeDescription, Mode=OneWay}"
+                                       Foreground="{StaticResource TextMuted}"
+                                       FontSize="12" TextWrapping="Wrap"/>
+
+                            <!-- Smart Saver intentionally exposes the two lanes rather
+                                 than a misleading single-engine picker. -->
+                            <Border Background="#14808080" CornerRadius="10" Padding="10"
+                                    Visibility="{x:Bind InverseVisibility(ViewModel.ShowSTTEnginePicker), Mode=OneWay}">
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <TextBlock Text="Candidate: Local Whisper" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}"/>
+                                    <TextBlock Text="•" FontSize="11" Foreground="{StaticResource TextMuted}"/>
+                                    <TextBlock Text="Interviewer: Nova-3" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}"/>
+                                </StackPanel>
+                            </Border>
+
+                            <StackPanel Spacing="12" Visibility="{x:Bind VisibilityFor(ViewModel.ShowSTTEnginePicker), Mode=OneWay}">
+                            <ComboBox x:Name="STTEngineBox" ItemsSource="{x:Bind ViewModel.AvailableSTTEngineDisplayOptions, Mode=OneWay}"
                                       SelectionChanged="STTEngineBox_SelectionChanged"
                                       HorizontalAlignment="Stretch"/>
                             <TextBlock Text="{x:Bind ViewModel.SelectedSTTEngineDescription, Mode=OneWay}"
@@ -625,8 +707,9 @@
                                                Foreground="{StaticResource AccentGreen}" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </StackPanel>
+                            </StackPanel>
                         </StackPanel>
-                    </controls:ModernSettingsSection>
+                        </controls:ModernSettingsSection>
 
                     <!-- Audio Sources (macOS AudioModelSettingsView "Audio Sources" section) -->
                     <controls:ModernSettingsSection Title="Audio Sources" IconGlyph="">
@@ -974,13 +1057,39 @@
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
-                    <!-- Header row -->
-                    <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="12" Margin="0,0,0,16">
-                        <TextBlock Text="Session History" Style="{StaticResource PageTitle}" VerticalAlignment="Center"/>
-                        <TextBlock Text="{x:Bind ViewModel.SessionCountText, Mode=OneWay}"
-                                   FontSize="12" Foreground="{StaticResource TextMuted}"
-                                   VerticalAlignment="Center"/>
-                    </StackPanel>
+                    <!-- Header row — macOS HistoryDataView / SessionHistoryView parity. -->
+                    <Grid Grid.Row="0" ColumnSpacing="14" Margin="0,0,0,16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <StackPanel Grid.Row="0" Grid.ColumnSpan="2" Spacing="3" Margin="0,0,0,12">
+                            <TextBlock Text="History &amp; data" Style="{StaticResource PageTitle}"/>
+                            <TextBlock Text="Browse your meetings, revisit the conversation, and keep useful reports close at hand."
+                                       FontSize="11.5" FontWeight="Medium" Foreground="{StaticResource TextMuted}"
+                                       TextWrapping="Wrap" MaxLines="2"/>
+                        </StackPanel>
+                        <StackPanel Grid.Row="1" Grid.Column="0" Spacing="3">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE81C;" FontSize="14" Foreground="{StaticResource AccentOrange}"/>
+                                <TextBlock Text="Meeting history" Style="{StaticResource PageTitle}"/>
+                            </StackPanel>
+                            <TextBlock Text="{x:Bind ViewModel.HistorySummaryText, Mode=OneWay}"
+                                       FontSize="11" FontWeight="Medium" Foreground="{StaticResource TextMuted}"/>
+                        </StackPanel>
+                        <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            <TextBox Width="150" PlaceholderText="Search profiles"
+                                     Text="{x:Bind ViewModel.HistorySearchQuery, Mode=TwoWay}"
+                                     AutomationProperties.Name="Search meeting profiles"/>
+                            <ComboBox Width="138" ItemsSource="{x:Bind ViewModel.HistoryFilterOptions}"
+                                      SelectedIndex="{x:Bind ViewModel.HistoryFilterIndex, Mode=TwoWay}"
+                                      AutomationProperties.Name="Filter meeting history"/>
+                        </StackPanel>
+                    </Grid>
 
                     <!-- Two-pane layout: left = list, right = detail -->
                     <Grid Grid.Row="1" ColumnSpacing="12" MinHeight="400">
@@ -993,16 +1102,30 @@
                         <Border Grid.Column="0" Style="{StaticResource GlassCard}" Padding="0">
                             <ScrollViewer VerticalScrollBarVisibility="Auto">
                                 <StackPanel x:Name="SessionListPanel" Spacing="4" Padding="8">
+                                    <Grid Padding="8,5">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="RECENT SESSIONS" Style="{StaticResource SectionHeader}"/>
+                                        <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.VisibleSessionCountText, Mode=OneWay}"
+                                                   FontSize="10" Foreground="{StaticResource TextMuted}" HorizontalAlignment="Right"/>
+                                    </Grid>
                                     <TextBlock x:Name="NoSessionsLabel"
                                                Text="No session history yet."
                                                FontSize="13" Foreground="{StaticResource TextMuted}"
                                                HorizontalAlignment="Center"
                                                Margin="0,20"/>
-                                    <ListView ItemsSource="{x:Bind ViewModel.Sessions, Mode=OneWay}"
+                                    <ListView ItemsSource="{x:Bind ViewModel.VisibleSessions, Mode=OneWay}"
                                               SelectedItem="{x:Bind ViewModel.SelectedSession, Mode=TwoWay}"
                                               SelectionMode="Single"
                                               Background="Transparent"
                                               BorderThickness="0">
+                                        <ListView.Resources>
+                                            <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="#2D7DD3FC"/>
+                                            <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="#3D7DD3FC"/>
+                                            <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="#1AFFFFFF"/>
+                                        </ListView.Resources>
                                         <ListView.ItemContainerStyle>
                                             <Style TargetType="ListViewItem">
                                                 <Setter Property="Padding" Value="0"/>
@@ -1049,6 +1172,7 @@
                             <Grid x:Name="SessionDetailPane" Visibility="Collapsed">
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto"/>  <!-- Header -->
+                                    <RowDefinition Height="Auto"/>  <!-- Metrics -->
                                     <RowDefinition Height="Auto"/>  <!-- Tabs -->
                                     <RowDefinition Height="*"/>     <!-- Content -->
                                 </Grid.RowDefinitions>
@@ -1078,8 +1202,42 @@
                                     </Button>
                                 </Grid>
 
+                                <!-- Detail metrics — macOS SessionDetailView parity. -->
+                                <Grid Grid.Row="1" ColumnSpacing="8" Margin="20,0,20,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Border Grid.Column="0" Background="#14808080" CornerRadius="8" Padding="8,6">
+                                        <StackPanel Spacing="1">
+                                            <TextBlock Text="{x:Bind ViewModel.SelectedSessionStartedText, Mode=OneWay}" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                            <TextBlock Text="Started" FontSize="8" Foreground="{StaticResource TextMuted}"/>
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Grid.Column="1" Background="#14808080" CornerRadius="8" Padding="8,6">
+                                        <StackPanel Spacing="1">
+                                            <TextBlock Text="{x:Bind ViewModel.SelectedSessionTurnsText, Mode=OneWay}" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                            <TextBlock Text="Turns" FontSize="8" Foreground="{StaticResource TextMuted}"/>
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Grid.Column="2" Background="#14808080" CornerRadius="8" Padding="8,6">
+                                        <StackPanel Spacing="1">
+                                            <TextBlock Text="{x:Bind ViewModel.SelectedSessionQuestionsText, Mode=OneWay}" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                            <TextBlock Text="Questions" FontSize="8" Foreground="{StaticResource TextMuted}"/>
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Grid.Column="3" Background="#14808080" CornerRadius="8" Padding="8,6">
+                                        <StackPanel Spacing="1">
+                                            <TextBlock Text="{x:Bind ViewModel.SelectedSessionReportStatusText, Mode=OneWay}" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                            <TextBlock Text="Report" FontSize="8" Foreground="{StaticResource TextMuted}"/>
+                                        </StackPanel>
+                                    </Border>
+                                </Grid>
+
                                 <!-- Tab pills: Transcript | Report -->
-                                <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="0" Margin="12,0">
+                                <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="0" Margin="12,0">
                                     <Button Content="Transcript"
                                             Click="TranscriptTabButton_Click"
                                             x:Name="TranscriptTabBtn"
@@ -1096,7 +1254,7 @@
                                 </StackPanel>
 
                                 <!-- Tab content: code-behind fills TranscriptPanel / ReportPanel -->
-                                <ScrollViewer Grid.Row="2" x:Name="DetailScrollViewer"
+                                <ScrollViewer Grid.Row="3" x:Name="DetailScrollViewer"
                                               VerticalScrollBarVisibility="Auto" Padding="20,8,20,20">
                                     <StackPanel x:Name="DetailContentPanel" Spacing="12"/>
                                 </ScrollViewer>
@@ -1164,118 +1322,181 @@
                 <StackPanel Spacing="10"
                             VerticalAlignment="Top"
                             Visibility="{x:Bind IsTabVisible(ViewModel.SelectedTabIndex, 5), Mode=OneWay}">
-                    <TextBlock Text="Subscription" Style="{StaticResource PageTitle}"/>
-
-                    <!-- Current Plan & Usage -->
-                    <controls:ModernSettingsSection Title="Current Plan" IconGlyph="">
-                        <StackPanel Spacing="12">
-
-                            <!-- Plan badge and name -->
-                            <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-                                <Border x:Name="PlanBadge" Background="{StaticResource AccentBlue}"
-                                        CornerRadius="6" Padding="14,6">
-                                    <TextBlock x:Name="PlanBadgeText" Text="{x:Bind ViewModel.PlanBadgeText, Mode=OneWay}"
-                                               FontSize="13" FontWeight="Bold" Foreground="White"/>
+                    <!-- Header mirrors macOS SubscriptionView.pageHeader. -->
+                    <Grid ColumnSpacing="14" Margin="0,0,0,2">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Bottom">
+                            <TextBlock Text="Plans &amp; billing" Style="{StaticResource PageTitle}"/>
+                            <TextBlock Text="{x:Bind ViewModel.SubscriptionPageSubtitle, Mode=OneWay}"
+                                       FontSize="11.5" FontWeight="Medium" Foreground="{StaticResource TextMuted}"
+                                       TextWrapping="Wrap" MaxLines="2"/>
+                        </StackPanel>
+                        <Border Grid.Column="1" Padding="4"
+                                Background="{StaticResource CardBg}"
+                                BorderBrush="{StaticResource AccentOrange}"
+                                BorderThickness="1"
+                                CornerRadius="10"
+                                VerticalAlignment="Bottom"
+                                Visibility="{x:Bind ViewModel.IsAuthenticated, Mode=OneWay}">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <ToggleButton Content="Monthly" IsChecked="{x:Bind ViewModel.IsMonthlyBilling, Mode=TwoWay}"
+                                              Padding="14,6" FontSize="11" FontWeight="Bold"/>
+                                <ToggleButton Content="Annual" IsChecked="{x:Bind ViewModel.IsAnnualBilling, Mode=TwoWay}"
+                                              Padding="14,6" FontSize="11" FontWeight="Bold"/>
+                                <Border Background="#1A22C55E" CornerRadius="10" Padding="8,5">
+                                    <TextBlock Text="Save 16%" FontSize="9.5" FontWeight="Bold" Foreground="{StaticResource AccentGreen}"/>
                                 </Border>
-                                <StackPanel Spacing="2" VerticalAlignment="Center">
-                                    <TextBlock x:Name="PlanNameText" Text="{x:Bind ViewModel.PlanNameText, Mode=OneWay}"
-                                               FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
-                                    <TextBlock x:Name="PlanDescriptionText" Text="{x:Bind ViewModel.PlanDescriptionText, Mode=OneWay}"
-                                               FontSize="12" Foreground="{StaticResource TextMuted}"/>
-                                </StackPanel>
                             </StackPanel>
+                        </Border>
+                    </Grid>
 
-                            <!-- Divider -->
-                            <Border Background="{StaticResource Divider}" Height="1" Margin="0,4"/>
+                    <!-- Signed-out compact hero. Plans remain visible, but checkout
+                         is gated through the same auth command as macOS. -->
+                    <Border Style="{StaticResource GlassCard}" Padding="12"
+                            Visibility="{x:Bind InverseVisibility(ViewModel.IsAuthenticated), Mode=OneWay}">
+                        <Grid ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Width="42" Height="42" CornerRadius="11" Background="#1AF6A50D">
+                                <TextBlock Text="✦" FontSize="20" Foreground="{StaticResource AccentOrange}"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                                <TextBlock Text="Unlock the full Meeting Flow" FontSize="14.5" FontWeight="Bold" Foreground="{StaticResource TextPrimary}"/>
+                                <TextBlock Text="Sign in to compare plans and start a secure checkout."
+                                           FontSize="11" FontWeight="Medium" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <Button Grid.Column="2" Content="Sign in" Command="{x:Bind ViewModel.SignInCommand}"
+                                    Background="{StaticResource AccentOrange}" Foreground="White"
+                                    BorderThickness="0" Padding="14,7" FontSize="11.5" FontWeight="SemiBold"/>
+                        </Grid>
+                    </Border>
 
-                            <!-- Usage stats row -->
+                    <!-- Authenticated unified plan + usage hero. -->
+                    <Border Style="{StaticResource GlassCard}" Padding="14"
+                            Visibility="{x:Bind ViewModel.IsAuthenticated, Mode=OneWay}">
+                        <StackPanel Spacing="12">
                             <Grid ColumnSpacing="12">
                                 <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
                                     <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <Border Grid.Column="0" Background="#1A3B82F6" CornerRadius="8" Padding="12,10">
-                                    <StackPanel HorizontalAlignment="Center" Spacing="2">
-                                        <TextBlock Text="Questions" FontSize="10" Foreground="{StaticResource TextMuted}" HorizontalAlignment="Center"/>
-                                        <TextBlock x:Name="QuestionsUsedText" Text="{x:Bind ViewModel.QuestionsUsedText, Mode=OneWay}"
-                                                   FontSize="18" FontWeight="Bold" Foreground="{StaticResource AccentBlue}" HorizontalAlignment="Center"/>
-                                    </StackPanel>
+                                <Border Width="38" Height="38" CornerRadius="10" Background="#1AF6A50D">
+                                    <TextBlock Text="{x:Bind ViewModel.CurrentPlanTierGlyph, Mode=OneWay}" FontSize="16" FontWeight="SemiBold"
+                                               Foreground="{StaticResource AccentOrange}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                 </Border>
-                                <Border Grid.Column="1" Background="#1A22C55E" CornerRadius="8" Padding="12,10">
-                                    <StackPanel HorizontalAlignment="Center" Spacing="2">
-                                        <TextBlock Text="Credits Used" FontSize="10" Foreground="{StaticResource TextMuted}" HorizontalAlignment="Center"/>
-                                        <TextBlock x:Name="CreditsUsedText" Text="{x:Bind ViewModel.CreditsUsedText, Mode=OneWay}"
-                                                   FontSize="18" FontWeight="Bold" Foreground="{StaticResource AccentGreen}" HorizontalAlignment="Center"/>
+                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal" Spacing="7">
+                                        <TextBlock Text="{x:Bind ViewModel.PlanNameText, Mode=OneWay}" FontSize="17" FontWeight="Bold" Foreground="{StaticResource TextPrimary}"/>
+                                        <Border Background="{StaticResource AccentBlue}" CornerRadius="5" Padding="7,3">
+                                            <TextBlock Text="{x:Bind ViewModel.PlanBadgeText, Mode=OneWay}" FontSize="9" FontWeight="Bold" Foreground="White"/>
+                                        </Border>
                                     </StackPanel>
-                                </Border>
-                                <Border Grid.Column="2" Background="#1AF6A50D" CornerRadius="8" Padding="12,10">
-                                    <StackPanel HorizontalAlignment="Center" Spacing="2">
-                                        <TextBlock Text="Resets" FontSize="10" Foreground="{StaticResource TextMuted}" HorizontalAlignment="Center"/>
-                                        <TextBlock x:Name="ResetDateText" Text="{x:Bind ViewModel.ResetDateText, Mode=OneWay}"
-                                                   FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource AccentOrange}" HorizontalAlignment="Center"/>
-                                    </StackPanel>
-                                </Border>
+                                    <TextBlock Text="{x:Bind ViewModel.SubscriptionRenewalText, Mode=OneWay}"
+                                               FontSize="10.5" FontWeight="Medium" Foreground="{StaticResource TextMuted}"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2" Spacing="1" HorizontalAlignment="Right">
+                                    <TextBlock Text="{x:Bind ViewModel.CurrentPlanPriceText, Mode=OneWay}" FontSize="17" FontWeight="Bold" Foreground="{StaticResource AccentOrange}" HorizontalAlignment="Right"/>
+                                    <TextBlock Text="{x:Bind ViewModel.CurrentPlanStatusText, Mode=OneWay}" FontSize="9.5" Foreground="{StaticResource AccentGreen}" HorizontalAlignment="Right"/>
+                                </StackPanel>
                             </Grid>
-
-                            <!-- Usage progress bar -->
-                            <StackPanel Spacing="6">
+                            <Border Background="{StaticResource Divider}" Height="1"/>
+                            <StackPanel Spacing="7">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="Monthly Usage" FontSize="12" Foreground="{StaticResource TextSecondary}"/>
-                                    <TextBlock x:Name="UsagePercentText" Grid.Column="1" Text="{x:Bind ViewModel.UsagePercentText, Mode=OneWay}"
-                                               FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource AccentGreen}"/>
+                                    <TextBlock Grid.Column="0" Text="{x:Bind ViewModel.CreditAllowanceText, Mode=OneWay}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6">
+                                        <TextBlock Text="{x:Bind ViewModel.CreditUsageSummaryText, Mode=OneWay}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                        <TextBlock Text="{x:Bind ViewModel.CreditUsagePercentBadgeText, Mode=OneWay}" FontSize="9.5" FontWeight="Bold" Foreground="{StaticResource AccentGreen}"/>
+                                    </StackPanel>
                                 </Grid>
-                                <ProgressBar x:Name="UsageProgressBar"
-                                             Minimum="0" Maximum="100" Value="{x:Bind ViewModel.UsageProgressBarValue, Mode=OneWay}"
-                                             Height="8" CornerRadius="4"
-                                             Foreground="{StaticResource AccentGreen}"/>
+                                <ProgressBar Minimum="0" Maximum="100" Value="{x:Bind ViewModel.UsageProgressBarValue, Mode=OneWay}"
+                                             Height="7" CornerRadius="4" Foreground="{StaticResource AccentGreen}"/>
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <Border Background="#14808080" CornerRadius="10" Padding="8,4">
+                                        <TextBlock Text="{x:Bind ViewModel.QuestionsUsedText, Mode=OneWay}" FontSize="10.5" Foreground="{StaticResource TextSecondary}"/>
+                                    </Border>
+                                    <Border Background="#14808080" CornerRadius="10" Padding="8,4">
+                                        <TextBlock Text="Credits left" FontSize="10.5" Foreground="{StaticResource TextSecondary}"/>
+                                    </Border>
+                                    <Border Background="#1AF6A50D" CornerRadius="10" Padding="8,4"
+                                            Visibility="{x:Bind VisibilityFor(ViewModel.ShowPackBoost), Mode=OneWay}">
+                                        <TextBlock Text="{x:Bind ViewModel.PackBoostText, Mode=OneWay}" FontSize="10.5" Foreground="{StaticResource AccentOrange}"/>
+                                    </Border>
+                                </StackPanel>
                             </StackPanel>
                         </StackPanel>
-                    </controls:ModernSettingsSection>
+                    </Border>
 
                     <!-- Plan Comparison Table — dynamic, identical source to macOS
                          SubscriptionView (live Supabase plans via PlanCards). -->
-                    <controls:ModernSettingsSection Title="Plan Comparison" IconGlyph="">
+                    <controls:ModernSettingsSection Title="Choose your plan" IconGlyph="">
                         <StackPanel Spacing="12">
+
+                            <Grid ColumnSpacing="10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Every plan includes live assistance and instant meeting recaps."
+                                           FontSize="10.5" FontWeight="Medium" Foreground="{StaticResource TextMuted}"/>
+                                <TextBlock Grid.Column="1" Text="Secure checkout" FontSize="9.5" FontWeight="SemiBold"
+                                           Foreground="{StaticResource TextMuted}" HorizontalAlignment="Right"/>
+                            </Grid>
 
                             <ItemsRepeater ItemsSource="{x:Bind ViewModel.PlanCards, Mode=OneWay}">
                                 <ItemsRepeater.Layout>
-                                    <StackLayout Spacing="12"/>
+                                    <UniformGridLayout MaximumRowsOrColumns="2" MinItemWidth="280" MinItemHeight="200" Orientation="Horizontal"/>
                                 </ItemsRepeater.Layout>
                                 <ItemsRepeater.ItemTemplate>
                                     <DataTemplate x:DataType="services:PlanCardModel">
-                                        <Border Background="#14FFFFFF" CornerRadius="10" Padding="16"
+                                        <Border Background="#14FFFFFF" CornerRadius="10" Padding="12"
                                                 BorderBrush="{x:Bind AccentBrush}" BorderThickness="1">
                                             <StackPanel Spacing="10">
-                                                <!-- Header: badge + price + POPULAR + CURRENT -->
+                                                <!-- Header: plan name + semantic badges -->
                                                 <StackPanel Orientation="Horizontal" Spacing="10">
-                                                    <Border Background="{x:Bind BadgeBackground}" CornerRadius="4" Padding="8,4"
-                                                            Visibility="{x:Bind ShowBadge}">
-                                                        <TextBlock Text="{x:Bind BadgeText}" FontSize="11" FontWeight="Bold"
-                                                                   Foreground="{x:Bind BadgeForeground}"/>
-                                                    </Border>
-                                                    <TextBlock Text="{x:Bind PriceText}" FontSize="14" FontWeight="SemiBold"
+                                                    <TextBlock Text="{x:Bind Name}" FontSize="15" FontWeight="Bold"
                                                                Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
-                                                    <Border Background="#1AF6A50D" CornerRadius="4" Padding="6,2"
-                                                            VerticalAlignment="Center"
+                                                    <Border Background="#1AF6A50D" CornerRadius="10" Padding="7,3"
                                                             Visibility="{x:Bind ShowPopular}">
-                                                        <TextBlock Text="{x:Bind PopularText}" FontSize="9" FontWeight="Bold"
-                                                                   Foreground="{StaticResource AccentOrange}"/>
+                                                        <TextBlock Text="MOST POPULAR" FontSize="8.5" FontWeight="Bold" Foreground="{StaticResource AccentOrange}"/>
                                                     </Border>
-                                                    <Border Background="#1A22C55E" CornerRadius="4" Padding="6,2"
-                                                            VerticalAlignment="Center"
+                                                    <Border Background="#1A22C55E" CornerRadius="10" Padding="7,3"
                                                             Visibility="{x:Bind ShowCurrentLabel}">
-                                                        <TextBlock Text="{x:Bind CurrentLabel}" FontSize="9" FontWeight="Bold"
-                                                                   Foreground="{StaticResource AccentGreen}"/>
+                                                        <TextBlock Text="CURRENT" FontSize="8.5" FontWeight="Bold" Foreground="{StaticResource AccentGreen}"/>
+                                                    </Border>
+                                                    <Border Background="#1AF6A50D" CornerRadius="10" Padding="7,3"
+                                                            Visibility="{x:Bind ShowBestValue}">
+                                                        <TextBlock Text="BEST VALUE" FontSize="8.5" FontWeight="Bold" Foreground="{StaticResource AccentOrange}"/>
                                                     </Border>
                                                 </StackPanel>
 
+                                                <StackPanel Spacing="1">
+                                                    <TextBlock Text="{x:Bind PriceText}" FontSize="21" FontWeight="Bold" Foreground="{StaticResource TextPrimary}"/>
+                                                    <TextBlock Text="{x:Bind BillingDetailText}" FontSize="8.5" Foreground="{StaticResource TextMuted}"
+                                                               Visibility="{x:Bind ShowBillingDetail}"/>
+                                                </StackPanel>
+                                                <TextBlock Text="{x:Bind Tagline}" FontSize="10" FontWeight="Medium"
+                                                           Foreground="{StaticResource TextMuted}" TextTrimming="CharacterEllipsis"/>
+
+                                                <StackPanel Spacing="5">
+                                                    <TextBlock Text="{x:Bind CreditsText}" FontSize="10.5" Foreground="{StaticResource TextSecondary}"/>
+                                                    <TextBlock Text="{x:Bind ProfilesText}" FontSize="10.5" Foreground="{StaticResource TextSecondary}"/>
+                                                    <TextBlock Text="{x:Bind ModelsText}" FontSize="10.5" Foreground="{StaticResource TextSecondary}"/>
+                                                </StackPanel>
+
                                                 <!-- Feature lines -->
-                                                <ItemsRepeater ItemsSource="{x:Bind Features}">
+                                                <ItemsRepeater ItemsSource="{x:Bind Features}" Visibility="{x:Bind ShowFeatures}">
                                                     <ItemsRepeater.Layout>
                                                         <StackLayout Spacing="6"/>
                                                     </ItemsRepeater.Layout>
@@ -1313,11 +1534,13 @@
                     <!-- Credit packs — macOS SubscriptionView parity. These are
                          non-expiring top-ups and use the same server-backed pack
                          catalogue and create-checkout pack_id contract. -->
-                    <controls:ModernSettingsSection Title="Credit Packs" IconGlyph="">
+                    <controls:ModernSettingsSection Title="Credit Boosts" IconGlyph="">
                         <StackPanel Spacing="10">
-                            <TextBlock Text="{x:Bind ViewModel.PackCreditsAvailableText, Mode=OneWay}"
-                                       FontSize="12"
-                                       Foreground="{StaticResource TextSecondary}"/>
+                            <Grid ColumnSpacing="8">
+                                <TextBlock Text="Non-expiring backup credits" FontSize="10.5" FontWeight="Medium" Foreground="{StaticResource TextMuted}"/>
+                                <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.PackCreditsAvailableText, Mode=OneWay}"
+                                           FontSize="10.5" Foreground="{StaticResource AccentOrange}" HorizontalAlignment="Right"/>
+                            </Grid>
                             <ItemsRepeater ItemsSource="{x:Bind ViewModel.CreditPacks, Mode=OneWay}">
                                 <ItemsRepeater.Layout>
                                     <UniformGridLayout MaximumRowsOrColumns="3" MinItemWidth="150" MinItemHeight="150" Orientation="Horizontal"/>
@@ -1327,17 +1550,24 @@
                                         <Border Background="#14FFFFFF" CornerRadius="10" Padding="12"
                                                 BorderBrush="#263B82F6" BorderThickness="1">
                                             <StackPanel Spacing="6">
-                                                <TextBlock Text="{x:Bind Name}" FontSize="14" FontWeight="SemiBold"
-                                                           Foreground="{StaticResource TextPrimary}"/>
+                                                <StackPanel Orientation="Horizontal" Spacing="7">
+                                                    <Border Width="30" Height="30" CornerRadius="8" Background="#1AF6A50D">
+                                                        <TextBlock Text="ϟ" FontSize="16" FontWeight="Bold" Foreground="{StaticResource AccentOrange}"
+                                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    </Border>
+                                                    <TextBlock Text="{x:Bind Name}" FontSize="13.5" FontWeight="Bold"
+                                                               Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
+                                                </StackPanel>
                                                 <TextBlock Text="{x:Bind Credits, StringFormat='{}{0} credits'}"
-                                                           FontSize="12" Foreground="{StaticResource AccentBlue}"/>
+                                                           FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}"/>
+                                                <TextBlock Text="{x:Bind EstimatedTimeText}"
+                                                           FontSize="10" Foreground="{StaticResource TextMuted}"/>
+                                                <TextBlock Text="Cloud usage balance" FontSize="10" Foreground="{StaticResource TextMuted}"/>
                                                 <TextBlock Text="{x:Bind PriceUsdText}"
-                                                           FontSize="12" Foreground="{StaticResource TextPrimary}"/>
+                                                           FontSize="17" FontWeight="Bold" Foreground="{StaticResource TextPrimary}"/>
                                                 <TextBlock Text="{x:Bind PriceBdtText}"
                                                            FontSize="11" Foreground="{StaticResource TextMuted}"/>
-                                                <TextBlock Text="One-time purchase"
-                                                           FontSize="10" Foreground="{StaticResource TextMuted}"/>
-                                                <Button Content="Buy pack"
+                                                <Button Content="{Binding ViewModel.CreditPackButtonText, ElementName=SettingsWindowRoot}"
                                                         Command="{Binding ViewModel.BuyCreditPackCommand, ElementName=SettingsWindowRoot}"
                                                         CommandParameter="{x:Bind Id}"
                                                         IsEnabled="{Binding ViewModel.CreditPackPurchaseAvailable, ElementName=SettingsWindowRoot}"

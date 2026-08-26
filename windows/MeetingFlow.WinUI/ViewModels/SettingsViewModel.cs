@@ -37,6 +37,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     private string _profileParseStatus = string.Empty;
     private double _whisperDownloadProgress;
     private bool _isDownloadingWhisper;
+    private bool _isAnnualBilling;
 
     public SettingsViewModel()
     {
@@ -64,7 +65,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
             Sessions.Remove(item);
             if (SelectedSession?.Session.Id == item.Session.Id)
                 SelectedSession = null;
-            OnPropertyChanged(nameof(SessionCountText));
+            NotifyHistoryChanged();
         });
 
         SelectSessionCommand = new WinUIRelayCommand<SessionHistoryItem>(item =>
@@ -76,6 +77,8 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
 
         SupabaseService.Shared.PropertyChanged += HandleSupabaseStateChanged;
         SubscriptionService.Shared.PropertyChanged += HandleSubscriptionChanged;
+        ProfileManager.Shared.PropertyChanged += HandleProfileManagerChanged;
+        ProfileManager.Shared.Profiles.CollectionChanged += HandleProfilesChanged;
         LocalWebServer.Shared.PropertyChanged += HandleCompanionServerChanged;
         EventBus.Shared.OnResponseComplete += HandleSessionStatsEvent;
         EventBus.Shared.OnSessionEvent += HandleSessionStatsEvent;
@@ -89,6 +92,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>Load sessions from disk — call when the History tab becomes visible.</summary>
     public void LoadSessions()
     {
+        var selectedId = SelectedSession?.Session.Id;
         Sessions.Clear();
         var all = SessionStore.Shared.LoadAll();
         foreach (var s in all)
@@ -96,8 +100,12 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
             var report = s.Report is not null ? MeetingReportModel.Build(s) : null;
             Sessions.Add(new SessionHistoryItem(s, report));
         }
+        SelectedSession = selectedId is { } id
+            ? Sessions.FirstOrDefault(item => item.Session.Id == id) ?? Sessions.FirstOrDefault()
+            : Sessions.FirstOrDefault();
         OnPropertyChanged(nameof(SessionCountText));
         OnPropertyChanged(nameof(HasAnySessions));
+        NotifyHistoryChanged();
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -123,6 +131,44 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     public ObservableCollection<string> SessionHistory { get; } = [];
     public ObservableCollection<SessionHistoryItem> Sessions { get; } = [];
     public string SessionCountText => $"{Sessions.Count} sessions";
+    private string _historySearchQuery = string.Empty;
+    private int _historyFilterIndex;
+    public List<string> HistoryFilterOptions { get; } = ["All sessions", "With reports", "With transcripts"];
+    public string HistorySearchQuery
+    {
+        get => _historySearchQuery;
+        set
+        {
+            if (!SetField(ref _historySearchQuery, value)) return;
+            NotifyHistoryChanged();
+        }
+    }
+
+    public int HistoryFilterIndex
+    {
+        get => _historyFilterIndex;
+        set
+        {
+            if (!SetField(ref _historyFilterIndex, value)) return;
+            NotifyHistoryChanged();
+        }
+    }
+
+    public IReadOnlyList<SessionHistoryItem> VisibleSessions => Sessions.Where(item =>
+    {
+        var query = HistorySearchQuery.Trim();
+        bool matchesQuery = query.Length == 0 || item.ProfileName.Contains(query, StringComparison.OrdinalIgnoreCase);
+        bool matchesFilter = HistoryFilterIndex switch
+        {
+            1 => item.HasReport,
+            2 => item.Session.Turns.Count > 0,
+            _ => true,
+        };
+        return matchesQuery && matchesFilter;
+    }).ToList();
+
+    public string VisibleSessionCountText => VisibleSessions.Count.ToString();
+    public string HistorySummaryText => $"{Sessions.Count} sessions · {Sessions.Count(s => s.HasReport)} reports ready";
     public string SessionStatsText => $"Cache: {ResponseCache.Shared.Count} entries";
     public string CacheStatusText => $"{ResponseCache.Shared.Count} entries | {ResponseCache.Shared.EstimatedSizeBytes / 1024.0:F0} KB";
 
@@ -140,6 +186,10 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
                 OnPropertyChanged(nameof(SelectedReportAvailable));
                 OnPropertyChanged(nameof(SelectedSessionProfile));
                 OnPropertyChanged(nameof(SelectedSessionDateLine));
+                OnPropertyChanged(nameof(SelectedSessionStartedText));
+                OnPropertyChanged(nameof(SelectedSessionTurnsText));
+                OnPropertyChanged(nameof(SelectedSessionQuestionsText));
+                OnPropertyChanged(nameof(SelectedSessionReportStatusText));
                 SelectedSessionTab = 0; // Reset to transcript tab
             }
         }
@@ -157,9 +207,22 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     public string SelectedSessionProfile => _selectedSession?.ProfileName ?? string.Empty;
     public string SelectedSessionDateLine => _selectedSession is { } s
         ? $"{s.DateText} · {s.QuestionCountText}" : string.Empty;
+    public string SelectedSessionStartedText => _selectedSession?.TimeText ?? "—";
+    public string SelectedSessionTurnsText => _selectedSession is { } s ? s.Session.Turns.Count.ToString() : "—";
+    public string SelectedSessionQuestionsText => _selectedSession?.QuestionCount.ToString() ?? "—";
+    public string SelectedSessionReportStatusText => _selectedSession?.HasReport == true ? "Ready" : "Not ready";
     public IReadOnlyList<ConversationTurn> SelectedTranscriptTurns => _selectedSession?.Session.Turns ?? [];
     public MeetingReportModel? SelectedReport => _selectedSession?.Report;
     public bool SelectedReportAvailable => _selectedSession?.Report is not null;
+
+    private void NotifyHistoryChanged()
+    {
+        OnPropertyChanged(nameof(SessionCountText));
+        OnPropertyChanged(nameof(HasAnySessions));
+        OnPropertyChanged(nameof(VisibleSessions));
+        OnPropertyChanged(nameof(VisibleSessionCountText));
+        OnPropertyChanged(nameof(HistorySummaryText));
+    }
 
     public ICommand DeleteSessionCommand { get; }
     public ICommand SelectSessionCommand { get; }
@@ -205,9 +268,70 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
 
     public string ProfileName
     {
-        // Display name for the profile chip lives in AppPreferences (macOS UserName).
-        get => AppPreferences.Shared.UserName;
-        set { AppPreferences.Shared.UserName = value; OnPropertyChanged(); }
+        get => ProfileManager.Shared.ActiveProfile.ProfileName;
+        set
+        {
+            var name = value?.Trim();
+            if (string.IsNullOrWhiteSpace(name)) return;
+            UpdateActiveProfile(p => p.ProfileName = name);
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(ActiveProfileName));
+        }
+    }
+
+    /// <summary>Profile picker state used by the Windows settings header.</summary>
+    public ObservableCollection<UserProfileModel> Profiles => ProfileManager.Shared.Profiles;
+    public UserProfileModel ActiveProfile => ProfileManager.Shared.ActiveProfile;
+    public string ActiveProfileName => ActiveProfile.ProfileName;
+    public bool CanDeleteActiveProfile => Profiles.Count > 1;
+    public bool CanCreateProfile => SubscriptionService.Shared.CanCreateProfile;
+    public string ProfileLimitDescription
+        => SubscriptionService.Shared.MaxProfiles < 0
+            ? "Unlimited saved profiles on Premium"
+            : $"{Profiles.Count} of {SubscriptionService.Shared.MaxProfiles} saved profiles used";
+
+    public void SetActiveProfile(Guid id)
+    {
+        ProfileManager.Shared.SetActiveProfile(id);
+        RefreshProfileFields();
+        OnPropertyChanged(nameof(ActiveProfile));
+        OnPropertyChanged(nameof(ActiveProfileName));
+        OnPropertyChanged(nameof(ProfileName));
+        OnPropertyChanged(nameof(CanDeleteActiveProfile));
+    }
+
+    public async Task<(bool Success, string Error)> TryCreateProfileAsync(string name)
+    {
+        var trimmed = name.Trim();
+        if (string.IsNullOrWhiteSpace(trimmed))
+        {
+            return (false, "Enter a profile name.");
+        }
+        if (!CanCreateProfile)
+        {
+            return (false, ProfileLimitDescription);
+        }
+
+        try
+        {
+            await ProfileManager.Shared.CreateProfileAsync(trimmed);
+            RefreshProfileFields();
+            NotifyProfileStateChanged();
+            return (true, string.Empty);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Core.Warning($"Profile creation failed: {ex.Message}");
+            return (false, ex.Message);
+        }
+    }
+
+    public void DeleteActiveProfile()
+    {
+        if (!CanDeleteActiveProfile) return;
+        ProfileManager.Shared.DeleteProfile(ActiveProfile.Id);
+        RefreshProfileFields();
+        NotifyProfileStateChanged();
     }
 
     public string Role
@@ -252,8 +376,43 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         "deepseek/deepseek-v4-flash-0731",
         "gemini-2.5-flash-lite",
         "gemini-2.5-flash",
+        "gemini-3.0-flash",
         "gemini-2.5-pro",
+        "gemini-3.0-pro",
     ];
+
+    public IReadOnlyList<ModelOptionItem> ModelOptionItems => ModelOptions
+        .Select(rawValue => new ModelOptionItem(
+            rawValue,
+            ModelDisplayName(rawValue) + (IsModelSelectable(rawValue) ? string.Empty : " (Locked)"),
+            IsModelSelectable(rawValue)))
+        .ToList();
+
+    public sealed record ModelOptionItem(string RawValue, string DisplayName, bool IsSelectable);
+
+    private bool IsModelSelectable(string rawValue) =>
+        Sub.CurrentPlan is null || Sub.IsModelAllowed(rawValue);
+
+    private static string ModelDisplayName(string rawValue) => rawValue switch
+    {
+        "deepseek/deepseek-v4-flash-0731" => "DeepSeek V4 Flash 0731",
+        "gemini-2.5-flash-lite" => "Gemini 2.5 Flash Lite",
+        "gemini-2.5-flash" => "Gemini 2.5 Flash",
+        "gemini-3.0-flash" => "Gemini 3.0 Flash",
+        "gemini-2.5-pro" => "Gemini 2.5 Pro",
+        "gemini-3.0-pro" => "Gemini 3.0 Pro",
+        _ => rawValue,
+    };
+
+    public void ClampSelectedModelToPlan()
+    {
+        var clamped = Sub.EffectiveModel(AppPreferences.Shared.SelectedModel);
+        if (clamped != AppPreferences.Shared.SelectedModel)
+            AppPreferences.Shared.SelectedModel = clamped;
+        OnPropertyChanged(nameof(SelectedModel));
+        OnPropertyChanged(nameof(ModelOptionItems));
+        NotifyModelInfoChanged();
+    }
 
     public string SelectedModel
     {
@@ -261,7 +420,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         set
         {
             if (value is null) return;
-            AppPreferences.Shared.SelectedModel = value;
+            AppPreferences.Shared.SelectedModel = Sub.EffectiveModel(value);
             OnPropertyChanged();
             NotifyModelInfoChanged();
         }
@@ -425,15 +584,19 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     // ── SelectionChanged-driven setters (no self-notify → no binding re-entrancy) ──
     public void SetSelectedModel(string? value)
     {
-        if (string.IsNullOrEmpty(value) || value == AppPreferences.Shared.SelectedModel) return;
-        AppPreferences.Shared.SelectedModel = value;
+        if (string.IsNullOrEmpty(value)) return;
+        var clamped = Sub.EffectiveModel(value);
+        if (clamped == AppPreferences.Shared.SelectedModel) return;
+        AppPreferences.Shared.SelectedModel = clamped;
+        OnPropertyChanged(nameof(SelectedModel));
         NotifyModelInfoChanged();
     }
 
     public void SetSelectedSTTEngineByIndex(int index)
     {
-        if (index < 0 || index >= STTEngineOptions.Count) return;
-        var value = STTEngineOptions[index];
+        var available = AvailableSTTEngineOptions;
+        if (index < 0 || index >= available.Count) return;
+        var value = available[index];
         if (value == AppPreferences.Shared.TranscriptionEngine) return;
         AppPreferences.Shared.TranscriptionEngine = value;
         OnPropertyChanged(nameof(ShowWhisperModelSelector));
@@ -462,6 +625,81 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     }
 
     // ── STT Engine ────────────────────────────────────────────
+    public List<string> TranscriptionRoutingModeValues { get; } =
+        ["smart_saver", "cloud_quality", "local_privacy"];
+
+    public List<string> TranscriptionRoutingModeOptions { get; } =
+        ["Smart Saver", "Cloud Quality", "Local Privacy"];
+
+    public int SelectedTranscriptionRoutingIndex
+    {
+        get
+        {
+            var index = TranscriptionRoutingModeValues.FindIndex(value =>
+                string.Equals(value, AppPreferences.Shared.TranscriptionRoutingMode, StringComparison.OrdinalIgnoreCase));
+            return index >= 0 ? index : 0;
+        }
+        set
+        {
+            if (value < 0 || value >= TranscriptionRoutingModeValues.Count) return;
+            SetTranscriptionRoutingMode(TranscriptionRoutingModeValues[value]);
+        }
+    }
+
+    public string TranscriptionRoutingModeDescription => AppPreferences.Shared.TranscriptionRoutingMode switch
+    {
+        "cloud_quality" => "Both audio lanes use the selected cloud engine and consume cloud credits.",
+        "local_privacy" => "Both audio lanes stay on this PC and use no transcription credits.",
+        _ => "Your microphone uses local Whisper; interviewer audio uses Nova-3 cloud accuracy."
+    };
+
+    public bool IsSmartSaverRouting => AppPreferences.Shared.TranscriptionRoutingMode == "smart_saver";
+    public bool ShowSTTEnginePicker => !IsSmartSaverRouting;
+
+    private List<string> AvailableSTTEngineOptions => IsSmartSaverRouting
+        ? ["whisper"]
+        : AppPreferences.Shared.TranscriptionRoutingMode == "local_privacy"
+            ? ["whisper"]
+            : ["nova_3", "deepgram_flux"];
+
+    public List<string> AvailableSTTEngineDisplayOptions => IsSmartSaverRouting
+        ? ["Local Whisper Model"]
+        : AppPreferences.Shared.TranscriptionRoutingMode == "local_privacy"
+            ? ["Local Whisper Model"]
+            : ["Deepgram Nova-3", "Deepgram Flux (Live)"];
+
+    public void SetTranscriptionRoutingMode(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value) ||
+            !TranscriptionRoutingModeValues.Contains(value, StringComparer.OrdinalIgnoreCase)) return;
+
+        AppPreferences.Shared.TranscriptionRoutingMode = value;
+        if (value == "smart_saver")
+            AppPreferences.Shared.TranscriptionEngine = "nova_3";
+        else if (value == "cloud_quality" &&
+                 AppPreferences.Shared.TranscriptionEngine is not ("nova_3" or "deepgram_flux"))
+            AppPreferences.Shared.TranscriptionEngine = "nova_3";
+        else if (value == "local_privacy")
+            AppPreferences.Shared.TranscriptionEngine = "whisper";
+
+        NotifyTranscriptionRoutingChanged();
+    }
+
+    private void NotifyTranscriptionRoutingChanged()
+    {
+        OnPropertyChanged(nameof(SelectedTranscriptionRoutingIndex));
+        OnPropertyChanged(nameof(TranscriptionRoutingModeDescription));
+        OnPropertyChanged(nameof(IsSmartSaverRouting));
+        OnPropertyChanged(nameof(ShowSTTEnginePicker));
+        OnPropertyChanged(nameof(AvailableSTTEngineDisplayOptions));
+        OnPropertyChanged(nameof(SelectedSTTEngine));
+        OnPropertyChanged(nameof(SelectedSTTEngineIndex));
+        OnPropertyChanged(nameof(ShowWhisperModelSelector));
+        OnPropertyChanged(nameof(SelectedSTTEngineDescription));
+        OnPropertyChanged(nameof(SelectedSTTEngineAccuracy));
+        OnPropertyChanged(nameof(SelectedSTTEngineLatency));
+    }
+
     public List<string> STTEngineOptions { get; } =
     [
         "whisper", "nova_3", "deepgram_flux"
@@ -481,14 +719,14 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     {
         get
         {
-            int index = STTEngineOptions.FindIndex(value =>
+            int index = AvailableSTTEngineOptions.FindIndex(value =>
                 string.Equals(value, SelectedSTTEngine, StringComparison.OrdinalIgnoreCase));
             return index >= 0 ? index : 0;
         }
         set
         {
-            if (value >= 0 && value < STTEngineOptions.Count)
-                SelectedSTTEngine = STTEngineOptions[value];
+            if (value >= 0 && value < AvailableSTTEngineOptions.Count)
+                SelectedSTTEngine = AvailableSTTEngineOptions[value];
         }
     }
 
@@ -835,12 +1073,88 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     /// </summary>
     public ObservableCollection<PlanCardModel> PlanCards { get; } = [];
 
+    public bool IsAnnualBilling
+    {
+        get => _isAnnualBilling;
+        set
+        {
+            if (!SetField(ref _isAnnualBilling, value)) return;
+            RebuildPlanCards();
+            OnPropertyChanged(nameof(IsMonthlyBilling));
+        }
+    }
+
+    public bool IsMonthlyBilling
+    {
+        get => !IsAnnualBilling;
+        set
+        {
+            if (value) IsAnnualBilling = false;
+        }
+    }
+
+    public string SubscriptionPageSubtitle => IsAuthenticated
+        ? "Choose the right amount of room for your next meeting."
+        : "Simple plans for clearer, more confident meetings.";
+
+    public string CurrentPlanPriceText
+    {
+        get
+        {
+            if (Sub.IsFreePlan) return "Free Tier";
+            var plan = Sub.CurrentPlan;
+            return plan is null ? "Plan access" : $"{Sub.FormatPrice(plan.PriceUsdCents, plan.PriceBdtCents)} /mo";
+        }
+    }
+
+    public string CurrentPlanStatusText => Sub.IsFreePlan
+        ? "Upgrade for full access"
+        : Sub.Subscription is null ? "Plan access" : "Active subscription";
+
+    public string SubscriptionRenewalText
+    {
+        get
+        {
+            if (Sub.Subscription?.CurrentPeriodEnd is { } end && DateTimeOffset.TryParse(end, out var date))
+            {
+                var suffix = Sub.Subscription.CancelAtPeriodEnd == true ? " · Cancels on renewal" : string.Empty;
+                return $"Renews {date.LocalDateTime:MMM d}{suffix}";
+            }
+            return "Plan access · billing details unavailable";
+        }
+    }
+
+    public string CreditAllowanceText => "Monthly Credit Allowance";
+    public string CreditUsageSummaryText
+    {
+        get
+        {
+            var used = (int)Math.Round(Sub.CreditsUsed + Sub.PendingLocalCredits);
+            return Sub.CreditLimit < 0
+                ? $"{used} used · unlimited left"
+                : $"{used} used · {Math.Max(0, Sub.CreditLimit - used)} left";
+        }
+    }
+
+    public string CreditUsagePercentBadgeText => Sub.CreditLimit > 0 ? $"{(int)Math.Round(Sub.UsagePercent * 100)}% used" : string.Empty;
+    public string PackBoostText => $"{Sub.PackCreditsAvailable:0} pack credits";
+    public bool ShowPackBoost => Sub.PackCreditsAvailable > 0;
+    public string CurrentPlanTierGlyph => Sub.PlanId switch
+    {
+        "starter" => "◆",
+        "pro" => "✦",
+        "unlimited" => "♛",
+        _ => "✧"
+    };
+
     public List<CreditPackRow> CreditPacks => Sub.CreditPacks;
     public string PackCreditsAvailableText =>
         $"{Sub.PackCreditsAvailable:0} non-expiring credits available";
 
     public string CreditPackPriceText(CreditPackRow pack) =>
         $"{Sub.FormatPrice(pack.PriceUsdCents, pack.PriceBdtCents)} one time";
+
+    public string CreditPackButtonText => Sub.IsBangladeshi ? "Coming soon" : "Buy credits";
 
     public bool CreditPackPurchaseAvailable =>
         Sub.IsBangladeshi ? false : SupabaseService.Shared.IsAuthenticated;
@@ -850,7 +1164,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     private void RebuildPlanCards()
     {
         PlanCards.Clear();
-        foreach (var card in PlanCardModel.Build(Sub))
+        foreach (var card in PlanCardModel.Build(Sub, IsAnnualBilling))
             PlanCards.Add(card);
     }
 
@@ -907,6 +1221,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
 
     private void HandleSubscriptionChanged(object? sender, PropertyChangedEventArgs e)
     {
+        ClampSelectedModelToPlan();
         OnPropertyChanged(nameof(PlanBadgeText));
         OnPropertyChanged(nameof(PlanNameText));
         OnPropertyChanged(nameof(PlanDescriptionText));
@@ -915,12 +1230,55 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(ResetDateText));
         OnPropertyChanged(nameof(UsagePercentText));
         OnPropertyChanged(nameof(UsageProgressBarValue));
+        OnPropertyChanged(nameof(SubscriptionPageSubtitle));
+        OnPropertyChanged(nameof(CurrentPlanPriceText));
+        OnPropertyChanged(nameof(CurrentPlanStatusText));
+        OnPropertyChanged(nameof(SubscriptionRenewalText));
+        OnPropertyChanged(nameof(CreditUsageSummaryText));
+        OnPropertyChanged(nameof(CreditUsagePercentBadgeText));
+        OnPropertyChanged(nameof(PackBoostText));
+        OnPropertyChanged(nameof(ShowPackBoost));
+        OnPropertyChanged(nameof(CurrentPlanTierGlyph));
+        OnPropertyChanged(nameof(CanCreateProfile));
+        OnPropertyChanged(nameof(ProfileLimitDescription));
         OnPropertyChanged(nameof(CreditPackPurchaseAvailable));
+        OnPropertyChanged(nameof(CreditPackButtonText));
         OnPropertyChanged(nameof(IsBangladeshiCreditPackNoticeVisible));
         RebuildPlanCards();
         OnPropertyChanged(nameof(CreditPacks));
         OnPropertyChanged(nameof(PackCreditsAvailableText));
         OnPropertyChanged(nameof(CreditPackPurchaseAvailable));
+    }
+
+    private void HandleProfileManagerChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ProfileManager.ActiveProfile))
+        {
+            RefreshProfileFields();
+            OnPropertyChanged(nameof(ActiveProfile));
+            OnPropertyChanged(nameof(ActiveProfileName));
+            OnPropertyChanged(nameof(ProfileName));
+        }
+
+        if (e.PropertyName == nameof(ProfileManager.Profiles))
+        {
+            OnPropertyChanged(nameof(Profiles));
+            Profiles.CollectionChanged -= HandleProfilesChanged;
+            Profiles.CollectionChanged += HandleProfilesChanged;
+        }
+
+        NotifyProfileStateChanged();
+    }
+
+    private void HandleProfilesChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+        => NotifyProfileStateChanged();
+
+    private void NotifyProfileStateChanged()
+    {
+        OnPropertyChanged(nameof(Profiles));
+        OnPropertyChanged(nameof(CanDeleteActiveProfile));
+        OnPropertyChanged(nameof(CanCreateProfile));
+        OnPropertyChanged(nameof(ProfileLimitDescription));
     }
 
     // ── Command Implementations ───────────────────────────────
@@ -953,7 +1311,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         SessionHistory.Clear();
         Sessions.Clear();
         SelectedSession = null;
-        OnPropertyChanged(nameof(SessionCountText));
+        NotifyHistoryChanged();
     }
 
     /// <summary>
@@ -971,7 +1329,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         SessionHistory.Clear();
         Sessions.Clear();
         SelectedSession = null;
-        OnPropertyChanged(nameof(SessionCountText));
+        NotifyHistoryChanged();
     }
 
     private async void ApplyPromoCode()
@@ -1079,6 +1437,8 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     {
         SupabaseService.Shared.PropertyChanged -= HandleSupabaseStateChanged;
         SubscriptionService.Shared.PropertyChanged -= HandleSubscriptionChanged;
+        ProfileManager.Shared.PropertyChanged -= HandleProfileManagerChanged;
+        ProfileManager.Shared.Profiles.CollectionChanged -= HandleProfilesChanged;
         LocalWebServer.Shared.PropertyChanged -= HandleCompanionServerChanged;
         EventBus.Shared.OnResponseComplete -= HandleSessionStatsEvent;
         EventBus.Shared.OnSessionEvent -= HandleSessionStatsEvent;

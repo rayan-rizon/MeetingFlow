@@ -64,10 +64,16 @@ public static class InterviewPreflightService
                     : InterviewPreflightState.Limited),
             new(
                 "Transcription",
-                IsWhisperSelected()
-                    ? (WhisperState.Shared.IsModelReady ? "On-device Whisper is ready · no credits." : "Whisper is still loading; the first turn may be delayed.")
+                UsesLocalDraftLane()
+                    ? (UsesCloudInterviewerLane()
+                        ? (WhisperState.Shared.IsModelReady
+                            ? "Smart Saver: microphone uses local Whisper; interviewer audio uses Nova-3 credits."
+                            : "Smart Saver is selected; local Whisper is still loading.")
+                        : (WhisperState.Shared.IsModelReady
+                            ? "On-device Whisper is ready · no credits."
+                            : "Whisper is still loading; the first turn may be delayed."))
                     : "Cloud transcription is selected · uses credits.",
-                IsWhisperSelected() && WhisperState.Shared.IsModelReady
+                UsesLocalDraftLane() && WhisperState.Shared.IsModelReady
                     ? InterviewPreflightState.Ready
                     : InterviewPreflightState.Limited),
             new(
@@ -97,7 +103,10 @@ public static class InterviewPreflightService
         return new InterviewPreflightSnapshot(checks);
     }
 
-    private static bool IsWhisperSelected() =>
-        string.Equals(AppPreferences.Shared.TranscriptionEngine, "whisper", StringComparison.OrdinalIgnoreCase);
+    private static bool UsesLocalDraftLane() =>
+        !string.Equals(AppPreferences.Shared.TranscriptionRoutingMode, "cloud_quality", StringComparison.OrdinalIgnoreCase);
+
+    private static bool UsesCloudInterviewerLane() =>
+        string.Equals(AppPreferences.Shared.TranscriptionRoutingMode, "smart_saver", StringComparison.OrdinalIgnoreCase);
 
 }

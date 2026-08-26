@@ -22,6 +22,10 @@
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
 
+    <!-- Public Sentry client DSN; auth tokens are never bundled. -->
+    <key>SentryDSN</key>
+    <string>https://40cc6ceb3028af8c1d13b3bb0ac8224b@o4511451727331328.ingest.us.sentry.io/4511976777121792</string>
+
     <!-- URL Types -->
     <key>CFBundleURLTypes</key>
     <array>

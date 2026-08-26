@@ -675,9 +675,9 @@ public sealed partial class App : Application
         {
             await Task.Delay(TimeSpan.FromSeconds(2));
             if (_session is null) return;
-            if (!string.Equals(
-                    AppPreferences.Shared.TranscriptionEngine,
-                    "whisper",
+            if (string.Equals(
+                    AppPreferences.Shared.TranscriptionRoutingMode,
+                    "cloud_quality",
                     StringComparison.OrdinalIgnoreCase))
                 return;
             await _session.WarmUpAsync();

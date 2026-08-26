@@ -77,7 +77,7 @@ internal sealed partial class WindowsSpeechPipeline
     private PartialRequest? TryCreatePartialRequest(SpeakerLabel speaker)
     {
         var policy = ResolveStreamingPartialPolicy(new(
-            UsesBatchNova,
+            UsesBatchNovaFor(speaker),
             _isLocalDraftLaneAvailable));
         float[] audio = SnapshotPartialBuffer(new(speaker, policy.WindowSeconds));
         if (audio.Length < policy.MinimumAudioSeconds * AppConfig.AudioSampleRate) return null;
@@ -207,7 +207,7 @@ internal sealed partial class WindowsSpeechPipeline
     {
         try
         {
-            string text = await TranscribePartialTextAsync(new(request.Audio));
+            string text = await TranscribePartialTextAsync(request.Speaker, new(request.Audio));
             if (string.IsNullOrWhiteSpace(text) ||
                 IsStalePartial(request.State, request.Generation)) return;
 
@@ -231,9 +231,9 @@ internal sealed partial class WindowsSpeechPipeline
         }
     }
 
-    private async Task<string> TranscribePartialTextAsync(PartialAudio audio)
+    private async Task<string> TranscribePartialTextAsync(SpeakerLabel speaker, PartialAudio audio)
     {
-        if (UsesBatchNova && !_isLocalDraftLaneAvailable)
+        if (UsesBatchNovaFor(speaker))
         {
             return await TranscribeNovaPartialAsync(audio);
         }
@@ -243,7 +243,7 @@ internal sealed partial class WindowsSpeechPipeline
             var local = await _whisper.TranscribeAsync(audio.Samples);
             return local.Text;
         }
-        catch (Exception ex) when (UsesBatchNova)
+        catch (Exception ex) when (UsesCloudTranscriptionFor(speaker))
         {
             // Same contract as macOS: a failed native draft lane falls through
             // to bounded paid Nova partials for the remainder of the segment.

@@ -7,6 +7,7 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.UI.Dispatching;
 
 namespace MeetingFlow.WinUI.Services;
@@ -103,6 +104,7 @@ public sealed class ProfileManager : INotifyPropertyChanged
         if (ActiveProfile.Id == id)
             SetActiveProfile(_profiles.First().Id);
         PersistProfiles();
+        _ = SupabaseService.Shared.ReleaseSavedProfileSlotAsync(id);
     }
 
     /// <summary>
@@ -158,6 +160,25 @@ public sealed class ProfileManager : INotifyPropertyChanged
         profile.ProfileName = name;
         _profiles.Add(profile);
         PersistProfiles();
+        return profile;
+    }
+
+    /// <summary>
+    /// Creates a profile only after the authenticated account has claimed a server
+    /// slot. Local profile JSON remains the source of profile contents, while the
+    /// server-side row prevents the Windows shell from bypassing plan limits.
+    /// </summary>
+    public async Task<UserProfileModel> CreateProfileAsync(string name = "New Profile")
+    {
+        if (!SubscriptionService.Shared.CanCreateProfile)
+            throw new SavedProfileSlotException();
+
+        var profile = UserProfileModel.CreateDefault();
+        profile.ProfileName = name.Trim();
+        await SupabaseService.Shared.ClaimSavedProfileSlotAsync(profile.Id);
+        _profiles.Add(profile);
+        PersistProfiles();
+        SetActiveProfile(profile.Id);
         return profile;
     }
 
